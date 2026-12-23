@@ -205,10 +205,13 @@ export default {
       return describeTagRefusal(change.error ?? '', change.detail ?? '', this.$t)
     },
     skippedOf(file: TagChangedFile): string {
-      if (file.skipped.includes('song')) {
-        const renamed = this.detail?.what === 'paths'
-        return this.$t(renamed ? 'tools.tags.skippedPath' : 'tools.tags.skippedSong')
+      if (this.detail?.what === 'paths') {
+        const [why = ''] = file.skipped
+        if (why === 'song') return this.$t('tools.tags.skippedPath')
+        if (why === 'beside') return this.$t('tools.tags.skippedBeside')
+        return describeTagRefusal(why, '', this.$t)
       }
+      if (file.skipped.includes('song')) return this.$t('tools.tags.skippedSong')
       const names = file.skipped.map((name) => tagFieldLabel(name, this.$t))
       return this.$t('tools.tags.skipped', { fields: names.join(', ') })
     },

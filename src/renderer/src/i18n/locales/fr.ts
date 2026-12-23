@@ -572,13 +572,17 @@ export default {
       songs: 'Un morceau reçoit un nouveau chemin. | {n} morceaux reçoivent un nouveau chemin.',
       beside:
         'Un fichier voisin suit. | {n} fichiers voisins, comme les pochettes et les paroles, suivent.',
+      left: 'Un fichier laissé par un renommage précédent suit sa musique. | {n} fichiers laissés par un renommage précédent suivent leur musique.',
       right: 'Un est déjà à sa place. | {n} sont déjà à leur place.',
       none: 'Il n’y a rien à renommer.',
       more: 'et un autre | et {n} autres',
       stays: 'Ceux-ci restent où ils sont',
+      duplicateHint: 'Le même morceau en double ? Faites d’abord le tri dans Outils > Doublons.',
       why: {
         missing: 'Cette valeur manque : {about}',
         taken: 'Un autre fichier s’y trouve déjà, ou c’est la place d’un morceau manquant : {path}',
+        album:
+          'Ce dossier est déjà celui d’un autre album, par exemple d’une autre édition : {path}',
         gone: 'Le fichier n’est plus là.',
         link: 'Un lien symbolique, qui pourrait ne mener nulle part depuis un autre endroit.',
         disk: 'Le nouveau dossier est sur un autre disque.',
@@ -589,8 +593,7 @@ export default {
       saved: 'Fichiers renommés : {name}',
       notSaved: 'Fichiers non renommés : {name}',
       filesWritten: 'Un fichier renommé. | {n} fichiers renommés.',
-      filesSkipped:
-        'Un fichier est resté où il est : il a été déplacé depuis, ou son ancienne place est prise. | {n} fichiers sont restés où ils sont : ils ont été déplacés depuis, ou leur ancienne place est prise.',
+      filesSkipped: 'Un fichier est resté où il était. | {n} fichiers sont restés où ils étaient.',
       partial: 'Tous les fichiers n’ont pas été renommés : {why}',
     },
     discard: {
@@ -2933,6 +2936,7 @@ export default {
       redo: 'Rétablir',
       skipped: 'Modifié depuis, donc laissé tel quel : {fields}',
       skippedSong: 'Le fichier n’est plus dans la bibliothèque.',
+      skippedBeside: 'Il est resté car sa musique n’a pas pu être déplacée.',
       skippedPath:
         'Le fichier a été déplacé depuis, ou son ancienne place est prise ; il est resté où il est.',
     },

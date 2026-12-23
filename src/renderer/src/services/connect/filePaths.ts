@@ -35,7 +35,7 @@ export interface RenameTarget {
   albums?: string[]
 }
 
-export type StaysReason = 'missing' | 'taken' | 'gone' | 'link' | 'disk'
+export type StaysReason = 'missing' | 'taken' | 'gone' | 'link' | 'disk' | 'album'
 
 export interface RenamePlan {
   /** Names this plan: another one by the time it is confirmed is refused. */

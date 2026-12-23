@@ -563,13 +563,16 @@ export default {
       songs: 'One song gets a new path. | {n} songs get a new path.',
       beside:
         'One file beside them moves along. | {n} files beside them, such as covers and lyrics, move along.',
+      left: 'One file an earlier renaming left behind follows its music. | {n} files an earlier renaming left behind follow their music.',
       right: 'One is already in the right place. | {n} are already in the right place.',
       none: 'There is nothing to rename.',
       more: 'and one more | and {n} more',
       stays: 'These stay where they are',
+      duplicateHint: 'The same song twice? Tidy up under Tools > Duplicates first.',
       why: {
         missing: 'No value for: {about}',
         taken: 'Another file is there already, or a missing song: {path}',
+        album: 'Another album already has this folder, for example another edition: {path}',
         gone: 'The file is not there any more.',
         link: 'A symbolic link, which might lead nowhere from another place.',
         disk: 'The new folder is on another disk.',
@@ -580,8 +583,7 @@ export default {
       saved: 'Files renamed: {name}',
       notSaved: 'Files not renamed: {name}',
       filesWritten: 'One file renamed. | {n} files renamed.',
-      filesSkipped:
-        'One file has moved on since or its old place is taken, so it stayed. | {n} files have moved on since or their old places are taken, so they stayed.',
+      filesSkipped: 'One file stayed where it was. | {n} files stayed where they were.',
       partial: 'Not all files were renamed: {why}',
     },
     discard: {
@@ -2879,6 +2881,7 @@ export default {
       redo: 'Redo',
       skipped: 'Changed since, so left alone: {fields}',
       skippedSong: 'The file is no longer in the library.',
+      skippedBeside: 'It stayed because its music could not be moved.',
       skippedPath: 'The file has moved on since, or its old place is taken, so it stayed.',
     },
     held: {

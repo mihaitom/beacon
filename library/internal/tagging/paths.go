@@ -11,11 +11,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"syscall"
 
+	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/naming"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
@@ -47,6 +47,7 @@ const (
 	StaysGone    = "gone"    // not on disk any more
 	StaysLink    = "link"    // a symbolic link, which may point nowhere from elsewhere
 	StaysDisk    = "disk"    // the folder lies on another disk
+	StaysAlbum   = "album"   // another album has that folder, say another edition
 )
 
 // FileMove is a file to move, both paths below its library.
@@ -57,6 +58,9 @@ type FileMove struct {
 	From, To  string
 	// skipped: an undo leaves it alone, To is "".
 	skipped bool
+	// album is a song's. with is the song or folder a file beside it moves
+	// with: it stays when nothing of that could be moved.
+	album, with string
 }
 
 // Stays is a file the pattern has another place for that is not moved.
@@ -92,7 +96,13 @@ func (j *Job) PreviewPaths(ctx context.Context, n Naming) (PathPlan, error) {
 		if err := writable(lib); err != nil {
 			return PathPlan{}, err
 		}
-		p, err := j.planPaths(ctx, lib, songs)
+		all := songs
+		if len(n.Albums) > 0 {
+			if all, err = j.store.SongsToName(ctx, lib.ID, nil); err != nil {
+				return PathPlan{}, err
+			}
+		}
+		p, err := j.planPaths(ctx, lib, songs, all)
 		if err != nil {
 			return PathPlan{}, err
 		}
@@ -146,6 +156,10 @@ func (j *Job) moving(ctx context.Context, c store.TagChange, moves []FileMove, e
 
 // ValuesOf are a song's for its library's pattern.
 func ValuesOf(s store.NamedSong) naming.Values {
+	if s.Untitled {
+		// Its title is the file's name, which would get longer every time.
+		s.Title = ""
+	}
 	return naming.Values{
 		naming.AlbumArtist:  cmp.Or(s.GroupedArtist, s.AlbumArtist),
 		naming.Artist:       s.Artist,
@@ -198,7 +212,116 @@ func (p *planner) free(rel, from string) bool {
 	return p.at[rel] == "" && !p.tree.taken(rel, from)
 }
 
-func (j *Job) planPaths(ctx context.Context, lib store.Library, songs []store.NamedSong) (PathPlan, error) {
+// albumFolder is the folder an album has a song in, in lower case.
+func albumFolder(song string) string {
+	dirs := scanner.AlbumFolders(path.Dir(song))
+	return strings.ToLower(dirs[len(dirs)-1])
+}
+
+// shutOut are the albums, by id, that would share a folder with another one
+// where the pattern has a folder for each: two editions it cannot tell
+// apart. The folder goes to the album that has most songs there already,
+// then to one that was asked for, then to the larger one.
+func shutOut(pattern naming.Pattern, songs, all []store.NamedSong) map[string]bool {
+	if !pattern.InFolder(naming.Album) {
+		return nil
+	}
+	asked := map[string]bool{}
+	for _, s := range songs {
+		asked[s.AlbumID] = true
+	}
+	type album struct {
+		id           string
+		folders      map[string]bool
+		there, songs int
+	}
+	byID := map[string]*album{}
+	var albums []*album
+	for _, s := range all {
+		to, missing := pattern.Path(ValuesOf(s))
+		if s.AlbumID == "" || s.Album == "" || len(missing) > 0 {
+			continue
+		}
+		a := byID[s.AlbumID]
+		if a == nil {
+			a = &album{id: s.AlbumID, folders: map[string]bool{}}
+			byID[s.AlbumID] = a
+			albums = append(albums, a)
+		}
+		folder := albumFolder(to)
+		a.folders[folder] = true
+		a.songs++
+		if albumFolder(s.Path) == folder {
+			a.there++
+		}
+	}
+	slices.SortStableFunc(albums, func(a, b *album) int {
+		first := 0
+		if asked[a.id] != asked[b.id] {
+			first = 1
+			if asked[a.id] {
+				first = -1
+			}
+		}
+		return cmp.Or(cmp.Compare(b.there, a.there), first, cmp.Compare(b.songs, a.songs))
+	})
+	taken, out := map[string]bool{}, map[string]bool{}
+	for _, a := range albums {
+		for f := range a.folders {
+			if taken[f] {
+				out[a.id] = true
+			}
+		}
+		if !out[a.id] {
+			maps.Copy(taken, a.folders)
+		}
+	}
+	return out
+}
+
+// wish is a song and the place the pattern has for it.
+type wish struct {
+	song store.NamedSong
+	to   string
+}
+
+// bestFirst has the better file of several with one place try first, as
+// the duplicates would keep it.
+func bestFirst(wishes []wish) {
+	same := map[string][]int{}
+	for i, w := range wishes {
+		to := strings.ToLower(w.to)
+		same[to] = append(same[to], i)
+	}
+	for _, at := range same {
+		if len(at) < 2 {
+			continue
+		}
+		group := make([]wish, len(at))
+		for i, n := range at {
+			group[i] = wishes[n]
+		}
+		slices.SortStableFunc(group, func(a, b wish) int {
+			switch {
+			case duplicates.Better(copyOf(a.song), copyOf(b.song)):
+				return -1
+			case duplicates.Better(copyOf(b.song), copyOf(a.song)):
+				return 1
+			}
+			return 0
+		})
+		for i, n := range at {
+			wishes[n] = group[i]
+		}
+	}
+}
+
+func copyOf(s store.NamedSong) store.DuplicateCandidate {
+	return store.DuplicateCandidate{Path: s.Path, Title: s.Title, Suffix: s.Suffix, Bitrate: s.Bitrate, Size: s.Size}
+}
+
+// planPaths plans songs of a library; all are every one it has.
+func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []store.NamedSong) (PathPlan, error) {
 	pattern, err := naming.Parse(lib.Pattern)
 	if err != nil {
 		return PathPlan{}, err
@@ -207,11 +330,8 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs []store.Na
 	if err != nil {
 		return PathPlan{}, err
 	}
-	right := 0
-	type wish struct {
-		song store.NamedSong
-		to   string
-	}
+	var right []string
+	out := shutOut(pattern, songs, all)
 	var waiting []wish
 	for _, s := range songs {
 		if err := ctx.Err(); err != nil {
@@ -224,7 +344,7 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs []store.Na
 		}
 		to = p.tree.spelled(to + path.Ext(s.Path))
 		if to == s.Path {
-			right++
+			right = append(right, s.Path)
 			continue
 		}
 		switch e, there := p.tree.entry(s.Path); {
@@ -232,16 +352,19 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs []store.Na
 			p.stay(s.Path, StaysGone, "")
 		case !e.regular:
 			p.stay(s.Path, StaysLink, "")
+		case out[s.AlbumID] && albumFolder(s.Path) != albumFolder(to):
+			p.stay(s.Path, StaysAlbum, path.Dir(to))
 		case p.tree.device(path.Dir(s.Path)) != p.tree.device(path.Dir(to)):
 			p.stay(s.Path, StaysDisk, "")
 		case p.tree.same(s.Path, to):
 			// Only upper and lower case differ, where the disk knows no
 			// difference: it stays the same file.
-			right++
+			right = append(right, s.Path)
 		default:
 			waiting = append(waiting, wish{s, to})
 		}
 	}
+	bestFirst(waiting)
 	// A place another song is about to leave comes free: go round until
 	// nothing moves any more.
 	for again := true; again; {
@@ -256,9 +379,9 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs []store.Na
 			}
 			beside := p.tree.beside(w.song.Path)
 			from, to := stem(w.song.Path), stem(w.to)
-			p.move(FileMove{SongID: w.song.ID, Title: w.song.Title, From: w.song.Path, To: w.to})
+			p.move(FileMove{SongID: w.song.ID, Title: w.song.Title, From: w.song.Path, To: w.to, album: w.song.Album})
 			for _, f := range beside {
-				p.moveBeside(f, to+strings.TrimPrefix(f, from))
+				p.moveBeside(f, to+strings.TrimPrefix(f, from), w.song.Path)
 			}
 			again = true
 		}
@@ -267,11 +390,15 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs []store.Na
 	for _, w := range waiting {
 		p.stay(w.song.Path, StaysTaken, w.to)
 	}
-	p.rest()
-	return PathPlan{Moves: p.moves, Stays: p.stays, Right: right}, nil
+	left, err := j.store.LeftBehind(ctx, lib.ID)
+	if err != nil {
+		return PathPlan{}, err
+	}
+	p.besides(right, left)
+	return PathPlan{Moves: p.moves, Stays: p.stays, Right: len(right)}, nil
 }
 
-func (p *planner) moveBeside(from, to string) {
+func (p *planner) moveBeside(from, to, with string) {
 	to = p.tree.spelled(to)
 	if from == to || p.tree.same(from, to) {
 		return
@@ -283,62 +410,205 @@ func (p *planner) moveBeside(from, to string) {
 		p.stay(from, StaysTaken, to)
 		return
 	}
-	p.move(FileMove{Title: path.Base(from), From: from, To: to})
+	p.move(FileMove{Title: path.Base(from), From: from, To: to, with: with})
 }
 
-// discFolder is the folder of one disc of an album.
-var discFolder = regexp.MustCompile(`(?i)^(cd|disc|disk|dvd|vinyl|lp|side)[ ._-]*[0-9a-z]{1,2}\b`)
+// besides plans what is beside the songs, once their own moves are: what an
+// earlier renaming left behind, then what is in the folders they leave. Each
+// file then goes right after the last song of its folder, so that a stop
+// halfway catches one album, not the covers of all.
+func (p *planner) besides(right []string, left []store.LeftBehind) {
+	songs := len(p.moves)
+	last := map[string]int{} // by folder: the last move of a song out of it
+	for i, m := range p.moves {
+		if m.SongID != "" {
+			for _, d := range scanner.AlbumFolders(path.Dir(m.From)) {
+				last[d] = i
+			}
+		}
+	}
+	goes, arrived := p.targets()
+	p.leftBehind(right, left, goes, arrived)
+	p.rest(goes, arrived)
+
+	// after is the move each one follows. One into a place another leaves
+	// follows that one too, as planned.
+	after := make([]int, len(p.moves))
+	freed := map[string]int{}
+	for i, m := range p.moves {
+		after[i] = i
+		if i >= songs {
+			after[i] = -1
+			if at, known := last[m.with]; known {
+				after[i] = at
+			}
+			for to := strings.ToLower(m.To); to != "."; to = path.Dir(to) {
+				if at, known := freed[to]; known {
+					after[i] = max(after[i], at)
+				}
+			}
+		}
+		freed[strings.ToLower(m.From)] = after[i]
+	}
+	order := make([]int, len(p.moves))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(after[a], after[b]) })
+	moves := make([]FileMove, len(order))
+	for i, at := range order {
+		moves[i] = p.moves[at]
+	}
+	p.moves = moves
+}
+
+// targets are the folders each folder's songs go to, and every path the
+// plan has filled so far.
+func (p *planner) targets() (goes map[string]map[string]bool, arrived map[string]bool) {
+	goes, arrived = map[string]map[string]bool{}, map[string]bool{}
+	albums := map[string]map[string]bool{}
+	add := func(to map[string]map[string]bool, key, value string) {
+		if to[key] == nil {
+			to[key] = map[string]bool{}
+		}
+		to[key][value] = true
+	}
+	for _, m := range p.moves {
+		arrived[m.To] = true
+		if m.SongID != "" {
+			add(goes, path.Dir(m.From), path.Dir(m.To))
+			add(albums, path.Dir(m.From), m.album)
+		}
+	}
+	// One album split into folders for its discs: what belongs to all of
+	// them goes into the folder above.
+	for d, to := range goes {
+		if len(to) < 2 || len(albums[d]) != 1 {
+			continue
+		}
+		up := map[string]bool{}
+		for t := range to {
+			if !scanner.IsDiscFolder(path.Base(t)) {
+				t = "" // not a disc's: the files stay
+			} else {
+				t = path.Dir(t)
+			}
+			up[t] = true
+		}
+		if len(up) == 1 && !up[""] {
+			goes[d] = up
+		}
+	}
+	// What lies above the folders of an album's discs belongs to it too.
+	above := map[string]map[string]bool{}
+	for d, tos := range goes {
+		up := path.Dir(d)
+		if goes[up] != nil || !scanner.IsDiscFolder(path.Base(d)) {
+			continue
+		}
+		for to := range tos {
+			if scanner.IsDiscFolder(path.Base(to)) {
+				to = path.Dir(to)
+			}
+			add(above, up, to)
+		}
+	}
+	maps.Copy(goes, above)
+	return goes, arrived
+}
+
+// leftBehind has files an earlier renaming did not get to follow their
+// music, which has moved without them: right are the songs that are where
+// they belong.
+func (p *planner) leftBehind(right []string, left []store.LeftBehind, goes map[string]map[string]bool, arrived map[string]bool) {
+	home, songs := map[string]bool{}, map[string]string{}
+	for _, s := range right {
+		songs[stem(s)] = stem(s)
+		for _, d := range scanner.AlbumFolders(path.Dir(s)) {
+			home[d] = true
+		}
+	}
+	for _, m := range p.moves {
+		if m.SongID != "" {
+			songs[stem(m.From)] = stem(m.To)
+		}
+	}
+	stays := map[string]bool{}
+	for _, s := range p.stays {
+		stays[s.Path] = true
+	}
+	for _, l := range left {
+		if isMusic(l.Path) || stays[l.Path] {
+			continue
+		}
+		// Lyrics go to their song, whatever else is in the folder.
+		if own, there := songOf(songs, l.To); there {
+			with := ""
+			if songs[own] != own {
+				with = path.Dir(own)
+			}
+			p.moveBeside(l.Path, songs[own]+strings.TrimPrefix(l.To, own), with)
+			continue
+		}
+		at := path.Dir(l.To)
+		for at != "." && !home[at] && len(goes[at]) != 1 {
+			at = path.Dir(at)
+		}
+		if at == "." {
+			continue
+		}
+		below := strings.TrimPrefix(l.To, at)
+		from, whole := strings.CutSuffix(l.Path, below)
+		if !whole {
+			from = path.Dir(l.Path)
+		}
+		// Unless there is music with it, which it may belong to instead.
+		if p.tree.hasMusic(from, arrived) || !allGoTo(goes[from], at) {
+			continue
+		}
+		to, with := at, ""
+		if !home[at] {
+			for t := range goes[at] {
+				to, with = t, at
+			}
+		}
+		p.moveBeside(l.Path, to+below, with)
+	}
+}
+
+// songOf is the song a file is named after, both without extension.
+func songOf(songs map[string]string, file string) (string, bool) {
+	for name := stem(file); ; name = stem(name) {
+		if _, there := songs[name]; there {
+			return name, true
+		}
+		if path.Ext(name) == "" {
+			return "", false
+		}
+	}
+}
+
+func allGoTo(goes map[string]bool, dir string) bool {
+	for to := range goes {
+		if to != dir && (path.Dir(to) != dir || !scanner.IsDiscFolder(path.Base(to))) {
+			return false
+		}
+	}
+	return true
+}
 
 // rest has what else is in an album's folder follow its songs: where all
 // of its music goes to one folder, covers, booklets and scans go too.
-func (p *planner) rest() {
-	goes := map[string]map[string]bool{} // by folder: where its songs go
-	for _, m := range p.moves {
-		if m.SongID == "" {
-			continue
-		}
-		from := path.Dir(m.From)
-		if goes[from] == nil {
-			goes[from] = map[string]bool{}
-		}
-		goes[from][path.Dir(m.To)] = true
-	}
-	arrived := map[string]bool{}
-	for _, m := range p.moves {
-		arrived[m.To] = true
-	}
-	dirs := make([]string, 0, len(goes))
-	for d := range goes {
-		dirs = append(dirs, d)
-	}
-	slices.Sort(dirs)
-	// What lies above the folders of an album's discs belongs to it too.
-	above := map[string]map[string]bool{}
-	for _, d := range dirs {
-		up := path.Dir(d)
-		if goes[up] != nil || !discFolder.MatchString(path.Base(d)) {
-			continue
-		}
-		if above[up] == nil {
-			above[up] = map[string]bool{}
-		}
-		for to := range goes[d] {
-			if discFolder.MatchString(path.Base(to)) {
-				to = path.Dir(to)
-			}
-			above[up][to] = true
-		}
-	}
-	for d, to := range above {
-		goes[d] = to
-		dirs = append(dirs, d)
-	}
+func (p *planner) rest(goes map[string]map[string]bool, arrived map[string]bool) {
 	// Not twice: lyrics that could not follow their song stay.
 	done := maps.Clone(arrived)
+	for _, m := range p.moves {
+		done[m.To] = true
+	}
 	for _, s := range p.stays {
 		done[s.Path] = true
 	}
-	for _, d := range dirs {
+	for _, d := range slices.Sorted(maps.Keys(goes)) {
 		if d == "." || len(goes[d]) != 1 || p.tree.hasMusic(d, arrived) {
 			continue
 		}
@@ -348,7 +618,7 @@ func (p *planner) rest() {
 			}
 			for _, f := range p.tree.files(d, func(sub string) bool { return sub == to || goes[sub] != nil }) {
 				if !done[f] {
-					p.moveBeside(f, path.Join(to, strings.TrimPrefix(f, d+"/")))
+					p.moveBeside(f, path.Join(to, strings.TrimPrefix(f, d+"/")), d)
 				}
 			}
 		}
@@ -401,6 +671,10 @@ func (j *Job) planUndoPaths(ctx context.Context, id string) ([]FileMove, error) 
 	return out, nil
 }
 
+// SkippedBeside: a file stayed because nothing it goes with was moved. The
+// other reasons a renaming skips a file are the keys of errorKey.
+const SkippedBeside = "beside"
+
 // errStopped: the service was told to stop.
 var errStopped = errors.New("stopped")
 
@@ -431,13 +705,25 @@ func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) 
 		j.end(ctx, id, store.TagFailed, err)
 		return
 	}
-	roots := map[int64]string{}
+	byID := map[int64]store.Library{}
 	for _, l := range libs {
-		roots[l.ID] = l.Path
+		byID[l.ID] = l
 	}
-	done, failure := 0, error(nil)
+	done, tried, failure := 0, 0, error(nil)
+	// skip leaves one file where it is, for the others to go on. The first
+	// reason is the one the change is ended with.
+	skip := func(f store.TagChangeFile, reason string) error {
+		tried++
+		j.setProgress(id, &Progress{Done: tried, Total: total})
+		return j.store.TagFileSkipped(context.WithoutCancel(ctx), id, f.Position, reason)
+	}
+	type place struct {
+		library int64
+		path    string
+	}
+	moved := map[place]bool{}
 	arrived, left := folders{}, folders{}
-	for _, f := range files {
+	for i, f := range files {
 		if f.ToPath == "" {
 			continue
 		}
@@ -445,23 +731,50 @@ func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) 
 			failure = &FileError{f.Path, errStopped}
 			break
 		}
-		if err := moveFile(roots[f.LibraryID], f.Path, f.ToPath); err != nil {
-			failure = &FileError{f.Path, err}
-			removeEmpty(roots[f.LibraryID], path.Dir(f.ToPath)) // made for nothing
-			break
+		if with := moves[i].with; with != "" && !moved[place{f.LibraryID, with}] {
+			if err := skip(f, SkippedBeside); err != nil {
+				failure = err
+				break
+			}
+			continue
+		}
+		lib := byID[f.LibraryID]
+		if err := moveFile(lib.Path, f.Path, f.ToPath); err != nil {
+			// Not this file but all of them: no use going on.
+			if whole := writable(lib); whole != nil {
+				failure = &FileError{f.Path, whole}
+				break
+			}
+			removeEmpty(lib.Path, path.Dir(f.ToPath)) // made for nothing
+			j.log.Warn("a file not renamed", "change", id, "file", f.Path, "err", err)
+			if failure == nil {
+				failure = &FileError{f.Path, err}
+			}
+			if err := skip(f, errorKey(err)); err != nil {
+				failure = err
+				break
+			}
+			continue
+		}
+		if f.SongID != "" {
+			moved[place{f.LibraryID, f.Path}] = true
+			for _, d := range scanner.AlbumFolders(path.Dir(f.Path)) {
+				moved[place{f.LibraryID, d}] = true
+			}
 		}
 		arrived.add(f.LibraryID, f.ToPath)
 		left.add(f.LibraryID, f.Path)
 		done++
+		tried++
 		if err := j.store.FileMoved(context.WithoutCancel(ctx), id, f); err != nil {
 			failure = fmt.Errorf("%w: %w", errUnrecorded, err)
 			break
 		}
-		j.setProgress(id, &Progress{Done: done, Total: total})
+		j.setProgress(id, &Progress{Done: tried, Total: total})
 	}
 	for lib, dirs := range left {
 		for d := range dirs {
-			removeEmpty(roots[lib], d)
+			removeEmpty(byID[lib].Path, d)
 		}
 	}
 	for _, lib := range libs {

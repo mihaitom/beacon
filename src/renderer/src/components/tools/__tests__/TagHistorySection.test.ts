@@ -183,4 +183,19 @@ describe('TagHistorySection', () => {
     expect(document.body.textContent).toContain('X/A.mp3')
     expect(document.body.textContent).toContain(t('tools.tags.skippedPath'))
   })
+
+  it('says why a renaming left a file out', async () => {
+    const file = { path: 'a.mp3', toPath: 'X/A.mp3', title: 'A', fields: [], cover: false }
+    vi.mocked(getTagChange).mockResolvedValue({
+      ...change('a', { what: 'paths' }),
+      files: [
+        { ...file, skipped: ['denied'] },
+        { ...file, path: 'cover.jpg', skipped: ['beside'] },
+      ],
+    })
+    await mountIt()
+    await click('Album a')
+    expect(document.body.textContent).toContain(t('tagging.refused.denied'))
+    expect(document.body.textContent).toContain(t('tools.tags.skippedBeside'))
+  })
 })

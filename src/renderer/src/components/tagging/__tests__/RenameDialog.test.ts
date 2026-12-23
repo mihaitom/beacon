@@ -97,6 +97,7 @@ describe('RenameDialog', () => {
       t('tagging.rename.why.missing', { about: t('settings.paths.names.album') }),
     )
     expect(text()).toContain(t('tagging.rename.why.taken', { path: 'X/C.mp3' }))
+    expect(text()).toContain(t('tagging.rename.duplicateHint'))
     expect(button(confirmText(0))).toBeUndefined()
   })
 
@@ -131,5 +132,14 @@ describe('RenameDialog', () => {
     late(plan({ moves: [{ from: 'old', to: 'stale/one.mp3', song: true }] }))
     await flushPromises()
     expect(text()).not.toContain('stale/one.mp3')
+  })
+
+  it('names what an earlier renaming left behind', async () => {
+    vi.mocked(previewRename).mockResolvedValue(
+      plan({ songs: 0, moves: [{ from: 'in/cover.jpg', to: 'X/cover.jpg', song: false }] }),
+    )
+    await open()
+    expect(text()).toContain(t('tagging.rename.left', { n: 1 }, 1))
+    expect(text()).not.toContain(t('tagging.rename.songs', { n: 0 }, 0))
   })
 })

@@ -15,7 +15,7 @@ import (
 // Folder is where a library's duplicates go, at the top of its own folder:
 // on the same file system as the copy, so moving is a rename, and skipped
 // by the scanner as every folder starting with a dot is.
-const Folder = ".beacon-duplicates"
+const Folder = store.DuplicatesFolder
 
 // The refusals of Resolve.
 var (

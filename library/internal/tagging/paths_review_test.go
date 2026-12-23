@@ -1,0 +1,349 @@
+package tagging
+
+import (
+	"io"
+	"log/slog"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/duplicates"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/testmusic"
+)
+
+// tagged writes a song with further tags.
+func (e *env) tagged(rel, title string, track int, more map[string]string) {
+	e.t.Helper()
+	tags := testmusic.Song(title, "X", "Al", track)
+	for k, v := range more {
+		tags[k] = []string{v}
+	}
+	testmusic.Write(e.t, e.root, rel, tags)
+}
+
+// cutOff is a renaming the service was stopped in after its first files.
+func (e *env) cutOff(after int) store.TagChange {
+	e.t.Helper()
+	c := store.TagChange{ID: store.NewID(), Kind: store.TagSave, What: store.ChangePaths, CreatedAt: 1}
+	files := []store.TagChangeFile{}
+	for i, m := range e.plan().Moves {
+		files = append(files, store.TagChangeFile{Position: i, SongID: m.SongID, LibraryID: m.LibraryID, Path: m.From, ToPath: m.To})
+	}
+	e.ok(e.store.BeginTagChange(e.ctx, c))
+	e.ok(e.store.PlanTagChange(e.ctx, c.ID, files))
+	for _, f := range files[:after] {
+		e.ok(moveFile(e.root, f.Path, f.ToPath))
+	}
+	e.ok(e.job.Recover(e.ctx))
+	e.scan()
+	return c
+}
+
+func (e *env) ok(err error) {
+	e.t.Helper()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) covers() []string {
+	e.t.Helper()
+	covers, err := e.store.AlbumCovers(e.ctx, e.library())
+	e.ok(err)
+	out := []string{}
+	for _, c := range covers {
+		out = append(out, c.Path)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func froms(p PathPlan) []string {
+	out := []string{}
+	for _, m := range p.Moves {
+		out = append(out, m.From)
+	}
+	return out
+}
+
+func TestAnAlbumsFilesMoveRightAfterItsSongs(t *testing.T) {
+	e := named(t, "{artist}/{album}/{title}")
+	for _, a := range []string{"a", "b"} {
+		e.song(a+"/1.mp3", "One", a, "Al", 1)
+		e.song(a+"/2.mp3", "Two", a, "Al", 2)
+		e.file(a + "/cover.jpg")
+	}
+	e.scan()
+	got := froms(e.plan())
+	for i := 0; i < 6; i += 3 {
+		if a := got[i][:1]; !slices.Equal(got[i:i+3], []string{a + "/1.mp3", a + "/2.mp3", a + "/cover.jpg"}) {
+			t.Fatalf("%v", got)
+		}
+	}
+}
+
+// B's songs leave before A's, but its cover only fits into A once A's has
+// left.
+func TestACoverWaitsForThePlaceItNeeds(t *testing.T) {
+	e := named(t, "{artist}/{title}")
+	e.tagged("B/one.mp3", "One", 1, map[string]string{"ARTIST": "A", "ALBUMARTIST": "V"})
+	e.file("B/cover.jpg")
+	e.tagged("A/two.mp3", "Two", 2, map[string]string{"ARTIST": "C", "ALBUMARTIST": "V"})
+	e.file("A/cover.jpg")
+	e.scan()
+	if c := e.rename(); c.State != store.TagDone {
+		t.Fatalf("%+v", c)
+	}
+	e.isDisk("A/One.mp3", "A/cover.jpg", "C/Two.mp3", "C/cover.jpg")
+}
+
+func TestWhatAStopLeftBehindFollowsLater(t *testing.T) {
+	setup := func(t *testing.T) *env {
+		e := named(t, "{artist}/{album}/{title}")
+		e.song("a/1.mp3", "One", "X", "Al", 1)
+		e.file("a/1.lrc")
+		e.file("a/cover.jpg")
+		e.file("a/scans/1.png")
+		e.scan()
+		return e
+	}
+	want := []string{"X/Al/One.mp3", "X/Al/One.lrc", "X/Al/cover.jpg", "X/Al/scans/1.png"}
+
+	t.Run("by the same pattern", func(t *testing.T) {
+		e := setup(t)
+		e.cutOff(1)
+		if p := e.plan(); len(p.Moves) != 3 || p.Right != 1 {
+			t.Fatalf("%+v", p)
+		}
+		e.rename()
+		e.isDisk(want...)
+		if got := e.covers(); !slices.Equal(got, []string{"X/Al/cover.jpg"}) {
+			t.Errorf("covers %v", got)
+		}
+	})
+	t.Run("by another one", func(t *testing.T) {
+		e := setup(t)
+		e.cutOff(1)
+		_, err := e.store.DB().Exec(`UPDATE library SET path_pattern = '{album}/{track} {title}'`)
+		e.ok(err)
+		e.rename()
+		e.isDisk("Al/01 One.mp3", "Al/01 One.lrc", "Al/cover.jpg", "Al/scans/1.png")
+	})
+	t.Run("not once undone", func(t *testing.T) {
+		e := setup(t)
+		c := e.cutOff(1)
+		e.undo(c.ID)
+		e.isDisk("a/1.mp3", "a/1.lrc", "a/cover.jpg", "a/scans/1.png")
+		e.rename()
+		e.isDisk(want...)
+	})
+	t.Run("only once", func(t *testing.T) {
+		e := setup(t)
+		e.cutOff(1)
+		e.rename()
+		e.file("a/cover.jpg")
+		if p := e.plan(); len(p.Moves)+len(p.Stays) != 0 {
+			t.Errorf("%+v", p)
+		}
+	})
+	t.Run("not when that was undone and its song is gone", func(t *testing.T) {
+		e := setup(t)
+		e.song("X/Al/Two.mp3", "Two", "X", "Al", 2)
+		e.scan()
+		e.undo(e.cutOff(1).ID)
+		e.ok(os.Remove(e.path("a/1.mp3")))
+		e.scan()
+		if p := e.plan(); len(p.Moves) != 0 {
+			t.Errorf("%+v", p)
+		}
+	})
+	t.Run("not what lies with other music", func(t *testing.T) {
+		e := setup(t)
+		e.cutOff(1)
+		e.tagged("a/new.mp3", "New", 0, map[string]string{"ARTIST": ""})
+		e.scan()
+		e.rename()
+		e.isDisk("X/Al/One.mp3", "X/Al/One.lrc", "a/new.mp3", "a/cover.jpg", "a/scans/1.png")
+	})
+}
+
+func TestAFileThatCannotMoveDoesNotHoldUpTheOthers(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may write anywhere")
+	}
+	e := named(t, "{artist}/{album}/{title}")
+	for _, a := range []string{"a", "b", "c"} {
+		e.song(a+"/1.mp3", "One", a+a, "Al", 1)
+		e.file(a + "/cover.jpg")
+	}
+	e.scan()
+	blocked := e.path(e.plan().Moves[0].From[:1])
+	name := blocked[len(blocked)-1:]
+	e.ok(os.Chmod(blocked, 0o555))
+	defer os.Chmod(blocked, 0o755)
+
+	c := e.rename()
+
+	if c.State != store.TagPartial || c.Written != 4 || c.Error != KeyDenied {
+		t.Fatalf("%+v", c)
+	}
+	files, err := e.store.TagChangeFiles(e.ctx, c.ID)
+	e.ok(err)
+	if !slices.Equal(files[0].Skipped, []string{KeyDenied}) || !slices.Equal(files[1].Skipped, []string{SkippedBeside}) {
+		t.Errorf("%+v", files[:2])
+	}
+	want := []string{name + "/1.mp3", name + "/cover.jpg"}
+	for _, a := range []string{"a", "b", "c"} {
+		if a != name {
+			want = append(want, a+a+"/Al/One.mp3", a+a+"/Al/cover.jpg")
+		}
+	}
+	e.isDisk(want...)
+
+	e.ok(os.Chmod(blocked, 0o755))
+	if c := e.rename(); c.State != store.TagDone || c.Written != 2 {
+		t.Errorf("%+v", c)
+	}
+}
+
+func TestOneFolderSplitIntoDiscsKeepsItsCover(t *testing.T) {
+	e := named(t, "{artist}/{album}/[Disc {disc}/]{title}")
+	e.tagged("in/1.mp3", "A", 1, map[string]string{"DISCNUMBER": "1"})
+	e.tagged("in/2.mp3", "B", 1, map[string]string{"DISCNUMBER": "2"})
+	e.file("in/cover.jpg")
+	e.scan()
+	e.rename()
+	e.isDisk("X/Al/Disc 1/A.mp3", "X/Al/Disc 2/B.mp3", "X/Al/cover.jpg")
+	if got := e.covers(); !slices.Equal(got, []string{"X/Al/cover.jpg"}) {
+		t.Errorf("covers %v", got)
+	}
+}
+
+// The title shown is the file's name then, which would grow every time.
+func TestASongWithoutATitleStays(t *testing.T) {
+	e := named(t, "")
+	testmusic.Write(t, e.root, "in/song.mp3", map[string][]string{"ARTIST": {"X"}, "ALBUM": {"Al"}, "TRACKNUMBER": {"1"}})
+	e.scan()
+	p := e.plan()
+	if len(p.Moves) != 0 || !slices.Equal(p.Stays, []Stays{{"in/song.mp3", StaysMissing, "title"}}) {
+		t.Errorf("%+v", p)
+	}
+}
+
+func twoEditions(e *env) {
+	for dir, id := range map[string]string{"de": "11111111-1111-4111-8111-111111111111", "us": "22222222-2222-4222-8222-222222222222"} {
+		e.tagged(dir+"/1.mp3", "One", 1, map[string]string{"MUSICBRAINZ_ALBUMID": id})
+		e.tagged(dir+"/2.mp3", "Two "+dir, 2, map[string]string{"MUSICBRAINZ_ALBUMID": id})
+		e.file(dir + "/cover.jpg")
+	}
+	e.tagged("us/3.mp3", "Three", 3, map[string]string{"MUSICBRAINZ_ALBUMID": "22222222-2222-4222-8222-222222222222"})
+	e.scan()
+}
+
+func TestTwoEditionsAreNotMixed(t *testing.T) {
+	e := named(t, "{artist}/{album}/{track} {title}")
+	twoEditions(e)
+	stay := []Stays{{"de/1.mp3", StaysAlbum, "X/Al"}, {"de/2.mp3", StaysAlbum, "X/Al"}}
+	if p := e.plan(); !slices.Equal(p.Stays, stay) {
+		t.Fatalf("%+v", p.Stays)
+	}
+	e.rename()
+	e.isDisk("de/1.mp3", "de/2.mp3", "de/cover.jpg",
+		"X/Al/01 One.mp3", "X/Al/02 Two us.mp3", "X/Al/03 Three.mp3", "X/Al/cover.jpg")
+	if p := e.plan(); len(p.Moves) != 0 || !slices.Equal(p.Stays, stay) {
+		t.Errorf("then %+v", p)
+	}
+	// Not when only the other one is asked for either.
+	var album string
+	e.ok(e.store.DB().QueryRow(`SELECT album_id FROM song WHERE path = 'de/1.mp3'`).Scan(&album))
+	p, err := e.job.PreviewPaths(e.ctx, Naming{Albums: []string{album}})
+	e.ok(err)
+	if len(p.Moves) != 0 || len(p.Stays) != 2 {
+		t.Errorf("%+v", p)
+	}
+}
+
+func TestTheEditionAskedForGetsAFreeFolder(t *testing.T) {
+	e := named(t, "{artist}/{album}/{track} {title}")
+	twoEditions(e)
+	var album string
+	e.ok(e.store.DB().QueryRow(`SELECT album_id FROM song WHERE path = 'de/1.mp3'`).Scan(&album))
+	p, err := e.job.PreviewPaths(e.ctx, Naming{Albums: []string{album}})
+	e.ok(err)
+	if len(p.Moves) != 3 || len(p.Stays) != 0 {
+		t.Errorf("%+v", p)
+	}
+}
+
+func TestAFolderMeantForSeveralAlbumsIsShared(t *testing.T) {
+	e := named(t, "{artist}/{album} - {title}")
+	twoEditions(e)
+	p := e.plan()
+	songs := 0
+	for _, m := range p.Moves {
+		if m.SongID != "" {
+			songs++
+		}
+	}
+	// "One" is on both.
+	if songs != 4 || len(p.Stays) != 1 || p.Stays[0].Reason != StaysTaken {
+		t.Errorf("%+v", p)
+	}
+}
+
+func TestTheBetterCopyGetsTheName(t *testing.T) {
+	e := named(t, "{artist}/{album}/{title}")
+	e.song("a/1.mp3", "One", "X", "Al", 1)
+	e.song("b/1.mp3", "One", "X", "Al", 1)
+	e.scan()
+	for _, better := range []string{"a/1.mp3", "b/1.mp3"} {
+		_, err := e.store.DB().Exec(`UPDATE song SET bitrate = CASE path WHEN ? THEN 320 ELSE 128 END`, better)
+		e.ok(err)
+		if p := e.plan(); len(p.Moves) != 1 || p.Moves[0].From != better {
+			t.Errorf("%s: %+v", better, p)
+		}
+	}
+}
+
+func TestAResolvedDuplicateFreesItsName(t *testing.T) {
+	e := named(t, "{artist}/{album}/{track} {title}")
+	e.song("X/Al/01 One.mp3", "One", "X", "Al", 1)
+	e.song("X/Al/01 One (1).mp3", "One", "X", "Al", 1)
+	e.scan()
+	before := e.ids()
+	kept, other := before["X/Al/01 One (1).mp3"], before["X/Al/01 One.mp3"]
+	d := duplicates.New(e.store, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e.ok(d.Start(e.ctx, store.DuplicateScope{}))
+	for range 200 {
+		if !d.Status().Running {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	var group string
+	e.ok(e.store.DB().QueryRow(`SELECT id FROM duplicate_group`).Scan(&group))
+	_, err := d.Resolve(e.ctx, group, kept, func(f func() error) error { return f() })
+	e.ok(err)
+	e.scan()
+
+	c := e.rename()
+
+	const aside = ".beacon-duplicates/X/Al/01 One.mp3"
+	if c.State != store.TagDone || c.Written != 1 {
+		t.Fatalf("%+v", c)
+	}
+	if at := e.ids(); at["X/Al/01 One.mp3"] != kept || at[aside] != other {
+		t.Fatalf("%v", at)
+	}
+	e.isDisk("X/Al/01 One.mp3", aside)
+
+	// Put back by hand, it is the song it was.
+	e.undo(c.ID)
+	e.ok(os.Rename(e.path(aside), e.path("X/Al/01 One.mp3")))
+	e.scan()
+	if at := e.ids(); at["X/Al/01 One.mp3"] != other || at["X/Al/01 One (1).mp3"] != kept {
+		t.Errorf("%v, was %v", at, before)
+	}
+}

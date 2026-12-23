@@ -162,11 +162,24 @@ where one is missing, replace, or leave them.
 - Album artist, year and genre are the album's, not the song's, so that one
   album goes into one folder.
 - Never over an existing file. Lyrics go with their song, covers and
-  booklets with the whole album, and folders left empty are removed. What
+  booklets with the whole album, above its disc folders if it gets some, and
+  folders left empty are removed. What
   lies in a folder with other music stays there.
 - File by file, each recorded before it moves, rather than all or nothing: a
   library of 20,000 songs cannot be taken back because of one file. A stop
   halfway leaves a change that can be undone as far as it got.
+- Album by album, songs first and then what is beside them, so that a stop
+  costs one album its cover, not all of them. The next renaming finds what was
+  left behind in the history and moves it after its music.
+- Two albums that Beacon tells apart never share a folder the pattern makes
+  for an album: the one with songs there already gets it, the other stays.
+- Of copies with the same path the one the duplicates would keep gets it. A
+  resolved duplicate's entry moves into the trash folder with its file, so
+  that its old path is free.
+- A file that cannot be moved is skipped and named, the others go on. Only a
+  library out of reach or read-only ends it.
+- A song without a title tag stays: its title is the file's name, which would
+  get longer with every renaming.
 - Many shares do not tell upper from lower case. A folder there in another
   case is taken as it is, and two names that differ in case only count as one.
 - The path in the database changes with the file, so the song keeps its id

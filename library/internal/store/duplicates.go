@@ -5,8 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/mihaitom/beacon/library/internal/tags"
 )
 
 // DuplicateCandidate is a present song as the duplicate search sees it.
@@ -542,12 +545,15 @@ func (s *Store) ResolveDuplicates(ctx context.Context, groupID string, keep Dupl
 			return err
 		}
 	}
-	for _, id := range others {
+	for i, id := range others {
 		if err := carrySong(ctx, tx, id, keep.ID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE song SET missing = 1, missing_since = ? WHERE id = ?`,
 			time.Now().Unix(), id); err != nil {
+			return err
+		}
+		if err := setAside(ctx, tx, moves[i]); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_move WHERE song_id = ?`, id); err != nil {
@@ -757,4 +763,33 @@ func carryAnnotations(ctx context.Context, tx *sql.Tx, itemType, from, to string
 // likeEscape keeps a word's % and _ literal under ESCAPE '\'.
 func likeEscape(w string) string {
 	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(w)
+}
+
+// DuplicatesFolder is where a library's resolved copies go, at its top.
+const DuplicatesFolder = ".beacon-duplicates"
+
+// setAside has a copy's song be where its file went, so that its old path
+// is free for the one kept. A scan never looks there, so it stays missing.
+func setAside(ctx context.Context, tx *sql.Tx, m DuplicateMove) error {
+	var library int64
+	var root, old string
+	if err := tx.QueryRowContext(ctx, `SELECT l.id, l.path, s.path FROM song s JOIN library l ON l.id = s.library_id
+		WHERE s.id = ?`, m.SongID).Scan(&library, &root, &old); err != nil {
+		return err
+	}
+	to := DuplicatesFolder + "/" + old
+	if rel, err := filepath.Rel(root, m.To); err == nil {
+		to = tags.NFC(filepath.ToSlash(rel))
+	}
+	// An earlier copy had the name, and its file is gone from the trash.
+	var taken bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM song WHERE library_id = ? AND path = ? AND id != ?)`,
+		library, to, m.SongID).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		to = DuplicatesFolder + "/" + m.SongID + "/" + old
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE song SET path = ? WHERE id = ?`, to, m.SongID)
+	return err
 }

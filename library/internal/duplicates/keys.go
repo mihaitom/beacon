@@ -7,6 +7,8 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
 // Lengths closer than this are the same outright; further apart, the
@@ -160,6 +162,9 @@ func formatRank(suffix string) int {
 	}
 	return 0
 }
+
+// Better is better for songs outside a search.
+func Better(a, b store.DuplicateCandidate) bool { return better(newCandidate(a), newCandidate(b)) }
 
 // better says whether a is the copy to keep over b: format, then bitrate,
 // then a remaster, then not a "(1)" copy, then size; the path last, so the

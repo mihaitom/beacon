@@ -52,6 +52,9 @@
 
             <template v-if="plan.stays.length">
               <h3 class="eyebrow-label panel-title">{{ $t('tagging.rename.stays') }}</h3>
+              <p v-if="anyTaken" class="text-body-small text-medium-emphasis">
+                {{ $t('tagging.rename.duplicateHint') }}
+              </p>
               <ul class="beacon-panel beacon-panel--flush rename-dialog__list">
                 <li v-for="file in shownStays" :key="file.path" class="rename-dialog__move">
                   <span class="text-body-medium">{{ file.path }}</span>
@@ -147,14 +150,17 @@ export default {
     shownStays(): RenamePlan['stays'] {
       return this.plan?.stays.slice(0, this.staysShown) ?? []
     },
+    anyTaken(): boolean {
+      return this.plan?.stays.some((file) => file.reason === 'taken') ?? false
+    },
     summary(): string {
       const { songs, right, moveCount } = this.plan!
-      const parts = moveCount
-        ? [this.$t('tagging.rename.songs', { n: this.$n(songs) }, songs)]
-        : [this.$t('tagging.rename.none')]
-      if (moveCount > songs) {
-        const beside = moveCount - songs
-        parts.push(this.$t('tagging.rename.beside', { n: this.$n(beside) }, beside))
+      const beside = moveCount - songs
+      const parts = moveCount ? [] : [this.$t('tagging.rename.none')]
+      if (songs) parts.push(this.$t('tagging.rename.songs', { n: this.$n(songs) }, songs))
+      if (beside) {
+        const words = songs ? 'tagging.rename.beside' : 'tagging.rename.left'
+        parts.push(this.$t(words, { n: this.$n(beside) }, beside))
       }
       if (right) parts.push(this.$t('tagging.rename.right', { n: this.$n(right) }, right))
       return parts.join(' ')

@@ -31,7 +31,10 @@ func match(newFiles []*readFile, gone []*store.KnownFile) map[int]int {
 	goneKeys := []func(*store.KnownFile) string{
 		func(k *store.KnownFile) string { return k.ReleaseTrackID },
 		func(k *store.KnownFile) string { return tagKey(k.Title, k.Artist, k.Album) },
-		func(k *store.KnownFile) string { return withoutSuffix(k.Path) },
+		// A resolved duplicate put back is at the path it had before.
+		func(k *store.KnownFile) string {
+			return withoutSuffix(strings.TrimPrefix(k.Path, store.DuplicatesFolder+"/"))
+		},
 	}
 	for tier := range tiers {
 		byKey := map[string][]int{}

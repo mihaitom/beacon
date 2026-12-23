@@ -12,10 +12,10 @@ import (
 
 // ReadVersion goes up whenever Parse reads a file differently, or what is
 // stored from it is worked out differently (2: Fold keeps Japanese and
-// other non-Latin marks, so song order titles change). A library read with
-// an older one has every file read again on its next scan, since an
+// other non-Latin marks, so song order titles change; 3: whether a file has
+// a title of its own). A library read with an older one has every file read again on its next scan, since an
 // unchanged file is otherwise never looked at twice.
-const ReadVersion = 2
+const ReadVersion = 3
 
 // VariousArtistsMBID is MusicBrainz' "Various Artists", the album artist
 // of a compilation that names none.

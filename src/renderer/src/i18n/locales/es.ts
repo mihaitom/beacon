@@ -570,13 +570,16 @@ export default {
       songs: 'Una canción recibe una ruta nueva. | {n} canciones reciben una ruta nueva.',
       beside:
         'Un archivo que está al lado se mueve con ellas. | {n} archivos que están al lado, como portadas y letras, se mueven con ellas.',
+      left: 'Un archivo que quedó atrás al renombrar sigue a su música. | {n} archivos que quedaron atrás al renombrar siguen a su música.',
       right: 'Una ya está en su sitio. | {n} ya están en su sitio.',
       none: 'No hay nada que renombrar.',
       more: 'y uno más | y {n} más',
       stays: 'Estos se quedan donde están',
+      duplicateHint: '¿La misma canción dos veces? Ordena primero en Herramientas > Duplicados.',
       why: {
         missing: 'Falta este valor: {about}',
         taken: 'Allí ya hay otro archivo, o es el sitio de una canción que falta: {path}',
+        album: 'Esta carpeta ya es de otro álbum, por ejemplo de otra edición: {path}',
         gone: 'El archivo ya no está.',
         link: 'Un enlace simbólico, que desde otro sitio podría no llevar a nada.',
         disk: 'La carpeta nueva está en otro disco.',
@@ -587,8 +590,7 @@ export default {
       saved: 'Archivos renombrados: {name}',
       notSaved: 'Archivos no renombrados: {name}',
       filesWritten: 'Un archivo renombrado. | {n} archivos renombrados.',
-      filesSkipped:
-        'Un archivo se quedó donde está: se ha movido desde entonces o su sitio anterior está ocupado. | {n} archivos se quedaron donde están: se han movido desde entonces o su sitio anterior está ocupado.',
+      filesSkipped: 'Un archivo se quedó donde estaba. | {n} archivos se quedaron donde estaban.',
       partial: 'No se renombraron todos los archivos: {why}',
     },
     discard: {
@@ -2924,6 +2926,7 @@ export default {
       redo: 'Rehacer',
       skipped: 'Cambiado desde entonces, así que no se tocó: {fields}',
       skippedSong: 'El archivo ya no está en la biblioteca.',
+      skippedBeside: 'Se quedó porque no se pudo mover su música.',
       skippedPath:
         'El archivo se ha movido desde entonces o su sitio anterior está ocupado, así que se quedó donde está.',
     },

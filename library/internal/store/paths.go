@@ -15,11 +15,17 @@ type NamedSong struct {
 	Genre, ReleaseType  string
 	Suffix              string
 	GroupedArtist       string // the album's, as Beacon shows it
+	AlbumID             string
+	Bitrate             int
+	Size                int64
+	// Untitled: the file has no title, Title is made from its name.
+	Untitled bool
 }
 
 const namedSong = `SELECT s.id, s.path, s.title, s.artist, s.album_artist, s.album, s.album_version, s.compilation,
 		coalesce(a.year, s.year), coalesce(a.original_year, s.original_year), s.disc, s.track,
-		coalesce(a.genre, ''), coalesce(json_extract(s.release_types, '$[0]'), ''), s.suffix, coalesce(a.album_artist, '')
+		coalesce(a.genre, ''), coalesce(json_extract(s.release_types, '$[0]'), ''), s.suffix, coalesce(a.album_artist, ''), s.untitled,
+		coalesce(s.album_id, ''), s.bitrate, s.size
 	FROM song s LEFT JOIN album a ON a.id = s.album_id
 	WHERE s.missing = 0 AND s.library_id = ?1`
 
@@ -33,7 +39,8 @@ func (s *Store) namedSongs(ctx context.Context, query string, args ...any) ([]Na
 	for rows.Next() {
 		var n NamedSong
 		if err := rows.Scan(&n.ID, &n.Path, &n.Title, &n.Artist, &n.AlbumArtist, &n.Album, &n.Version, &n.Compilation,
-			&n.Year, &n.OriginalYear, &n.Disc, &n.Track, &n.Genre, &n.ReleaseType, &n.Suffix, &n.GroupedArtist); err != nil {
+			&n.Year, &n.OriginalYear, &n.Disc, &n.Track, &n.Genre, &n.ReleaseType, &n.Suffix, &n.GroupedArtist, &n.Untitled,
+			&n.AlbumID, &n.Bitrate, &n.Size); err != nil {
 			return nil, err
 		}
 		out = append(out, n)
@@ -113,4 +120,42 @@ func (s *Store) FileMoved(ctx context.Context, id string, f TagChangeFile) error
 		return err
 	}
 	return tx.Commit()
+}
+
+// TagFileSkipped records why a renaming left one of its files where it is.
+func (s *Store) TagFileSkipped(ctx context.Context, id string, position int, reason string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE tag_change_file SET skipped = ? WHERE change_id = ? AND position = ?`,
+		jsonList([]string{reason}), id, position)
+	return err
+}
+
+// LeftBehind is a file beside the songs that a renaming was to move and
+// did not get to.
+type LeftBehind struct{ Path, To string }
+
+// LeftBehind are a library's, unless a later renaming moved something from
+// there or the one that left it was undone.
+func (s *Store) LeftBehind(ctx context.Context, libraryID int64) ([]LeftBehind, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT f.path, f.to_path, f.written = 0 AND c.undone = 0
+		FROM tag_change_file f JOIN tag_change c ON c.id = f.change_id
+		WHERE f.library_id = ? AND c.what = 'paths' AND f.song_id IS NULL AND f.to_path != ''
+		ORDER BY c.created_at DESC, c.rowid DESC, f.position`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LeftBehind
+	seen := map[string]bool{}
+	for rows.Next() {
+		var l LeftBehind
+		var left bool
+		if err := rows.Scan(&l.Path, &l.To, &left); err != nil {
+			return nil, err
+		}
+		if left && !seen[l.Path] {
+			out = append(out, l)
+		}
+		seen[l.Path] = true
+	}
+	return out, rows.Err()
 }

@@ -296,3 +296,19 @@ func component(s string) string {
 	}
 	return s
 }
+
+// InFolder: a value is part of the folders a pattern makes, not only of the
+// file's name.
+func (p Pattern) InFolder(name string) bool {
+	seen, in := false, false
+	var walk func([]part)
+	walk = func(parts []part) {
+		for _, x := range parts {
+			seen = seen || slices.Contains(x.names, name)
+			in = in || (seen && strings.Contains(x.text, slash))
+			walk(x.optional)
+		}
+	}
+	walk(p.parts)
+	return in
+}

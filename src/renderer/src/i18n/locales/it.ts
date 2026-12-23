@@ -567,13 +567,16 @@ export default {
       songs: 'Un brano riceve un nuovo percorso. | {n} brani ricevono un nuovo percorso.',
       beside:
         'Un file accanto si sposta con loro. | {n} file accanto, come copertine e testi, si spostano con loro.',
+      left: 'Un file rimasto indietro durante una rinomina precedente segue la sua musica. | {n} file rimasti indietro durante una rinomina precedente seguono la loro musica.',
       right: 'Uno è già al posto giusto. | {n} sono già al posto giusto.',
       none: 'Non c’è nulla da rinominare.',
       more: 'e un altro | e altri {n}',
       stays: 'Questi restano dove sono',
+      duplicateHint: 'Lo stesso brano due volte? Prima fai ordine in Strumenti > Duplicati.',
       why: {
         missing: 'Manca questo valore: {about}',
         taken: 'Lì c’è già un altro file, o è il posto di un brano mancante: {path}',
+        album: 'Questa cartella è già di un altro album, per esempio di un’altra edizione: {path}',
         gone: 'Il file non c’è più.',
         link: 'Un collegamento simbolico, che da un altro posto potrebbe non portare a nulla.',
         disk: 'La nuova cartella è su un altro disco.',
@@ -584,8 +587,7 @@ export default {
       saved: 'File rinominati: {name}',
       notSaved: 'File non rinominati: {name}',
       filesWritten: 'Un file rinominato. | {n} file rinominati.',
-      filesSkipped:
-        'Un file è rimasto dov’è: nel frattempo è stato spostato, o il suo vecchio posto è occupato. | {n} file sono rimasti dove sono: nel frattempo sono stati spostati, o il loro vecchio posto è occupato.',
+      filesSkipped: 'Un file è rimasto dov’era. | {n} file sono rimasti dov’erano.',
       partial: 'Non tutti i file sono stati rinominati: {why}',
     },
     discard: {
@@ -2914,6 +2916,7 @@ export default {
       redo: 'Ripristina',
       skipped: 'Cambiato nel frattempo, quindi non toccato: {fields}',
       skippedSong: 'Il file non è più nella libreria.',
+      skippedBeside: 'È rimasto perché non è stato possibile spostare la sua musica.',
       skippedPath:
         'Il file nel frattempo è stato spostato, o il suo vecchio posto è occupato: è rimasto dov’è.',
     },

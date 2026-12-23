@@ -573,14 +573,18 @@ export default {
       songs: 'Ein Song bekommt einen neuen Pfad. | {n} Songs bekommen einen neuen Pfad.',
       beside:
         'Eine Datei daneben zieht mit um. | {n} Dateien daneben, etwa Cover und Songtexte, ziehen mit um.',
+      left: 'Eine Datei, die beim letzten Umbenennen liegen blieb, folgt ihrer Musik. | {n} Dateien, die beim letzten Umbenennen liegen blieben, folgen ihrer Musik.',
       right: 'Einer liegt schon richtig. | {n} liegen schon richtig.',
       none: 'Es gibt nichts umzubenennen.',
       more: 'und eine weitere | und {n} weitere',
       stays: 'Diese bleiben, wo sie sind',
+      duplicateHint: 'Gleicher Song doppelt? Räum erst unter Werkzeuge > Duplikate auf.',
       why: {
         missing: 'Dieser Wert fehlt: {about}',
         taken:
           'Dort liegt schon eine andere Datei, oder der Platz gehört einem fehlenden Song: {path}',
+        album:
+          'Diesen Ordner hat schon ein anderes Album, zum Beispiel eine andere Ausgabe: {path}',
         gone: 'Die Datei ist nicht mehr da.',
         link: 'Ein symbolischer Link, der von woanders aus ins Leere führen könnte.',
         disk: 'Der neue Ordner liegt auf einem anderen Datenträger.',
@@ -591,8 +595,7 @@ export default {
       saved: 'Dateien umbenannt: {name}',
       notSaved: 'Dateien nicht umbenannt: {name}',
       filesWritten: 'Eine Datei umbenannt. | {n} Dateien umbenannt.',
-      filesSkipped:
-        'Eine Datei blieb, wo sie ist: Sie liegt inzwischen woanders, oder ihr alter Platz ist belegt. | {n} Dateien blieben, wo sie sind: Sie liegen inzwischen woanders, oder ihr alter Platz ist belegt.',
+      filesSkipped: 'Eine Datei blieb, wo sie war. | {n} Dateien blieben, wo sie waren.',
       partial: 'Nicht alle Dateien wurden umbenannt: {why}',
     },
     discard: {
@@ -2927,6 +2930,7 @@ export default {
       redo: 'Wiederholen',
       skipped: 'Seitdem geändert, deshalb unangetastet: {fields}',
       skippedSong: 'Die Datei ist nicht mehr in der Bibliothek.',
+      skippedBeside: 'Sie blieb liegen, weil ihre Musik nicht verschoben werden konnte.',
       skippedPath:
         'Die Datei liegt inzwischen woanders, oder ihr alter Platz ist belegt. Sie blieb, wo sie ist.',
     },

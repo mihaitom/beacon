@@ -366,10 +366,21 @@ or for the whole library in the settings. You see every old and new path before.
 Good to know:
 
 - Nothing is overwritten. If another file is in the way, the song stays where it
-  is and Beacon says so. The same goes for a song without a value the path needs.
+  is and Beacon says so. The same goes for a song without a value the path needs,
+  and for a file Beacon may not move. The others move all the same.
+- Of the same song twice, the better file gets the name and the other stays.
+  Tidy up under Tools > Duplicates first.
+- Two editions of an album that would end up in one folder are not mixed: one
+  moves, the other stays. `{version}` in the path tells them apart where the
+  files have that tag.
 - Lyrics move with their song. Covers, booklets and everything else in the
   folder move once all of its music goes to the same place, and folders left
-  empty are removed.
+  empty are removed. For an album split into disc folders they go into the
+  folder above.
+- If Beacon is stopped halfway, rename once more: it carries on, covers left
+  behind included.
+- A Synology NAS puts hidden `@eaDir` folders beside the music. Beacon leaves
+  them alone, so the old folders stay there with nothing else in them.
 - Playlists, favourites, ratings and plays in Beacon stay with the song. Other
   programs that know the files by their path, a download client or a cue sheet
   for example, no longer find them.

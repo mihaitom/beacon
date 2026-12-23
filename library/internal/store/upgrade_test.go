@@ -140,3 +140,32 @@ func column(t *testing.T, db *sql.DB, query string, args ...any) []string {
 	}
 	return out
 }
+
+// A duplicate resolved before 0034 leaves its path to the copy kept, a song
+// deleted or merely missing keeps its own.
+func TestResolvedDuplicatesAreSetAside(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE TABLE song (id TEXT, library_id INTEGER, path TEXT, missing INTEGER, deleted_at INTEGER, UNIQUE (library_id, path));
+		CREATE TABLE trash_file (song_id TEXT, kind TEXT, main INTEGER);
+		INSERT INTO song VALUES ('dup', 1, 'a.mp3', 1, 0), ('gone', 1, 'b.mp3', 1, 0), ('deleted', 1, 'c.mp3', 1, 5), ('back', 1, 'd.mp3', 0, 0);
+		INSERT INTO trash_file VALUES ('dup', 'duplicate', 1), ('deleted', 'deleted', 1), ('back', 'duplicate', 1);`)
+	body, err := migrations.ReadFile("migrations/0034_duplicates_set_aside.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(string(body))
+	got := strings.Join(column(t, db, `SELECT path FROM song ORDER BY id`), " ")
+	if got != "d.mp3 c.mp3 .beacon-duplicates/a.mp3 b.mp3" {
+		t.Errorf("%s", got)
+	}
+}

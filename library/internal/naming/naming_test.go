@@ -95,3 +95,15 @@ func TestALongNameKeepsWholeLetters(t *testing.T) {
 		t.Errorf("%d bytes", len(got))
 	}
 }
+
+func TestInFolder(t *testing.T) {
+	for pattern, want := range map[string]bool{
+		"{artist}/{album}/{title}": true, "[{version|album}/]{title}": true, "{artist}/{album} - {title}": false,
+		"{artist}/{title}": false, "{artist}/{title}[ ({album})]": false,
+	} {
+		p, err := Parse(pattern)
+		if err != nil || p.InFolder(Album) != want {
+			t.Errorf("%s: %v, %v", pattern, !want, err)
+		}
+	}
+}
