@@ -1,8 +1,18 @@
 <template>
   <li class="tag-review-row">
-    <div class="tag-review-row__main">
+    <div class="tag-review-row__main" :class="{ 'tag-review-row__main--out': leftOut }">
       <span class="text-body-small text-medium-emphasis tag-review-row__file" :title="file.path">
-        {{ name }}
+        <v-checkbox-btn
+          v-if="optional"
+          :model-value="!leftOut"
+          :disabled="file.locked === 'unreadable'"
+          :aria-label="$t('importing.bench.include', { title })"
+          color="primary"
+          density="compact"
+          class="tag-review-row__tick"
+          @update:model-value="$emit('take', !!$event)"
+        />
+        <span class="tag-review-row__name">{{ name }}</span>
       </span>
       <component
         :is="paired ? 'button' : 'span'"
@@ -50,7 +60,7 @@
         :aria-label="$t('tagging.steps.saved')"
       />
       <button
-        v-else-if="!locked && changes.length"
+        v-else-if="!locked && !leftOut && changes.length"
         type="button"
         class="text-body-small text-medium-emphasis tag-review-row__toggle"
         :aria-expanded="open"
@@ -60,11 +70,15 @@
         {{ $t('tagging.fieldCount', { n: $n(changes.length) }, changes.length) }}
         <v-icon :icon="open ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="16" />
       </button>
-      <span v-else-if="!locked" class="text-body-small text-medium-emphasis tag-review-row__toggle">
+      <span
+        v-else-if="!locked && !leftOut"
+        class="text-body-small text-medium-emphasis tag-review-row__toggle"
+      >
         {{ $t('tagging.unchanged') }}
       </span>
     </div>
-    <p v-if="doubts" class="text-body-small text-warning tag-review-row__doubt">
+    <p v-if="remark" class="text-body-small text-medium-emphasis">{{ remark }}</p>
+    <p v-if="doubts && !leftOut" class="text-body-small text-warning tag-review-row__doubt">
       <v-icon icon="mdi-alert-outline" size="16" />
       {{ doubts }}
     </p>
@@ -107,8 +121,13 @@ export default {
     /** Its new values are in the file. */
     written: { type: Boolean, default: false },
     startOpen: { type: Boolean, default: false },
+    /** Nothing is done to it; `optional` offers the choice. */
+    leftOut: { type: Boolean, default: false },
+    optional: { type: Boolean, default: false },
+    /** A line about it. */
+    remark: { type: String, default: '' },
   },
-  emits: ['choose'],
+  emits: ['choose', 'take'],
   data() {
     return { open: this.startOpen }
   },
@@ -168,7 +187,24 @@ export default {
   min-height: 36px;
 }
 
+/* Its tick stays as clear as the others. */
+.tag-review-row__main--out > :not(.tag-review-row__file),
+.tag-review-row__main--out .tag-review-row__name {
+  opacity: 0.45;
+}
+
 .tag-review-row__file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tag-review-row__tick {
+  flex: none;
+}
+
+.tag-review-row__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

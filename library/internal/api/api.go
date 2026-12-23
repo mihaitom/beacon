@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/duplicates"
+	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/loginlimit"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -58,6 +59,7 @@ type Server struct {
 	tagsWriting bool
 	// takeIn is nil until WithTakeIn.
 	takeIn  *takein.Job
+	imports *importing.Job
 	version string
 	log     *slog.Logger
 	setup   Setup
@@ -235,6 +237,10 @@ func (s *Server) routes() map[string]route {
 		"GET /tagging/changes/{id}/files": {adminOnly, s.tagChangeFiles},
 		"GET /tagging/paths/plans/{list}": {adminOnly, s.pathsPlanned},
 		"POST /tagging/changes/{id}/undo": {adminOnly, s.tagUndo},
+
+		"GET /import":             {adminOnly, s.importStatus},
+		"GET /import/albums/{id}": {adminOnly, s.importAlbum},
+		"POST /import/take":       {adminOnly, s.importTake},
 
 		"POST /take-in":     {adminOnly, s.takeInStart},
 		"GET /take-in/{id}": {adminOnly, s.takeInDownload},

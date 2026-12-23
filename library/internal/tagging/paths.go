@@ -552,7 +552,7 @@ func (p *planner) leftBehind(right []string, left []store.LeftBehind, goes map[s
 		stays[s.Path] = true
 	}
 	for _, l := range left {
-		if isMusic(l.Path) || stays[l.Path] {
+		if IsMusic(l.Path) || stays[l.Path] {
 			continue
 		}
 		// Lyrics go to their song, whatever else is in the folder.
@@ -936,6 +936,10 @@ func makeDirs(dir string, mode os.FileMode) error {
 	return nil
 }
 
+// RemoveEmpty removes folders nothing is left in, for whoever moved files out
+// of dir below root.
+func RemoveEmpty(root, dir string) { removeEmpty(root, dir) }
+
 // removeEmpty removes a folder and those above it as long as nothing is in
 // them, never the library's own.
 func removeEmpty(root, dir string) {
@@ -1043,6 +1047,10 @@ func (t *tree) spelled(rel string) string {
 	return path.Join(at, path.Base(rel))
 }
 
+// Spelled is a new file's path below root, with its folders written as those
+// there are.
+func Spelled(root, rel string) string { return newTree(root).spelled(rel) }
+
 // is says whether the names rel and there, which differ in case, are one
 // on disk. A folder only planned so far takes them as one.
 func (t *tree) is(rel, there string) bool {
@@ -1134,16 +1142,16 @@ func (t *tree) hasMusic(dir string, arrived map[string]bool) bool {
 			if !scanner.SkipDir(name) && t.hasMusic(p, arrived) {
 				return true
 			}
-		} else if !arrived[p] && isMusic(name) {
+		} else if !arrived[p] && IsMusic(name) {
 			return true
 		}
 	}
 	return false
 }
 
-// isMusic takes in what the scanner does not read: such a file stays, and
+// IsMusic takes in what the scanner does not read: such a file stays, and
 // what is beside it is as much its own.
-func isMusic(name string) bool {
+func IsMusic(name string) bool {
 	switch s := suffixOf(name); s {
 	case "dff", "tak", "tta", "shn", "mka", "mkv", "avi":
 		return true

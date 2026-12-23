@@ -2,7 +2,8 @@
 
 Status: packages A (tagging) and B (renaming) are built on `feature/tagging`
 (2026-12-23) and tried with copies of real albums on an SMB share, saved,
-renamed and undone. Open: AcoustID with a real account. C is planned. This is phase 9 of `own-library.md`, worked
+renamed and undone. Open: AcoustID with a real account. C (importing) is built
+on `feature/import`; open there: the live test on an SMB share. This is phase 9 of `own-library.md`, worked
 out in more detail and widened by renaming and an import folder.
 
 For Beacon's own library only, for administrators, in the desktop shell only,
@@ -252,6 +253,34 @@ where one is missing, replace, or leave them.
 - Separate mounts allow no rename: copy, check, tag, file, and only then
   remove the original. Hardlinked files, often still seeded, stay where they
   are.
+
+Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
+
+- **Arrived** means that Beacon saw a file unchanged for a minute and nothing
+  beside it is named like a download under way (`.part`, `.!qB`, ...). Looked at
+  every half minute while the page is open or something is arriving, else every
+  five minutes: network shares report no changes.
+- **An album** is a folder with its disc folders. Where a folder's files name
+  several albums, each is one of its own, so a pile of loose files works too.
+- **Matches** are asked for by the library, through connect, with the
+  library's own token. Clear is a match with a score of 90 or more, as many
+  songs as the edition has, and every song paired without a doubt.
+- **One album goes in as a whole or not at all.** Every song is copied beside
+  the library's music (`.beacon-import/`), read back, tagged and named before
+  the first gets its place; the originals go only when all have theirs. A
+  journal (`import_file`) says after a stop whether to take back or to finish.
+- **Already there** means the same song on the same album. The same recording
+  on another one, a best-of say, is no reason to leave it out. Such a song can
+  be taken in all the same, and gets a name of its own.
+- **What stays**, hardlinked or on a read-only mount, is remembered and not
+  offered again until the file changes or its library is removed.
+- **Covers, booklets and lyrics** go with the album, once all music of their
+  folder is taken in.
+- A missing title or artist gets a placeholder in the path, as for downloads.
+- `/import` inside the music, also through a second mount of the same folder,
+  is refused: its files would be songs already.
+- An import cannot be undone: the original is gone, and a song can be edited or
+  deleted like any other.
 
 ## Left out
 

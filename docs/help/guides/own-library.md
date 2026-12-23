@@ -98,10 +98,12 @@ each started by hand, never by itself:
 - **Deleting songs** moves them into a `.beacon-deleted` folder.
 - **Add to library** on an added server's music writes the songs into a
   library.
+- **Importing** copies an album from the import folder into a library, and then
+  removes it from the import folder.
 
 Moved files stay there for 30 days and can be restored until then. Mount the
 music read-only (`/srv/music:/music:ro`) and Beacon plays everything just the
-same; measuring, editing tags, deleting, resolving duplicates and adding to it are then
+same; measuring, editing tags, deleting, resolving duplicates, importing and adding to it are then
 refused for it.
 
 ## The first account
@@ -399,6 +401,50 @@ Good to know:
   for example, no longer find them.
 - It can be undone for 30 days under Tools > Tags & files. A file that has moved on since
   stays where it is.
+
+## Importing new albums
+
+New music can wait in a folder of its own, the one your downloads or ripped
+CDs land in, until you file it into a library. Mount that folder at `/import`:
+
+```yaml
+    volumes:
+      - /srv/music:/music
+      - /srv/import:/import
+```
+
+It has to lie outside of your music. If one is part of the other, Beacon says
+so and leaves it alone. With `PUID` set, that user has to be allowed to delete
+in the import folder too.
+
+Tools > Import then lists the albums in it, in the desktop layout and for
+administrators:
+
+1. **Beacon waits until an album has arrived.** Nothing in its folder may have
+   changed for a minute, and no download may be under way there. A folder with
+   disc folders in it (`CD1`, `CD2`) is one album. Loose files are sorted by
+   the album their tags name.
+2. **It looks the album up at MusicBrainz.** If everything fits, the match
+   is clear, and all clear ones can be taken in together. If not, Beacon says
+   why, for example that only 7 of 12 songs are here. Open the album to choose
+   another edition, or to edit its tags by hand. You can also take it in just
+   as it is.
+3. **You pick the library and confirm.** Nothing is moved before.
+
+The songs are tagged, named by the library's path (see "Renaming files") and
+filed. Lyrics go along with their song. Covers and booklets go along once all the
+music in their folder does. The originals are removed only after every song of
+the album is in its place. If something goes wrong before that, the album stays
+in the import folder as it was.
+
+- **Songs the library has already**, on the same album, are marked and stay in
+  the import folder. Nothing is overwritten. If you select one by hand, it is
+  added beside the one that is there.
+- **Files a torrent client still shares** through a hard link stay where they
+  are, and so does everything in a folder mounted read-only (`:ro`). They are
+  copied, and not offered again.
+- **An import cannot be undone.** Its songs can be edited or deleted like any
+  others.
 
 ## Moving over from Navidrome, Jellyfin or Plex
 

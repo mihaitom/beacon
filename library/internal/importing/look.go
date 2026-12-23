@@ -1,0 +1,538 @@
+package importing
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagedit"
+	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/tags"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
+)
+
+// IDPrefix is what the id of a song in the import folder starts with; a
+// library's songs have none.
+const IDPrefix = "import-"
+
+// file is one in the import folder. It is not changed once its album is
+// shown: what is seen differently becomes another one.
+type file struct {
+	rel   string // below the folder, as the disk writes it
+	shown string // the same, composed
+	abs   string
+	size  int64
+	mod   time.Time
+	since time.Time // when it was first seen like this
+	song  *song     // read once it has arrived
+}
+
+func (f *file) dir() string { return path.Dir(f.rel) }
+
+func (f *file) same(fi os.FileInfo) bool { return f.size == fi.Size() && f.mod.Equal(fi.ModTime()) }
+
+// Song is a music file of an album.
+type Song struct {
+	ID       string
+	Path     string
+	Revision string
+	Duration float64
+	Size     int64
+	Format   string
+	Fields   map[string][]string
+	HasCover bool
+	// Locked is tagging's: LockedUnreadable stays where it is,
+	// LockedUnsupported goes along with the tags it has.
+	Locked string
+}
+
+type song struct {
+	Song
+	*file
+	raw   map[string][]string // its tags as TagLib keys them
+	track tags.Track
+	known store.MoveInSong
+}
+
+// unfinished are names of downloads under way, or files beside one.
+var unfinished = regexp.MustCompile(`(?i)\.(part|partial|filepart|crdownload|download|aria2|!qb|!ut|bts|tmp|temp)$|` +
+	// rsync's: .01 Song.flac.Xa3f9Z
+	`^\..+\.[a-z0-9]{2,5}\.[A-Za-z0-9]{6}$`)
+
+// junk is what systems leave in folders by themselves.
+var junk = map[string]bool{".ds_store": true, "thumbs.db": true, "desktop.ini": true}
+
+// look walks the folder and works out its albums.
+func (j *Job) look(ctx context.Context) {
+	state, removes := j.reach(ctx)
+	if state != OK {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		if j.state != state && state != Off {
+			j.log.Warn("the import folder is not used", "path", j.root, "why", state)
+		}
+		j.state, j.looked, j.albums = state, j.now(), map[string]*Album{}
+		return
+	}
+	j.mu.Lock()
+	changes := j.changes
+	j.mu.Unlock()
+	j.recover(ctx)
+	hidden, kept, err := j.hidden(ctx)
+	if err != nil {
+		j.log.Error("what stayed in the import folder is not known", "err", err)
+		return
+	}
+	w := &walker{job: j, hidden: hidden, files: map[string]*file{}, unfinished: map[string]bool{}}
+	if err := w.walk(ctx, "."); err != nil {
+		if ctx.Err() == nil {
+			j.log.Warn("the import folder cannot be read", "path", j.root, "err", err)
+			j.mu.Lock()
+			j.state, j.looked = Unreachable, j.now()
+			j.mu.Unlock()
+		}
+		return
+	}
+	j.seen = w.files
+	albums := j.group(ctx, w)
+	if ctx.Err() != nil {
+		return
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.changes != changes {
+		wake(j.lookNow) // an album left meanwhile
+		return
+	}
+	busy := map[string]bool{}
+	next := map[string]*Album{}
+	for id, a := range j.albums {
+		if a.State == Queued || a.State == Taking {
+			next[id] = a
+			for _, s := range a.songs {
+				busy[s.ID] = true
+			}
+		}
+	}
+	for _, a := range albums {
+		if next[a.ID] != nil || slices.ContainsFunc(a.songs, func(s *song) bool { return busy[s.ID] }) {
+			continue
+		}
+		if old := j.albums[a.ID]; old != nil && old.files == a.files && a.State == Ready {
+			a.State, a.Error, a.Detail = old.State, old.Error, old.Detail
+			if a.State == Arriving {
+				a.State = Ready
+			}
+			a.Matching, a.Match, a.awayAt, a.Revision = old.Matching, old.Match, old.awayAt, old.Revision
+		}
+		next[a.ID] = a
+	}
+	j.state, j.removes, j.kept, j.albums, j.looked = OK, removes, kept, next, j.now()
+	wake(j.askNow)
+}
+
+// reach is what is up with the folder, and whether files can be removed.
+func (j *Job) reach(ctx context.Context) (state string, removes bool) {
+	fi, err := os.Stat(j.root)
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !fi.IsDir()) {
+		return Off, false
+	}
+	if err != nil {
+		return Unreachable, false
+	}
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return Unreachable, false
+	}
+	for _, l := range libs {
+		if overlap(j.mountInfo, j.root, l.Path) {
+			return Overlap, false
+		}
+	}
+	ro, err := tagwrite.ReadOnly(j.root)
+	return OK, err == nil && !ro && unix.Access(j.root, unix.W_OK) == nil
+}
+
+// hidden are the files that are in a library already or on their way, as
+// they were then.
+func (j *Job) hidden(ctx context.Context) (map[string]store.ImportFile, int, error) {
+	known, err := j.store.ImportFiles(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	out, kept := map[string]store.ImportFile{}, 0
+	var gone []string
+	for _, f := range known {
+		if f.State == store.ImportKept {
+			fi, err := os.Lstat(filepath.Join(j.root, f.Path))
+			switch {
+			case errors.Is(err, os.ErrNotExist) && j.holdsAnything():
+				gone = append(gone, f.Path)
+				continue
+			case err == nil && (fi.Size() != f.Size || fi.ModTime().UnixNano() != f.MtimeNS):
+				continue // another file by now: offered again
+			case err == nil:
+				kept++
+			}
+		}
+		out[f.Path] = f
+	}
+	return out, kept, j.store.ForgetImportFiles(ctx, gone...)
+}
+
+// holdsAnything: an empty folder may be a share that is not mounted.
+func (j *Job) holdsAnything() bool {
+	d, err := os.Open(j.root)
+	if err != nil {
+		return false
+	}
+	defer d.Close()
+	names, _ := d.Readdirnames(1)
+	return len(names) > 0
+}
+
+type walker struct {
+	job        *Job
+	hidden     map[string]store.ImportFile
+	files      map[string]*file
+	unfinished map[string]bool // folders with a download under way
+}
+
+func (w *walker) walk(ctx context.Context, dir string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(filepath.Join(w.job.root, dir))
+	if err != nil {
+		if dir == "." {
+			return err
+		}
+		w.job.log.Warn("a folder in the import folder cannot be read", "path", dir, "err", err)
+		w.unfinished[dir] = true // not known to be complete
+		return nil
+	}
+	for _, e := range entries {
+		name, rel := e.Name(), path.Join(dir, e.Name())
+		if e.IsDir() {
+			if !scanner.SkipDir(name) {
+				if err := w.walk(ctx, rel); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if !e.Type().IsRegular() || junk[strings.ToLower(name)] {
+			continue
+		}
+		if unfinished.MatchString(name) {
+			w.unfinished[dir] = true
+			continue
+		}
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		if _, there := w.hidden[rel]; there {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			w.unfinished[dir] = true // gone or renamed just now
+			continue
+		}
+		f := w.job.seen[rel]
+		if f == nil || !f.same(fi) {
+			f = &file{rel: rel, shown: tags.NFC(rel), abs: filepath.Join(w.job.root, rel), size: fi.Size(),
+				mod: fi.ModTime(), since: w.job.now()}
+		}
+		w.files[rel] = f
+	}
+	return nil
+}
+
+// albumFolder is the folder of the album whose songs are in dir.
+func albumFolder(dir string) string {
+	all := scanner.AlbumFolders(dir)
+	return all[len(all)-1]
+}
+
+func within(dir, folder string) bool {
+	return dir == folder || strings.HasPrefix(dir, folder+"/")
+}
+
+// owner is the folder among those with songs that a file belongs to: the
+// nearest above it.
+func owner(dir string, folders map[string][]*file) (string, bool) {
+	for ; ; dir = path.Dir(dir) {
+		if folders[dir] != nil {
+			return dir, true
+		}
+		if dir == "." {
+			return "", false
+		}
+	}
+}
+
+// group makes albums of the files: a folder with its discs, and where its
+// songs name several albums, each of those.
+func (j *Job) group(ctx context.Context, w *walker) []*Album {
+	folders, beside := map[string][]*file{}, map[string][]*file{}
+	var rest []*file
+	for _, f := range w.files {
+		if tagging.IsMusic(f.rel) {
+			at := albumFolder(f.dir())
+			folders[at] = append(folders[at], f)
+		} else {
+			rest = append(rest, f)
+		}
+	}
+	arriving := map[string]bool{}
+	for _, f := range rest {
+		if at, found := owner(f.dir(), folders); found {
+			beside[at] = append(beside[at], f)
+		}
+	}
+	for dir := range w.unfinished {
+		if at, found := owner(dir, folders); found {
+			arriving[at] = true
+		}
+	}
+	var out []*Album
+	for folder, files := range folders {
+		if ctx.Err() != nil {
+			return nil
+		}
+		byPath := func(a, b *file) int { return cmp.Compare(a.rel, b.rel) }
+		slices.SortFunc(files, byPath)
+		slices.SortFunc(beside[folder], byPath)
+		// Loose files at the top do not wait for each other.
+		wait := func(f *file) bool { return j.now().Sub(f.since) < j.settle }
+		if arriving[folder] || slices.ContainsFunc(files, wait) || slices.ContainsFunc(beside[folder], wait) {
+			out = append(out, j.arriving(folder, files, beside[folder]))
+			continue
+		}
+		out = append(out, j.settled(folder, files, beside[folder])...)
+	}
+	return out
+}
+
+// songNamedLike is the song a file belongs to by its name, "01 Song.en.lrc"
+// to "01 Song.flac": of several the one with the longest name.
+func songNamedLike(f *file, songs []*file) *file {
+	var found *file
+	for _, s := range songs {
+		if s.dir() == f.dir() && strings.HasPrefix(path.Base(f.rel), stem(path.Base(s.rel))+".") &&
+			(found == nil || len(stem(s.rel)) > len(stem(found.rel))) {
+			found = s
+		}
+	}
+	return found
+}
+
+func stem(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
+
+func shownFolder(folder string) string {
+	if folder == "." {
+		return ""
+	}
+	return tags.NFC(folder)
+}
+
+func (j *Job) arriving(folder string, files, beside []*file) *Album {
+	a := &Album{ID: idOf("album", folder, ""), Folder: shownFolder(folder), State: Arriving, Matching: MatchWaiting, beside: beside}
+	a.Artist, a.Name = namedByFolder(folder)
+	for _, f := range files {
+		// Its tags may not be there yet.
+		a.songs = append(a.songs, &song{Song: Song{ID: songID(f.rel), Path: f.shown, Size: f.size, Format: format(f.rel)}, file: f})
+	}
+	a.files = filesOf(a.songs)
+	a.Revision = a.files
+	return a
+}
+
+func (j *Job) settled(folder string, files, beside []*file) []*Album {
+	byName := map[string][]*song{}
+	var order []string
+	for _, f := range files {
+		if f.song == nil {
+			f.song = j.read(f)
+		}
+		key := tags.Fold(withoutDisc(f.song.track.Album))
+		if byName[key] == nil {
+			order = append(order, key)
+		}
+		byName[key] = append(byName[key], f.song)
+	}
+	// One without an album goes with the only one there is.
+	if len(order) == 2 && byName[""] != nil {
+		one := order[0] + order[1]
+		byName, order = map[string][]*song{one: allSongs(files)}, []string{one}
+	}
+	var out []*Album
+	for _, key := range order {
+		id := key
+		if len(order) == 1 {
+			id = "" // as while it was arriving
+		}
+		a := &Album{ID: idOf("album", folder, id), Folder: shownFolder(folder), State: Ready, Matching: MatchWaiting, songs: byName[key]}
+		if a.sole = len(order) == 1 && folder != "."; a.sole {
+			a.beside = beside
+		} else {
+			for _, f := range beside {
+				if s := songNamedLike(f, files); s != nil && slices.Contains(a.songs, s.song) {
+					a.beside = append(a.beside, f)
+				}
+			}
+		}
+		describe(a, folder)
+		a.files = filesOf(a.songs)
+		a.Revision = a.files
+		out = append(out, a)
+	}
+	return out
+}
+
+func allSongs(files []*file) []*song {
+	out := make([]*song, len(files))
+	for i, f := range files {
+		out[i] = f.song
+	}
+	return out
+}
+
+// describe names an album by its songs, or by its folder where they do not.
+func describe(a *Album, folder string) {
+	var names, artists []string
+	for _, s := range a.songs {
+		names = append(names, withoutDisc(s.track.Album))
+		artists = append(artists, albumArtistOf(s.track))
+		if a.Year == 0 {
+			a.Year = s.track.Year
+		}
+	}
+	artist, name := namedByFolder(folder)
+	if a.Name = mostCommon(names); a.Name == "" {
+		a.Name = name
+	}
+	if a.Artist = mostCommon(artists); a.Artist == "" {
+		var each []string
+		for _, s := range a.songs {
+			each = append(each, s.track.DisplayArtist)
+		}
+		if a.Artist = mostCommon(each); a.Artist == "" {
+			a.Artist = artist
+		}
+	}
+}
+
+func albumArtistOf(t tags.Track) string {
+	if t.DisplayAlbumArtist == "" && t.Compilation {
+		return tags.VariousArtists
+	}
+	return t.DisplayAlbumArtist
+}
+
+// mostCommon is the first of those named most often, "" for none.
+func mostCommon(values []string) string {
+	counts, best := map[string]int{}, ""
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			counts[v]++
+		}
+	}
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" && counts[v] > counts[best] {
+			best = v
+		}
+	}
+	return best
+}
+
+var discSuffix = regexp.MustCompile(`(?i)[\s,:-]*[(\[]?\b(?:cd|dis[ck])\s*\d+\b[)\]]?\s*$`)
+
+// withoutDisc is an album's name without the disc some rippers put behind it.
+func withoutDisc(album string) string {
+	if s := strings.TrimSpace(discSuffix.ReplaceAllString(album, "")); s != "" {
+		return s
+	}
+	return strings.TrimSpace(album)
+}
+
+var inBrackets = regexp.MustCompile(`\s*(\([^()]*\)|\[[^\[\]]*\]|\{[^{}]*\})\s*`)
+
+// namedByFolder reads "Artist - Album (1999) [FLAC]".
+func namedByFolder(folder string) (artist, album string) {
+	if folder == "." {
+		return "", ""
+	}
+	name := tags.NFC(path.Base(folder))
+	if bare := strings.TrimSpace(inBrackets.ReplaceAllString(name, " ")); bare != "" {
+		name = bare
+	}
+	if a, b, found := strings.Cut(name, " - "); found {
+		return strings.TrimSpace(a), strings.TrimSpace(b)
+	}
+	return "", name
+}
+
+// read reads a file that has arrived.
+func (j *Job) read(f *file) *song {
+	s := &song{file: f, Song: Song{ID: songID(f.rel), Path: f.shown, Size: f.size, Format: format(f.rel),
+		Revision: fmt.Sprintf("%d-%d", f.mod.UnixNano(), f.size), Fields: map[string][]string{}}}
+	if !scanner.AudioSuffixes[strings.ToLower(format(f.rel))] {
+		s.Locked = tagging.LockedUnreadable // music all the same, of a kind Beacon does not play
+		return s
+	}
+	read, err := scanner.ReadFile(j.root, f.rel)
+	var edit tagedit.File
+	if err == nil {
+		edit, err = tagedit.Read(f.abs)
+	}
+	if err != nil {
+		j.log.Warn("a file in the import folder cannot be read", "path", f.shown, "err", err)
+		s.Locked = tagging.LockedUnreadable
+		return s
+	}
+	if !tagedit.Supported(f.rel) {
+		s.Locked = tagging.LockedUnsupported
+	}
+	s.raw, s.track, s.Duration, s.Fields, s.HasCover = edit.Tags, read.Track, read.Props.Duration, edit.Fields, edit.HasFront()
+	s.known = songAs(read.Track, s.Duration)
+	return s
+}
+
+func songAs(t tags.Track, duration float64) store.MoveInSong {
+	return store.MoveInSong{Title: t.Title, Artist: t.DisplayArtist, Album: t.Album, Disc: t.Disc, Track: t.Track,
+		Duration: duration, Recording: t.MBRecordingID, ISRC: t.ISRC}
+}
+
+func format(rel string) string { return strings.ToUpper(strings.TrimPrefix(path.Ext(rel), ".")) }
+
+func songID(rel string) string { return IDPrefix + idOf("song", rel) }
+
+// filesOf changes when any of an album's songs does.
+func filesOf(songs []*song) string {
+	var parts []string
+	for _, s := range songs {
+		parts = append(parts, s.rel, fmt.Sprintf("%d-%d", s.mod.UnixNano(), s.size))
+	}
+	return idOf(parts...)
+}
+
+func idOf(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:16])
+}

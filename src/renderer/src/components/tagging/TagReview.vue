@@ -32,7 +32,7 @@
                 <tag-change :change="group.change" />
               </span>
               <span
-                v-if="!group.change || group.files < files.length"
+                v-if="!group.change || group.files < files.length - leftOut.length"
                 class="text-body-small text-medium-emphasis"
               >
                 {{ $t('tagging.inSongs', { n: $n(group.files) }, group.files) }}
@@ -132,6 +132,10 @@
           :busy="busy"
           :written="written.includes(file.id)"
           :start-open="files.length <= 3 && !match"
+          :optional="optional"
+          :left-out="leftOut.includes(file.id)"
+          :remark="remarks[file.id]"
+          @take="take(file.id, $event)"
           @choose="openTracks"
         />
       </ul>
@@ -220,8 +224,14 @@ export default {
     coverMode: { type: String as PropType<CoverMode>, required: true },
     /** The songs whose files have their new values by now. */
     written: { type: Array as PropType<string[]>, default: () => [] },
+    /** Songs nothing is done to, by id. */
+    leftOut: { type: Array as PropType<string[]>, default: () => [] },
+    /** Which ones those are is the administrator's choice. */
+    optional: { type: Boolean, default: false },
+    /** A line about a song, by its id. */
+    remarks: { type: Object as PropType<Record<string, string>>, default: () => ({}) },
   },
-  emits: ['update:unticked', 'update:coverMode', 'pair'],
+  emits: ['update:unticked', 'update:coverMode', 'update:leftOut', 'pair'],
   data() {
     return {
       COVER_SOURCES,
@@ -276,7 +286,7 @@ export default {
       }))
     },
     withoutCover(): number {
-      return this.files.filter((file) => !file.hasCover).length
+      return this.files.filter(({ id, hasCover }) => !hasCover && !this.leftOut.includes(id)).length
     },
   },
   methods: {
@@ -294,6 +304,7 @@ export default {
     },
     /** Not certain, or on no track at all. */
     isDoubtful(file: TagFile): boolean {
+      if (this.leftOut.includes(file.id)) return false
       return !!this.match && this.match.pairs[file.id]?.confidence !== 'high'
     },
     trackOf(file: string): ReleaseTrack | undefined {
@@ -302,6 +313,10 @@ export default {
     tick(key: string, on: boolean): void {
       const others = this.unticked.filter((group) => group !== key)
       this.$emit('update:unticked', on ? others : [...others, key])
+    },
+    take(file: string, on: boolean): void {
+      const others = this.leftOut.filter((id) => id !== file)
+      this.$emit('update:leftOut', on ? others : [...others, file])
     },
     openTracks(file: string, anchor: HTMLElement): void {
       this.choosingFor = file

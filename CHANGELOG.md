@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Files can be renamed to match their tags, for one album or a whole library: the path is up to you, for example `artist/album/number - title`, and you first see the folders as they are now and as they will be. Covers and lyrics move along, and downloads from linked servers follow the same path. One path counts for all libraries, or each has its own
   - Every change, renamed files included, is listed there too and can be undone for 30 days. Values another program changed since stay as they are
   - Beacon asks first when a change would split an album or join it with another one
+- **Import new albums into Beacon's own library.** Mount a folder at `/import`, and Tools > Import lists the albums that arrive there. Beacon looks them up at MusicBrainz, and once you confirm, tags them, names the files and moves them into the library of your choice
+  - Clear matches can be taken in together. For the others Beacon says what does not fit, for example that songs are missing, and you can choose another edition or edit the tags by hand
+  - Songs the library already has are marked and never overwritten
+  - Covers, booklets and lyrics move along
 
 ### Fixed
 

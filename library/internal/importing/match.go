@@ -1,0 +1,287 @@
+package importing
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/playreport"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagedit"
+	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/tags"
+)
+
+// Match is the release an album likely is (connect/core/tag_match.py, best).
+type Match struct {
+	// Release is passed on to the page as it came.
+	Release json.RawMessage                `json:"release"`
+	Fields  map[string]map[string][]string `json:"fields"` // by the song's id
+	Clear   bool                           `json:"clear"`
+	Doubts  []Doubt                        `json:"doubts"`
+
+	// as are the songs as their tags would then describe them.
+	as map[string]store.MoveInSong
+}
+
+// Doubt is a reason to look first: have of so many.
+type Doubt struct {
+	Kind string `json:"kind"`
+	Have int    `json:"have"`
+	Of   int    `json:"of"`
+}
+
+// release is what of a Match's release is needed here.
+type release struct {
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	Artist       string `json:"artist"`
+	ReleaseGroup string `json:"releaseGroup"`
+}
+
+func (m *Match) release() release {
+	var r release
+	_ = json.Unmarshal(m.Release, &r)
+	return r
+}
+
+// MatchFile is a file as connect wants it described.
+type MatchFile struct {
+	ID             string  `json:"id"`
+	Title          string  `json:"title"`
+	Artist         string  `json:"artist"`
+	Album          string  `json:"album"`
+	AlbumArtist    string  `json:"albumartist"`
+	Track          string  `json:"track"`
+	Disc           string  `json:"disc"`
+	Duration       float64 `json:"duration"`
+	MBRelease      string  `json:"mb_release"`
+	MBRecording    string  `json:"mb_recording"`
+	MBReleaseTrack string  `json:"mb_releasetrack"`
+}
+
+// MatchRequest is an album to look for. Artist and Album are its folder's,
+// for files that name none.
+type MatchRequest struct {
+	Files          []MatchFile     `json:"files"`
+	Artist         string          `json:"artist"`
+	Album          string          `json:"album"`
+	TagPreferences json.RawMessage `json:"tagPreferences"`
+}
+
+// Matcher asks MusicBrainz and the cover archives.
+type Matcher interface {
+	// Match is nil for an album MusicBrainz does not have; an error says
+	// nothing about it.
+	Match(ctx context.Context, r MatchRequest) (*Match, error)
+	// Cover is nil when nobody has one.
+	Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error)
+}
+
+// maxMatched is how many files connect takes (routes/tagging.py).
+const maxMatched = 500
+
+// askAgain is how long after no answer an album is asked for again.
+const askAgain = 5 * time.Minute
+
+func (j *Job) runMatches(ctx context.Context) {
+	for ctx.Err() == nil {
+		if j.matchNext(ctx) {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-j.askNow:
+		case <-time.After(askAgain):
+		}
+	}
+}
+
+// matchNext asks for one album; false when none waits.
+func (j *Job) matchNext(ctx context.Context) bool {
+	a := j.nextToMatch()
+	if a == nil {
+		return false
+	}
+	match, err := j.ask(ctx, a)
+	if ctx.Err() != nil {
+		return false
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	// Shown as it is now, unless its files changed meanwhile.
+	now := j.albums[a.ID]
+	if now == nil || now.files != a.files || now.State == Queued || now.State == Taking {
+		return true
+	}
+	next := *now
+	switch {
+	case err != nil:
+		j.log.Info("no answer about an album in the import folder yet", "album", a.Name, "err", err)
+		next.Matching, next.awayAt = MatchUnavailable, j.now()
+	case match == nil:
+		next.Matching = MatchNone
+	default:
+		next.Matching, next.Match = MatchFound, match
+		next.Revision = revisionOf(next.files, match.release().ID)
+	}
+	j.albums[a.ID] = &next
+	return true
+}
+
+// revisionOf is an album's songs and what was found for them, filesIn the
+// first of the two.
+func revisionOf(files, release string) string { return files + "-" + idOf(release) }
+
+func filesIn(revision string) string {
+	files, _, _ := strings.Cut(revision, "-")
+	return files
+}
+
+func (j *Job) nextToMatch() *Album {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var first *Album
+	for _, a := range j.albums {
+		if a.State != Ready && a.State != Failed {
+			continue
+		}
+		waits := a.Matching == MatchWaiting || (a.Matching == MatchUnavailable && j.now().Sub(a.awayAt) > askAgain)
+		if waits && (first == nil || a.Folder+a.Name < first.Folder+first.Name) {
+			first = a
+		}
+	}
+	return first
+}
+
+func one(fields map[string][]string, name string) string {
+	return strings.Join(fields[name], " / ")
+}
+
+func (j *Job) ask(ctx context.Context, a *Album) (*Match, error) {
+	req := MatchRequest{}
+	named := false
+	for _, s := range a.songs {
+		if s.Locked == tagging.LockedUnreadable {
+			continue
+		}
+		f := s.Fields
+		named = named || one(f, "album") != ""
+		req.Files = append(req.Files, MatchFile{ID: s.ID, Title: one(f, "title"), Artist: one(f, "artist"), Album: one(f, "album"),
+			AlbumArtist: one(f, "albumartist"), Track: one(f, "track"), Disc: one(f, "disc"), Duration: s.Duration,
+			MBRelease: one(f, "mb_release"), MBRecording: one(f, "mb_recording"), MBReleaseTrack: one(f, "mb_releasetrack")})
+	}
+	if j.matcher == nil || len(req.Files) == 0 || len(req.Files) > maxMatched {
+		return nil, nil
+	}
+	if !named {
+		req.Artist, req.Album = a.Artist, a.Name
+	}
+	kept, err := j.store.Setting(ctx, "tag_preferences", "{}")
+	if err != nil {
+		return nil, err
+	}
+	req.TagPreferences = json.RawMessage(kept)
+	m, err := j.matcher.Match(ctx, req)
+	if err != nil || m == nil {
+		return nil, err
+	}
+	m.as = map[string]store.MoveInSong{}
+	for _, s := range a.songs {
+		if fields := m.Fields[s.ID]; len(fields) > 0 && s.Locked == "" {
+			if after, err := tagedit.Result(s.abs, s.raw, tagedit.Edit{Fields: fitted(s, fields)}); err == nil {
+				m.as[s.ID] = songAs(tags.Parse(after), s.Duration)
+			}
+		}
+	}
+	return m, nil
+}
+
+// fitted are a match's fields as far as the song's format holds them.
+func fitted(s *song, fields map[string][]string) map[string][]string {
+	out, _ := tagedit.Fit(s.abs, s.raw, fields, slices.Collect(maps.Keys(fields)))
+	return out
+}
+
+// Connect is a Matcher that asks connect (connect/routes/library_import.py).
+type Connect struct {
+	URL, Token string
+	Client     *http.Client
+}
+
+// The routes connect answers with.
+const (
+	MatchPath = "/library-import/match"
+	CoverPath = "/library-import/cover"
+)
+
+// NewConnect is a Matcher for connect at address.
+func NewConnect(address, token string) *Connect {
+	return &Connect{URL: strings.TrimRight(address, "/"), Token: token,
+		// MusicBrainz lets connect ask once a second, everybody together, and
+		// is asked again while it is busy.
+		Client: &http.Client{Timeout: 3 * time.Minute}}
+}
+
+var errNone = errors.New("not found")
+
+func (c *Connect) Match(ctx context.Context, r MatchRequest) (*Match, error) {
+	body, err := c.post(ctx, MatchPath, r, 32<<20)
+	if err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Match *Match `json:"match"`
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return nil, err
+	}
+	return answer.Match, nil
+}
+
+func (c *Connect) Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error) {
+	body, err := c.post(ctx, CoverPath, map[string]string{"release": id, "releaseGroup": releaseGroup, "artist": artist, "album": album},
+		tagging.MaxCover)
+	if errors.Is(err, errNone) {
+		return nil, nil
+	}
+	return body, err
+}
+
+func (c *Connect) post(ctx context.Context, route string, what any, most int64) ([]byte, error) {
+	sent, err := json.Marshal(what)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+route, bytes.NewReader(sent))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(playreport.TokenHeader, c.Token)
+	resp, err := c.Client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, most+1))
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, fmt.Errorf("connect: %w", errNone)
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("connect answered %s", resp.Status)
+	case err != nil:
+		return nil, err
+	case int64(len(body)) > most:
+		return nil, errors.New("connect answered with too much")
+	}
+	return body, nil
+}

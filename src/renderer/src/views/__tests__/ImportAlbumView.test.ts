@@ -1,0 +1,228 @@
+// An album in the import folder on the bench: opened as the edition found
+// before, without the songs the library has, and then handed over.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createRouter, createWebHashHistory, RouterView, type Router } from 'vue-router'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import { getImportAlbum, type ImportAlbum, type ImportFile } from '@/services/connect/importing'
+import type { OwnLibrary } from '@/services/connect/ownLibrary'
+import { fetchReleaseCover, loadRelease, type ReleaseMatch } from '@/services/connect/tagging'
+import { useAuthStore } from '@/stores/auth'
+import { useImportingStore } from '@/stores/importing'
+import TagReview from '@/components/tagging/TagReview.vue'
+import ImportAlbumView from '../ImportAlbumView.vue'
+
+vi.mock('@/services/connect/importing', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/importing')>()),
+  getImportAlbum: vi.fn(),
+}))
+vi.mock('@/services/connect/tagging', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/tagging')>()),
+  loadRelease: vi.fn(),
+  fetchReleaseCover: vi.fn(),
+  fetchEditionCover: vi.fn().mockResolvedValue(''),
+  matchReleases: vi.fn().mockResolvedValue([]),
+  getAcoustId: vi.fn().mockResolvedValue({ state: 'unavailable' }),
+}))
+
+const vuetify = createVuetify({ components, directives })
+const t = i18n.global.t
+const release = {
+  id: 'r1',
+  releaseGroup: 'g1',
+  title: 'Album',
+  artist: 'Band',
+  countries: [],
+  types: [],
+}
+
+function file(id: string, change: Partial<ImportFile> = {}): ImportFile {
+  return {
+    id,
+    albumId: 'im',
+    path: `New/${id}.flac`,
+    library: '',
+    libraryId: 0,
+    revision: `rev-${id}`,
+    duration: 200,
+    fields: { album: ['Album'], title: [id] },
+    hasCover: true,
+    locked: '',
+    there: [],
+    ...change,
+  }
+}
+
+function answer(files: ImportFile[], change: Partial<ImportAlbum> = {}): void {
+  const album = { id: 'im', revision: 'rev', name: 'Album', state: 'ready', match: null, ...change }
+  vi.mocked(getImportAlbum).mockResolvedValue({ album: album as ImportAlbum, files, beside: [] })
+}
+
+let wrapper: VueWrapper
+let router: Router
+let take: ReturnType<typeof vi.fn>
+
+async function open(): Promise<void> {
+  await router.push('/tools/import')
+  await router.push('/tools/import/im')
+  await flushPromises()
+}
+
+function button(text: string): HTMLButtonElement | undefined {
+  return [...document.querySelectorAll<HTMLButtonElement>('button')]
+    .filter((b) => b.textContent?.trim() === text)
+    .at(-1)
+}
+
+async function click(text: string): Promise<void> {
+  const found = button(text)
+  if (!found) throw new Error(`no button "${text}"`)
+  found.click()
+  await flushPromises()
+}
+
+async function toReview(): Promise<void> {
+  await open()
+  await click(t('tagging.byHand'))
+  await click(t('tagging.review'))
+}
+
+const sent = () => take.mock.calls[0]![0][0]
+const path = () => router.currentRoute.value.path
+
+beforeEach(() => {
+  localStorage.clear()
+  setActivePinia(createPinia())
+  const auth = useAuthStore()
+  auth.isAdmin = true
+  auth.health = { session_library_beside: true } as typeof auth.health
+  const store = useImportingStore()
+  store.watch = vi.fn()
+  store.unwatch = vi.fn()
+  store.loadLibraries = vi.fn()
+  store.libraries = [
+    { id: 1, name: 'One' },
+    { id: 2, name: 'Two' },
+  ] as OwnLibrary[]
+  take = vi.fn().mockResolvedValue([])
+  store.take = take as unknown as typeof store.take
+  vi.mocked(loadRelease).mockReset()
+  vi.mocked(fetchReleaseCover)
+    .mockReset()
+    .mockResolvedValue(null as never)
+  router = createRouter({
+    history: createWebHashHistory(),
+    routes: [
+      { path: '/', component: { template: '<p />' } },
+      { path: '/tools/:tool?', name: 'tools', component: { template: '<p />' } },
+      { path: '/tools/import/:id', name: 'import-album', component: ImportAlbumView },
+    ],
+  })
+  wrapper = mount(RouterView, {
+    attachTo: document.body,
+    global: { plugins: [vuetify, i18n, router] },
+  })
+})
+
+afterEach(() => {
+  wrapper.unmount()
+  document.body.innerHTML = ''
+})
+
+describe('adding an album', () => {
+  it('takes it unchanged, and gives way to the list', async () => {
+    answer([file('a'), file('b')])
+    await toReview()
+    await click(t('importing.add'))
+    expect(sent()).toMatchObject({
+      id: 'im',
+      revision: 'rev',
+      library: 1,
+      matched: false,
+      files: ['a', 'b'],
+      changes: [],
+      cover: '',
+    })
+    await vi.waitFor(() => expect(path()).toBe('/tools/import'))
+  })
+
+  it('opens the edition found before, and sends its values', async () => {
+    answer([file('a')], {
+      match: { release, clear: false, doubts: [] } as unknown as ImportAlbum['match'],
+    })
+    vi.mocked(loadRelease).mockResolvedValue({
+      release,
+      tracks: [{ id: 't1', disc: 1, position: 1, number: '1', title: 'One', length: 200 }],
+      pairs: { a: { track: 't1', confidence: 'high', notes: [] } },
+      fields: { a: { title: ['One'] } },
+    } as unknown as ReleaseMatch)
+    await open()
+    expect(loadRelease).toHaveBeenCalledWith(expect.objectContaining({ release: 'r1' }))
+    await click(t('importing.add'))
+    expect(sent().changes).toMatchObject([
+      { id: 'a', revision: 'rev-a', fields: { title: ['One'] } },
+    ])
+  })
+
+  it('leaves out what the library has, unless it is ticked', async () => {
+    answer([file('a', { there: [{ library: 1, path: 'Band/a.flac' }] }), file('b')])
+    await toReview()
+    expect(document.body.textContent).toContain('Band/a.flac')
+    const review = wrapper.findComponent(TagReview)
+    expect(review.props('leftOut')).toEqual(['a'])
+    const tick = document.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('importing.bench.include', { title: 'a' })}"]`,
+    )!
+    tick.click()
+    await flushPromises()
+    await click(t('importing.add'))
+    expect(sent().files).toEqual(['a', 'b'])
+  })
+
+  it('looks anew at what is there when another library is chosen', async () => {
+    answer([file('a', { there: [{ library: 1, path: 'Band/a.flac' }] }), file('b')])
+    await toReview()
+    useImportingStore().chooseLibrary(2)
+    await flushPromises()
+    await click(t('importing.add'))
+    expect(sent()).toMatchObject({ library: 2, files: ['a', 'b'] })
+  })
+
+  it('has nothing to add when every song is there or unreadable', async () => {
+    answer([
+      file('a', { there: [{ library: 1, path: 'Band/a.flac' }] }),
+      file('b', { locked: 'unreadable' }),
+    ])
+    await open()
+    await click(t('tagging.byHand'))
+    expect(button(t('tagging.review'))!.disabled).toBe(true)
+  })
+
+  it('stays and says why when it is refused', async () => {
+    answer([file('a')])
+    take.mockResolvedValue([{ id: 'im', error: 'changed', detail: '' }])
+    await toReview()
+    await click(t('importing.add'))
+    expect(path()).toBe('/tools/import/im')
+    expect(document.body.textContent).toContain(t('importing.refused.changed'))
+    // Read anew, it can be tried again.
+    answer([file('a')], { revision: 'rev2' })
+    await click(t('tagging.readAgain'))
+    await click(t('importing.add'))
+    expect(take.mock.calls[1]![0][0].revision).toBe('rev2')
+  })
+})
+
+it.each([
+  ['arriving', 'arriving'],
+  ['taking', 'busy'],
+] as const)('does not open an album that is %s', async (state, key) => {
+  answer([file('a')], { state })
+  await open()
+  expect(document.body.textContent).toContain(t(`importing.refused.${key}`))
+  expect(button(t('tagging.byHand'))).toBeUndefined()
+})

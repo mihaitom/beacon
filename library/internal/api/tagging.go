@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/duplicates"
+	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/scanner"
@@ -434,23 +435,50 @@ func (s *Server) tagsFingerprints(r *http.Request, _ *caller) (any, error) {
 	if len(req.Songs) == 0 || len(req.Songs) > 200 {
 		return nil, badBody("no songs, or too many")
 	}
-	songs, err := s.store.TagSongs(r.Context(), req.Songs, nil)
+	songs, err := s.toFingerprint(r.Context(), req.Songs)
 	if err != nil {
 		return nil, err
 	}
 	out := []TagFingerprint{}
 	for _, song := range songs {
-		cmd := exec.CommandContext(r.Context(), loudness.FFmpeg(),
-			duplicates.LookupFingerprintArgs(ondisk.Path(song.LibraryPath, song.Path))...)
+		cmd := exec.CommandContext(r.Context(), loudness.FFmpeg(), duplicates.LookupFingerprintArgs(song.path)...)
 		fp, err := cmd.Output()
 		if r.Context().Err() != nil {
 			return nil, r.Context().Err()
 		}
 		if value := strings.TrimSpace(string(fp)); err == nil && value != "" {
-			out = append(out, TagFingerprint{ID: song.ID, Fingerprint: value, Duration: song.Duration})
+			out = append(out, TagFingerprint{ID: song.id, Fingerprint: value, Duration: song.duration})
 		} else {
-			s.log.Warn("no fingerprint for a song", "path", song.Path, "err", err)
+			s.log.Warn("no fingerprint for a song", "path", song.path, "err", err)
 		}
 	}
 	return map[string]any{"songs": out}, nil
+}
+
+type soundFile struct {
+	id, path string
+	duration float64
+}
+
+// toFingerprint finds songs of the libraries and of the import folder.
+func (s *Server) toFingerprint(ctx context.Context, ids []string) ([]soundFile, error) {
+	var out []soundFile
+	var known []string
+	for _, id := range ids {
+		if !strings.HasPrefix(id, importing.IDPrefix) {
+			known = append(known, id)
+		} else if s.imports != nil {
+			if path, duration, there := s.imports.SongPath(id); there {
+				out = append(out, soundFile{id, path, duration})
+			}
+		}
+	}
+	if len(known) == 0 {
+		return out, nil
+	}
+	songs, err := s.store.TagSongs(ctx, known, nil)
+	for _, song := range songs {
+		out = append(out, soundFile{song.ID, ondisk.Path(song.LibraryPath, song.Path), song.Duration})
+	}
+	return out, err
 }

@@ -991,3 +991,51 @@ def matched(
         },
         "fields": {id: fields(release, p.track) if p.track else {} for id, p in pairs.items()},
     }
+
+
+# ── the best match, without anybody looking ─────────────────────────────────
+
+# As the page opens an edition by itself (TagMatchSearch.vue).
+_CLEAR_SCORE = 90
+# Below, it is more likely another album than this one with odd tags.
+_LIKELY_SCORE = 50
+
+
+def doubts(release: dict, pairs: dict[str, Pair], points: int) -> list[dict]:
+    """Why somebody should look before the files are taken for this release;
+    empty for a clear match. Each with how many of how many."""
+    songs, tracks = len(pairs), _track_count(release)
+    unsure = sum(p.confidence != "high" for p in pairs.values())
+    found = [
+        ("missing", songs, tracks, songs < tracks),
+        ("extra", songs, tracks, songs > tracks),
+        ("pairs", unsure, songs, unsure > 0),
+        ("score", points, 100, points < _CLEAR_SCORE),
+    ]
+    return [{"kind": kind, "have": have, "of": of} for kind, have, of, holds in found if holds]
+
+
+async def best(
+    files: list[File], artist: str = "", album: str = "", preferences: Preferences = Preferences()
+) -> dict | None:
+    """The likeliest release with the tags that follow, for files nobody has
+    looked at yet. `artist` and `album` are for files that name neither."""
+    found = await candidates(files, artist, album, preferences=preferences)
+    if not found:
+        return None
+    release = await fetch_release(found[0]["id"])
+
+    def compared() -> dict | None:
+        shown = matched(release, files)
+        points = shown["release"]["score"]
+        if points < _LIKELY_SCORE:
+            return None
+        against = doubts(release, pair(release, files), points)
+        return {
+            "release": shown["release"],
+            "fields": shown["fields"],
+            "clear": not against,
+            "doubts": against,
+        }
+
+    return await asyncio.to_thread(compared)

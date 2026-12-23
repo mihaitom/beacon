@@ -214,7 +214,7 @@ type Job struct {
 
 // New builds the job; written has the files put in place scanned.
 func New(s *store.Store, f Fetcher, written func(), log *slog.Logger) *Job {
-	return &Job{store: s, fetch: f, log: log, free: freeSpace, stall: stallWait, retry: retryWait,
+	return &Job{store: s, fetch: f, log: log, free: FreeSpace, stall: stallWait, retry: retryWait,
 		written: written, wake: make(chan struct{}, 1), placed: map[int64][]placedFile{}}
 }
 
@@ -316,13 +316,18 @@ func (j *Job) Queue(ctx context.Context, req Request) (Asked, error) {
 // mounted, and the scan takes the library for one that lost every other
 // song.
 func (j *Job) reachable(ctx context.Context, lib store.Library) bool {
+	return Reachable(ctx, j.store, lib)
+}
+
+// Reachable is reachable for whoever else puts new files into a library.
+func Reachable(ctx context.Context, s *store.Store, lib store.Library) bool {
 	if ondisk.Reachable(lib.Path) {
 		return true
 	}
 	if fi, err := os.Stat(lib.Path); err != nil || !fi.IsDir() {
 		return false
 	}
-	has, err := j.store.HasSongs(ctx, lib.ID)
+	has, err := s.HasSongs(ctx, lib.ID)
 	return err == nil && !has
 }
 
@@ -678,7 +683,7 @@ func (j *Job) place(d *Download, index *store.TakeInIndex, song store.TakeInSong
 
 // cover brings the album's picture along when its folder has none.
 func (j *Job) cover(ctx context.Context, d *Download, song store.TakeInSong, root, dir string) {
-	if song.CoverArt == "" || hasImage(dir) {
+	if song.CoverArt == "" || HasImage(dir) {
 		return
 	}
 	// A picture is small: as long as a song may stall, all of it.
@@ -748,7 +753,8 @@ func pictureSuffix(path string) (string, error) {
 
 var imageSuffixes = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".webp": true, ".gif": true}
 
-func hasImage(dir string) bool {
+// HasImage says whether a folder has a picture of its own.
+func HasImage(dir string) bool {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return false
@@ -820,7 +826,8 @@ func firstInt(values ...int) int {
 	return 0
 }
 
-func freeSpace(root string) (uint64, error) {
+// FreeSpace are the bytes left where root lies.
+func FreeSpace(root string) (uint64, error) {
 	var st unix.Statfs_t
 	if err := unix.Statfs(root, &st); err != nil {
 		return 0, err

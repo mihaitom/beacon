@@ -1,0 +1,41 @@
+import type { Question } from '@/components/AskDialog.vue'
+import type { ReleaseCandidate, TagFile, TagSaveRequest } from '@/services/connect/tagging'
+
+/** How saving ended. `failed`: nothing was written; `lost`: nobody knows,
+ * so the files have to be read again after either. */
+export type BenchOutcome =
+  { state: 'saved'; written: string[]; say: string } | { state: 'failed' | 'lost' | 'called-off' }
+
+export interface BenchSaving {
+  /** Every song it is about, those that stay as they are too. */
+  songs: string[]
+  ask: (question: Question) => Promise<boolean>
+  /** False once the page was left: nothing starts after that. */
+  wanted: () => boolean
+  /** Nothing more is asked from here on. */
+  started: () => void
+}
+
+/** Where the songs on the bench (TagBench.vue) come from, and what becomes
+ * of them. */
+export interface BenchSource {
+  title: string
+  /** What the last of the steps is called. */
+  lastStep: string
+  saveLabel: string
+  /** Songs nothing changes in are worth saving too. */
+  unchangedToo: boolean
+  /** What saving does to so many songs. */
+  willDo: (songs: number) => string
+  read: () => Promise<TagFile[]>
+  /** The edition opened at first, where one was found before. */
+  found?: () => ReleaseCandidate | null
+  save: (request: TagSaveRequest, saving: BenchSaving) => Promise<BenchOutcome>
+  /** After the page shows that it is saved. */
+  saved?: () => Promise<void>
+  /** Where back leads when there is nothing to go back to. */
+  home: () => void
+  /** An error in words, and its key. */
+  describe: (error: unknown) => string
+  refusal: (error: unknown) => string | null
+}

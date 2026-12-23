@@ -30,5 +30,8 @@ services:
             # Beacon's own library: mount your music here to switch it on
             # (append :ro to keep Beacon from ever writing into it).
             # - /srv/music:/music
+            # New albums waiting to be filed into it, a folder outside of
+            # the music. Beacon moves them over once you confirm them.
+            # - /srv/import:/import
         # Required for Sonos/AirPlay/Chromecast mDNS discovery on the LAN.
         network_mode: host

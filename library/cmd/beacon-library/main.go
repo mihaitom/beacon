@@ -25,6 +25,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/backup"
 	"github.com/mihaitom/beacon/library/internal/datadir"
 	"github.com/mihaitom/beacon/library/internal/duplicates"
+	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/logfmt"
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/measure"
@@ -58,10 +59,12 @@ const measureWorkers = 2
 
 type config struct {
 	musicFolder string
-	dataDir     string
-	address     string
-	logFile     string
-	debug       bool
+	// importFolder is used when it is there: in the image, when mounted.
+	importFolder string
+	dataDir      string
+	address      string
+	logFile      string
+	debug        bool
 	// connect is connect's address, playsToken the token for handing it
 	// other apps' plays; without both, they are only counted here.
 	connect    string
@@ -94,6 +97,7 @@ func loadConfig(args []string) (config, error) {
 	flags := flag.NewFlagSet("beacon-library", flag.ContinueOnError)
 	c := config{}
 	flags.StringVar(&c.musicFolder, "music", "/music", "the folder libraries are made from")
+	flags.StringVar(&c.importFolder, "import", "/import", "the folder albums are taken in from; there is none if it does not exist")
 	flags.StringVar(&c.dataDir, "data", dataDirDefault(), "Beacon's data folder; the library's files are in library/ in it")
 	// 127.0.0.1 only by default: Beacon runs on the host network for
 	// casting, and the library is reached through nginx and connect, never
@@ -303,7 +307,17 @@ func run() error {
 		log.Error("interrupted tag changes not settled", "err", err)
 	}
 	go tagJob.ForgetDaily(ctx)
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
+	// Albums waiting in the import folder, taken in when the admin says so.
+	var matcher importing.Matcher
+	if cfg.connect != "" && cfg.playsToken != "" {
+		matcher = importing.NewConnect(cfg.connect, cfg.playsToken)
+	}
+	imports := importing.New(cfg.importFolder, st, tagJob, matcher, func() {
+		sc.StartAgain(ctx)
+		rewatch()
+	}, func() time.Time { return sc.Status().LastScan }, logfmt.Named(log, "lib.import"))
+	go imports.Run(ctx)
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithImport(imports).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)

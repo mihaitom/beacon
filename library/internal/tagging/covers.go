@@ -112,3 +112,12 @@ func (j *Job) KeepCover(data []byte) (string, error) {
 	}
 	return j.covers.keep(data)
 }
+
+// Cover is a picture KeepCover took, or ErrNoCover.
+func (j *Job) Cover(id string) ([]byte, error) {
+	data, err := j.covers.load(id)
+	if err == nil && data == nil {
+		err = ErrNoCover
+	}
+	return data, err
+}

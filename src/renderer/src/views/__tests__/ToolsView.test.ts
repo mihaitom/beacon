@@ -7,8 +7,16 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+// Before the service: it is imported by it, and mocked below.
 import { useAuthStore } from '@/stores/auth'
+import { getImportFolder, type ImportFolder } from '@/services/connect/importing'
+import { useImportingStore } from '@/stores/importing'
 import ToolsView from '../ToolsView.vue'
+
+vi.mock('@/services/connect/importing', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/importing')>()),
+  getImportFolder: vi.fn(),
+}))
 
 const vuetify = createVuetify({ components, directives })
 const SECTIONS = [
@@ -31,7 +39,7 @@ function mountAs(software: string, admin: boolean, tool?: string, beside = true)
     attachTo: document.body,
     global: {
       plugins: [vuetify, i18n],
-      stubs: Object.fromEntries(SECTIONS.map((name) => [name, true])),
+      stubs: Object.fromEntries([...SECTIONS, 'ImportSection'].map((name) => [name, true])),
       mocks: { $route: { params: tool ? { tool } : {} }, $router: { replace } },
     },
   })
@@ -45,9 +53,14 @@ function shown(wrapper: ReturnType<typeof mountAs>['wrapper']): string[] {
   })
 }
 
+function folder(state: ImportFolder['state'], albums: object[] = []): ImportFolder {
+  return { state, removes: true, kept: 0, albums, taken: [] } as unknown as ImportFolder
+}
+
 describe('ToolsView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    vi.mocked(getImportFolder).mockReset().mockResolvedValue(folder('off'))
   })
 
   it("offers every tool to the own library's administrators, tags first", () => {
@@ -100,5 +113,51 @@ describe('ToolsView', () => {
     const { wrapper } = mountAs('beacon', true, undefined, false)
     for (const name of SECTIONS) expect(wrapper.findComponent({ name }).exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  describe('the import folder', () => {
+    const section = (wrapper: ReturnType<typeof mountAs>['wrapper']) =>
+      wrapper.findComponent({ name: 'ImportSection' })
+
+    it('has a tab only where there is one, with what is ready', async () => {
+      const without = mountAs('beacon', true).wrapper
+      await flushPromises()
+      expect(section(without).exists()).toBe(false)
+      without.unmount()
+
+      setActivePinia(createPinia())
+      const albums = [{ state: 'ready' }, { state: 'arriving' }]
+      vi.mocked(getImportFolder).mockResolvedValue(folder('ok', albums))
+      const { wrapper } = mountAs('beacon', true)
+      await flushPromises()
+      expect(section(wrapper).exists()).toBe(true)
+      expect(wrapper.find('.tools-tabs__count').text()).toBe('1')
+      wrapper.unmount()
+    })
+
+    it('is what its address opens, before and after it is known', async () => {
+      vi.mocked(getImportFolder).mockResolvedValue(folder('unreachable'))
+      const { wrapper } = mountAs('beacon', true, 'import')
+      expect(section(wrapper).isVisible()).toBe(true)
+      expect(shown(wrapper)).toEqual([])
+      await flushPromises()
+      expect(section(wrapper).isVisible()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('gives way to the tags when there is none', async () => {
+      const { wrapper, replace } = mountAs('beacon', true, 'import')
+      await flushPromises()
+      expect(shown(wrapper)).toEqual(['TagOverviewSection'])
+      expect(replace.mock.calls.length).toBeLessThan(2)
+      wrapper.unmount()
+    })
+
+    it('is not asked about for anybody but an administrator', () => {
+      const { wrapper } = mountAs('beacon', false, 'import')
+      expect(getImportFolder).not.toHaveBeenCalled()
+      expect(useImportingStore().folder).toBeNull()
+      wrapper.unmount()
+    })
   })
 })

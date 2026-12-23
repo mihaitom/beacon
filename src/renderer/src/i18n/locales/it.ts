@@ -775,6 +775,85 @@ export default {
       mbids: 'ID MusicBrainz',
     },
   },
+  importing: {
+    title: 'Importa',
+    add: 'Aggiungi alla libreria',
+    addAll: 'Aggiungi la corrispondenza sicura | Aggiungi le {n} corrispondenze sicure',
+    asItIs: "Aggiungi così com'è",
+    check: 'Controlla',
+    into: 'Libreria',
+    librariesFailed: 'Impossibile leggere le librerie.',
+    unread: 'Impossibile leggere la cartella di importazione. Beacon continua a provare.',
+    waiting: 'Un album nella cartella di importazione | {n} album nella cartella di importazione',
+    moves: 'Quello che aggiungi passa nella libreria e prende un nome come gli altri suoi file.',
+    copies:
+      'La cartella di importazione è in sola lettura: quello che aggiungi viene copiato e i file restano anche lì.',
+    kept: 'Un file già aggiunto è ancora nella cartella, perché non si può togliere o lì ha un secondo nome. | {n} file già aggiunti sono ancora nella cartella, perché non si possono togliere o lì hanno un secondo nome.',
+    empty: {
+      title: 'La cartella di importazione è vuota',
+      text: 'Mettici della musica e comparirà qui da sola. Nella libreria non arriva nulla finché non lo dici tu.',
+    },
+    overlap: {
+      title: 'La cartella di importazione fa parte della libreria',
+      text: 'Le serve una cartella propria, fuori dalla musica. Assegnagliene un’altra dove Beacon è configurato.',
+    },
+    unreachable: {
+      title: 'La cartella di importazione non è raggiungibile',
+      text: 'La condivisione è montata? Beacon continua a controllare.',
+    },
+    groups: {
+      underway: 'In aggiunta',
+      failed: 'Non aggiunti',
+      clear: 'Corrispondenze sicure',
+      check: 'Da controllare',
+      arriving: 'Ancora in arrivo',
+      taken: 'Aggiunti di recente',
+    },
+    queued: 'In attesa del suo turno',
+    adding: 'Brano {done} di {total}',
+    there: 'La libreria ha già uno dei suoi brani. | La libreria ha già {n} dei suoi brani.',
+    allThere: 'La libreria ha già tutti questi brani.',
+    unreadable: 'Un file non si può leggere. | {n} file non si possono leggere.',
+    doubt: {
+      missing: 'Ci sono solo {have} brani su {of}',
+      extra: "Ci sono {have} brani, ma l'edizione ne ha solo {of}",
+      pairs: '{have} brani su {of} potrebbero essere un altro',
+      score: 'I nomi corrispondono solo al {have} per cento',
+    },
+    matching: {
+      waiting: 'Beacon lo sta ancora cercando su MusicBrainz...',
+      none: 'Non trovato su MusicBrainz',
+      unavailable: 'MusicBrainz non è raggiungibile. Beacon riproverà da solo.',
+      found: 'Trovato su MusicBrainz',
+    },
+    finished: 'Aggiunto alla libreria: {name}',
+    finishedMany: 'Un album aggiunto alla libreria | {n} album aggiunti alla libreria',
+    songsAdded: 'Un brano | {n} brani',
+    left: "uno c'era già | {n} c'erano già",
+    failed: 'Non aggiunto: {name}',
+    failedMany: 'Un album non è stato aggiunto | {n} album non sono stati aggiunti',
+    failedManyHint: 'Il motivo è in Strumenti > Importa.',
+    bench: {
+      include: 'Aggiungi {title}',
+      there: 'Già nella libreria: {path}',
+      someThere:
+        'La libreria ha già uno di questi brani. Resta fuori, a meno che tu non lo spunti. | La libreria ha già {n} di questi brani. Restano fuori, a meno che tu non li spunti.',
+      beside: 'Aggiunto insieme: {files} | Aggiunti insieme: {files}',
+      added: 'Aggiunto',
+      willAdd: 'Un brano viene aggiunto alla libreria. | {n} brani vengono aggiunti alla libreria.',
+      queued: "L'album viene aggiunto.",
+    },
+    refused: {
+      no_library: "Non c'è una libreria a cui aggiungerlo.",
+      no_space: "Non c'è abbastanza spazio sul disco della libreria.",
+      not_found: "L'album non è più nella cartella di importazione.",
+      busy: "L'album è già in aggiunta.",
+      arriving: 'Stanno ancora arrivando file di questo album. Attendi un momento.',
+      changed: 'I file sono cambiati da quando sono stati letti.',
+      nothing: 'La libreria ha già tutti questi brani.',
+      cover_gone: "La copertina non è più disponibile. Scegli di nuovo l'edizione.",
+    },
+  },
   player: {
     play: 'Riproduci',
     pause: 'Pausa',
@@ -2477,9 +2556,9 @@ export default {
       musicbrainz: {
         name: 'MusicBrainz',
         purpose:
-          'Associa i nomi degli artisti a un identificativo stabile, su cui si basano i consigli. Serve anche per i collegamenti e il paragrafo di Wikipedia nella pagina di un artista, che i consigli siano attivi o no, e per la lista dei brani di un album quando chiedi quelli mancanti e Deezer non lo ha. Nella libreria di Beacon anche per i tag di un album che un amministratore confronta con esso.',
+          'Associa i nomi degli artisti a un identificativo stabile, su cui si basano i consigli. Serve anche per i collegamenti e il paragrafo di Wikipedia nella pagina di un artista, che i consigli siano attivi o no, e per la lista dei brani di un album quando chiedi quelli mancanti e Deezer non lo ha. Nella libreria di Beacon anche per i tag di un album che un amministratore confronta con esso. Gli album nella cartella di importazione vengono cercati da soli appena arrivano.',
         sends:
-          'Nomi di artisti della tua libreria e il nome dell’album di cui chiedi i brani mancanti. Quando si confrontano i tag di un album, artista, album e titoli dei brani, il numero di brani e gli ID MusicBrainz nei file.',
+          'Nomi di artisti della tua libreria e il nome dell’album di cui chiedi i brani mancanti. Quando si confrontano i tag di un album, artista, album e titoli dei brani, il numero di brani e gli ID MusicBrainz nei file. Lo stesso per gli album nella cartella di importazione.',
       },
       listenbrainz: {
         name: 'ListenBrainz',
@@ -2498,9 +2577,9 @@ export default {
       coverartarchive: {
         name: 'Cover Art Archive',
         purpose:
-          'Mostrare la copertina di un brano consigliato nella Home. Anche la copertina di un album i cui tag vengono confrontati con MusicBrainz.',
+          'Mostrare la copertina di un brano consigliato nella Home. Anche la copertina di un album i cui tag vengono confrontati con MusicBrainz. E le copertine degli album trovati per la cartella di importazione.',
         sends:
-          "Nulla su di te. Legge l'immagine di copertina di un identificatore di edizione restituito da ListenBrainz. Quando si confrontano i tag, gli identificatori delle edizioni elencate, appena si apre la pagina, e quello dell’edizione aperta.",
+          "Nulla su di te. Legge l'immagine di copertina di un identificatore di edizione restituito da ListenBrainz. Quando si confrontano i tag, gli identificatori delle edizioni elencate, appena si apre la pagina, e quello dell’edizione aperta. Nella pagina Importa, gli identificatori delle edizioni trovate e quello dell’edizione con cui un album viene aggiunto.",
       },
       fanart: {
         name: 'Fanart.tv',
@@ -2814,6 +2893,7 @@ export default {
     notAllowedText:
       'Misurare e risolvere i duplicati modificano i file musicali stessi, quindi solo un amministratore può avviarli.',
     tabs: {
+      import: 'Importa',
       measure: 'Misura',
       duplicates: 'Duplicati',
       missing: 'File mancanti',

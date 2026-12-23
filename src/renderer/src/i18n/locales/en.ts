@@ -765,6 +765,84 @@ export default {
       mbids: 'MusicBrainz IDs',
     },
   },
+  importing: {
+    title: 'Import',
+    add: 'Add to library',
+    addAll: 'Add the clear one | Add all {n} clear ones',
+    asItIs: 'Add as it is',
+    check: 'Check',
+    into: 'Library',
+    librariesFailed: 'The libraries could not be read.',
+    unread: 'The import folder could not be read. Beacon keeps trying.',
+    waiting: 'One album in the import folder | {n} albums in the import folder',
+    moves: 'What you add moves into the library and is named the way its other files are.',
+    copies: 'The import folder is read-only: what you add is copied, and the files stay there too.',
+    kept: 'One file already added is still in the folder, because it cannot be removed or has a second name there. | {n} files already added are still in the folder, because they cannot be removed or have a second name there.',
+    empty: {
+      title: 'The import folder is empty',
+      text: 'Put music into it, and it shows up here on its own. Nothing is added to the library before you say so.',
+    },
+    overlap: {
+      title: 'The import folder is part of the library',
+      text: 'It needs a folder of its own, outside the music. Give it another one where Beacon is set up.',
+    },
+    unreachable: {
+      title: 'The import folder cannot be reached',
+      text: 'Is its share mounted? Beacon keeps looking.',
+    },
+    groups: {
+      underway: 'Being added',
+      failed: 'Not added',
+      clear: 'Clear matches',
+      check: 'To check',
+      arriving: 'Still arriving',
+      taken: 'Recently added',
+    },
+    queued: 'Waiting for its turn',
+    adding: 'Song {done} of {total}',
+    there: 'The library already has one of its songs. | The library already has {n} of its songs.',
+    allThere: 'The library already has all of these songs.',
+    unreadable: 'One file cannot be read. | {n} files cannot be read.',
+    doubt: {
+      missing: 'Only {have} of {of} songs are here',
+      extra: '{have} songs are here, but the edition has only {of}',
+      pairs: '{have} of {of} songs could be another one',
+      score: 'The names match only {have} percent',
+    },
+    matching: {
+      waiting: 'Beacon is still looking for it on MusicBrainz...',
+      none: 'Not found on MusicBrainz',
+      unavailable: 'MusicBrainz cannot be reached. Beacon tries again on its own.',
+      found: 'Found on MusicBrainz',
+    },
+    finished: 'Added to the library: {name}',
+    finishedMany: 'One album added to the library | {n} albums added to the library',
+    songsAdded: 'One song | {n} songs',
+    left: 'one was already there | {n} were already there',
+    failed: 'Not added: {name}',
+    failedMany: 'One album was not added | {n} albums were not added',
+    failedManyHint: 'Tools > Import says why.',
+    bench: {
+      include: 'Add {title}',
+      there: 'Already in the library: {path}',
+      someThere:
+        'The library already has one of these songs. It is left out unless you tick it. | The library already has {n} of these songs. They are left out unless you tick them.',
+      beside: 'Goes along: {files} | Go along: {files}',
+      added: 'Added',
+      willAdd: 'One song is added to the library. | {n} songs are added to the library.',
+      queued: 'The album is being added.',
+    },
+    refused: {
+      no_library: 'There is no library to add it to.',
+      no_space: "There is not enough space left on the library's disk.",
+      not_found: 'The album is no longer in the import folder.',
+      busy: 'The album is already being added.',
+      arriving: 'Files of this album are still arriving. Please wait a moment.',
+      changed: 'The files have changed since they were read.',
+      nothing: 'The library already has all of these songs.',
+      cover_gone: 'The cover is no longer available. Please pick the edition again.',
+    },
+  },
   player: {
     play: 'Play',
     pause: 'Pause',
@@ -2444,9 +2522,9 @@ export default {
       musicbrainz: {
         name: 'MusicBrainz',
         purpose:
-          "Matching artist names to a stable id, which recommendations are built on. Also used for the links and the Wikipedia paragraph on an artist's own page, whether or not recommendations are on, and for an album's tracklist when you ask for its missing songs and Deezer doesn't have it. In Beacon's own library also for the tags of an album an administrator matches with it.",
+          "Matching artist names to a stable id, which recommendations are built on. Also used for the links and the Wikipedia paragraph on an artist's own page, whether or not recommendations are on, and for an album's tracklist when you ask for its missing songs and Deezer doesn't have it. In Beacon's own library also for the tags of an album an administrator matches with it. Albums in the import folder are looked up on their own as they arrive.",
         sends:
-          "Artist names from your library, and the name of the album whose missing songs you ask for. When matching an album's tags, artist, album and song titles, the number of songs and the MusicBrainz ids in the files.",
+          "Artist names from your library, and the name of the album whose missing songs you ask for. When matching an album's tags, artist, album and song titles, the number of songs and the MusicBrainz ids in the files. The same for albums in the import folder.",
       },
       listenbrainz: {
         name: 'ListenBrainz',
@@ -2465,9 +2543,9 @@ export default {
       coverartarchive: {
         name: 'Cover Art Archive',
         purpose:
-          'Showing the cover of a recording recommended on Home. Also the cover of an album whose tags are matched with MusicBrainz.',
+          'Showing the cover of a recording recommended on Home. Also the cover of an album whose tags are matched with MusicBrainz. And the covers of albums found for the import folder.',
         sends:
-          'Nothing about you. It reads the cover image for a release id that ListenBrainz returned. When matching tags, the ids of the editions listed, as soon as the page opens, and of the one that is opened.',
+          'Nothing about you. It reads the cover image for a release id that ListenBrainz returned. When matching tags, the ids of the editions listed, as soon as the page opens, and of the one that is opened. On the Import page, the ids of the editions found, and of the one an album is added as.',
       },
       fanart: {
         name: 'Fanart.tv',
@@ -2778,6 +2856,7 @@ export default {
     notAllowedText:
       'Measuring and resolving duplicates change the music files themselves, so only an administrator can start them.',
     tabs: {
+      import: 'Import',
       measure: 'Measure',
       duplicates: 'Duplicates',
       missing: 'Missing files',

@@ -90,6 +90,7 @@ from routes.jellyfin_auth import router as jellyfin_auth_router
 from routes.join import router as join_router
 from routes.library_artist_picture import router as library_artist_picture_router
 from routes.library_audiomuse import router as library_audiomuse_router
+from routes.library_import import router as library_import_router
 from routes.library_plays import router as library_plays_router
 from routes.library_take_in import router as library_take_in_router
 from routes.lights import router as lights_router
@@ -624,6 +625,7 @@ app.include_router(own_library_router)
 app.include_router(library_plays_router)
 app.include_router(library_audiomuse_router)
 app.include_router(library_artist_picture_router)
+app.include_router(library_import_router)
 app.include_router(library_take_in_router)
 app.include_router(listenbrainz_router)
 app.include_router(play_history_router)

@@ -16,7 +16,10 @@
       <div v-show="tool === 'tags'" class="tools-view__pane">
         <tag-overview-section :active="tool === 'tags'" @count="counts.tags = $event" />
       </div>
-      <div v-show="tool !== 'tags'" class="tools-view__columns">
+      <div v-if="importing" v-show="tool === 'import'" class="tools-view__pane">
+        <import-section />
+      </div>
+      <div v-show="tool !== 'tags' && tool !== 'import'" class="tools-view__columns">
         <div class="tools-view__menus">
           <!-- Every tool stays mounted, as Settings' tabs do: each loads its
            - own state when created, and a running search or measurement
@@ -77,14 +80,17 @@
 import EmptyState from '@/components/EmptyState.vue'
 import DeletedSection from '@/components/tools/DeletedSection.vue'
 import DuplicatesSection from '@/components/tools/DuplicatesSection.vue'
+import ImportSection from '@/components/tools/ImportSection.vue'
 import MeasureSection from '@/components/tools/MeasureSection.vue'
 import MissingSection from '@/components/tools/MissingSection.vue'
 import TagOverviewSection from '@/components/tools/TagOverviewSection.vue'
 import { formatNumber } from '@/services/library/statsFormat'
 import { useAuthStore } from '@/stores/auth'
+import { useImportingStore } from '@/stores/importing'
 
 const TOOLS = [
   { value: 'tags', label: 'tools.tabs.tags', icon: 'mdi-tag-multiple-outline' },
+  { value: 'import', label: 'tools.tabs.import', icon: 'mdi-folder-download-outline' },
   { value: 'measure', label: 'tools.tabs.measure', icon: 'mdi-sine-wave' },
   { value: 'duplicates', label: 'tools.tabs.duplicates', icon: 'mdi-content-duplicate' },
   { value: 'missing', label: 'tools.tabs.missing', icon: 'mdi-file-question-outline' },
@@ -97,7 +103,8 @@ type Tool = (typeof TOOLS)[number]['value']
  * measuring, finding duplicates, forgetting songs whose files are gone,
  * putting back deleted ones, tidying up tags and renaming files
  * (docs/plans/own-library.md). One tool at a time, picked in the tabs over
- * the whole page. Tags & files is an overview; the others have their controls
+ * the whole page. Tags & files is an overview, and so is what waits in the
+ * import folder, where there is one; the others have their controls
  * on the left and what they show on the right, so a long list scrolls
  * without taking the controls along. The tool is part of the address
  * (`/tools/missing`), as Settings' tab is. */
@@ -107,6 +114,7 @@ export default {
     DeletedSection,
     DuplicatesSection,
     EmptyState,
+    ImportSection,
     MeasureSection,
     MissingSection,
     TagOverviewSection,
@@ -121,17 +129,40 @@ export default {
       return useAuthStore().administersOwnLibrary
     },
     tools() {
-      return TOOLS.map((entry) => ({ ...entry, count: this.counts[entry.value] ?? 0 }))
+      const counts: Record<string, number> = { ...this.counts, import: useImportingStore().ready }
+      return TOOLS.filter(({ value }) => value !== 'import' || this.importing).map((entry) => ({
+        ...entry,
+        count: counts[entry.value] ?? 0,
+      }))
+    },
+    /** Whether there is an import folder. Until that is known only an
+     * address that asks for it shows its tab, rather than another tool
+     * first. */
+    importing(): boolean {
+      const { folder } = useImportingStore()
+      return folder ? folder.state !== 'off' : this.$route.params.tool === 'import'
     },
     tool: {
       get(): Tool {
         const asked = this.$route.params.tool
-        return TOOLS.some((entry) => entry.value === asked) ? (asked as Tool) : 'tags'
+        return this.tools.some((entry) => entry.value === asked) ? (asked as Tool) : 'tags'
       },
       set(value: Tool) {
         void this.$router.replace({ name: 'tools', params: { tool: value } })
       },
     },
+  },
+  watch: {
+    allowed: {
+      immediate: true,
+      handler(allowed: boolean, before?: boolean) {
+        if (allowed) useImportingStore().watch()
+        else if (before) useImportingStore().unwatch()
+      },
+    },
+  },
+  beforeUnmount() {
+    if (this.allowed) useImportingStore().unwatch()
   },
   methods: {
     number(n: number): string {

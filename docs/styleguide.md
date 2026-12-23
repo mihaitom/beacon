@@ -326,7 +326,15 @@ concerned as covers, each a link to the page it is put right on, and beside
 them the history by day. A tool with something to work through starts from
 what is there to do, in pictures, not from a column of buttons.
 
-The page an album's tags are edited on (`views/TagAlbumView.vue`) is a
+Import (`components/tools/ImportSection.vue`) is there only where there is an
+import folder. Its albums are rows in one `.beacon-panel--flush` per group,
+grouped by what there is to do about them: being added, not added, clear
+matches, to check, still arriving. A doubt about a match is a line of words in
+`warning` ("Only 7 of 12 songs are here"), never a bare score. The one filled button
+is for what needs no look; everything else opens the album's page.
+
+The page an album's tags are edited on (`components/tagging/TagBench.vue`, for
+an album of the library and for one in the import folder alike) is a
 workbench: choices on the left, what they change on the right, each scrolling
 on its own, and one bar of buttons at the foot that stays in reach. The new
 cover lights the top of the page, blurred and faint enough for text to stay on

@@ -1,0 +1,211 @@
+import { ConnectApiError, fetchConnect } from './http'
+import {
+  describeTagRefusal,
+  type ReleaseCandidate,
+  type TagChangeRequest,
+  type TagFile,
+} from './tagging'
+import { ownLibraryErrorKey } from './ownLibrary'
+
+/** The import folder of Beacon's own library (docs/plans/tagging.md, C):
+ * music waiting there, and taking it into a library. */
+
+/** `overlap`: the folder is part of a library, or holds one. */
+export type ImportFolderState = 'off' | 'ok' | 'overlap' | 'unreachable'
+
+export type ImportAlbumState = 'arriving' | 'ready' | 'queued' | 'taking' | 'failed'
+
+/** Why a match is worth a look: `have` songs of an edition with `of`, for
+ * `score` points of 100. */
+export interface ImportDoubt {
+  kind: 'missing' | 'extra' | 'pairs' | 'score'
+  have: number
+  of: number
+}
+
+export interface ImportMatch {
+  release: ReleaseCandidate
+  /** Nothing speaks against it. */
+  clear: boolean
+  doubts: ImportDoubt[]
+}
+
+export interface ImportAlbum {
+  id: string
+  /** Another one once a file in it changed. */
+  revision: string
+  /** '' for files lying loose at the top. */
+  folder: string
+  name: string
+  artist: string
+  year: number
+  songs: number
+  /** Bytes. */
+  size: number
+  /** Seconds. */
+  duration: number
+  formats: string[]
+  state: ImportAlbumState
+  done: number
+  total: number
+  /** Why it failed; it can be taken in again. */
+  error: string
+  detail: string
+  /** How many of its songs a library has already, by the library's id. */
+  there: Record<string, number>
+  unreadable: number
+  /** `unavailable`: MusicBrainz is away, and asked again later. */
+  matching: 'waiting' | 'none' | 'found' | 'unavailable'
+  match: ImportMatch | null
+}
+
+/** An album taken in since the library started. */
+export interface ImportTaken {
+  id: string
+  name: string
+  artist: string
+  library: string
+  libraryId: number
+  songs: number
+  /** Songs not taken in, since the library has them. */
+  left: number
+  /** '' until the library has read it. */
+  albumId: string
+  /** Unix seconds. */
+  at: number
+}
+
+export interface ImportFolder {
+  state: ImportFolderState
+  /** False where the folder is read-only: files are copied and stay. */
+  removes: boolean
+  /** Files that were taken in and stayed there, listed no more. */
+  kept: number
+  albums: ImportAlbum[]
+  /** Newest first. */
+  taken: ImportTaken[]
+}
+
+export interface ImportFile extends TagFile {
+  /** Where the libraries have this song already. */
+  there: { library: number; path: string }[]
+}
+
+export interface ImportAlbumFiles {
+  album: ImportAlbum
+  files: ImportFile[]
+  /** What goes along with the songs: covers, lyrics, booklets. */
+  beside: string[]
+}
+
+export interface ImportTake {
+  id: string
+  revision: string
+  library: number
+  /** With the match the library found itself, cover included. */
+  matched: boolean
+  /** Null for every song the library does not have yet. */
+  files: string[] | null
+  changes: TagChangeRequest[]
+  /** A cover's id from fetchReleaseCover(), '' to leave the covers. */
+  cover: string
+  coverMode: 'missing' | 'replace'
+}
+
+export interface ImportRefusal {
+  id: string
+  error: string
+  detail: string
+}
+
+const OFF: ImportFolder = { state: 'off', removes: true, kept: 0, albums: [], taken: [] }
+
+/** `off` as well for a library from before there was importing. */
+export async function getImportFolder(): Promise<ImportFolder> {
+  try {
+    return await fetchConnect<ImportFolder>('/own-library/import')
+  } catch (error) {
+    if (error instanceof ConnectApiError && error.status === 404) return { ...OFF }
+    throw error
+  }
+}
+
+/** Refused with `not_found` once the album is gone from the folder. */
+export async function getImportAlbum(id: string): Promise<ImportAlbumFiles> {
+  const answer = await fetchConnect<ImportAlbumFiles>(
+    `/own-library/import/albums/${encodeURIComponent(id)}`,
+  )
+  // One that could not be read has none.
+  const beside = answer.beside ?? []
+  return {
+    ...answer,
+    beside,
+    files: answer.files.map((file) => ({ ...file, fields: file.fields ?? {} })),
+  }
+}
+
+/** How many the library takes in one request, with room to spare. */
+const AT_ONCE = 500
+
+/** Has albums taken in, one after the other. One that is refused does not
+ * keep the others. */
+export async function takeIn(albums: ImportTake[]): Promise<ImportRefusal[]> {
+  const refused: ImportRefusal[] = []
+  for (let from = 0; from < albums.length; from += AT_ONCE) {
+    const answer = await fetchConnect<{ refused: ImportRefusal[] }>('/own-library/import/take', {
+      method: 'POST',
+      body: { albums: albums.slice(from, from + AT_ONCE) },
+    })
+    refused.push(...answer.refused)
+  }
+  return refused
+}
+
+/** One album refused, where only that one was asked for. */
+export class ImportRefused extends Error {
+  constructor(
+    readonly key: string,
+    readonly detail = '',
+  ) {
+    super(detail || key)
+    this.name = 'ImportRefused'
+  }
+}
+
+export function importErrorKey(error: unknown): string | null {
+  return error instanceof ImportRefused ? error.key : ownLibraryErrorKey(error)
+}
+
+/** How many of its songs a library could still get. */
+export function songsToTake(album: ImportAlbum, library: number): number {
+  return Math.max(0, album.songs - album.unreadable - (album.there[library] ?? 0))
+}
+
+type Translate = (key: string, named: Record<string, unknown>) => string
+
+/** Refusals that read differently here than when editing tags. */
+const REFUSALS = [
+  'no_library',
+  'no_space',
+  'not_found',
+  'busy',
+  'arriving',
+  'changed',
+  'nothing',
+  'cover_gone',
+]
+
+/** Why an album was not taken in, in words. */
+export function describeImportRefusal(key: string, detail: string, t: Translate): string {
+  if (REFUSALS.includes(key)) return t(`importing.refused.${key}`, {})
+  return describeTagRefusal(key, detail, t)
+}
+
+export function describeImportError(error: unknown, t: Translate): string {
+  if (error instanceof ImportRefused) return describeImportRefusal(error.key, error.detail, t)
+  const key = ownLibraryErrorKey(error) ?? ''
+  const body = error instanceof ConnectApiError ? (error.body as { reason?: unknown } | null) : null
+  const reason = key && typeof body?.reason === 'string' ? body.reason : ''
+  const message = error instanceof Error ? error.message : String(error)
+  return describeImportRefusal(key, reason || message, t)
+}

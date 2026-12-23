@@ -1,0 +1,246 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+
+	"github.com/mihaitom/beacon/library/internal/importing"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagging"
+)
+
+// The import folder: what waits there, and taking it into a library
+// (importing.Job). Administrators only.
+
+// WithImport gives the API the import folder.
+func (s *Server) WithImport(j *importing.Job) *Server {
+	s.imports = j
+	return s
+}
+
+// ImportMatch is the release an album likely is.
+type ImportMatch struct {
+	Release json.RawMessage   `json:"release"`
+	Clear   bool              `json:"clear"`
+	Doubts  []importing.Doubt `json:"doubts"`
+}
+
+// ImportAlbum is an album in the import folder.
+type ImportAlbum struct {
+	ID       string   `json:"id"`
+	Revision string   `json:"revision"`
+	Folder   string   `json:"folder"`
+	Name     string   `json:"name"`
+	Artist   string   `json:"artist"`
+	Year     int      `json:"year"`
+	Songs    int      `json:"songs"`
+	Size     int64    `json:"size"`
+	Duration float64  `json:"duration"`
+	Formats  []string `json:"formats"`
+	State    string   `json:"state"`
+	Done     int      `json:"done"`
+	Total    int      `json:"total"`
+	Error    string   `json:"error"`
+	Detail   string   `json:"detail"`
+	// There is how many of its songs each library has, by the library's id.
+	There      map[int64]int `json:"there"`
+	Unreadable int           `json:"unreadable"`
+	Matching   string        `json:"matching"`
+	Match      *ImportMatch  `json:"match"`
+}
+
+// ImportTaken is an album taken in.
+type ImportTaken struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Artist    string `json:"artist"`
+	Library   string `json:"library"`
+	LibraryID int64  `json:"libraryId"`
+	Songs     int    `json:"songs"`
+	Left      int    `json:"left"`
+	AlbumID   string `json:"albumId"`
+	At        int64  `json:"at"`
+}
+
+// ImportStatus is GET /import.
+type ImportStatus struct {
+	State   string        `json:"state"`
+	Removes bool          `json:"removes"`
+	Kept    int           `json:"kept"`
+	Albums  []ImportAlbum `json:"albums"`
+	Taken   []ImportTaken `json:"taken"`
+}
+
+func (s *Server) importStatus(r *http.Request, _ *caller) (any, error) {
+	out := ImportStatus{State: importing.Off, Albums: []ImportAlbum{}, Taken: []ImportTaken{}}
+	if s.imports == nil {
+		return out, nil
+	}
+	st := s.imports.Status()
+	out.State, out.Removes, out.Kept = st.State, st.Removes, st.Kept
+	present, err := s.imports.Present(r.Context(), st.Albums)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range st.Albums {
+		out.Albums = append(out.Albums, importAlbumOf(a, present))
+	}
+	for _, t := range st.Taken {
+		album, err := s.store.AlbumAt(r.Context(), t.LibraryID, t.Path)
+		if err != nil {
+			return nil, err
+		}
+		out.Taken = append(out.Taken, ImportTaken{ID: t.ID, Name: t.Name, Artist: t.Artist, Library: t.Library,
+			LibraryID: t.LibraryID, Songs: t.Songs, Left: t.Left, AlbumID: album, At: t.At.Unix()})
+	}
+	return out, nil
+}
+
+func importAlbumOf(a importing.Album, present map[int64]map[string]string) ImportAlbum {
+	songs := a.Songs()
+	out := ImportAlbum{ID: a.ID, Revision: a.Revision, Folder: a.Folder, Name: a.Name, Artist: a.Artist, Year: a.Year,
+		Songs: len(songs), Formats: []string{}, State: a.State, Done: a.Done, Total: a.Total, Error: a.Error, Detail: a.Detail,
+		There: map[int64]int{}, Matching: a.Matching}
+	for _, song := range songs {
+		out.Size += song.Size
+		out.Duration += song.Duration
+		if !slices.Contains(out.Formats, song.Format) {
+			out.Formats = append(out.Formats, song.Format)
+		}
+		if song.Locked == tagging.LockedUnreadable {
+			out.Unreadable++
+		}
+		for library, there := range present {
+			if there[song.ID] != "" {
+				out.There[library]++
+			}
+		}
+	}
+	if m := a.Match; m != nil {
+		out.Match = &ImportMatch{Release: m.Release, Clear: m.Clear, Doubts: append([]importing.Doubt{}, m.Doubts...)}
+	}
+	return out
+}
+
+// ImportFile is a song of the import folder, as the tag editor takes one.
+type ImportFile struct {
+	TagFile
+	There []ImportThere `json:"there"`
+}
+
+// ImportThere is where a library has the song.
+type ImportThere struct {
+	Library int64  `json:"library"`
+	Path    string `json:"path"`
+}
+
+func (s *Server) importAlbum(r *http.Request, _ *caller) (any, error) {
+	if s.imports == nil {
+		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	}
+	a, err := s.imports.Album(r.PathValue("id"))
+	if err != nil {
+		return nil, importRefusal(err)
+	}
+	present, err := s.imports.Present(r.Context(), []importing.Album{a})
+	if err != nil {
+		return nil, err
+	}
+	files := []ImportFile{}
+	for _, song := range a.Songs() {
+		f := ImportFile{There: []ImportThere{}, TagFile: TagFile{ID: song.ID, AlbumID: a.ID, Path: song.Path, Revision: song.Revision,
+			Duration: song.Duration, Fields: song.Fields, HasCover: song.HasCover, Locked: song.Locked}}
+		if f.Fields == nil {
+			f.Fields = map[string][]string{}
+		}
+		for library, there := range present {
+			if at := there[song.ID]; at != "" {
+				f.There = append(f.There, ImportThere{library, at})
+			}
+		}
+		slices.SortFunc(f.There, func(a, b ImportThere) int { return int(a.Library - b.Library) })
+		files = append(files, f)
+	}
+	return map[string]any{"album": importAlbumOf(a, present), "files": files, "beside": a.Beside()}, nil
+}
+
+// maxImported is how many albums one request takes in.
+const maxImported = 1000
+
+// keyNoLibrary: the library chosen was removed meanwhile.
+const keyNoLibrary = "no_library"
+
+// ImportTakeRequest is POST /import/take.
+type ImportTakeRequest struct {
+	Albums []struct {
+		ID       string   `json:"id"`
+		Revision string   `json:"revision"`
+		Library  int64    `json:"library"`
+		Matched  bool     `json:"matched"`
+		Files    []string `json:"files"`
+		Changes  []struct {
+			ID       string              `json:"id"`
+			Revision string              `json:"revision"`
+			Fields   map[string][]string `json:"fields"`
+			Loose    []string            `json:"loose"`
+		} `json:"changes"`
+		Cover     string `json:"cover"`
+		CoverMode string `json:"coverMode"`
+	} `json:"albums"`
+}
+
+// ImportRefused is an album of a request that is not taken in.
+type ImportRefused struct {
+	ID     string `json:"id"`
+	Error  string `json:"error"`
+	Detail string `json:"detail"`
+}
+
+func (s *Server) importTake(r *http.Request, _ *caller) (any, error) {
+	var req ImportTakeRequest
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if len(req.Albums) == 0 || len(req.Albums) > maxImported {
+		return nil, badBody("no albums, or too many")
+	}
+	if s.imports == nil {
+		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	}
+	libs, err := s.store.Libraries(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	queued, refused := 0, []ImportRefused{}
+	for _, a := range req.Albums {
+		i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == a.Library })
+		if i < 0 {
+			refused = append(refused, ImportRefused{ID: a.ID, Error: keyNoLibrary})
+			continue
+		}
+		take := importing.Take{ID: a.ID, Revision: a.Revision, Library: libs[i], Matched: a.Matched, Songs: a.Files,
+			Cover: a.Cover, CoverMissing: a.CoverMode == "missing"}
+		for _, c := range a.Changes {
+			take.Changes = append(take.Changes, tagging.Change{ID: c.ID, Revision: c.Revision, Fields: c.Fields, Loose: c.Loose})
+		}
+		if err := s.imports.Take(r.Context(), take); err != nil {
+			key := importing.ErrorKey(err)
+			if key == tagging.KeyFailed {
+				s.log.Error("an album cannot be taken in", "err", err)
+			}
+			refused = append(refused, ImportRefused{a.ID, key, importing.ErrorDetail(err)})
+			continue
+		}
+		queued++
+	}
+	return map[string]any{"queued": queued, "refused": refused}, nil
+}
+
+func importRefusal(err error) error {
+	if errors.Is(err, importing.ErrGone) {
+		return &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	}
+	return err
+}

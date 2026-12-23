@@ -21,6 +21,7 @@ import (
 
 	"github.com/mihaitom/beacon/library/internal/artwork"
 	"github.com/mihaitom/beacon/library/internal/duplicates"
+	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -60,6 +61,9 @@ type env struct {
 	own   *Server
 	// takeIn is never run: what is queued stays waiting.
 	takeIn *takein.Job
+	// inbox is the import folder, looked at once a test runs imports.
+	inbox   string
+	imports *importing.Job
 }
 
 func newEnv(t *testing.T) *env {
@@ -104,7 +108,10 @@ func newEnv(t *testing.T) *env {
 	// Room for anything, however full the disk the tests run on is.
 	taking := takein.New(st, refusingServer{}, func() {}, log).
 		WithFree(func(string) (uint64, error) { return 1 << 40, nil })
-	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithTagging(tagging.New(st, sc, t.TempDir(), log)).WithScrobbling(fakeTokens{}).WithSetup(Setup{
+	tagJob := tagging.New(st, sc, t.TempDir(), log)
+	inbox := t.TempDir()
+	imports := importing.New(inbox, st, tagJob, nil, func() {}, func() time.Time { return sc.Status().LastScan }, log)
+	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithTagging(tagJob).WithImport(imports).WithScrobbling(fakeTokens{}).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
@@ -122,7 +129,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(srv.Close)
 
 	e := &env{t: t, srv: srv, store: st, root: root, music: music, own: own,
-		scan: func() error { return sc.Run(ctx) }, scanning: func() bool { return sc.WhileIdle(ctx, func() error { return nil }) != nil }, busy: busy, scans: scans, dupes: dupes, takeIn: taking}
+		scan: func() error { return sc.Run(ctx) }, scanning: func() bool { return sc.WhileIdle(ctx, func() error { return nil }) != nil }, busy: busy, scans: scans, dupes: dupes, takeIn: taking, inbox: inbox, imports: imports}
 	e.song("A/1.mp3")
 	if err := sc.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -336,6 +343,9 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /tagging/changes/{id}/undo": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/changes/" + e.savedTags("undone "+store.NewID()) + "/undo", `{}`
 		}},
+		"GET /import":             {adminOnly, fixed("/import", "")},
+		"GET /import/albums/{id}": {adminOnly, func(e *env) (string, string) { return "/import/albums/" + e.arriving(), "" }},
+		"POST /import/take":       {adminOnly, fixed("/import/take", `{"albums": [{"id": "x", "library": 1}]}`)},
 		"POST /take-in": {adminOnly, func(e *env) (string, string) {
 			return "/take-in", e.takeInBody("x")
 		}},
