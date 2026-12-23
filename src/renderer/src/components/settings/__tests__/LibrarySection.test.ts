@@ -154,6 +154,19 @@ describe('LibrarySection scan button', () => {
     )
   })
 
+  it('does not call its own library Navidrome', async () => {
+    const wrapper = mountSection()
+    useAuthStore().$patch({
+      serverType: 'subsonic',
+      health: { session_server_software: 'beacon' } as never,
+    })
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain(
+      i18n.global.t('settings.libraryScanHint', { server: 'Beacon' }),
+    )
+  })
+
   it('says nothing about progress when no scan is running', async () => {
     const wrapper = mountSection()
     useAuthStore().serverType = 'subsonic'

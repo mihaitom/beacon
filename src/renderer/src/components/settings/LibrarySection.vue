@@ -148,15 +148,17 @@ export default {
     scanFolder(): string | null {
       return this.libraryStore.scanFolder
     },
+    hasContent(): boolean {
+      return libraryHasSettings(this.authStore) || this.linkedFolders.length > 0
+    },
     /** What to call the media server in the text next to the scan button.
      * All three server types show that button (it is gated on being an
      * admin, not on which server it is), and it used to tell a Plex or
      * Jellyfin admin that Navidrome was about to scan their files. Same
-     * three names the login screen offers. */
-    hasContent(): boolean {
-      return libraryHasSettings(this.authStore) || this.linkedFolders.length > 0
-    },
+     * three names the login screen offers, and Beacon for its own library,
+     * which signs in as a Subsonic server. */
     serverName(): string {
+      if (this.authStore.isOwnLibrary) return 'Beacon'
       if (this.authStore.serverType === 'jellyfin') return this.$t('auth.serverTypeJellyfin')
       if (this.authStore.serverType === 'plex') return this.$t('auth.serverTypePlex')
       return this.$t('auth.serverTypeSubsonic')
