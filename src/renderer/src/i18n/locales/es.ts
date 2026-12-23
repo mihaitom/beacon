@@ -624,7 +624,8 @@ export default {
         written: 'Listos',
       },
       hints: {
-        clear: 'Aquí encaja todo. No se escribe nada hasta que lo confirmes.',
+        clear:
+          'Estas coincidencias son seguras, aunque a algunos álbumes les falten canciones. No se escribe nada hasta que lo confirmes.',
         join: 'Partes de un álbum que MusicBrainz encontró juntas. Reciben los mismos datos del álbum, también donde ahora hay otros. Al deshacerlo se vuelven a separar.',
         check: 'Abre un álbum para revisarlo o selecciona los que son correctos de todos modos.',
         failed: 'El motivo aparece junto al álbum.',
@@ -644,6 +645,8 @@ export default {
       },
       join: 'Unir en un álbum | Unir en {n} álbumes',
       write: 'Aplicar a un álbum | Aplicar a {n} álbumes',
+      incomplete:
+        'Aplicar también el álbum incompleto | Aplicar también los {n} álbumes incompletos',
       writePicked: 'Aplicar a los seleccionados',
       retry: 'Reintentar un álbum | Reintentar {n} álbumes',
       settle: 'Apartar',
@@ -942,8 +945,10 @@ export default {
       musicbrainz: 'Etiquetas de MusicBrainz',
       own: 'Conservar etiquetas',
     },
+    tagIncomplete:
+      'Etiquetar también el álbum incompleto con MusicBrainz | Etiquetar también los {n} álbumes incompletos con MusicBrainz',
     tagged:
-      'Uno de ellos recibe las etiquetas de MusicBrainz, los demás conservan las suyas. | {n} de ellos reciben las etiquetas de MusicBrainz, los demás conservan las suyas.',
+      'Ninguno recibe las etiquetas de MusicBrainz, todos conservan las suyas. | Uno de ellos recibe las etiquetas de MusicBrainz, los demás conservan las suyas. | {n} de ellos reciben las etiquetas de MusicBrainz, los demás conservan las suyas.',
     state: {
       reading: 'Leyendo',
       arriving: 'Aún llegando',

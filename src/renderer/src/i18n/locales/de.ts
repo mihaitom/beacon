@@ -634,7 +634,8 @@ export default {
         written: 'Erledigt',
       },
       hints: {
-        clear: 'Hier passt alles. Geschrieben wird erst, wenn du es bestätigst.',
+        clear:
+          'Diese Treffer sind sicher, auch wenn bei manchen Alben Songs fehlen. Geschrieben wird erst, wenn du es bestätigst.',
         join: 'Teile eines Albums, die MusicBrainz zusammen gefunden hat. Sie bekommen dieselben Albumangaben, auch wo jetzt andere stehen. Rückgängig machen trennt sie wieder.',
         check: 'Öffne ein Album, um es zu prüfen, oder wähle aus, was trotzdem passt.',
         failed: 'Der Grund steht beim Album.',
@@ -654,6 +655,8 @@ export default {
       },
       join: 'Zu einem Album zusammenlegen | Zu {n} Alben zusammenlegen',
       write: 'Ein Album übernehmen | {n} Alben übernehmen',
+      incomplete:
+        'Auch das unvollständige Album übernehmen | Auch die {n} unvollständigen Alben übernehmen',
       writePicked: 'Ausgewählte übernehmen',
       retry: 'Ein Album noch einmal versuchen | {n} Alben noch einmal versuchen',
       settle: 'Weglegen',
@@ -955,8 +958,10 @@ export default {
       musicbrainz: 'Tags von MusicBrainz',
       own: 'Tags behalten',
     },
+    tagIncomplete:
+      'Auch das unvollständige Album bekommt die Tags von MusicBrainz | Auch die {n} unvollständigen Alben bekommen die Tags von MusicBrainz',
     tagged:
-      'Eines davon bekommt die Tags von MusicBrainz, die anderen behalten ihre. | {n} davon bekommen die Tags von MusicBrainz, die anderen behalten ihre.',
+      'Keines davon bekommt die Tags von MusicBrainz, alle behalten ihre. | Eines davon bekommt die Tags von MusicBrainz, die anderen behalten ihre. | {n} davon bekommen die Tags von MusicBrainz, die anderen behalten ihre.',
     state: {
       reading: 'Wird gelesen',
       arriving: 'Kommt noch an',

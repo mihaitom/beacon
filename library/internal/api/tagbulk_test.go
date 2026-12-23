@@ -17,7 +17,7 @@ import (
 type musicbrainz struct{}
 
 func (musicbrainz) Match(_ context.Context, r importing.MatchRequest) (*importing.Match, error) {
-	m := &importing.Match{Release: json.RawMessage(`{"id": "r1"}`), Clear: true, Fields: map[string]map[string][]string{}}
+	m := &importing.Match{Release: json.RawMessage(`{"id": "r1"}`), Incomplete: true, Fields: map[string]map[string][]string{}}
 	for _, f := range r.Files {
 		m.Fields[f.ID] = map[string][]string{"date": {"1999"}}
 	}
@@ -113,7 +113,8 @@ func TestManyAlbums(t *testing.T) {
 	}
 	a := albums[0].(map[string]any)
 	missing := a["missing"].(map[string]any)
-	if a["state"] != tagbulk.Found || a["songs"] != 2.0 || missing["songs"] != 2.0 || len(missing["fields"].([]any)) != 1 || a["doubts"] == nil {
+	if a["state"] != tagbulk.Found || a["songs"] != 2.0 || missing["songs"] != 2.0 || len(missing["fields"].([]any)) != 1 || a["doubts"] == nil ||
+		a["clear"] != false || a["incomplete"] != true {
 		t.Errorf("%v", a)
 	}
 	id := a["id"].(string)

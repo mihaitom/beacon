@@ -98,6 +98,22 @@ func TestARestartAsksNothingAgain(t *testing.T) {
 	}
 }
 
+func TestThatAnAlbumIsIncompleteIsKept(t *testing.T) {
+	e := newEnv(t)
+	e.part("few", "Low Tide", 1)
+	e.matcher.match = func(r MatchRequest) (*Match, error) {
+		m := matchOf(r, map[string][]string{"genre": {"Rock"}})
+		m.Clear, m.Incomplete = false, true
+		return m, nil
+	}
+	for range 2 {
+		if a := e.arrive(); len(a) != 1 || a[0].Match == nil || !a[0].Match.Incomplete {
+			t.Fatalf("%+v", a)
+		}
+		e.restart()
+	}
+}
+
 func TestOnlyWhatChangedIsAskedForAfterARestart(t *testing.T) {
 	e := newEnv(t)
 	e.part("x", "One", 1)

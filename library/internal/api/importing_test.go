@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"path/filepath"
@@ -158,5 +159,12 @@ func TestAlbumsAreJoinedAndTakenApart(t *testing.T) {
 		if !errors.As(importRefusal(err), &refused) || refused.Status != http.StatusConflict || refused.Key != key {
 			t.Errorf("%v: %+v", err, refused)
 		}
+	}
+}
+
+func TestAnIncompleteAlbumIsNamedAsOne(t *testing.T) {
+	out := importAlbumOf(importing.Album{Match: &importing.Match{Release: json.RawMessage(`{"id": "r1"}`), Incomplete: true}}, nil)
+	if m := out.Match; m == nil || m.Clear || !m.Incomplete || m.Release != "r1" {
+		t.Errorf("%+v", m)
 	}
 }

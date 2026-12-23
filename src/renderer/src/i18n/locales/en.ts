@@ -618,7 +618,8 @@ export default {
         written: 'Done',
       },
       hints: {
-        clear: 'Everything fits here. Nothing is written before you confirm.',
+        clear:
+          'These matches are sure, even where songs of an album are missing. Nothing is written before you confirm.',
         join: 'Parts of one album that MusicBrainz found together. They get the same album details, also where they have others now. Undoing it separates them again.',
         check: 'Open an album to check it, or select those that are right anyway.',
         failed: 'The reason is beside each album.',
@@ -638,6 +639,7 @@ export default {
       },
       join: 'Join into one album | Join into {n} albums',
       write: 'Apply to one album | Apply to {n} albums',
+      incomplete: 'Take over the incomplete album too | Take over the {n} incomplete albums too',
       writePicked: 'Apply to selected',
       retry: 'Try one album again | Try {n} albums again',
       settle: 'Put aside',
@@ -925,8 +927,10 @@ export default {
       musicbrainz: 'Tags from MusicBrainz',
       own: 'Keep tags',
     },
+    tagIncomplete:
+      'Tag the incomplete album from MusicBrainz too | Tag the {n} incomplete albums from MusicBrainz too',
     tagged:
-      'One of them gets its tags from MusicBrainz, the others keep theirs. | {n} of them get their tags from MusicBrainz, the others keep theirs.',
+      'None of them get their tags from MusicBrainz, all keep theirs. | One of them gets its tags from MusicBrainz, the others keep theirs. | {n} of them get their tags from MusicBrainz, the others keep theirs.',
     state: {
       reading: 'Being read',
       arriving: 'Still arriving',

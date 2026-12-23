@@ -29,6 +29,8 @@ export interface ImportMatch {
   release: string
   /** Nothing speaks against it. */
   clear: boolean
+  /** Sure as well, only songs of the album are missing. */
+  incomplete: boolean
   doubts: ImportDoubt[]
 }
 
@@ -277,7 +279,7 @@ export function importGroup(album: ImportAlbum, library: number): ImportGroup | 
   if (state === 'failed') return state
   if (songsToTake(album, library)) {
     if (album.akin?.length && !isJoined(album)) return 'check'
-    return match?.clear || !untagged ? 'new' : 'check'
+    return match?.clear || match?.incomplete || !untagged ? 'new' : 'check'
   }
   if (better[library]) return 'better'
   return there[library] ? 'there' : 'check'

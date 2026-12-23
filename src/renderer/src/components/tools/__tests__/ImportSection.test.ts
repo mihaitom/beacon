@@ -45,6 +45,7 @@ function album(id: string, change: Partial<ImportAlbum> = {}): ImportAlbum {
     match: {
       release: '',
       clear: true,
+      incomplete: false,
       doubts: [],
     },
     ...change,
@@ -100,7 +101,12 @@ async function agree(yes = true): Promise<void> {
   await flushPromises()
 }
 
-const unclear = { release: '', clear: false, doubts: [{ kind: 'missing', have: 7, of: 12 }] }
+const unclear = {
+  release: '',
+  clear: false,
+  incomplete: false,
+  doubts: [{ kind: 'missing', have: 7, of: 12 }],
+}
 
 describe('adding', () => {
   it('adds all new ones at once, each with the tags it should have', async () => {
@@ -122,6 +128,32 @@ describe('adding', () => {
       ['b', false, false],
     ])
     expect(sent()[0]).toMatchObject({ revision: 'rev-a', library: 1, files: null, changes: [] })
+  })
+
+  it.each([true, false])('tags incomplete albums as the switch says: %s', async (on) => {
+    const missing = { ...unclear, incomplete: true } as ImportAlbum['match']
+    await show({
+      albums: [
+        album('a'),
+        album('b', { match: missing, untagged: 7 }),
+        album('c', { match: unclear as ImportAlbum['match'] }),
+      ],
+    })
+    await act('new', 3)!.trigger('click')
+    await flushPromises()
+    const line = (n: number) => t('importing.tagged', { n: String(n) }, n)
+    expect(document.body.textContent).toContain(line(2))
+    if (!on) {
+      document.querySelector<HTMLInputElement>('.v-dialog input[type="checkbox"]')!.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain(line(1))
+    }
+    await agree()
+    expect(sent().map(({ id, matched }) => [id, matched])).toEqual([
+      ['a', true],
+      ['b', on],
+      ['c', false],
+    ])
   })
 
   it('does nothing when that is called off', async () => {

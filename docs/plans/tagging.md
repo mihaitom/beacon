@@ -277,9 +277,19 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   several albums, each is one of its own, so a pile of loose files works too.
 - **Matches** are asked for by the library, through connect, with the
   library's own token. Clear is a match with a score of 90 or more, as many
-  songs as the edition has, and every song paired without a doubt. Answers are
+  songs as the edition has, and every song paired without a doubt. Incomplete
+  is one where only songs are missing: those there are paired without a doubt,
+  and the score is 90 or more without their number. It counts as sure too, and
+  the question before adding has a switch for it. Answers are
   kept over a restart (`import_answer`, migration 0042) as long as the files
   are the same: 30 days, or 7 where nothing was found.
+- **A few songs** go to the album they are from (`tag_match._part_of`), looked
+  for where the likeliest release does not surely fit. The edition the files
+  name is never exchanged. Otherwise an edition that counts as the files do
+  comes first, then the preferences, then the one with the fewest other songs.
+  Files without an album name are looked for by title, artist and length, and
+  only on the artist's own albums, EPs and singles: never a compilation, a live
+  album or one by various artists.
 - **One album goes in as a whole or not at all.** Every song is copied beside
   the library's music (`.beacon-import/`), read back, tagged and named before
   the first gets its place; the originals go only when all have theirs. A
@@ -329,7 +339,8 @@ all: with two libraries joined, album by album takes too long.
 - **Only what is missing** is the default. A field that belongs to another is
   filled only when that one agrees with the match: a sort name beside another
   artist, or a barcode beside another edition, would be worse than none.
-- **Clear matches** are written together. Doubtful ones only when ticked, and an
+- **Clear matches** are written together, those of incomplete albums too unless
+  the switch in the question is off. Doubtful ones only when ticked, and an
   album that would be split or joined with another never from the list.
 - Every album is a change of its own, through the same saving, checks and
   history as one edited by hand. The whole run can be taken back as well.

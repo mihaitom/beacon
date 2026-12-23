@@ -33,13 +33,17 @@ They stay apart if a song is there twice, since then it is two copies or two edi
 
 "Separate" on the album's page undoes it, and Beacon remembers that. With "Keep tags" every song keeps its tags, so songs that name different editions stay different albums in the library too. Songs without an album name are never put together by guessing.
 
+## What happens to albums of which I only have a few songs?
+
+They are added like the others, with the tags of the album they are from. The question before adding counts them separately, and with the switch there they keep the tags they have. Songs that name no album go to the artist's own one, not to a compilation.
+
 ## Can I listen to a song before I add it?
 
 Yes. The headphones beside a song or an album play a short excerpt, and so does "Preview" in the right-click menu. Open the album and, where the library has a song already, you can listen to its copy too and compare. It counts as no play.
 
 ## Why does an album need a look?
 
-Because its files lack a title, artist or album name, and no edition at MusicBrainz clearly fits. The list says why: songs are missing, there are more than the edition has, or a song could be another one. Open the album to choose another edition or to edit the tags by hand, or add it as it is.
+Because its files lack a title, artist or album name, and no edition at MusicBrainz clearly fits. The list says why: there are more songs than the edition has, or a song could be another one. Missing songs alone are no reason, as long as those that are there surely belong to the album. Open the album to choose another edition or to edit the tags by hand, or add it as it is.
 
 ## The library already has a song. What happens to the new file?
 

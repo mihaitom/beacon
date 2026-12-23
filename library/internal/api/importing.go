@@ -22,9 +22,11 @@ func (s *Server) WithImport(j *importing.Job) *Server {
 
 // ImportMatch is the release an album likely is.
 type ImportMatch struct {
-	Release string            `json:"release"` // its id
-	Clear   bool              `json:"clear"`
-	Doubts  []importing.Doubt `json:"doubts"`
+	Release string `json:"release"` // its id
+	Clear   bool   `json:"clear"`
+	// Incomplete: sure as well, only songs of the album are missing.
+	Incomplete bool              `json:"incomplete"`
+	Doubts     []importing.Doubt `json:"doubts"`
 }
 
 // ImportAlbum is an album in the import folder.
@@ -150,7 +152,8 @@ func importAlbumOf(a importing.Album, present map[int64]map[string]importing.The
 		}
 	}
 	if m := a.Match; m != nil {
-		out.Match = &ImportMatch{Release: m.ReleaseID(), Clear: m.Clear, Doubts: append([]importing.Doubt{}, m.Doubts...)}
+		out.Match = &ImportMatch{Release: m.ReleaseID(), Clear: m.Clear, Incomplete: m.Incomplete,
+			Doubts: append([]importing.Doubt{}, m.Doubts...)}
 	}
 	return out
 }

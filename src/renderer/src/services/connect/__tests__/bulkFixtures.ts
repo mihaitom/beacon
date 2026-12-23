@@ -17,6 +17,7 @@ export function bulkAlbum(id: string, change: Partial<BulkAlbum> = {}): BulkAlbu
     state: 'found',
     release: `r-${id}`,
     clear: true,
+    incomplete: false,
     doubts: [],
     missing: effect(),
     all: effect({ fields: ['title', 'date'] }),

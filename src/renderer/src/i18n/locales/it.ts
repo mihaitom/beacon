@@ -625,7 +625,8 @@ export default {
         written: 'Fatti',
       },
       hints: {
-        clear: 'Qui corrisponde tutto. Non viene scritto nulla prima della tua conferma.',
+        clear:
+          'Queste corrispondenze sono sicure, anche se ad alcuni album mancano brani. Non viene scritto nulla prima della tua conferma.',
         join: 'Parti di un album che MusicBrainz ha trovato insieme. Ricevono gli stessi dati dell’album, anche dove ora ce ne sono altri. Annullando si separano di nuovo.',
         check: 'Apri un album per controllarlo, o seleziona quelli che vanno bene comunque.',
         failed: 'Il motivo è accanto all’album.',
@@ -645,6 +646,7 @@ export default {
       },
       join: 'Unisci in un album | Unisci in {n} album',
       write: 'Applica a un album | Applica a {n} album',
+      incomplete: 'Applica anche all’album incompleto | Applica anche ai {n} album incompleti',
       writePicked: 'Applica ai selezionati',
       retry: 'Riprova un album | Riprova {n} album',
       settle: 'Metti da parte',
@@ -939,8 +941,10 @@ export default {
       musicbrainz: 'Tag da MusicBrainz',
       own: 'Mantieni i tag',
     },
+    tagIncomplete:
+      'Tagga da MusicBrainz anche l’album incompleto | Tagga da MusicBrainz anche i {n} album incompleti',
     tagged:
-      'Uno di questi prende i tag da MusicBrainz, gli altri mantengono i propri. | {n} di questi prendono i tag da MusicBrainz, gli altri mantengono i propri.',
+      'Nessuno prende i tag da MusicBrainz, tutti mantengono i propri. | Uno di questi prende i tag da MusicBrainz, gli altri mantengono i propri. | {n} di questi prendono i tag da MusicBrainz, gli altri mantengono i propri.',
     state: {
       reading: 'In lettura',
       arriving: 'Ancora in arrivo',

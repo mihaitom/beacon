@@ -52,6 +52,12 @@ Yes. Under Tools > Tags & files, look up the albums at MusicBrainz, all that lac
 
 Every file that changes is written anew, so a backup or snapshot stores all of them again in full. Try it with a few albums first. Everything written that way can be undone in one go from the results, until you start another search.
 
+## I only have a few songs of many albums. Does Beacon still tag them?
+
+Yes. Missing songs are no reason to doubt a match, as long as every song you have fits the album in title and length and nothing speaks against the artist. Before anything is written, Beacon says how many of the albums are incomplete, and a switch leaves those out.
+
+Songs that name no album get the artist's own album, the one they came out on, and not a compilation. Only an album the artist has made is picked that way, so a song that exists on compilations alone stays yours to decide. If the files name a compilation or a certain edition themselves, it stays that one.
+
 ## Why is one album listed two or three times?
 
 Its songs name different editions, for example the original one and a reissue, or only some of them name one. When you look up many albums at once, Beacon checks whether the ones you picked complement each other. If MusicBrainz has one edition with all of their songs, they are listed under "Join". Once you confirm, all of their songs get that edition, also over other values, and the library shows one album. Undoing it brings back the separate ones, and "Separate" keeps them apart from the start.

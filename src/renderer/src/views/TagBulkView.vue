@@ -114,7 +114,7 @@
 </template>
 
 <script lang="ts">
-import AskDialog, { type Question } from '@/components/AskDialog.vue'
+import AskDialog, { type Choice, type Question } from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -147,7 +147,7 @@ const GROUPS = [
 
 /**
  * What the search for many albums found (docs/plans/tagging.md): one group at
- * a time, and one button that takes over all clear matches. Parts that become
+ * a time, and one button that takes over all clear matches, those of incomplete albums only if wanted. Parts that become
  * one album are a group of their own, as that replaces values too. A doubtful
  * one is only written when it was ticked, or on the album's own page.
  *
@@ -269,6 +269,9 @@ export default {
     ask(question: Question): Promise<boolean> {
       return (this.$refs.ask as InstanceType<typeof AskDialog>).ask(question)
     },
+    choose(choice: Choice): Promise<boolean | null> {
+      return (this.$refs.ask as InstanceType<typeof AskDialog>).choose(choice)
+    },
     async attempt(call: () => Promise<void>): Promise<boolean> {
       this.sending = true
       this.failure = ''
@@ -288,16 +291,30 @@ export default {
     async write(albums: BulkAlbum[]): Promise<void> {
       // What was asked about is what is written.
       const { mode } = this
-      const ids = albums.map(({ id }) => id)
-      const send = async () => {
+      const send = async (chosen: BulkAlbum[]) => {
+        const ids = chosen.map(({ id }) => id)
         if (await this.attempt(() => useTagBulkStore().write(ids, mode))) this.clearTicks()
       }
       // Only looked for once more: no file is touched, so nothing to ask.
-      if (albums.every(({ retry }) => retry === 'search')) return send()
+      if (albums.every(({ retry }) => retry === 'search')) return send(albums)
+      const complete = albums.filter(({ incomplete }) => !incomplete)
+      const incomplete = albums.length - complete.length
+      // Those tried again were chosen before.
+      if (this.group !== 'clear' || !incomplete || !complete.length) {
+        if (await this.ask(this.question(albums, mode))) await send(albums)
+        return
+      }
+      const on = await this.choose({
+        label: this.$t('tagging.bulk.incomplete', { n: this.$n(incomplete) }, incomplete),
+        ask: (on) => this.question(on ? albums : complete, mode),
+      })
+      if (on !== null) await send(on ? albums : complete)
+    },
+    question(albums: BulkAlbum[], mode: BulkMode): Question {
       const back = albums.filter(({ retry }) => retry === 'undo').length
       const written = albums.filter(({ retry }) => retry !== 'undo' && retry !== 'search')
       const songs = written.reduce((sum, album) => sum + album[mode].songs, 0)
-      const agreed = await this.ask({
+      return {
         title: `${this.actionLabel(albums.length)}?`,
         lines: [
           songs ? this.$t('tagging.bulk.willWrite', { n: this.$n(songs) }, songs) : '',
@@ -310,8 +327,7 @@ export default {
         ].filter(Boolean),
         confirm: this.$t('importing.go'),
         cancel: this.$t('common.cancel'),
-      })
-      if (agreed) await send()
+      }
     },
     async settle(albums: BulkAlbum[]): Promise<void> {
       const ids = albums.map(({ id }) => id)

@@ -102,6 +102,19 @@ describe('writing', () => {
     expect(calls.write).toHaveBeenCalledWith(['a', 'b'], 'missing')
   })
 
+  it.each([true, false])('takes incomplete ones along as the switch says: %s', async (on) => {
+    const doubts = [{ kind: 'missing' as const, have: 3, of: 12 }]
+    await show([bulkAlbum('a'), bulkAlbum('b', { clear: false, incomplete: true, doubts })])
+    await click(many('write', 2))
+    if (!on) {
+      document.querySelector<HTMLInputElement>('.v-dialog input[type="checkbox"]')!.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain(`${many('write', 1)}?`)
+    }
+    await click(t('importing.go'))
+    expect(calls.write).toHaveBeenCalledWith(on ? ['a', 'b'] : ['a'], 'missing')
+  })
+
   it('writes nothing when that is called off', async () => {
     await show([bulkAlbum('a')])
     await click(many('write', 1))

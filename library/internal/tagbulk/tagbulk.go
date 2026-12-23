@@ -70,20 +70,22 @@ func (e Effect) empty() bool { return len(e.Fields) == 0 && !e.Cover }
 
 // Album is an album of the run, as the page gets it.
 type Album struct {
-	ID       string            `json:"id"`
-	Name     string            `json:"name"`
-	Artist   string            `json:"artist"`
-	CoverArt string            `json:"coverArt"`
-	Songs    int               `json:"songs"`
-	State    string            `json:"state"`
-	Release  string            `json:"release"` // its id at MusicBrainz
-	Clear    bool              `json:"clear"`
-	Doubts   []importing.Doubt `json:"doubts"`
-	Missing  Effect            `json:"missing"`
-	All      Effect            `json:"all"`
-	Locked   int               `json:"locked"`
-	Error    string            `json:"error"`
-	Detail   string            `json:"detail"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Artist   string `json:"artist"`
+	CoverArt string `json:"coverArt"`
+	Songs    int    `json:"songs"`
+	State    string `json:"state"`
+	Release  string `json:"release"` // its id at MusicBrainz
+	Clear    bool   `json:"clear"`
+	// Incomplete: sure as well, only songs of the album are missing.
+	Incomplete bool              `json:"incomplete"`
+	Doubts     []importing.Doubt `json:"doubts"`
+	Missing    Effect            `json:"missing"`
+	All        Effect            `json:"all"`
+	Locked     int               `json:"locked"`
+	Error      string            `json:"error"`
+	Detail     string            `json:"detail"`
 	// ChangeID is the change that wrote into its files, all or some.
 	ChangeID string `json:"changeId"`
 	// Kept: undone but for values somebody changed since.

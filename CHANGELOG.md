@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Edit tags in Beacon's own library.** Administrators can edit a song's tags in its info dialog, and a whole album at once with "Edit tags" in the album's menu, written straight into the files
   - An album gets a page of its own: you pick the edition MusicBrainz knows, and see what it would change and which songs need a look. Nothing is written before that. The cover can come along, from the Cover Art Archive or else from Deezer or the iTunes Store
   - Many albums can be tagged at once: Beacon looks them up at MusicBrainz, and you take over all clear matches together. It fills in only what is missing, unless you choose to match everything, for example to go over the whole library again, and albums that need a look are listed separately. All of it can be undone in one go
+  - Albums of which you only have a few songs are tagged too, and you can leave them out. Songs that name no album get the artist's own one instead of a compilation
   - Albums that fell apart, because their songs name different editions, are found while tagging and can be joined into one
   - You can listen to a song or an album from there, to hear whether the match is right
   - Tools > Tags & files shows how much of your music is tagged completely and which albums lack a year, a cover, a genre or something else. A click opens an album to put it right, and the search finds any other
@@ -22,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Thousands of albums can be added at once, for example to join two libraries, with the tags from MusicBrainz or the ones they have. Beacon sorts them into new ones, better ones, ones that need a look and ones you already have, and the rest can be stopped at any time. What MusicBrainz found is kept over a restart or an update
   - Songs of one album in several folders are put together where one edition holds them all, and you can separate them again
   - The headphones play a short excerpt of a waiting song or album, and of the library's own copy to compare
-  - Where something does not fit, Beacon says what, for example that songs are missing, and you can choose another edition or edit the tags by hand
+  - Where something does not fit, Beacon says what, for example that a song could be another one, and you can choose another edition or edit the tags by hand
   - Songs the library already has are marked. If the new file is of better quality, or the old one is damaged, Beacon suggests replacing it, for one album or for many: favourites, playlists and plays stay, and the old file is kept in a folder of its own for 30 days
   - Live versions, remixes and other takes count as songs of their own
   - Covers, booklets and lyrics move along

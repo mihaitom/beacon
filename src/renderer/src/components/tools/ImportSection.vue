@@ -149,7 +149,7 @@
 </template>
 
 <script lang="ts">
-import AskDialog from '@/components/AskDialog.vue'
+import AskDialog, { type Question } from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import AlbumWorklist, { type WorkGroup } from './AlbumWorklist.vue'
@@ -303,7 +303,7 @@ export default {
         .filter(Boolean)
         .join(' ')
     },
-    /** Where the match is clear; the choice shows only beside new albums.
+    /** Where the match is sure; the choice shows only beside new albums.
      * Those to check are added as they are, which is what the button says. */
     fromMusicBrainz(): boolean {
       return this.group === 'new' ? this.tags === 'musicbrainz' : this.group !== 'check'
@@ -368,22 +368,25 @@ export default {
     replaces(album: ImportAlbum): boolean {
       return !songsToTake(album, this.library)
     },
-    async agreed(albums: ImportAlbum[]): Promise<boolean> {
+    /** Whether to go on, and with the tags for incomplete albums or without. */
+    async agreed(albums: ImportAlbum[]): Promise<{ incomplete: boolean } | null> {
       const sum = (of: (album: ImportAlbum) => number) =>
         albums.reduce((all, album) => all + of(album), 0)
       const added = sum((album) => songsToTake(album, this.library))
       const replaced = sum((album) =>
         this.replaces(album) ? (album.better[this.library] ?? 0) : 0,
       )
-      const tagged = this.fromMusicBrainz ? sum(({ match }) => (match?.clear ? 1 : 0)) : 0
-      return (this.$refs.ask as InstanceType<typeof AskDialog>).ask({
+      const complete = this.fromMusicBrainz ? sum(({ match }) => (match?.clear ? 1 : 0)) : 0
+      const incomplete = this.fromMusicBrainz ? sum(({ match }) => (match?.incomplete ? 1 : 0)) : 0
+      const question = (tagged: number): Question => ({
         title: `${this.actionLabel(albums.length)}?`,
         lines: [
           added ? this.$t('importing.bench.willAdd', { n: this.$n(added) }, added) : '',
           replaced
             ? this.$t('importing.bench.willReplace', { n: this.$n(replaced) }, replaced)
             : '',
-          tagged && tagged < albums.length
+          // With the switch below, it also says so when there are none left.
+          (tagged || incomplete) && tagged < albums.length
             ? this.$t('importing.tagged', { n: this.$n(tagged) }, tagged)
             : '',
           this.$t(this.folder?.removes ? 'importing.moves' : 'importing.copies'),
@@ -391,10 +394,20 @@ export default {
         confirm: this.$t('importing.go'),
         cancel: this.$t('common.cancel'),
       })
+      const dialog = this.$refs.ask as InstanceType<typeof AskDialog>
+      if (!incomplete) return (await dialog.ask(question(complete))) ? { incomplete: true } : null
+      const on = await dialog.choose({
+        label: this.$t('importing.tagIncomplete', { n: this.$n(incomplete) }, incomplete),
+        ask: (on) => question(complete + (on ? incomplete : 0)),
+      })
+      return on === null ? null : { incomplete: on }
     },
     async act(albums: ImportAlbum[]): Promise<void> {
       if (this.sending || !this.library || !albums.length) return
-      if (albums.length > 1 && !(await this.agreed(albums))) return
+      const how = albums.length > 1 ? await this.agreed(albums) : { incomplete: true }
+      if (!how) return
+      const isTagged = ({ match }: ImportAlbum) =>
+        this.fromMusicBrainz && !!(match?.clear || (how.incomplete && match?.incomplete))
       this.sending = true
       this.failure = ''
       this.refused = {}
@@ -404,7 +417,7 @@ export default {
             id: album.id,
             revision: album.revision,
             library: this.library,
-            matched: this.fromMusicBrainz && !!album.match?.clear,
+            matched: isTagged(album),
             files: null,
             replace: {},
             better: this.replaces(album),

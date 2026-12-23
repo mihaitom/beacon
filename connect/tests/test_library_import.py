@@ -13,12 +13,14 @@ from tests.test_tag_match import (  # noqa: F401
     RELEASE,
     SONGS,
     album_files,
+    credit,
     file,
     hit,
     medium,
     musicbrainz,
     release,
     track,
+    uid,
 )
 
 HEADERS = {"X-Library-Token": "library-token"}
@@ -55,18 +57,20 @@ async def test_a_complete_album_is_a_clear_match(musicbrainz):
     assert all(fields["album"] == ["Low Tide"] for fields in found["fields"].values())
 
 
-async def test_a_song_missing_or_too_many_is_a_doubt(musicbrainz):
+async def test_songs_missing_are_no_doubt_but_too_many_are(musicbrainz):
     _, answers = musicbrainz
     answers["release"] = {"releases": [hit(RELEASE)]}
     answers[f"release/{RELEASE}"] = release()
     files = album_files(album="Low Tide")
     few = await tag_match.best(files[:-1])
-    assert not few["clear"]
     n = len(files)
-    assert {"kind": "missing", "have": n - 1, "of": n} in few["doubts"]
+    assert (few["clear"], few["incomplete"]) == (False, True)
+    assert few["doubts"] == [{"kind": "missing", "have": n - 1, "of": n}]
+    one = await tag_match.best(files[2:3])
+    assert one["incomplete"] and one["fields"]["3"]["track"] == ["3"]
     many = await tag_match.best([*files, file("more", "Something Else", "99", 30)])
     kinds = {d["kind"] for d in many["doubts"]}
-    assert not many["clear"] and {"extra", "pairs"} <= kinds
+    assert not many["clear"] and not many["incomplete"] and {"extra", "pairs"} <= kinds
 
 
 async def test_another_album_altogether_is_no_match(musicbrainz):
@@ -247,3 +251,147 @@ async def test_a_folders_names_count_to_the_end(musicbrainz):
     found = await tag_match.best(files, "The Piers", "Low Tide")
     named = await tag_match.best(album_files())
     assert found["release"]["score"] == named["release"]["score"]
+
+
+# ── a few songs of an album ─────────────────────────────────────────────────
+
+SINGLE, SAMPLER = uid(0xC1), uid(0xC2)
+
+
+def of_group(id, primary="Album", *secondary):
+    return {"id": id, "primary-type": primary, "secondary-types": list(secondary)}
+
+
+def shelf(monkeypatch, *releases):
+    """MusicBrainz with these releases: searched by name, listed by their
+    release group, and found by the songs on them."""
+    asked = []
+
+    async def get(path, params, **_):
+        asked.append((path, params))
+        if path == "recording":
+            title = params["query"].split('"')[1]
+            on = [r for r in releases if any(t["title"] == title for t in songs_on(r))]
+            return {"recordings": [{"id": uid(1), "title": title, "releases": on}]}
+        if path == "release":
+            group = params.get("release-group")
+            on = [r for r in releases if group in (None, r["release-group"]["id"])]
+            if group is None:
+                on = [r for r in on if r["title"].lower() in params["query"].lower()]
+            return {"releases": on, "release-count": len(on)}
+        return next(r for r in releases if path == f"release/{r['id']}")
+
+    monkeypatch.setattr(tag_match.recommendations, "mb_get", get)
+    monkeypatch.setattr(tag_match, "_releases", {})
+    return asked
+
+
+def songs_on(one):
+    return [t for m in one["media"] for t in m["tracks"]]
+
+
+def nameless(*numbers):
+    return [replace(f, album="", track="") for f in album_files() if int(f.id) in numbers]
+
+
+async def test_the_album_is_found_behind_the_single_of_its_name(monkeypatch):
+    single = edition(SINGLE, [("Lanterns", 251)], **{"release-group": of_group(SINGLE, "Single")})
+    shelf(monkeypatch, single, edition(BARE, SONGS))
+    # Second on the album, first on the single.
+    found = await tag_match.best(album_files()[1:2])
+    assert (found["release"]["id"], found["incomplete"]) == (BARE, True)
+
+
+async def test_songs_without_an_album_go_to_the_artists_own_not_a_compilation(monkeypatch):
+    various = credit(("Various Artists", "", tag_match.VARIOUS_ARTISTS))
+    sampler = edition(
+        SAMPLER,
+        SONGS[1:3],
+        title="Summer Hits",
+        date="1999",
+        **{"artist-credit": various, "release-group": of_group(SAMPLER)},
+    )
+    best_of = edition(
+        SINGLE,
+        SONGS[1:3],
+        title="Best Of",
+        date="1999",
+        **{"release-group": of_group(SINGLE, "Album", "Compilation")},
+    )
+    shelf(monkeypatch, sampler, best_of, edition(BARE, SONGS))
+    found = await tag_match.best(nameless(2, 3))
+    assert (found["release"]["id"], found["incomplete"]) == (BARE, True)
+    assert found["fields"]["2"]["albumartist"] == ["The Piers"]
+    # Without the album, a compilation is still nothing to decide alone.
+    shelf(monkeypatch, sampler, best_of)
+    assert await tag_match.best(nameless(2, 3)) is None
+
+
+async def test_songs_of_two_albums_are_not_put_on_one(monkeypatch):
+    other = edition(DELUXE, SONGS[2:], title="Ebb", **{"release-group": of_group(DELUXE)})
+    shelf(monkeypatch, edition(BARE, SONGS[:2]), other)
+    assert await tag_match.best(nameless(1, 4)) is None
+
+
+async def test_an_album_the_files_name_is_not_exchanged_for_another(monkeypatch):
+    shelf(monkeypatch, edition(BARE, SONGS))
+    files = [replace(f, album="Summer Hits") for f in album_files()[:2]]
+    assert await tag_match.best(files) is None
+
+
+async def test_the_edition_the_files_name_stays_even_where_another_fits_better(monkeypatch):
+    bigger = edition(DELUXE, [("Afterglow", 222), *SONGS])
+    asked = shelf(monkeypatch, edition(BARE, SONGS), bigger)
+    found = await tag_match.best([replace(f, mb_release=DELUXE) for f in album_files()[:2]])
+    assert found["release"]["id"] == DELUXE and not found["incomplete"]
+    assert [path for path, _ in asked] == [f"release/{DELUXE}"]
+
+
+async def test_numbers_of_another_edition_are_no_doubt_about_an_incomplete_album(monkeypatch):
+    shelf(monkeypatch, edition(BARE, SONGS))
+    files = [replace(f, track="9") for f in album_files()[:1]]
+    found = await tag_match.best(files)
+    assert found["incomplete"] and found["fields"]["1"]["track"] == ["1"]
+    # Where an edition counts as the files do, it is that one.
+    shelf(monkeypatch, edition(BARE, SONGS), edition(DELUXE, [("Afterglow", 222), *SONGS]))
+    found = await tag_match.best([replace(album_files()[0], track="2")])
+    assert found["release"]["id"] == DELUXE
+
+
+async def test_another_length_stays_a_doubt_with_songs_missing(monkeypatch):
+    shelf(monkeypatch, edition(BARE, SONGS))
+    found = await tag_match.best([replace(album_files()[0], duration=290)])
+    assert not found["incomplete"] and "pairs" in {d["kind"] for d in found["doubts"]}
+
+
+async def test_a_guest_on_the_song_does_not_hide_the_artists_album(monkeypatch):
+    shelf(monkeypatch, edition(BARE, SONGS))
+    for title, artist in (
+        ("Lanterns (feat. Ines)", "The Piers"),
+        ("Lanterns", "The Piers feat. Ines"),
+    ):
+        files = [replace(f, title=title, artist=artist, albumartist="") for f in nameless(2)]
+        found = await tag_match.best(files)
+        assert found and found["incomplete"], (title, artist)
+
+
+async def test_the_same_album_by_somebody_else_is_not_sure(musicbrainz):
+    _, answers = musicbrainz
+    editions(answers, edition(BARE, SONGS))
+    files = [replace(f, artist="Quinn", albumartist="Quinn") for f in album_files()[:2]]
+    found = await tag_match.best(files)
+    assert not found["incomplete"] and "score" in {d["kind"] for d in found["doubts"]}
+
+
+async def test_the_album_comes_before_singles_that_came_out_first(monkeypatch):
+    def single(n):
+        id = uid(0xD0 + n)
+        group = {"release-group": of_group(id, "Single")}
+        return edition(id, [("Lanterns", 251)], date="2010", **group)
+
+    shelf(monkeypatch, *(single(n) for n in range(3)), edition(BARE, SONGS))
+    assert (await tag_match.best(nameless(2)))["release"]["id"] == BARE
+    assert (await tag_match.best(album_files()[1:2]))["release"]["id"] == BARE
+    # A song that only came out as one is still found.
+    shelf(monkeypatch, single(0))
+    assert (await tag_match.best(nameless(2)))["clear"]

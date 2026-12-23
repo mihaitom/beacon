@@ -20,6 +20,7 @@ describe('bulkGroup', () => {
 
   it('keeps doubtful ones apart, and those under way out', () => {
     expect(bulkGroup(bulkAlbum('a', { clear: false }), 'missing')).toBe('check')
+    expect(bulkGroup(bulkAlbum('a', { clear: false, incomplete: true }), 'missing')).toBe('clear')
     expect(bulkGroup(bulkAlbum('a', { state: 'queued' }), 'missing')).toBeNull()
     expect(bulkGroup(bulkAlbum('a', { state: 'undone' }), 'missing')).toBe('written')
   })

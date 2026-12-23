@@ -53,6 +53,8 @@ export interface BulkAlbum {
   /** Its id at MusicBrainz, '' without one. */
   release: string
   clear: boolean
+  /** Sure as well, only songs of the album are missing. */
+  incomplete: boolean
   doubts: ImportDoubt[]
   missing: BulkEffect
   all: BulkEffect
@@ -170,7 +172,7 @@ export function bulkGroup(album: BulkAlbum, mode: BulkMode): BulkGroup | null {
       if (!hasEffect(album[mode])) return 'unchanged'
       if (album[mode].regroups) return 'check'
       if (album.joins) return 'join'
-      return album.clear ? 'clear' : 'check'
+      return album.clear || album.incomplete ? 'clear' : 'check'
     default:
       return album.state
   }

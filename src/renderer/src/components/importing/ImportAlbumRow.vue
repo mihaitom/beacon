@@ -89,7 +89,8 @@ export default {
       switch (importGroup(album, library)) {
         case 'new': {
           const n = songsToTake(album, library)
-          return there ? this.$t('importing.state.some', { n: this.$n(n), there }, n) : ''
+          if (there) return this.$t('importing.state.some', { n: this.$n(n), there }, n)
+          return album.match?.incomplete ? this.doubts : ''
         }
         case 'better':
           return this.$t('importing.state.better', { n: this.$n(better) }, better)

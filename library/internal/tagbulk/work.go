@@ -358,6 +358,7 @@ func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 		return &next, nil, nil
 	}
 	next.State, next.Release, next.Clear, next.Doubts = Found, match.ReleaseID(), match.Clear, match.Doubts
+	next.Incomplete = match.Incomplete
 	next.Joins, next.Group = a.joined(), groupOf(match)
 	f := &found{Release: match.Release}
 	for try := range 3 {

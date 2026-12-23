@@ -124,6 +124,7 @@ export default {
       const more = names.length - FIELDS_NAMED
       const what = [names.slice(0, FIELDS_NAMED).join(', '), more > 0 ? `+${this.$n(more)}` : '']
       return [
+        this.album.incomplete ? this.reasons.join(' · ') : '',
         what.filter(Boolean).join(' '),
         songs && songs < this.album.songs
           ? this.$t('tagging.inSongs', { n: this.$n(songs) }, songs)
@@ -133,13 +134,15 @@ export default {
         .filter(Boolean)
         .join(' · ')
     },
+    reasons(): string[] {
+      return this.album.doubts.map(({ kind, have, of }) =>
+        this.$t(`importing.doubt.${kind}`, { have: this.$n(have), of: this.$n(of) }, have),
+      )
+    },
     doubts(): string {
-      const { doubts, akin } = this.album
       return [
-        describeAkin(akin, this.$t),
-        ...doubts.map(({ kind, have, of }) =>
-          this.$t(`importing.doubt.${kind}`, { have: this.$n(have), of: this.$n(of) }, have),
-        ),
+        describeAkin(this.album.akin, this.$t),
+        ...this.reasons,
         this.album[this.mode].regroups ? this.$t('tagging.bulk.regroups') : '',
         this.locked,
       ]

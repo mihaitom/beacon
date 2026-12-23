@@ -26,7 +26,10 @@ type Match struct {
 	Release json.RawMessage                `json:"release"`
 	Fields  map[string]map[string][]string `json:"fields"` // by the song's id
 	Clear   bool                           `json:"clear"`
-	Doubts  []Doubt                        `json:"doubts"`
+	// Incomplete: songs of the album are missing, but those there are its
+	// without a doubt.
+	Incomplete bool    `json:"incomplete"`
+	Doubts     []Doubt `json:"doubts"`
 	// Joins: asked Together, one release has a track of its own for every
 	// file.
 	Joins bool `json:"joins"`
