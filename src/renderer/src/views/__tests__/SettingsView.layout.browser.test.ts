@@ -5,7 +5,7 @@
 // whether the quality selects actually sit side by side when there is room
 // and stack when there is not (flex-wrap resolution, which jsdom does not
 // compute).
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { h } from 'vue'
@@ -151,9 +151,21 @@ describe('SettingsView layout', () => {
         useExternalSourceStore().set({ may_configure: true, sources: [] })
         await showTab('library')
 
-        const actions = rects('.external-sources__actions .v-btn')
-        expect(actions, locale).toHaveLength(4)
-        expect(new Set(actions.map((action) => Math.round(action.top))).size, locale).toBe(1)
+        // Until the page has settled: on a busy machine French has measured
+        // as two lines right after the tab opened, with room for one.
+        await vi.waitFor(
+          () => {
+            const actions = rects('.external-sources__actions .v-btn')
+            expect(actions, locale).toHaveLength(4)
+            const row = rects('.external-sources__actions')[0]!
+            const widths = actions.map((action) => action.width.toFixed(1)).join(' + ')
+            expect(
+              new Set(actions.map((action) => Math.round(action.top))).size,
+              `${locale}: ${widths} in ${row.width}, fonts ${document.fonts.status}`,
+            ).toBe(1)
+          },
+          { timeout: 3000 },
+        )
       }
     } finally {
       applyLocale(original)
