@@ -23,6 +23,7 @@ import { clearPersistedPlayback, usePlaybackStore } from './playback'
 import { useLibraryStore } from './library'
 import { useConnectStore } from './connect'
 import { useTaggingStore } from './tagging'
+import { useTagBulkStore } from './tagBulk'
 import { useImportingStore } from './importing'
 import { useTakeInStore } from './takeIn'
 import { capabilitiesFor, type ServerCapabilities } from '@/services/capabilities'
@@ -655,6 +656,7 @@ export const useAuthStore = defineStore('auth', {
       useTakeInStore().resetForLogout()
       useTaggingStore().resetForLogout()
       useImportingStore().resetForLogout()
+      useTagBulkStore().resetForLogout()
       this.authenticated = false
       this.password = ''
       this.userId = ''

@@ -50,7 +50,7 @@ it('keeps only the albums on screen, wherever the page is scrolled to', async ()
     },
   })
   await flushPromises()
-  const names = () => wrapper.findAll('.import-row__name').map((name) => name.text())
+  const names = () => wrapper.findAll('.album-row__name').map((name) => name.text())
   await expect.poll(() => names()[0]).toBe('Album 0')
   expect(names().length).toBeLessThan(60)
   page.scrollTop = page.scrollHeight

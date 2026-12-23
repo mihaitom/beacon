@@ -338,6 +338,14 @@ song the library has says under its row how the two files compare, with a tick
 to replace the old one; what Beacon suggests is in `primary`, never ticked by
 itself.
 
+A list for acting on many albums is `components/tools/AlbumWorklist.vue` with
+`AlbumRow.vue`, for the import and for what a search at MusicBrainz found alike
+(`views/TagBulkView.vue`): groups as chips, one filled button that names its
+count, ticks, search, a virtual list. A choice that sorts the albums into other
+groups sits beside the chips. Doubtful ones are never part of "all". On the
+overview's covers the ticks show on hover, on focus and once one is set, and
+always on touch.
+
 The page an album's tags are edited on (`components/tagging/TagBench.vue`, for
 an album of the library and for one in the import folder alike) is a
 workbench. The editions stand on the left only until one is open; then the page

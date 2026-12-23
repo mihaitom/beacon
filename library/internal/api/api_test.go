@@ -26,6 +26,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
+	"github.com/mihaitom/beacon/library/internal/tagbulk"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/takein"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
@@ -111,7 +112,8 @@ func newEnv(t *testing.T) *env {
 	tagJob := tagging.New(st, sc, t.TempDir(), log)
 	inbox := t.TempDir()
 	imports := importing.New(inbox, st, tagJob, nil, func() {}, func() time.Time { return sc.Status().LastScan }, log)
-	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithTagging(tagJob).WithImport(imports).WithScrobbling(fakeTokens{}).WithSetup(Setup{
+	bulk := tagbulk.New(st, tagJob, musicbrainz{}, log)
+	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(bulk).WithImport(imports).WithScrobbling(fakeTokens{}).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
@@ -343,6 +345,16 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /tagging/changes/{id}/undo": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/changes/" + e.savedTags("undone "+store.NewID()) + "/undo", `{}`
 		}},
+		"GET /tagging/bulk":             {adminOnly, fixed("/tagging/bulk", "")},
+		"DELETE /tagging/bulk":          {adminOnly, fixed("/tagging/bulk", "")},
+		"POST /tagging/bulk/search":     {adminOnly, fixed("/tagging/bulk/search", `{"q": "A"}`)},
+		"POST /tagging/bulk/stop":       {adminOnly, fixed("/tagging/bulk/stop", "")},
+		"POST /tagging/bulk/resume":     {adminOnly, fixed("/tagging/bulk/resume", "")},
+		"POST /tagging/bulk/write":      {adminOnly, fixed("/tagging/bulk/write", `{"albums": [], "mode": "missing"}`)},
+		"POST /tagging/bulk/undo":       {adminOnly, fixed("/tagging/bulk/undo", "")},
+		"POST /tagging/bulk/done":       {adminOnly, fixed("/tagging/bulk/done", `{"albums": []}`)},
+		"GET /tagging/bulk/albums/{id}": {adminOnly, fixed("/tagging/bulk/albums/x", "")},
+
 		"GET /import":             {adminOnly, fixed("/import", "")},
 		"GET /import/albums/{id}": {adminOnly, func(e *env) (string, string) { return "/import/albums/" + e.arriving(), "" }},
 		"POST /import/take":       {adminOnly, fixed("/import/take", `{"albums": [{"id": "x", "library": 1}]}`)},

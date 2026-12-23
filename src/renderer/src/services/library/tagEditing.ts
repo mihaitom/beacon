@@ -362,6 +362,18 @@ export function summarizeGroups(changes: readonly FileChange[]): GroupSummary[] 
     .sort((a, b) => (order.get(a.key) ?? order.size) - (order.get(b.key) ?? order.size))
 }
 
+/** The groups fields belong to, each once. */
+export function groupsOf(fields: readonly string[]): string[] {
+  return [...new Set(inFieldOrder(fields).map(groupOf))]
+}
+
+/** The groups that would replace a value there is, rather than only fill in
+ * what is missing. */
+export function replacingGroups(changes: readonly FileChange[]): string[] {
+  const fields = changes.flatMap((change) => change.fields)
+  return groupsOf(fields.filter(({ before }) => before.length > 0).map(({ name }) => name))
+}
+
 export interface CoverChoice {
   id: string
   mode: 'missing' | 'replace'

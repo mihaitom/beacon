@@ -1,0 +1,643 @@
+// Package tagbulk matches many albums of the library with MusicBrainz at
+// once, and writes what the administrator agrees to (docs/plans/tagging.md).
+//
+// There is one run at a time: the albums chosen, what was found for each,
+// and what became of it. It is kept in the database, so a restart goes on
+// where it was. Every album is written as a change of its own through
+// internal/tagging, with that one's checks, history and undo.
+package tagbulk
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/importing"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagging"
+)
+
+// The states of a Run.
+const (
+	RunSearching = "searching"
+	RunStopped   = "stopped" // with albums not looked for yet
+	RunReady     = "ready"
+	RunWriting   = "writing" // the search pauses meanwhile
+	RunUndoing   = "undoing"
+)
+
+// The states of an Album.
+const (
+	Waiting     = "waiting"
+	Unavailable = "unavailable" // no answer yet, asked again later
+	None        = "none"        // MusicBrainz does not have it
+	Found       = "found"
+	Queued      = "queued"
+	Writing     = "writing" // or being taken back
+	Written     = "written"
+	Failed      = "failed"
+	Undone      = "undone"
+	Done        = "done" // settled by hand, or put aside
+)
+
+var (
+	ErrBusy    = errors.New("albums are being written")
+	ErrNothing = errors.New("no album for that")
+)
+
+// Effect is what one way of writing would do to an album.
+type Effect struct {
+	Fields []string `json:"fields"`
+	Songs  int      `json:"songs"`
+	Cover  bool     `json:"cover"`
+	// Regroups: it would split the album or join it with another. Never
+	// agreed to here.
+	Regroups bool `json:"regroups"`
+}
+
+func (e Effect) empty() bool { return len(e.Fields) == 0 && !e.Cover }
+
+// Album is an album of the run, as the page gets it.
+type Album struct {
+	ID       string            `json:"id"`
+	Name     string            `json:"name"`
+	Artist   string            `json:"artist"`
+	CoverArt string            `json:"coverArt"`
+	Songs    int               `json:"songs"`
+	State    string            `json:"state"`
+	Release  string            `json:"release"` // its id at MusicBrainz
+	Clear    bool              `json:"clear"`
+	Doubts   []importing.Doubt `json:"doubts"`
+	Missing  Effect            `json:"missing"`
+	All      Effect            `json:"all"`
+	Locked   int               `json:"locked"`
+	Error    string            `json:"error"`
+	Detail   string            `json:"detail"`
+	// ChangeID is the change that wrote into its files, all or some.
+	ChangeID string `json:"changeId"`
+}
+
+// Run is all of it.
+type Run struct {
+	ID        string   `json:"id"`
+	CreatedAt int64    `json:"createdAt"`
+	State     string   `json:"state"`
+	Searched  int      `json:"searched"`
+	Total     int      `json:"total"`
+	Writing   Progress `json:"writing"`
+	Undoable  int      `json:"undoable"`
+	// Rev names this state. Full is false for only what changed since one.
+	Rev    string  `json:"rev"`
+	Full   bool    `json:"full"`
+	Albums []Album `json:"albums"`
+}
+
+// Progress is how many albums of a writing or an undo are through.
+type Progress struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
+}
+
+// album is an Album with what is under way. It is replaced as a whole,
+// never changed, so whoever holds one sees whether it still counts.
+type album struct {
+	Album
+	// Task is what a queued album waits for: Missing, All or taskUndo.
+	Task string `json:"task,omitempty"`
+	// StartedAt is when its task began, in unix seconds.
+	StartedAt int64 `json:"startedAt,omitempty"`
+
+	rev    uint64
+	awayAt time.Time
+	tries  int // no answer although others got one
+}
+
+const taskUndo = "undo"
+
+func (a *album) busy() bool { return a.State == Queued || a.State == Writing }
+
+func (a *album) unsearched() bool { return a.State == Waiting || a.State == Unavailable }
+
+func (a *album) undoable() bool {
+	return a.ChangeID != "" && (a.State == Written || a.State == Failed || a.State == Done)
+}
+
+func (a *album) effect(mode string) Effect {
+	if mode == All {
+		return a.All
+	}
+	return a.Missing
+}
+
+// unqueued is a queued album as it was before.
+func (a *album) unqueued() *album {
+	next := *a
+	switch {
+	case a.Error != "":
+		next.State = Failed
+	case a.Task == taskUndo:
+		next.State = Written
+	default:
+		next.State = Found
+	}
+	next.Task, next.StartedAt = "", 0
+	return &next
+}
+
+// found is what is kept of a match beside the album.
+type found struct {
+	Release json.RawMessage `json:"release"`
+	// The changes of the two ways, with the values they really write.
+	Missing []tagging.Change `json:"missing"`
+	All     []tagging.Change `json:"all"`
+}
+
+// Rules are the API's: when files may be written, and how a refusal is
+// named to the app.
+type Rules struct {
+	Guard tagging.Guard
+	Busy  func(error) bool
+	Name  func(error) (key, detail string)
+}
+
+// Job is the run and the worker on it.
+type Job struct {
+	store   *store.Store
+	tagging *tagging.Job
+	matcher importing.Matcher
+	log     *slog.Logger
+	rules   Rules
+
+	// changing is held for as long as albums are changed in the database
+	// and then in memory; mu only for the memory, so a page is answered
+	// while the database is busy.
+	changing sync.Mutex
+	mu       sync.Mutex
+	run      *store.BulkRun
+	albums   []*album
+	at       map[string]int
+	rev      uint64
+	nonce    string
+	progress Progress
+	// halted: Stop came while an album waited for its turn.
+	halted    bool
+	cancelAsk context.CancelFunc
+	answered  time.Time // by MusicBrainz, the last time
+	pausedTo  time.Time
+
+	wake chan struct{}
+	now  func() time.Time
+	// How long a change waits for others to be over before it tries again.
+	patience time.Duration
+}
+
+// New is a job without a run until Load; matcher may be nil without connect.
+func New(s *store.Store, t *tagging.Job, matcher importing.Matcher, log *slog.Logger) *Job {
+	return &Job{store: s, tagging: t, matcher: matcher, log: log, at: map[string]int{},
+		wake: make(chan struct{}, 1), now: time.Now, patience: time.Second}
+}
+
+// WithRules is needed before Run.
+func (j *Job) WithRules(r Rules) *Job {
+	j.rules = r
+	return j
+}
+
+// Available says whether MusicBrainz can be asked at all.
+func (j *Job) Available() bool { return j.matcher != nil }
+
+// Writing says whether albums are being written or taken back.
+func (j *Job) Writing() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return slices.ContainsFunc(j.albums, (*album).busy)
+}
+
+// begin makes albums the run, in memory. mu is held.
+func (j *Job) begin(run *store.BulkRun, albums []*album) {
+	if j.cancelAsk != nil {
+		j.cancelAsk()
+	}
+	j.run, j.albums, j.at = run, albums, map[string]int{}
+	j.nonce, j.rev, j.progress = store.NewID(), 0, Progress{}
+	for i, a := range albums {
+		j.at[a.ID] = i
+	}
+}
+
+func (j *Job) poke() {
+	select {
+	case j.wake <- struct{}{}:
+	default:
+	}
+}
+
+func row(a *album, f *found) (store.BulkAlbum, error) {
+	shown, err := json.Marshal(a)
+	out := store.BulkAlbum{AlbumID: a.ID, Shown: shown}
+	if err != nil || f == nil {
+		return out, err
+	}
+	plain, err := json.Marshal(f)
+	if err != nil {
+		return out, err
+	}
+	// The values are much alike from song to song.
+	var packed bytes.Buffer
+	w := gzip.NewWriter(&packed)
+	_, err = w.Write(plain)
+	if err = errors.Join(err, w.Close()); err == nil {
+		out.Found = packed.Bytes()
+	}
+	return out, err
+}
+
+func (j *Job) found(ctx context.Context, id string) (found, error) {
+	var f found
+	packed, err := j.store.BulkFound(ctx, id)
+	if err != nil || len(packed) == 0 {
+		return f, err
+	}
+	r, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		return f, err
+	}
+	plain, err := io.ReadAll(r)
+	if err != nil {
+		return f, err
+	}
+	return f, json.Unmarshal(plain, &f)
+}
+
+// put replaces albums, in the database first. changing is held. In memory
+// they change even when the database refuses: what was written into files
+// is so either way, and the worker must get on.
+func (j *Job) put(ctx context.Context, f *found, albums ...*album) error {
+	if len(albums) == 0 {
+		return nil
+	}
+	rows := make([]store.BulkAlbum, len(albums))
+	for i, a := range albums {
+		var err error
+		if rows[i], err = row(a, f); err != nil {
+			return err
+		}
+	}
+	err := j.store.SaveBulkAlbums(context.WithoutCancel(ctx), rows)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, a := range albums {
+		if i, ok := j.at[a.ID]; ok {
+			j.rev++
+			a.rev = j.rev
+			j.albums[i] = a
+		}
+	}
+	return err
+}
+
+// replace puts next in was's place, unless something else happened to it.
+func (j *Job) replace(ctx context.Context, was, next *album, f *found) bool {
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	j.mu.Lock()
+	i, ok := j.at[was.ID]
+	still := ok && j.albums[i] == was
+	j.mu.Unlock()
+	if !still {
+		return false
+	}
+	if err := j.put(ctx, f, next); err != nil {
+		j.log.Error("an album of the bulk run not recorded", "album", was.Name, "err", err)
+	}
+	return true
+}
+
+// change replaces every album f answers another one for, and says how many.
+func (j *Job) change(ctx context.Context, f func(*album) *album) (int, error) {
+	j.mu.Lock()
+	all := slices.Clone(j.albums)
+	j.mu.Unlock()
+	var next []*album
+	for _, a := range all {
+		if n := f(a); n != nil {
+			next = append(next, n)
+		}
+	}
+	return len(next), j.put(ctx, nil, next...)
+}
+
+// Status is the run, or only its albums changed after the state since
+// names; nil without a run.
+func (j *Job) Status(ctx context.Context, since string) (*Run, error) {
+	if err := j.followHistory(ctx); err != nil {
+		return nil, err
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil {
+		return nil, nil
+	}
+	after, full := uint64(0), true
+	if nonce, n, ok := strings.Cut(since, "."); ok && nonce == j.nonce {
+		if v, err := strconv.ParseUint(n, 10, 64); err == nil && v <= j.rev {
+			after, full = v, false
+		}
+	}
+	out := &Run{ID: j.run.ID, CreatedAt: j.run.CreatedAt, State: j.state(), Total: len(j.albums),
+		Rev: fmt.Sprintf("%s.%d", j.nonce, j.rev), Full: full, Albums: []Album{}}
+	if out.State == RunWriting || out.State == RunUndoing {
+		out.Writing = j.progress
+	}
+	for _, a := range j.albums {
+		if !a.unsearched() {
+			out.Searched++
+		}
+		if a.undoable() {
+			out.Undoable++
+		}
+		if full || a.rev > after {
+			out.Albums = append(out.Albums, a.shown())
+		}
+	}
+	return out, nil
+}
+
+func (a *album) shown() Album {
+	out := a.Album
+	// Kept while it waits to be tried again, for Stop.
+	if a.State != Failed {
+		out.Error, out.Detail = "", ""
+	}
+	out.Doubts = append([]importing.Doubt{}, a.Doubts...)
+	for _, e := range []*Effect{&out.Missing, &out.All} {
+		e.Fields = append([]string{}, e.Fields...)
+	}
+	return out
+}
+
+// state is the run's. mu is held.
+func (j *Job) state() string {
+	left := false
+	for _, a := range j.albums {
+		if a.busy() {
+			if a.Task == taskUndo {
+				return RunUndoing
+			}
+			return RunWriting
+		}
+		left = left || a.unsearched()
+	}
+	switch {
+	case !left:
+		return RunReady
+	case j.run.Searching:
+		return RunSearching
+	}
+	return RunStopped
+}
+
+// followHistory: a single album can be taken back in the history too, and
+// that be taken back again.
+func (j *Job) followHistory(ctx context.Context) error {
+	var ids []string
+	j.mu.Lock()
+	for _, a := range j.albums {
+		if a.ChangeID != "" && (a.State == Written || a.State == Undone) {
+			ids = append(ids, a.ChangeID)
+		}
+	}
+	j.mu.Unlock()
+	if len(ids) == 0 {
+		return nil
+	}
+	undone, err := j.store.TagChangesUndone(ctx, ids)
+	if err != nil {
+		return err
+	}
+	differs := func(a *album) *album {
+		is, known := undone[a.ChangeID]
+		if !known || (a.State != Written && a.State != Undone) || is == (a.State == Undone) {
+			return nil
+		}
+		next := *a
+		if next.State = Written; is {
+			next.State = Undone
+		}
+		return &next
+	}
+	j.mu.Lock()
+	stale := slices.ContainsFunc(j.albums, func(a *album) bool { return differs(a) != nil })
+	j.mu.Unlock()
+	if !stale {
+		return nil
+	}
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	_, err = j.change(ctx, differs)
+	return err
+}
+
+// Search starts a run over albums, in place of the one there is.
+func (j *Job) Search(ctx context.Context, chosen []store.AlbumGap) error {
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	if j.Writing() {
+		return ErrBusy
+	}
+	if len(chosen) == 0 {
+		return ErrNothing
+	}
+	run := &store.BulkRun{ID: store.NewID(), CreatedAt: j.now().Unix(), Searching: true}
+	albums, rows := make([]*album, len(chosen)), make([]store.BulkAlbum, len(chosen))
+	for i, c := range chosen {
+		albums[i] = &album{Album: Album{ID: c.ID, Name: c.Name, Artist: c.Artist, CoverArt: c.CoverArt, Songs: c.Songs, State: Waiting}}
+		var err error
+		if rows[i], err = row(albums[i], nil); err != nil {
+			return err
+		}
+	}
+	if err := j.store.ReplaceBulkRun(ctx, *run, rows); err != nil {
+		return err
+	}
+	j.mu.Lock()
+	j.begin(run, albums)
+	j.pausedTo = time.Time{}
+	j.mu.Unlock()
+	j.poke()
+	return nil
+}
+
+// Discard forgets the run.
+func (j *Job) Discard(ctx context.Context) error {
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	if j.Writing() {
+		return ErrBusy
+	}
+	if err := j.store.DropBulkRun(ctx); err != nil {
+		return err
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.begin(nil, nil)
+	return nil
+}
+
+// Stop ends the writing after the album it is at, or else the search.
+func (j *Job) Stop(ctx context.Context) error {
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	if !j.Writing() {
+		return j.setSearching(ctx, false)
+	}
+	n, err := j.change(ctx, func(a *album) *album {
+		if a.State != Queued {
+			return nil
+		}
+		return a.unqueued()
+	})
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.halted = true
+	j.progress.Total -= n
+	return err
+}
+
+// Resume goes on searching.
+func (j *Job) Resume(ctx context.Context) error {
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	return j.setSearching(ctx, true)
+}
+
+func (j *Job) setSearching(ctx context.Context, on bool) error {
+	if err := j.store.SetBulkSearching(ctx, on); err != nil {
+		return err
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil {
+		return nil
+	}
+	run := *j.run
+	run.Searching = on
+	j.run = &run
+	j.pausedTo = time.Time{}
+	if !on && j.cancelAsk != nil {
+		j.cancelAsk()
+	}
+	j.poke()
+	return nil
+}
+
+// Write queues the albums among ids that mode does something to; none is
+// no error. Those whose files are other ones by now, or that MusicBrainz
+// said nothing about, are looked for again instead.
+func (j *Job) Write(ctx context.Context, ids []string, mode string) error {
+	chosen := set(ids)
+	err := j.queue(ctx, mode, RunUndoing, func(a *album) bool {
+		return chosen[a.ID] && !a.outdated() && (a.State == Found || a.State == Failed) && !a.effect(mode).empty()
+	})
+	if err != nil {
+		return err
+	}
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	n, err := j.change(ctx, func(a *album) *album {
+		if !chosen[a.ID] || !a.outdated() {
+			return nil
+		}
+		return &album{Album: Album{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Songs: a.Songs, State: Waiting}}
+	})
+	if n == 0 || err != nil {
+		return err
+	}
+	return j.setSearching(ctx, true)
+}
+
+// outdated: trying to write it again would fail again.
+func (a *album) outdated() bool {
+	return a.State == Failed && a.ChangeID == "" && (a.Error == tagging.KeyChanged || a.Error == keyNoAnswer)
+}
+
+func set(ids []string) map[string]bool {
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out
+}
+
+// Undo queues every album written to be taken back.
+func (j *Job) Undo(ctx context.Context) error {
+	return j.queue(ctx, taskUndo, RunWriting, (*album).undoable)
+}
+
+// queue gives albums a task, refused while the opposite is under way.
+func (j *Job) queue(ctx context.Context, task, not string, which func(*album) bool) error {
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	j.mu.Lock()
+	refused := j.run != nil && j.state() == not
+	j.mu.Unlock()
+	if refused {
+		return ErrBusy
+	}
+	n, err := j.change(ctx, func(a *album) *album {
+		if a.busy() || !which(a) {
+			return nil
+		}
+		next := *a
+		next.State, next.Task = Queued, task
+		return &next
+	})
+	if n == 0 {
+		return err // pressed twice, or settled meanwhile
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.halted = false
+	j.progress.Total += n
+	// Writing goes first, and MusicBrainz can take minutes.
+	if j.cancelAsk != nil {
+		j.cancelAsk()
+	}
+	j.poke()
+	return err
+}
+
+// Done puts albums aside that are not being written.
+func (j *Job) Done(ctx context.Context, ids []string) error {
+	chosen := set(ids)
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	_, err := j.change(ctx, func(a *album) *album {
+		if a.busy() || a.State == Written || a.State == Undone || a.State == Done || !chosen[a.ID] {
+			return nil
+		}
+		next := *a
+		next.State = Done
+		return &next
+	})
+	return err
+}
+
+// Release is the release found for an album, null without one.
+func (j *Job) Release(ctx context.Context, id string) (json.RawMessage, error) {
+	f, err := j.found(ctx, id)
+	if len(f.Release) == 0 {
+		return json.RawMessage("null"), err
+	}
+	return f.Release, err
+}

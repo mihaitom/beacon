@@ -20,8 +20,8 @@
       </v-btn>
       <v-btn
         v-if="saved"
-        :color="fromOverview ? undefined : 'primary'"
-        :variant="fromOverview ? 'tonal' : 'flat'"
+        :color="from ? undefined : 'primary'"
+        :variant="from ? 'tonal' : 'flat'"
         rounded="pill"
         append-icon="mdi-arrow-right"
         :disabled="saving"
@@ -31,7 +31,7 @@
       </v-btn>
       <!-- One album of many: on to the next. -->
       <v-btn
-        v-if="saved && fromOverview"
+        v-if="saved && from"
         color="primary"
         variant="flat"
         rounded="pill"
@@ -39,7 +39,7 @@
         :disabled="saving"
         @click="$router.back()"
       >
-        {{ $t('tagging.toOverview') }}
+        {{ $t(from === 'results' ? 'tagging.bulk.back' : 'tagging.toOverview') }}
       </v-btn>
     </template>
   </tag-bench>
@@ -61,9 +61,23 @@ import type { BenchOutcome, BenchSaving, BenchSource } from '@/components/taggin
 import { saveTagsAsking } from '@/components/tagging/saveTagsAsking'
 import { emitter } from '@/emitter'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
-import { describeTagError, readTags, type TagSaveRequest } from '@/services/connect/tagging'
+import { getBulkRelease } from '@/services/connect/tagBulk'
+import {
+  describeTagError,
+  readTags,
+  type ReleaseCandidate,
+  type TagFile,
+  type TagSaveRequest,
+} from '@/services/connect/tagging'
 import { useAuthStore } from '@/stores/auth'
+import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
+
+/** The list with more albums to go that this page was opened from. */
+function openedFrom(address: string): 'overview' | 'results' | '' {
+  if (/^\/tools\/tags\/results(\?|$)/.test(address)) return 'results'
+  return /^\/tools(\/tags)?(\?|$)/.test(address) ? 'overview' : ''
+}
 
 /** The page the tags of an album in the library are edited on
  * (components/tagging/TagBench.vue). */
@@ -86,7 +100,9 @@ export default {
       /** Which album this is the page of, counted. */
       opening: 0,
       /** Opened from the tools page, which has more albums to go. */
-      fromOverview: /^\/tools(\/tags)?(\?|$)/.test(window.history.state?.back ?? ''),
+      from: openedFrom(window.history.state?.back ?? ''),
+      /** What the search for many albums found for this one. */
+      release: null as ReleaseCandidate | null,
       /** The album's id when it was opened, and after the save. */
       openedAs: id,
       albumNow: '',
@@ -111,7 +127,9 @@ export default {
         saveLabel: this.$t('common.save'),
         unchangedToo: false,
         willDo: (songs) => this.$t('tagging.willWrite', { n: this.$n(songs) }, songs),
-        read: () => readTags({ albums: [this.albumId] }),
+        read: this.read,
+        found: () => this.release,
+        onlyMissing: this.from === 'results' && this.$route.query.mode !== 'all',
         save: this.save,
         saved: this.findAlbum,
         home: this.openAlbum,
@@ -126,7 +144,7 @@ export default {
       // own with its save (findAlbum).
       if (this.$route.name !== 'tag-album' || id === this.albumNow) return
       this.opening += 1
-      Object.assign(this, { openedAs: id, albumNow: '', savedSong: '' })
+      Object.assign(this, { openedAs: id, albumNow: '', savedSong: '', release: null })
     },
   },
   beforeUnmount() {
@@ -138,17 +156,45 @@ export default {
       const bench = this.$refs.bench as InstanceType<typeof TagBench> | undefined
       return bench?.mayLeave(to) ?? Promise.resolve(true)
     },
+    async read(): Promise<TagFile[]> {
+      const { opening, albumId } = this
+      const [files, release] = await Promise.all([
+        readTags({ albums: [albumId] }),
+        this.from === 'results' ? this.findRelease(albumId) : null,
+      ])
+      if (opening === this.opening) this.release = release
+      return files
+    },
+    /** Without it the page searches itself, as for any album. */
+    async findRelease(album: string): Promise<ReleaseCandidate | null> {
+      try {
+        return await getBulkRelease(album)
+      } catch (error) {
+        console.warn('[tagging] the release found before was not read:', error)
+        return null
+      }
+    },
+    /** Off the list it was opened from. */
+    async settle(album: string): Promise<void> {
+      try {
+        await useTagBulkStore().settle([album])
+      } catch (error) {
+        console.warn('[tagging] the album stays in the list:', error)
+      }
+    },
     async save(request: TagSaveRequest, saving: BenchSaving): Promise<BenchOutcome> {
       const target = {
         songs: request.changes.map(({ id }) => id),
         albums: [this.albumId],
       }
       const { ask, wanted, started } = saving
+      const { from, openedAs } = this
       const change = await saveTagsAsking(request, target, { ask, wanted, started, t: this.$t })
       if (change === false) return { state: 'called-off' }
       // Lost sight of: the files may be written or not.
       if (!change) return { state: 'lost' }
       if (change.state === 'failed') return { state: 'failed' }
+      if (from === 'results' && change.state === 'done') await this.settle(openedAs)
       if (wanted()) this.savedSong = target.songs[0] ?? ''
       // Of a save that got only part of the way it is not known here which
       // files it reached; the notice says how many.

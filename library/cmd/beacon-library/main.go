@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -37,6 +38,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/similar"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
+	"github.com/mihaitom/beacon/library/internal/tagbulk"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/takein"
@@ -258,8 +260,13 @@ func run() error {
 		measure.Config{FFmpeg: loudness.FFmpeg(), Workers: measureWorkers}, logfmt.Named(log, "lib.measure"))
 	// Changes in local folders are scanned seconds after they settle; the
 	// hourly scan finds the rest, network shares above all. Neither while
-	// measuring (unlessMeasuring).
-	measuringNow := func() bool { return measuring.Status().Running }
+	// measuring or writing many albums, which would wait for each scan
+	// (unlessMeasuring).
+	var bulk atomic.Pointer[tagbulk.Job]
+	measuringNow := func() bool {
+		b := bulk.Load()
+		return measuring.Status().Running || (b != nil && b.Writing())
+	}
 	watcher := startWatcher(ctx, log, unlessMeasuring(measuringNow, func() { sc.StartAgain(ctx) }))
 	rewatch := func() { go watcher.watchLibraries(ctx, st) }
 	// Started by the admin only. Fingerprints come from the bundled
@@ -279,7 +286,7 @@ func run() error {
 	// After resolving duplicates: once the admin has stopped for a minute,
 	// as a scan refuses the next decision while it runs; and like the
 	// watcher's, not while measuring, which would wait for it album by album.
-	scanSoon := debounce(time.Minute, func() bool { return !measuring.Status().Running }, func() {
+	scanSoon := debounce(time.Minute, func() bool { return !measuringNow() }, func() {
 		sc.StartAgain(ctx)
 		rewatch()
 	})
@@ -318,7 +325,14 @@ func run() error {
 	}, func() time.Time { return sc.Status().LastScan }, logfmt.Named(log, "lib.import")).
 		WithCopies(dupes, func(f func() error) error { return sc.WhileIdle(ctx, f) })
 	go imports.Run(ctx)
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithImport(imports).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
+	// Many albums tagged at once; after tagJob.Recover, which settles what
+	// a stop cut off.
+	many := tagbulk.New(st, tagJob, matcher, logfmt.Named(log, "lib.tags"))
+	if err := many.Load(ctx); err != nil {
+		log.Error("the albums being tagged are not taken up again", "err", err)
+	}
+	bulk.Store(many)
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(many).WithImport(imports).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)
@@ -331,6 +345,8 @@ func run() error {
 			return sc.WhileIdle(ctx, f)
 		},
 	})
+
+	go many.Run(ctx)
 
 	mux := http.NewServeMux()
 	mux.Handle("/rest/", api.Handler())

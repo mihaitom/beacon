@@ -28,6 +28,8 @@ export interface BenchSource {
   read: () => Promise<TagFile[]>
   /** The edition opened at first, where one was found before. */
   found?: () => ReleaseCandidate | null
+  /** Values there are stay, until their tick is set. */
+  onlyMissing?: boolean
   save: (request: TagSaveRequest, saving: BenchSaving) => Promise<BenchOutcome>
   /** After the page shows that it is saved. */
   saved?: () => Promise<void>

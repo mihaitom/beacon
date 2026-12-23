@@ -28,9 +28,7 @@ func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	q := r.URL.Query()
-	lacks, words := q.Get("lacks"), strings.Fields(tags.Fold(q.Get("q")))
 	counts, tidy := map[string]int{}, 0
-	found := []store.AlbumGap{}
 	for _, a := range all {
 		for _, kind := range a.Lacks {
 			counts[kind]++
@@ -38,6 +36,22 @@ func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 		if len(a.Lacks) == 0 {
 			tidy++
 		}
+	}
+	found := gapsListed(all, q.Get("lacks"), q.Get("q"))
+	offset, limit := pageOf(r)
+	albums := []AlbumGap{}
+	for _, a := range page(found, offset, limit) {
+		albums = append(albums, AlbumGap{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Lacks: a.Lacks})
+	}
+	return map[string]any{"albums": len(all), "tidy": tidy, "lacks": counts,
+		"total": len(found), "found": albums}, nil
+}
+
+// gapsListed are the albums GET /tagging/albums lists for a filter.
+func gapsListed(all []store.AlbumGap, lacks, q string) []store.AlbumGap {
+	words := strings.Fields(tags.Fold(q))
+	found := []store.AlbumGap{}
+	for _, a := range all {
 		wanted := len(a.Lacks) > 0
 		if len(words) > 0 {
 			wanted = a.Says(words)
@@ -46,11 +60,5 @@ func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 			found = append(found, a)
 		}
 	}
-	offset, limit := pageOf(r)
-	albums := []AlbumGap{}
-	for _, a := range page(found, offset, limit) {
-		albums = append(albums, AlbumGap(a))
-	}
-	return map[string]any{"albums": len(all), "tidy": tidy, "lacks": counts,
-		"total": len(found), "found": albums}, nil
+	return found
 }

@@ -46,6 +46,16 @@ If you often get editions from the wrong country, name the ones you prefer under
 
 If MusicBrainz does not know the album, use "Edit by hand".
 
+## Can I tag my whole library at once?
+
+Yes. Under Tools > Tags & files, look up the albums at MusicBrainz, all that lack something or only those you tick, and then take over all clear matches together. Only missing values are filled in unless you choose "Match everything". For thousands of albums the search takes hours, but it runs on the server and goes on after a restart.
+
+Every file that changes is written anew, so a backup or snapshot stores all of them again in full. Try it with a few albums first. Everything written that way can be undone in one go from the results, until you start another search.
+
+## Why was an album not written with the others?
+
+The list under "Not written" says why. Often a file changed after the search: trying again looks the album up anew. Albums that would be split or joined with another one are never written from the list; open them to decide yourself.
+
 ## Will MusicBrainz overwrite tags I care about?
 
 It replaces the fields it has a value for, genres included. You see old and new values first, and a click on a field keeps what is there. Fields MusicBrainz knows nothing about stay as they are.

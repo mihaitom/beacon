@@ -373,7 +373,7 @@ func shownFolder(folder string) string {
 
 func (j *Job) arriving(folder string, files, beside []*file) *Album {
 	a := &Album{ID: idOf("album", folder, ""), Folder: shownFolder(folder), State: Arriving, Matching: MatchWaiting, beside: beside}
-	a.Artist, a.Name = namedByFolder(folder)
+	a.Artist, a.Name = NamedByFolder(folder)
 	for _, f := range files {
 		// Its tags may not be there yet.
 		a.songs = append(a.songs, &song{Song: Song{ID: songID(f.rel), Path: f.shown, Size: f.size, Format: format(f.rel)}, file: f})
@@ -443,7 +443,7 @@ func describe(a *Album, folder string) {
 			a.Year = s.track.Year
 		}
 	}
-	artist, name := namedByFolder(folder)
+	artist, name := NamedByFolder(folder)
 	if a.Name = mostCommon(names); a.Name == "" {
 		a.Name = name
 	}
@@ -493,8 +493,8 @@ func withoutDisc(album string) string {
 
 var inBrackets = regexp.MustCompile(`\s*(\([^()]*\)|\[[^\[\]]*\]|\{[^{}]*\})\s*`)
 
-// namedByFolder reads "Artist - Album (1999) [FLAC]".
-func namedByFolder(folder string) (artist, album string) {
+// NamedByFolder reads "Artist - Album (1999) [FLAC]".
+func NamedByFolder(folder string) (artist, album string) {
 	if folder == "." {
 		return "", ""
 	}

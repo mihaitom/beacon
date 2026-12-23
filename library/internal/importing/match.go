@@ -89,8 +89,8 @@ type Matcher interface {
 	Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error)
 }
 
-// maxMatched is how many files connect takes (routes/tagging.py).
-const maxMatched = 500
+// MaxMatched is how many files connect takes (routes/tagging.py).
+const MaxMatched = 500
 
 // askAgain is how long after no answer an album is asked for again.
 const askAgain = 5 * time.Minute
@@ -169,6 +169,19 @@ func one(fields map[string][]string, name string) string {
 	return strings.Join(fields[name], " / ")
 }
 
+// MatchFileOf describes a file by its fields.
+func MatchFileOf(id string, f map[string][]string, duration float64) MatchFile {
+	return MatchFile{ID: id, Title: one(f, "title"), Artist: one(f, "artist"), Album: one(f, "album"),
+		AlbumArtist: one(f, "albumartist"), Track: one(f, "track"), Disc: one(f, "disc"), Duration: duration,
+		MBRelease: one(f, "mb_release"), MBRecording: one(f, "mb_recording"), MBReleaseTrack: one(f, "mb_releasetrack")}
+}
+
+// TagPreferences are the administrator's, as a MatchRequest takes them.
+func TagPreferences(ctx context.Context, s *store.Store) (json.RawMessage, error) {
+	kept, err := s.Setting(ctx, "tag_preferences", "{}")
+	return json.RawMessage(kept), err
+}
+
 func (j *Job) ask(ctx context.Context, a *Album) (*Match, error) {
 	req := MatchRequest{}
 	named := false
@@ -178,21 +191,18 @@ func (j *Job) ask(ctx context.Context, a *Album) (*Match, error) {
 		}
 		f := s.Fields
 		named = named || one(f, "album") != ""
-		req.Files = append(req.Files, MatchFile{ID: s.ID, Title: one(f, "title"), Artist: one(f, "artist"), Album: one(f, "album"),
-			AlbumArtist: one(f, "albumartist"), Track: one(f, "track"), Disc: one(f, "disc"), Duration: s.Duration,
-			MBRelease: one(f, "mb_release"), MBRecording: one(f, "mb_recording"), MBReleaseTrack: one(f, "mb_releasetrack")})
+		req.Files = append(req.Files, MatchFileOf(s.ID, f, s.Duration))
 	}
-	if j.matcher == nil || len(req.Files) == 0 || len(req.Files) > maxMatched {
+	if j.matcher == nil || len(req.Files) == 0 || len(req.Files) > MaxMatched {
 		return nil, nil
 	}
 	if !named {
 		req.Artist, req.Album = a.Artist, a.Name
 	}
-	kept, err := j.store.Setting(ctx, "tag_preferences", "{}")
-	if err != nil {
+	var err error
+	if req.TagPreferences, err = TagPreferences(ctx, j.store); err != nil {
 		return nil, err
 	}
-	req.TagPreferences = json.RawMessage(kept)
 	m, err := j.matcher.Match(ctx, req)
 	if err != nil || m == nil {
 		return nil, err

@@ -1,0 +1,171 @@
+import { fetchConnect, ConnectApiError } from './http'
+import type { ImportDoubt } from './importing'
+import { describeTagRefusal, type AlbumLack, type ReleaseCandidate } from './tagging'
+
+/** Many albums of the library matched and tagged in one go
+ * (docs/plans/tagging.md). There is one run at a time, kept by the library
+ * until it is discarded or another search takes its place. */
+
+/** What is taken from a match: only values a song has none for, or all. */
+export type BulkMode = 'missing' | 'all'
+
+export type BulkRunState = 'searching' | 'stopped' | 'ready' | 'writing' | 'undoing'
+
+export type BulkAlbumState =
+  /** `unavailable`: MusicBrainz is away, and asked again later. */
+  | 'waiting'
+  | 'unavailable'
+  | 'none'
+  | 'found'
+  | 'queued'
+  | 'writing'
+  | 'written'
+  | 'failed'
+  | 'undone'
+  /** Settled by hand, or put aside. */
+  | 'done'
+
+/** What taking a match over would do to an album. */
+export interface BulkEffect {
+  fields: string[]
+  songs: number
+  cover: boolean
+  /** It would tear the album apart or join it with another: not done here. */
+  regroups: boolean
+}
+
+export interface BulkAlbum {
+  id: string
+  name: string
+  artist: string
+  coverArt: string
+  songs: number
+  state: BulkAlbumState
+  /** Its id at MusicBrainz, '' without one. */
+  release: string
+  clear: boolean
+  doubts: ImportDoubt[]
+  missing: BulkEffect
+  all: BulkEffect
+  /** Songs that cannot be written. */
+  locked: number
+  error: string
+  detail: string
+  changeId: string
+}
+
+export interface BulkRun {
+  id: string
+  /** Unix seconds. */
+  createdAt: number
+  state: BulkRunState
+  searched: number
+  total: number
+  /** Of the write or undo under way. */
+  writing: { done: number; total: number }
+  /** How many albums an undo would take back. */
+  undoable: number
+  /** Asked with it, the next answer has only what changed since. */
+  rev: string
+  full: boolean
+  albums: BulkAlbum[]
+}
+
+const PATH = '/own-library/tagging/bulk'
+
+async function answered(call: Promise<{ run: BulkRun | null }>): Promise<BulkRun | null> {
+  return (await call).run
+}
+
+/** Undefined for a library from before there were runs. */
+export async function getBulkRun(since = ''): Promise<BulkRun | null | undefined> {
+  try {
+    const query = since ? `?since=${encodeURIComponent(since)}` : ''
+    return await answered(fetchConnect(`${PATH}${query}`))
+  } catch (error) {
+    if (error instanceof ConnectApiError && error.status === 404) return undefined
+    throw error
+  }
+}
+
+/** The albums named, or all a filter of the overview finds. */
+export type BulkTarget = { albums: string[] } | { lacks: AlbumLack | ''; q: string }
+
+function post(what: string, body?: object): Promise<BulkRun | null> {
+  return answered(fetchConnect(`${PATH}/${what}`, { method: 'POST', ...(body ? { body } : {}) }))
+}
+
+/** Refused with `busy` while tags are written, `nothing` without albums. */
+export const searchBulk = (target: BulkTarget) => post('search', target)
+export const stopBulk = () => post('stop')
+export const resumeBulk = () => post('resume')
+export const writeBulk = (albums: string[], mode: BulkMode) => post('write', { albums, mode })
+export const undoBulk = () => post('undo')
+export const settleBulk = (albums: string[]) => post('done', { albums })
+
+export async function discardBulk(): Promise<void> {
+  await fetchConnect(PATH, { method: 'DELETE' })
+}
+
+/** The release found for an album, null without one. */
+export async function getBulkRelease(album: string): Promise<ReleaseCandidate | null> {
+  const { release } = await fetchConnect<{ release: ReleaseCandidate | null }>(
+    `${PATH}/albums/${encodeURIComponent(album)}`,
+  )
+  return release
+}
+
+export type BulkGroup =
+  'clear' | 'check' | 'failed' | 'searching' | 'unchanged' | 'none' | 'written'
+
+export function hasEffect({ fields, cover }: BulkEffect): boolean {
+  return fields.length > 0 || cover
+}
+
+/** What there is to do about an album, null while it is being written. */
+export function bulkGroup(album: BulkAlbum, mode: BulkMode): BulkGroup | null {
+  switch (album.state) {
+    case 'queued':
+    case 'writing':
+      return null
+    case 'waiting':
+    case 'unavailable':
+      return 'searching'
+    case 'written':
+    case 'undone':
+    case 'done':
+      return 'written'
+    case 'found':
+      if (!hasEffect(album[mode])) return 'unchanged'
+      return album.clear && !album[mode].regroups ? 'clear' : 'check'
+    default:
+      return album.state
+  }
+}
+
+/** Trying it again looks for it anew: nothing found, or its files are other
+ * ones by now. */
+export function searchesAnew({ state, error, changeId }: BulkAlbum): boolean {
+  return (
+    state === 'failed' && !changeId && (error === 'changed' || error === 'musicbrainz_unreachable')
+  )
+}
+
+/** Whether it can be written from the list, rather than on its page. */
+export function canWrite(album: BulkAlbum, mode: BulkMode): boolean {
+  if (searchesAnew(album)) return true
+  if (album.state !== 'found' && album.state !== 'failed') return false
+  return hasEffect(album[mode]) && !album[mode].regroups && album.error !== 'confirm'
+}
+
+/** Still waiting for a decision. */
+export function isOpen(album: BulkAlbum): boolean {
+  if (album.state === 'found') return hasEffect(album.all)
+  return album.state === 'waiting' || album.state === 'unavailable' || album.state === 'failed'
+}
+
+type Translate = (key: string, named: Record<string, unknown>) => string
+
+export function describeBulkRefusal(key: string, detail: string, t: Translate): string {
+  return key === 'confirm' ? t('tagging.bulk.regroups', {}) : describeTagRefusal(key, detail, t)
+}

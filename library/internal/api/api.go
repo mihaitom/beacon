@@ -21,6 +21,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/loginlimit"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagbulk"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/takein"
@@ -60,6 +61,7 @@ type Server struct {
 	// takeIn is nil until WithTakeIn.
 	takeIn  *takein.Job
 	imports *importing.Job
+	bulk    *tagbulk.Job
 	version string
 	log     *slog.Logger
 	setup   Setup
@@ -237,6 +239,16 @@ func (s *Server) routes() map[string]route {
 		"GET /tagging/changes/{id}/files": {adminOnly, s.tagChangeFiles},
 		"GET /tagging/paths/plans/{list}": {adminOnly, s.pathsPlanned},
 		"POST /tagging/changes/{id}/undo": {adminOnly, s.tagUndo},
+
+		"GET /tagging/bulk":             {adminOnly, s.bulkStatus},
+		"DELETE /tagging/bulk":          {adminOnly, s.bulkDiscard},
+		"POST /tagging/bulk/search":     {adminOnly, s.bulkSearch},
+		"POST /tagging/bulk/stop":       {adminOnly, s.bulkStop},
+		"POST /tagging/bulk/resume":     {adminOnly, s.bulkResume},
+		"POST /tagging/bulk/write":      {adminOnly, s.bulkWrite},
+		"POST /tagging/bulk/undo":       {adminOnly, s.bulkUndo},
+		"POST /tagging/bulk/done":       {adminOnly, s.bulkDone},
+		"GET /tagging/bulk/albums/{id}": {adminOnly, s.bulkAlbum},
 
 		"GET /import":             {adminOnly, s.importStatus},
 		"GET /import/albums/{id}": {adminOnly, s.importAlbum},

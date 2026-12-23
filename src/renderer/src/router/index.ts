@@ -136,6 +136,11 @@ const router = createRouter({
       component: () => import('../views/ToolsView.vue'),
     },
     {
+      path: '/tools/tags/results',
+      name: 'tag-bulk',
+      component: () => import('../views/TagBulkView.vue'),
+    },
+    {
       path: '/tools/albums/:id',
       name: 'tag-album',
       component: () => import('../views/TagAlbumView.vue'),

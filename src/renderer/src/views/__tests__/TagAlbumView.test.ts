@@ -26,6 +26,8 @@ import {
   type TagFields,
   type TagFile,
 } from '@/services/connect/tagging'
+import { getBulkRelease } from '@/services/connect/tagBulk'
+import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
 import appRouter from '@/router'
 import { useAuthStore } from '@/stores/auth'
@@ -34,6 +36,10 @@ import TagMatchSearch from '@/components/tagging/TagMatchSearch.vue'
 import TagReview from '@/components/tagging/TagReview.vue'
 import TagAlbumView from '../TagAlbumView.vue'
 
+vi.mock('@/services/connect/tagBulk', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/tagBulk')>()),
+  getBulkRelease: vi.fn(),
+}))
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
   readTags: vi.fn(),
@@ -744,5 +750,63 @@ describe('files that cannot be written', () => {
     await click(t('tagging.review'))
     await click(t('common.save'))
     expect(sent()).toMatchObject({ hardlinks: true })
+  })
+})
+
+describe('opened from the results for many albums', () => {
+  const settle = vi.fn()
+
+  async function openResult(query = ''): Promise<void> {
+    window.history.replaceState({ back: '/tools/tags/results?group=check' }, '')
+    await router.push(`/tools/albums/al${query}`)
+    await flushPromises()
+  }
+
+  beforeEach(() => {
+    settle.mockReset().mockResolvedValue(undefined)
+    useTagBulkStore().settle = settle
+    vi.mocked(getBulkRelease)
+      .mockReset()
+      .mockResolvedValue({ id: 'r1' } as ReleaseCandidate)
+  })
+  afterEach(() => window.history.replaceState(null, ''))
+
+  it('shows the edition found there, and takes only what is missing', async () => {
+    await openResult()
+    expect(loadRelease).toHaveBeenCalledWith(expect.objectContaining({ release: 'r1' }))
+    // One of the songs has a genre and both have a title.
+    expect(review().props('unticked')).toEqual(['title', 'genre'])
+  })
+
+  it('takes everything where that was chosen there', async () => {
+    await openResult('?mode=all')
+    expect(review().props('unticked')).toEqual([])
+  })
+
+  it('is off that list once it is saved, and leads back to it', async () => {
+    await openResult('?mode=all')
+    expect(settle).not.toHaveBeenCalled()
+    await click(t('common.save'))
+    expect(settle).toHaveBeenCalledWith(['al'])
+    expect(button(t('tagging.bulk.back'))).toBeDefined()
+  })
+
+  it('stays on it when not all of it was written', async () => {
+    save.mockResolvedValue({ ...DONE, state: 'partial', done: 1 })
+    await openResult('?mode=all')
+    await click(t('common.save'))
+    expect(settle).not.toHaveBeenCalled()
+  })
+
+  it('searches itself when the edition cannot be had', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(getBulkRelease).mockRejectedValue(new Error('gone'))
+    await openResult()
+    expect(wrapper.findComponent(TagMatchSearch).exists()).toBe(true)
+  })
+
+  it('asks for none when it was opened from elsewhere', async () => {
+    await open()
+    expect(getBulkRelease).not.toHaveBeenCalled()
   })
 })

@@ -1,41 +1,24 @@
 <template>
-  <div class="import-row">
-    <v-checkbox-btn
-      v-if="tickable"
-      :model-value="ticked"
-      :aria-label="$t('importing.pick', { name })"
-      color="primary"
-      density="compact"
-      class="import-row__tick"
-      @update:model-value="$emit('tick', !!$event)"
-    />
-    <component
-      :is="canOpen ? 'router-link' : 'div'"
-      v-bind="canOpen ? { to: { name: 'import-album', params: { id: album.id } } } : {}"
-      class="import-row__album"
-    >
-      <span class="import-row__cover">
-        <img v-if="cover" :src="cover" alt="" class="import-row__image" />
-        <v-icon v-else icon="mdi-album" size="22" />
-      </span>
-      <span class="import-row__text">
-        <span class="import-row__name">{{ name }}</span>
-        <span class="text-body-small text-medium-emphasis">{{ line }}</span>
-      </span>
-      <span
-        class="text-body-small import-row__state"
-        :class="refusal ? 'text-error' : 'text-medium-emphasis'"
-        :role="refusal ? 'alert' : undefined"
-      >
-        {{ refusal || state }}
-      </span>
-      <v-icon v-if="canOpen" icon="mdi-chevron-right" size="20" class="import-row__open" />
-    </component>
-  </div>
+  <album-row
+    :name="name"
+    :line="line"
+    :state="state"
+    :refusal="refusal"
+    :to="canOpen ? { name: 'import-album', params: { id: album.id } } : null"
+    :tickable="tickable"
+    :ticked="ticked"
+    @tick="$emit('tick', $event)"
+  >
+    <template #cover>
+      <img v-if="cover" :src="cover" alt="" class="import-row__image" />
+      <v-icon v-else icon="mdi-album" size="22" />
+    </template>
+  </album-row>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import AlbumRow from '@/components/tools/AlbumRow.vue'
 import {
   describeImportRefusal,
   importGroup,
@@ -48,6 +31,7 @@ import { editionCover } from '@/services/library/editionCovers'
  * is special about it. Everything else is on its page. */
 export default {
   name: 'ImportAlbumRow',
+  components: { AlbumRow },
   props: {
     album: { type: Object as PropType<ImportAlbum>, required: true },
     /** The library it would go to, 0 while that is not known. */
@@ -148,84 +132,9 @@ export default {
 </script>
 
 <style scoped>
-.import-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 64px;
-  padding-inline: 12px 18px;
-  border-bottom: 1px solid var(--beacon-hairline);
-}
-
-.import-row:hover {
-  background: var(--beacon-hover);
-}
-
-.import-row__tick {
-  flex: none;
-}
-
-.import-row__album {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-  padding-block: 8px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.import-row__album:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: -2px;
-}
-
-.import-row__cover {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-inline-start: 6px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: rgba(var(--v-theme-on-surface), 0.06);
-  color: rgba(var(--v-theme-on-surface), 0.35);
-}
-
 .import-row__image {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.import-row__text {
-  display: flex;
-  flex: 1 1 50%;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.import-row__text > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.import-row__name {
-  font-weight: 600;
-}
-
-.import-row__state {
-  flex: 0 1 auto;
-  max-width: 50%;
-  text-align: end;
-  overflow-wrap: anywhere;
-}
-
-.import-row__open {
-  flex: none;
-  opacity: 0.5;
 }
 </style>

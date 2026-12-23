@@ -122,7 +122,8 @@ would be a tag library of our own.
 
 The price is that every tagged file is written anew, so a snapshot or a
 backup keeps the old one in full. Measuring avoids that because it touches a
-whole library; tagging goes album by album.
+whole library. Tagging many albums at once does so too, and pays this price;
+the help says so.
 
 Afterwards the files are read in again and albums regrouped, without a full
 scan.
@@ -304,10 +305,32 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
 - An import cannot be undone: the original is gone, and a song can be edited or
   deleted like any other.
 
+## Many albums at once
+
+Built 2026-12-23 (`library/internal/tagbulk`, `views/TagBulkView.vue`), after
+all: with two libraries joined, album by album takes too long.
+
+- **One run at a time**, kept in the database (migration 0038) until it is
+  discarded or another search replaces it. A restart goes on where it was.
+- **Only what is missing** is the default. A field that belongs to another is
+  filled only when that one agrees with the match: a sort name beside another
+  artist, or a barcode beside another edition, would be worse than none.
+- **Clear matches** are written together. Doubtful ones only when ticked, and an
+  album that would be split or joined with another never from the list.
+- Every album is a change of its own, through the same saving, checks and
+  history as one edited by hand. The whole run can be taken back as well.
+- A file that changed since the search fails only its album. Trying again looks
+  for it anew instead of writing values worked out for another file.
+- Files are not renamed along.
+- Measured with 1,500 albums (18,000 songs) on local disk: 0.26 s of work per
+  album found, on top of MusicBrainz' own pace, and 0.34 s per album written. The
+  page gets 0.9 MB once, then only what changed. Tried once with a real album
+  through connect and MusicBrainz, written and taken back.
+
 ## Left out
 
-- Writing without a confirmation, tagging during a scan, matching a whole
-  library in one go, uploading through the browser.
+- Writing without a confirmation, tagging during a scan, uploading through the
+  browser.
 - Discogs, Deezer or iTunes as a source of tags. Covers do come from Deezer
   and then the iTunes Store where the Cover Art Archive has none or is away
   (decided 2026-12-23): found by artist and title, so the source is named.

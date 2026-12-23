@@ -234,6 +234,7 @@ import {
   hasProblem,
   isWritable,
   matchFile,
+  replacingGroups,
   saveRequest,
   summarizeGroups,
   valueText,
@@ -523,6 +524,7 @@ export default {
         }
         this.dropMatch()
         this.match = match
+        if (this.source.onlyMissing) this.unticked = replacingGroups(this.changes)
         void this.loadCover(match)
       } catch (error) {
         if (!this.left && this.picking === candidate.id) {

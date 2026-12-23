@@ -1,5 +1,5 @@
 // The tools page's overview: what lacks something, and the way to edit it.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
@@ -10,6 +10,9 @@ import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { listLibraries, type OwnLibrary } from '@/services/connect/ownLibrary'
 import { listAlbumGaps, type AlbumGap, type AlbumGapPage } from '@/services/connect/tagging'
+import { bulkAlbum, bulkRun } from '@/services/connect/__tests__/bulkFixtures'
+import type { BulkRun } from '@/services/connect/tagBulk'
+import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
 import TagOverviewSection from '../TagOverviewSection.vue'
 
@@ -49,6 +52,7 @@ async function mountAt(address = '/tools/tags', active = true) {
     history: createMemoryHistory(),
     routes: [
       { path: '/tools/:tool?', name: 'tools', component: { template: '<div />' } },
+      { path: '/tools/tags/results', name: 'tag-bulk', component: { template: '<div />' } },
       { path: '/tools/albums/:id', name: 'tag-album', component: { template: '<div />' } },
       { path: '/settings/:tab?', name: 'settings', component: { template: '<div />' } },
     ],
@@ -72,8 +76,15 @@ const chip = (kind: string) =>
     .find((c) => c.text().includes(t(`tools.overview.lacks.${kind}`)))!
 const asked = () => vi.mocked(listAlbumGaps).mock.calls.at(-1)![0]
 
+const search = vi.fn()
+
 beforeEach(() => {
   setActivePinia(createPinia())
+  const bulk = useTagBulkStore()
+  bulk.watch = vi.fn()
+  bulk.unwatch = vi.fn()
+  bulk.search = search
+  search.mockReset().mockResolvedValue(undefined)
   vi.mocked(listAlbumGaps)
     .mockReset()
     .mockResolvedValue(page([album('1')]))
@@ -241,4 +252,83 @@ it('renames the library picked, but not while a change is written', async () => 
   entry().click()
   expect(renamed).toHaveBeenCalledWith({ library: 2, name: 'Unsorted' })
   emitter.off('renameFiles', renamed)
+})
+
+describe('searching for many albums', () => {
+  const known = (run: BulkRun | null) =>
+    useTagBulkStore().$patch((state) => Object.assign(state, { supported: true, run }))
+  const button = (text: string) =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)
+  const click = async (text: string) => {
+    button(text)!.click()
+    await flushPromises()
+  }
+  const label = (n: number) => t('tagging.bulk.search', { n: String(n) }, n)
+
+  it('is for all the filter finds, not only those listed', async () => {
+    known(null)
+    vi.mocked(listAlbumGaps).mockResolvedValue(page([album('1')], { total: 300 }))
+    await mountAt('/tools/tags?lacks=year')
+    await click(label(300))
+    expect(search).toHaveBeenCalledWith({ lacks: 'year', q: '' })
+    expect(router.currentRoute.value.name).toBe('tag-bulk')
+  })
+
+  it('is only for the albums ticked, until the filter changes', async () => {
+    known(null)
+    vi.mocked(listAlbumGaps).mockResolvedValue(page([album('1'), album('2')]))
+    await mountAt()
+    await wrapper
+      .find(`input[aria-label="${t('importing.pick', { name: 'Album 2' })}"]`)
+      .setValue(true)
+    expect(router.currentRoute.value.name).toBe('tools')
+    await chip('cover').trigger('click')
+    await flushPromises()
+    expect(button(label(2))).toBeDefined()
+    await wrapper
+      .find(`input[aria-label="${t('importing.pick', { name: 'Album 2' })}"]`)
+      .setValue(true)
+    await click(label(1))
+    expect(search).toHaveBeenCalledWith({ albums: ['2'] })
+  })
+
+  it('asks before it replaces results nobody has decided about', async () => {
+    known(bulkRun([bulkAlbum('x')]))
+    await mountAt()
+    await click(label(1))
+    expect(search).not.toHaveBeenCalled()
+    await click(t('common.cancel'))
+    expect(search).not.toHaveBeenCalled()
+    await click(label(1))
+    await click(t('tagging.bulk.replace.confirm'))
+    expect(search).toHaveBeenCalled()
+  })
+
+  it('does not ask when everything was decided', async () => {
+    known(bulkRun([bulkAlbum('x', { state: 'done' })]))
+    await mountAt()
+    await click(label(1))
+    expect(search).toHaveBeenCalled()
+  })
+
+  it('says why it was refused, and stays', async () => {
+    known(null)
+    search.mockRejectedValue(new Error('gone'))
+    await mountAt()
+    await click(label(1))
+    expect(wrapper.text()).toContain('gone')
+    expect(router.currentRoute.value.name).toBe('tools')
+  })
+
+  it('leads to the results there are', async () => {
+    known(bulkRun([bulkAlbum('x')]))
+    await mountAt()
+    expect(wrapper.find('a[href="/tools/tags/results"]').exists()).toBe(true)
+  })
+
+  it('is not offered by an older library', async () => {
+    await mountAt()
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
+    expect(button(label(1))).toBeUndefined()
+  })
 })

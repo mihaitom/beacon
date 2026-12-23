@@ -1,0 +1,232 @@
+// The results of a search for many albums: what is written, that it is asked
+// about first, and that a doubtful match is never written along.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import { bulkAlbum, bulkRun, effect } from '@/services/connect/__tests__/bulkFixtures'
+import type { BulkAlbum, BulkRun } from '@/services/connect/tagBulk'
+import { useAuthStore } from '@/stores/auth'
+import { useTagBulkStore } from '@/stores/tagBulk'
+import TagBulkView from '../TagBulkView.vue'
+
+const vuetify = createVuetify({ components, directives })
+const t = i18n.global.t
+
+let wrapper: VueWrapper
+let router: Router
+const calls = {
+  write: vi.fn(),
+  settle: vi.fn(),
+  undo: vi.fn(),
+  discard: vi.fn(),
+  stop: vi.fn(),
+  resume: vi.fn(),
+}
+
+async function show(albums: BulkAlbum[], change: Partial<BulkRun> = {}, query = '') {
+  const store = useTagBulkStore()
+  store.$patch({ loaded: true, supported: true })
+  store.run = bulkRun(albums, change)
+  await router.push(`/tools/tags/results${query}`)
+  wrapper = mount(TagBulkView, {
+    attachTo: document.body,
+    global: { plugins: [vuetify, i18n, router], stubs: { CoverArt: true } },
+  })
+  await flushPromises()
+}
+
+const find = (text: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent?.trim() === text,
+  )
+async function click(text: string): Promise<void> {
+  const found = find(text)
+  if (!found) throw new Error(`no button "${text}"`)
+  found.click()
+  await flushPromises()
+}
+const many = (key: string, n: number) => t(`tagging.bulk.${key}`, { n: String(n) }, n)
+const open = (group: string) =>
+  wrapper
+    .findAll('.v-chip')
+    .find((chip) => chip.text().startsWith(t(`tagging.bulk.groups.${group}`)))!
+    .trigger('click')
+    .then(flushPromises)
+const tick = (name: string) =>
+  wrapper.find(`input[aria-label="${t('importing.pick', { name })}"]`).setValue(true)
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  useAuthStore().$patch({ isAdmin: true, health: { session_library_beside: true } as never })
+  const store = useTagBulkStore()
+  store.watch = vi.fn()
+  store.unwatch = vi.fn()
+  for (const call of Object.values(calls)) call.mockReset().mockResolvedValue(undefined)
+  Object.assign(store, calls)
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/tools/tags/results', name: 'tag-bulk', component: { template: '<p />' } },
+      { path: '/tools/:tool?', name: 'tools', component: { template: '<p />' } },
+      { path: '/tools/albums/:id', name: 'tag-album', component: { template: '<p />' } },
+    ],
+  })
+})
+
+afterEach(() => {
+  wrapper.unmount()
+  document.body.innerHTML = ''
+})
+
+describe('writing', () => {
+  it('takes over all clear ones, once that is confirmed', async () => {
+    await show([
+      bulkAlbum('a'),
+      bulkAlbum('b'),
+      bulkAlbum('c', { clear: false }),
+      bulkAlbum('d', { missing: effect({ regroups: true }) }),
+    ])
+    await click(many('write', 2))
+    expect(calls.write).not.toHaveBeenCalled()
+    // 10 songs each.
+    expect(document.body.textContent).toContain(many('willWrite', 20))
+    await click(t('importing.go'))
+    expect(calls.write).toHaveBeenCalledWith(['a', 'b'], 'missing')
+  })
+
+  it('writes nothing when that is called off', async () => {
+    await show([bulkAlbum('a')])
+    await click(many('write', 1))
+    await click(t('common.cancel'))
+    expect(calls.write).not.toHaveBeenCalled()
+  })
+
+  it('takes over everything only when that was chosen', async () => {
+    await show([bulkAlbum('a')])
+    await click(t('tagging.bulk.mode.all'))
+    await click(many('write', 1))
+    expect(document.body.textContent).toContain(t('tagging.bulk.will.all'))
+    await click(t('importing.go'))
+    expect(calls.write).toHaveBeenCalledWith(['a'], 'all')
+  })
+
+  it('takes only the doubtful ones that were ticked, and none that regroups', async () => {
+    await show(
+      [
+        bulkAlbum('a', { clear: false }),
+        bulkAlbum('b', { clear: false }),
+        bulkAlbum('c', { missing: effect({ regroups: true }) }),
+      ],
+      {},
+      '?group=check',
+    )
+    expect(find(t('tagging.bulk.writePicked'))!.disabled).toBe(true)
+    await tick('Album b')
+    await tick('Album c')
+    await click(many('write', 1))
+    await click(t('importing.go'))
+    expect(calls.write).toHaveBeenCalledWith(['b'], 'missing')
+  })
+
+  it('puts doubtful ones aside', async () => {
+    await show([bulkAlbum('a', { clear: false }), bulkAlbum('b', { clear: false })])
+    await tick('Album a')
+    await click(t('tagging.bulk.settle'))
+    expect(calls.settle).toHaveBeenCalledWith(['a'])
+  })
+
+  it('says why one failed, and tries those again that can be', async () => {
+    await show([
+      bulkAlbum('a', { state: 'failed', error: 'denied' }),
+      bulkAlbum('b', { state: 'failed', error: 'confirm' }),
+    ])
+    expect(wrapper.text()).toContain(t('tagging.refused.denied'))
+    expect(wrapper.text()).toContain(t('tagging.bulk.regroups'))
+    await click(many('retry', 1))
+    await click(t('importing.go'))
+    expect(calls.write).toHaveBeenCalledWith(['a'], 'missing')
+  })
+
+  it('looks again, unasked, for those whose files changed or that got no answer', async () => {
+    await show([
+      bulkAlbum('a', { state: 'failed', error: 'changed' }),
+      bulkAlbum('b', {
+        state: 'failed',
+        error: 'musicbrainz_unreachable',
+        missing: effect({ fields: [], cover: false }),
+      }),
+      // Partly written: that has to be taken back first.
+      bulkAlbum('c', {
+        state: 'failed',
+        error: 'musicbrainz_unreachable',
+        changeId: 'x',
+        missing: effect({ fields: [], cover: false }),
+      }),
+    ])
+    await click(many('retry', 2))
+    expect(calls.write).toHaveBeenCalledWith(['a', 'b'], 'missing')
+  })
+
+  it('shows a refusal, and keeps what was ticked', async () => {
+    calls.write.mockRejectedValue(new Error('gone'))
+    await show([bulkAlbum('a'), bulkAlbum('b')])
+    await tick('Album b')
+    await click(many('write', 1))
+    await click(t('importing.go'))
+    expect(wrapper.text()).toContain('gone')
+    expect(find(many('write', 1))).toBeDefined()
+  })
+})
+
+it('keeps the group in the address, for coming back', async () => {
+  await show([bulkAlbum('a'), bulkAlbum('n', { state: 'none' })])
+  await open('none')
+  expect(router.currentRoute.value.query.group).toBe('none')
+  expect(wrapper.text()).toContain('Album n')
+  expect(wrapper.text()).not.toContain('Album a')
+})
+
+it('can be stopped while it searches, and goes on when asked', async () => {
+  await show([bulkAlbum('a', { state: 'waiting' })], { state: 'searching' })
+  await click(t('importing.stop'))
+  expect(calls.stop).toHaveBeenCalled()
+  useTagBulkStore().run = bulkRun([bulkAlbum('a', { state: 'waiting' })], { state: 'stopped' })
+  await flushPromises()
+  await click(t('tagging.bulk.resume'))
+  expect(calls.resume).toHaveBeenCalled()
+})
+
+it('takes the whole run back only after asking, and not while it writes', async () => {
+  const written = bulkAlbum('a', { state: 'written' })
+  await show([written], { undoable: 1 })
+  await click(t('tagging.bulk.undo.button'))
+  expect(calls.undo).not.toHaveBeenCalled()
+  await click(t('common.undo'))
+  expect(calls.undo).toHaveBeenCalled()
+  useTagBulkStore().run = bulkRun([written], { undoable: 1, state: 'writing' })
+  await flushPromises()
+  expect(find(t('tagging.bulk.undo.button'))!.disabled).toBe(true)
+})
+
+it('goes back to the overview once it is discarded', async () => {
+  await show([bulkAlbum('a')])
+  await click(t('tagging.bulk.discard.button'))
+  // Another button of that name opened the question.
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.v-card button')]
+  buttons.find((b) => b.textContent?.trim() === t('tagging.discard.confirm'))!.click()
+  await flushPromises()
+  expect(calls.discard).toHaveBeenCalled()
+  expect(router.currentRoute.value.path).toBe('/tools/tags')
+})
+
+it('is for administrators of the own library', async () => {
+  useAuthStore().$patch({ isAdmin: false })
+  await show([bulkAlbum('a')])
+  expect(wrapper.text()).toContain(t('tools.notAllowed'))
+  expect(wrapper.text()).not.toContain('Album a')
+})

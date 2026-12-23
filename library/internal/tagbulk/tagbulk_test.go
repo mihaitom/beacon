@@ -1,0 +1,991 @@
+package tagbulk
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"image"
+	"image/jpeg"
+	"io"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/importing"
+	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/testmusic"
+	"go.senan.xyz/taglib"
+)
+
+// musicbrainz stands in for connect.
+type musicbrainz struct {
+	// match answers for an album by its name; without one there is none.
+	match map[string]func(importing.MatchRequest) (*importing.Match, error)
+	asked []importing.MatchRequest
+	cover []byte
+	// asking is called while an album is being asked for.
+	asking func(ctx context.Context)
+}
+
+func (m *musicbrainz) Match(ctx context.Context, r importing.MatchRequest) (*importing.Match, error) {
+	m.asked = append(m.asked, r)
+	if m.asking != nil {
+		m.asking(ctx)
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	name := r.Album
+	for _, f := range r.Files {
+		if f.Album != "" {
+			name = f.Album
+		}
+	}
+	if f := m.match[name]; f != nil {
+		return f(r)
+	}
+	return nil, nil
+}
+
+func (m *musicbrainz) Cover(context.Context, string, string, string, string) ([]byte, error) {
+	if m.cover == nil {
+		return nil, errors.New("away")
+	}
+	return m.cover, nil
+}
+
+// says is a match giving every file these fields.
+func says(release string, fields map[string][]string) func(importing.MatchRequest) (*importing.Match, error) {
+	return func(r importing.MatchRequest) (*importing.Match, error) {
+		m := &importing.Match{Release: json.RawMessage(`{"id": "` + release + `", "title": "T", "artist": "X"}`),
+			Clear: true, Fields: map[string]map[string][]string{}}
+		for _, f := range r.Files {
+			m.Fields[f.ID] = fields
+		}
+		return m, nil
+	}
+}
+
+// covered is says for a release with a cover.
+func covered(release string, fields map[string][]string) func(importing.MatchRequest) (*importing.Match, error) {
+	return func(r importing.MatchRequest) (*importing.Match, error) {
+		m, err := says(release, fields)(r)
+		m.Release = json.RawMessage(`{"id": "` + release + `", "title": "T", "artist": "X", "hasCover": true}`)
+		return m, err
+	}
+}
+
+type env struct {
+	t     *testing.T
+	ctx   context.Context
+	store *store.Store
+	sc    *scanner.Scanner
+	tags  *tagging.Job
+	mb    *musicbrainz
+	job   *Job
+	root  string
+	clock time.Time
+	busy  atomic.Bool
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	testmusic.Require(t)
+	e := &env{t: t, ctx: context.Background(), root: t.TempDir(), clock: time.Now(),
+		mb: &musicbrainz{match: map[string]func(importing.MatchRequest) (*importing.Match, error){}}}
+	var err error
+	if e.store, err = store.Open(e.ctx, filepath.Join(t.TempDir(), "library.db")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.store.Close() })
+	if _, err := e.store.EnsureLibrary(e.ctx, "Music", e.root); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	e.sc = scanner.New(e.store, 2, log)
+	e.tags = tagging.New(e.store, e.sc, t.TempDir(), log)
+	e.restart()
+	return e
+}
+
+// restart is the service started again on the same database.
+func (e *env) restart() {
+	e.t.Helper()
+	if err := e.tags.Recover(e.ctx); err != nil {
+		e.t.Fatal(err)
+	}
+	e.job = New(e.store, e.tags, e.mb, slog.New(slog.NewTextHandler(io.Discard, nil))).WithRules(Rules{
+		Guard: e.guard,
+		Busy:  func(err error) bool { return errors.Is(err, scanner.ErrBusy) },
+		Name: func(err error) (string, string) {
+			var confirm *tagging.ConfirmError
+			if errors.As(err, &confirm) {
+				return "confirm", ""
+			}
+			return tagging.ErrorKey(err), tagging.Detail(err)
+		},
+	})
+	e.job.now = func() time.Time { return e.clock }
+	e.job.patience = time.Millisecond
+	if err := e.job.Load(e.ctx); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) guard(f func() error) error {
+	if e.busy.Load() {
+		return scanner.ErrBusy
+	}
+	return e.sc.WhileIdle(e.ctx, f)
+}
+
+func (e *env) scan() {
+	e.t.Helper()
+	if err := e.sc.Run(e.ctx); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// album writes an album's songs as FLAC, scanned by the next scan.
+func (e *env) album(name string, songs ...map[string][]string) {
+	e.t.Helper()
+	for i, tags := range songs {
+		all := map[string][]string{"TITLE": {"s" + strconv.Itoa(i+1)}, "ARTIST": {"X"}, "ALBUM": {name}, "TRACKNUMBER": {strconv.Itoa(i + 1)}}
+		for k, v := range tags {
+			all[k] = v
+		}
+		testmusic.Write(e.t, e.root, name+"/"+strconv.Itoa(i+1)+".flac", all)
+	}
+}
+
+func (e *env) search(names ...string) {
+	e.t.Helper()
+	all, err := e.store.AlbumGaps(e.ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if len(names) > 0 {
+		all = slices.DeleteFunc(all, func(a store.AlbumGap) bool { return !slices.Contains(names, a.Name) })
+	}
+	if err := e.job.Search(e.ctx, all); err != nil {
+		e.t.Fatal(err)
+	}
+	e.work()
+}
+
+// step does the next piece of work, false when there is none now.
+func (e *env) step() bool {
+	a, asking, _ := e.job.next(e.ctx)
+	switch {
+	case a == nil:
+		return false
+	case asking != nil:
+		e.job.search(asking, a)
+	default:
+		e.job.work(e.ctx, a)
+	}
+	return true
+}
+
+func (e *env) work() {
+	e.t.Helper()
+	for range 100 {
+		if !e.step() {
+			return
+		}
+	}
+	e.t.Fatal("never done")
+}
+
+func (e *env) run() *Run {
+	e.t.Helper()
+	r, err := e.job.Status(e.ctx, "")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return r
+}
+
+func (e *env) of(name string) Album {
+	e.t.Helper()
+	for _, a := range e.run().Albums {
+		if a.Name == name {
+			return a
+		}
+	}
+	e.t.Fatalf("no album %s", name)
+	return Album{}
+}
+
+func (e *env) write(mode string, names ...string) {
+	e.t.Helper()
+	ids := []string{}
+	for _, n := range names {
+		ids = append(ids, e.of(n).ID)
+	}
+	if err := e.job.Write(e.ctx, ids, mode); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) undo() {
+	e.t.Helper()
+	if err := e.job.Undo(e.ctx); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) has(rel, key string, want ...string) {
+	e.t.Helper()
+	got, err := taglib.ReadTags(filepath.Join(e.root, rel))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if !slices.Equal(got[key], want) {
+		e.t.Errorf("%s: %s is %v, want %v", rel, key, got[key], want)
+	}
+}
+
+func (e *env) is(name, state, key string) {
+	e.t.Helper()
+	if a := e.of(name); a.State != state || a.Error != key {
+		e.t.Errorf("%s: %s %q %q, want %s %q", name, a.State, a.Error, a.Detail, state, key)
+	}
+}
+
+func picture(t *testing.T) []byte {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 8, 8)), nil); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+var year = map[string][]string{"date": {"1999"}}
+
+// ── what is written ─────────────────────────────────────────────────────────
+
+func TestMissingFillsOnlyGapsAndAllReplaces(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", map[string][]string{"GENRE": {"Mine"}}, nil)
+	e.album("Two", nil)
+	e.scan()
+	match := says("r1", map[string][]string{"genre": {"Rock"}, "date": {"1999"}, "title": {"s1"}})
+	e.mb.match["One"], e.mb.match["Two"] = match, match
+	e.search()
+	a := e.of("One")
+	if a.State != Found || !a.Clear || a.Release != "r1" || a.Songs != 2 ||
+		!slices.Equal(a.Missing.Fields, []string{"date", "genre"}) || a.Missing.Songs != 2 ||
+		!slices.Equal(a.All.Fields, []string{"date", "genre", "title"}) {
+		t.Fatalf("%+v", a)
+	}
+	e.write(Missing, "One")
+	e.write(All, "Two")
+	if r := e.run(); r.State != RunWriting || r.Writing != (Progress{0, 2}) {
+		t.Errorf("%+v", r)
+	}
+	e.work()
+	e.is("One", Written, "")
+	e.has("One/1.flac", "GENRE", "Mine")
+	e.has("One/1.flac", "DATE", "1999")
+	e.has("One/2.flac", "GENRE", "Rock")
+	e.has("One/2.flac", "TITLE", "s2")
+	e.has("Two/1.flac", "GENRE", "Rock")
+	if r := e.run(); r.State != RunReady || r.Writing != (Progress{}) || r.Undoable != 2 {
+		t.Errorf("%+v", r)
+	}
+	// Found again, there is nothing left to do.
+	e.search("One")
+	if a := e.of("One"); len(a.Missing.Fields) != 0 || a.Missing.Songs != 0 {
+		t.Errorf("%+v", a.Missing)
+	}
+}
+
+func TestAFieldThatBelongsToAnotherFollowsIt(t *testing.T) {
+	match := map[string][]string{
+		"artist": {"Miles Davis"}, "artists": {"Miles Davis"}, "mb_artist": {"id-a"},
+		"albumartist": {"Various"}, "compilation": {"1"},
+		"track": {"3"}, "tracktotal": {"9"}, "date": {"1959"},
+		"mb_release": {"rel"}, "mb_releasegroup": {"grp"}, "barcode": {"123"},
+	}
+	for name, c := range map[string]struct {
+		has  map[string][]string
+		want []string
+	}{
+		"nothing there": {nil, []string{"albumartist", "artist", "artists", "barcode", "compilation", "date",
+			"mb_artist", "mb_release", "mb_releasegroup", "track", "tracktotal"}},
+		"the same artist": {map[string][]string{"artist": {" Miles  Davis"}, "albumartist": {"Various"}, "track": {"03"}, "mb_release": {"REL"}},
+			[]string{"artists", "barcode", "compilation", "date", "mb_artist", "mb_releasegroup", "tracktotal"}},
+		"another artist": {map[string][]string{"artist": {"M. Davis"}, "albumartist": {"DJ"}, "track": {"4"}, "mb_release": {"other"}},
+			[]string{"date"}},
+		"another id alone": {map[string][]string{"mb_artist": {"id-b"}, "mb_releasegroup": {"other"}, "tracktotal": {"8"}},
+			[]string{"albumartist", "barcode", "compilation", "date", "track"}},
+	} {
+		got := wanted(c.has, match, Missing)
+		fields := []string{}
+		for f := range got {
+			fields = append(fields, f)
+		}
+		slices.Sort(fields)
+		if !slices.Equal(fields, c.want) {
+			t.Errorf("%s:\n%v, want\n%v", name, fields, c.want)
+		}
+	}
+	if got := wanted(map[string][]string{"artist": {"M. Davis"}}, match, All); len(got) != len(match) {
+		t.Errorf("%v", got)
+	}
+}
+
+// What a format cannot hold would otherwise be offered again every time.
+func TestAValueTheFormatCannotHoldIsNoChange(t *testing.T) {
+	e := newEnv(t)
+	dir := filepath.Join(e.root, "One")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	song := filepath.Join(dir, "1.wma")
+	if out, err := exec.Command("ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1", "-metadata", "title=s1",
+		"-metadata", "artist=X", "-metadata", "album=One", "-metadata", "track=1", song).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v: %s", err, out)
+	}
+	if err := taglib.WriteTags(song, map[string][]string{"ARTISTS": {"X"}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	e.scan()
+	e.mb.match["One"] = says("r1", map[string][]string{"genre": {"Rock", "Pop"}, "artist": {"A & B"}, "artists": {"A", "B"}})
+	e.search()
+	e.write(All, "One")
+	e.work()
+	e.is("One", Written, "")
+	e.has("One/1.wma", "GENRE", "Rock")
+	// The names of the old artist do not stay beside the new one.
+	e.has("One/1.wma", "ARTISTS")
+	e.search()
+	if a := e.of("One"); !a.All.empty() || a.All.Songs != 0 {
+		t.Errorf("offered again: %+v", a.All)
+	}
+	testmusic.Write(t, e.root, "One/2.flac", testmusic.Song("s2", "A & B", "One", 2))
+	e.scan()
+	e.search()
+	if a := e.of("One"); a.Songs != 2 || a.All.Songs != 1 {
+		t.Errorf("counted with the other: %+v", a.All)
+	}
+}
+
+func TestACoverOnlyWhereThereIsNone(t *testing.T) {
+	e := newEnv(t)
+	e.mb.cover = picture(t)
+	e.album("Bare", nil, nil)
+	e.album("Folder", nil)
+	if err := os.WriteFile(filepath.Join(e.root, "Folder/cover.jpg"), picture(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.album("Half", nil, nil)
+	if err := taglib.WriteImage(filepath.Join(e.root, "Half/1.flac"), picture(t)); err != nil {
+		t.Fatal(err)
+	}
+	e.album("Late", nil)
+	e.scan()
+	// The next scan will know, the file does already.
+	if err := taglib.WriteImage(filepath.Join(e.root, "Late/1.flac"), picture(t)); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"Bare", "Folder", "Half", "Late"} {
+		e.mb.match[n] = covered("r-"+n, nil)
+	}
+	e.search()
+	if a := e.of("Bare"); !a.Missing.Cover || a.Missing.Songs != 2 || !a.All.Cover {
+		t.Errorf("%+v", a)
+	}
+	for _, n := range []string{"Folder", "Half", "Late"} {
+		if a := e.of(n); !a.Missing.empty() || !a.All.empty() {
+			t.Errorf("%+v", a)
+		}
+	}
+	before := e.of("Bare").CoverArt
+	e.write(Missing, "Bare", "Folder", "Half")
+	e.work()
+	e.is("Bare", Written, "")
+	e.is("Folder", Found, "")
+	if img, _ := taglib.ReadImage(filepath.Join(e.root, "Bare/2.flac")); !bytes.Equal(img, e.mb.cover) {
+		t.Error("no cover written")
+	}
+	if e.of("Bare").CoverArt == before {
+		t.Error("the page keeps showing the old one")
+	}
+}
+
+func TestACoverNobodyHasKeepsNothingElseBack(t *testing.T) {
+	e := newEnv(t)
+	e.album("Bare", nil)
+	e.album("More", nil)
+	e.scan()
+	e.mb.match["Bare"], e.mb.match["More"] = covered("r1", nil), covered("r2", year)
+	e.search()
+	e.write(Missing, "Bare", "More")
+	e.work()
+	e.is("Bare", Failed, "cover_unreachable")
+	e.is("More", Written, "")
+	e.has("More/1.flac", "DATE", "1999")
+}
+
+func TestLockedSongsAreLeftOut(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil, nil)
+	if err := os.Link(filepath.Join(e.root, "One/2.flac"), filepath.Join(t.TempDir(), "seed.flac")); err != nil {
+		t.Skip(err)
+	}
+	e.scan()
+	e.mb.match["One"] = says("r1", year)
+	e.search()
+	if a := e.of("One"); a.Locked != 1 || a.Missing.Songs != 1 {
+		t.Fatalf("%+v", a)
+	}
+	e.write(All, "One")
+	e.work()
+	e.is("One", Written, "")
+	e.has("One/1.flac", "DATE", "1999")
+	e.has("One/2.flac", "DATE")
+}
+
+// ── what is not ─────────────────────────────────────────────────────────────
+
+func TestAlbumsAreNeverRegrouped(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.album("Three", nil)
+	e.scan()
+	e.mb.match["One"] = says("r1", map[string][]string{"album": {"Two"}, "date": {"1999"}})
+	e.search("One")
+	if a := e.of("One"); !a.All.Regroups || a.Missing.Regroups {
+		t.Fatalf("%+v", a)
+	}
+	e.write(All, "One")
+	e.work()
+	e.is("One", Failed, "confirm")
+	e.has("One/1.flac", "ALBUM", "One")
+	e.has("One/1.flac", "DATE")
+	// Asked for in the other way it can still go.
+	e.write(Missing, "One")
+	e.work()
+	e.is("One", Written, "")
+
+	// Harmless when it was looked for, not any more when written.
+	e.mb.match["Three"] = says("r3", map[string][]string{"album": {"Later"}})
+	e.search("Three")
+	e.album("Later", nil)
+	e.scan()
+	e.write(All, "Three")
+	e.work()
+	e.is("Three", Failed, "confirm")
+	e.has("Three/1.flac", "ALBUM", "Three")
+}
+
+func TestAChangedFileFailsOnlyItsAlbum(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil, nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["One"], e.mb.match["Two"] = says("r1", year), says("r2", year)
+	e.search()
+	if err := taglib.WriteTags(filepath.Join(e.root, "One/2.flac"), map[string][]string{"COMMENT": {"by hand, and long enough to show"}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	e.write(Missing, "One", "Two")
+	e.work()
+	e.is("One", Failed, tagging.KeyChanged)
+	e.is("Two", Written, "")
+	e.has("One/1.flac", "DATE")
+	if r := e.run(); r.Undoable != 1 {
+		t.Errorf("%d to undo", r.Undoable)
+	}
+
+	// Trying again reads the files anew, and asks before it writes.
+	if err := e.job.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.write(Missing, "One")
+	e.work()
+	e.is("One", Found, "")
+	e.write(Missing, "One")
+	e.work()
+	e.is("One", Written, "")
+	e.has("One/2.flac", "COMMENT", "by hand, and long enough to show")
+}
+
+func TestAnAlbumGoneMeanwhileIsNoReasonToStop(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["Two"] = says("r2", year)
+	all, _ := e.store.AlbumGaps(e.ctx)
+	if err := e.job.Search(e.ctx, all); err != nil {
+		t.Fatal(err)
+	}
+	os.RemoveAll(filepath.Join(e.root, "One"))
+	e.scan()
+	e.work()
+	e.is("One", Failed, tagging.KeyFailed) // named by the API's rules, see its tests
+	e.is("Two", Found, "")
+}
+
+// ── searching ───────────────────────────────────────────────────────────────
+
+func TestFilesWithoutAnAlbumAreLookedForByTheirFolder(t *testing.T) {
+	e := newEnv(t)
+	testmusic.Write(t, e.root, "Miles Davis - Tutu (1986)/1.flac", nil)
+	e.scan()
+	e.search()
+	if len(e.mb.asked) != 1 || e.mb.asked[0].Artist != "Miles Davis" || e.mb.asked[0].Album != "Tutu" {
+		t.Errorf("%+v", e.mb.asked)
+	}
+}
+
+func TestWithoutAnAnswerOthersGoFirstAndItIsAskedAgain(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	away := func(importing.MatchRequest) (*importing.Match, error) { return nil, errors.New("away") }
+	e.mb.match["One"], e.mb.match["Two"] = away, says("r2", year)
+	e.search()
+	e.is("One", Unavailable, "")
+	if len(e.mb.asked) != 1 {
+		t.Fatal("asked on at once, as if the next one had it easier")
+	}
+	e.clock = e.clock.Add(askAgain + time.Second)
+	e.step()
+	e.is("Two", Found, "")
+	if r := e.run(); r.State != RunSearching || r.Searched != 1 {
+		t.Errorf("%+v", r)
+	}
+	// The only one without: at some point that is how it is.
+	for range maxTries {
+		e.is("One", Unavailable, "")
+		e.clock = e.clock.Add(askAgain + time.Second)
+		e.job.answered = e.clock.Add(-time.Second)
+		e.work()
+	}
+	e.is("One", Failed, "musicbrainz_unreachable")
+	if r := e.run(); r.State != RunReady {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestAnOutageGivesNoAlbumUp(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.scan()
+	e.mb.match["One"] = func(importing.MatchRequest) (*importing.Match, error) { return nil, errors.New("away") }
+	e.search()
+	for range 5 {
+		e.clock = e.clock.Add(askAgain + time.Second)
+		e.work()
+	}
+	e.is("One", Unavailable, "")
+	e.mb.match["One"] = says("r1", year)
+	e.clock = e.clock.Add(askAgain + time.Second)
+	e.work()
+	e.is("One", Found, "")
+}
+
+func TestStopResumeAndPuttingAside(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.album("Three", nil)
+	e.scan()
+	// The answer comes after Stop: it is not taken, and asked for again.
+	e.mb.asking = func(context.Context) {
+		if len(e.mb.asked) == 2 {
+			if err := e.job.Stop(e.ctx); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	e.search()
+	if r := e.run(); r.State != RunStopped || r.Searched != 1 || r.Total != 3 {
+		t.Fatalf("%+v", r)
+	}
+	e.restart()
+	e.work()
+	if r := e.run(); r.State != RunStopped || r.Searched != 1 {
+		t.Fatalf("a stop is forgotten: %+v", r)
+	}
+	i := slices.IndexFunc(e.run().Albums, func(a Album) bool { return a.State == Waiting })
+	aside := e.run().Albums[i]
+	if err := e.job.Done(e.ctx, []string{aside.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.job.Resume(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.work()
+	e.is(aside.Name, Done, "")
+	if r := e.run(); r.State != RunReady || r.Searched != 3 || len(e.mb.asked) != 3 {
+		t.Errorf("%+v, asked %d", r, len(e.mb.asked))
+	}
+}
+
+func TestAnAnswerDoesNotBringBackWhatWasPutAside(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.scan()
+	e.mb.match["One"] = says("r1", year)
+	e.mb.asking = func(context.Context) {
+		if err := e.job.Done(e.ctx, []string{e.of("One").ID}); err != nil {
+			t.Error(err)
+		}
+	}
+	e.search()
+	e.is("One", Done, "")
+}
+
+// ── one after the other ─────────────────────────────────────────────────────
+
+func TestWritingComesBeforeSearching(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["One"], e.mb.match["Two"] = says("r1", year), says("r2", year)
+	first := ""
+	e.mb.asking = func(ctx context.Context) {
+		if len(e.mb.asked) == 2 {
+			for _, a := range e.run().Albums {
+				if a.State == Found {
+					first = a.Name
+				}
+			}
+			e.write(Missing, first)
+			if ctx.Err() == nil {
+				t.Error("the search does not give way")
+			}
+			if r := e.run(); r.State != RunWriting {
+				t.Errorf("%+v", r)
+			}
+		}
+	}
+	e.search()
+	e.is(first, Written, "")
+	if r := e.run(); r.State != RunReady || r.Searched != 2 {
+		t.Errorf("the search does not go on: %+v", r)
+	}
+}
+
+func TestAWriteWaitsForAScanAndCanBeCalledOff(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["One"], e.mb.match["Two"] = says("r1", year), says("r2", year)
+	e.search()
+	e.busy.Store(true)
+	e.write(Missing, "One", "Two")
+	ctx, stop := context.WithCancel(e.ctx)
+	defer stop()
+	go e.job.Run(ctx)
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for range 2000 {
+			if ok() {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatalf("not %s: %+v", what, e.run())
+	}
+	writing := func() bool {
+		return slices.ContainsFunc(e.run().Albums, func(a Album) bool { return a.State == Writing })
+	}
+	until("waiting", writing)
+	time.Sleep(20 * time.Millisecond)
+	if !writing() {
+		t.Fatalf("it did not wait: %+v", e.run())
+	}
+	if err := e.job.Discard(e.ctx); !errors.Is(err, ErrBusy) {
+		t.Errorf("%v", err)
+	}
+	if err := e.job.Search(e.ctx, []store.AlbumGap{{ID: "x"}}); !errors.Is(err, ErrBusy) {
+		t.Errorf("%v", err)
+	}
+	if err := e.job.Undo(e.ctx); !errors.Is(err, ErrBusy) {
+		t.Errorf("%v", err)
+	}
+	if err := e.job.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	until("called off", func() bool { return e.run().State == RunReady })
+	e.is("One", Found, "")
+	e.is("Two", Found, "")
+	e.write(Missing, "One")
+	e.busy.Store(false)
+	until("written", func() bool { return e.of("One").State == Written })
+	e.has("One/1.flac", "DATE", "1999")
+}
+
+func TestStopFinishesTheAlbumItIsAt(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["One"], e.mb.match["Two"] = says("r1", year), says("r2", year)
+	e.search()
+	e.write(Missing, "One", "Two")
+	guard := e.job.rules.Guard
+	e.job.rules.Guard = func(f func() error) error {
+		if err := e.job.Stop(e.ctx); err != nil {
+			t.Error(err)
+		}
+		if r := e.run(); r.State != RunWriting || r.Writing.Total != 1 {
+			t.Errorf("%+v", r)
+		}
+		return guard(f)
+	}
+	e.work()
+	states := []string{e.of("One").State, e.of("Two").State}
+	slices.Sort(states)
+	if !slices.Equal(states, []string{Found, Written}) {
+		t.Errorf("%v", states)
+	}
+}
+
+// ── taking back ─────────────────────────────────────────────────────────────
+
+func TestTheWholeRunIsTakenBack(t *testing.T) {
+	e := newEnv(t)
+	for _, n := range []string{"One", "Two", "Three"} {
+		e.album(n, nil)
+		e.mb.match[n] = says("r-"+n, year)
+	}
+	e.scan()
+	e.search()
+	e.write(Missing, "One", "Two")
+	e.work()
+	// One of them by itself, in the history.
+	undo := func(change string) string {
+		t.Helper()
+		over := make(chan struct{})
+		id, err := e.tags.Undo(e.ctx, e.ctx, func(f func() error) error { defer close(over); return e.guard(f) }, change, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-over
+		return id
+	}
+	first := undo(e.of("One").ChangeID)
+	e.is("One", Undone, "")
+	if r := e.run(); r.Undoable != 1 {
+		t.Errorf("%+v", r)
+	}
+	undo(first)
+	e.is("One", Written, "")
+
+	e.undo()
+	if err := e.job.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.job.Done(e.ctx, []string{e.of("One").ID}); err != nil {
+		t.Fatal(err)
+	}
+	e.is("One", Written, "")
+	e.undo()
+	if r := e.run(); r.State != RunUndoing || r.Writing.Total != 2 {
+		t.Errorf("%+v", r)
+	}
+	if err := e.job.Write(e.ctx, []string{e.of("Three").ID}, Missing); !errors.Is(err, ErrBusy) {
+		t.Errorf("%v", err)
+	}
+	e.work()
+	e.is("One", Undone, "")
+	e.is("Two", Undone, "")
+	e.has("One/1.flac", "DATE")
+	e.has("Two/1.flac", "DATE")
+	e.undo()
+	if r := e.run(); r.State != RunReady {
+		t.Errorf("nothing to take back, and yet: %+v", r)
+	}
+}
+
+// ── a restart ───────────────────────────────────────────────────────────────
+
+func TestARestartGoesOnWhereItWas(t *testing.T) {
+	e := newEnv(t)
+	for _, n := range []string{"One", "Two", "Three"} {
+		e.album(n, nil)
+		e.mb.match[n] = says("r-"+n, year)
+	}
+	e.scan()
+	all, _ := e.store.AlbumGaps(e.ctx)
+	if err := e.job.Search(e.ctx, all); err != nil {
+		t.Fatal(err)
+	}
+	e.step()
+	e.restart()
+	if r := e.run(); r.State != RunSearching || r.Searched != 1 {
+		t.Fatalf("%+v", r)
+	}
+	e.work()
+	e.write(Missing, "One", "Two", "Three")
+
+	// Stopped after the first files were written, before that was noted:
+	// the history knows.
+	a, _, _ := e.job.next(e.ctx)
+	started := *a
+	started.State, started.StartedAt = Writing, time.Now().Unix()
+	e.job.replace(e.ctx, a, &started, nil)
+	e.job.do(e.ctx, &started)
+	// And one that had not begun.
+	b, _, _ := e.job.next(e.ctx)
+	begun := *b
+	begun.State, begun.StartedAt = Writing, time.Now().Unix()
+	e.job.replace(e.ctx, b, &begun, nil)
+
+	e.restart()
+	e.is(a.Name, Written, "")
+	e.is(b.Name, Queued, "")
+	if r := e.run(); r.State != RunWriting || r.Writing.Total != 2 || r.Undoable != 1 {
+		t.Errorf("%+v", r)
+	}
+	e.work()
+	if r := e.run(); r.State != RunReady || r.Undoable != 3 {
+		t.Errorf("%+v", r)
+	}
+	for _, n := range []string{"One", "Two", "Three"} {
+		e.has(n+"/1.flac", "DATE", "1999")
+	}
+	// The same for an undo.
+	e.undo()
+	a, _, _ = e.job.next(e.ctx)
+	started = *a
+	started.State, started.StartedAt = Writing, time.Now().Unix()
+	e.job.replace(e.ctx, a, &started, nil)
+	e.job.do(e.ctx, &started)
+	e.restart()
+	e.is(a.Name, Undone, "")
+	e.work()
+	if r := e.run(); r.Undoable != 0 {
+		t.Errorf("%+v", r)
+	}
+}
+
+// An older change of the album is not what became of this one.
+func TestARestartKnowsWhichChangeWasItsOwn(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.scan()
+	e.mb.match["One"] = says("r1", year)
+	e.search()
+	e.write(Missing, "One")
+	e.work()
+	e.mb.match["One"] = says("r1", map[string][]string{"genre": {"Rock"}})
+	e.search()
+	e.write(Missing, "One")
+	a, _, _ := e.job.next(e.ctx)
+	started := *a
+	started.State, started.StartedAt = Writing, time.Now().Unix()+5
+	e.job.replace(e.ctx, a, &started, nil)
+	e.restart()
+	e.is("One", Queued, "")
+	e.work()
+	e.has("One/1.flac", "GENRE", "Rock")
+}
+
+func TestAWriteThatGotHalfwayCanBeTakenBack(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil, nil)
+	e.scan()
+	e.mb.match["One"] = says("r1", year)
+	e.search()
+	e.write(Missing, "One")
+	a, _, _ := e.job.next(e.ctx)
+	started := *a
+	started.State = Writing
+	e.job.replace(e.ctx, a, &started, nil)
+	e.job.do(e.ctx, &started)
+	if _, err := e.store.DB().Exec(`UPDATE tag_change SET state = 'partial', error = 'changed', detail = 'x'`); err != nil {
+		t.Fatal(err)
+	}
+	e.restart()
+	e.is("One", Failed, "changed")
+	if r := e.run(); r.Undoable != 1 {
+		t.Fatalf("%+v", r)
+	}
+	// Stop gives it back as it was.
+	e.undo()
+	e.is("One", Queued, "")
+	if err := e.job.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.is("One", Failed, "changed")
+	e.undo()
+	e.work()
+	e.is("One", Undone, "")
+	e.has("One/1.flac", "DATE")
+}
+
+// ── what the page gets ──────────────────────────────────────────────────────
+
+func TestOnlyWhatChangedIsAnswered(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["One"] = says("r1", year)
+	e.search()
+	r := e.run()
+	if !r.Full || len(r.Albums) != 2 {
+		t.Fatalf("%+v", r)
+	}
+	since := func(rev string) *Run {
+		t.Helper()
+		got, err := e.job.Status(e.ctx, rev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := since(r.Rev); got.Full || len(got.Albums) != 0 || got.Rev != r.Rev {
+		t.Errorf("%+v", got)
+	}
+	if err := e.job.Done(e.ctx, []string{e.of("Two").ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := since(r.Rev); got.Full || len(got.Albums) != 1 || got.Albums[0].State != Done || got.Rev == r.Rev {
+		t.Errorf("%+v", got)
+	}
+	e.restart()
+	for _, rev := range []string{r.Rev, "x", e.job.nonce + ".999", e.job.nonce + ".-1"} {
+		if got := since(rev); !got.Full || len(got.Albums) != 2 {
+			t.Errorf("%s: %+v", rev, got)
+		}
+	}
+	release, err := e.job.Release(e.ctx, e.of("One").ID)
+	if err != nil || !bytes.Contains(release, []byte(`"r1"`)) {
+		t.Errorf("%s %v", release, err)
+	}
+	if release, err = e.job.Release(e.ctx, "gone"); err != nil || string(release) != "null" {
+		t.Errorf("%s %v", release, err)
+	}
+	if err := e.job.Discard(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.run() != nil {
+		t.Error("still there")
+	}
+	e.restart()
+	if e.run() != nil {
+		t.Error("there again")
+	}
+}

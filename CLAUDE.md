@@ -48,6 +48,7 @@ scan.
 | `library/internal/tagwrite`  | Writing measured values into the tags: only the tag area, in place with a journal or by copy   |
 | `library/internal/tagedit`   | Editing any tag and the cover: a checked copy through TagLib, swapped in by `tagwrite`         |
 | `library/internal/tagging`   | Saving edited tags as one change, and moving files to where the library's pattern puts them (`paths.go`): history and undo for 30 days |
+| `library/internal/tagbulk`   | Many albums matched with MusicBrainz and tagged at once: one run, kept over a restart, each album saved through `tagging` |
 | `library/internal/importing` | The import folder (`/import`): albums that arrived, their match through connect, and filing them into a library: copied, checked and tagged first, originals removed last |
 | `library/internal/naming`    | A library's path pattern read and filled in, for renaming and for downloads                    |
 | `library/internal/measure`   | The measuring the admin starts: album by album, written into the files and read back           |

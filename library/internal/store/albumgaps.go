@@ -24,6 +24,7 @@ const (
 type AlbumGap struct {
 	ID, Name, Artist, CoverArt string
 	Lacks                      []string
+	Songs                      int
 }
 
 // AlbumGaps are the albums with songs there, those lacking most first.
@@ -33,14 +34,14 @@ type AlbumGap struct {
 func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT al.id, al.name, al.album_artist, al.cover_version,
 			g.album, g.title, g.artist, g.year, g.number, g.genre,
-			al.cover_path = '' AND al.cover_song_id = ''
+			al.cover_path = '' AND al.cover_song_id = '', g.songs
 		FROM (SELECT album_id,
 				max(album = '') AS album, max(untitled) AS title,
 				max(artist = '') AS artist,
 				max(year = 0 AND original_year = 0 AND release_year = 0) AS year,
 				min(track > 0 OR track_side != '') = 0
 					OR count(DISTINCT max(disc, 1) || '-' || track || track_side) < count(*) AS number,
-				max(genres = '[]') AS genre
+				max(genres = '[]') AS genre, count(*) AS songs
 			FROM song WHERE missing = 0 GROUP BY album_id) g
 		JOIN album al ON al.id = g.album_id
 		ORDER BY al.order_album_artist, al.order_name, al.id`)
@@ -58,6 +59,7 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 		for i := range lacks {
 			into = append(into, &lacks[i])
 		}
+		into = append(into, &a.Songs)
 		if err := rows.Scan(into...); err != nil {
 			return nil, err
 		}

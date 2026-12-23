@@ -62,6 +62,17 @@
       </v-menu>
     </section>
 
+    <tag-bulk-progress v-if="run" :run="run">
+      <v-btn
+        variant="tonal"
+        rounded="pill"
+        append-icon="mdi-arrow-right"
+        :to="{ name: 'tag-bulk' }"
+      >
+        {{ $t('tagging.bulk.show') }}
+      </v-btn>
+    </tag-bulk-progress>
+
     <div class="tag-overview__columns">
       <section class="tag-overview__albums">
         <div class="tag-overview__head">
@@ -82,9 +93,42 @@
           />
         </div>
 
+        <div v-if="bulk && albums.length" class="tag-overview__bulk">
+          <v-btn
+            variant="tonal"
+            color="primary"
+            rounded="pill"
+            prepend-icon="mdi-tag-search-outline"
+            :disabled="loading || writing"
+            :loading="searching"
+            @click="search"
+          >
+            {{ $t('tagging.bulk.search', { n: $n(searchCount) }, searchCount) }}
+          </v-btn>
+          <v-btn v-if="picked.length" variant="text" rounded="pill" @click="ticked = new Set()">
+            {{ $t('tagging.bulk.untick') }}
+          </v-btn>
+          <p v-if="searchFailure" class="text-body-medium text-error" role="alert">
+            {{ searchFailure }}
+          </p>
+        </div>
         <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
         <ul v-if="albums.length" ref="wall" class="tag-overview__wall">
-          <li v-for="(album, index) in albums" :key="album.id">
+          <li
+            v-for="(album, index) in albums"
+            :key="album.id"
+            class="tag-overview__tile"
+            :class="{ 'tag-overview__tile--picking': picked.length > 0 }"
+          >
+            <v-checkbox-btn
+              v-if="bulk"
+              :model-value="ticked.has(album.id)"
+              :aria-label="$t('importing.pick', { name: album.name || $t('tagging.unnamed') })"
+              color="primary"
+              density="compact"
+              class="tag-overview__tick"
+              @update:model-value="tick(album.id, !!$event)"
+            />
             <router-link
               :to="{ name: 'tag-album', params: { id: album.id } }"
               class="tag-overview__album"
@@ -132,13 +176,16 @@
       </section>
       <tag-history-section class="tag-overview__history" />
     </div>
+    <ask-dialog ref="ask" />
   </div>
 </template>
 
 <script lang="ts">
+import AskDialog from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import { listLibraries, type OwnLibrary } from '@/services/connect/ownLibrary'
+import { isOpen, type BulkRun } from '@/services/connect/tagBulk'
 import {
   ALBUM_LACKS,
   describeTagError,
@@ -147,7 +194,9 @@ import {
   type AlbumGapPage,
   type AlbumLack,
 } from '@/services/connect/tagging'
+import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
+import TagBulkProgress from './TagBulkProgress.vue'
 import TagHistorySection from './TagHistorySection.vue'
 
 const PAGE = 60
@@ -172,7 +221,7 @@ interface Place {
  */
 export default {
   name: 'TagOverviewSection',
-  components: { CoverArt, EmptyState, TagHistorySection },
+  components: { AskDialog, CoverArt, EmptyState, TagBulkProgress, TagHistorySection },
   props: {
     /** Whether it is the tool shown: the address is another's otherwise. */
     active: { type: Boolean, default: true },
@@ -191,6 +240,9 @@ export default {
       librariesFailure: '',
       loading: false,
       failure: '',
+      ticked: new Set<string>(),
+      searching: false,
+      searchFailure: '',
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
       // Only the last question's answer is shown.
       asked: 0,
@@ -225,6 +277,23 @@ export default {
         ({ key, count }) => count > 0 || key === this.lacks,
       )
     },
+    /** Whether the library can search for many albums at once. */
+    bulk(): boolean {
+      return useTagBulkStore().supported
+    },
+    run(): BulkRun | null {
+      return useTagBulkStore().run as BulkRun | null
+    },
+    writing(): boolean {
+      return useTagBulkStore().writing
+    },
+    picked(): AlbumGap[] {
+      return this.albums.filter(({ id }) => this.ticked.has(id))
+    },
+    /** Those ticked, else all that are found, also those not listed yet. */
+    searchCount(): number {
+      return this.picked.length || (this.page?.total ?? 0)
+    },
     running(): boolean {
       return !!useTaggingStore().running
     },
@@ -249,6 +318,7 @@ export default {
     },
   },
   created() {
+    useTagBulkStore().watch()
     this.unguard = [
       this.$router.beforeEach(() => void (this.navigating = true)),
       this.$router.afterEach(() => void (this.navigating = false)),
@@ -262,6 +332,7 @@ export default {
     this.$emitter.on('tagsChanged', this.reload)
   },
   beforeUnmount() {
+    useTagBulkStore().unwatch()
     this.$emitter.off('tagsChanged', this.reload)
     clearTimeout(this.timer)
     for (const stop of this.unguard) stop()
@@ -274,7 +345,46 @@ export default {
       this.lacks = this.lacks === kind ? '' : kind
       this.show()
     },
+    tick(id: string, on: boolean): void {
+      const ticked = new Set(this.ticked)
+      if (on) ticked.add(id)
+      else ticked.delete(id)
+      this.ticked = ticked
+    },
+    /** Another search takes the place of what the last one found. */
+    async mayReplace(): Promise<boolean> {
+      const { run } = this
+      const open = run?.albums.filter(isOpen).length ?? 0
+      if (!run || (!open && !run.undoable)) return true
+      return (this.$refs.ask as InstanceType<typeof AskDialog>).ask({
+        title: this.$t('tagging.bulk.replace.title'),
+        lines: [
+          open ? this.$t('tagging.bulk.replace.text', { n: this.$n(open) }, open) : '',
+          run.undoable ? this.$t('tagging.bulk.onlySingly') : '',
+        ].filter(Boolean),
+        confirm: this.$t('tagging.bulk.replace.confirm'),
+        cancel: this.$t('common.cancel'),
+      })
+    },
+    async search(): Promise<void> {
+      // What was on the button, whatever is typed or ticked meanwhile.
+      const albums = this.picked.map(({ id }) => id)
+      const target = albums.length ? { albums } : { lacks: this.lacks, q: this.words }
+      if (this.searching || !(await this.mayReplace())) return
+      this.searching = true
+      this.searchFailure = ''
+      try {
+        await useTagBulkStore().search(target)
+        this.ticked = new Set()
+        await this.$router.push({ name: 'tag-bulk' })
+      } catch (error) {
+        this.searchFailure = describeTagError(error, this.$t)
+      } finally {
+        this.searching = false
+      }
+    },
     show(): void {
+      this.ticked = new Set()
       this.writeAddress()
       void this.load()
     },
@@ -398,6 +508,40 @@ export default {
 .tag-overview__search {
   flex: 0 1 300px;
   min-width: 200px;
+}
+
+.tag-overview__bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.tag-overview__tile {
+  position: relative;
+}
+
+/* Out of the way until somebody is about to tick, or has begun to. */
+.tag-overview__tick {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  left: 6px;
+  border-radius: 6px;
+  background: rgba(var(--v-theme-surface), 0.85);
+  opacity: 0;
+}
+
+.tag-overview__tile:hover .tag-overview__tick,
+.tag-overview__tile--picking .tag-overview__tick,
+.tag-overview__tick:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tag-overview__tick {
+    opacity: 1;
+  }
 }
 
 .tag-overview__wall {
