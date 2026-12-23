@@ -484,6 +484,8 @@ async def test_a_named_release_is_the_only_candidate(musicbrainz):
         "artist": "The Piers",
         "date": "2011-03-04",
         "country": "GB",
+        "countries": ["GB"],
+        "types": ["Album"],
         "formats": "CD",
         "label": "Quay",
         "catalogNumber": "PIER 1",
@@ -712,3 +714,111 @@ async def test_of_two_editions_alike_the_cd_comes_before_the_vinyl(musicbrainz):
     musicbrainz[1]["release"] = {"releases": [vinyl, cd]}
     files = [File(str(n), *song[:1], "The Piers", "Low Tide") for n, song in enumerate(SONGS, 1)]
     assert [c["id"] for c in await tag_match.candidates(files)] == [RELEASE, OTHER]
+
+
+# ── preferred editions ──────────────────────────────────────────────────────
+
+
+def edition(n, *, types=("Album",), countries=(), **more):
+    """A search hit of the release group's types, out in the countries."""
+    group = {"id": GROUP}
+    if types:
+        group |= {"primary-type": types[0], "secondary-types": list(types[1:])}
+    events = [{"date": "2011", "area": {"iso-3166-1-codes": [code]}} for code in countries]
+    found = hit(uid(n), **{k: more.pop(k) for k in ("title", "tracks") if k in more})
+    return {**found, "release-group": group, "release-events": events, **more}
+
+
+async def listed(musicbrainz, editions, files=None, **preferences):
+    musicbrainz[1]["release"] = {"releases": editions}
+    chosen = tag_match.Preferences(**{k: tuple(v) for k, v in preferences.items()})
+    found = await tag_match.candidates(files or album_files(), preferences=chosen)
+    return [int(c["id"][:8], 16) for c in found]
+
+
+async def test_the_preferred_country_decides_between_editions_alike(musicbrainz):
+    editions = [
+        edition(1, countries=["US"]),
+        edition(2, countries=["GB"]),
+        # Several at once: the best of them counts.
+        edition(3, countries=["FR", "XE"]),
+        edition(4, countries=[], country="DE"),
+        edition(5, countries=[], country=None),
+    ]
+    assert await listed(musicbrainz, editions) == [1, 2, 3, 4, 5]
+    found = await listed(musicbrainz, editions, countries=["DE", "XE", "GB"])
+    assert found == [4, 3, 2, 1, 5]
+    # The one that counted is named first.
+    chosen = tag_match.Preferences(countries=("XE",))
+    found = await tag_match.candidates(album_files(), preferences=chosen)
+    assert found[0]["countries"] == ["XE", "FR"]
+
+
+async def test_the_preferred_types_come_first_and_the_avoided_last(musicbrainz):
+    editions = [
+        edition(1, types=["Album", "Live"]),
+        edition(2, types=["Single"]),
+        edition(3, types=[]),
+        edition(4, types=["Album"]),
+        edition(5, types=["EP"]),
+    ]
+    found = await listed(musicbrainz, editions, types=["EP", "Album"], avoid_types=["Live"])
+    # "Album + Live" is avoided although an album is preferred.
+    assert found == [5, 4, 2, 3, 1]
+
+
+async def test_no_preference_beats_a_clearly_better_match(musicbrainz):
+    editions = [
+        edition(1, tracks=8, countries=["DE"]),
+        edition(2, countries=["US"], types=["Single"]),
+    ]
+    found = await listed(musicbrainz, editions, countries=["DE"], types=["Album"])
+    assert found == [2, 1]
+    # One song too many is worse already.
+    files = [file(str(n), album="Low Tide", artist="The Piers") for n in range(26)]
+    editions = [
+        edition(1, tracks=27, countries=["DE"]),
+        edition(2, tracks=26, countries=["US"], types=["Single"]),
+    ]
+    found = await listed(musicbrainz, editions, files, countries=["DE"], types=["Album"])
+    assert found == [2, 1]
+    # Who tags a soundtrack finds it above another album that fits badly.
+    editions = [edition(1, title="High Water"), edition(2, types=["Album", "Soundtrack"])]
+    assert await listed(musicbrainz, editions, avoid_types=["Soundtrack"]) == [2, 1]
+
+
+async def test_preferences_come_before_the_list_is_cut(musicbrainz):
+    editions = [edition(n, countries=["US"]) for n in range(1, 40)]
+    editions.append(edition(40, countries=["DE"]))
+    found = await listed(musicbrainz, editions, countries=["DE"])
+    assert (found[0], len(found)) == (40, 25)
+
+
+async def test_the_files_own_release_stays_first(musicbrainz):
+    own = release(**{"release-group": {"id": GROUP, "primary-type": "Live"}})
+    musicbrainz[1][f"release/{RELEASE}"] = own
+    musicbrainz[1]["release"] = {"releases": [edition(1, countries=["DE"])]}
+    chosen = tag_match.Preferences(countries=("DE",), avoid_types=("Live",))
+    found = await tag_match.candidates(
+        album_files(mb_release=RELEASE), album="Low Tide", preferences=chosen
+    )
+    assert [c["id"] for c in found] == [RELEASE, uid(1)]
+
+
+async def test_preferences_do_not_show_in_the_score(musicbrainz):
+    editions = [edition(1, types=["Album", "Live"], countries=["DE", "AT"]), edition(2)]
+    musicbrainz[1]["release"] = {"releases": editions}
+    plain = await tag_match.candidates(album_files())
+    chosen = tag_match.Preferences(("Album",), ("Live",), ("DE",))
+    ordered = await tag_match.candidates(album_files(), preferences=chosen)
+    assert plain != ordered
+    assert sorted(plain, key=lambda c: c["id"]) == sorted(ordered, key=lambda c: c["id"])
+    assert (plain[0]["types"], plain[0]["countries"]) == (["Album", "Live"], ["DE", "AT"])
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [{}, {"tagPreferences": None}, {"tagPreferences": {"types": "Album", "countries": [None, 1]}}],
+)
+def test_settings_without_preferences(settings):
+    assert tag_match.Preferences.of(settings) == tag_match.Preferences()

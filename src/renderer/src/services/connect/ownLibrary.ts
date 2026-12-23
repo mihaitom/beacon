@@ -231,11 +231,23 @@ export function removeScrobbleTarget(id: string): Promise<unknown> {
   })
 }
 
+/** Which editions a MusicBrainz match lists first. Types are MusicBrainz'
+ * names, countries its codes. */
+export interface TagPreferences {
+  /** Preferred, the first one most. */
+  types: string[]
+  avoidTypes: string[]
+  /** Preferred, the first one most. */
+  countries: string[]
+}
+
 /** What an administrator sets for the whole own library. */
 export interface OwnLibrarySettings {
   /** Asks Deezer and ListenBrainz for similar songs and artists, top songs
    * and artist pictures, sending them artist names. */
   externalInfo: boolean
+  /** Not there on a server older than they are. */
+  tagPreferences?: TagPreferences
 }
 
 export function getOwnLibrarySettings(): Promise<OwnLibrarySettings> {

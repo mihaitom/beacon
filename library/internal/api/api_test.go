@@ -51,7 +51,9 @@ type env struct {
 	// lies outside it, so a new one never overlaps that.
 	music string
 	scan  func() error
-	busy  *atomic.Bool
+	// scanning says whether the scanner is taken, by a tag change too.
+	scanning func() bool
+	busy     *atomic.Bool
 	// scans counts the scans the API asked for.
 	scans *atomic.Int32
 	dupes *duplicates.Job
@@ -120,7 +122,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(srv.Close)
 
 	e := &env{t: t, srv: srv, store: st, root: root, music: music, own: own,
-		scan: func() error { return sc.Run(ctx) }, busy: busy, scans: scans, dupes: dupes, takeIn: taking}
+		scan: func() error { return sc.Run(ctx) }, scanning: func() bool { return sc.WhileIdle(ctx, func() error { return nil }) != nil }, busy: busy, scans: scans, dupes: dupes, takeIn: taking}
 	e.song("A/1.mp3")
 	if err := sc.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -436,7 +438,7 @@ func (e *env) waitIdle() map[string]any {
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		_, st := e.do("GET", "/measure", credentials(admin, adminPw), "")
-		if (st["running"] == false && !e.dupes.Status().Running) || time.Now().After(deadline) {
+		if (st["running"] == false && !e.dupes.Status().Running && !e.scanning()) || time.Now().After(deadline) {
 			return st
 		}
 		time.Sleep(20 * time.Millisecond)

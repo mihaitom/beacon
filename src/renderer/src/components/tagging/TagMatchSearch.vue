@@ -131,8 +131,12 @@ import {
   type ReleaseCandidate,
 } from '@/services/connect/tagging'
 import { releaseIdIn } from '@/services/library/tagEditing'
+import { releaseTypeName } from '@/services/library/releaseTypes'
 import { formatPercent } from '@/services/library/statsFormat'
 import TagAcoustId from './TagAcoustId.vue'
+
+/** A release for the whole world may list a hundred. */
+const COUNTRIES_SHOWN = 3
 
 /** Finding the album on MusicBrainz: by what its files say, by words, by a
  * pasted link, or by how the songs sound. */
@@ -187,7 +191,13 @@ export default {
     },
     editionOf(c: ReleaseCandidate): string {
       const label = [c.label, c.catalogNumber].filter(Boolean).join(' ')
-      return [c.artist, c.date.slice(0, 4), c.country, c.formats, label].filter(Boolean).join(' · ')
+      const types = c.types.map((type) => releaseTypeName(type, this.$t, this.$te)).join(' + ')
+      const more = c.countries.length - COUNTRIES_SHOWN
+      const countries =
+        c.countries.slice(0, COUNTRIES_SHOWN).join(', ') + (more > 0 ? ` +${this.$n(more)}` : '')
+      return [c.artist, types, c.date.slice(0, 4), countries, c.formats, label]
+        .filter(Boolean)
+        .join(' · ')
     },
     countClass(candidate: ReleaseCandidate): string {
       return candidate.trackCount === this.files.length ? 'text-medium-emphasis' : 'text-warning'

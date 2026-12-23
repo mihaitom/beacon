@@ -134,12 +134,17 @@ async def _ask_library(
     return answer
 
 
+async def _settings(session: SessionState = Depends(require_authenticated_session)) -> dict:
+    """The library's settings, which only administrators may read."""
+    return await _ask_library(session, "GET", "settings")
+
+
 async def _administrator(
     session: SessionState = Depends(require_authenticated_session),
+    _: dict = Depends(_settings),
 ) -> SessionState:
-    """Any call only administrators may make tells: who is one is the
-    library's to say, and may have changed since the sign-in."""
-    await _ask_library(session, "GET", "settings")
+    """Who is an administrator is the library's to say, and may have changed
+    since the sign-in: its answer about the settings tells."""
     return session
 
 
@@ -161,10 +166,15 @@ def _musicbrainz_refusal(e: Exception) -> HTTPException:
 
 
 @router.post("/match")
-async def match(req: MatchRequest, session: SessionState = Depends(_administrator)):
+async def match(req: MatchRequest, settings: dict = Depends(_settings)):
     try:
         found = await tag_match.candidates(
-            _files(req.files), req.artist, req.album, req.release.strip(), _heard(req.recordings)
+            _files(req.files),
+            req.artist,
+            req.album,
+            req.release.strip(),
+            _heard(req.recordings),
+            tag_match.Preferences.of(settings),
         )
     except (tag_match.ReleaseNotFound, tag_match.Unavailable) as e:
         raise _musicbrainz_refusal(e) from e

@@ -252,6 +252,10 @@ export interface ReleaseCandidate {
   artist: string
   date: string
   country: string
+  /** Everywhere it came out, the preferred ones first. */
+  countries: string[]
+  /** The primary type, then the secondary ones, in MusicBrainz' words. */
+  types: string[]
   formats: string
   label: string
   catalogNumber: string

@@ -23,6 +23,7 @@
       </div>
 
       <acoust-id-setting v-if="editsTags" />
+      <tag-preferences-setting v-if="editsTags" />
 
       <!-- Discover's seed artists come out of the library, but are looked
          - up outside it (see the hint), which is what puts this here. The
@@ -90,18 +91,26 @@ import { useRecommendationsStore } from '@/stores/recommendations'
 import AcoustIdSetting from './AcoustIdSetting.vue'
 import ExternalInfoSetting from './ExternalInfoSetting.vue'
 import FanartKeySetting from './FanartKeySetting.vue'
+import TagPreferencesSetting from './TagPreferencesSetting.vue'
 import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /**
  * What Beacon may look up outside the library and the media server, one
  * block per service with all that belongs to it: artist images from
- * Fanart.tv and the installation's key for it, its key at AcoustID, recommendations and the
+ * Fanart.tv and the installation's key for it, its key at AcoustID, the editions
+ * MusicBrainz' matches list first, recommendations and the
  * ListenBrainz name they read, with what the own library looks up for
  * everyone, and which lyrics services a song's title and artist go to.
  */
 export default {
   name: 'ServicesSection',
-  components: { AcoustIdSetting, ExternalInfoSetting, FanartKeySetting, SettingScopes },
+  components: {
+    AcoustIdSetting,
+    ExternalInfoSetting,
+    FanartKeySetting,
+    SettingScopes,
+    TagPreferencesSetting,
+  },
   data() {
     return {
       // Draft of the store's value, saved on blur/enter rather than on

@@ -466,6 +466,71 @@ def score(release: dict, files: list[File], want: Wanted, heard: float | None = 
     return round(100 * sum(w * v for w, v in known) / sum(w for w, _ in known))
 
 
+# What the administrator's preferences are worth, in points of score().
+# The preferred ones stay below one point together, so they decide only
+# between editions that fit alike: one song more than there are files costs
+# just two points on an album of twelve, and one on a longer album. In
+# searches for real albums more points brought the country up no more often,
+# but editions with the wrong number of songs as well. What is avoided goes
+# below everything that fits about as well.
+_AVOIDED = -15.0
+_PREFERRED_TYPE = 0.45
+_PREFERRED_COUNTRY = 0.45
+
+
+@dataclass(frozen=True)
+class Preferences:
+    """Which editions to list first. They only order: neither the score
+    shown nor the pairing knows them."""
+
+    types: tuple[str, ...] = ()
+    avoid_types: tuple[str, ...] = ()
+    countries: tuple[str, ...] = ()
+
+    @classmethod
+    def of(cls, settings: dict) -> "Preferences":
+        """From the library's settings. One older than they are has none."""
+        kept = settings.get("tagPreferences")
+        kept = kept if isinstance(kept, dict) else {}
+
+        def names(key: str) -> tuple[str, ...]:
+            values = kept.get(key)
+            return (
+                tuple(v for v in values if isinstance(v, str)) if isinstance(values, list) else ()
+            )
+
+        return cls(names("types"), names("avoidTypes"), names("countries"))
+
+    def bonus(self, release: dict) -> float:
+        types = _types(release)
+        points = _PREFERRED_COUNTRY * _rank(self.countries, _countries(release))
+        if any(t in self.avoid_types for t in types):
+            return points + _AVOIDED
+        return points + _PREFERRED_TYPE * _rank(self.types, types)
+
+
+def _rank(preferred: tuple[str, ...], values: list[str]) -> float:
+    """1 for the first of the preferred, less for each after it, 0 for none."""
+    for i, name in enumerate(preferred):
+        if name in values:
+            return 1 - i / len(preferred)
+    return 0.0
+
+
+def _types(release: dict) -> list[str]:
+    """The primary type, then the secondary ones: "Album", "Live"."""
+    group = release.get("release-group") or {}
+    return _once([group.get("primary-type"), *(group.get("secondary-types") or [])])
+
+
+def _countries(release: dict) -> list[str]:
+    """Everywhere it came out: one release can have several countries."""
+    events = release.get("release-events") or []
+    areas = [(event.get("area") or {}) for event in events if isinstance(event, dict)]
+    codes = [code for area in areas for code in area.get("iso-3166-1-codes") or []]
+    return _once(codes) or _once([release.get("country")])
+
+
 def candidate(release: dict, points: int, own: bool) -> dict:
     labels, numbers = _label(release)
     return {
@@ -474,6 +539,8 @@ def candidate(release: dict, points: int, own: bool) -> dict:
         "artist": _printed(_credit(release)),
         "date": release.get("date") or "",
         "country": release.get("country") or "",
+        "countries": _countries(release),
+        "types": _types(release),
         "formats": _formats(release),
         "label": ", ".join(labels),
         "catalogNumber": ", ".join(numbers),
@@ -566,8 +633,10 @@ async def candidates(
     album: str = "",
     release: str = "",
     heard: dict[str, list[str]] | None = None,
+    preferences: Preferences = Preferences(),
 ) -> list[dict]:
-    """The releases the files could be, the likeliest first. One that is
+    """The releases the files could be, the likeliest first, or a preferred
+    edition of those that fit about as well. One that is
     named is the only one. Otherwise the one the files name themselves, then
     those with the recordings heard, and a search by name where that brought
     nothing. Listening, or typing a name, always adds to the files' own
@@ -607,8 +676,12 @@ async def candidates(
             points = score(entry, files, want, share)
             official = entry.get("status") in (None, "Official")
             date = entry.get("date") or "9999"
-            order = (id not in own, -points, not official, not _ripped_from(entry), date)
-            listed.append((order, candidate(entry, points, id in own)))
+            rank = points + preferences.bonus(entry)
+            order = (id not in own, -rank, not official, not _ripped_from(entry), date)
+            shape = candidate(entry, points, id in own)
+            # The app shows only the first of many countries.
+            shape["countries"].sort(key=lambda code: code not in preferences.countries)
+            listed.append((order, shape))
         listed.sort(key=lambda item: item[0])
         return [shape for _, shape in listed[:_MAX_CANDIDATES]]
 

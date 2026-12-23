@@ -120,6 +120,7 @@
 </template>
 
 <script lang="ts">
+import { releaseTypeName } from '@/services/library/releaseTypes'
 import { formatTotalDuration } from '@/services/totalDuration'
 import { useDeezerStore } from '@/stores/deezer'
 import { useLibraryStore } from '@/stores/library'
@@ -250,12 +251,7 @@ export default {
     releaseTypeLabel(): string {
       const types = this.album?.releaseTypes ?? []
       if (!types.length) return this.$t('library.album')
-      return types
-        .map((type) => {
-          const key = `library.releaseTypes.${type.replace(/-/g, '')}`
-          return this.$te(key) ? this.$t(key) : type.charAt(0).toUpperCase() + type.slice(1)
-        })
-        .join(' · ')
+      return types.map((type) => releaseTypeName(type, this.$t, this.$te)).join(' · ')
     },
     /** With the missing tracks shown, a preview takes them in too. */
     previewSongs(): Song[] {

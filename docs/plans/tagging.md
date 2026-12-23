@@ -56,8 +56,13 @@ before anything can be written.
   recording AcoustID heard, disc and track number, then title and length.
   A number whose title and length both disagree is not trusted. Doubtful
   pairs are marked.
-- A preferred edition (original year, format, country) only orders the list.
-  It never makes a doubtful match look certain.
+- Preferred editions (types and countries, and types to avoid) only order the
+  list. They never make a doubtful match look certain. They are kept in the
+  library's settings and hold for everyone who edits tags. A preference is
+  worth less than one point of the score and so only breaks a tie; an avoided
+  type costs 15 (`tag_match.py`). Measured with searches for nine real albums:
+  4 points put editions with the wrong number of songs first, and more than a
+  tie-break brought up the preferred country hardly more often.
 - Requests go through connect's `mb_get` (`core/recommendations.py`), which
   keeps to MusicBrainz' one request a second already. The privacy dialog
   gets an entry.

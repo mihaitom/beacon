@@ -97,6 +97,22 @@ def test_match_and_release(client, own_library, library_api, musicbrainz):
     assert len(asked) == 1
 
 
+def test_the_librarys_preferences_order_the_matches(client, own_library, library_api, musicbrainz):
+    calls, answers = library_api
+    kept = {"types": ["EP"], "avoidTypes": [], "countries": []}
+    answers.append(httpx.Response(200, json={"externalInfo": True, "tagPreferences": kept}))
+    musicbrainz[1]["release"] = {
+        "releases": [
+            {"id": uid(n), "title": "Low Tide", "release-group": {"primary-type": type}}
+            for n, type in ((1, "Album"), (2, "EP"))
+        ]
+    }
+    r = client.post(f"{URL}/match", json={"files": FILES})
+    assert [c["id"] for c in r.json()["candidates"]] == [uid(2), uid(1)]
+    # The question who is an administrator brought them along.
+    assert len(calls) == 1
+
+
 @pytest.mark.parametrize("path", ["/match", "/release"])
 def test_how_musicbrainz_refuses(client, own_library, library_api, musicbrainz, path):
     asked, answers = musicbrainz
