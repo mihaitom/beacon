@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
@@ -66,38 +68,100 @@ func (j *Job) Resolve(ctx context.Context, groupID, keep string, whileIdle func(
 			if kept == nil {
 				return ErrNotInGroup
 			}
-			for _, s := range g.Songs {
-				fi, err := os.Lstat(ondisk.Path(s.LibraryPath, s.Path))
-				if err != nil || fi.ModTime().Unix() != s.Mtime || fi.Size() != s.Size {
-					return fmt.Errorf("%w: %s", ErrChanged, s.Path)
-				}
-			}
-			moves, err := planMoves(others)
-			if err != nil {
+			if err := unchanged(g.Songs); err != nil {
 				return err
 			}
-			if err := j.store.PlanDuplicateMoves(ctx, moves); err != nil {
-				return err
-			}
-			if err := j.moves().Make(ctx, journaled(moves)); err != nil {
-				return fmt.Errorf("%w: %w", ErrMove, err)
-			}
-			ids := make([]string, len(others))
-			for i, s := range others {
-				ids[i] = s.ID
-			}
-			if err := j.store.ResolveDuplicates(ctx, g.ID, *kept, moves); err != nil {
-				j.moves().Undo(ctx, journaled(moves))
-				return err
-			}
-			out = Resolved{Kept: *kept, Moved: ids}
-			for _, m := range moves {
-				j.log.Info("duplicate moved", "from", m.From, "to", m.To, "kept", kept.Path)
-			}
-			return nil
+			out, err = j.keepOne(ctx, g.ID, *kept, others)
+			return err
 		})
 	})
 	return out, err
+}
+
+// unchanged: the songs' files are what the last scan read.
+func unchanged(songs []store.DuplicateSong) error {
+	for _, s := range songs {
+		fi, err := os.Lstat(ondisk.Path(s.LibraryPath, s.Path))
+		if err != nil || fi.ModTime().Unix() != s.Mtime || fi.Size() != s.Size {
+			return fmt.Errorf("%w: %s", ErrChanged, s.Path)
+		}
+	}
+	return nil
+}
+
+// keepOne moves the others away and gives kept their history.
+func (j *Job) keepOne(ctx context.Context, group string, kept store.DuplicateSong, others []store.DuplicateSong) (Resolved, error) {
+	moves, err := planMoves(others)
+	if err != nil {
+		return Resolved{}, err
+	}
+	if err := j.store.PlanDuplicateMoves(ctx, moves); err != nil {
+		return Resolved{}, err
+	}
+	if err := j.moves().Make(ctx, journaled(moves)); err != nil {
+		return Resolved{}, fmt.Errorf("%w: %w", ErrMove, err)
+	}
+	ids := make([]string, len(others))
+	for i, s := range others {
+		ids[i] = s.ID
+	}
+	if err := j.store.ResolveDuplicates(ctx, group, kept, moves); err != nil {
+		j.moves().Undo(ctx, journaled(moves))
+		return Resolved{}, err
+	}
+	for _, m := range moves {
+		j.log.Info("duplicate moved", "from", m.From, "to", m.To, "kept", kept.Path)
+	}
+	return Resolved{Kept: kept, Moved: ids}, nil
+}
+
+// Replace has song take an old one's place, without a search having found
+// them: its history, and its name where the new file could not have that
+// while the old one was there. Answers where the new file is then.
+func (j *Job) Replace(ctx context.Context, song, old string, whileIdle func(func() error) error) (string, error) {
+	var at string
+	err := j.Decide(func() error {
+		return whileIdle(func() error {
+			both, err := j.store.PresentSongs(ctx, []string{song, old})
+			if err != nil {
+				return err
+			}
+			if len(both) != 2 {
+				return ErrGone
+			}
+			if err := unchanged(both); err != nil {
+				return err
+			}
+			kept := both[0]
+			if _, err := j.keepOne(ctx, "", kept, both[1:]); err != nil {
+				return err
+			}
+			at = j.rename(ctx, kept, strings.TrimSuffix(both[1].Path, path.Ext(both[1].Path))+path.Ext(kept.Path))
+			return nil
+		})
+	})
+	return at, err
+}
+
+// rename gives a song's file the name it should have; it keeps its own
+// where that does not work.
+func (j *Job) rename(ctx context.Context, s store.DuplicateSong, to string) string {
+	if to == s.Path {
+		return to
+	}
+	from, dst := ondisk.Path(s.LibraryPath, s.Path), ondisk.Path(s.LibraryPath, to)
+	if err := fsmove.NoReplace(from, dst); err != nil {
+		j.log.Info("a song keeps its name: the one wanted is taken", "path", s.Path, "wanted", to, "err", err)
+		return s.Path
+	}
+	if err := j.store.SongMoved(ctx, s.ID, to); err != nil {
+		// The next scan recognises the moved file otherwise.
+		if back := fsmove.NoReplace(dst, from); back == nil {
+			return s.Path
+		}
+		j.log.Error("a renamed song is not stored yet", "path", to, "err", err)
+	}
+	return to
 }
 
 // Decide runs f as a decision on the songs: one at a time, and none

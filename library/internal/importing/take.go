@@ -38,7 +38,10 @@ type Take struct {
 	Matched bool
 	// Songs are the ids to take, there or not; nil for all that can be read
 	// and are not there.
-	Songs   []string
+	Songs []string
+	// Replace are those of Songs that take the place of the one the library
+	// has.
+	Replace []string
 	Changes []tagging.Change
 	// Cover is the id tagging.KeepCover gave, "" for none.
 	Cover        string
@@ -55,6 +58,7 @@ type plan struct {
 	matched bool
 	cover   []byte
 	missing bool
+	replace map[string]bool
 }
 
 // Take has an album taken in after those asked for before, or says why not.
@@ -83,16 +87,24 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 		return err
 	}
 	if !p.chosen {
-		index, err := j.index(ctx, t.Library)
+		x, err := j.shelf(ctx, t.Library)
 		if err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(p.songs, func(s *song) bool {
-			if t.Matched {
-				return j.presentAs(index, &a, s) == ""
+		missing := false
+		for _, s := range p.songs {
+			as := a.described(s)
+			if !t.Matched {
+				as = as[:1]
 			}
-			return index.OnAlbum(s.known) == ""
-		}) {
+			// Not listened to yet counts as missing: it is, before it goes in.
+			there, err := x.find(ctx, false, as...)
+			if err != nil {
+				return err
+			}
+			missing = missing || there == nil || there.Checking
+		}
+		if !missing {
 			return ErrNothing
 		}
 	}
@@ -123,7 +135,7 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 
 func (j *Job) planned(t Take, a *Album) (plan, error) {
 	p := plan{lib: t.Library, chosen: t.Songs != nil, matched: t.Matched, missing: t.CoverMissing || t.Matched,
-		fields: map[string]map[string][]string{}}
+		fields: map[string]map[string][]string{}, replace: map[string]bool{}}
 	byID := map[string]*song{}
 	for _, s := range a.songs {
 		byID[s.ID] = s
@@ -145,6 +157,12 @@ func (j *Job) planned(t Take, a *Album) (plan, error) {
 	}
 	if len(p.songs) == 0 {
 		return p, ErrNothing
+	}
+	for _, id := range t.Replace {
+		if !slices.Contains(t.Songs, id) {
+			return p, tagwrite.ErrChanged
+		}
+		p.replace[id] = true
 	}
 	if t.Matched {
 		for _, s := range p.songs {
@@ -223,7 +241,6 @@ func (j *Job) take(ctx context.Context, p plan) {
 		delete(j.albums, p.album.ID)
 		j.taken = slices.Insert(j.taken, 0, t)
 		j.taken = j.taken[:min(len(j.taken), keptTaken)]
-		j.indexed = time.Time{}
 		j.changes++
 		j.mu.Unlock()
 		j.written()
@@ -238,12 +255,15 @@ type item struct {
 	target string // below the library, as wished
 	sum    string
 	size   int64
-	from   *file // the original to remove, nil for a copy of one that stays
-	song   *store.MoveInSong
+	from   *file  // the original to remove, nil for a copy of one that stays
 	dst    string // where it went
+	// same: the library has this very file where it would go.
+	same bool
+	// old is the song it takes the place of.
+	old *store.AlbumSong
 }
 
-// ready is a song copied and tagged.
+// readied is a song copied and tagged.
 type readied struct {
 	item
 	of    *song
@@ -254,8 +274,18 @@ type readied struct {
 // removes the originals. Whatever goes wrong before the last step leaves
 // both folders as they were.
 func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
+	// It may have waited long: what holds is what is so now, the path its
+	// songs are named by included.
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return Taken{}, err
+	}
+	i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == p.lib.ID })
+	if i < 0 {
+		return Taken{}, takein.ErrOutOfReach
+	}
+	p.lib = libs[i]
 	root := p.lib.Path
-	// Again: it may have waited long.
 	if state, _ := j.reach(ctx); state != OK || !takein.Reachable(ctx, j.store, p.lib) {
 		return Taken{}, takein.ErrOutOfReach
 	}
@@ -268,19 +298,21 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 	var items []item
 	defer func() {
 		for _, it := range items {
-			_ = os.Remove(it.tmp) // moved, or not wanted
+			if it.tmp != "" {
+				_ = os.Remove(it.tmp) // moved, or not wanted
+			}
 		}
 		_ = os.Remove(filepath.Join(root, Folder)) // unless something is in it
 	}()
 	if p.matched {
 		p.cover = j.coverFor(ctx, p)
 	}
-	index, err := j.index(ctx, p.lib)
+	x, err := j.shelf(ctx, p.lib)
 	if err != nil {
 		return Taken{}, err
 	}
 	var songs []readied
-	left := 0
+	left, replaced := 0, map[string]bool{}
 	for i, s := range p.songs {
 		r, err := j.ready(ctx, root, p, s)
 		if r.tmp != "" {
@@ -289,11 +321,21 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 		if err != nil {
 			return Taken{}, &tagging.FileError{Path: s.shown, Err: err}
 		}
-		as := songAs(r.track, s.Duration)
-		if !p.chosen && (index.OnAlbum(s.known) != "" || index.OnAlbum(as) != "") {
+		there, err := x.find(ctx, true, s.known, songAs(s, r.track))
+		if err != nil {
+			return Taken{}, err
+		}
+		switch {
+		case there != nil && !p.chosen:
 			left++
-		} else {
-			r.song = &as
+		case there != nil && p.replace[s.ID] && !replaced[there.Path]:
+			if err := j.mayReplace(ctx, r, there); err != nil {
+				return Taken{}, err
+			}
+			replaced[there.Path] = true
+			r.old = &there.song
+			songs = append(songs, r)
+		default:
 			songs = append(songs, r)
 		}
 		j.mu.Lock()
@@ -308,6 +350,13 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 		return Taken{}, err
 	}
 	name(pattern, root, songs)
+	for i, s := range songs {
+		if s.old != nil {
+			// Where the old one is, whatever the pattern says: its lyrics
+			// are there, and the rest of its album.
+			songs[i].target = stem(s.old.Path) + strings.ToLower(path.Ext(s.of.rel))
+		}
+	}
 	beside, err := j.besides(ctx, root, p, songs)
 	items = append(items, beside...) // cleared away also after an error
 	if err != nil {
@@ -325,19 +374,43 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 	}
 	first := songs[0]
 	out := Taken{ID: p.album.ID, Name: first.track.Album, Artist: albumArtistOf(first.track), Library: p.lib.Name,
-		LibraryID: p.lib.ID, Songs: len(songs), Left: left, At: j.now(), Path: below(root, first.dst)}
+		LibraryID: p.lib.ID, Songs: len(songs), Left: left, Replaced: len(replaced), At: j.now(), Path: below(root, first.dst)}
 	if out.Name == "" {
 		out.Name = p.album.Name
 	}
 	if out.Artist == "" {
 		out.Artist = p.album.Artist
 	}
-	j.mu.Lock()
 	for _, s := range songs {
-		j.placed[p.lib.ID] = append(j.placed[p.lib.ID], placed{*s.song, below(root, s.dst), j.now()})
+		in := songAs(s.of, s.track)
+		in.ID, in.LibraryID, in.LibraryPath, in.Path, in.Size = "", p.lib.ID, root, below(root, s.dst), s.size
+		if fi, err := os.Lstat(s.dst); err == nil {
+			in.Mtime = fi.ModTime().Unix()
+		}
+		x.add(in)
+		j.mu.Lock()
+		j.placed[p.lib.ID] = append(j.placed[p.lib.ID], placed{in, j.now()})
+		j.mu.Unlock()
 	}
-	j.mu.Unlock()
 	return out, nil
+}
+
+// mayReplace: the old file is the one that was looked at, and the new one is
+// whole. An old one is given up for nothing less.
+func (j *Job) mayReplace(ctx context.Context, r readied, there *There) error {
+	old := there.song
+	fi, err := os.Lstat(ondisk.Path(old.LibraryPath, old.Path))
+	if old.ID == "" || err != nil || fi.Size() != old.Size || fi.ModTime().Unix() != old.Mtime {
+		return &tagging.FileError{Path: old.Path, Err: tagwrite.ErrChanged}
+	}
+	damaged, err := damagedFile(ctx, r.tmp, r.of.known.Suffix, r.of.Duration, old.Duration)
+	if err == nil && damaged {
+		err = ErrDamaged
+	}
+	if err != nil {
+		return &tagging.FileError{Path: r.of.shown, Err: err}
+	}
+	return nil
 }
 
 // below is a path in a library as it is stored.
@@ -377,9 +450,9 @@ func (noJournal) Pending(context.Context) ([]tagwrite.JournalEntry, error)    { 
 // ready copies a song into Folder and writes its tags there.
 func (j *Job) ready(ctx context.Context, root string, p plan, s *song) (readied, error) {
 	r := readied{of: s}
-	r.tmp = filepath.Join(root, Folder, store.NewID()+strings.ToLower(path.Ext(s.rel)))
+	r.tmp = filepath.Join(root, Folder, copyName(s.file, strings.ToLower(path.Ext(s.rel))))
 	r.from = s.file
-	if err := copyChecked(ctx, s.file, r.tmp); err != nil {
+	if err := copyWhole(r.tmp, func(part string) error { return copyChecked(ctx, s.file, part) }); err != nil {
 		return r, err
 	}
 	edit := tagedit.Edit{Fields: p.fields[s.ID]}
@@ -436,6 +509,20 @@ func tagOnce(ctx context.Context, tmp string, edit tagedit.Edit) error {
 	}
 	_, err = p.Commit(ctx)
 	return errors.Join(err, p.Discard(ctx))
+}
+
+// copyWhole has a file written under another name first, so that one that is
+// not whole is never taken for a song.
+func copyWhole(to string, write func(part string) error) error {
+	part := to + ".part"
+	err := write(part)
+	if err == nil {
+		err = os.Rename(part, to)
+	}
+	if err != nil {
+		_ = os.Remove(part)
+	}
+	return err
 }
 
 // copyChecked copies an original and reads the copy back.
@@ -580,13 +667,21 @@ func (j *Job) besides(ctx context.Context, root string, p plan, songs []readied)
 	}
 	var out []item
 	add := func(f *file, target string, data []byte) error {
-		it := item{tmp: filepath.Join(root, Folder, store.NewID()+".beside"), target: tagging.Spelled(root, target), from: f}
-		var err error
-		if data != nil {
-			err = writeWhole(it.tmp, data)
-		} else {
-			err = copyChecked(ctx, f, it.tmp)
+		it := item{target: tagging.Spelled(root, target), from: f}
+		if at := ondisk.Path(root, it.target); data == nil && sameFile(f, at) {
+			it.same, it.dst = true, at
+			var err error
+			it.sum, it.size, err = sumOf(at)
+			out = append(out, it)
+			return err
 		}
+		it.tmp = filepath.Join(root, Folder, copyName(f, ".beside"))
+		err := copyWhole(it.tmp, func(part string) error {
+			if data != nil {
+				return writeWhole(part, data)
+			}
+			return copyChecked(ctx, f, part)
+		})
 		if err == nil {
 			it.sum, it.size, err = sumOf(it.tmp)
 		}
@@ -633,6 +728,20 @@ func (j *Job) besides(ctx context.Context, root string, p plan, songs []readied)
 		}
 	}
 	return out, nil
+}
+
+// sameFile: the library has these very bytes there, a cover most likely.
+func sameFile(f *file, at string) bool {
+	fi, err := os.Lstat(at)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() != f.size {
+		return false
+	}
+	have, _, err := sumOf(at)
+	if err != nil {
+		return false
+	}
+	mine, _, err := sumOf(f.abs)
+	return err == nil && mine == have
 }
 
 func writeWhole(to string, data []byte) error {
@@ -685,6 +794,7 @@ func (j *Job) place(ctx context.Context, lib store.Library, items []*item) (err 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	_ = syncFolder(filepath.Join(lib.Path, Folder)) // the copies' own names
 	var done []*item
 	defer func() {
 		if err != nil {
@@ -693,6 +803,9 @@ func (j *Job) place(ctx context.Context, lib store.Library, items []*item) (err 
 	}()
 	var rows []string
 	for _, it := range items {
+		if it.same {
+			continue
+		}
 		if err := j.placeOne(whole, lib, it); err != nil {
 			if it.from != nil {
 				err = &tagging.FileError{Path: it.from.shown, Err: err}
@@ -707,11 +820,13 @@ func (j *Job) place(ctx context.Context, lib store.Library, items []*item) (err 
 	if err := j.store.SetImportState(whole, store.ImportPlaced, rows...); err != nil {
 		return err
 	}
+	var settled []store.ImportFile
 	for _, it := range items {
 		if it.from != nil {
-			j.finish(whole, lib, rowOf(lib, it, store.ImportPlaced))
+			settled = append(settled, rowOf(lib, it, store.ImportPlaced))
 		}
 	}
+	j.finish(whole, lib, settled)
 	return nil
 }
 
@@ -738,9 +853,19 @@ func (j *Job) placeOne(ctx context.Context, lib store.Library, it *item) error {
 				return err
 			}
 		}
+		replacing := store.ImportReplacement{LibraryID: lib.ID, Path: below(lib.Path, dst)}
+		if it.old != nil {
+			replacing.OldSongID = it.old.ID
+			if err := j.store.SaveImportReplacement(ctx, replacing); err != nil {
+				return err
+			}
+		}
 		err = fsmove.NoReplace(it.tmp, dst)
 		if err == nil {
 			return nil
+		}
+		if it.old != nil {
+			j.forgetReplacement(ctx, replacing)
 		}
 		if !errors.Is(err, os.ErrExist) || try == placeTries {
 			if it.from != nil {
@@ -756,6 +881,9 @@ func (j *Job) placeOne(ctx context.Context, lib store.Library, it *item) error {
 // away there. One that does not go stays written down for later.
 func (j *Job) takeBack(ctx context.Context, lib store.Library, items []*item) {
 	for _, it := range items {
+		if it.old != nil {
+			j.forgetReplacement(ctx, store.ImportReplacement{LibraryID: lib.ID, Path: below(lib.Path, it.dst)})
+		}
 		if err := fsmove.Rename(it.dst, it.tmp); err != nil {
 			j.log.Error("a file of an album not taken in stays in the library for now", "path", below(lib.Path, it.dst), "err", err)
 			continue
@@ -770,9 +898,35 @@ func (j *Job) takeBack(ctx context.Context, lib store.Library, items []*item) {
 	}
 }
 
-// finish removes an original whose copy is in place, or keeps it in mind
-// where it has to stay.
-func (j *Job) finish(ctx context.Context, lib store.Library, f store.ImportFile) {
+// finish removes the originals whose copies are in place, once the disk has
+// those for good. Where it does not say so, the originals stay.
+func (j *Job) finish(ctx context.Context, lib store.Library, files []store.ImportFile) {
+	var at []string
+	for _, f := range files {
+		at = append(at, filepath.Join(lib.Path, f.ToPath))
+	}
+	if err := syncAbove(lib.Path, at); err != nil {
+		j.log.Error("originals stay: the disk does not confirm their copies", "library", lib.Name, "err", err)
+		for _, f := range files {
+			j.keep(ctx, f)
+		}
+		return
+	}
+	for _, f := range files {
+		j.finishOne(ctx, lib, f)
+	}
+}
+
+// keep has an original that stays not offered again.
+func (j *Job) keep(ctx context.Context, f store.ImportFile) {
+	f.State = store.ImportKept
+	if err := j.store.SaveImportFile(ctx, f); err != nil {
+		j.log.Error("an original that stays is not remembered", "path", f.Path, "err", err)
+	}
+}
+
+// finishOne removes one, or keeps it in mind where it has to stay.
+func (j *Job) finishOne(ctx context.Context, lib store.Library, f store.ImportFile) {
 	from, to := filepath.Join(j.root, f.Path), filepath.Join(lib.Path, f.ToPath)
 	there, err := os.Lstat(to)
 	if err != nil || there.Size() != f.ToSize {
@@ -799,10 +953,7 @@ func (j *Job) finish(ctx context.Context, lib store.Library, f store.ImportFile)
 	if err != nil {
 		j.log.Info("an original cannot be removed and stays", "path", f.Path, "err", err)
 	}
-	f.State = store.ImportKept
-	if err := j.store.SaveImportFile(ctx, f); err != nil {
-		j.log.Error("an original that stays is not remembered", "path", f.Path, "err", err)
-	}
+	j.keep(ctx, f)
 }
 
 func (j *Job) forget(ctx context.Context, rel string) {
@@ -829,31 +980,9 @@ func (j *Job) removeEmpty(dir string) {
 	}
 }
 
-// clean empties the folders copies are made in.
-func (j *Job) clean(ctx context.Context) {
-	j.recover(ctx)
-	libs, err := j.store.Libraries(ctx)
-	if err != nil {
-		return
-	}
-	for _, l := range libs {
-		entries, _ := os.ReadDir(filepath.Join(l.Path, Folder))
-		for _, e := range entries {
-			if err := os.Remove(filepath.Join(l.Path, Folder, e.Name())); err != nil {
-				j.log.Warn("a copy made for an import is not cleared away", "library", l.Name, "err", err)
-			}
-		}
-		_ = os.Remove(filepath.Join(l.Path, Folder))
-	}
-}
-
 // recover makes up for a stop: an album all in place loses its originals,
-// one in place only in part leaves the library again.
+// one in place only in part leaves the library again. With j.working held.
 func (j *Job) recover(ctx context.Context) {
-	if !j.working.TryLock() {
-		return // those are being worked on
-	}
-	defer j.working.Unlock()
 	known, err := j.store.ImportFiles(ctx)
 	if err != nil {
 		return
@@ -878,7 +1007,7 @@ func (j *Job) recover(ctx context.Context) {
 		}
 		isCopy := err == nil && sum == f.ToSHA256
 		if f.State == store.ImportPlaced && isCopy {
-			j.finish(ctx, libs[i], f)
+			j.finish(ctx, libs[i], []store.ImportFile{f})
 			continue
 		}
 		fi, err := os.Lstat(filepath.Join(j.root, f.Path))

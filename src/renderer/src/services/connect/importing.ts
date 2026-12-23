@@ -53,6 +53,8 @@ export interface ImportAlbum {
   detail: string
   /** How many of its songs a library has already, by the library's id. */
   there: Record<string, number>
+  /** How many of those are of better quality in the folder. */
+  better: Record<string, number>
   unreadable: number
   /** `unavailable`: MusicBrainz is away, and asked again later. */
   matching: 'waiting' | 'none' | 'found' | 'unavailable'
@@ -69,6 +71,8 @@ export interface ImportTaken {
   songs: number
   /** Songs not taken in, since the library has them. */
   left: number
+  /** Songs that take the place of one the library had. */
+  replaced: number
   /** '' until the library has read it. */
   albumId: string
   /** Unix seconds. */
@@ -86,9 +90,30 @@ export interface ImportFolder {
   taken: ImportTaken[]
 }
 
+/** The song a library has already. */
+export interface ImportThere {
+  library: number
+  path: string
+  format: string
+  /** kbit/s */
+  bitrate: number
+  /** Seconds. */
+  duration: number
+  /** Of the file in the folder, against this one. */
+  quality: 'better' | 'same' | 'worse'
+  /** The same recording, but longer or shorter. */
+  otherCut: boolean
+  /** It does not play to its end. */
+  damaged: boolean
+  /** Still being listened to: whether it is damaged, or the same song at
+   * all, is not known yet. */
+  checking: boolean
+}
+
 export interface ImportFile extends TagFile {
-  /** Where the libraries have this song already. */
-  there: { library: number; path: string }[]
+  format: string
+  bitrate: number
+  there: ImportThere[]
 }
 
 export interface ImportAlbumFiles {
@@ -106,6 +131,8 @@ export interface ImportTake {
   matched: boolean
   /** Null for every song the library does not have yet. */
   files: string[] | null
+  /** Those of `files` that take the place of the library's own. */
+  replace: string[]
   changes: TagChangeRequest[]
   /** A cover's id from fetchReleaseCover(), '' to leave the covers. */
   cover: string
@@ -181,6 +208,11 @@ export function songsToTake(album: ImportAlbum, library: number): number {
   return Math.max(0, album.songs - album.unreadable - (album.there[library] ?? 0))
 }
 
+/** Whether Beacon suggests taking the new file for the old one. */
+export function isUpgrade({ damaged, quality, otherCut, checking }: ImportThere): boolean {
+  return !checking && (damaged || (quality === 'better' && !otherCut))
+}
+
 type Translate = (key: string, named: Record<string, unknown>) => string
 
 /** Refusals that read differently here than when editing tags. */
@@ -193,6 +225,7 @@ const REFUSALS = [
   'changed',
   'nothing',
   'cover_gone',
+  'damaged',
 ]
 
 /** Why an album was not taken in, in words. */

@@ -438,8 +438,17 @@ the album is in its place. If something goes wrong before that, the album stays
 in the import folder as it was.
 
 - **Songs the library has already**, on the same album, are marked and stay in
-  the import folder. Nothing is overwritten. If you select one by hand, it is
+  the import folder. They are recognised as duplicates are: a live version, a
+  remix or another take is a song of its own, while a radio edit of the same
+  recording is shown as another cut of it. If you select one by hand, it is
   added beside the one that is there.
+- **Replacing:** open the album to see how the two files compare. Beacon also
+  listens to the library's file and says if it is damaged. Where the new one is
+  better, or the old one is damaged, "Replace" suggests itself; you can tick it
+  for any other song too. The new file takes the old one's place, name,
+  favourites, ratings, playlists and plays. The old one moves into
+  `.beacon-duplicates` and can be restored for 30 days. A new file that is
+  damaged itself replaces nothing.
 - **Files a torrent client still shares** through a hard link stay where they
   are, and so does everything in a folder mounted read-only (`:ro`). They are
   copied, and not offered again.

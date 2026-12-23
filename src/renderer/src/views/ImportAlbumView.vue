@@ -6,13 +6,36 @@
     v-model:left-out="leftOut"
     :source="source"
     :fallback-name="album?.name || album?.folder"
-    :remarks="remarks"
     optional
   >
     <template #notes>
       <p v-for="note in notes" :key="note" class="text-body-medium text-medium-emphasis">
         {{ note }}
       </p>
+      <div v-if="upgrades.length" class="import-album__upgrades">
+        <p class="text-body-medium">
+          {{ $t('importing.bench.upgrades', { n: $n(upgrades.length) }, upgrades.length) }}
+        </p>
+        <v-btn
+          variant="tonal"
+          rounded="pill"
+          size="small"
+          :disabled="upgrades.every((id) => replacing.includes(id))"
+          @click="replaceAll"
+        >
+          {{ $t('importing.bench.replaceAll', { n: $n(upgrades.length) }, upgrades.length) }}
+        </v-btn>
+      </div>
+    </template>
+    <template #about="{ file }">
+      <import-there
+        v-if="thereOf[file.id]"
+        :there="thereOf[file.id]!"
+        :file="fileOf(file.id)"
+        :included="!leftOut.includes(file.id)"
+        :replace="replacing.includes(file.id)"
+        @update:replace="replace([file.id], $event)"
+      />
     </template>
     <template #actions="{ saved }">
       <import-library-select v-if="files.length && !saved" class="import-album__library" />
@@ -30,6 +53,7 @@
 <script lang="ts">
 import type { RouteLocationNormalized } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
+import ImportThere from '@/components/importing/ImportThere.vue'
 import ImportLibrarySelect from '@/components/importing/ImportLibrarySelect.vue'
 import TagBench from '@/components/tagging/TagBench.vue'
 import type { BenchOutcome, BenchSaving, BenchSource } from '@/components/tagging/benchSource'
@@ -37,9 +61,11 @@ import {
   describeImportError,
   getImportAlbum,
   importErrorKey,
+  isUpgrade,
   ImportRefused,
   type ImportAlbum,
   type ImportFile,
+  type ImportThere as There,
 } from '@/services/connect/importing'
 import type { TagSaveRequest } from '@/services/connect/tagging'
 import { useAuthStore } from '@/stores/auth'
@@ -48,9 +74,11 @@ import { useImportingStore } from '@/stores/importing'
 /** An album waiting in the import folder, put right before it is added to
  * the library (components/tagging/TagBench.vue). Adding it goes on in the
  * background, so the page gives way to the list that shows how far it is. */
+const LISTENING_MS = 3_000
+
 export default {
   name: 'ImportAlbumView',
-  components: { EmptyState, ImportLibrarySelect, TagBench },
+  components: { EmptyState, ImportLibrarySelect, ImportThere, TagBench },
   beforeRouteLeave(to) {
     return (
       this as unknown as { mayLeave(to: RouteLocationNormalized): Promise<boolean> }
@@ -70,6 +98,9 @@ export default {
       files: [] as ImportFile[],
       beside: [] as string[],
       leftOut: [] as string[],
+      /** Songs that take the place of the library's own. */
+      replacing: [] as string[],
+      timer: undefined as ReturnType<typeof setTimeout> | undefined,
     }
   },
   computed: {
@@ -82,16 +113,29 @@ export default {
     library(): number {
       return useImportingStore().libraryId
     },
-    remarks(): Record<string, string> {
+    /** What the library chosen has already, by the file's id. */
+    thereOf(): Record<string, There> {
       return Object.fromEntries(
         this.files.flatMap((file) => {
           const there = file.there.find(({ library }) => library === this.library)
-          return there ? [[file.id, this.$t('importing.bench.there', { path: there.path })]] : []
+          return there ? [[file.id, there]] : []
         }),
       )
     },
+    /** Files Beacon would take for the library's. */
+    upgrades(): string[] {
+      return this.files
+        .filter(({ id, locked }) => {
+          const there = this.thereOf[id]
+          return locked !== 'unreadable' && !!there && isUpgrade(there)
+        })
+        .map(({ id }) => id)
+    },
+    listening(): boolean {
+      return this.files.some(({ there }) => there.some(({ checking }) => checking))
+    },
     notes(): string[] {
-      const there = Object.keys(this.remarks).length
+      const there = Object.keys(this.thereOf).length
       const { length } = this.beside
       return [
         there ? this.$t('importing.bench.someThere', { n: this.$n(there) }, there) : '',
@@ -111,7 +155,12 @@ export default {
         lastStep: this.$t('importing.bench.added'),
         saveLabel: this.$t('importing.add'),
         unchangedToo: true,
-        willDo: (songs) => this.$t('importing.bench.willAdd', { n: this.$n(songs) }, songs),
+        willDo: (songs) => {
+          const old = this.replacing.length
+          const added = this.$t('importing.bench.willAdd', { n: this.$n(songs) }, songs)
+          if (!old) return added
+          return `${added} ${this.$t('importing.bench.willReplace', { n: this.$n(old) }, old)}`
+        },
         read: this.read,
         found: () => this.album?.match?.release ?? null,
         save: this.save,
@@ -136,12 +185,17 @@ export default {
     library() {
       this.leaveOut()
     },
+    /** Left out is not replaced with either. */
+    leftOut(ids: string[]) {
+      this.replacing = this.replacing.filter((id) => !ids.includes(id))
+    },
   },
   created() {
     this.follow(this.allowed)
   },
   beforeUnmount() {
     this.opening += 1
+    clearTimeout(this.timer)
     this.follow(false)
   },
   methods: {
@@ -165,19 +219,56 @@ export default {
       if (opening === this.opening) {
         this.show(album, files, beside)
         this.leaveOut()
+        this.listenAgain()
       }
       return files
+    },
+    /** Beacon listens to the library's songs only once somebody opens the
+     * album. What was ticked meanwhile stays. */
+    listenAgain(): void {
+      clearTimeout(this.timer)
+      if (!this.listening) return
+      const { opening, albumId } = this
+      this.timer = setTimeout(async () => {
+        try {
+          const { files } = await getImportAlbum(albumId)
+          if (opening !== this.opening) return
+          const before = this.thereOf
+          this.files = files
+          // Another song after all: it is as new as the rest.
+          const free = Object.keys(before).filter((id) => !this.thereOf[id])
+          if (free.length) this.leftOut = this.leftOut.filter((id) => !free.includes(id))
+        } catch (error) {
+          console.warn('[importing] the songs already there were not read again:', error)
+          return
+        }
+        this.listenAgain()
+      }, LISTENING_MS)
+    },
+    fileOf(id: string): ImportFile {
+      return this.files.find((file) => file.id === id)!
+    },
+    replace(ids: string[], on: boolean): void {
+      const others = this.replacing.filter((id) => !ids.includes(id))
+      this.replacing = on ? [...others, ...ids] : others
+      const rest = this.leftOut.filter((id) => !ids.includes(id))
+      this.leftOut = on ? rest : [...rest, ...ids]
+    },
+    replaceAll(): void {
+      this.replace(this.upgrades, true)
     },
     show(album: ImportAlbum | null, files: ImportFile[], beside: string[]): void {
       this.album = album
       this.files = files
       this.beside = beside
       this.leftOut = []
+      this.replacing = []
     },
     /** What the library has, and what cannot be read, is left out at first. */
     leaveOut(): void {
+      this.replacing = []
       this.leftOut = this.files
-        .filter(({ id, locked }) => locked === 'unreadable' || !!this.remarks[id])
+        .filter(({ id, locked }) => locked === 'unreadable' || !!this.thereOf[id])
         .map(({ id }) => id)
     },
     async save(request: TagSaveRequest, { songs }: BenchSaving): Promise<BenchOutcome> {
@@ -189,6 +280,7 @@ export default {
           library: this.library,
           matched: false,
           files: songs,
+          replace: this.replacing.filter((id) => songs.includes(id)),
           // The cover is the album's: a song without values of its own has
           // no change.
           changes: request.changes.filter(({ fields }) => Object.keys(fields).length > 0),
@@ -211,5 +303,12 @@ export default {
 <style scoped>
 .import-album__library {
   flex: 0 1 220px;
+}
+
+.import-album__upgrades {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
 }
 </style>

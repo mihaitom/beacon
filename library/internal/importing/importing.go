@@ -13,7 +13,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -21,7 +20,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/takein"
@@ -73,6 +71,7 @@ const (
 	settleAfter = time.Minute
 	lookSoon    = 30 * time.Second
 	lookSeldom  = 5 * time.Minute
+	lookForScan = 3 * time.Second
 	// watchedFor is how long after the page last asked it counts as open.
 	watchedFor = 2 * time.Minute
 )
@@ -135,7 +134,9 @@ type Taken struct {
 	Songs     int
 	// Left are the songs that stayed because the library has them.
 	Left int
-	At   time.Time
+	// Replaced is how many came in for one the library had.
+	Replaced int
+	At       time.Time
 	// Path of its first song, below the library.
 	Path string
 }
@@ -153,11 +154,13 @@ type Status struct {
 
 // Job is the import folder.
 type Job struct {
-	root    string
-	store   *store.Store
-	tagging *tagging.Job
-	matcher Matcher
-	log     *slog.Logger
+	root      string
+	store     *store.Store
+	tagging   *tagging.Job
+	matcher   Matcher
+	copies    Copies
+	whileIdle func(func() error) error
+	log       *slog.Logger
 	// written has the files put in place scanned, scannedAt says when the
 	// last scan ended.
 	written   func()
@@ -170,10 +173,11 @@ type Job struct {
 	mountInfo string
 
 	// working is held while files are put in place or a stop is made up for.
-	working sync.Mutex
-	lookNow chan struct{}
-	askNow  chan struct{}
-	takeNow chan struct{}
+	working   sync.Mutex
+	lookNow   chan struct{}
+	askNow    chan struct{}
+	takeNow   chan struct{}
+	listenNow chan struct{}
 
 	mu      sync.Mutex
 	state   string
@@ -185,10 +189,16 @@ type Job struct {
 	queue   []plan
 	watched time.Time
 	looked  time.Time
-	indexes map[int64]*store.TakeInIndex
-	indexed time.Time
+	shelves map[int64]*shelf
+	shelved time.Time
 	// placed are the songs no scan may have read yet, by library.
 	placed map[int64][]placed
+	// waiting: songs are to replace others once a scan has read them.
+	waiting bool
+	// What the sound said, and what is still to be listened to.
+	answers   map[string]bool
+	asked     map[string]bool
+	questions []question
 
 	// The looker's own: every file as it was last seen.
 	seen map[string]*file
@@ -199,8 +209,16 @@ type Job struct {
 func New(root string, s *store.Store, t *tagging.Job, m Matcher, written func(), scannedAt func() time.Time, log *slog.Logger) *Job {
 	return &Job{root: root, store: s, tagging: t, matcher: m, log: log, written: written, scannedAt: scannedAt,
 		now: time.Now, free: takein.FreeSpace, settle: settleAfter, pause: 1500 * time.Millisecond,
-		mountInfo: "/proc/self/mountinfo", state: Off, albums: map[string]*Album{}, seen: map[string]*file{}, placed: map[int64][]placed{},
-		lookNow: make(chan struct{}, 1), askNow: make(chan struct{}, 1), takeNow: make(chan struct{}, 1)}
+		mountInfo: "/proc/self/mountinfo", state: Off, albums: map[string]*Album{}, seen: map[string]*file{}, placed: map[int64][]placed{}, answers: map[string]bool{}, asked: map[string]bool{},
+		lookNow: make(chan struct{}, 1), askNow: make(chan struct{}, 1), takeNow: make(chan struct{}, 1),
+		listenNow: make(chan struct{}, 1), whileIdle: func(f func() error) error { return f() }}
+}
+
+// WithCopies tells songs a library has as the duplicates are told, and
+// replaces them the same way; whileIdle runs that with no scan going.
+func (j *Job) WithCopies(c Copies, whileIdle func(func() error) error) *Job {
+	j.copies, j.whileIdle = c, whileIdle
+	return j
 }
 
 func wake(c chan struct{}) {
@@ -212,10 +230,10 @@ func wake(c chan struct{}) {
 
 // Run looks, asks and takes in until ctx ends.
 func (j *Job) Run(ctx context.Context) {
-	j.clean(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() { j.runMatches(ctx) })
 	wg.Go(func() { j.runTakes(ctx) })
+	wg.Go(func() { j.runListening(ctx) })
 	for {
 		j.look(ctx)
 		select {
@@ -231,6 +249,9 @@ func (j *Job) Run(ctx context.Context) {
 func (j *Job) nextLook() time.Duration {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.waiting {
+		return lookForScan
+	}
 	if j.now().Sub(j.watched) < watchedFor {
 		return lookSoon
 	}
@@ -290,82 +311,6 @@ func (j *Job) SongPath(id string) (abs string, duration float64, ok bool) {
 	return "", 0, false
 }
 
-// indexAge is how long what the libraries have is taken as read: tags can
-// change without a scan.
-const indexAge = 5 * time.Minute
-
-// Present says for each library which of an album's songs it has: the path
-// there, by the song's id.
-func (j *Job) Present(ctx context.Context, albums []Album) (map[int64]map[string]string, error) {
-	libs, err := j.store.Libraries(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := map[int64]map[string]string{}
-	for _, lib := range libs {
-		x, err := j.index(ctx, lib)
-		if err != nil {
-			return nil, err
-		}
-		out[lib.ID] = map[string]string{}
-		for _, a := range albums {
-			for _, s := range a.songs {
-				if at := j.presentAs(x, &a, s); at != "" {
-					out[lib.ID][s.ID] = at
-				}
-			}
-		}
-	}
-	return out, nil
-}
-
-// presentAs: by its own tags, or by those its match would give it.
-func (j *Job) presentAs(x *store.TakeInIndex, a *Album, s *song) string {
-	if at := x.OnAlbum(s.known); at != "" || a.Match == nil {
-		return at
-	}
-	if as, there := a.Match.as[s.ID]; there {
-		return x.OnAlbum(as)
-	}
-	return ""
-}
-
-func (j *Job) index(ctx context.Context, lib store.Library) (*store.TakeInIndex, error) {
-	j.mu.Lock()
-	if scanned := j.scannedAt(); scanned.After(j.indexed) || j.now().Sub(j.indexed) > indexAge {
-		j.indexes, j.indexed = map[int64]*store.TakeInIndex{}, j.now()
-	}
-	x := j.indexes[lib.ID]
-	j.mu.Unlock()
-	if x != nil {
-		return x, nil
-	}
-	x, err := j.store.TakeInIndex(ctx, lib.ID)
-	if err != nil {
-		return nil, err
-	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	fresh := slices.DeleteFunc(j.placed[lib.ID], func(p placed) bool { return j.now().Sub(p.at) > placedFor })
-	j.placed[lib.ID] = fresh
-	for _, p := range fresh {
-		if _, err := os.Lstat(ondisk.Path(lib.Path, p.path)); err == nil {
-			x.Add("", p.path, p.song, p.path)
-		}
-	}
-	j.indexes[lib.ID] = x
-	return x, nil
-}
-
-// placed is a song put in place, known here until a scan surely has read it.
-type placed struct {
-	song store.MoveInSong
-	path string
-	at   time.Time
-}
-
-const placedFor = time.Hour
-
 // ErrorKey is why an album was not taken in, for the page.
 func ErrorKey(err error) string {
 	switch {
@@ -379,6 +324,8 @@ func ErrorKey(err error) string {
 		return "busy"
 	case errors.Is(err, ErrNothing):
 		return "nothing"
+	case errors.Is(err, ErrDamaged):
+		return "damaged"
 	case errors.Is(err, tagging.ErrNoCover):
 		return "cover_gone"
 	}

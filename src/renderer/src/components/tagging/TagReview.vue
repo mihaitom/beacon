@@ -134,10 +134,13 @@
           :start-open="files.length <= 3 && !match"
           :optional="optional"
           :left-out="leftOut.includes(file.id)"
-          :remark="remarks[file.id]"
           @take="take(file.id, $event)"
           @choose="openTracks"
-        />
+        >
+          <template v-if="$slots.about" #about>
+            <slot name="about" :file="file" />
+          </template>
+        </tag-review-row>
       </ul>
     </section>
 
@@ -228,8 +231,6 @@ export default {
     leftOut: { type: Array as PropType<string[]>, default: () => [] },
     /** Which ones those are is the administrator's choice. */
     optional: { type: Boolean, default: false },
-    /** A line about a song, by its id. */
-    remarks: { type: Object as PropType<Record<string, string>>, default: () => ({}) },
   },
   emits: ['update:unticked', 'update:coverMode', 'update:leftOut', 'pair'],
   data() {

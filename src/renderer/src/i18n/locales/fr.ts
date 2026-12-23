@@ -819,6 +819,9 @@ export default {
     there:
       'La bibliothèque a déjà un de ses morceaux. | La bibliothèque a déjà {n} de ses morceaux.',
     allThere: 'La bibliothèque a déjà tous ces morceaux.',
+    better:
+      'Un titre est ici de meilleure qualité que dans la bibliothèque. | {n} titres sont ici de meilleure qualité que dans la bibliothèque.',
+    replaced: 'un remplace un ancien fichier | {n} remplacent d’anciens fichiers',
     unreadable: 'Un fichier ne peut pas être lu. | {n} fichiers ne peuvent pas être lus.',
     doubt: {
       missing: 'Seulement {have} morceaux sur {of} sont là',
@@ -840,6 +843,21 @@ export default {
     failedMany: "Un album n'a pas été ajouté | {n} albums n'ont pas été ajoutés",
     failedManyHint: 'La raison est indiquée sous Outils > Importer.',
     bench: {
+      listening: 'Beacon écoute le fichier de la bibliothèque...',
+      damaged: 'Le fichier de la bibliothèque est endommagé',
+      otherCut: 'Autre montage : {here} ici, {there} dans la bibliothèque',
+      replace: 'Remplacer celui de la bibliothèque',
+      both: 'Ajouté à côté de celui de la bibliothèque',
+      upgrades:
+        'Un titre est meilleur ici que dans la bibliothèque, ou il y est endommagé. | {n} titres sont meilleurs ici que dans la bibliothèque, ou ils y sont endommagés.',
+      replaceAll: 'Le remplacer | Remplacer ces {n} titres',
+      willReplace:
+        'Un remplace un ancien fichier, qui peut être restauré pendant 30 jours. | {n} remplacent d’anciens fichiers, qui peuvent être restaurés pendant 30 jours.',
+      quality: {
+        better: 'Meilleure qualité ici',
+        same: 'Qualité à peu près égale',
+        worse: 'Moins bonne qualité ici',
+      },
       include: 'Ajouter {title}',
       there: 'Déjà dans la bibliothèque : {path}',
       someThere:
@@ -851,6 +869,8 @@ export default {
       queued: "L'album est en cours d'ajout.",
     },
     refused: {
+      damaged:
+        'Ce fichier est lui-même endommagé et ne remplace donc pas celui de la bibliothèque. Écartez-le ou ajoutez-le sans remplacer.',
       no_library: "Il n'y a aucune bibliothèque où l'ajouter.",
       no_space: 'Il ne reste pas assez de place sur le disque de la bibliothèque.',
       not_found: "L'album n'est plus dans le dossier d'importation.",

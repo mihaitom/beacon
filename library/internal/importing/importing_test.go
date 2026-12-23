@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagedit"
@@ -55,6 +56,13 @@ type env struct {
 	in      string // the import folder
 	now     time.Time
 	lib     store.Library
+	alike   bool // what comparing by ear says
+	heard   int
+}
+
+func (e *env) Match(context.Context, store.DuplicateCandidate, store.DuplicateCandidate) bool {
+	e.heard++
+	return e.alike
 }
 
 func newEnv(t *testing.T) *env {
@@ -77,6 +85,7 @@ func newEnv(t *testing.T) *env {
 	e.job = New(e.in, e.store, tagJob, e.matcher, func() {}, func() time.Time { return e.sc.Status().LastScan }, log)
 	e.job.now = func() time.Time { return e.now }
 	e.job.pause = 0
+	e.job.WithCopies(duplicates.New(e.store, e, log), func(f func() error) error { return e.sc.WhileIdle(e.ctx, f) })
 	e.job.free = func(string) (uint64, error) { return 1 << 50, nil }
 	return e
 }
@@ -351,7 +360,7 @@ func TestAnAlbumMovesWithWhatBelongsToIt(t *testing.T) {
 
 func TestDiscsKeepTheirCoverAbove(t *testing.T) {
 	e := newEnv(t)
-	e.lib.Pattern = "{album}/CD{disc}/{track} {title}"
+	e.pattern("{album}/CD{disc}/{track} {title}")
 	for i, disc := range []string{"1", "2"} {
 		tags := tagged("s"+disc, "A", "Tide", 1, "")
 		tags["DISCNUMBER"] = []string{disc}
@@ -404,7 +413,7 @@ func (e *env) have(rel string, tags map[string][]string) {
 	if err := e.sc.Run(e.ctx); err != nil {
 		e.t.Fatal(err)
 	}
-	e.job.indexed = time.Time{}
+	e.job.shelved = time.Time{}
 }
 
 func TestASongThatIsThereStaysAndIsNotOverwritten(t *testing.T) {
@@ -413,7 +422,7 @@ func TestASongThatIsThereStaysAndIsNotOverwritten(t *testing.T) {
 	before, _ := os.ReadFile(filepath.Join(e.root, "A/Low Tide (1999)/01 One.flac"))
 	e.album()
 	a := e.only()
-	there, err := e.job.Present(e.ctx, []Album{a})
+	there, err := e.job.Present(e.ctx, []Album{a}, false)
 	if err != nil || len(there[e.lib.ID]) != 1 {
 		t.Fatalf("%v %v", there, err)
 	}
@@ -442,7 +451,7 @@ func TestTheSameSongOnAnotherAlbumIsNotThere(t *testing.T) {
 	other["MUSICBRAINZ_TRACKID"] = same["MUSICBRAINZ_TRACKID"]
 	testmusic.Write(t, e.in, "drop/one.flac", other)
 	a := e.only()
-	if there, _ := e.job.Present(e.ctx, []Album{a}); len(there[e.lib.ID]) != 0 {
+	if there, _ := e.job.Present(e.ctx, []Album{a}, false); len(there[e.lib.ID]) != 0 {
 		t.Errorf("%v", there)
 	}
 }
@@ -517,7 +526,7 @@ func TestIfOneFileFindsNoPlaceAllGoBack(t *testing.T) {
 	e.album()
 	a := e.only()
 	// The second song's folder cannot be made: a file has its name.
-	e.lib.Pattern = "{title}/{track}"
+	e.pattern("{title}/{track}")
 	write(t, e.root, "Two", "in the way")
 	e.take(Take{ID: a.ID, Revision: a.Revision})
 	e.holds(e.root, "Two")
@@ -557,7 +566,7 @@ func TestAStopBeforeAllWereInPlaceIsTakenBack(t *testing.T) {
 	e := newEnv(t)
 	e.stopped(store.ImportPlacing)
 	write(t, e.root, Folder+"/half.flac", "half")
-	e.job.clean(e.ctx)
+	e.job.settleOpen(e.ctx)
 	e.holds(e.root, "other.txt")
 	e.holds(e.in, "drop/one.flac")
 	if len(e.rows()) != 0 {
@@ -568,7 +577,7 @@ func TestAStopBeforeAllWereInPlaceIsTakenBack(t *testing.T) {
 func TestAStopAfterAllWereInPlaceIsFinished(t *testing.T) {
 	e := newEnv(t)
 	e.stopped(store.ImportPlaced)
-	e.job.clean(e.ctx)
+	e.job.settleOpen(e.ctx)
 	e.holds(e.root, "A/Low Tide/01 One.flac", "other.txt")
 	e.holds(e.in)
 	if len(e.rows()) != 0 {
@@ -584,21 +593,21 @@ func TestAStopNeverCostsTheOnlyCopy(t *testing.T) {
 			from, _ := e.stopped(state)
 			os.Remove(from)
 			write(t, e.in, "another.txt", "x")
-			e.job.clean(e.ctx)
+			e.job.settleOpen(e.ctx)
 			e.holds(e.root, "A/Low Tide/01 One.flac", "other.txt")
 		})
 		t.Run(state+", copy gone", func(t *testing.T) {
 			e := newEnv(t)
 			_, to := e.stopped(state)
 			os.Remove(to)
-			e.job.clean(e.ctx)
+			e.job.settleOpen(e.ctx)
 			e.holds(e.in, "drop/one.flac")
 		})
 		t.Run(state+", copy written since", func(t *testing.T) {
 			e := newEnv(t)
 			_, to := e.stopped(state)
 			os.WriteFile(to, []byte("somebody else's"), 0o644)
-			e.job.clean(e.ctx)
+			e.job.settleOpen(e.ctx)
 			e.holds(e.in, "drop/one.flac")
 			e.holds(e.root, "A/Low Tide/01 One.flac", "other.txt")
 		})
@@ -610,7 +619,7 @@ func TestWhileAShareIsAwayAStopIsNotSettled(t *testing.T) {
 	e := newEnv(t)
 	from, _ := e.stopped(store.ImportPlaced)
 	os.RemoveAll(filepath.Dir(from))
-	e.job.clean(e.ctx)
+	e.job.settleOpen(e.ctx)
 	if len(e.rows()) != 1 {
 		t.Errorf("%v", e.rows())
 	}
@@ -699,13 +708,13 @@ func TestWhyAnAlbumFailedStaysUntilItIsTriedAgain(t *testing.T) {
 	e := newEnv(t)
 	e.album()
 	a := e.only()
-	e.lib.Pattern = "{title}/{track}"
+	e.pattern("{title}/{track}")
 	write(t, e.root, "Two", "in the way")
 	e.take(Take{ID: a.ID, Revision: a.Revision})
 	if a := e.only(); a.State != Failed || a.Error == "" {
 		t.Errorf("%s %q", a.State, a.Error)
 	}
-	e.lib.Pattern = "{title}"
+	e.pattern("{title}")
 	os.Remove(filepath.Join(e.root, "Two"))
 	e.take(Take{ID: a.ID, Revision: a.Revision})
 	e.holds(e.root, "One.flac", "Two.mp3")
@@ -716,7 +725,15 @@ func TestTwoSongsOfOneNameOnAnAlbumAreTwo(t *testing.T) {
 	e.have("x.flac", tagged("Interlude", "A", "Tide", 3, ""))
 	testmusic.Write(t, e.in, "drop/i.flac", tagged("Interlude", "A", "Tide", 7, ""))
 	a := e.only()
-	if there, _ := e.job.Present(e.ctx, []Album{a}); len(there[e.lib.ID]) != 0 {
+	if there, _ := e.job.Present(e.ctx, []Album{a}, false); len(there[e.lib.ID]) != 0 {
 		t.Errorf("%v", there)
 	}
+}
+
+func (e *env) pattern(p string) {
+	e.t.Helper()
+	if _, err := e.store.DB().Exec(`UPDATE library SET path_pattern = ? WHERE id = ?`, p, e.lib.ID); err != nil {
+		e.t.Fatal(err)
+	}
+	e.lib.Pattern = p
 }

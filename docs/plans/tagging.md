@@ -272,6 +272,18 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
 - **Already there** means the same song on the same album. The same recording
   on another one, a best-of say, is no reason to leave it out. Such a song can
   be taken in all the same, and gets a name of its own.
+- **The same song** is told as the duplicates are (`duplicates/compare.go`):
+  versions stay apart, and where lengths differ the fingerprints decide.
+- **Replacing** (decided 2026-12-23): only where an administrator ticks it. The
+  new file goes to the old one's folder; once a scan has read it, the old one
+  is set aside as a resolved duplicate (`import_replace` remembers that over a
+  restart). Whether the old file is damaged is found by decoding it, once
+  somebody opens the album. A damaged new file replaces nothing.
+- **A power cut** can lose a new name while the original is gone already. So
+  the target folders are synced before the first original is removed, and
+  without that the originals stay. A copy left in `.beacon-import/` is only
+  cleared away while its original is there, else it goes back into the import
+  folder (`Beacon recovered`).
 - **What stays**, hardlinked or on a read-only mount, is remembered and not
   offered again until the file changes or its library is removed.
 - **Covers, booklets and lyrics** go with the album, once all music of their

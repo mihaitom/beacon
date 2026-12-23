@@ -813,6 +813,9 @@ export default {
     adding: 'Brano {done} di {total}',
     there: 'La libreria ha già uno dei suoi brani. | La libreria ha già {n} dei suoi brani.',
     allThere: 'La libreria ha già tutti questi brani.',
+    better:
+      'Un brano qui ha una qualità migliore che nella libreria. | {n} brani qui hanno una qualità migliore che nella libreria.',
+    replaced: 'uno sostituisce un vecchio file | {n} sostituiscono vecchi file',
     unreadable: 'Un file non si può leggere. | {n} file non si possono leggere.',
     doubt: {
       missing: 'Ci sono solo {have} brani su {of}',
@@ -834,6 +837,21 @@ export default {
     failedMany: 'Un album non è stato aggiunto | {n} album non sono stati aggiunti',
     failedManyHint: 'Il motivo è in Strumenti > Importa.',
     bench: {
+      listening: 'Beacon sta ascoltando il file nella libreria...',
+      damaged: 'Il file nella libreria è danneggiato',
+      otherCut: 'Un altro montaggio: {here} qui, {there} nella libreria',
+      replace: 'Sostituisci quello nella libreria',
+      both: 'Aggiunto accanto a quello nella libreria',
+      upgrades:
+        'Un brano è migliore qui che nella libreria, oppure lì è danneggiato. | {n} brani sono migliori qui che nella libreria, oppure lì sono danneggiati.',
+      replaceAll: 'Sostituiscilo | Sostituisci questi {n}',
+      willReplace:
+        'Uno sostituisce un vecchio file, che si può ripristinare per 30 giorni. | {n} sostituiscono vecchi file, che si possono ripristinare per 30 giorni.',
+      quality: {
+        better: 'Qualità migliore qui',
+        same: 'Qualità più o meno uguale',
+        worse: 'Qualità peggiore qui',
+      },
       include: 'Aggiungi {title}',
       there: 'Già nella libreria: {path}',
       someThere:
@@ -844,6 +862,8 @@ export default {
       queued: "L'album viene aggiunto.",
     },
     refused: {
+      damaged:
+        'Questo file è a sua volta danneggiato e quindi non sostituisce quello nella libreria. Lascialo fuori o aggiungilo senza sostituire.',
       no_library: "Non c'è una libreria a cui aggiungerlo.",
       no_space: "Non c'è abbastanza spazio sul disco della libreria.",
       not_found: "L'album non è più nella cartella di importazione.",

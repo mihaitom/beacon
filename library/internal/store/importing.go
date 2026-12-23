@@ -2,11 +2,7 @@ package store
 
 import (
 	"context"
-	"path"
 	"slices"
-	"strings"
-
-	"github.com/mihaitom/beacon/library/internal/tags"
 )
 
 // The states of an ImportFile (migration 0036).
@@ -93,24 +89,103 @@ func (s *Store) AlbumAt(ctx context.Context, libraryID int64, song string) (stri
 	return ids[0], nil
 }
 
-// OnAlbum is Match for a song about to be filed with its album: the path of
-// the same song on the same album. On another one it is no copy, or a
-// best-of would lose what the albums have.
-func (x *TakeInIndex) OnAlbum(song MoveInSong) string {
-	if strings.TrimSpace(song.Title) == "" && normMBID(song.Recording) == "" {
-		return ""
+// AlbumSong is a song with its place on its album.
+type AlbumSong struct {
+	DuplicateCandidate
+	Album string
+	Track int
+	Disc  int
+}
+
+// AlbumNames are a library's albums, their names by their ids.
+func (s *Store) AlbumNames(ctx context.Context, libraryID int64) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name FROM album WHERE library_id = ? AND missing = 0`, libraryID)
+	if err != nil {
+		return nil, err
 	}
-	id := x.m.song(song)
-	if id == "" {
-		return ""
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = name
 	}
-	have := x.m.songs[x.m.byID[id]]
-	if song.Album != "" && tags.Fold(have.album) != tags.Fold(song.Album) {
-		return ""
+	return out, rows.Err()
+}
+
+// AlbumSongs are the present songs of these albums.
+func (s *Store) AlbumSongs(ctx context.Context, albums []string) ([]AlbumSong, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.library_id, l.path, s.path, s.suffix, s.bitrate,
+		s.size, s.mtime, s.duration, s.artist, s.title, s.mbz_recording_id, s.album, s.track, s.disc
+		FROM json_each(?) j JOIN song s ON s.album_id = j.value JOIN library l ON l.id = s.library_id
+		WHERE s.missing = 0 ORDER BY s.path`, mustJSON(albums))
+	if err != nil {
+		return nil, err
 	}
-	other := func(a, b int) bool { return a > 0 && b > 0 && a != b }
-	if other(have.track, song.Track) || other(have.disc, song.Disc) {
-		return ""
+	defer rows.Close()
+	var out []AlbumSong
+	for rows.Next() {
+		var c AlbumSong
+		if err := rows.Scan(&c.ID, &c.LibraryID, &c.LibraryPath, &c.Path, &c.Suffix, &c.Bitrate, &c.Size, &c.Mtime,
+			&c.Duration, &c.Artist, &c.Title, &c.Recording, &c.Album, &c.Track, &c.Disc); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
 	}
-	return path.Clean(have.path)
+	return out, rows.Err()
+}
+
+// ImportReplacement is a song in place that is to take over an old one's.
+type ImportReplacement struct {
+	LibraryID int64
+	Path      string
+	OldSongID string
+}
+
+// ImportReplacementSong is the id of the song at r.Path, "" before a scan has read it.
+func (s *Store) ImportReplacementSong(ctx context.Context, r ImportReplacement) (string, error) {
+	ids, err := s.strings(ctx, `SELECT id FROM song WHERE library_id = ? AND path = ? AND missing = 0`, r.LibraryID, r.Path)
+	if err != nil || len(ids) == 0 {
+		return "", err
+	}
+	return ids[0], nil
+}
+
+// ImportReplacements are those still to be made.
+func (s *Store) ImportReplacements(ctx context.Context) ([]ImportReplacement, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT library_id, path, old_song_id FROM import_replace ORDER BY library_id, path`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ImportReplacement
+	for rows.Next() {
+		var r ImportReplacement
+		if err := rows.Scan(&r.LibraryID, &r.Path, &r.OldSongID); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// SaveImportReplacement notes one.
+func (s *Store) SaveImportReplacement(ctx context.Context, r ImportReplacement) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO import_replace (library_id, path, old_song_id) VALUES (?, ?, ?)`,
+		r.LibraryID, r.Path, r.OldSongID)
+	return err
+}
+
+// ForgetImportReplacement drops one.
+func (s *Store) ForgetImportReplacement(ctx context.Context, r ImportReplacement) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM import_replace WHERE library_id = ? AND path = ?`, r.LibraryID, r.Path)
+	return err
+}
+
+// SongMoved gives a song the path its file was moved to.
+func (s *Store) SongMoved(ctx context.Context, id, to string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE song SET path = ? WHERE id = ?`, to, id)
+	return err
 }

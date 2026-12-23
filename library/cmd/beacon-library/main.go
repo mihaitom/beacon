@@ -315,7 +315,8 @@ func run() error {
 	imports := importing.New(cfg.importFolder, st, tagJob, matcher, func() {
 		sc.StartAgain(ctx)
 		rewatch()
-	}, func() time.Time { return sc.Status().LastScan }, logfmt.Named(log, "lib.import"))
+	}, func() time.Time { return sc.Status().LastScan }, logfmt.Named(log, "lib.import")).
+		WithCopies(dupes, func(f func() error) error { return sc.WhileIdle(ctx, f) })
 	go imports.Run(ctx)
 	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithImport(imports).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,

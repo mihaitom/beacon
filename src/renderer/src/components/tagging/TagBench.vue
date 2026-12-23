@@ -106,12 +106,15 @@
               :written="written"
               :left-out="leftOut"
               :optional="optional"
-              :remarks="remarks"
               :class="{ 'tag-bench__review--old': !!picking }"
               @update:cover-mode="coverMode = $event as CoverMode"
               @pair="choose"
               @update:left-out="$emit('update:leftOut', $event)"
-            />
+            >
+              <template v-if="$slots.about" #about="{ file }">
+                <slot name="about" :file="file" />
+              </template>
+            </tag-review>
             <empty-state
               v-else
               icon="mdi-music-box-multiple-outline"
@@ -177,7 +180,7 @@
           color="primary"
           variant="flat"
           rounded="pill"
-          :disabled="!canSave"
+          :disabled="!canReview"
           @click="go('review')"
         >
           {{ $t('tagging.review') }}
@@ -266,8 +269,6 @@ export default {
     leftOut: { type: Array as PropType<string[]>, default: () => [] },
     /** Songs can be left out by a tick at each. */
     optional: { type: Boolean, default: false },
-    /** A line about a song, by its id. */
-    remarks: { type: Object as PropType<Record<string, string>>, default: () => ({}) },
   },
   emits: ['update:leftOut'],
   data() {
@@ -381,9 +382,16 @@ export default {
     newCover(): string {
       return this.coverWanted ? (this.cover?.thumbnail ?? '') : ''
     },
+    sound(): boolean {
+      const typed = [this.albumEdits, ...Object.values(this.songEdits)]
+      return !this.stale && !typed.some(hasProblem)
+    },
+    /** Which songs to take is chosen in the review, so it opens without any. */
+    canReview(): boolean {
+      return this.optional ? this.sound : this.canSave
+    },
     canSave(): boolean {
-      const wrong = [this.albumEdits, ...Object.values(this.songEdits)].some(hasProblem)
-      if (wrong || this.stale) return false
+      if (!this.sound) return false
       return this.source.unchangedToo
         ? this.taking.length > 0
         : this.changes.length > 0 || this.coverWanted

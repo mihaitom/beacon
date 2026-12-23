@@ -33,6 +33,7 @@ function album(id: string, change: Partial<ImportAlbum> = {}): ImportAlbum {
     error: '',
     detail: '',
     there: {},
+    better: {},
     unreadable: 0,
     matching: 'found',
     match: {

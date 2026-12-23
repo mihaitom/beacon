@@ -820,6 +820,9 @@ export default {
     there:
       'La biblioteca ya tiene una de sus canciones. | La biblioteca ya tiene {n} de sus canciones.',
     allThere: 'La biblioteca ya tiene todas estas canciones.',
+    better:
+      'Una canción tiene aquí mejor calidad que en la biblioteca. | {n} canciones tienen aquí mejor calidad que en la biblioteca.',
+    replaced: 'una reemplaza un archivo antiguo | {n} reemplazan archivos antiguos',
     unreadable: 'Un archivo no se puede leer. | {n} archivos no se pueden leer.',
     doubt: {
       missing: 'Solo hay {have} de {of} canciones',
@@ -841,6 +844,21 @@ export default {
     failedMany: 'No se añadió un álbum | No se añadieron {n} álbumes',
     failedManyHint: 'El motivo está en Herramientas > Importar.',
     bench: {
+      listening: 'Beacon está escuchando el archivo de la biblioteca...',
+      damaged: 'El archivo de la biblioteca está dañado',
+      otherCut: 'Otro montaje: {here} aquí, {there} en la biblioteca',
+      replace: 'Reemplazar el de la biblioteca',
+      both: 'Se añade junto al de la biblioteca',
+      upgrades:
+        'Una canción es mejor aquí que en la biblioteca, o allí está dañada. | {n} canciones son mejores aquí que en la biblioteca, o allí están dañadas.',
+      replaceAll: 'Reemplazarla | Reemplazar estas {n}',
+      willReplace:
+        'Una reemplaza un archivo antiguo, que se puede restaurar durante 30 días. | {n} reemplazan archivos antiguos, que se pueden restaurar durante 30 días.',
+      quality: {
+        better: 'Mejor calidad aquí',
+        same: 'Calidad parecida',
+        worse: 'Peor calidad aquí',
+      },
       include: 'Añadir {title}',
       there: 'Ya está en la biblioteca: {path}',
       someThere:
@@ -851,6 +869,8 @@ export default {
       queued: 'El álbum se está añadiendo.',
     },
     refused: {
+      damaged:
+        'Este archivo también está dañado, así que no reemplaza al de la biblioteca. Déjalo fuera o añádelo sin reemplazar.',
       no_library: 'No hay ninguna biblioteca a la que añadirlo.',
       no_space: 'No queda espacio suficiente en el disco de la biblioteca.',
       not_found: 'El álbum ya no está en la carpeta de importación.',

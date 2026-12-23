@@ -55,6 +55,7 @@ function taken(id: string, change: Partial<ImportTaken> = {}): ImportTaken {
     libraryId: 1,
     songs: 3,
     left: 0,
+    replaced: 0,
     albumId: 'al',
     at: 1,
     ...change,

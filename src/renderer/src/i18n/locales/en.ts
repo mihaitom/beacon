@@ -802,6 +802,9 @@ export default {
     adding: 'Song {done} of {total}',
     there: 'The library already has one of its songs. | The library already has {n} of its songs.',
     allThere: 'The library already has all of these songs.',
+    better:
+      'One song is of better quality here than in the library. | {n} songs are of better quality here than in the library.',
+    replaced: 'one replaces an old file | {n} replace old files',
     unreadable: 'One file cannot be read. | {n} files cannot be read.',
     doubt: {
       missing: 'Only {have} of {of} songs are here',
@@ -823,6 +826,21 @@ export default {
     failedMany: 'One album was not added | {n} albums were not added',
     failedManyHint: 'Tools > Import says why.',
     bench: {
+      listening: 'Beacon is listening to the file in the library...',
+      damaged: 'The file in the library is damaged',
+      otherCut: 'Another cut: {here} here, {there} in the library',
+      replace: 'Replace the one in the library',
+      both: 'Added beside the one in the library',
+      upgrades:
+        'One song here is better than the one in the library, or that one is damaged. | {n} songs here are better than those in the library, or those are damaged.',
+      replaceAll: 'Replace it | Replace these {n}',
+      willReplace:
+        'One replaces an old file, which can be restored for 30 days. | {n} replace old files, which can be restored for 30 days.',
+      quality: {
+        better: 'Better quality here',
+        same: 'About the same quality',
+        worse: 'Lower quality here',
+      },
       include: 'Add {title}',
       there: 'Already in the library: {path}',
       someThere:
@@ -833,6 +851,8 @@ export default {
       queued: 'The album is being added.',
     },
     refused: {
+      damaged:
+        'This file is damaged itself, so it does not replace the one in the library. Leave it out or add it without replacing.',
       no_library: 'There is no library to add it to.',
       no_space: "There is not enough space left on the library's disk.",
       not_found: 'The album is no longer in the import folder.',

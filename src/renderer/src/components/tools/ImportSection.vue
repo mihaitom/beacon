@@ -175,6 +175,7 @@ export default {
             library: this.library,
             matched,
             files: null,
+            replace: [],
             changes: [],
             cover: '',
             coverMode: 'missing',
@@ -192,10 +193,11 @@ export default {
         this.sending = false
       }
     },
-    takenLine({ artist, songs, left, library }: ImportTaken): string {
+    takenLine({ artist, songs, left, replaced, library }: ImportTaken): string {
       return [
         artist,
         this.$t('importing.songsAdded', { n: this.$n(songs) }, songs),
+        replaced ? this.$t('importing.replaced', { n: this.$n(replaced) }, replaced) : '',
         left ? this.$t('importing.left', { n: this.$n(left) }, left) : '',
         library,
       ]

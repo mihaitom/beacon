@@ -8,7 +8,12 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
-import { getImportAlbum, type ImportAlbum, type ImportFile } from '@/services/connect/importing'
+import {
+  getImportAlbum,
+  type ImportAlbum,
+  type ImportFile,
+  type ImportThere,
+} from '@/services/connect/importing'
 import type { OwnLibrary } from '@/services/connect/ownLibrary'
 import { fetchReleaseCover, loadRelease, type ReleaseMatch } from '@/services/connect/tagging'
 import { useAuthStore } from '@/stores/auth'
@@ -52,7 +57,24 @@ function file(id: string, change: Partial<ImportFile> = {}): ImportFile {
     fields: { album: ['Album'], title: [id] },
     hasCover: true,
     locked: '',
+    format: 'FLAC',
+    bitrate: 900,
     there: [],
+    ...change,
+  }
+}
+
+function there(change: Partial<ImportThere> = {}): ImportThere {
+  return {
+    library: 1,
+    path: 'Band/a.flac',
+    format: 'MP3',
+    bitrate: 320,
+    duration: 200,
+    quality: 'same',
+    otherCut: false,
+    damaged: false,
+    checking: false,
     ...change,
   }
 }
@@ -169,7 +191,7 @@ describe('adding an album', () => {
   })
 
   it('leaves out what the library has, unless it is ticked', async () => {
-    answer([file('a', { there: [{ library: 1, path: 'Band/a.flac' }] }), file('b')])
+    answer([file('a', { there: [there()] }), file('b')])
     await toReview()
     expect(document.body.textContent).toContain('Band/a.flac')
     const review = wrapper.findComponent(TagReview)
@@ -184,7 +206,7 @@ describe('adding an album', () => {
   })
 
   it('looks anew at what is there when another library is chosen', async () => {
-    answer([file('a', { there: [{ library: 1, path: 'Band/a.flac' }] }), file('b')])
+    answer([file('a', { there: [there()] }), file('b')])
     await toReview()
     useImportingStore().chooseLibrary(2)
     await flushPromises()
@@ -193,13 +215,9 @@ describe('adding an album', () => {
   })
 
   it('has nothing to add when every song is there or unreadable', async () => {
-    answer([
-      file('a', { there: [{ library: 1, path: 'Band/a.flac' }] }),
-      file('b', { locked: 'unreadable' }),
-    ])
-    await open()
-    await click(t('tagging.byHand'))
-    expect(button(t('tagging.review'))!.disabled).toBe(true)
+    answer([file('a', { there: [there()] }), file('b', { locked: 'unreadable' })])
+    await toReview()
+    expect(button(t('importing.add'))!.disabled).toBe(true)
   })
 
   it('stays and says why when it is refused', async () => {
@@ -214,6 +232,86 @@ describe('adding an album', () => {
     await click(t('tagging.readAgain'))
     await click(t('importing.add'))
     expect(take.mock.calls[1]![0][0].revision).toBe('rev2')
+  })
+})
+
+describe('replacing what the library has', () => {
+  const replaceAll = (n: number) => t('importing.bench.replaceAll', { n }, n)
+
+  function tickReplace(): HTMLInputElement {
+    return document.querySelector<HTMLInputElement>('.import-there__replace input')!
+  }
+
+  it('suggests better files and damaged ones, not another cut', async () => {
+    answer([
+      file('a', { there: [there({ quality: 'better' })] }),
+      file('b', { there: [there({ damaged: true, quality: 'worse' })] }),
+      file('c', { there: [there({ quality: 'better', otherCut: true })] }),
+      file('d', { there: [there()] }),
+      file('e'),
+    ])
+    await toReview()
+    await click(replaceAll(2))
+    await click(t('importing.add'))
+    expect(sent()).toMatchObject({ files: ['a', 'b', 'e'], replace: ['a', 'b'] })
+  })
+
+  it('replaces nothing by itself', async () => {
+    answer([file('a', { there: [there({ quality: 'better' })] }), file('b')])
+    await toReview()
+    await click(t('importing.add'))
+    expect(sent()).toMatchObject({ files: ['b'], replace: [] })
+  })
+
+  it('a song left out again replaces nothing either', async () => {
+    answer([file('a', { there: [there()] }), file('b')])
+    await toReview()
+    tickReplace().click()
+    await flushPromises()
+    document
+      .querySelector<HTMLInputElement>(
+        `input[aria-label="${t('importing.bench.include', { title: 'a' })}"]`,
+      )!
+      .click()
+    await flushPromises()
+    await click(t('importing.add'))
+    expect(sent()).toMatchObject({ files: ['b'], replace: [] })
+  })
+
+  it('waits for what is still listened to, and keeps the ticks', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const other = file('b', { there: [there({ path: 'Band/b.mp3' })] })
+      answer([file('a', { there: [there({ checking: true })] }), other])
+      await toReview()
+      expect(document.body.textContent).toContain(t('importing.bench.listening'))
+      tickReplace().click()
+      await flushPromises()
+      answer([file('a', { there: [there({ damaged: true })] }), other])
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(document.body.textContent).toContain(t('importing.bench.damaged'))
+      const calls = vi.mocked(getImportAlbum).mock.calls.length
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(vi.mocked(getImportAlbum).mock.calls).toHaveLength(calls)
+    } finally {
+      vi.useRealTimers()
+    }
+    await click(t('importing.add'))
+    expect(sent()).toMatchObject({ files: ['b'], replace: ['b'] })
+  })
+
+  it('takes in a song that turns out to be another one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      answer([file('a', { there: [there({ checking: true, otherCut: true })] }), file('b')])
+      await toReview()
+      answer([file('a'), file('b')])
+      await vi.advanceTimersByTimeAsync(3000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await click(t('importing.add'))
+    expect(sent().files).toEqual(['a', 'b'])
   })
 })
 

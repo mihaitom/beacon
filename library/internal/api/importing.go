@@ -45,7 +45,9 @@ type ImportAlbum struct {
 	Error    string   `json:"error"`
 	Detail   string   `json:"detail"`
 	// There is how many of its songs each library has, by the library's id.
-	There      map[int64]int `json:"there"`
+	There map[int64]int `json:"there"`
+	// Better is how many of those are of better quality here.
+	Better     map[int64]int `json:"better"`
 	Unreadable int           `json:"unreadable"`
 	Matching   string        `json:"matching"`
 	Match      *ImportMatch  `json:"match"`
@@ -60,6 +62,7 @@ type ImportTaken struct {
 	LibraryID int64  `json:"libraryId"`
 	Songs     int    `json:"songs"`
 	Left      int    `json:"left"`
+	Replaced  int    `json:"replaced"`
 	AlbumID   string `json:"albumId"`
 	At        int64  `json:"at"`
 }
@@ -80,7 +83,7 @@ func (s *Server) importStatus(r *http.Request, _ *caller) (any, error) {
 	}
 	st := s.imports.Status()
 	out.State, out.Removes, out.Kept = st.State, st.Removes, st.Kept
-	present, err := s.imports.Present(r.Context(), st.Albums)
+	present, err := s.imports.Present(r.Context(), st.Albums, false)
 	if err != nil {
 		return nil, err
 	}
@@ -93,16 +96,16 @@ func (s *Server) importStatus(r *http.Request, _ *caller) (any, error) {
 			return nil, err
 		}
 		out.Taken = append(out.Taken, ImportTaken{ID: t.ID, Name: t.Name, Artist: t.Artist, Library: t.Library,
-			LibraryID: t.LibraryID, Songs: t.Songs, Left: t.Left, AlbumID: album, At: t.At.Unix()})
+			LibraryID: t.LibraryID, Songs: t.Songs, Left: t.Left, Replaced: t.Replaced, AlbumID: album, At: t.At.Unix()})
 	}
 	return out, nil
 }
 
-func importAlbumOf(a importing.Album, present map[int64]map[string]string) ImportAlbum {
+func importAlbumOf(a importing.Album, present map[int64]map[string]importing.There) ImportAlbum {
 	songs := a.Songs()
 	out := ImportAlbum{ID: a.ID, Revision: a.Revision, Folder: a.Folder, Name: a.Name, Artist: a.Artist, Year: a.Year,
 		Songs: len(songs), Formats: []string{}, State: a.State, Done: a.Done, Total: a.Total, Error: a.Error, Detail: a.Detail,
-		There: map[int64]int{}, Matching: a.Matching}
+		There: map[int64]int{}, Better: map[int64]int{}, Matching: a.Matching}
 	for _, song := range songs {
 		out.Size += song.Size
 		out.Duration += song.Duration
@@ -113,8 +116,11 @@ func importAlbumOf(a importing.Album, present map[int64]map[string]string) Impor
 			out.Unreadable++
 		}
 		for library, there := range present {
-			if there[song.ID] != "" {
+			if t, has := there[song.ID]; has {
 				out.There[library]++
+				if t.Quality > 0 && !t.OtherCut {
+					out.Better[library]++
+				}
 			}
 		}
 	}
@@ -127,14 +133,28 @@ func importAlbumOf(a importing.Album, present map[int64]map[string]string) Impor
 // ImportFile is a song of the import folder, as the tag editor takes one.
 type ImportFile struct {
 	TagFile
-	There []ImportThere `json:"there"`
+	Format  string        `json:"format"`
+	Bitrate int           `json:"bitrate"`
+	There   []ImportThere `json:"there"`
 }
 
 // ImportThere is where a library has the song.
 type ImportThere struct {
-	Library int64  `json:"library"`
-	Path    string `json:"path"`
+	Library  int64   `json:"library"`
+	Path     string  `json:"path"`
+	Format   string  `json:"format"`
+	Bitrate  int     `json:"bitrate"`
+	Duration float64 `json:"duration"`
+	// Quality of the new file against it: better, same or worse.
+	Quality string `json:"quality"`
+	// OtherCut: the same recording, but longer or shorter.
+	OtherCut bool `json:"otherCut"`
+	Damaged  bool `json:"damaged"`
+	// Checking: whether it is damaged, or the same song, is not known yet.
+	Checking bool `json:"checking"`
 }
+
+var qualities = map[int]string{1: "better", 0: "same", -1: "worse"}
 
 func (s *Server) importAlbum(r *http.Request, _ *caller) (any, error) {
 	if s.imports == nil {
@@ -144,20 +164,21 @@ func (s *Server) importAlbum(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, importRefusal(err)
 	}
-	present, err := s.imports.Present(r.Context(), []importing.Album{a})
+	present, err := s.imports.Present(r.Context(), []importing.Album{a}, true)
 	if err != nil {
 		return nil, err
 	}
 	files := []ImportFile{}
 	for _, song := range a.Songs() {
-		f := ImportFile{There: []ImportThere{}, TagFile: TagFile{ID: song.ID, AlbumID: a.ID, Path: song.Path, Revision: song.Revision,
+		f := ImportFile{Format: song.Format, Bitrate: song.Bitrate, There: []ImportThere{}, TagFile: TagFile{ID: song.ID, AlbumID: a.ID, Path: song.Path, Revision: song.Revision,
 			Duration: song.Duration, Fields: song.Fields, HasCover: song.HasCover, Locked: song.Locked}}
 		if f.Fields == nil {
 			f.Fields = map[string][]string{}
 		}
 		for library, there := range present {
-			if at := there[song.ID]; at != "" {
-				f.There = append(f.There, ImportThere{library, at})
+			if t, has := there[song.ID]; has {
+				f.There = append(f.There, ImportThere{Library: library, Path: t.Path, Format: t.Format, Bitrate: t.Bitrate,
+					Duration: t.Duration, Quality: qualities[t.Quality], OtherCut: t.OtherCut, Damaged: t.Damaged, Checking: t.Checking})
 			}
 		}
 		slices.SortFunc(f.There, func(a, b ImportThere) int { return int(a.Library - b.Library) })
@@ -180,7 +201,9 @@ type ImportTakeRequest struct {
 		Library  int64    `json:"library"`
 		Matched  bool     `json:"matched"`
 		Files    []string `json:"files"`
-		Changes  []struct {
+		// Replace are those of Files that take the place of the library's.
+		Replace []string `json:"replace"`
+		Changes []struct {
 			ID       string              `json:"id"`
 			Revision string              `json:"revision"`
 			Fields   map[string][]string `json:"fields"`
@@ -220,7 +243,7 @@ func (s *Server) importTake(r *http.Request, _ *caller) (any, error) {
 			refused = append(refused, ImportRefused{ID: a.ID, Error: keyNoLibrary})
 			continue
 		}
-		take := importing.Take{ID: a.ID, Revision: a.Revision, Library: libs[i], Matched: a.Matched, Songs: a.Files,
+		take := importing.Take{ID: a.ID, Revision: a.Revision, Library: libs[i], Matched: a.Matched, Songs: a.Files, Replace: a.Replace,
 			Cover: a.Cover, CoverMissing: a.CoverMode == "missing"}
 		for _, c := range a.Changes {
 			take.Changes = append(take.Changes, tagging.Change{ID: c.ID, Revision: c.Revision, Fields: c.Fields, Loose: c.Loose})

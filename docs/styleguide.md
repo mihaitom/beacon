@@ -331,7 +331,10 @@ import folder. Its albums are rows in one `.beacon-panel--flush` per group,
 grouped by what there is to do about them: being added, not added, clear
 matches, to check, still arriving. A doubt about a match is a line of words in
 `warning` ("Only 7 of 12 songs are here"), never a bare score. The one filled button
-is for what needs no look; everything else opens the album's page.
+is for what needs no look; everything else opens the album's page. There, a
+song the library has says under its row how the two files compare, with a tick
+to replace the old one; what Beacon suggests is in `primary`, never ticked by
+itself.
 
 The page an album's tags are edited on (`components/tagging/TagBench.vue`, for
 an album of the library and for one in the import folder alike) is a

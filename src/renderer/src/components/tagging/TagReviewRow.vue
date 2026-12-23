@@ -77,7 +77,7 @@
         {{ $t('tagging.unchanged') }}
       </span>
     </div>
-    <p v-if="remark" class="text-body-small text-medium-emphasis">{{ remark }}</p>
+    <slot name="about" />
     <p v-if="doubts && !leftOut" class="text-body-small text-warning tag-review-row__doubt">
       <v-icon icon="mdi-alert-outline" size="16" />
       {{ doubts }}
@@ -124,8 +124,6 @@ export default {
     /** Nothing is done to it; `optional` offers the choice. */
     leftOut: { type: Boolean, default: false },
     optional: { type: Boolean, default: false },
-    /** A line about it. */
-    remark: { type: String, default: '' },
   },
   emits: ['choose', 'take'],
   data() {

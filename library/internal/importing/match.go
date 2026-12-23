@@ -29,7 +29,7 @@ type Match struct {
 	Doubts  []Doubt                        `json:"doubts"`
 
 	// as are the songs as their tags would then describe them.
-	as map[string]store.MoveInSong
+	as map[string]store.AlbumSong
 }
 
 // Doubt is a reason to look first: have of so many.
@@ -194,11 +194,11 @@ func (j *Job) ask(ctx context.Context, a *Album) (*Match, error) {
 	if err != nil || m == nil {
 		return nil, err
 	}
-	m.as = map[string]store.MoveInSong{}
+	m.as = map[string]store.AlbumSong{}
 	for _, s := range a.songs {
 		if fields := m.Fields[s.ID]; len(fields) > 0 && s.Locked == "" {
 			if after, err := tagedit.Result(s.abs, s.raw, tagedit.Edit{Fields: fitted(s, fields)}); err == nil {
-				m.as[s.ID] = songAs(tags.Parse(after), s.Duration)
+				m.as[s.ID] = songAs(s, tags.Parse(after))
 			}
 		}
 	}

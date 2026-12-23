@@ -17,7 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Beacon asks first when a change would split an album or join it with another one
 - **Import new albums into Beacon's own library.** Mount a folder at `/import`, and Tools > Import lists the albums that arrive there. Beacon looks them up at MusicBrainz, and once you confirm, tags them, names the files and moves them into the library of your choice
   - Clear matches can be taken in together. For the others Beacon says what does not fit, for example that songs are missing, and you can choose another edition or edit the tags by hand
-  - Songs the library already has are marked and never overwritten
+  - Songs the library already has are marked. If the new file is of better quality, or the old one is damaged, Beacon suggests replacing it: favourites, playlists and plays stay, and the old file can be restored for 30 days
+  - Live versions, remixes and other takes count as songs of their own
   - Covers, booklets and lyrics move along
 
 ### Fixed

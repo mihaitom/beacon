@@ -826,6 +826,9 @@ export default {
     adding: 'Song {done} von {total}',
     there: 'Einen der Songs hat die Bibliothek schon. | {n} der Songs hat die Bibliothek schon.',
     allThere: 'Die Bibliothek hat alle diese Songs schon.',
+    better:
+      'Ein Song ist hier in besserer Qualität als in der Bibliothek. | {n} Songs sind hier in besserer Qualität als in der Bibliothek.',
+    replaced: 'einer ersetzt eine alte Datei | {n} ersetzen alte Dateien',
     unreadable: 'Eine Datei lässt sich nicht lesen. | {n} Dateien lassen sich nicht lesen.',
     doubt: {
       missing: 'Nur {have} von {of} Songs sind da',
@@ -847,6 +850,21 @@ export default {
     failedMany: 'Ein Album wurde nicht hinzugefügt | {n} Alben wurden nicht hinzugefügt',
     failedManyHint: 'Warum, steht unter Werkzeuge > Import.',
     bench: {
+      listening: 'Beacon hört sich die Datei in der Bibliothek noch an...',
+      damaged: 'Die Datei in der Bibliothek ist beschädigt',
+      otherCut: 'Andere Schnittfassung: hier {here}, in der Bibliothek {there}',
+      replace: 'Die in der Bibliothek ersetzen',
+      both: 'Kommt zusätzlich zu der in der Bibliothek',
+      upgrades:
+        'Ein Song ist hier besser als in der Bibliothek, oder er ist dort beschädigt. | {n} Songs sind hier besser als in der Bibliothek, oder sie sind dort beschädigt.',
+      replaceAll: 'Ersetzen | Diese {n} ersetzen',
+      willReplace:
+        'Einer ersetzt eine alte Datei, die sich 30 Tage lang wiederherstellen lässt. | {n} ersetzen alte Dateien, die sich 30 Tage lang wiederherstellen lassen.',
+      quality: {
+        better: 'Hier in besserer Qualität',
+        same: 'Etwa gleiche Qualität',
+        worse: 'Hier in schlechterer Qualität',
+      },
       include: '{title} hinzufügen',
       there: 'Schon in der Bibliothek: {path}',
       someThere:
@@ -857,6 +875,8 @@ export default {
       queued: 'Das Album wird hinzugefügt.',
     },
     refused: {
+      damaged:
+        'Diese Datei ist selbst beschädigt und ersetzt deshalb nicht die in der Bibliothek. Lass sie weg oder füge sie hinzu, ohne zu ersetzen.',
       no_library: 'Es gibt keine Bibliothek, in die es könnte.',
       no_space: 'Auf dem Laufwerk der Bibliothek ist nicht genug Platz.',
       not_found: 'Das Album liegt nicht mehr im Import-Ordner.',

@@ -20,6 +20,9 @@
       <p v-if="there" class="text-body-small text-medium-emphasis">
         {{ songs ? $t('importing.there', { n: $n(there) }, there) : $t('importing.allThere') }}
       </p>
+      <p v-if="better" class="text-body-small import-row__better">
+        {{ $t('importing.better', { n: $n(better) }, better) }}
+      </p>
       <p v-if="refusal" class="text-body-small text-error" role="alert">{{ refusal }}</p>
     </div>
     <div v-if="underway" class="import-row__progress">
@@ -120,6 +123,10 @@ export default {
     },
     there(): number {
       return this.album.there[this.library] ?? 0
+    },
+    /** Reason enough to open an album the library has. */
+    better(): number {
+      return this.canOpen ? (this.album.better[this.library] ?? 0) : 0
     },
     /** How many a library could still get. */
     songs(): number {
@@ -232,6 +239,10 @@ a.import-row__name:hover {
 a.import-row__name:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 2px;
+}
+
+.import-row__better {
+  color: rgb(var(--v-theme-primary));
 }
 
 .import-row__progress {

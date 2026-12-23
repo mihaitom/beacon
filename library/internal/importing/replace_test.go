@@ -1,0 +1,389 @@
+package importing
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"go.senan.xyz/taglib"
+
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/testmusic"
+)
+
+func (e *env) there(closer bool) map[string]There {
+	e.t.Helper()
+	a := e.only()
+	all, err := e.job.Present(e.ctx, []Album{a}, closer)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	out := map[string]There{}
+	for _, s := range a.Songs() {
+		if t, has := all[e.lib.ID][s.ID]; has {
+			out[s.Path] = t
+		}
+	}
+	return out
+}
+
+func (e *env) listen() {
+	for e.job.listenNext(e.ctx) {
+	}
+}
+
+// ── which songs are the same ────────────────────────────────────────────────
+
+func TestAnotherVersionIsAnotherSong(t *testing.T) {
+	for title, there := range map[string]bool{
+		"Song":                  true,
+		"Song (Radio Edit)":     true,
+		"Song (2012 Remaster)":  true,
+		"Song (Live)":           false,
+		"Song (Acoustic)":       false,
+		"Song (Somebody Remix)": false,
+		"Song - Extended Mix":   false,
+		"Other Song":            false,
+	} {
+		t.Run(title, func(t *testing.T) {
+			e := newEnv(t)
+			e.have("x.mp3", tagged("Song", "A", "Tide", 1, ""))
+			testmusic.Write(t, e.in, "drop/a.flac", tagged(title, "A feat. B", "Tide", 1, ""))
+			if got := len(e.there(false)) == 1; got != there {
+				t.Errorf("there: %v", got)
+			}
+		})
+	}
+}
+
+// Another length is another cut or another song: the sound says which, in
+// the background first, and before anything is done for certain.
+func TestAnotherLengthIsListenedTo(t *testing.T) {
+	for _, alike := range []bool{true, false} {
+		e := newEnv(t)
+		e.alike = alike
+		e.have("x.mp3", tagged("Song", "A", "Tide", 1, ""))
+		if _, err := e.store.DB().Exec(`UPDATE song SET duration = 200`); err != nil {
+			t.Fatal(err)
+		}
+		testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+		if got := e.there(false)["drop/a.flac"]; !got.Checking || e.heard != 0 {
+			t.Errorf("not known yet: %+v, heard %d", got, e.heard)
+		}
+		e.listen()
+		got, there := e.there(false)["drop/a.flac"]
+		if there != alike || got.OtherCut != alike || got.Checking || e.heard != 1 {
+			t.Errorf("alike %v: %v %+v, heard %d", alike, there, got, e.heard)
+		}
+	}
+}
+
+// ── replacing ───────────────────────────────────────────────────────────────
+
+func (e *env) replace() {
+	e.t.Helper()
+	a := e.only()
+	var ids []string
+	for _, s := range a.Songs() {
+		ids = append(ids, s.ID)
+	}
+	e.take(Take{ID: a.ID, Revision: a.Revision, Songs: ids, Replace: ids})
+}
+
+func (e *env) scan() {
+	e.t.Helper()
+	if err := e.sc.Run(e.ctx); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) songs() map[string]string {
+	e.t.Helper()
+	all, err := e.store.DuplicateCandidates(e.ctx, nil)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, s := range all {
+		out[s.Path] = s.ID
+	}
+	return out
+}
+
+func TestABetterFileTakesTheOldOnesPlace(t *testing.T) {
+	e := newEnv(t)
+	e.have("Old/place.mp3", tagged("Song", "A", "Tide", 1, ""))
+	write(t, e.root, "Old/place.lrc", "words")
+	user, err := e.store.CreateUser(e.ctx, "u", "h", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.DB().Exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at, rating, play_count)
+		VALUES (?, 'song', ?, 5, 4, 7)`, user.ID, e.songs()["Old/place.mp3"]); err != nil {
+		t.Fatal(err)
+	}
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	if got := e.there(false)["drop/a.flac"]; got.Quality != 1 || got.Format != "MP3" {
+		t.Errorf("%+v", got)
+	}
+	e.replace()
+	if st := e.job.Status(); len(st.Taken) != 1 || st.Taken[0].Replaced != 1 {
+		t.Fatalf("%+v", st)
+	}
+	// Until a scan has read the new one, the old one stays.
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root, "Old/place.flac", "Old/place.lrc", "Old/place.mp3")
+	if e.job.nextLook() != lookForScan {
+		t.Error("nothing looks for it")
+	}
+	e.scan()
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root, ".beacon-duplicates/Old/place.mp3", "Old/place.flac", "Old/place.lrc")
+	var plays, rating int
+	if err := e.store.DB().QueryRow(`SELECT play_count, rating FROM annotation WHERE item_id = ?`,
+		e.songs()["Old/place.flac"]).Scan(&plays, &rating); err != nil || plays != 7 || rating != 4 {
+		t.Errorf("the history did not go along: %d %d %v", plays, rating, err)
+	}
+	if open, _ := e.store.ImportReplacements(e.ctx); len(open) != 0 {
+		t.Errorf("%v", open)
+	}
+}
+
+func TestTheNewFileGetsTheOldOnesName(t *testing.T) {
+	e := newEnv(t)
+	e.have("Old/place.flac", tagged("Song", "A", "Tide", 1, ""))
+	id := e.songs()["Old/place.flac"]
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song (Radio Edit)", "A", "Tide", 1, ""))
+	e.replace()
+	e.scan()
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root, ".beacon-duplicates/Old/place.flac", "Old/place.flac")
+	now := e.songs()
+	if len(now) != 1 || now["Old/place.flac"] == "" || now["Old/place.flac"] == id {
+		t.Errorf("%v", now)
+	}
+	e.scan()
+	if again := e.songs(); again["Old/place.flac"] != now["Old/place.flac"] {
+		t.Errorf("another song after the next scan: %v, %v", now, again)
+	}
+	if at := e.job.Status().Taken[0].Path; at != "Old/place.flac" {
+		t.Errorf("the list links to %s", at)
+	}
+}
+
+func TestOnlyWhatIsAskedForIsReplaced(t *testing.T) {
+	e := newEnv(t)
+	e.have("x.mp3", tagged("Song", "A", "Tide", 1, ""))
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	a := e.only()
+	e.take(Take{ID: a.ID, Revision: a.Revision, Songs: []string{a.Songs()[0].ID}})
+	e.scan()
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root, "A/Tide/01 Song.flac", "x.mp3")
+}
+
+func TestAnOldFileThatChangedIsNotReplaced(t *testing.T) {
+	e := newEnv(t)
+	old := e.root + "/x.mp3"
+	e.have("x.mp3", tagged("Song", "A", "Tide", 1, ""))
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	e.only()
+	later := time.Now().Add(time.Hour)
+	os.Chtimes(old, later, later)
+	e.replace()
+	if a := e.job.Status().Albums[0]; a.Error != tagging.KeyChanged {
+		t.Errorf("%+v", a)
+	}
+	e.holds(e.root, "x.mp3")
+	e.holds(e.in, "drop/a.flac")
+}
+
+// ── damaged files ───────────────────────────────────────────────────────────
+
+// broken cuts a file off after its first part, as a copy that broke off.
+func broken(t *testing.T, path string) {
+	t.Helper()
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, fi.Size()*6/10); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func tune(t *testing.T, root, rel string, tags map[string][]string) string {
+	t.Helper()
+	p := filepath.Join(root, rel)
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	testmusic.Tune(t, p, 1, 20, 0)
+	if err := taglib.WriteTags(p, tags, 0); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestADamagedSongIsFoundAndReplacedByAWorseOne(t *testing.T) {
+	for _, suffix := range []string{"flac", "mp3"} {
+		t.Run(suffix, func(t *testing.T) {
+			e := newEnv(t)
+			broken(t, tune(t, e.root, "x."+suffix, tagged("Song", "A", "Tide", 1, "")))
+			e.have("whole.flac", tagged("Whole", "A", "Tide", 2, ""))
+			tune(t, e.in, "drop/a.mp3", tagged("Song", "A", "Tide", 1, ""))
+			testmusic.Write(t, e.in, "drop/b.mp3", tagged("Whole", "A", "Tide", 2, ""))
+			e.alike = true
+			if first := e.there(true)["drop/a.mp3"]; !first.Checking {
+				t.Errorf("known at once: %+v", first)
+			}
+			e.listen()
+			e.there(true)
+			e.listen()
+			got := e.there(true)
+			if a, b := got["drop/a.mp3"], got["drop/b.mp3"]; !a.Damaged || a.Checking || b.Damaged || b.Checking {
+				t.Errorf("%+v\n%+v", a, b)
+			}
+		})
+	}
+}
+
+func TestADamagedFileReplacesNothing(t *testing.T) {
+	e := newEnv(t)
+	tune(t, e.root, "x.mp3", tagged("Song", "A", "Tide", 1, ""))
+	e.scan()
+	broken(t, tune(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, "")))
+	e.replace()
+	if a := e.job.Status().Albums[0]; a.Error != "damaged" || !strings.Contains(a.Detail, "a.flac") {
+		t.Errorf("%+v", a)
+	}
+	e.holds(e.root, "x.mp3")
+	e.holds(e.in, "drop/a.flac")
+}
+
+// ── a power cut ─────────────────────────────────────────────────────────────
+
+// After one, the names in the library and the journal's last lines can be
+// lost although the originals are gone: the copy is all there is.
+func TestAPowerCutNeverCostsTheLastCopy(t *testing.T) {
+	e := newEnv(t)
+	from := testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	fi, _ := os.Lstat(from)
+	f := &file{rel: "drop/a.flac", abs: from, size: fi.Size(), mod: fi.ModTime()}
+	copied := filepath.Join(e.root, Folder, copyName(f, ".flac"))
+	os.MkdirAll(filepath.Dir(copied), 0o755)
+	if err := copyChecked(e.ctx, f, copied); err != nil {
+		t.Fatal(err)
+	}
+	write(t, e.root, Folder+"/"+copyName(f, ".flac")+".part", "half")
+	os.RemoveAll(filepath.Dir(from))
+
+	// The import folder empty, or its share away: nobody knows.
+	e.job.settleOpen(e.ctx)
+	if got := files(t, e.root); len(got) == 0 {
+		t.Fatal("the last copy is gone")
+	}
+	testmusic.Write(t, e.in, "other/b.flac", tagged("B", "B", "B", 1, ""))
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root)
+	e.holds(e.in, "other/b.flac", RescueFolder+"/A - Song.flac")
+}
+
+func TestACopyWhoseOriginalIsThereIsClearedAway(t *testing.T) {
+	e := newEnv(t)
+	from := testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	fi, _ := os.Lstat(from)
+	write(t, e.root, Folder+"/"+copyName(&file{rel: "drop/a.flac", size: fi.Size(), mod: fi.ModTime()}, ".flac"), "a copy")
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root)
+	e.holds(e.in, "drop/a.flac")
+}
+
+func TestWithoutTheDisksWordTheOriginalsStay(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	was := syncFolder
+	t.Cleanup(func() { syncFolder = was })
+	var asked []string
+	syncFolder = func(dir string) error {
+		asked = append(asked, dir)
+		if strings.HasSuffix(dir, "/A") {
+			return errors.New("no")
+		}
+		return nil
+	}
+	a := e.only()
+	e.take(Take{ID: a.ID, Revision: a.Revision})
+	e.holds(e.in, "drop/one.flac", "drop/two.mp3")
+	if len(files(t, e.root)) != 2 || len(asked) < 2 {
+		t.Errorf("%v, synced %v", files(t, e.root), asked)
+	}
+	for _, r := range e.rows() {
+		if r.State != store.ImportKept {
+			t.Errorf("%+v", r)
+		}
+	}
+}
+
+func TestEveryNewFolderIsSyncedBeforeAnOriginalGoes(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	was := syncFolder
+	t.Cleanup(func() { syncFolder = was })
+	seen := map[string]bool{}
+	syncFolder = func(dir string) error {
+		seen[dir] = true
+		if len(files(t, e.in)) != 2 {
+			t.Errorf("an original is gone before %s was synced", dir)
+		}
+		return nil
+	}
+	a := e.only()
+	e.take(Take{ID: a.ID, Revision: a.Revision})
+	for _, dir := range []string{"", "A", "A/Low Tide (1999)"} {
+		if !seen[filepath.Join(e.root, dir)] {
+			t.Errorf("%q was not synced", dir)
+		}
+	}
+}
+
+// ── waiting in line ─────────────────────────────────────────────────────────
+
+func TestAnAlbumInLineGoesByThePathOfItsTurn(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	a := e.only()
+	if err := e.ask(Take{ID: a.ID, Revision: a.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	e.pattern("{title}")
+	p, _ := e.job.nextTake()
+	e.job.take(e.ctx, p)
+	e.holds(e.root, "One.flac", "Two.mp3")
+}
+
+func TestACoverThatIsThereIsNotKeptTwice(t *testing.T) {
+	e := newEnv(t)
+	write(t, e.root, "A/Low Tide (1999)/cover.jpg", "picture")
+	e.album()
+	write(t, e.in, "drop/cover.jpg", "picture")
+	a := e.only()
+	e.take(Take{ID: a.ID, Revision: a.Revision})
+	at := "A/Low Tide (1999)/"
+	e.holds(e.root, at+"01 One.flac", at+"02 Two.mp3", at+"cover.jpg")
+	e.holds(e.in)
+}
+
+func TestAnOldFileWrittenBeforeItsTurnStays(t *testing.T) {
+	e := newEnv(t)
+	e.have("x.mp3", tagged("Song", "A", "Tide", 1, ""))
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	e.replace()
+	e.scan()
+	later := time.Now().Add(time.Hour)
+	os.Chtimes(filepath.Join(e.root, "x.mp3"), later, later)
+	e.job.settleOpen(e.ctx)
+	e.holds(e.root, "x.flac", "x.mp3")
+}

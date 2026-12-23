@@ -51,6 +51,7 @@ type Song struct {
 	Path     string
 	Revision string
 	Duration float64
+	Bitrate  int // kbit/s
 	Size     int64
 	Format   string
 	Fields   map[string][]string
@@ -65,7 +66,7 @@ type song struct {
 	*file
 	raw   map[string][]string // its tags as TagLib keys them
 	track tags.Track
-	known store.MoveInSong
+	known store.AlbumSong
 }
 
 // unfinished are names of downloads under way, or files beside one.
@@ -78,6 +79,7 @@ var junk = map[string]bool{".ds_store": true, "thumbs.db": true, "desktop.ini": 
 
 // look walks the folder and works out its albums.
 func (j *Job) look(ctx context.Context) {
+	j.settleOpen(ctx)
 	state, removes := j.reach(ctx)
 	if state != OK {
 		j.mu.Lock()
@@ -91,7 +93,6 @@ func (j *Job) look(ctx context.Context) {
 	j.mu.Lock()
 	changes := j.changes
 	j.mu.Unlock()
-	j.recover(ctx)
 	hidden, kept, err := j.hidden(ctx)
 	if err != nil {
 		j.log.Error("what stayed in the import folder is not known", "err", err)
@@ -510,13 +511,16 @@ func (j *Job) read(f *file) *song {
 		s.Locked = tagging.LockedUnsupported
 	}
 	s.raw, s.track, s.Duration, s.Fields, s.HasCover = edit.Tags, read.Track, read.Props.Duration, edit.Fields, edit.HasFront()
-	s.known = songAs(read.Track, s.Duration)
+	s.Bitrate = read.Props.BitRate
+	s.known = songAs(s, read.Track)
 	return s
 }
 
-func songAs(t tags.Track, duration float64) store.MoveInSong {
-	return store.MoveInSong{Title: t.Title, Artist: t.DisplayArtist, Album: t.Album, Disc: t.Disc, Track: t.Track,
-		Duration: duration, Recording: t.MBRecordingID, ISRC: t.ISRC}
+// songAs is a file with these tags, as the library knows its songs.
+func songAs(s *song, t tags.Track) store.AlbumSong {
+	return store.AlbumSong{DuplicateCandidate: store.DuplicateCandidate{ID: s.ID, LibraryPath: strings.TrimSuffix(s.abs, "/"+s.rel),
+		Path: s.rel, Suffix: strings.ToLower(s.Format), Bitrate: s.Bitrate, Size: s.size, Mtime: s.mod.UnixNano(), Duration: s.Duration,
+		Artist: t.DisplayArtist, Title: t.Title, Recording: t.MBRecordingID}, Album: t.Album, Track: t.Track, Disc: t.Disc}
 }
 
 func format(rel string) string { return strings.ToUpper(strings.TrimPrefix(path.Ext(rel), ".")) }
