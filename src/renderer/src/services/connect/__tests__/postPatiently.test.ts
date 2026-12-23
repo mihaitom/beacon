@@ -1,34 +1,82 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+// Calls that outlast a proxy: asked again until they answer, over broken
+// connections too, and stopped when nobody wants them any more.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { fetchConnect } from '../http'
-import { postPatiently } from '../tagging'
+import { ConnectApiError } from '../http'
+import { isLostAnswer, postPatiently } from '../tagging'
 
-vi.mock('../http', () => ({ fetchConnect: vi.fn(), ConnectApiError: class extends Error {} }))
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+const gateway = () => new Response('<html>504 Gateway Time-out</html>', { status: 504 })
+const pending = () => json({ pending: 'x' })
+
+let posts: (() => Promise<Response> | Response)[]
+let asked: string[]
+let cancelled: string[]
 
 beforeEach(() => {
+  vi.useFakeTimers()
   setActivePinia(createPinia())
-  vi.mocked(fetchConnect).mockReset()
+  posts = []
+  asked = []
+  cancelled = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, { method }: RequestInit) => {
+      if (method === 'DELETE') {
+        cancelled.push(url.split('/calls/')[1]!)
+        return json({})
+      }
+      asked.push(url.split('?call=')[1]!)
+      return (posts.length > 1 ? posts.shift()! : posts[0]!)()
+    }),
+  )
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
-it('asks again until the library is done', async () => {
-  vi.mocked(fetchConnect)
-    .mockResolvedValueOnce({ pending: 'a b' })
-    .mockResolvedValueOnce({ pending: 'a b' })
-    .mockResolvedValueOnce({ token: 't' })
+it('asks for the same call again until the library is done', async () => {
+  posts = [pending, pending, () => json({ token: 't' })]
   expect(await postPatiently('/x', { library: 1 })).toEqual({ token: 't' })
-  expect(vi.mocked(fetchConnect).mock.calls.map(([path]) => path)).toEqual([
-    '/x',
-    '/x?pending=a%20b',
-    '/x?pending=a%20b',
-  ])
+  expect(asked).toHaveLength(3)
+  expect(new Set(asked).size).toBe(1)
+  expect(cancelled).toEqual([])
 })
 
-it('stops asking once nobody waits any more', async () => {
-  const asking = new AbortController()
-  vi.mocked(fetchConnect).mockImplementation(async () => {
-    asking.abort()
-    return { pending: 'a' }
-  })
-  await expect(postPatiently('/x', {}, asking.signal)).rejects.toThrow()
-  expect(fetchConnect).toHaveBeenCalledOnce()
+it('gets the answer although the connection broke, from the first request on', async () => {
+  const offline = () => Promise.reject(new TypeError('Failed to fetch'))
+  posts = [offline, gateway, pending, offline, () => json({ id: 'c' })]
+  const answer = postPatiently('/x', {})
+  await vi.runAllTimersAsync()
+  expect(await answer).toEqual({ id: 'c' })
+  expect(new Set(asked).size).toBe(1)
+})
+
+it('gives up in the end, and says that the answer was lost', async () => {
+  posts = [gateway]
+  const failed = postPatiently('/x', {}).catch((error: unknown) => error)
+  await vi.runAllTimersAsync()
+  expect(isLostAnswer(await failed)).toBe(true)
+})
+
+it('takes a refusal for the answer', async () => {
+  posts = [() => json({ detail: 'changed' }, 409)]
+  const error = await postPatiently('/x', {}).catch((e: unknown) => e)
+  expect(error).toBeInstanceOf(ConnectApiError)
+  expect(isLostAnswer(error)).toBe(false)
+  expect(asked).toHaveLength(1)
+})
+
+it('has the library stop, and still waits for what came of it', async () => {
+  const stop = new AbortController()
+  posts = [
+    () => {
+      stop.abort()
+      return pending()
+    },
+    () => json({ detail: 'cancelled' }, 409),
+  ]
+  await expect(postPatiently('/x', {}, stop.signal)).rejects.toThrow('cancelled')
+  expect(new Set(cancelled)).toEqual(new Set(asked))
 })

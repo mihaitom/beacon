@@ -60,3 +60,30 @@ it('draws and fetches only what is looked at, anywhere in the list', async () =>
     expect(file.element.getBoundingClientRect().right).toBeLessThanOrEqual(box.right)
   }
 })
+
+it('asks once for a page under way, and again after it failed', async () => {
+  let answer: { resolve: (rows: { from: string }[]) => void; reject: (e: Error) => void }
+  const load = vi.fn(
+    () => new Promise<{ from: string }[]>((resolve, reject) => (answer = { resolve, reject })),
+  )
+  wrapper = mount(PathList, {
+    props: { total: 3, load, label: 'All' },
+    attachTo: document.body,
+    global: { plugins: [createVuetify({ components, directives }), i18n, createPinia()] },
+  })
+  const scroller = wrapper.find('.path-list__rows')
+  await scroller.trigger('scroll')
+  await settled()
+  expect(load).toHaveBeenCalledTimes(1)
+
+  answer!.reject(new Error('no answer'))
+  await settled()
+  expect(wrapper.text()).toContain('no answer')
+  // Too short to scroll: the button is the only way.
+  await wrapper.find('.path-list__failure button').trigger('click')
+  expect(load).toHaveBeenCalledTimes(2)
+  answer!.resolve(['a', 'b', 'c'].map((from) => ({ from })))
+  await settled()
+  expect(wrapper.text()).not.toContain('no answer')
+  expect(wrapper.findAll('.path-list__file')).toHaveLength(3)
+})

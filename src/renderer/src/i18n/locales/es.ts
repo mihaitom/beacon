@@ -603,6 +603,8 @@ export default {
       },
       confirm: 'Renombrar un archivo | Renombrar {n} archivos',
       checkAgain: 'Comprobar de nuevo',
+      lost: 'La biblioteca no responde. Puede que se esté renombrando de todos modos: lo verás en Herramientas > Etiquetas.',
+      notKept: 'Esta lista ya no está. Vuelve a comprobar para verla.',
       nothingDone: 'No se ha renombrado ningún archivo.',
       saved: 'Archivos renombrados: {name}',
       notSaved: 'Archivos no renombrados: {name}',

@@ -2,7 +2,10 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"path"
 	"slices"
@@ -123,8 +126,9 @@ func (s *Server) pathsPreview(r *http.Request, _ *caller) (any, error) {
 		if err != nil {
 			return nil, tagRefusal(err)
 		}
-		s.plans.keep(plan)
-		return pathsShownOf(plan), nil
+		shown := pathsShownOf(plan)
+		shown["list"] = s.plans.keep(plan)
+		return shown, nil
 	})
 }
 
@@ -140,10 +144,11 @@ type PathsReason struct {
 
 func pathsShownOf(plan tagging.PathPlan) map[string]any {
 	songs, renamed, folders := 0, 0, map[string]bool{}
-	var examples []PathMove
+	var examples, others []PathMove
 	seen := map[string]bool{}
 	for _, m := range plan.Moves {
 		if m.SongID == "" {
+			others = append(others, pathMoveOf(m))
 			continue
 		}
 		songs++
@@ -164,6 +169,9 @@ func pathsShownOf(plan tagging.PathPlan) map[string]any {
 			moves = append(moves, pathMoveOf(m))
 		}
 	} else {
+		if len(examples) == 0 {
+			examples = others // left behind by an earlier renaming
+		}
 		n := min(len(examples), pathsExamples)
 		for i := range n {
 			moves = append(moves, examples[i*len(examples)/n])
@@ -188,39 +196,52 @@ func pathsShownOf(plan tagging.PathPlan) map[string]any {
 		"stays": stays, "stayCount": len(plan.Stays), "reasons": reasons}
 }
 
-// plans keeps the last few plans shown, by their token.
+// plans keeps the last few plans shown, by a name for their lists. Not by
+// their token, which says only what moves: plans that move nothing share it.
 type plans struct {
 	mu   sync.Mutex
-	last []tagging.PathPlan
+	last []plannedList
+}
+
+type plannedList struct {
+	name string
+	tagging.PathPlan
 }
 
 const plansKept = 3
 
-func (p *plans) keep(plan tagging.PathPlan) {
+func (p *plans) keep(plan tagging.PathPlan) string {
+	sum := sha256.New()
+	fmt.Fprintf(sum, "%s\n", plan.Token)
+	for _, st := range plan.Stays {
+		fmt.Fprintf(sum, "%s\x00%s\x00%s\n", st.Path, st.Reason, st.Detail)
+	}
+	name := hex.EncodeToString(sum.Sum(nil))
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.last = slices.DeleteFunc(p.last, func(o tagging.PathPlan) bool { return o.Token == plan.Token })
-	p.last = append(p.last, plan)
+	p.last = slices.DeleteFunc(p.last, func(o plannedList) bool { return o.name == name })
+	p.last = append(p.last, plannedList{name, plan})
 	if len(p.last) > plansKept {
 		p.last = slices.Delete(p.last, 0, len(p.last)-plansKept)
 	}
+	return name
 }
 
-func (p *plans) get(token string) (tagging.PathPlan, bool) {
+func (p *plans) get(name string) (tagging.PathPlan, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	i := slices.IndexFunc(p.last, func(o tagging.PathPlan) bool { return o.Token == token })
+	i := slices.IndexFunc(p.last, func(o plannedList) bool { return o.name == name })
 	if i < 0 {
 		return tagging.PathPlan{}, false
 	}
-	return p.last[i], true
+	return p.last[i].PathPlan, true
 }
 
-// pathsPlanned is GET /tagging/paths/plans/{token}: a page of a plan shown
+// pathsPlanned is GET /tagging/paths/plans/{list}: a page of a plan shown
 // before, its moves or with ?reason= the files that stay for it. One no
 // longer kept is refused as changed: it has to be made again.
 func (s *Server) pathsPlanned(r *http.Request, _ *caller) (any, error) {
-	plan, kept := s.plans.get(r.PathValue("token"))
+	plan, kept := s.plans.get(r.PathValue("list"))
 	if !kept {
 		return nil, tagRefusal(tagwrite.ErrChanged)
 	}
@@ -251,9 +272,9 @@ func (s *Server) pathsRename(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.patiently(r, func(context.Context) (any, error) {
-		// Not the call's own: the moving goes on after the answer.
-		id, err := s.tagging.MovePaths(s.ctx, s.tagGuard, req)
+	return s.patiently(r, func(asked context.Context) (any, error) {
+		// The moving goes on after the answer, the planning does not.
+		id, err := s.tagging.MovePaths(s.ctx, asked, s.tagGuard, req)
 		if err != nil {
 			return nil, tagRefusal(err)
 		}

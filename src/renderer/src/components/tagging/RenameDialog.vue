@@ -4,7 +4,7 @@
       <v-card-title class="rename-dialog__title">
         {{ $t('tagging.rename.title', { name: request.name }) }}
       </v-card-title>
-      <v-card-text class="rename-dialog">
+      <v-card-text ref="body" class="rename-dialog">
         <div v-if="loading" class="rename-dialog__checking" role="status">
           <v-progress-linear indeterminate color="primary" height="6" rounded />
           <p class="text-body-medium">{{ $t('tagging.rename.checking') }}</p>
@@ -24,15 +24,16 @@
           <template v-if="plan && !stale">
             <template v-if="listed">
               <v-btn
+                ref="back"
                 variant="text"
                 prepend-icon="mdi-arrow-left"
                 class="rename-dialog__back"
-                @click="listed = null"
+                @click="overview"
               >
                 {{ $t('tagging.rename.overview') }}
               </v-btn>
               <path-list
-                :key="listed.reason ?? ''"
+                :key="listed.name"
                 :total="listed.total"
                 :load="listed.load"
                 :label="listed.label"
@@ -72,6 +73,7 @@
                   rounded="pill"
                   prepend-icon="mdi-format-list-bulleted"
                   class="rename-dialog__more"
+                  data-list="moves"
                   @click="listMoves"
                 >
                   {{ $t('tagging.rename.showAll', { n: $n(plan.moveCount) }) }}
@@ -99,6 +101,7 @@
                       <v-btn
                         variant="text"
                         size="small"
+                        :data-list="one.reason"
                         :aria-label="`${$t('tagging.rename.show')}: ${$t(`tagging.rename.reason.${one.reason}`)}`"
                         @click="listStays(one)"
                       >
@@ -117,7 +120,7 @@
       </v-card-text>
       <v-card-actions>
         <v-spacer />
-        <v-btn variant="text" @click="close">
+        <v-btn variant="text" :loading="cancelling" @click="close">
           {{ $t(saving || !plan?.moveCount ? 'common.close' : 'common.cancel') }}
         </v-btn>
         <v-btn
@@ -135,6 +138,7 @@
 </template>
 
 <script lang="ts">
+import type { VBtn, VCardText } from 'vuetify/components'
 import { emitter } from '@/emitter'
 import {
   plannedMoves,
@@ -145,14 +149,14 @@ import {
   type StaysReason,
 } from '@/services/connect/filePaths'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
-import { describeTagError } from '@/services/connect/tagging'
+import { describeTagError, isLostAnswer } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
 import type { AppEvents } from '@/types/events'
 import PathList, { type PathRow } from './PathList.vue'
 import TagSaveProgress from './TagSaveProgress.vue'
 
 interface Listed {
-  reason?: StaysReason
+  name: StaysReason | 'moves'
   total: number
   label: string
   load: (offset: number, limit: number) => Promise<PathRow[]>
@@ -167,6 +171,8 @@ function fresh() {
     stale: false,
     starting: false,
     saving: false,
+    /** The library was asked to stop, and has not answered yet. */
+    cancelling: false,
     /** The full list open in place of the overview. */
     listed: null as Listed | null,
   }
@@ -244,25 +250,53 @@ export default {
       }
     },
     listMoves(): void {
-      const { token, moveCount } = this.plan!
-      this.listed = {
+      const { list, moveCount } = this.plan!
+      this.openList({
+        name: 'moves',
         total: moveCount,
         label: this.$t('tagging.rename.showAll', { n: this.$n(moveCount) }),
-        load: (offset, limit) => plannedMoves(token, offset, limit),
-      }
+        load: (offset, limit) => plannedMoves(list, offset, limit),
+      })
     },
     listStays({ reason, count }: RenamePlan['reasons'][number]): void {
-      const { token } = this.plan!
-      this.listed = {
-        reason,
+      const { list } = this.plan!
+      this.openList({
+        name: reason,
         total: count,
         label: this.$t(`tagging.rename.reason.${reason}`),
         load: async (offset, limit) =>
-          (await plannedStays(token, reason, offset, limit)).map((file) => ({
+          (await plannedStays(list, reason, offset, limit)).map((file) => ({
             from: file.path,
             note: this.whyOf(file),
           })),
+      })
+    },
+    /** Opens a full list. The button pressed goes away with the overview,
+     * so the focus moves along, and back again after. */
+    openList(listed: Listed): void {
+      const { opening } = this
+      const load: Listed['load'] = async (offset, limit) => {
+        try {
+          return await listed.load(offset, limit)
+        } catch (error) {
+          // The library does not keep this plan any more.
+          if (opening === this.opening && ownLibraryErrorKey(error) === 'changed') {
+            this.failure = this.$t('tagging.rename.notKept')
+            this.stale = true
+          }
+          throw error
+        }
       }
+      this.listed = { ...listed, load }
+      this.$nextTick(() => (this.$refs.back as VBtn | undefined)?.$el.focus())
+    },
+    overview(): void {
+      const name = this.listed?.name
+      this.listed = null
+      this.$nextTick(() => {
+        const body = (this.$refs.body as VCardText | undefined)?.$el as HTMLElement | undefined
+        body?.querySelector<HTMLElement>(`[data-list="${name}"]`)?.focus()
+      })
     },
     whyOf(file: PathStays): string {
       if (file.reason === 'missing') {
@@ -271,8 +305,15 @@ export default {
       }
       return this.$t(`tagging.rename.why.${file.reason}`, { path: file.detail })
     },
-    /** A renaming under way goes on, and has its own notice at the end. */
+    /** One still being checked is stopped, and the dialog stays until that
+     * is certain: it can be too late. Files already moving go on, with a
+     * notice at the end. A second try closes it whatever comes. */
     close(): void {
+      if (this.starting && !this.saving && !this.cancelling) {
+        this.cancelling = true
+        this.asking?.abort()
+        return
+      }
       this.opening += 1
       this.asking?.abort()
       this.open = false
@@ -281,12 +322,20 @@ export default {
       if (!this.request || !this.plan || this.starting) return
       const { opening, request, plan } = this
       const still = (): boolean => opening === this.opening
+      const asking = (this.asking = new AbortController())
       this.starting = true
       this.failure = ''
       try {
-        const change = await useTaggingStore().rename({ ...request, token: plan.token }, () => {
-          if (still()) this.saving = true
-        })
+        const started = (): void => {
+          if (!still()) return
+          this.saving = true
+          this.cancelling = false
+        }
+        const change = await useTaggingStore().rename(
+          { ...request, token: plan.token },
+          started,
+          asking.signal,
+        )
         if (!still()) return
         if (change?.state === 'failed') {
           this.failure = this.$t('tagging.rename.nothingDone')
@@ -296,12 +345,18 @@ export default {
         this.open = false
       } catch (error) {
         if (!still()) return
-        this.failure = describeTagError(error, this.$t)
-        this.stale = ownLibraryErrorKey(error) === 'changed'
+        if (ownLibraryErrorKey(error) === 'cancelled') {
+          this.open = false
+          return
+        }
+        const lost = isLostAnswer(error)
+        this.failure = lost ? this.$t('tagging.rename.lost') : describeTagError(error, this.$t)
+        this.stale = lost || ownLibraryErrorKey(error) === 'changed'
       } finally {
         if (still()) {
           this.starting = false
           this.saving = false
+          this.cancelling = false
         }
       }
     },

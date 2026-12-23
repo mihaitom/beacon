@@ -67,8 +67,9 @@ export const useTaggingStore = defineStore('tagging', {
     async rename(
       request: RenameTarget & { name: string; token: string },
       started: () => void = () => {},
+      signal?: AbortSignal,
     ): Promise<TagChange | null> {
-      const { id } = await startRename(request)
+      const { id } = await startRename(request, signal)
       started()
       return this.follow(id, request.name, { albums: request.albums })
     },

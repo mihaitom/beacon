@@ -17,7 +17,9 @@ import (
 // Undo starts putting back what a change replaced, wherever the files
 // still hold what it wrote. It is a change of its own, so it can be taken
 // back too. A hardlinked file was allowed to be written once already.
-func (j *Job) Undo(ctx context.Context, guard Guard, id string, confirm []string) (string, error) {
+//
+// Planning ends with asked, the undo itself with ctx.
+func (j *Job) Undo(ctx, asked context.Context, guard Guard, id string, confirm []string) (string, error) {
 	target, err := j.store.TagChangeByID(ctx, id)
 	if err != nil {
 		return "", err
@@ -31,14 +33,14 @@ func (j *Job) Undo(ctx context.Context, guard Guard, id string, confirm []string
 		return "", ErrNothingLeft
 	}
 	if target.What == store.ChangePaths {
-		return j.begin(ctx, guard, store.TagChange{Kind: store.TagUndo, What: store.ChangePaths, TargetID: id, Name: target.Name},
+		return j.begin(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, What: store.ChangePaths, TargetID: id, Name: target.Name},
 			func(c store.TagChange) (int, func(), error) {
-				moves, err := j.planUndoPaths(ctx, id)
+				moves, err := j.planUndoPaths(asked, id)
 				return j.moving(ctx, c, moves, err)
 			})
 	}
-	return j.start(ctx, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name}, confirm, true,
-		func() ([]step, []picture, error) { return j.planUndo(ctx, id) })
+	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name}, confirm, true,
+		func() ([]step, []picture, error) { return j.planUndo(asked, id) })
 }
 
 // SkippedSong stands for a whole file that is gone.
@@ -72,6 +74,9 @@ func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error
 	var images []picture
 	releaseChanged := false
 	for _, f := range files {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
 		if !f.Written {
 			continue
 		}

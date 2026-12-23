@@ -64,8 +64,8 @@
                   {{ failureOf(detail) }}
                 </p>
                 <path-list
-                  v-if="detail.what === 'paths' && detail.total"
-                  :total="detail.total"
+                  v-if="detail.what === 'paths' && detail.listed"
+                  :total="detail.listed"
                   :load="pathsOf(detail.id)"
                   :label="detail.name"
                 />
@@ -84,7 +84,7 @@
                   </p>
                 </div>
                 <v-btn
-                  v-if="detail.what !== 'paths' && files.length < detail.total"
+                  v-if="detail.what !== 'paths' && files.length < detail.listed"
                   variant="text"
                   size="small"
                   class="tag-history__more"
@@ -164,6 +164,8 @@ export default {
       loadingMore: false,
       /** The change open in the list, by id. */
       opened: '',
+      // Which opening an answer is for: the same one can be opened again.
+      opening: 0,
       detail: null as TagChange | null,
       detailError: '',
       /** Files of the change open, as far as asked for. */
@@ -189,6 +191,7 @@ export default {
   },
   beforeUnmount() {
     emitter.off('tagsChanged', this.load)
+    this.opening += 1
     this.following?.abort()
   },
   methods: {
@@ -262,28 +265,30 @@ export default {
       this.detail = null
       this.detailError = ''
       this.files = []
+      this.loadingFiles = false
+      const opening = ++this.opening
       this.opened = this.opened === change.id ? '' : change.id
       if (!this.opened) return
       try {
         const detail = await getTagChange(change.id)
-        if (this.opened !== change.id) return
+        if (opening !== this.opening) return
         this.detail = detail
         // Moved files have a list of their own, which fetches them.
-        if (detail.what !== 'paths' && detail.total) await this.moreFiles()
+        if (detail.what !== 'paths' && detail.listed) await this.moreFiles()
       } catch (error) {
-        if (this.opened === change.id) this.detailError = describeTagError(error, this.$t)
+        if (opening === this.opening) this.detailError = describeTagError(error, this.$t)
       }
     },
     async moreFiles(): Promise<void> {
-      const id = this.opened
+      const { opened: id, opening } = this
       this.loadingFiles = true
       try {
         const files = await getTagChangeFiles(id, this.files.length, FILES_PAGE)
-        if (this.opened === id) this.files.push(...files)
+        if (opening === this.opening) this.files.push(...files)
       } catch (error) {
-        if (this.opened === id) this.detailError = describeTagError(error, this.$t)
+        if (opening === this.opening) this.detailError = describeTagError(error, this.$t)
       } finally {
-        this.loadingFiles = false
+        if (opening === this.opening) this.loadingFiles = false
       }
     },
     pathsOf(id: string) {

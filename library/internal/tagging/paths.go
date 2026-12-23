@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"unicode/utf8"
 
 	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/fsmove"
@@ -132,10 +133,11 @@ func writable(lib store.Library) error {
 
 // MovePaths starts what PreviewPaths planned, and refuses with
 // tagwrite.ErrChanged when it would be something else by now.
-func (j *Job) MovePaths(ctx context.Context, guard Guard, n Naming) (string, error) {
-	return j.begin(ctx, guard, store.TagChange{Kind: store.TagSave, What: store.ChangePaths, Name: n.Name},
+// Planning ends with asked, the renaming itself with ctx.
+func (j *Job) MovePaths(ctx, asked context.Context, guard Guard, n Naming) (string, error) {
+	return j.begin(ctx, asked, guard, store.TagChange{Kind: store.TagSave, What: store.ChangePaths, Name: n.Name},
 		func(c store.TagChange) (int, func(), error) {
-			plan, err := j.PreviewPaths(ctx, n)
+			plan, err := j.PreviewPaths(asked, n)
 			if err == nil && plan.Token != n.Token {
 				err = tagwrite.ErrChanged
 			}
@@ -660,6 +662,9 @@ func (j *Job) planUndoPaths(ctx context.Context, id string) ([]FileMove, error) 
 	}
 	var out []FileMove
 	for _, f := range slices.Backward(files) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if !f.Written || f.ToPath == "" {
 			continue
 		}
@@ -855,15 +860,23 @@ func newFolders(root string) *newPlaces {
 	return &newPlaces{root: root, dirs: map[string]string{".": root}, names: map[string]map[string]string{}}
 }
 
-func (n *newPlaces) dir(rel string) string {
+// dir fails when a folder on the way cannot be read: made anyway, it could
+// be a second one beside one written in another Unicode form.
+func (n *newPlaces) dir(rel string) (string, error) {
 	if abs, known := n.dirs[rel]; known {
-		return abs
+		return abs, nil
 	}
 	up, name := path.Dir(rel), path.Base(rel)
-	above := n.dir(up)
+	above, err := n.dir(up)
+	if err != nil {
+		return "", err
+	}
 	if n.names[up] == nil {
+		entries, err := os.ReadDir(above)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
 		n.names[up] = map[string]string{}
-		entries, _ := os.ReadDir(above)
 		for _, e := range entries {
 			composed := tags.NFC(e.Name())
 			if _, there := n.names[up][composed]; !there || e.Name() == composed {
@@ -875,12 +888,20 @@ func (n *newPlaces) dir(rel string) string {
 		name = there
 	}
 	n.dirs[rel] = filepath.Join(above, name)
-	return n.dirs[rel]
+	return n.dirs[rel], nil
 }
 
 func (n *newPlaces) move(from, to string) error {
 	src := ondisk.Path(n.root, from)
-	dst := filepath.Join(n.dir(path.Dir(to)), path.Base(to))
+	dir, err := n.dir(path.Dir(to))
+	if err != nil {
+		return err
+	}
+	dst := filepath.Join(dir, path.Base(to))
+	if !ascii(path.Base(to)) {
+		// One there in another Unicode form is in the way too.
+		dst = ondisk.Path(dir, path.Base(to))
+	}
 	mode := os.FileMode(0o755)
 	if fi, err := os.Stat(filepath.Dir(src)); err == nil {
 		mode = fi.Mode().Perm() | 0o700
@@ -889,6 +910,10 @@ func (n *newPlaces) move(from, to string) error {
 		return err
 	}
 	return fsmove.Rename(src, dst)
+}
+
+func ascii(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return r >= utf8.RuneSelf })
 }
 
 func makeDirs(dir string, mode os.FileMode) error {
@@ -1151,9 +1176,10 @@ func (t *tree) device(dir string) uint64 {
 		return d
 	}
 	var d uint64
-	// Not looked for on disk where the tree has none: that reads the whole
-	// folder above it, for every new one.
-	if t.list(dir) != nil {
+	// Not looked for on disk where the tree has nothing: that reads the
+	// whole folder above it, for every new one. A link to a folder is no
+	// folder to the tree, but can lead to another disk.
+	if _, there := t.entry(dir); there || dir == "." {
 		d = deviceAt(ondisk.Path(t.root, dir))
 	}
 	if d == 0 && dir != "." {

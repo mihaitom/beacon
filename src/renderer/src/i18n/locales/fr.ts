@@ -605,6 +605,8 @@ export default {
       },
       confirm: 'Renommer un fichier | Renommer {n} fichiers',
       checkAgain: 'Vérifier à nouveau',
+      lost: 'Pas de réponse de la bibliothèque. Le renommage est peut-être quand même en cours : Outils > Tags l’affiche.',
+      notKept: 'Cette liste n’est plus disponible. Vérifiez à nouveau pour la voir.',
       nothingDone: 'Aucun fichier n’a été renommé.',
       saved: 'Fichiers renommés : {name}',
       notSaved: 'Fichiers non renommés : {name}',

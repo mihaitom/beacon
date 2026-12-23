@@ -57,6 +57,7 @@ function opens(files: TagChangedFile[], more: Partial<TagChangeSummary> = {}): v
   vi.mocked(getTagChange).mockResolvedValue({
     ...change('a', { total: files.length, ...more }),
     skipped: 0,
+    listed: files.length,
   })
   vi.mocked(getTagChangeFiles).mockImplementation(async (_id, offset, limit) =>
     files.slice(offset, offset + limit),
@@ -190,6 +191,22 @@ describe('TagHistorySection', () => {
     expect(document.body.textContent).not.toContain('Song 25.')
     await click(t('tools.missing.more'))
     expect(document.body.textContent).toContain('Song 29.')
+  })
+
+  it('lists each file once when a change is closed and opened again quickly', async () => {
+    opens([{ path: 'a.mp3', title: 'Once.', fields: [], cover: false, skipped: [] }])
+    await mountIt()
+    for (let i = 0; i < 3; i++) buttons('Album a')[0]!.click()
+    await flushPromises()
+    expect(document.body.textContent!.split('Once.')).toHaveLength(2)
+  })
+
+  it('says when the files of a change cannot be read', async () => {
+    opens([{ path: 'a.mp3', title: 'A', fields: [], cover: false, skipped: [] }])
+    vi.mocked(getTagChangeFiles).mockRejectedValue(new Error('no answer'))
+    await mountIt()
+    await click('Album a')
+    expect(document.body.textContent).toContain('no answer')
   })
 
   it('shows where a renamed file went, and why one stayed', async () => {

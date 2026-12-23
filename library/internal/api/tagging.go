@@ -24,6 +24,7 @@ import (
 const (
 	KeyConfirm     = "confirm"
 	KeyUndone      = "undone"
+	KeyCancelled   = "cancelled"
 	KeyNothingLeft = "nothing_left"
 	KeyCover       = "cover"
 	KeyNoCover     = "cover_gone"
@@ -198,8 +199,8 @@ func (s *Server) tagUndo(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	target := r.PathValue("id")
-	return s.patiently(r, func(context.Context) (any, error) {
-		id, err := s.tagging.Undo(s.ctx, s.tagGuard, target, req.Confirm)
+	return s.patiently(r, func(asked context.Context) (any, error) {
+		id, err := s.tagging.Undo(s.ctx, asked, s.tagGuard, target, req.Confirm)
 		if err != nil {
 			return nil, tagRefusal(err)
 		}
@@ -221,6 +222,8 @@ func tagRefusal(err error) error {
 		return conflict(KeyConfirm, strings.Join(names, "\n"))
 	case isBusy(err), errors.Is(err, tagging.ErrRunning):
 		return conflict(KeyBusy, "")
+	case errors.Is(err, context.Canceled):
+		return errCancelled
 	case errors.Is(err, store.ErrNotFound):
 		return &Error{Status: http.StatusNotFound, Key: KeyNotFound}
 	case errors.Is(err, tagging.ErrNothing):
@@ -258,6 +261,9 @@ type TagChange struct {
 	Detail    string `json:"detail"`
 	// How many files it left alone, all or in part; only of a single change.
 	Skipped int `json:"skipped"`
+	// How many files are listed (tagChangeFiles). Total leaves out those an
+	// undo skips while it runs.
+	Listed int `json:"listed"`
 }
 
 // TagChangeFile is what a change did to one file.
@@ -294,6 +300,7 @@ func (s *Server) tagChange(r *http.Request, _ *caller) (any, error) {
 		return nil, tagRefusal(err)
 	}
 	out := s.tagChangeOf(c)
+	out.Listed = c.Files
 	out.Skipped, err = s.store.TagChangeSkipped(r.Context(), c.ID)
 	return out, err
 }

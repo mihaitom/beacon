@@ -31,6 +31,7 @@ const t = i18n.global.t
 function plan(more: Partial<RenamePlan> = {}): RenamePlan {
   return {
     token: 'p1',
+    list: 'l1',
     right: 0,
     songs: 1,
     renamed: 0,
@@ -174,11 +175,65 @@ describe('RenameDialog', () => {
     expect(text()).toContain('X/A.mp3')
 
     await click(t('tagging.rename.showAll', { n: '19,000' }))
-    expect(plannedMoves).toHaveBeenCalledWith('p1', 0, expect.any(Number))
+    expect(plannedMoves).toHaveBeenCalledWith('l1', 0, expect.any(Number))
     expect(button(confirmText(19000).replace('19000', '19,000'))).toBeDefined()
 
     await click(t('tagging.rename.overview'))
     await click(t('tagging.rename.show'))
-    expect(plannedStays).toHaveBeenCalledWith('p1', 'missing', 0, expect.any(Number))
+    expect(plannedStays).toHaveBeenCalledWith('l1', 'missing', 0, expect.any(Number))
+  })
+
+  describe('cancelled while the library still checks', () => {
+    const isOpen = () => (wrapper.vm as unknown as { open: boolean }).open
+    let answer: { resolve: (v: unknown) => void; reject: (e: unknown) => void }
+    let started: () => void
+    let signal: AbortSignal
+
+    beforeEach(async () => {
+      rename.mockImplementation(
+        (_request: unknown, onStart: () => void, stop: AbortSignal) =>
+          new Promise((resolve, reject) => {
+            answer = { resolve, reject }
+            started = onStart
+            signal = stop
+          }),
+      )
+      await open()
+      await click(confirmText())
+      await click(t('common.cancel'))
+    })
+
+    it('stops it, and closes once that is certain', async () => {
+      expect(signal.aborted).toBe(true)
+      expect(isOpen()).toBe(true)
+      answer.reject(new ConnectApiError('x', { detail: 'cancelled' }))
+      await flushPromises()
+      expect(isOpen()).toBe(false)
+    })
+
+    it('shows the renaming when it was too late', async () => {
+      started()
+      await flushPromises()
+      expect(isOpen()).toBe(true)
+      expect(button(t('common.close'))).toBeDefined()
+      expect(button(t('common.cancel'))).toBeUndefined()
+    })
+  })
+
+  it('does not call it failed when the answer was lost', async () => {
+    rename.mockRejectedValue(new ConnectApiError('x', '<html>', 504))
+    await open()
+    await click(confirmText())
+    expect(text()).toContain(t('tagging.rename.lost'))
+    expect(button(t('tagging.rename.checkAgain'))).toBeDefined()
+  })
+
+  it('offers to check again when the library no longer has the list', async () => {
+    vi.mocked(previewRename).mockResolvedValue(plan({ moveCount: 60 }))
+    vi.mocked(plannedMoves).mockRejectedValue(new ConnectApiError('x', { detail: 'changed' }))
+    await open()
+    await click(t('tagging.rename.showAll', { n: '60' }))
+    expect(text()).toContain(t('tagging.rename.notKept'))
+    expect(button(t('tagging.rename.checkAgain'))).toBeDefined()
   })
 })

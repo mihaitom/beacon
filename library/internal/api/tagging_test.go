@@ -5,11 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/scanner"
+
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
 // onePixel is a PNG by its first bytes, which is what is looked at.
@@ -144,5 +147,20 @@ func TestMeasuringAndTaggingKeepOutOfEachOthersWay(t *testing.T) {
 	}
 	for e.own.measure.Status().Running {
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestAChangeCountsWhatItLeftAlone(t *testing.T) {
+	e := newEnv(t)
+	c := store.TagChange{ID: store.NewID(), Kind: store.TagUndo, What: store.ChangePaths, CreatedAt: 1}
+	lib, _ := strconv.ParseInt(e.musicLibrary(), 10, 64)
+	skipped := []string{"song"}
+	files := []store.TagChangeFile{{LibraryID: lib, Path: "a"}, {LibraryID: lib, Path: "b", Skipped: skipped}, {LibraryID: lib, Path: "c", Skipped: skipped}}
+	if err := errors.Join(e.store.BeginTagChange(t.Context(), c), e.store.PlanTagChange(t.Context(), c.ID, files)); err != nil {
+		t.Fatal(err)
+	}
+	_, out := e.do("GET", "/tagging/changes/"+c.ID, credentials(admin, adminPw), "")
+	if out["skipped"] != float64(2) || out["listed"] != float64(3) {
+		t.Errorf("%v", out)
 	}
 }

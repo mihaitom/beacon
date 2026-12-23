@@ -148,7 +148,7 @@ describe('asking elsewhere', () => {
     fetchMock.mockResolvedValue(answer({ id: 'u', state: 'running' }))
     await undoTagChange('a/b', ['split'])
     const [url, init] = fetchMock.mock.calls[0]!
-    expect(url).toMatch(/changes\/a%2Fb\/undo$/)
+    expect(url).toMatch(/changes\/a%2Fb\/undo\?call=/)
     expect(JSON.parse(init.body)).toEqual({ confirm: ['split'] })
   })
 })

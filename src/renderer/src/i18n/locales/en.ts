@@ -594,6 +594,8 @@ export default {
       },
       confirm: 'Rename one file | Rename {n} files',
       checkAgain: 'Check again',
+      lost: 'No answer from the library. The renaming may be running all the same: Tools > Tags shows it.',
+      notKept: 'This list is not kept any more. Check again to see it.',
       nothingDone: 'No file was renamed.',
       saved: 'Files renamed: {name}',
       notSaved: 'Files not renamed: {name}',

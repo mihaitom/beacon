@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -12,26 +14,32 @@ import (
 // Planning thousands of files over a network share can take longer than a
 // proxy in front waits for an answer (nginx a minute, Cloudflare 100 s). A
 // call that does is answered {"pending": id} after patience and asked again
-// with ?pending=id until it is done.
+// until it is done.
+//
+// The caller names the call itself (?call=id), so that asking again is safe
+// from the first request on: when the connection broke, the answer is still
+// there, and nothing runs twice.
 
 const (
 	patience = 20 * time.Second
-	// How long nobody has to ask for one before it is given up.
+	// How long nobody has to ask for one before it is given up, and how
+	// long its answer is kept.
 	abandoned = time.Minute
 )
 
 type patient struct {
 	mu   sync.Mutex
 	jobs map[string]*patientJob
-	// For tests; 0 is patience.
-	wait time.Duration
+	// For tests; 0 is patience and abandoned.
+	wait, keep time.Duration
 }
 
 type patientJob struct {
+	cancel context.CancelFunc
 	done   chan struct{}
 	answer any
 	err    error
-	forget *time.Timer
+	until  time.Time
 }
 
 // Pending answers a call that is still at it.
@@ -39,45 +47,32 @@ type Pending struct {
 	Pending string `json:"pending"`
 }
 
+var errCancelled = &Error{Status: http.StatusConflict, Key: KeyCancelled}
+
 // patiently answers with what do does, or that it is still at it. do's
-// context ends when nobody asks any more.
+// context ends when it is cancelled or nobody asks any more.
 func (s *Server) patiently(r *http.Request, do func(context.Context) (any, error)) (any, error) {
 	p := &s.patient
-	id := r.URL.Query().Get("pending")
+	id := r.URL.Query().Get("call")
+	switch {
+	case id == "":
+		id = store.NewID()
+	case len(id) > 64:
+		return nil, badBody("call")
+	}
+	wait, _ := p.times()
 	p.mu.Lock()
 	job := p.jobs[id]
-	if id != "" && job == nil {
-		p.mu.Unlock()
-		return nil, store.ErrNotFound
-	}
 	if job == nil {
-		id = store.NewID()
 		ctx, cancel := context.WithCancel(s.ctx)
-		job = &patientJob{done: make(chan struct{})}
-		job.forget = time.AfterFunc(abandoned, func() {
-			cancel()
-			p.drop(id)
-		})
-		if p.jobs == nil {
-			p.jobs = map[string]*patientJob{}
-		}
-		p.jobs[id] = job
-		go func() {
-			defer cancel()
-			job.answer, job.err = do(ctx)
-			close(job.done)
-		}()
+		job = &patientJob{cancel: cancel, done: make(chan struct{})}
+		p.add(id, job)
+		go s.run(ctx, job, do)
 	}
-	wait := p.wait
+	p.asked(job)
 	p.mu.Unlock()
-	if wait == 0 {
-		wait = patience
-	}
-	job.forget.Reset(wait + abandoned)
 	select {
 	case <-job.done:
-		job.forget.Stop()
-		p.drop(id)
 		return job.answer, job.err
 	case <-time.After(wait):
 		return Pending{id}, nil
@@ -86,8 +81,77 @@ func (s *Server) patiently(r *http.Request, do func(context.Context) (any, error
 	}
 }
 
-func (p *patient) drop(id string) {
+func (s *Server) run(ctx context.Context, job *patientJob, do func(context.Context) (any, error)) {
+	defer job.cancel()
+	defer close(job.done)
+	// Outside a request nothing else catches it, and the whole service ends.
+	defer func() {
+		if v := recover(); v != nil {
+			s.log.Error("a long call failed", "err", v, "stack", string(debug.Stack()))
+			job.answer, job.err = nil, fmt.Errorf("a long call failed: %v", v)
+		}
+	}()
+	job.answer, job.err = do(ctx)
+	if job.err != nil && ctx.Err() != nil {
+		job.err = errCancelled // however what it was at put it
+	}
+}
+
+// callCancel is DELETE /tagging/calls/{id}. The call itself then answers
+// that it was cancelled, or what it did when it was too late for that.
+func (s *Server) callCancel(r *http.Request, _ *caller) (any, error) {
+	p, id := &s.patient, r.PathValue("id")
+	if len(id) > 64 {
+		return nil, badBody("call")
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if job := p.jobs[id]; job != nil {
+		job.cancel()
+		return map[string]any{}, nil
+	}
+	// It overtook the call: that is not to start any more.
+	job := &patientJob{cancel: func() {}, done: make(chan struct{}), err: errCancelled}
+	close(job.done)
+	p.add(id, job)
+	p.asked(job)
+	return map[string]any{}, nil
+}
+
+func (p *patient) times() (wait, keep time.Duration) {
+	wait, keep = p.wait, p.keep
+	if wait == 0 {
+		wait = patience
+	}
+	if keep == 0 {
+		keep = abandoned
+	}
+	return wait, keep
+}
+
+// asked and add are called with mu held.
+func (p *patient) asked(job *patientJob) {
+	wait, keep := p.times()
+	job.until = time.Now().Add(wait + keep)
+}
+
+func (p *patient) add(id string, job *patientJob) {
+	if p.jobs == nil {
+		p.jobs = map[string]*patientJob{}
+	}
+	p.jobs[id] = job
+	wait, keep := p.times()
+	time.AfterFunc(wait+keep, func() { p.expire(id, job) })
+}
+
+// expire gives a call up, or looks again later when it was asked for since.
+func (p *patient) expire(id string, job *patientJob) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if left := time.Until(job.until); left > 0 {
+		time.AfterFunc(left, func() { p.expire(id, job) })
+		return
+	}
+	job.cancel()
 	delete(p.jobs, id)
 }

@@ -45,6 +45,7 @@ function ended(change: Partial<TagChange> = {}): TagChange {
     undoable: true,
     undone: false,
     skipped: 0,
+    listed: 1,
     ...change,
   }
 }

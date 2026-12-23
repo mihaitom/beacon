@@ -2,6 +2,7 @@ package tagging
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"maps"
@@ -358,11 +359,106 @@ func TestNewPlacesUseTheFoldersThereAsTheyAreSpelled(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := newFolders(root)
-	if got := n.dir("Beyonc\u00e9/New"); got != root+"/"+decomposed+"/New" {
-		t.Errorf("%q", got)
+	is := func(rel, want string) {
+		t.Helper()
+		if got, err := n.dir(rel); err != nil || got != root+"/"+want {
+			t.Errorf("%q, %v", got, err)
+		}
 	}
-	if got := n.dir("Else/New"); got != root+"/Else/New" {
-		t.Errorf("%q", got)
+	is("Beyonc\u00e9/New", decomposed+"/New")
+	is("Else/New", "Else/New")
+	// Both there: the one the library's own path names.
+	if err := os.Mkdir(root+"/Beyonc\u00e9", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	n = newFolders(root)
+	is("Beyonc\u00e9/New", "Beyonc\u00e9/New")
+}
+
+func TestAFileInAnotherUnicodeFormIsInTheWay(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"in.mp3", "Cafe\u0301.mp3"} {
+		if err := os.WriteFile(root+"/"+name, []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := moveFile(root, "in.mp3", "Caf\u00e9.mp3"); !errors.Is(err, os.ErrExist) {
+		t.Errorf("%v", err)
+	}
+}
+
+// A folder that cannot be read once is not taken for an empty one, which
+// would make a second folder beside a decomposed one.
+func TestAFolderNotReadIsNotTakenForEmpty(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	root := t.TempDir()
+	if err := os.Mkdir(root+"/Beyonce\u0301", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	n := newFolders(root)
+	if err := os.Chmod(root, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	_, err := n.dir("Beyonc\u00e9")
+	if chmod := os.Chmod(root, 0o755); chmod != nil {
+		t.Fatal(chmod)
+	}
+	if err == nil {
+		t.Error("taken for empty")
+	}
+	if got, err := n.dir("Beyonc\u00e9"); err != nil || got != root+"/Beyonce\u0301" {
+		t.Errorf("%q, %v", got, err)
+	}
+}
+
+func TestALinkToAnotherDiskIsAnotherDisk(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Symlink("/proc", root+"/Link"); err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree(root)
+	if tr.device("Link/New") != deviceAt("/proc") || tr.device("New") != deviceAt(root) {
+		t.Errorf("%d and %d", tr.device("Link/New"), tr.device("New"))
+	}
+}
+
+func TestReadingAheadKeepsNothingHalf(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(root+"/A/B", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	tr := newTree(root)
+	tr.read(ctx, map[string]bool{"A/B": true})
+	if names := tr.list("A"); len(names) != 1 {
+		t.Errorf("%v", names)
+	}
+}
+
+func TestARenamingCancelledWhilePlannedMovesNothing(t *testing.T) {
+	e := newEnv(t)
+	e.song("in/a.mp3", "A", "X", "Al", 1)
+	e.scan()
+	before := e.disk()
+	asked, cancel := context.WithCancel(e.ctx)
+	cancel()
+	n := Naming{LibraryID: e.library(), Token: e.plan().Token}
+	if _, err := e.job.MovePaths(e.ctx, asked, e.guarded, n); !errors.Is(err, context.Canceled) {
+		t.Errorf("%v", err)
+	}
+	if !slices.Equal(e.disk(), before) {
+		t.Errorf("%v", e.disk())
+	}
+	c := e.rename()
+	moved := e.disk()
+	if _, err := e.job.Undo(e.ctx, asked, e.guarded, c.ID, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("undo: %v", err)
+	}
+	if !slices.Equal(e.disk(), moved) || slices.Equal(moved, before) {
+		t.Errorf("%v", e.disk())
 	}
 }
 

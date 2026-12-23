@@ -381,7 +381,7 @@ type Guard func(func() error) error
 // Save starts writing a request and answers its change's id as soon as it
 // is accepted. ctx is the service's: the writing outlives the request.
 func (j *Job) Save(ctx context.Context, guard Guard, req Request) (string, error) {
-	return j.start(ctx, guard, store.TagChange{Kind: store.TagSave, Name: req.Name}, req.Confirm, req.Hardlinks,
+	return j.start(ctx, ctx, guard, store.TagChange{Kind: store.TagSave, Name: req.Name}, req.Confirm, req.Hardlinks,
 		func() ([]step, []picture, error) {
 			steps, images, err := j.planSave(ctx, req)
 			// Only an undo lists the files it leaves alone.
@@ -391,9 +391,9 @@ func (j *Job) Save(ctx context.Context, guard Guard, req Request) (string, error
 
 // start plans under the guard, answers once the change is recorded, and
 // goes on writing with the guard held.
-func (j *Job) start(ctx context.Context, guard Guard, c store.TagChange, confirm []string, hardlinks bool,
+func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, confirm []string, hardlinks bool,
 	plan func() ([]step, []picture, error)) (string, error) {
-	return j.begin(ctx, guard, c, func(c store.TagChange) (int, func(), error) {
+	return j.begin(ctx, asked, guard, c, func(c store.TagChange) (int, func(), error) {
 		steps, images, err := plan()
 		if err != nil {
 			return 0, nil, err
@@ -420,7 +420,9 @@ func (j *Job) start(ctx context.Context, guard Guard, c store.TagChange, confirm
 
 // begin is start for any change: plan answers how many files it is about
 // and what writes them.
-func (j *Job) begin(ctx context.Context, guard Guard, c store.TagChange,
+// asked ends when nobody waits for the plan any more: nothing is begun then.
+// ctx is what the change itself runs in.
+func (j *Job) begin(ctx, asked context.Context, guard Guard, c store.TagChange,
 	plan func(store.TagChange) (int, func(), error)) (string, error) {
 	c.ID, c.CreatedAt = store.NewID(), time.Now().Unix()
 	accepted := make(chan error, 1)
@@ -431,6 +433,8 @@ func (j *Job) begin(ctx context.Context, guard Guard, c store.TagChange,
 			switch {
 			case err != nil:
 				return err
+			case asked.Err() != nil:
+				return asked.Err()
 			case total == 0 && c.Kind == store.TagUndo:
 				return ErrNothingLeft
 			case total == 0:

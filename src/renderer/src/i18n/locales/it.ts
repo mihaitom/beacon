@@ -600,6 +600,8 @@ export default {
       },
       confirm: 'Rinomina un file | Rinomina {n} file',
       checkAgain: 'Controlla di nuovo',
+      lost: 'Nessuna risposta dalla libreria. La rinomina potrebbe essere comunque in corso: la trovi in Strumenti > Tag.',
+      notKept: 'Questo elenco non c’è più. Controlla di nuovo per vederlo.',
       nothingDone: 'Nessun file è stato rinominato.',
       saved: 'File rinominati: {name}',
       notSaved: 'File non rinominati: {name}',

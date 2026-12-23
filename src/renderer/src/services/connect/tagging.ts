@@ -1,4 +1,5 @@
-import { ConnectApiError, fetchConnect } from './http'
+import { randomId } from '../randomId'
+import { ConnectApiError, ConnectUnreachableError, fetchConnect } from './http'
 import { storeCountry } from './previews'
 import { ownLibraryErrorKey } from './ownLibrary'
 import { isBackingOff } from './pollGate'
@@ -138,6 +139,8 @@ export interface TagChangeSummary {
 export interface TagChange extends TagChangeSummary {
   /** How many files it left alone, all or in part. */
   skipped: number
+  /** How many files getTagChangeFiles has. */
+  listed: number
 }
 
 function isTagChange(value: unknown): value is TagChange {
@@ -182,27 +185,61 @@ export function listTagChanges(
   return fetchConnect<TagChangeList>(`/own-library/tagging/changes${qs ? `?${qs}` : ''}`)
 }
 
-/** Puts the old values back, or for an undo the new ones again. Refused
- * with `confirm`, `undone` or `nothing_left`. */
+/** The connection broke or a proxy gave up; what was asked for may have
+ * happened all the same. */
+export function isLostAnswer(error: unknown): boolean {
+  if (error instanceof ConnectUnreachableError) return true
+  return (
+    error instanceof ConnectApiError &&
+    [502, 503, 504].includes(error.status) &&
+    !ownLibraryErrorKey(error)
+  )
+}
+
+const LOST_PAUSE_MS = 3000
+const LOST_ALLOWED = 10
+
 /** A call the library may need longer for than a proxy waits: it says that
- * it is still at it, and is asked again until it answers. */
+ * it is still at it, and is asked again until it answers. Named here, so
+ * asking again after a broken connection is safe as well.
+ *
+ * `signal` asks the library to stop. The call still ends with its answer:
+ * refused as `cancelled`, or what it did when it was too late for that. */
 export async function postPatiently<T extends object>(
   path: string,
   body: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  let query = ''
-  for (;;) {
-    const answer = await fetchConnect<T | { pending: string }>(path + query, {
-      method: 'POST',
-      body,
-    })
-    signal?.throwIfAborted()
-    if (!('pending' in answer)) return answer
-    query = `?pending=${encodeURIComponent(answer.pending)}`
+  signal?.throwIfAborted()
+  const call = randomId()
+  const cancel = async (): Promise<void> => {
+    // One that does not get there is sent again with the next ask.
+    await fetchConnect(`/own-library/tagging/calls/${call}`, { method: 'DELETE' }).catch(() => {})
+  }
+  signal?.addEventListener('abort', cancel, { once: true })
+  let lost = 0
+  try {
+    for (;;) {
+      try {
+        const answer = await fetchConnect<T | { pending: string }>(`${path}?call=${call}`, {
+          method: 'POST',
+          body,
+        })
+        if (!('pending' in answer)) return answer
+        lost = 0
+      } catch (error) {
+        if (!isLostAnswer(error) || isBackingOff() || ++lost > LOST_ALLOWED) throw error
+        await pause(LOST_PAUSE_MS)
+      }
+      if (signal?.aborted) await cancel()
+    }
+  } finally {
+    signal?.removeEventListener('abort', cancel)
   }
 }
 
+/** Puts the old values back, or for an undo the new ones again. Refused
+ * with `confirm`, `undone` or `nothing_left`. */
 export function undoTagChange(
   id: string,
   confirm: TagWarningKind[] = [],

@@ -142,17 +142,47 @@ func TestALargePlanIsSummedUpAndListedInPages(t *testing.T) {
 		t.Errorf("%v", moves)
 	}
 
-	e.own.plans.keep(plan)
+	name := e.own.plans.keep(plan)
 	ask := func(query string) (int, map[string]any) {
 		return e.do("GET", "/tagging/paths/plans/"+query, credentials(admin, adminPw), "")
 	}
-	if _, out := ask("large?offset=59&limit=10"); len(out["moves"].([]any)) != 2 {
+	if _, out := ask(name + "?offset=59&limit=10"); len(out["moves"].([]any)) != 2 {
 		t.Errorf("%v", out)
 	}
-	if _, out := ask("large?reason=taken&offset=1&limit=2"); len(out["stays"].([]any)) != 2 || out["stays"].([]any)[0].(map[string]any)["path"] != "51" {
+	if _, out := ask(name + "?reason=taken&offset=1&limit=2"); len(out["stays"].([]any)) != 2 || out["stays"].([]any)[0].(map[string]any)["path"] != "51" {
 		t.Errorf("%v", out)
 	}
 	if code, out := ask("other"); code != http.StatusConflict || out["error"] != "changed" {
 		t.Errorf("%d %v", code, out)
+	}
+}
+
+func TestFilesLeftBehindAreShownWhenOnlyTheyMove(t *testing.T) {
+	plan := tagging.PathPlan{}
+	for i := range 60 {
+		plan.Moves = append(plan.Moves, tagging.FileMove{From: fmt.Sprintf("a/%d.jpg", i), To: fmt.Sprintf("b/%d.jpg", i)})
+	}
+	if got := pathsShownOf(plan); len(got["moves"].([]PathMove)) != pathsExamples || got["moveCount"] != 60 {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestTheLastPlansAreKept(t *testing.T) {
+	var p plans
+	// None moves anything, so all have the same token.
+	names := []string{}
+	for i := range plansKept + 1 {
+		names = append(names, p.keep(tagging.PathPlan{Stays: []tagging.Stays{{Path: fmt.Sprint(i)}}}))
+	}
+	if _, kept := p.get(names[0]); kept {
+		t.Error("the oldest is still there")
+	}
+	for i, name := range names[1:] {
+		if plan, kept := p.get(name); !kept || plan.Stays[0].Path != fmt.Sprint(i+1) {
+			t.Errorf("%d: %v, %v", i+1, plan, kept)
+		}
+	}
+	if got := page([]int{1, 2}, 5, 10); len(got) != 0 {
+		t.Errorf("%v", got)
 	}
 }

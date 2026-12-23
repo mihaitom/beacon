@@ -123,7 +123,7 @@ func (e *env) save(req Request) store.TagChange {
 
 func (e *env) undo(id string) store.TagChange {
 	e.t.Helper()
-	undo, err := e.job.Undo(e.ctx, e.guarded, id, []string{WarnMerge, WarnSplit})
+	undo, err := e.job.Undo(e.ctx, e.ctx, e.guarded, id, []string{WarnMerge, WarnSplit})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestUndoPutsBackOnlyWhatIsStillOurs(t *testing.T) {
 	if !slices.Contains(files[0].Skipped, "COMMENT") || !slices.Contains(files[0].Skipped, "MUSICBRAINZ_TRACKID") {
 		t.Errorf("skipped: %v", files[0].Skipped)
 	}
-	if _, err := e.job.Undo(e.ctx, e.guarded, saved.ID, nil); !errors.Is(err, ErrUndone) {
+	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, saved.ID, nil); !errors.Is(err, ErrUndone) {
 		t.Errorf("undone twice: %v", err)
 	}
 	// Taking the undo back makes the save count again.
@@ -648,7 +648,7 @@ func TestUndoingAMergeAsksFirst(t *testing.T) {
 	e := newEnv(t)
 	merged := e.save(Request{Confirm: []string{WarnMerge}, Changes: []Change{change(e.files()["d"], map[string][]string{"album": {"One"}})}})
 	var confirm *ConfirmError
-	if _, err := e.job.Undo(e.ctx, e.guarded, merged.ID, nil); !errors.As(err, &confirm) {
+	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, merged.ID, nil); !errors.As(err, &confirm) {
 		t.Errorf("not asked: %v", err)
 	}
 }

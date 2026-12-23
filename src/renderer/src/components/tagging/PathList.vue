@@ -1,6 +1,9 @@
 <template>
   <div class="path-list">
-    <p v-if="failure" class="text-body-small text-error" role="alert">{{ failure }}</p>
+    <div v-if="failure" class="path-list__failure">
+      <p class="text-body-small text-error" role="alert">{{ failure }}</p>
+      <v-btn variant="text" size="small" @click="fetchAround(top)">{{ $t('common.retry') }}</v-btn>
+    </div>
     <v-virtual-scroll
       ref="scroller"
       :items="indexes"
@@ -18,6 +21,7 @@
           role="listitem"
           :aria-setsize="total"
           :aria-posinset="index + 1"
+          :aria-label="rows[index] ? undefined : $t('common.loading')"
         >
           <template v-if="rows[index]">
             <span class="path-list__line text-body-small" :title="rows[index].from">
@@ -88,9 +92,13 @@ export default {
       ROW,
       HEIGHT,
       rows: {} as Record<number, PathRow>,
+      /** Pages under way, by where they start. */
+      asked: new Set<number>(),
       failure: '',
       timer: null as ReturnType<typeof setTimeout> | null,
       top: 0,
+      // An answer can come after the list was closed.
+      gone: false,
     }
   },
   computed: {
@@ -102,6 +110,7 @@ export default {
     void this.fetchAround(0)
   },
   beforeUnmount() {
+    this.gone = true
     if (this.timer !== null) clearTimeout(this.timer)
   },
   methods: {
@@ -120,19 +129,23 @@ export default {
       const last = Math.min(this.total - 1, Math.ceil((top + HEIGHT * 1.5) / ROW))
       const asks: Promise<void>[] = []
       for (let page = Math.floor(first / PAGE); page <= Math.floor(last / PAGE); page++) {
-        if (!this.rows[page * PAGE]) asks.push(this.fetchPage(page * PAGE))
+        const offset = page * PAGE
+        if (!this.rows[offset] && !this.asked.has(offset)) asks.push(this.fetchPage(offset))
       }
+      this.failure = ''
       await Promise.all(asks)
     },
     async fetchPage(offset: number): Promise<void> {
+      this.asked.add(offset)
       try {
         const rows = await this.load(offset, PAGE)
         rows.forEach((row, index) => {
           this.rows[offset + index] = row
         })
-        this.failure = ''
       } catch (error) {
-        this.failure = describeTagError(error, this.$t)
+        if (!this.gone) this.failure = describeTagError(error, this.$t)
+      } finally {
+        this.asked.delete(offset)
       }
     },
   },
@@ -155,6 +168,12 @@ export default {
 .path-list__line .v-icon {
   flex: none;
   margin-right: 6px;
+}
+
+.path-list__failure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .path-list__rows:focus-visible {

@@ -106,7 +106,7 @@ func (e *env) plan() PathPlan {
 
 func (e *env) rename() store.TagChange {
 	e.t.Helper()
-	id, err := e.job.MovePaths(e.ctx, e.guarded, Naming{LibraryID: e.library(), Name: "all", Token: e.plan().Token})
+	id, err := e.job.MovePaths(e.ctx, e.ctx, e.guarded, Naming{LibraryID: e.library(), Name: "all", Token: e.plan().Token})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestAnUndoDoesNotTakeAnotherSongsFile(t *testing.T) {
 	e.scan()
 	os.Rename(e.path("X/B.mp3"), e.path("X/A.mp3"))
 	e.scan()
-	if _, err := e.job.Undo(e.ctx, e.guarded, c.ID, nil); !errors.Is(err, ErrNothingLeft) {
+	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, c.ID, nil); !errors.Is(err, ErrNothingLeft) {
 		t.Errorf("%v", err)
 	}
 	e.isDisk("X/A.mp3", "X/moved.mp3")
@@ -339,7 +339,7 @@ func TestOnlyThePlanAgreedToIsCarriedOut(t *testing.T) {
 	e.scan()
 	token := e.plan().Token
 	e.file("a.lrc") // goes along: another plan
-	_, err := e.job.MovePaths(e.ctx, e.guarded, Naming{LibraryID: e.library(), Token: token})
+	_, err := e.job.MovePaths(e.ctx, e.ctx, e.guarded, Naming{LibraryID: e.library(), Token: token})
 	if !errors.Is(err, tagwrite.ErrChanged) {
 		t.Errorf("%v", err)
 	}

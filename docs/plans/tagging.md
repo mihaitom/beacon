@@ -188,7 +188,9 @@ where one is missing, replace, or leave them.
 - Cue sheets and playlists that name the files are moved, not rewritten.
 - Planning a whole library over a network share can take longer than a proxy
   waits. Folders are read once and several at a time, and preview, renaming and
-  undo answer "still at it" after 20 seconds and are asked again.
+  undo answer "still at it" after 20 seconds and are asked again. The app names
+  each call, so asking again after a broken connection starts nothing twice, and
+  "Cancel" stops a renaming that is still being checked.
 - More than 50 files are summed up, with a few examples; the full list and the
   history fetch and draw only what is looked at.
 

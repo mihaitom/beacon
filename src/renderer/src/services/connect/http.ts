@@ -6,6 +6,8 @@ export class ConnectApiError extends Error {
   constructor(
     message: string,
     public readonly body: unknown,
+    /** The HTTP status, 0 where there was no answer or it said 200. */
+    public readonly status = 0,
   ) {
     super(message)
     this.name = 'ConnectApiError'
@@ -148,6 +150,7 @@ export async function fetchConnect<T>(
         ? `Connect request failed: ${detail}`
         : `Connect request failed: ${response.status} ${text || '(empty response)'} — ${auth.apiUrl}${path}`,
       body,
+      response.status,
     )
   }
 

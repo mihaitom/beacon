@@ -608,6 +608,8 @@ export default {
       },
       confirm: 'Eine Datei umbenennen | {n} Dateien umbenennen',
       checkAgain: 'Neu prüfen',
+      lost: 'Keine Antwort von der Bibliothek. Das Umbenennen läuft vielleicht trotzdem: Unter Werkzeuge > Tags siehst du es.',
+      notKept: 'Diese Liste ist nicht mehr da. Prüfe noch einmal, um sie zu sehen.',
       nothingDone: 'Es wurde keine Datei umbenannt.',
       saved: 'Dateien umbenannt: {name}',
       notSaved: 'Dateien nicht umbenannt: {name}',

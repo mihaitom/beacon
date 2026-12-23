@@ -56,6 +56,8 @@ export interface PathStays {
 export interface RenamePlan {
   /** Names this plan: another one by the time it is confirmed is refused. */
   token: string
+  /** Names its full lists (plannedMoves, plannedStays). */
+  list: string
   /** Songs that are where they belong already. */
   right: number
   /** Songs that move, */
@@ -79,25 +81,25 @@ export interface RenamePlan {
 /** A page of the moves of a plan shown before. Rejects with `changed` when
  * the library does not keep it any more. */
 export async function plannedMoves(
-  token: string,
+  list: string,
   offset: number,
   limit: number,
 ): Promise<PathMove[]> {
   const { moves } = await fetchConnect<{ moves: PathMove[] }>(
-    `/own-library/tagging/paths/plans/${token}?offset=${offset}&limit=${limit}`,
+    `/own-library/tagging/paths/plans/${list}?offset=${offset}&limit=${limit}`,
   )
   return moves
 }
 
 /** The same of the files that stay for a reason. */
 export async function plannedStays(
-  token: string,
+  list: string,
   reason: StaysReason,
   offset: number,
   limit: number,
 ): Promise<PathStays[]> {
   const { stays } = await fetchConnect<{ stays: PathStays[] }>(
-    `/own-library/tagging/paths/plans/${token}?reason=${reason}&offset=${offset}&limit=${limit}`,
+    `/own-library/tagging/paths/plans/${list}?reason=${reason}&offset=${offset}&limit=${limit}`,
   )
   return stays
 }
@@ -112,15 +114,16 @@ export async function pathExamples(library: number, pattern: string): Promise<st
   return examples
 }
 
-/** Rejects with an AbortError once `signal` is given up. */
+/** Both can be stopped with `signal` (postPatiently). */
 export function previewRename(target: RenameTarget, signal?: AbortSignal): Promise<RenamePlan> {
   return postPatiently('/own-library/tagging/paths/preview', target, signal)
 }
 
 export function startRename(
   target: RenameTarget & { name: string; token: string },
+  signal?: AbortSignal,
 ): Promise<TagChangeStarted> {
-  return postPatiently('/own-library/tagging/paths/rename', target)
+  return postPatiently('/own-library/tagging/paths/rename', target, signal)
 }
 
 const PROBLEMS = ['empty', 'too_long', 'unknown', 'brackets', 'optional', 'no_title']
