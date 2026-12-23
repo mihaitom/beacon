@@ -1,7 +1,8 @@
 // A library's path pattern: shown on its own songs while typing, saved
-// only when it can be used, and renaming only by the saved one.
+// only when it can be used.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -23,7 +24,10 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
 const vuetify = createVuetify({ components, directives })
 const t = i18n.global.t
 const library = { id: 7, name: 'Music', pattern: '{artist}/{title}' } as OwnLibrary
-const emit = vi.fn()
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [{ path: '/tools/:tool?', name: 'tools', component: { template: '<div />' } }],
+})
 
 function wrong(reason: string): ConnectApiError {
   return Object.assign(new ConnectApiError('x', 400), { body: { detail: 'pattern', reason } })
@@ -32,7 +36,7 @@ function wrong(reason: string): ConnectApiError {
 async function mountIt(shown = library) {
   const wrapper = mount(LibraryPathSetting, {
     props: { library: shown },
-    global: { plugins: [vuetify, i18n], mocks: { $emitter: { emit } } },
+    global: { plugins: [vuetify, i18n, router] },
   })
   await flushPromises()
   const button = (key: string) => wrapper.findAll('button').find((b) => b.text() === t(key))
@@ -46,7 +50,6 @@ async function mountIt(shown = library) {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  emit.mockReset()
   vi.mocked(pathExamples)
     .mockReset()
     .mockImplementation(async (_id, pattern) => [`made of ${pattern.replaceAll('/', '+')}`])
@@ -64,13 +67,13 @@ describe('LibraryPathSetting', () => {
     expect(wrapper.text()).toContain('made of {title}')
   })
 
-  it('renames by the saved pattern only', async () => {
+  it('leads to renaming by the saved pattern only', async () => {
     const { wrapper, button, type } = await mountIt()
-    await button('settings.paths.rename')!.trigger('click')
-    expect(emit).toHaveBeenCalledWith('renameFiles', { library: 7, name: 'Music' })
+    const link = () => wrapper.find('a[href="/tools/tags"]')
+    expect(link().exists()).toBe(true)
 
     await type('{title}')
-    expect(button('settings.paths.rename')).toBeUndefined()
+    expect(link().exists()).toBe(false)
     await button('common.save')!.trigger('click')
     await flushPromises()
     expect(updateLibrary).toHaveBeenCalledWith(7, { pattern: '{title}' })

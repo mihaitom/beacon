@@ -558,7 +558,7 @@ export default {
       'In einer Datei blieben seitdem geänderte Werte unangetastet. | In {n} Dateien blieben seitdem geänderte Werte unangetastet.',
     partial: 'Nicht alle Dateien wurden geschrieben: {why}',
     lostTrack:
-      'Beacon hat diese Änderung aus den Augen verloren. Wie sie ausging, steht unter Werkzeuge > Tags.',
+      'Beacon hat diese Änderung aus den Augen verloren. Wie sie ausging, steht unter Werkzeuge > Tags & Dateien.',
     undoRegroupsTitle: 'Rückgängig machen und Alben neu gruppieren?',
     undoRegroups: 'Mit den alten Tags zerfallen Alben wieder oder werden zu einem.',
     undoKeepsMarks:
@@ -584,7 +584,7 @@ export default {
       showAll: 'Alle {n} Änderungen ansehen',
       show: 'Ansehen',
       overview: 'Übersicht',
-      safe: 'Es wird nichts überschrieben, und du kannst alles 30 Tage lang unter Werkzeuge > Tags rückgängig machen.',
+      safe: 'Es wird nichts überschrieben, und du kannst alles 30 Tage lang unter Werkzeuge > Tags & Dateien rückgängig machen.',
       folders: '{n} Ordner | {n} Ordner',
       reason: {
         missing: 'Ein Wert fehlt, den der Pfad braucht',
@@ -608,7 +608,7 @@ export default {
       },
       confirm: 'Eine Datei umbenennen | {n} Dateien umbenennen',
       checkAgain: 'Neu prüfen',
-      lost: 'Keine Antwort von der Bibliothek. Das Umbenennen läuft vielleicht trotzdem: Unter Werkzeuge > Tags siehst du es.',
+      lost: 'Keine Antwort von der Bibliothek. Das Umbenennen läuft vielleicht trotzdem: Unter Werkzeuge > Tags & Dateien siehst du es.',
       notKept: 'Diese Liste ist nicht mehr da. Prüfe noch einmal, um sie zu sehen.',
       nothingDone: 'Es wurde keine Datei umbenannt.',
       saved: 'Dateien umbenannt: {name}',
@@ -1344,7 +1344,7 @@ export default {
       },
       insert: 'Wert einfügen',
       example: 'Beispiel',
-      rename: 'Dateien umbenennen...',
+      rename: 'Vorhandene Dateien umbenennen',
       names: {
         albumartist: 'Albumkünstler',
         artist: 'Künstler',
@@ -2803,7 +2803,7 @@ export default {
       duplicates: 'Duplikate',
       missing: 'Fehlende Dateien',
       deleted: 'Gelöscht',
-      tags: 'Tags',
+      tags: 'Tags & Dateien',
     },
     measure: {
       title: 'ReplayGain und BPM',
@@ -2936,6 +2936,13 @@ export default {
         move_failed:
           'Eine Datei ließ sich nicht zurückverschieben; nichts hat sich geändert. Das Log sagt, warum.',
       },
+    },
+    rename: {
+      title: 'Dateien umbenennen',
+      intro:
+        'Verschiebt Dateien dorthin, wo sie nach dem Pfad ihrer Bibliothek liegen sollen. Du siehst vorher, was sich ändert.',
+      start: 'Umbenennen...',
+      change: 'Pfad ändern',
     },
     tags: {
       title: 'Änderungen an Dateien',

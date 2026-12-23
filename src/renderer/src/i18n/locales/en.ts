@@ -548,7 +548,7 @@ export default {
     filesSkipped:
       'In one file, values changed since were left alone. | In {n} files, values changed since were left alone.',
     partial: 'Not all files were written: {why}',
-    lostTrack: 'Beacon lost track of this change. Tools > Tags shows how it went.',
+    lostTrack: 'Beacon lost track of this change. Tools > Tags & files shows how it went.',
     undoRegroupsTitle: 'Undo and regroup albums?',
     undoRegroups: 'With the old tags, albums split up or merge again.',
     undoKeepsMarks:
@@ -572,7 +572,7 @@ export default {
       showAll: 'Show all {n} changes',
       show: 'Show',
       overview: 'Overview',
-      safe: 'Nothing is overwritten, and all of it can be undone for 30 days under Tools > Tags.',
+      safe: 'Nothing is overwritten, and all of it can be undone for 30 days under Tools > Tags & files.',
       folders: '{n} folder | {n} folders',
       reason: {
         missing: 'A value the path needs is missing',
@@ -594,7 +594,7 @@ export default {
       },
       confirm: 'Rename one file | Rename {n} files',
       checkAgain: 'Check again',
-      lost: 'No answer from the library. The renaming may be running all the same: Tools > Tags shows it.',
+      lost: 'No answer from the library. The renaming may be running all the same: Tools > Tags & files shows it.',
       notKept: 'This list is not kept any more. Check again to see it.',
       nothingDone: 'No file was renamed.',
       saved: 'Files renamed: {name}',
@@ -1313,7 +1313,7 @@ export default {
       },
       insert: 'Insert a value',
       example: 'Example',
-      rename: 'Rename files...',
+      rename: 'Rename existing files',
       names: {
         albumartist: 'Album artist',
         artist: 'Artist',
@@ -2758,7 +2758,7 @@ export default {
       duplicates: 'Duplicates',
       missing: 'Missing files',
       deleted: 'Deleted',
-      tags: 'Tags',
+      tags: 'Tags & files',
     },
     measure: {
       title: 'ReplayGain and BPM',
@@ -2889,6 +2889,13 @@ export default {
         read_only: 'The library is mounted read-only.',
         move_failed: 'A file could not be moved back; nothing changed. The log says why.',
       },
+    },
+    rename: {
+      title: 'Rename files',
+      intro:
+        'Moves files to where their library’s path puts them. You see what changes before anything happens.',
+      start: 'Rename...',
+      change: 'Change the path',
     },
     tags: {
       title: 'Changes to files',

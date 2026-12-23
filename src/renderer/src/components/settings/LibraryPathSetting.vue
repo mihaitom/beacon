@@ -91,10 +91,11 @@
       </v-btn>
       <v-btn
         v-else
-        variant="tonal"
-        rounded="pill"
-        prepend-icon="mdi-folder-edit-outline"
-        @click="rename"
+        class="library-path__rename"
+        variant="text"
+        size="small"
+        append-icon="mdi-arrow-right"
+        :to="{ name: 'tools', params: { tool: 'tags' } }"
       >
         {{ $t('settings.paths.rename') }}
       </v-btn>
@@ -127,7 +128,7 @@ const templateOf = (pattern: string): Template | undefined =>
 const EXAMPLE_DELAY_MS = 250
 
 /** How one library's files are named, with what that makes of a few of its
- * songs, and renaming what is named otherwise (RenameDialog.vue). */
+ * songs. Files named otherwise are renamed on the Tools page. */
 export default {
   name: 'LibraryPathSetting',
   components: { PathTrail },
@@ -257,9 +258,6 @@ export default {
         this.saving = false
       }
     },
-    rename(): void {
-      this.$emitter.emit('renameFiles', { library: this.library.id, name: this.library.name })
-    },
   },
 }
 </script>
@@ -305,6 +303,11 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* Its text, not its padding, in line with what is above. */
+.library-path__rename {
+  margin-inline-start: -10px;
 }
 
 .library-path__examples {

@@ -555,7 +555,8 @@ export default {
     filesSkipped:
       'En un archivo no se tocaron los valores cambiados desde entonces. | En {n} archivos no se tocaron los valores cambiados desde entonces.',
     partial: 'No se escribieron todos los archivos: {why}',
-    lostTrack: 'Beacon perdió de vista este cambio. Herramientas > Etiquetas muestra cómo terminó.',
+    lostTrack:
+      'Beacon perdió de vista este cambio. Herramientas > Etiquetas y archivos muestra cómo terminó.',
     undoRegroupsTitle: '¿Deshacer y reagrupar álbumes?',
     undoRegroups: 'Con las etiquetas anteriores hay álbumes que vuelven a dividirse o a unirse.',
     undoKeepsMarks:
@@ -581,7 +582,7 @@ export default {
       showAll: 'Ver los {n} cambios',
       show: 'Ver',
       overview: 'Resumen',
-      safe: 'No se sobrescribe nada, y todo se puede deshacer durante 30 días en Herramientas > Etiquetas.',
+      safe: 'No se sobrescribe nada, y todo se puede deshacer durante 30 días en Herramientas > Etiquetas y archivos.',
       folders: '{n} carpeta | {n} carpetas',
       reason: {
         missing: 'Falta un valor que la ruta necesita',
@@ -603,7 +604,7 @@ export default {
       },
       confirm: 'Renombrar un archivo | Renombrar {n} archivos',
       checkAgain: 'Comprobar de nuevo',
-      lost: 'La biblioteca no responde. Puede que se esté renombrando de todos modos: lo verás en Herramientas > Etiquetas.',
+      lost: 'La biblioteca no responde. Puede que se esté renombrando de todos modos: lo verás en Herramientas > Etiquetas y archivos.',
       notKept: 'Esta lista ya no está. Vuelve a comprobar para verla.',
       nothingDone: 'No se ha renombrado ningún archivo.',
       saved: 'Archivos renombrados: {name}',
@@ -1338,7 +1339,7 @@ export default {
       },
       insert: 'Insertar un valor',
       example: 'Ejemplo',
-      rename: 'Renombrar archivos...',
+      rename: 'Renombrar los archivos existentes',
       names: {
         albumartist: 'Artista del álbum',
         artist: 'Artista',
@@ -2802,7 +2803,7 @@ export default {
       duplicates: 'Duplicados',
       missing: 'Archivos que faltan',
       deleted: 'Borradas',
-      tags: 'Etiquetas',
+      tags: 'Etiquetas y archivos',
     },
     measure: {
       title: 'ReplayGain y BPM',
@@ -2936,6 +2937,12 @@ export default {
         read_only: 'La biblioteca está montada solo lectura.',
         move_failed: 'No se pudo devolver un archivo; no cambió nada. El registro dice por qué.',
       },
+    },
+    rename: {
+      title: 'Renombrar archivos',
+      intro: 'Mueve los archivos a donde los pone la ruta de su biblioteca. Antes ves qué cambia.',
+      start: 'Renombrar...',
+      change: 'Cambiar la ruta',
     },
     tags: {
       title: 'Cambios en los archivos',

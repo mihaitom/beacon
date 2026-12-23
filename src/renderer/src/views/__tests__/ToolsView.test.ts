@@ -16,6 +16,7 @@ const SECTIONS = [
   'DuplicatesSection',
   'MissingSection',
   'DeletedSection',
+  'RenameFilesSection',
   'TagHistorySection',
 ]
 

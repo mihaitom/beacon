@@ -155,7 +155,8 @@ where one is missing, replace, or leave them.
 - Placeholders, "the first of these that has a value", and parts left out
   when empty. No scripting language.
 - From the album dialog and the album's menu, and for a whole library from
-  Settings > Tags & files, where the pattern is. Old and new paths are shown
+  Tools > Tags & files, beside the history. The pattern itself is a setting
+  (Settings > Tags & files), as downloads follow it too. Old and new paths are shown
   first, and only the plan that was shown is carried out.
 - A song without a value the pattern needs stays where it is, and says which.
   Downloads get a placeholder instead, as they have to go somewhere.

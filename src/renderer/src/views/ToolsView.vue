@@ -30,7 +30,10 @@
           output-to="#tools-output-deleted"
           @count="counts.deleted = $event"
         />
-        <tag-history-section v-show="tool === 'tags'" output-to="#tools-output-tags" />
+        <div v-show="tool === 'tags'">
+          <rename-files-section />
+          <tag-history-section output-to="#tools-output-tags" />
+        </div>
       </div>
       <div class="tools-view__output">
         <div
@@ -73,6 +76,7 @@ import DeletedSection from '@/components/tools/DeletedSection.vue'
 import DuplicatesSection from '@/components/tools/DuplicatesSection.vue'
 import MeasureSection from '@/components/tools/MeasureSection.vue'
 import MissingSection from '@/components/tools/MissingSection.vue'
+import RenameFilesSection from '@/components/tools/RenameFilesSection.vue'
 import TagHistorySection from '@/components/tools/TagHistorySection.vue'
 import { formatNumber } from '@/services/library/statsFormat'
 import { useAuthStore } from '@/stores/auth'
@@ -89,7 +93,7 @@ type Tool = (typeof TOOLS)[number]['value']
 
 /** What an administrator of Beacon's own library does to the music itself:
  * measuring, finding duplicates, forgetting songs whose files are gone,
- * putting back deleted ones and taking back tag changes
+ * putting back deleted ones, renaming files and taking back tag changes
  * (docs/plans/own-library.md). One tool at a time, picked in the tabs:
  * its controls on the left, what it shows on the right, so a long list
  * scrolls without taking the controls along. The tool is part of the
@@ -102,6 +106,7 @@ export default {
     EmptyState,
     MeasureSection,
     MissingSection,
+    RenameFilesSection,
     TagHistorySection,
   },
   data() {

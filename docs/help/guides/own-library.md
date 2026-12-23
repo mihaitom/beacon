@@ -340,7 +340,7 @@ change would split an album or join it with another one. Good to know:
 - Favourites, ratings, plays and playlists stay with their songs. When two
   albums become one, what was marked on the albums themselves goes to that one,
   and an undo does not divide it up again.
-- **Undo** is on the Tools page, for 30 days. It puts back only what still is
+- **Undo** is under Tools > Tags & files, for 30 days. It puts back only what still is
   as Beacon wrote it, and says what it left alone. An undo can be undone too.
 
 ## Renaming files
@@ -363,7 +363,7 @@ A few examples:
 
 A new path only counts for downloads from linked servers at first. Files already
 there move when you say so: "Rename files" in an album's menu or its tag dialog,
-or for the whole library in the settings. You see every old and new path before;
+or for a whole library under Tools > Tags & files. You see every old and new path before;
 for a large library that is a summary first, with the full list one click away.
 Good to know:
 
@@ -386,7 +386,7 @@ Good to know:
 - Playlists, favourites, ratings and plays in Beacon stay with the song. Other
   programs that know the files by their path, a download client or a cue sheet
   for example, no longer find them.
-- It can be undone for 30 days under Tools > Tags. A file that has moved on since
+- It can be undone for 30 days under Tools > Tags & files. A file that has moved on since
   stays where it is.
 
 ## Moving over from Navidrome, Jellyfin or Plex

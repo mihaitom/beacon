@@ -552,7 +552,8 @@ export default {
     filesSkipped:
       'In un file i valori cambiati nel frattempo non sono stati toccati. | In {n} file i valori cambiati nel frattempo non sono stati toccati.',
     partial: 'Non tutti i file sono stati scritti: {why}',
-    lostTrack: 'Beacon ha perso di vista questa modifica. Strumenti > Tag mostra com’è andata.',
+    lostTrack:
+      'Beacon ha perso di vista questa modifica. Strumenti > Tag e file mostra com’è andata.',
     undoRegroupsTitle: 'Annullare e raggruppare di nuovo gli album?',
     undoRegroups: 'Con i vecchi tag alcuni album si dividono di nuovo o si uniscono.',
     undoKeepsMarks:
@@ -578,7 +579,7 @@ export default {
       showAll: 'Mostra tutte le {n} modifiche',
       show: 'Mostra',
       overview: 'Panoramica',
-      safe: 'Non viene sovrascritto nulla, e tutto si può annullare per 30 giorni in Strumenti > Tag.',
+      safe: 'Non viene sovrascritto nulla, e tutto si può annullare per 30 giorni in Strumenti > Tag e file.',
       folders: '{n} cartella | {n} cartelle',
       reason: {
         missing: 'Manca un valore di cui il percorso ha bisogno',
@@ -600,7 +601,7 @@ export default {
       },
       confirm: 'Rinomina un file | Rinomina {n} file',
       checkAgain: 'Controlla di nuovo',
-      lost: 'Nessuna risposta dalla libreria. La rinomina potrebbe essere comunque in corso: la trovi in Strumenti > Tag.',
+      lost: 'Nessuna risposta dalla libreria. La rinomina potrebbe essere comunque in corso: la trovi in Strumenti > Tag e file.',
       notKept: 'Questo elenco non c’è più. Controlla di nuovo per vederlo.',
       nothingDone: 'Nessun file è stato rinominato.',
       saved: 'File rinominati: {name}',
@@ -1331,7 +1332,7 @@ export default {
       },
       insert: 'Inserisci un valore',
       example: 'Esempio',
-      rename: 'Rinomina i file...',
+      rename: 'Rinomina i file esistenti',
       names: {
         albumartist: 'Artista dell’album',
         artist: 'Artista',
@@ -2792,7 +2793,7 @@ export default {
       duplicates: 'Duplicati',
       missing: 'File mancanti',
       deleted: 'Eliminati',
-      tags: 'Tag',
+      tags: 'Tag e file',
     },
     measure: {
       title: 'ReplayGain e BPM',
@@ -2926,6 +2927,13 @@ export default {
         move_failed:
           'Non è stato possibile rimettere a posto un file; non è cambiato nulla. Il log dice perché.',
       },
+    },
+    rename: {
+      title: 'Rinomina i file',
+      intro:
+        'Sposta i file dove li mette il percorso della loro libreria. Prima vedi che cosa cambia.',
+      start: 'Rinomina...',
+      change: 'Cambia il percorso',
     },
     tags: {
       title: 'Modifiche ai file',

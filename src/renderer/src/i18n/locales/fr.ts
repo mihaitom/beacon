@@ -557,7 +557,7 @@ export default {
       'Dans un fichier, les valeurs modifiées depuis n’ont pas été touchées. | Dans {n} fichiers, les valeurs modifiées depuis n’ont pas été touchées.',
     partial: 'Tous les fichiers n’ont pas été écrits : {why}',
     lostTrack:
-      'Beacon a perdu la trace de cette modification. Outils > Tags montre comment elle s’est terminée.',
+      'Beacon a perdu la trace de cette modification. Outils > Tags et fichiers montre comment elle s’est terminée.',
     undoRegroupsTitle: 'Annuler et regrouper les albums ?',
     undoRegroups: 'Avec les anciens tags, des albums se séparent ou fusionnent à nouveau.',
     undoKeepsMarks:
@@ -582,7 +582,7 @@ export default {
       showAll: 'Voir les {n} modifications',
       show: 'Voir',
       overview: 'Vue d’ensemble',
-      safe: 'Rien n’est écrasé, et tout peut être annulé pendant 30 jours sous Outils > Tags.',
+      safe: 'Rien n’est écrasé, et tout peut être annulé pendant 30 jours sous Outils > Tags et fichiers.',
       folders: '{n} dossier | {n} dossiers',
       reason: {
         missing: 'Il manque une valeur dont le chemin a besoin',
@@ -605,7 +605,7 @@ export default {
       },
       confirm: 'Renommer un fichier | Renommer {n} fichiers',
       checkAgain: 'Vérifier à nouveau',
-      lost: 'Pas de réponse de la bibliothèque. Le renommage est peut-être quand même en cours : Outils > Tags l’affiche.',
+      lost: 'Pas de réponse de la bibliothèque. Le renommage est peut-être quand même en cours : Outils > Tags et fichiers l’affiche.',
       notKept: 'Cette liste n’est plus disponible. Vérifiez à nouveau pour la voir.',
       nothingDone: 'Aucun fichier n’a été renommé.',
       saved: 'Fichiers renommés : {name}',
@@ -1340,7 +1340,7 @@ export default {
       },
       insert: 'Insérer une valeur',
       example: 'Exemple',
-      rename: 'Renommer les fichiers...',
+      rename: 'Renommer les fichiers existants',
       names: {
         albumartist: 'Artiste de l’album',
         artist: 'Artiste',
@@ -2811,7 +2811,7 @@ export default {
       duplicates: 'Doublons',
       missing: 'Fichiers manquants',
       deleted: 'Supprimés',
-      tags: 'Tags',
+      tags: 'Tags et fichiers',
     },
     measure: {
       title: 'ReplayGain et BPM',
@@ -2945,6 +2945,13 @@ export default {
         move_failed:
           'Un fichier n’a pas pu être remis en place ; rien n’a changé. Le journal dit pourquoi.',
       },
+    },
+    rename: {
+      title: 'Renommer les fichiers',
+      intro:
+        'Déplace les fichiers là où le chemin de leur bibliothèque les place. Vous voyez d’abord ce qui change.',
+      start: 'Renommer...',
+      change: 'Modifier le chemin',
     },
     tags: {
       title: 'Modifications des fichiers',
