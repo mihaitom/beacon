@@ -22,9 +22,6 @@
         <fanart-key-setting v-if="authStore.managesInstallation" />
       </div>
 
-      <acoust-id-setting v-if="editsTags" />
-      <tag-preferences-setting v-if="editsTags" />
-
       <!-- Discover's seed artists come out of the library, but are looked
          - up outside it (see the hint), which is what puts this here. The
          - ListenBrainz name is not gated on the switch: the playlist
@@ -82,34 +79,28 @@
 </template>
 
 <script lang="ts">
-import { editsTags } from '@/services/library/tagEditing'
 import { useAuthStore } from '@/stores/auth'
 import { useFanartStore } from '@/stores/fanart'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { LYRIC_PROVIDERS, useLyricsProvidersStore } from '@/stores/lyricsProviders'
 import { useRecommendationsStore } from '@/stores/recommendations'
-import AcoustIdSetting from './AcoustIdSetting.vue'
 import ExternalInfoSetting from './ExternalInfoSetting.vue'
 import FanartKeySetting from './FanartKeySetting.vue'
-import TagPreferencesSetting from './TagPreferencesSetting.vue'
 import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 /**
  * What Beacon may look up outside the library and the media server, one
  * block per service with all that belongs to it: artist images from
- * Fanart.tv and the installation's key for it, its key at AcoustID, the editions
- * MusicBrainz' matches list first, recommendations and the
+ * Fanart.tv and the installation's key for it, recommendations and the
  * ListenBrainz name they read, with what the own library looks up for
  * everyone, and which lyrics services a song's title and artist go to.
  */
 export default {
   name: 'ServicesSection',
   components: {
-    AcoustIdSetting,
     ExternalInfoSetting,
     FanartKeySetting,
     SettingScopes,
-    TagPreferencesSetting,
   },
   data() {
     return {
@@ -127,9 +118,6 @@ export default {
         { shared: 'listenbrainzUsername' },
         { shared: 'lyricsProviders' },
       ]
-    },
-    editsTags(): boolean {
-      return editsTags()
     },
     authStore() {
       return useAuthStore()

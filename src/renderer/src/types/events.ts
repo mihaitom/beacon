@@ -64,7 +64,11 @@ export type AppEvents = {
   // (TagAlbumDialog.vue, mounted once in App.vue), from an album's menu or
   // its page. name is what the dialog and the history call them.
   editTags: { albums: string[]; name: string }
-  // Tags were written or taken back, and the library's answers changed:
+  // Asks to move files of Beacon's own library to where its pattern puts
+  // them (RenameDialog.vue, mounted once in App.vue): a whole library's or
+  // albums'. name is what the dialog and the history call them.
+  renameFiles: { library?: number; albums?: string[]; name: string }
+  // Tags were written or taken back, or files renamed, and the library's answers changed:
   // whatever shows songs reads them again. Both lists empty means it is not
   // known which ones (an undo from the tools page). Album and artist ids
   // may have changed with it.

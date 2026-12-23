@@ -478,6 +478,9 @@ func walk(ctx context.Context, root string, log *slog.Logger) ([]found, map[stri
 	return files, images, unreadable, nil
 }
 
+// SkipDir says whether the scanner leaves a folder of this name out.
+func SkipDir(name string) bool { return skipDir(name) }
+
 func skipDir(name string) bool {
 	return strings.HasPrefix(name, ".") || name == "@eaDir" || name == "#recycle" || name == "#snapshot"
 }

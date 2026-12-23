@@ -1,0 +1,767 @@
+package tagging
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/mihaitom/beacon/library/internal/fsmove"
+	"github.com/mihaitom/beacon/library/internal/naming"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
+	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tags"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
+)
+
+// Files are moved to where their library's pattern (internal/naming) puts
+// them, one by one: each is recorded before it moves and its song's path
+// changes with it, so a stop in between leaves every song where the
+// library says it is.
+
+// Naming is which songs to move: a library's, or albums'.
+type Naming struct {
+	LibraryID int64
+	Albums    []string
+	// Name is what the history calls it.
+	Name string
+	// Token is the plan agreed to, as PreviewPaths gave it.
+	Token string
+}
+
+// Why a file stays where it is.
+const (
+	StaysMissing = "missing" // a value the pattern needs; Detail names it
+	StaysTaken   = "taken"   // another file is there, or a song that was
+	StaysGone    = "gone"    // not on disk any more
+	StaysLink    = "link"    // a symbolic link, which may point nowhere from elsewhere
+	StaysDisk    = "disk"    // the folder lies on another disk
+)
+
+// FileMove is a file to move, both paths below its library.
+type FileMove struct {
+	SongID    string // "" for a file beside the songs
+	LibraryID int64
+	Title     string
+	From, To  string
+	// skipped: an undo leaves it alone, To is "".
+	skipped bool
+}
+
+// Stays is a file the pattern has another place for that is not moved.
+type Stays struct{ Path, Reason, Detail string }
+
+// PathPlan is what a renaming would do.
+type PathPlan struct {
+	Moves []FileMove
+	Stays []Stays
+	// Right are the songs that are where they belong.
+	Right int
+	Token string
+}
+
+// PreviewPaths moves nothing.
+func (j *Job) PreviewPaths(ctx context.Context, n Naming) (PathPlan, error) {
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return PathPlan{}, err
+	}
+	var plan PathPlan
+	for _, lib := range libs {
+		if n.LibraryID != 0 && lib.ID != n.LibraryID {
+			continue
+		}
+		songs, err := j.store.SongsToName(ctx, lib.ID, n.Albums)
+		if err != nil {
+			return PathPlan{}, err
+		}
+		if len(songs) == 0 {
+			continue
+		}
+		if err := writable(lib); err != nil {
+			return PathPlan{}, err
+		}
+		p, err := j.planPaths(ctx, lib, songs)
+		if err != nil {
+			return PathPlan{}, err
+		}
+		plan.Moves = append(plan.Moves, p.Moves...)
+		plan.Stays = append(plan.Stays, p.Stays...)
+		plan.Right += p.Right
+	}
+	sum := sha256.New()
+	for _, m := range plan.Moves {
+		fmt.Fprintf(sum, "%d\x00%s\x00%s\n", m.LibraryID, m.From, m.To)
+	}
+	plan.Token = hex.EncodeToString(sum.Sum(nil))
+	return plan, nil
+}
+
+func writable(lib store.Library) error {
+	if !ondisk.Reachable(lib.Path) {
+		return &FileError{lib.Name, ondisk.ErrOutOfReach}
+	}
+	if ro, err := tagwrite.ReadOnly(lib.Path); err != nil || ro {
+		return tagwrite.ErrReadOnly
+	}
+	return nil
+}
+
+// MovePaths starts what PreviewPaths planned, and refuses with
+// tagwrite.ErrChanged when it would be something else by now.
+func (j *Job) MovePaths(ctx context.Context, guard Guard, n Naming) (string, error) {
+	return j.begin(ctx, guard, store.TagChange{Kind: store.TagSave, What: store.ChangePaths, Name: n.Name},
+		func(c store.TagChange) (int, func(), error) {
+			plan, err := j.PreviewPaths(ctx, n)
+			if err == nil && plan.Token != n.Token {
+				err = tagwrite.ErrChanged
+			}
+			return j.moving(ctx, c, plan.Moves, err)
+		})
+}
+
+func (j *Job) moving(ctx context.Context, c store.TagChange, moves []FileMove, err error) (int, func(), error) {
+	if err != nil {
+		return 0, nil, err
+	}
+	total := 0
+	for _, m := range moves {
+		if !m.skipped {
+			total++
+		}
+	}
+	return total, func() { j.move(ctx, c.ID, moves, total) }, nil
+}
+
+// ValuesOf are a song's for its library's pattern.
+func ValuesOf(s store.NamedSong) naming.Values {
+	return naming.Values{
+		naming.AlbumArtist:  cmp.Or(s.GroupedArtist, s.AlbumArtist),
+		naming.Artist:       s.Artist,
+		naming.Album:        s.Album,
+		naming.Version:      s.Version,
+		naming.Year:         naming.Number(s.Year),
+		naming.OriginalYear: naming.Number(s.OriginalYear),
+		naming.Disc:         naming.Number(s.Disc),
+		naming.Track:        naming.TrackNumber(s.Track),
+		naming.Title:        s.Title,
+		naming.Genre:        s.Genre,
+		naming.Type:         s.ReleaseType,
+		naming.Format:       strings.ToUpper(s.Suffix),
+	}
+}
+
+// planner plans one library's moves against its folders as they will be
+// after the moves planned so far.
+type planner struct {
+	lib  store.Library
+	tree *tree
+	// at is whose song a path is, missing ones' included.
+	at    map[string]string
+	moves []FileMove
+	stays []Stays
+}
+
+func (j *Job) newPlanner(ctx context.Context, lib store.Library) (*planner, error) {
+	at, err := j.store.SongsAt(ctx, lib.ID)
+	return &planner{lib: lib, tree: newTree(lib.Path), at: at}, err
+}
+
+func (p *planner) stay(path, reason, detail string) {
+	p.stays = append(p.stays, Stays{path, reason, detail})
+}
+
+func (p *planner) move(m FileMove) {
+	m.LibraryID = p.lib.ID
+	p.moves = append(p.moves, m)
+	p.tree.move(m.From, m.To)
+	if m.SongID != "" {
+		delete(p.at, m.From)
+		p.at[m.To] = m.SongID
+	}
+}
+
+// free: nothing is at a path, on disk or in the library, but the file that
+// is to go there.
+func (p *planner) free(rel, from string) bool {
+	return p.at[rel] == "" && !p.tree.taken(rel, from)
+}
+
+func (j *Job) planPaths(ctx context.Context, lib store.Library, songs []store.NamedSong) (PathPlan, error) {
+	pattern, err := naming.Parse(lib.Pattern)
+	if err != nil {
+		return PathPlan{}, err
+	}
+	p, err := j.newPlanner(ctx, lib)
+	if err != nil {
+		return PathPlan{}, err
+	}
+	right := 0
+	type wish struct {
+		song store.NamedSong
+		to   string
+	}
+	var waiting []wish
+	for _, s := range songs {
+		if err := ctx.Err(); err != nil {
+			return PathPlan{}, err
+		}
+		to, missing := pattern.Path(ValuesOf(s))
+		if len(missing) > 0 {
+			p.stay(s.Path, StaysMissing, missing[0])
+			continue
+		}
+		to = p.tree.spelled(to + path.Ext(s.Path))
+		if to == s.Path {
+			right++
+			continue
+		}
+		switch e, there := p.tree.entry(s.Path); {
+		case !there:
+			p.stay(s.Path, StaysGone, "")
+		case !e.regular:
+			p.stay(s.Path, StaysLink, "")
+		case p.tree.device(path.Dir(s.Path)) != p.tree.device(path.Dir(to)):
+			p.stay(s.Path, StaysDisk, "")
+		case p.tree.same(s.Path, to):
+			// Only upper and lower case differ, where the disk knows no
+			// difference: it stays the same file.
+			right++
+		default:
+			waiting = append(waiting, wish{s, to})
+		}
+	}
+	// A place another song is about to leave comes free: go round until
+	// nothing moves any more.
+	for again := true; again; {
+		again = false
+		var next []wish
+		for _, w := range waiting {
+			// Its folder may have been planned since, in another case.
+			w.to = p.tree.spelled(w.to)
+			if !p.free(w.to, w.song.Path) {
+				next = append(next, w)
+				continue
+			}
+			beside := p.tree.beside(w.song.Path)
+			from, to := stem(w.song.Path), stem(w.to)
+			p.move(FileMove{SongID: w.song.ID, Title: w.song.Title, From: w.song.Path, To: w.to})
+			for _, f := range beside {
+				p.moveBeside(f, to+strings.TrimPrefix(f, from))
+			}
+			again = true
+		}
+		waiting = next
+	}
+	for _, w := range waiting {
+		p.stay(w.song.Path, StaysTaken, w.to)
+	}
+	p.rest()
+	return PathPlan{Moves: p.moves, Stays: p.stays, Right: right}, nil
+}
+
+func (p *planner) moveBeside(from, to string) {
+	to = p.tree.spelled(to)
+	if from == to || p.tree.same(from, to) {
+		return
+	}
+	if e, there := p.tree.entry(from); !there || !e.regular {
+		return
+	}
+	if !p.free(to, from) {
+		p.stay(from, StaysTaken, to)
+		return
+	}
+	p.move(FileMove{Title: path.Base(from), From: from, To: to})
+}
+
+// discFolder is the folder of one disc of an album.
+var discFolder = regexp.MustCompile(`(?i)^(cd|disc|disk|dvd|vinyl|lp|side)[ ._-]*[0-9a-z]{1,2}\b`)
+
+// rest has what else is in an album's folder follow its songs: where all
+// of its music goes to one folder, covers, booklets and scans go too.
+func (p *planner) rest() {
+	goes := map[string]map[string]bool{} // by folder: where its songs go
+	for _, m := range p.moves {
+		if m.SongID == "" {
+			continue
+		}
+		from := path.Dir(m.From)
+		if goes[from] == nil {
+			goes[from] = map[string]bool{}
+		}
+		goes[from][path.Dir(m.To)] = true
+	}
+	arrived := map[string]bool{}
+	for _, m := range p.moves {
+		arrived[m.To] = true
+	}
+	dirs := make([]string, 0, len(goes))
+	for d := range goes {
+		dirs = append(dirs, d)
+	}
+	slices.Sort(dirs)
+	// What lies above the folders of an album's discs belongs to it too.
+	above := map[string]map[string]bool{}
+	for _, d := range dirs {
+		up := path.Dir(d)
+		if goes[up] != nil || !discFolder.MatchString(path.Base(d)) {
+			continue
+		}
+		if above[up] == nil {
+			above[up] = map[string]bool{}
+		}
+		for to := range goes[d] {
+			if discFolder.MatchString(path.Base(to)) {
+				to = path.Dir(to)
+			}
+			above[up][to] = true
+		}
+	}
+	for d, to := range above {
+		goes[d] = to
+		dirs = append(dirs, d)
+	}
+	// Not twice: lyrics that could not follow their song stay.
+	done := maps.Clone(arrived)
+	for _, s := range p.stays {
+		done[s.Path] = true
+	}
+	for _, d := range dirs {
+		if d == "." || len(goes[d]) != 1 || p.tree.hasMusic(d, arrived) {
+			continue
+		}
+		for to := range goes[d] {
+			if to == "." || to == d {
+				continue
+			}
+			for _, f := range p.tree.files(d, func(sub string) bool { return sub == to || goes[sub] != nil }) {
+				if !done[f] {
+					p.moveBeside(f, path.Join(to, strings.TrimPrefix(f, d+"/")))
+				}
+			}
+		}
+	}
+}
+
+// planUndoPaths puts a renaming's files back, last first. One that has
+// gone elsewhere since, or whose old place is taken, is left alone.
+func (j *Job) planUndoPaths(ctx context.Context, id string) ([]FileMove, error) {
+	files, err := j.store.TagChangeFiles(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	planners := map[int64]*planner{}
+	var out []FileMove
+	for _, f := range slices.Backward(files) {
+		if !f.Written || f.ToPath == "" {
+			continue
+		}
+		i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == f.LibraryID })
+		if i < 0 {
+			continue
+		}
+		p := planners[f.LibraryID]
+		if p == nil {
+			if err := writable(libs[i]); err != nil {
+				return nil, err
+			}
+			if p, err = j.newPlanner(ctx, libs[i]); err != nil {
+				return nil, err
+			}
+			planners[f.LibraryID] = p
+		}
+		m := FileMove{SongID: f.SongID, LibraryID: f.LibraryID, Title: f.Title, From: f.ToPath, To: f.Path}
+		e, there := p.tree.entry(f.ToPath)
+		// A song gone from the library since: its id is, and its file may be
+		// anybody's.
+		song := scanner.AudioSuffixes[suffixOf(f.ToPath)]
+		if !there || !e.regular || song != (f.SongID != "") || p.at[f.ToPath] != f.SongID || !p.free(f.Path, f.ToPath) {
+			m.To, m.skipped = "", true
+		} else {
+			p.move(m)
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// errStopped: the service was told to stop.
+var errStopped = errors.New("stopped")
+
+// folders are those of files, by library.
+type folders map[int64]map[string]bool
+
+func (f folders) add(library int64, file string) {
+	if f[library] == nil {
+		f[library] = map[string]bool{}
+	}
+	f[library][path.Dir(file)] = true
+}
+
+func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) {
+	files := make([]store.TagChangeFile, len(moves))
+	for i, m := range moves {
+		files[i] = store.TagChangeFile{Position: i, SongID: m.SongID, LibraryID: m.LibraryID, Path: m.From, ToPath: m.To, Title: m.Title}
+		if m.skipped {
+			files[i].Skipped = []string{SkippedSong}
+		}
+	}
+	if err := j.store.PlanTagChange(ctx, id, files); err != nil {
+		j.end(ctx, id, store.TagFailed, err)
+		return
+	}
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		j.end(ctx, id, store.TagFailed, err)
+		return
+	}
+	roots := map[int64]string{}
+	for _, l := range libs {
+		roots[l.ID] = l.Path
+	}
+	done, failure := 0, error(nil)
+	arrived, left := folders{}, folders{}
+	for _, f := range files {
+		if f.ToPath == "" {
+			continue
+		}
+		if ctx.Err() != nil {
+			failure = &FileError{f.Path, errStopped}
+			break
+		}
+		if err := moveFile(roots[f.LibraryID], f.Path, f.ToPath); err != nil {
+			failure = &FileError{f.Path, err}
+			removeEmpty(roots[f.LibraryID], path.Dir(f.ToPath)) // made for nothing
+			break
+		}
+		arrived.add(f.LibraryID, f.ToPath)
+		left.add(f.LibraryID, f.Path)
+		done++
+		if err := j.store.FileMoved(context.WithoutCancel(ctx), id, f); err != nil {
+			failure = fmt.Errorf("%w: %w", errUnrecorded, err)
+			break
+		}
+		j.setProgress(id, &Progress{Done: done, Total: total})
+	}
+	for lib, dirs := range left {
+		for d := range dirs {
+			removeEmpty(roots[lib], d)
+		}
+	}
+	for _, lib := range libs {
+		if len(arrived[lib.ID]) == 0 {
+			continue
+		}
+		dirs := []string{}
+		for _, some := range []map[string]bool{arrived[lib.ID], left[lib.ID]} {
+			for d := range some {
+				if fi, err := os.Stat(ondisk.Path(lib.Path, d)); err == nil && fi.IsDir() && !slices.Contains(dirs, d) {
+					dirs = append(dirs, d)
+				}
+			}
+		}
+		if err := j.scanner.RegroupAfter(ctx, lib, dirs); err != nil {
+			// The next scan finds the covers.
+			j.log.Warn("albums not read again after renaming", "err", err)
+		}
+	}
+	switch {
+	case errors.Is(failure, errUnrecorded):
+		j.log.Error("a moved file is not in the history", "change", id, "err", failure)
+		if err := j.settle(context.WithoutCancel(ctx), id); err != nil {
+			j.log.Error("a renaming not settled", "change", id, "err", err)
+		}
+	case failure == nil:
+		j.log.Info("files renamed", "change", id, "files", done)
+		j.end(ctx, id, store.TagDone, nil)
+	case done > 0:
+		j.end(ctx, id, store.TagPartial, failure)
+	default:
+		j.end(ctx, id, store.TagFailed, failure)
+	}
+}
+
+// moveFile moves a file within a library. Folders on the way are made like
+// the one it comes from, so that whoever could write there still can.
+func moveFile(root, from, to string) error {
+	src := ondisk.Path(root, from)
+	dst := ondisk.Path(root, to)
+	mode := os.FileMode(0o755)
+	if fi, err := os.Stat(filepath.Dir(src)); err == nil {
+		mode = fi.Mode().Perm() | 0o700
+	}
+	if err := makeDirs(filepath.Dir(dst), mode); err != nil {
+		return err
+	}
+	return fsmove.Rename(src, dst)
+}
+
+func makeDirs(dir string, mode os.FileMode) error {
+	if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+		return nil
+	}
+	if err := makeDirs(filepath.Dir(dir), mode); err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, mode); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return nil // made meanwhile, or a file, which the rename says
+		}
+		return err
+	}
+	// The umask took bits away. A share that keeps none refuses: fine.
+	if fi, err := os.Stat(dir); err == nil && fi.Mode().Perm() != mode {
+		_ = os.Chmod(dir, fi.Mode()&^os.ModePerm|mode)
+	}
+	return nil
+}
+
+// removeEmpty removes a folder and those above it as long as nothing is in
+// them, never the library's own.
+func removeEmpty(root, dir string) {
+	for ; dir != "." && dir != "/" && dir != ""; dir = path.Dir(dir) {
+		abs := ondisk.Path(root, dir)
+		entries, err := os.ReadDir(abs)
+		if errors.Is(err, os.ErrNotExist) {
+			continue // removed on the way up from another
+		}
+		// Rmdir, which takes a folder only, and only an empty one.
+		if err != nil || len(entries) > 0 || syscall.Rmdir(abs) != nil {
+			return
+		}
+	}
+}
+
+// hasMoved: a file recorded for moving is at its new place and gone from
+// the old one.
+func hasMoved(root string, f store.TagChangeFile) bool {
+	_, from := os.Lstat(ondisk.Path(root, f.Path))
+	_, to := os.Lstat(ondisk.Path(root, f.ToPath))
+	return errors.Is(from, os.ErrNotExist) && to == nil
+}
+
+func stem(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
+
+func suffixOf(p string) string { return strings.ToLower(strings.TrimPrefix(path.Ext(p), ".")) }
+
+// tree is a library's folders as they are on disk, each listed once when
+// first asked for, and changed along with the plan.
+type tree struct {
+	root string
+	dirs map[string]map[string]entry
+	dev  map[string]uint64
+}
+
+type entry struct{ dir, regular bool }
+
+func newTree(root string) *tree {
+	return &tree{root: root, dirs: map[string]map[string]entry{}, dev: map[string]uint64{}}
+}
+
+// list is a folder's names, composed; nil where there is none.
+func (t *tree) list(dir string) map[string]entry {
+	if names, listed := t.dirs[dir]; listed {
+		return names
+	}
+	if dir != "." {
+		if e, there := t.list(path.Dir(dir))[path.Base(dir)]; !there || !e.dir {
+			t.dirs[dir] = nil
+			return nil
+		}
+	}
+	names := map[string]entry{}
+	entries, _ := os.ReadDir(ondisk.Path(t.root, dir))
+	for _, e := range entries {
+		names[tags.NFC(e.Name())] = entry{dir: e.IsDir(), regular: e.Type().IsRegular()}
+	}
+	t.dirs[dir] = names
+	return names
+}
+
+func (t *tree) entry(rel string) (entry, bool) {
+	e, there := t.list(path.Dir(rel))[path.Base(rel)]
+	return e, there
+}
+
+// folded is the name among names that differs from name in case at most.
+func folded(names map[string]entry, name string) (string, bool) {
+	if _, there := names[name]; there {
+		return name, true
+	}
+	found := ""
+	for n := range names {
+		if strings.EqualFold(n, name) && (found == "" || n < found) {
+			found = n
+		}
+	}
+	return found, found != ""
+}
+
+// spelled is rel with its folders written as those there are, where the
+// disk or the plan has them in another case only: on many shares they are
+// the same folder.
+func (t *tree) spelled(rel string) string {
+	dir := path.Dir(rel)
+	if dir == "." {
+		return rel
+	}
+	at := "."
+	for _, part := range strings.Split(dir, "/") {
+		names := t.list(at)
+		if name, there := folded(names, part); there && names[name].dir && t.is(path.Join(at, part), path.Join(at, name)) {
+			part = name
+		}
+		at = path.Join(at, part)
+	}
+	return path.Join(at, path.Base(rel))
+}
+
+// is says whether the names rel and there, which differ in case, are one
+// on disk. A folder only planned so far takes them as one.
+func (t *tree) is(rel, there string) bool {
+	if rel == there {
+		return true
+	}
+	a, errA := os.Lstat(filepath.Join(ondisk.Path(t.root, path.Dir(there)), path.Base(rel)))
+	b, errB := os.Lstat(ondisk.Path(t.root, there))
+	return errB != nil || (errA == nil && os.SameFile(a, b))
+}
+
+// same: two paths of one file, on a disk that knows no case.
+func (t *tree) same(a, b string) bool {
+	return strings.EqualFold(a, b) && path.Dir(a) == path.Dir(b) && t.is(b, a)
+}
+
+// taken: a file or folder other than from is at rel, in whatever case.
+func (t *tree) taken(rel, from string) bool {
+	at := path.Dir(rel)
+	for d := at; d != "."; d = path.Dir(d) {
+		// A file where a folder has to be.
+		if e, there := t.entry(d); there && !e.dir {
+			return true
+		}
+	}
+	for name := range t.list(at) {
+		if strings.EqualFold(name, path.Base(rel)) && path.Join(at, name) != from {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *tree) move(from, to string) {
+	delete(t.list(path.Dir(from)), path.Base(from))
+	for d := path.Dir(to); d != "."; d = path.Dir(d) {
+		if t.list(d) == nil {
+			t.dirs[d] = map[string]entry{}
+		}
+		t.list(path.Dir(d)) // listed before the folder is added to it
+	}
+	for d := path.Dir(to); d != "."; d = path.Dir(d) {
+		if up := path.Dir(d); t.dirs[up] != nil {
+			t.dirs[up][path.Base(d)] = entry{dir: true}
+		}
+	}
+	t.list(path.Dir(to))[path.Base(to)] = entry{regular: true}
+}
+
+// beside are the files that go with a song, named like it: "01 Song.lrc",
+// "01 Song.en.lrc". One that fits several songs goes with the longest name.
+func (t *tree) beside(song string) []string {
+	dir, own := path.Dir(song), stem(path.Base(song))
+	names := t.list(dir)
+	var out []string
+	for name, e := range names {
+		if e.dir || !strings.HasPrefix(name, own+".") || scanner.AudioSuffixes[suffixOf(name)] {
+			continue
+		}
+		closer := false
+		for other, o := range names {
+			if s := stem(other); !o.dir && scanner.AudioSuffixes[suffixOf(other)] && len(s) > len(own) && strings.HasPrefix(name, s+".") {
+				closer = true
+			}
+		}
+		if !closer {
+			out = append(out, path.Join(dir, name))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// hasMusic: a folder still holds music besides what the plan brings there.
+func (t *tree) hasMusic(dir string, arrived map[string]bool) bool {
+	for name, e := range t.list(dir) {
+		p := path.Join(dir, name)
+		if e.dir {
+			if !scanner.SkipDir(name) && t.hasMusic(p, arrived) {
+				return true
+			}
+		} else if !arrived[p] && isMusic(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// isMusic takes in what the scanner does not read: such a file stays, and
+// what is beside it is as much its own.
+func isMusic(name string) bool {
+	switch s := suffixOf(name); s {
+	case "dff", "tak", "tta", "shn", "mka", "mkv", "avi":
+		return true
+	default:
+		return scanner.AudioSuffixes[s]
+	}
+}
+
+// files are those below a folder, apart from the folders left out and what
+// Beacon keeps for itself.
+func (t *tree) files(dir string, leftOut func(string) bool) []string {
+	var out []string
+	for name, e := range t.list(dir) {
+		p := path.Join(dir, name)
+		switch {
+		case strings.HasPrefix(name, ".beacon-") || (e.dir && leftOut(p)):
+		case e.dir && !scanner.SkipDir(name):
+			out = append(out, t.files(p, leftOut)...)
+		case !e.dir:
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// device is the disk a folder is on, or will be.
+func (t *tree) device(dir string) uint64 {
+	if d, known := t.dev[dir]; known {
+		return d
+	}
+	var d uint64
+	if fi, err := os.Stat(ondisk.Path(t.root, dir)); err == nil {
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+			d = uint64(st.Dev)
+		}
+	} else if dir != "." {
+		d = t.device(path.Dir(dir))
+	}
+	t.dev[dir] = d
+	return d
+}

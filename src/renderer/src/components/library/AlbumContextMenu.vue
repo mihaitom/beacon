@@ -28,11 +28,16 @@
       @create="createPlaylist"
       @select="addToPlaylist"
     />
-    <!-- Writes into the files (TagAlbumDialog.vue): an administrator of
+    <!-- Writes into the files (TagAlbumDialog.vue) or moves them
+       - (RenameDialog.vue): an administrator of
        - Beacon's own library only. -->
     <v-list-item v-if="taggable" @click="editTags">
       <template #prepend><v-icon icon="mdi-tag-edit-outline" size="small" /></template>
       <v-list-item-title>{{ $t('tagging.menu') }}</v-list-item-title>
+    </v-list-item>
+    <v-list-item v-if="taggable" @click="renameFiles">
+      <template #prepend><v-icon icon="mdi-folder-edit-outline" size="small" /></template>
+      <v-list-item-title>{{ $t('tagging.rename.menu') }}</v-list-item-title>
     </v-list-item>
     <!-- The album's files, into the library's trash (DeleteSongsDialog.vue
        - asks first): an administrator of Beacon's own library only. -->
@@ -172,6 +177,9 @@ export default {
     },
     editTags(): void {
       emitter.emit('editTags', { albums: [this.album.id], name: this.album.name })
+    },
+    renameFiles(): void {
+      emitter.emit('renameFiles', { albums: [this.album.id], name: this.album.name })
     },
     askToDelete(): void {
       emitter.emit('deleteSongs', { albums: [this.album.id], name: this.album.name })

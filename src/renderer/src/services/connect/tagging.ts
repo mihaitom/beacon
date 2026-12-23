@@ -106,6 +106,8 @@ export interface TagValueChange {
 
 export interface TagChangedFile {
   path: string
+  /** Where a renaming put it, '' otherwise. */
+  toPath?: string
   title: string
   fields: TagValueChange[]
   /** The cover changed as well. */
@@ -119,6 +121,8 @@ export interface TagChangeSummary {
   id: string
   name: string
   kind: 'save' | 'undo'
+  /** Files renamed rather than tags written. */
+  what?: 'tags' | 'paths'
   /** Unix seconds. */
   createdAt: number
   state: 'running' | 'done' | 'partial' | 'failed'
@@ -397,6 +401,10 @@ const REFUSALS = [
   'read_only',
   'hardlinked',
   'unsupported',
+  'taken',
+  'denied',
+  'unreachable',
+  'interrupted',
   'undone',
   'nothing_left',
   'not_admin',

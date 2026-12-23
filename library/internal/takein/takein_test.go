@@ -758,11 +758,11 @@ func TestTargetNames(t *testing.T) {
 		{tags.Track{DisplayAlbumArtist: "\t", Title: "\x00"}, store.TakeInSong{}, "Unknown Artist/Unknown Album/Untitled.mp3"},
 	}
 	for _, c := range cases {
-		if got := Target(c.track, c.song, "mp3"); got != c.want {
-			t.Errorf("%q, want %q", got, c.want)
+		if got, err := Target("", c.track, c.song, "mp3"); got != c.want {
+			t.Errorf("%q, want %q (%v)", got, c.want, err)
 		}
 	}
-	long := Target(tags.Track{Title: strings.Repeat("ü", 300)}, store.TakeInSong{}, "flac")
+	long, _ := Target("", tags.Track{Title: strings.Repeat("ü", 300)}, store.TakeInSong{}, "flac")
 	name := filepath.Base(long)
 	if len(name) > 255 || !strings.HasSuffix(name, "ü.flac") {
 		t.Errorf("%d bytes: %q", len(name), name)
@@ -774,6 +774,18 @@ func TestTargetNames(t *testing.T) {
 	}
 	if cleanSuffix(" .FLAC") != "flac" {
 		t.Error("FLAC")
+	}
+}
+
+func TestADownloadGoesWhereTheLibrarysPatternPutsIt(t *testing.T) {
+	e := newEnv(t)
+	e.lib.Pattern = "{artist}/{title}"
+	e.ask(e.offer("first", tagsOf("First", "A", "B", 1)))
+	if d := e.work(); d.Done != 1 {
+		t.Fatalf("%+v", d)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "A", "First.flac")); err != nil {
+		t.Error(err)
 	}
 }
 

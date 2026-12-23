@@ -76,6 +76,10 @@ func Detail(err error) string {
 	}
 	var field *tagedit.FieldError
 	name, reason := "", ""
+	switch ErrorKey(err) {
+	case KeyTaken, KeyDenied, KeyUnreachable, KeyInterrupted:
+		return strings.ReplaceAll(file.Path, "\n", " ") + "\n\n" // the key says it all
+	}
 	if errors.As(err, &field) {
 		name, reason = field.Field, field.Reason
 	} else {
@@ -389,41 +393,57 @@ func (j *Job) Save(ctx context.Context, guard Guard, req Request) (string, error
 // goes on writing with the guard held.
 func (j *Job) start(ctx context.Context, guard Guard, c store.TagChange, confirm []string, hardlinks bool,
 	plan func() ([]step, []picture, error)) (string, error) {
+	return j.begin(ctx, guard, c, func(c store.TagChange) (int, func(), error) {
+		steps, images, err := plan()
+		if err != nil {
+			return 0, nil, err
+		}
+		total := len(images)
+		for _, s := range steps {
+			if !s.idle {
+				total++
+			}
+		}
+		if total == 0 {
+			return 0, nil, nil
+		}
+		warnings, err := j.warnings(ctx, steps)
+		if err != nil {
+			return 0, nil, err
+		}
+		if slices.ContainsFunc(warnings, func(w Warning) bool { return !slices.Contains(confirm, w.Kind) }) {
+			return 0, nil, &ConfirmError{warnings}
+		}
+		return total, func() { j.write(ctx, c.ID, steps, images, hardlinks) }, nil
+	})
+}
+
+// begin is start for any change: plan answers how many files it is about
+// and what writes them.
+func (j *Job) begin(ctx context.Context, guard Guard, c store.TagChange,
+	plan func(store.TagChange) (int, func(), error)) (string, error) {
 	c.ID, c.CreatedAt = store.NewID(), time.Now().Unix()
 	accepted := make(chan error, 1)
 	go func() {
 		started := false
 		err := guard(func() error {
-			steps, images, err := plan()
-			if err != nil {
+			total, write, err := plan(c)
+			switch {
+			case err != nil:
 				return err
-			}
-			active := 0
-			for _, s := range steps {
-				if !s.idle {
-					active++
-				}
-			}
-			if active == 0 && len(images) == 0 {
-				if c.Kind == store.TagUndo {
-					return ErrNothingLeft
-				}
+			case total == 0 && c.Kind == store.TagUndo:
+				return ErrNothingLeft
+			case total == 0:
 				return ErrNothing
-			}
-			warnings, err := j.warnings(ctx, steps)
-			if err != nil {
-				return err
-			}
-			if slices.ContainsFunc(warnings, func(w Warning) bool { return !slices.Contains(confirm, w.Kind) }) {
-				return &ConfirmError{warnings}
 			}
 			if err := j.store.BeginTagChange(ctx, c); err != nil {
 				return err
 			}
-			j.setProgress(c.ID, &Progress{Total: active + len(images)})
+			j.setProgress(c.ID, &Progress{Total: total})
+			defer j.setProgress(c.ID, nil)
 			started = true
 			accepted <- nil
-			j.write(ctx, c.ID, steps, images, hardlinks)
+			write()
 			return nil
 		})
 		if !started {
@@ -439,25 +459,13 @@ func (j *Job) start(ctx context.Context, guard Guard, c store.TagChange, confirm
 // write makes every copy before the first original is replaced, so a file
 // that cannot take the change leaves all of them as they were.
 func (j *Job) write(ctx context.Context, id string, steps []step, images []picture, hardlinks bool) {
-	defer j.setProgress(id, nil)
 	total := len(images)
 	for _, s := range steps {
 		if !s.idle {
 			total++
 		}
 	}
-	end := func(state string, err error) {
-		key, detail := "", ""
-		if err != nil {
-			key, detail = errorKey(err), Detail(err)
-			j.log.Warn("tags not written as asked", "change", id, "state", state, "err", err)
-		}
-		// Also when the service stops: the change would otherwise wait for
-		// the next start to be settled.
-		if err := j.store.EndTagChange(context.WithoutCancel(ctx), id, state, key, detail); err != nil {
-			j.log.Error("the end of a tag change not recorded", "change", id, "err", err)
-		}
-	}
+	end := func(state string, err error) { j.end(ctx, id, state, err) }
 
 	// The images' after the songs'.
 	prepared := make([]*tagedit.Prepared, len(steps)+len(images))
@@ -532,6 +540,20 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 		end(store.TagPartial, failure)
 	default:
 		end(store.TagFailed, failure)
+	}
+}
+
+// end records how a change ended, err being what stopped it.
+func (j *Job) end(ctx context.Context, id, state string, err error) {
+	key, detail := "", ""
+	if err != nil {
+		key, detail = errorKey(err), Detail(err)
+		j.log.Warn("files not written as asked", "change", id, "state", state, "err", err)
+	}
+	// Also when the service stops: the change would otherwise wait for
+	// the next start to be settled.
+	if err := j.store.EndTagChange(context.WithoutCancel(ctx), id, state, key, detail); err != nil {
+		j.log.Error("the end of a change not recorded", "change", id, "err", err)
 	}
 }
 
@@ -641,6 +663,12 @@ const (
 	KeyField       = "field"
 	KeyCheck       = "check"
 	KeyFailed      = "failed"
+	// A renaming found a file where it wanted to put one.
+	KeyTaken = "taken"
+	// The file system lets Beacon read there, not write.
+	KeyDenied = "denied"
+	// The library's folder is not there: a share not mounted.
+	KeyUnreachable = "unreachable"
 )
 
 func errorKey(err error) string {
@@ -654,6 +682,11 @@ func errorKey(err error) string {
 		{tagedit.ErrField, KeyField},
 		{tagedit.ErrCheck, KeyCheck},
 		{tagwrite.ErrUnsupported, KeyUnsupported},
+		{errStopped, KeyInterrupted},
+		{ondisk.ErrOutOfReach, KeyUnreachable},
+		{os.ErrNotExist, KeyChanged},
+		{os.ErrExist, KeyTaken},
+		{os.ErrPermission, KeyDenied},
 	} {
 		if errors.Is(err, k.err) {
 			return k.key

@@ -10,7 +10,7 @@
    - width rather than the viewport's: the desktop shell never switches to
    - the phone layout, and its sidebar and queue take their share first. -->
   <v-container ref="root" fluid class="settings-view">
-    <!-- On a phone a strip of eight tabs shows two and a half of them, cut
+    <!-- On a phone a strip of nine tabs shows two and a half of them, cut
        - off mid-word. There Settings is a list of its tabs instead, the way a
        - phone's own settings are, and each tab opens as a page of its own
        - (/settings/casting), so Back returns to the list. -->
@@ -104,6 +104,15 @@
           <external-source-section />
         </v-tabs-window-item>
 
+        <!-- Left out rather than hidden: only who edits tags may ask the
+           - library for any of it. -->
+        <v-tabs-window-item value="tags" eager>
+          <template v-if="tagsVisible">
+            <file-paths-section />
+            <tag-matching-section />
+          </template>
+        </v-tabs-window-item>
+
         <v-tabs-window-item value="services" eager>
           <services-section />
           <!-- The account's in the library, like its passwords: set where the
@@ -138,6 +147,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useExternalSourceStore } from '@/stores/externalSource'
 import { libraryHasSettings } from '@/components/settings/libraryHasSettings'
+import { editsTags } from '@/services/library/tagEditing'
 import { useIsMobileWeb } from '@/composables/useIsMobileWeb'
 import AboutSection from '@/components/settings/AboutSection.vue'
 import NewReleaseCard from '@/components/settings/NewReleaseCard.vue'
@@ -150,6 +160,7 @@ import CastPermissionsSection from '@/components/settings/CastPermissionsSection
 import DevicesAndAppsSection from '@/components/settings/DevicesAndAppsSection.vue'
 import DiagnosticsSection from '@/components/settings/DiagnosticsSection.vue'
 import ExternalSourceSection from '@/components/settings/ExternalSourceSection.vue'
+import FilePathsSection from '@/components/settings/FilePathsSection.vue'
 import LanguageSection from '@/components/settings/LanguageSection.vue'
 import LinkedServersSection from '@/components/settings/LinkedServersSection.vue'
 import LibrarySection from '@/components/settings/LibrarySection.vue'
@@ -159,6 +170,7 @@ import PlaybackSection from '@/components/settings/PlaybackSection.vue'
 import ServerLinkSection from '@/components/settings/ServerLinkSection.vue'
 import ServicesSection from '@/components/settings/ServicesSection.vue'
 import StorageSection from '@/components/settings/StorageSection.vue'
+import TagMatchingSection from '@/components/settings/TagMatchingSection.vue'
 import UpdatesSection from '@/components/settings/UpdatesSection.vue'
 
 /** Room for the tab column, the gap and a settings column that is no
@@ -170,6 +182,7 @@ const TABS = [
   { value: 'playback', label: 'settings.playbackTitle', icon: 'mdi-play-circle-outline' },
   { value: 'casting', label: 'settings.castingTitle', icon: 'mdi-cast' },
   { value: 'library', label: 'settings.libraryTitle', icon: 'mdi-bookshelf' },
+  { value: 'tags', label: 'settings.tabTags', icon: 'mdi-tag-multiple-outline' },
   { value: 'services', label: 'settings.tabServices', icon: 'mdi-web' },
   { value: 'connections', label: 'settings.tabConnections', icon: 'mdi-lan-connect' },
   { value: 'system', label: 'settings.tabSystem', icon: 'mdi-wrench-outline' },
@@ -179,7 +192,7 @@ const TABS = [
 /** The phone's list, in the groups a phone's settings would make: how
  * Beacon plays, what it reaches outside, and the app itself. */
 const TAB_GROUPS: readonly (readonly SettingsTab[])[] = [
-  ['general', 'playback', 'casting', 'library'],
+  ['general', 'playback', 'casting', 'library', 'tags'],
   ['services', 'connections'],
   ['system', 'about'],
 ]
@@ -209,6 +222,7 @@ export default {
     DevicesAndAppsSection,
     DiagnosticsSection,
     ExternalSourceSection,
+    FilePathsSection,
     LanguageSection,
     LibrarySection,
     LibrariesSection,
@@ -218,6 +232,7 @@ export default {
     ServerLinkSection,
     ServicesSection,
     StorageSection,
+    TagMatchingSection,
     UpdatesSection,
   },
   // Composition API escape hatch just for useIsMobileWeb(), as in App.vue.
@@ -235,7 +250,13 @@ export default {
   },
   computed: {
     tabs(): (typeof TABS)[number][] {
-      return TABS.filter((entry) => entry.value !== 'library' || this.libraryVisible)
+      return TABS.filter(
+        ({ value }) =>
+          (value !== 'library' || this.libraryVisible) && (value !== 'tags' || this.tagsVisible),
+      )
+    },
+    tagsVisible(): boolean {
+      return editsTags()
     },
     authStore() {
       return useAuthStore()

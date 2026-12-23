@@ -7,6 +7,7 @@
   <song-info-dialog />
   <delete-songs-dialog />
   <tag-album-dialog />
+  <rename-dialog />
   <take-in-dialog />
   <help-dialog :compact="isMobileWeb" />
 </template>
@@ -21,6 +22,7 @@ import KeyboardShortcutsDialog from '@/components/KeyboardShortcutsDialog.vue'
 import ArtworkLightbox from '@/components/library/ArtworkLightbox.vue'
 import SongInfoDialog from '@/components/library/SongInfoDialog.vue'
 import DeleteSongsDialog from '@/components/library/DeleteSongsDialog.vue'
+import RenameDialog from '@/components/tagging/RenameDialog.vue'
 import TagAlbumDialog from '@/components/tagging/TagAlbumDialog.vue'
 import TakeInDialog from '@/components/library/TakeInDialog.vue'
 import HelpDialog from '@/components/HelpDialog.vue'
@@ -55,6 +57,7 @@ export default {
     ArtworkLightbox,
     SongInfoDialog,
     DeleteSongsDialog,
+    RenameDialog,
     TagAlbumDialog,
     TakeInDialog,
     HelpDialog,

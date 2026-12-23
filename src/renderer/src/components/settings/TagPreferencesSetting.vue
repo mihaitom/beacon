@@ -49,7 +49,7 @@ import PreferenceList from './PreferenceList.vue'
 import SettingScopes from './SettingScopes.vue'
 
 /** Which editions a MusicBrainz match lists first, for the whole library.
- * ServicesSection shows it only to who edits tags. */
+ * On the tab only who edits tags gets. */
 export default {
   name: 'TagPreferencesSetting',
   components: { PreferenceList, SettingScopes },

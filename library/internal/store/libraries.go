@@ -153,6 +153,8 @@ type LibraryChange struct {
 	Users []string
 	// SetUsers says Users is meant, even when empty.
 	SetUsers bool
+	// Pattern is how its files are named, checked by the caller.
+	Pattern *string
 }
 
 // ChangeLibrary renames a library or sets who sees it, all at once.
@@ -171,6 +173,11 @@ func (s *Store) ChangeLibrary(ctx context.Context, id int64, c LibraryChange) er
 	}
 	if c.Name != nil {
 		if _, err := tx.ExecContext(ctx, `UPDATE library SET name = ? WHERE id = ?`, *c.Name, id); err != nil {
+			return err
+		}
+	}
+	if c.Pattern != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE library SET path_pattern = ? WHERE id = ?`, *c.Pattern, id); err != nil {
 			return err
 		}
 	}

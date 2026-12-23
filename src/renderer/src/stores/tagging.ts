@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
+import { startRename, type RenameTarget } from '@/services/connect/filePaths'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import {
   describeTagError,
@@ -41,7 +42,8 @@ export interface RunningTagChange {
 const following = new Set<AbortController>()
 
 /**
- * Saving tags and taking them back (docs/plans/tagging.md).
+ * Saving tags, renaming files and taking either back
+ * (docs/plans/tagging.md).
  *
  * A save runs in the library whether or not anybody watches, so it is
  * followed here and not by the dialog it was started from: closing that
@@ -58,6 +60,17 @@ export const useTaggingStore = defineStore('tagging', {
     async save(request: TagSaveRequest, target: TagTarget): Promise<TagChange | null> {
       const { id } = await saveTags(request)
       return this.follow(id, request.name, target)
+    },
+
+    /** Starts moving files to where the library's pattern puts them, and
+     * follows it as a save. */
+    async rename(
+      request: RenameTarget & { name: string; token: string },
+      started: () => void = () => {},
+    ): Promise<TagChange | null> {
+      const { id } = await startRename(request)
+      started()
+      return this.follow(id, request.name, { albums: request.albums })
     },
 
     /** Takes a change back, or an undo. Rejects when refused. Which songs
@@ -135,18 +148,20 @@ export const useTaggingStore = defineStore('tagging', {
 
     report(change: TagChange, target: TagTarget): void {
       const why = change.error ? describeTagRefusal(change.error, change.detail ?? '', t) : ''
+      // Moved files are worded apart: nothing in them was written.
+      const words = change.what === 'paths' ? 'tagging.rename' : 'tagging'
       if (change.state === 'failed') {
-        emitter.emit('toast', ['error', t('tagging.notSaved', { name: change.name }), why])
+        emitter.emit('toast', ['error', t(`${words}.notSaved`, { name: change.name }), why])
         return
       }
       const undo = change.kind === 'undo'
       const skipped = change.files.filter((file) => file.skipped.length).length
-      const messages = [counted('tagging.filesWritten', change.done)]
-      if (skipped) messages.push(counted('tagging.filesSkipped', skipped))
-      if (why) messages.push(t('tagging.partial', { why }))
+      const messages = [counted(`${words}.filesWritten`, change.done)]
+      if (skipped) messages.push(counted(`${words}.filesSkipped`, skipped))
+      if (why) messages.push(t(`${words}.partial`, { why }))
       emitter.emit('toast', {
         level: change.state === 'partial' ? 'information' : 'success',
-        title: t(undo ? 'tagging.undone' : 'tagging.saved', { name: change.name }),
+        title: t(undo ? 'tagging.undone' : `${words}.saved`, { name: change.name }),
         message: messages.join(' '),
         ...(change.undoable && !undo
           ? {

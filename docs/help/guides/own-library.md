@@ -264,8 +264,9 @@ Measuring can be paused, resumed and stopped; it works album by album.
 
 ### Tags
 
-Lists every change made to tags in Beacon, with old and new values, and takes
-it back for 30 days. See "Editing tags" below.
+Lists every change made to tags in Beacon, with old and new values, and every
+renaming of files, and takes it back for 30 days. See "Editing tags" and
+"Renaming files" below.
 
 ### Duplicates
 
@@ -309,7 +310,7 @@ Administrators can change what is in the files, in the browser:
   release. Then check which file is which song: a doubtful one is marked, with
   the reason. MusicBrainz' values replace the ones in the file, genres
   included; untick what you want to keep. What MusicBrainz does not know stays.
-- **Preferred editions:** under Settings > Services you can name countries and
+- **Preferred editions:** under Settings > Tags & files you can name countries and
   types that come first in that list, and types you do not want. This decides
   between editions that fit equally well; how well one fits does not change, and
   unwanted ones only move down. Many CDs and most downloads are filed under
@@ -341,6 +342,39 @@ change would split an album or join it with another one. Good to know:
   and an undo does not divide it up again.
 - **Undo** is on the Tools page, for 30 days. It puts back only what still is
   as Beacon wrote it, and says what it left alone. An undo can be undone too.
+
+## Renaming files
+
+Beacon can name the files after their tags, below the library's folder. How is
+up to you: under Settings > Tags & files each library has a path, with a preview
+made from your own songs. A few examples:
+
+| Path                                                  | Result                                    |
+| ----------------------------------------------------- | ----------------------------------------- |
+| `{artist}/{album}/{track} - {title}`                  | `Artist/Album/03 - Title.flac`            |
+| `{albumartist\|artist}/{album}[ ({year})]/{title}`    | `Album Artist/Album (2001)/Title.flac`    |
+| `{albumartist}/{album}/[Disc {disc}/]{track} {title}` | `Album Artist/Album/Disc 1/03 Title.flac` |
+
+- `/` starts a new folder.
+- A part in `[ ]` is left out when a value in it is missing.
+- With `|` between them, the first value that a song has is taken.
+- For brackets in the name itself, write `\[` and `\]`.
+
+A new path only counts for downloads from linked servers at first. Files already
+there move when you say so: "Rename files" in an album's menu or its tag dialog,
+or for the whole library in the settings. You see every old and new path before.
+Good to know:
+
+- Nothing is overwritten. If another file is in the way, the song stays where it
+  is and Beacon says so. The same goes for a song without a value the path needs.
+- Lyrics move with their song. Covers, booklets and everything else in the
+  folder move once all of its music goes to the same place, and folders left
+  empty are removed.
+- Playlists, favourites, ratings and plays in Beacon stay with the song. Other
+  programs that know the files by their path, a download client or a cue sheet
+  for example, no longer find them.
+- It can be undone for 30 days under Tools > Tags. A file that has moved on since
+  stays where it is.
 
 ## Moving over from Navidrome, Jellyfin or Plex
 

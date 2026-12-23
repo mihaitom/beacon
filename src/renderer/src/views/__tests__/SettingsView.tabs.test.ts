@@ -167,6 +167,35 @@ describe('SettingsView Library tab', () => {
   })
 })
 
+/** What writes into the files of Beacon's own library. */
+describe('SettingsView Tags & files tab', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  const offered = (wrapper: Awaited<ReturnType<typeof mountAt>>['wrapper']) => ({
+    tab: wrapper.findAll('.v-tab').some((tab) => tab.text() === i18n.global.t('settings.tabTags')),
+    // Mounted, it asks the library for what others may not see.
+    content: wrapper.findComponent({ name: 'FilePathsSection' }).exists(),
+  })
+
+  it('is for whoever edits tags in the own library', async () => {
+    const auth = useAuthStore()
+    auth.isAdmin = true
+    const { wrapper } = await mountAt('/settings')
+    expect(offered(wrapper)).toEqual({ tab: false, content: false })
+
+    auth.health = { session_library_beside: true } as typeof auth.health
+    await flushPromises()
+    expect(offered(wrapper)).toEqual({ tab: true, content: true })
+
+    auth.isAdmin = false
+    await flushPromises()
+    expect(offered(wrapper)).toEqual({ tab: false, content: false })
+  })
+})
+
 /** On a phone, Settings is a list of its tabs and each opens as a page. */
 describe('SettingsView on a phone', () => {
   const realMatchMedia = window.matchMedia

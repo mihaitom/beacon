@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
+	"strings"
 
+	"github.com/mihaitom/beacon/library/internal/naming"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
@@ -33,6 +35,8 @@ type LibraryEntry struct {
 	// Its folder was missing or unreadable at the last scan.
 	Unavailable bool     `json:"unavailable"`
 	Users       []string `json:"users"`
+	// How its files are named (internal/naming), the default written out.
+	Pattern string `json:"pattern"`
 }
 
 func (s *Server) folderOf(path string) string {
@@ -46,7 +50,7 @@ func (s *Server) folderOf(path string) string {
 func (s *Server) entryOf(l store.LibraryInfo) LibraryEntry {
 	return LibraryEntry{ID: l.ID, Name: l.Name, Folder: s.folderOf(l.Path), Songs: l.Songs,
 		Read: l.LastScanAt > 0, Unavailable: s.setup.Unavailable != nil && s.setup.Unavailable(l.ID),
-		Users: l.Users}
+		Users: l.Users, Pattern: patternOf(l.Library)}
 }
 
 func (s *Server) libraries(r *http.Request, _ *caller) (any, error) {
@@ -118,7 +122,8 @@ func (s *Server) createLibrary(r *http.Request, _ *caller) (any, error) {
 	if s.setup.StartScan != nil {
 		s.setup.StartScan()
 	}
-	return LibraryEntry{ID: lib.ID, Name: lib.Name, Folder: s.folderOf(lib.Path), Users: nonNil(req.Users)}, nil
+	return LibraryEntry{ID: lib.ID, Name: lib.Name, Folder: s.folderOf(lib.Path), Users: nonNil(req.Users),
+		Pattern: patternOf(lib)}, nil
 }
 
 func nonNil(users []string) []string {
@@ -129,10 +134,13 @@ func nonNil(users []string) []string {
 }
 
 // LibraryUpdate is PATCH /library/v1/libraries/{id}: a new name, who sees
-// it, or both. Its folder stays: another folder is another library.
+// it, how its files are named. Its folder stays: another folder is another library.
 type LibraryUpdate struct {
 	Name  *string   `json:"name"`
 	Users *[]string `json:"users"`
+	// The default when empty. Files there stay as they are named until an
+	// administrator has them renamed.
+	Pattern *string `json:"pattern"`
 }
 
 func (s *Server) changeLibrary(r *http.Request, _ *caller) (any, error) {
@@ -154,6 +162,16 @@ func (s *Server) changeLibrary(r *http.Request, _ *caller) (any, error) {
 	}
 	if req.Users != nil {
 		change.Users, change.SetUsers = *req.Users, true
+	}
+	if req.Pattern != nil {
+		pattern := strings.TrimSpace(*req.Pattern)
+		if _, err := naming.Parse(pattern); err != nil {
+			return nil, patternError(err)
+		}
+		if pattern == naming.Default {
+			pattern = "" // a default that changes some day changes for it too
+		}
+		change.Pattern = &pattern
 	}
 	if err := s.store.ChangeLibrary(r.Context(), id, change); err != nil {
 		return nil, libraryError(err)

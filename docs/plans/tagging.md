@@ -1,9 +1,8 @@
 # Plan: tagging, renaming and importing music
 
-Status: package A (tagging) is built on `feature/tagging` (2026-12-23) and
-tried from end to end with made-up files in five formats. Open for it: real
-albums as copies on an SMB share, and AcoustID with a real account. B and C
-are planned. This is phase 9 of `own-library.md`, worked
+Status: packages A (tagging) and B (renaming) are built on `feature/tagging`
+(2026-12-23) and tried with copies of real albums on an SMB share, saved,
+renamed and undone. Open: AcoustID with a real account. C is planned. This is phase 9 of `own-library.md`, worked
 out in more detail and widened by renaming and an import folder.
 
 For Beacon's own library only, for administrators, in the desktop shell only,
@@ -155,13 +154,25 @@ where one is missing, replace, or leave them.
   title, and downloads follow the pattern from then on.
 - Placeholders, "the first of these that has a value", and parts left out
   when empty. No scripting language.
-- An option in the album dialog, and a tool for a whole library. Both show
-  old and new paths first.
+- From the album dialog and the album's menu, and for a whole library from
+  Settings > Tags & files, where the pattern is. Old and new paths are shown
+  first, and only the plan that was shown is carried out.
+- A song without a value the pattern needs stays where it is, and says which.
+  Downloads get a placeholder instead, as they have to go somewhere.
+- Album artist, year and genre are the album's, not the song's, so that one
+  album goes into one folder.
 - Never over an existing file. Lyrics go with their song, covers and
-  booklets with the whole album, and folders left empty are removed.
+  booklets with the whole album, and folders left empty are removed. What
+  lies in a folder with other music stays there.
+- File by file, each recorded before it moves, rather than all or nothing: a
+  library of 20,000 songs cannot be taken back because of one file. A stop
+  halfway leaves a change that can be undone as far as it got.
+- Many shares do not tell upper from lower case. A folder there in another
+  case is taken as it is, and two names that differ in case only count as one.
 - The path in the database changes with the file, so the song keeps its id
   without the scan having to recognise it.
-- Undone like tags, for 30 days.
+- Undone like tags, for 30 days, in the same history.
+- Cue sheets and playlists that name the files are moved, not rewritten.
 
 ## C: Importing
 

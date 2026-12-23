@@ -14,6 +14,10 @@ const (
 	TagSave = "save"
 	TagUndo = "undo"
 
+	// What a change is of: tags, or where files are.
+	ChangeTags  = "tags"
+	ChangePaths = "paths"
+
 	TagRunning = "running"
 	TagDone    = "done"
 	TagPartial = "partial"
@@ -58,6 +62,14 @@ func (s *Store) TagSongs(ctx context.Context, songs, albums []string) ([]TagSong
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// tagsJSON is tags by key, never null.
+func tagsJSON(t map[string][]string) string {
+	if t == nil {
+		return "{}"
+	}
+	return mustJSON(t)
 }
 
 // jsonList is a list for json_each, never null.
@@ -110,9 +122,11 @@ func (s *Store) AlbumCovers(ctx context.Context, libraryID int64) ([]Cover, erro
 	return out, rows.Err()
 }
 
-// TagChange is one saving of tags, or the undoing of one.
+// TagChange is one saving of tags or renaming of files, or the undoing of
+// one.
 type TagChange struct {
 	ID, Kind, TargetID, Name string
+	What                     string // ChangeTags when left empty
 	CreatedAt                int64
 	State, Error, Detail     string
 	Undone                   bool
@@ -123,10 +137,12 @@ type TagChange struct {
 // TagChangeFile is what a change did to one file.
 type TagChangeFile struct {
 	Position  int
-	SongID    string // "" for a folder's image, or a song gone since
+	SongID    string // "" for a file beside the songs, or a song gone since
 	LibraryID int64
 	Path      string
-	Title     string
+	// ToPath is where a renaming puts it, "" for a file it leaves alone.
+	ToPath string
+	Title  string
 	// By TagLib key, only those that changed; an empty list is a key the
 	// file did not have.
 	Before, After           map[string][]string
@@ -139,8 +155,9 @@ type TagChangeFile struct {
 // BeginTagChange records that a change has started; its files follow with
 // PlanTagChange.
 func (s *Store) BeginTagChange(ctx context.Context, c TagChange) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO tag_change (id, kind, target_id, name, created_at, state)
-		VALUES (?, ?, nullif(?, ''), ?, ?, ?)`, c.ID, c.Kind, c.TargetID, c.Name, c.CreatedAt, TagRunning)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO tag_change (id, kind, target_id, name, created_at, state, what)
+		VALUES (?, ?, nullif(?, ''), ?, ?, ?, coalesce(nullif(?, ''), 'tags'))`,
+		c.ID, c.Kind, c.TargetID, c.Name, c.CreatedAt, TagRunning, c.What)
 	return err
 }
 
@@ -154,10 +171,10 @@ func (s *Store) PlanTagChange(ctx context.Context, id string, files []TagChangeF
 	defer tx.Rollback()
 	for i, f := range files {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO tag_change_file (change_id, position, song_id, library_id, path,
-				title, before, after, cover, cover_before, cover_after, skipped)
-			VALUES (?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, i, f.SongID, f.LibraryID, f.Path, f.Title, mustJSON(f.Before), mustJSON(f.After),
-			f.Cover, f.CoverBefore, f.CoverAfter, jsonList(f.Skipped)); err != nil {
+				title, before, after, cover, cover_before, cover_after, skipped, to_path)
+			VALUES (?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, i, f.SongID, f.LibraryID, f.Path, f.Title, tagsJSON(f.Before), tagsJSON(f.After),
+			f.Cover, f.CoverBefore, f.CoverAfter, jsonList(f.Skipped), f.ToPath); err != nil {
 			return err
 		}
 	}
@@ -199,13 +216,13 @@ func (s *Store) EndTagChange(ctx context.Context, id, state, key, detail string)
 }
 
 const tagChangeColumns = `c.id, c.kind, coalesce(c.target_id, ''), c.name, c.created_at, c.state, c.error, c.detail,
-	c.undone, (SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id),
+	c.what, c.undone, (SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id),
 	(SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id AND f.written = 1)`
 
 func scanTagChange(scan func(...any) error) (TagChange, error) {
 	var c TagChange
 	err := scan(&c.ID, &c.Kind, &c.TargetID, &c.Name, &c.CreatedAt, &c.State, &c.Error, &c.Detail,
-		&c.Undone, &c.Files, &c.Written)
+		&c.What, &c.Undone, &c.Files, &c.Written)
 	return c, err
 }
 
@@ -222,7 +239,7 @@ func (s *Store) TagChangeByID(ctx context.Context, id string) (TagChange, error)
 // TagChangeFiles are a change's files, in the order it wrote them.
 func (s *Store) TagChangeFiles(ctx context.Context, id string) ([]TagChangeFile, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT position, coalesce(song_id, ''), library_id, path, title, before, after,
-			cover, cover_before, cover_after, skipped, written
+			cover, cover_before, cover_after, skipped, written, to_path
 		FROM tag_change_file WHERE change_id = ? ORDER BY position`, id)
 	if err != nil {
 		return nil, err
@@ -233,7 +250,7 @@ func (s *Store) TagChangeFiles(ctx context.Context, id string) ([]TagChangeFile,
 		var f TagChangeFile
 		var before, after, skipped string
 		if err := rows.Scan(&f.Position, &f.SongID, &f.LibraryID, &f.Path, &f.Title, &before, &after,
-			&f.Cover, &f.CoverBefore, &f.CoverAfter, &skipped, &f.Written); err != nil {
+			&f.Cover, &f.CoverBefore, &f.CoverAfter, &skipped, &f.Written, &f.ToPath); err != nil {
 			return nil, err
 		}
 		if err := errors.Join(json.Unmarshal([]byte(before), &f.Before), json.Unmarshal([]byte(after), &f.After),

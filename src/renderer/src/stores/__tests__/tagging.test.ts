@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { emitter } from '@/emitter'
+import { i18n } from '@/i18n'
 import { ConnectApiError } from '@/services/connect/http'
 import {
   followTagChange,
@@ -16,6 +17,9 @@ import type Toast from '@/types/toast'
 import type { ToastTuple } from '@/types/events'
 import { useTaggingStore } from '../tagging'
 
+vi.mock('@/services/connect/filePaths', () => ({
+  startRename: vi.fn().mockResolvedValue({ id: 'c', state: 'running' }),
+}))
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
   saveTags: vi.fn(),
@@ -169,5 +173,19 @@ describe('undoing', () => {
     vi.mocked(followTagChange).mockResolvedValue(ended({ kind: 'undo', files }))
     await useTaggingStore().undo({ id: 'c', name: 'Album' })
     expect(toasts[0]!.message).toContain('In one file')
+  })
+})
+
+describe('renaming', () => {
+  it('is followed like a save, and told as moved files', async () => {
+    vi.mocked(followTagChange).mockResolvedValue(ended({ what: 'paths' }))
+    const started = vi.fn()
+    await useTaggingStore().rename({ albums: ['al'], name: 'Album', token: 'p' }, started)
+    expect(started).toHaveBeenCalledOnce()
+    expect(onChanged).toHaveBeenCalledWith({ songs: [], albums: ['al'] })
+    expect(toasts[0]).toMatchObject({
+      title: i18n.global.t('tagging.rename.saved', { name: 'Album' }),
+    })
+    expect(toasts[0]!.action?.label).toBe(i18n.global.t('common.undo'))
   })
 })

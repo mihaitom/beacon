@@ -1,0 +1,113 @@
+package api
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/mihaitom/beacon/library/internal/naming"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/testmusic"
+)
+
+func (e *env) musicLibrary() string {
+	e.t.Helper()
+	var id int64
+	if err := e.store.DB().QueryRow(`SELECT id FROM library WHERE path = ?`, e.root).Scan(&id); err != nil {
+		e.t.Fatal(err)
+	}
+	return strconv.FormatInt(id, 10)
+}
+
+// pathsBody asks for a renaming that has something to do: a new song, whose
+// album is asked for.
+func (e *env) pathsBody() string {
+	e.t.Helper()
+	e.tagsSettled()
+	album := "P" + store.NewID()
+	testmusic.Write(e.t, e.root, "in/"+album+".mp3", testmusic.Song("a", "P", album, 1))
+	if err := e.scan(); err != nil {
+		e.t.Fatal(err)
+	}
+	var id string
+	if err := e.store.DB().QueryRow(`SELECT album_id FROM song WHERE album = ?`, album).Scan(&id); err != nil {
+		e.t.Fatal(err)
+	}
+	albums := `"albums": ["` + id + `"]`
+	_, plan := e.do("POST", "/tagging/paths/preview", credentials(admin, adminPw), "{"+albums+"}")
+	return `{"name": "x", ` + albums + `, "token": "` + plan["token"].(string) + `"}`
+}
+
+func TestALibrarysPatternIsCheckedAndKept(t *testing.T) {
+	e := newEnv(t)
+	path := "/libraries/" + e.musicLibrary()
+	set := func(body string) (int, map[string]any) {
+		return e.do("PATCH", path, credentials(admin, adminPw), body)
+	}
+	if _, out := set(`{}`); out["pattern"] != naming.Default {
+		t.Errorf("at first %v", out)
+	}
+	if code, out := set(`{"pattern": "{artist}/{titel}"}`); code != http.StatusBadRequest || out["error"] != KeyPattern || out["detail"] != "unknown titel" {
+		t.Errorf("%d %v", code, out)
+	}
+	if code, out := set(`{"pattern": " {artist}/{title} "}`); code != http.StatusOK || out["pattern"] != "{artist}/{title}" {
+		t.Errorf("%d %v", code, out)
+	}
+	if _, out := set(`{"name": "New"}`); out["pattern"] != "{artist}/{title}" {
+		t.Errorf("after a new name %v", out)
+	}
+	if _, out := set(`{"pattern": ""}`); out["pattern"] != naming.Default {
+		t.Errorf("back %v", out)
+	}
+}
+
+func TestAnExampleShowsTheLibrarysOwnSongs(t *testing.T) {
+	e := newEnv(t)
+	ask := func(library, pattern string) (int, map[string]any) {
+		return e.do("POST", "/tagging/paths/example", credentials(admin, adminPw), `{"library": `+library+`, "pattern": "`+pattern+`"}`)
+	}
+	if code, out := ask(e.musicLibrary(), "x/{title}"); code != http.StatusOK || !strings.HasPrefix(out["examples"].([]any)[0].(string), "x/") ||
+		out["examples"].([]any)[0] == "x/Title.flac" {
+		t.Errorf("%d %v", code, out)
+	}
+	if _, out := ask("999", "x/{title}"); out["examples"].([]any)[0] != "x/Title.flac" {
+		t.Errorf("without songs %v", out)
+	}
+	if code, out := ask("1", "{title"); code != http.StatusBadRequest || out["error"] != KeyPattern {
+		t.Errorf("%d %v", code, out)
+	}
+}
+
+func TestRenamingShownThenDone(t *testing.T) {
+	e := newEnv(t)
+	body := e.pathsBody()
+	code, out := e.do("POST", "/tagging/paths/rename", credentials(admin, adminPw), body)
+	if code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	e.tagsSettled()
+	_, change := e.do("GET", "/tagging/changes/"+out["id"].(string), credentials(admin, adminPw), "")
+	if change["what"] != "paths" || change["state"] != "done" || change["undoable"] != true {
+		t.Errorf("%v", change)
+	}
+	file := change["files"].([]any)[0].(map[string]any)
+	to, _ := file["toPath"].(string)
+	if !strings.HasPrefix(to, "P/") {
+		t.Errorf("%v", file)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, to)); err != nil {
+		t.Error(err)
+	}
+	// The same once more: nothing is left to do, and it is not that plan.
+	if code, out := e.do("POST", "/tagging/paths/rename", credentials(admin, adminPw), body); code != http.StatusConflict || out["error"] != "changed" {
+		t.Errorf("%d %v", code, out)
+	}
+	for _, both := range []string{`{}`, `{"library": 1, "albums": ["x"]}`} {
+		if code, _ := e.do("POST", "/tagging/paths/preview", credentials(admin, adminPw), both); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", both, code)
+		}
+	}
+}

@@ -30,6 +30,13 @@ func (j *Job) Undo(ctx context.Context, guard Guard, id string, confirm []string
 	case target.Written == 0:
 		return "", ErrNothingLeft
 	}
+	if target.What == store.ChangePaths {
+		return j.begin(ctx, guard, store.TagChange{Kind: store.TagUndo, What: store.ChangePaths, TargetID: id, Name: target.Name},
+			func(c store.TagChange) (int, func(), error) {
+				moves, err := j.planUndoPaths(ctx, id)
+				return j.moving(ctx, c, moves, err)
+			})
+	}
 	return j.start(ctx, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name}, confirm, true,
 		func() ([]step, []picture, error) { return j.planUndo(ctx, id) })
 }
@@ -196,7 +203,7 @@ func (j *Job) settle(ctx context.Context, id string) error {
 	}
 	written, planned := 0, 0
 	for _, f := range files {
-		if len(union(f.Before, f.After)) == 0 && !f.Cover {
+		if len(union(f.Before, f.After)) == 0 && !f.Cover && f.ToPath == "" {
 			continue // an undo's file with nothing to put back
 		}
 		planned++
@@ -206,6 +213,15 @@ func (j *Job) settle(ctx context.Context, id string) error {
 		}
 		if !ondisk.Reachable(libs[i].Path) {
 			return nil // not mounted yet: settled at a later start
+		}
+		if !f.Written && f.ToPath != "" {
+			if !hasMoved(libs[i].Path, f) {
+				continue
+			}
+			if err := j.store.FileMoved(ctx, id, f); err != nil {
+				return err
+			}
+			f.Written = true
 		}
 		if !f.Written && holds(ondisk.Path(libs[i].Path, f.Path), f) {
 			if err := j.store.TagFileWritten(ctx, id, f.Position); err != nil {

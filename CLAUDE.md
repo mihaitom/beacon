@@ -47,7 +47,8 @@ scan.
 | `library/internal/loudness`  | ReplayGain: BS.1770 loudness and true peak, from ffmpeg's float PCM                            |
 | `library/internal/tagwrite`  | Writing measured values into the tags: only the tag area, in place with a journal or by copy   |
 | `library/internal/tagedit`   | Editing any tag and the cover: a checked copy through TagLib, swapped in by `tagwrite`         |
-| `library/internal/tagging`   | Saving edited tags as one change, its history and undo for 30 days                            |
+| `library/internal/tagging`   | Saving edited tags as one change, and moving files to where the library's pattern puts them (`paths.go`): history and undo for 30 days |
+| `library/internal/naming`    | A library's path pattern read and filled in, for renaming and for downloads                    |
 | `library/internal/measure`   | The measuring the admin starts: album by album, written into the files and read back           |
 | `library/internal/api`       | The service's own API (`/library/v1/`): accounts, smart playlists, admin tools; connect forwards it as `/own-library/*` |
 | `library/internal/tempo`     | BPM: onset envelope, autocorrelation, no value where the tempo is doubtful                     |

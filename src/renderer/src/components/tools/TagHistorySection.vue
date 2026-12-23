@@ -67,8 +67,15 @@
                   <span class="text-body-medium">{{ file.title || fileName(file.path) }}</span>
                   <span class="text-body-small text-medium-emphasis tag-history__path">
                     {{ file.path }}
+                    <template v-if="file.toPath">
+                      <v-icon icon="mdi-arrow-right" size="14" /> {{ file.toPath }}
+                    </template>
                   </span>
-                  <tag-change-rows :changes="file.fields" :cover="file.cover" />
+                  <tag-change-rows
+                    v-if="file.fields.length || file.cover"
+                    :changes="file.fields"
+                    :cover="file.cover"
+                  />
                   <p v-if="file.skipped.length" class="text-body-small text-warning">
                     {{ skippedOf(file) }}
                   </p>
@@ -130,8 +137,9 @@ const PAGE = 50
 const FILES_PAGE = 25
 
 /**
- * The tag changes of the last 30 days (docs/plans/tagging.md, A3), newest
- * first: what each did to which file, and taking it back. An undo is a
+ * The tags changed and files renamed in the last 30 days
+ * (docs/plans/tagging.md, A3), newest first: what each change did to which
+ * file, and taking it back. An undo is a
  * change like any other, so it can be taken back as well.
  */
 export default {
@@ -186,7 +194,8 @@ export default {
         dateStyle: 'medium',
         timeStyle: 'short',
       })
-      const parts = [when, this.$t('tools.tags.files', { n: this.$n(change.total) }, change.total)]
+      const files = change.what === 'paths' ? 'tools.tags.renamed' : 'tools.tags.files'
+      const parts = [when, this.$t(files, { n: this.$n(change.total) }, change.total)]
       if (change.kind === 'undo') parts.push(this.$t('tools.tags.wasUndo'))
       if (change.state !== 'done') parts.push(this.$t(`tools.tags.state.${change.state}`))
       if (change.undone) parts.push(this.$t('tools.tags.undone'))
@@ -196,7 +205,10 @@ export default {
       return describeTagRefusal(change.error ?? '', change.detail ?? '', this.$t)
     },
     skippedOf(file: TagChangedFile): string {
-      if (file.skipped.includes('song')) return this.$t('tools.tags.skippedSong')
+      if (file.skipped.includes('song')) {
+        const renamed = this.detail?.what === 'paths'
+        return this.$t(renamed ? 'tools.tags.skippedPath' : 'tools.tags.skippedSong')
+      }
       const names = file.skipped.map((name) => tagFieldLabel(name, this.$t))
       return this.$t('tools.tags.skipped', { fields: names.join(', ') })
     },

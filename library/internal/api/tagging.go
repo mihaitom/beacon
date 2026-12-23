@@ -243,6 +243,7 @@ type TagChange struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Kind      string `json:"kind"`
+	What      string `json:"what"` // "tags" or "paths"
 	CreatedAt int64  `json:"createdAt"`
 	State     string `json:"state"`
 	Done      int    `json:"done"`
@@ -257,7 +258,9 @@ type TagChange struct {
 
 // TagChangeFile is what a change did to one file.
 type TagChangeFile struct {
-	Path    string           `json:"path"`
+	Path string `json:"path"`
+	// Where it was moved to, "" for a change of tags.
+	ToPath  string           `json:"toPath"`
 	Title   string           `json:"title"`
 	Fields  []TagFieldChange `json:"fields"`
 	Cover   bool             `json:"cover"`
@@ -272,7 +275,7 @@ type TagFieldChange struct {
 }
 
 func (s *Server) tagChangeOf(c store.TagChange) TagChange {
-	out := TagChange{ID: c.ID, Name: c.Name, Kind: c.Kind, CreatedAt: c.CreatedAt, State: c.State,
+	out := TagChange{ID: c.ID, Name: c.Name, Kind: c.Kind, What: c.What, CreatedAt: c.CreatedAt, State: c.State,
 		Done: c.Written, Total: c.Files, Undone: c.Undone, Error: c.Error, Detail: c.Detail,
 		Undoable: c.State != store.TagRunning && !c.Undone && c.Written > 0}
 	if p, running := s.tagging.Progress(c.ID); running {
@@ -293,7 +296,7 @@ func (s *Server) tagChange(r *http.Request, _ *caller) (any, error) {
 	out := s.tagChangeOf(c)
 	out.Files = make([]TagChangeFile, len(files))
 	for i, f := range files {
-		out.Files[i] = TagChangeFile{Path: f.Path, Title: f.Title, Cover: f.Cover,
+		out.Files[i] = TagChangeFile{Path: f.Path, ToPath: f.ToPath, Title: f.Title, Cover: f.Cover,
 			Fields: fieldChanges(f), Skipped: skippedNames(f)}
 	}
 	return out, nil

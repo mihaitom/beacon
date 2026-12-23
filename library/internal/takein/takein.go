@@ -20,19 +20,18 @@ import (
 	"log/slog"
 	"math"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	_ "golang.org/x/image/webp"
 	"golang.org/x/sys/unix"
 
 	"github.com/mihaitom/beacon/library/internal/fsmove"
+	"github.com/mihaitom/beacon/library/internal/naming"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -545,7 +544,7 @@ func (j *Job) one(ctx context.Context, d *Download, index *store.TakeInIndex, so
 			if final == "" {
 				return there, ""
 			}
-			j.cover(ctx, d, song, root, filepath.Dir(filepath.Join(root, filepath.FromSlash(final))))
+			j.cover(ctx, d, song, root, filepath.Dir(ondisk.Path(root, final)))
 			return done, ""
 		}
 	}
@@ -654,14 +653,18 @@ func (j *Job) place(d *Download, index *store.TakeInIndex, song store.TakeInSong
 	if index.Match("", own) != "" {
 		return "", "", nil
 	}
-	dst, err := fsmove.FreeName(filepath.Join(root, filepath.FromSlash(Target(t, song, suffix))), nil)
+	target, err := Target(d.library.Pattern, t, song, suffix)
+	if err != nil {
+		return "", WhyWrite, err
+	}
+	dst, err := fsmove.FreeName(ondisk.Path(root, target), nil)
 	if err != nil {
 		return "", WhyWrite, err
 	}
 	if final, err = filepath.Rel(root, dst); err != nil {
 		return "", WhyWrite, err
 	}
-	final = filepath.ToSlash(final)
+	final = tags.NFC(filepath.ToSlash(final))
 	if err := fsmove.NoReplace(tmp, dst); err != nil {
 		return "", WhyWrite, err
 	}
@@ -770,29 +773,33 @@ func cleanSuffix(s string) string {
 	return s
 }
 
-// Target is where a song goes in its library: a folder per album artist and
-// album, named from the file's own tags, the server's names only where a
-// tag is missing (Album Artist/Album (Year)/Disc-Track Title.ext).
-func Target(t tags.Track, s store.TakeInSong, suffix string) string {
-	artist := first(t.DisplayAlbumArtist, s.AlbumArtist)
-	if artist == "" && t.Compilation {
-		artist = "Various Artists"
+// Target is where a song goes in its library, by the library's pattern:
+// named from the file's own tags, the server's names only where a tag is
+// missing, and placeholders where both are.
+func Target(pattern string, t tags.Track, s store.TakeInSong, suffix string) (string, error) {
+	p, err := naming.Parse(pattern)
+	if err != nil {
+		return "", err
 	}
-	artist = first(artist, t.DisplayArtist, s.Artist, "Unknown Artist")
-	album := first(t.Album, s.Album, "Unknown Album")
-	if year := firstInt(t.Year, s.Year); year > 0 {
-		album = fmt.Sprintf("%s (%d)", album, year)
+	albumArtist := first(t.DisplayAlbumArtist, s.AlbumArtist)
+	if albumArtist == "" && t.Compilation {
+		albumArtist = tags.VariousArtists
 	}
-	name := first(t.Title, s.Title, "Untitled")
-	if track := firstInt(t.Track, s.Track); track > 0 {
-		if disc := firstInt(t.Disc, s.Disc); disc > 0 {
-			name = fmt.Sprintf("%d-%02d %s", disc, track, name)
-		} else {
-			name = fmt.Sprintf("%02d %s", track, name)
-		}
+	v := naming.Values{
+		naming.AlbumArtist:  albumArtist,
+		naming.Artist:       first(t.DisplayArtist, s.Artist),
+		naming.Album:        first(t.Album, s.Album),
+		naming.Version:      t.AlbumVersion,
+		naming.Year:         naming.Number(firstInt(t.Year, s.Year)),
+		naming.OriginalYear: naming.Number(t.OriginalYear),
+		naming.Disc:         naming.Number(firstInt(t.Disc, s.Disc)),
+		naming.Track:        naming.TrackNumber(firstInt(t.Track, s.Track)),
+		naming.Title:        first(t.Title, s.Title),
+		naming.Genre:        first(t.Genres...),
+		naming.Type:         first(t.ReleaseTypes...),
+		naming.Format:       strings.ToUpper(suffix),
 	}
-	return path.Join(component(artist, "Unknown Artist"), component(album, "Unknown Album"),
-		component(name, "Untitled")+"."+suffix)
+	return p.PathAnyway(v) + "." + suffix, nil
 }
 
 func first(values ...string) string {
@@ -811,38 +818,6 @@ func firstInt(values ...int) int {
 		}
 	}
 	return 0
-}
-
-// maxComponent leaves room for "_1" and an extension within the 255 bytes
-// a name may have.
-const maxComponent = 200
-
-// component is one folder or file name: what no file system takes
-// replaced, no dot in front (the scanner skips such) or at the end, and
-// short enough.
-func component(s, fallback string) string {
-	s = tags.NFC(s)
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case r < 0x20 || r == 0x7f:
-			continue
-		case strings.ContainsRune(`/\:*?"<>|`, r):
-			b.WriteRune('_')
-		default:
-			b.WriteRune(r)
-		}
-	}
-	s = strings.TrimSpace(strings.TrimLeft(b.String(), ". "))
-	for len(s) > maxComponent {
-		_, size := utf8.DecodeLastRuneInString(s)
-		s = s[:len(s)-size]
-	}
-	s = strings.TrimRight(s, ". ")
-	if s == "" {
-		return fallback
-	}
-	return s
 }
 
 func freeSpace(root string) (uint64, error) {

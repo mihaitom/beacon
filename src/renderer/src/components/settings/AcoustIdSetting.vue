@@ -17,7 +17,7 @@ import { describeTagError, getAcoustId, type AcoustIdLink } from '@/services/con
 import SettingScopes from './SettingScopes.vue'
 
 /** The installation's AcoustID key, for recognising songs by their sound
- * while matching tags. ServicesSection shows it only to who edits tags. */
+ * while matching tags. On the tab only who edits tags gets. */
 export default {
   name: 'AcoustIdSetting',
   components: { SettingScopes, TagAcoustId },

@@ -16,6 +16,17 @@ func TestADecomposedNameIsFoundByItsComposedForm(t *testing.T) {
 	}
 }
 
+// A new file goes into the folder there is, not into a second one beside it
+// that looks the same.
+func TestANewPathGoesOnFromTheFolderThatExists(t *testing.T) {
+	root := t.TempDir()
+	artist := filepath.Join(root, "Bjo\u0308rk")
+	os.Mkdir(artist, 0o755)
+	if got := Path(root, "Björk/New/01.mp3"); got != filepath.Join(artist, "New", "01.mp3") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestAMatchingPathIsTakenAsItIs(t *testing.T) {
 	root := t.TempDir()
 	os.WriteFile(filepath.Join(root, "a.mp3"), nil, 0o644)

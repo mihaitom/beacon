@@ -1,0 +1,111 @@
+// A library's path pattern: shown on its own songs while typing, saved
+// only when it can be used, and renaming only by the saved one.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import { pathExamples } from '@/services/connect/filePaths'
+import { ConnectApiError } from '@/services/connect/http'
+import { updateLibrary, type OwnLibrary } from '@/services/connect/ownLibrary'
+import LibraryPathSetting from '../LibraryPathSetting.vue'
+
+vi.mock('@/services/connect/filePaths', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/filePaths')>()),
+  pathExamples: vi.fn(),
+}))
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
+  updateLibrary: vi.fn(),
+}))
+
+const vuetify = createVuetify({ components, directives })
+const t = i18n.global.t
+const library = { id: 7, name: 'Music', pattern: '{artist}/{title}' } as OwnLibrary
+const emit = vi.fn()
+
+function wrong(reason: string): ConnectApiError {
+  return Object.assign(new ConnectApiError('x', 400), { body: { detail: 'pattern', reason } })
+}
+
+async function mountIt() {
+  const wrapper = mount(LibraryPathSetting, {
+    props: { library },
+    global: { plugins: [vuetify, i18n], mocks: { $emitter: { emit } } },
+  })
+  await flushPromises()
+  const button = (key: string) => wrapper.findAll('button').find((b) => b.text() === t(key))
+  const type = async (text: string) => {
+    await wrapper.find('input').setValue(text)
+    await vi.runAllTimersAsync()
+    await flushPromises()
+  }
+  return { wrapper, button, type }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  emit.mockReset()
+  vi.mocked(pathExamples)
+    .mockReset()
+    .mockImplementation(async (_id, pattern) => [`made of ${pattern}`])
+  vi.mocked(updateLibrary)
+    .mockReset()
+    .mockImplementation(async (_id, change) => ({ ...library, ...change }))
+})
+afterEach(() => vi.useRealTimers())
+
+describe('LibraryPathSetting', () => {
+  it('shows what the pattern makes of songs, at once and while typing', async () => {
+    const { wrapper, type } = await mountIt()
+    expect(wrapper.text()).toContain('made of {artist}/{title}')
+    await type('{title}')
+    expect(wrapper.text()).toContain('made of {title}')
+  })
+
+  it('renames by the saved pattern only', async () => {
+    const { wrapper, button, type } = await mountIt()
+    await button('settings.paths.rename')!.trigger('click')
+    expect(emit).toHaveBeenCalledWith('renameFiles', { library: 7, name: 'Music' })
+
+    await type('{title}')
+    expect(button('settings.paths.rename')).toBeUndefined()
+    await button('common.save')!.trigger('click')
+    await flushPromises()
+    expect(updateLibrary).toHaveBeenCalledWith(7, { pattern: '{title}' })
+    expect(wrapper.emitted('saved')).toEqual([[{ ...library, pattern: '{title}' }]])
+  })
+
+  it('says what is wrong, keeps the last examples and does not save', async () => {
+    const { wrapper, button, type } = await mountIt()
+    vi.mocked(pathExamples).mockRejectedValue(wrong('unknown titel'))
+    await type('{titel}')
+    expect(wrapper.text()).toContain(t('settings.paths.problem.unknown', { about: 'titel' }))
+    expect(wrapper.text()).toContain('made of {artist}/{title}')
+    expect(button('common.save')!.attributes('disabled')).toBeDefined()
+
+    await type(' ')
+    expect(wrapper.text()).toContain(t('settings.paths.problem.empty'))
+  })
+
+  it('does not let a slow answer replace a newer one', async () => {
+    const { wrapper, type } = await mountIt()
+    let late: (examples: string[]) => void = () => {}
+    vi.mocked(pathExamples).mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
+    await type('{album}{title}')
+    await type('{title}')
+    late(['too late'])
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('too late')
+  })
+
+  it('puts a value where the cursor is', async () => {
+    const { wrapper } = await mountIt()
+    const input = wrapper.find('input').element
+    input.setSelectionRange(9, 9)
+    const chip = wrapper.findAll('.v-chip').find((c) => c.attributes('title') === '{album}')!
+    await chip.trigger('click')
+    expect(input.value).toBe('{artist}/{album}{title}')
+  })
+})

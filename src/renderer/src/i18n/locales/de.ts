@@ -565,6 +565,36 @@ export default {
       'Ein Album, das sich wieder abspaltet, bekommt Favorit, Bewertung und Wiedergaben nicht zurück: Sie bleiben beim Album, mit dem es zusammengelegt war.',
     undoAnyway: 'Trotzdem rückgängig machen',
     failed: 'Das hat nicht geklappt: {error}',
+    rename: {
+      menu: 'Dateien umbenennen',
+      title: 'Dateien umbenennen: {name}',
+      checking: 'Es wird geprüft, welche Dateien woanders hingehören...',
+      to: 'wird zu',
+      songs: 'Ein Song bekommt einen neuen Pfad. | {n} Songs bekommen einen neuen Pfad.',
+      beside:
+        'Eine Datei daneben zieht mit um. | {n} Dateien daneben, etwa Cover und Songtexte, ziehen mit um.',
+      right: 'Einer liegt schon richtig. | {n} liegen schon richtig.',
+      none: 'Es gibt nichts umzubenennen.',
+      more: 'und eine weitere | und {n} weitere',
+      stays: 'Diese bleiben, wo sie sind',
+      why: {
+        missing: 'Dieser Wert fehlt: {about}',
+        taken:
+          'Dort liegt schon eine andere Datei, oder der Platz gehört einem fehlenden Song: {path}',
+        gone: 'Die Datei ist nicht mehr da.',
+        link: 'Ein symbolischer Link, der von woanders aus ins Leere führen könnte.',
+        disk: 'Der neue Ordner liegt auf einem anderen Datenträger.',
+      },
+      confirm: 'Eine Datei umbenennen | {n} Dateien umbenennen',
+      checkAgain: 'Neu prüfen',
+      nothingDone: 'Es wurde keine Datei umbenannt.',
+      saved: 'Dateien umbenannt: {name}',
+      notSaved: 'Dateien nicht umbenannt: {name}',
+      filesWritten: 'Eine Datei umbenannt. | {n} Dateien umbenannt.',
+      filesSkipped:
+        'Eine Datei blieb, wo sie ist: Sie liegt inzwischen woanders, oder ihr alter Platz ist belegt. | {n} Dateien blieben, wo sie sind: Sie liegen inzwischen woanders, oder ihr alter Platz ist belegt.',
+      partial: 'Nicht alle Dateien wurden umbenannt: {why}',
+    },
     discard: {
       title: 'Änderungen verwerfen?',
       text: 'Deine Eingaben sind noch nicht gespeichert.',
@@ -592,6 +622,10 @@ export default {
       unreadable: 'Die Datei ließ sich nicht lesen.',
     },
     refused: {
+      taken: 'An diesem Platz liegt schon eine andere Datei.',
+      denied: 'Beacon darf dort nicht schreiben.',
+      unreachable: 'Der Ordner der Bibliothek ist nicht erreichbar.',
+      interrupted: 'Beacon wurde mittendrin beendet.',
       busy: 'Ein Scan, eine Messung, eine Duplikatsuche oder eine andere Änderung läuft. Bitte gleich noch einmal versuchen.',
       changed: 'Eine Datei hat sich geändert, seit sie gelesen wurde.',
       nothing: 'Die Dateien haben diese Werte schon.',
@@ -1273,6 +1307,41 @@ export default {
     },
   },
   settings: {
+    paths: {
+      title: 'Speicherpfade',
+      hint: 'So heißen die Dateien einer Bibliothek, unterhalb ihres Ordners. Downloads von verknüpften Servern richten sich danach. Vorhandene Dateien behalten ihre Namen, bis du sie umbenennst.',
+      syntax:
+        'Ein Teil in eckigen Klammern entfällt, wenn darin ein Wert fehlt, zum Beispiel {optional}. Mit einem senkrechten Strich zählt der erste, der einen Wert hat: {first}.',
+      pattern: 'Pfad',
+      templates: 'Vorlagen',
+      insert: 'Wert einfügen',
+      example: 'Beispiel',
+      rename: 'Dateien umbenennen...',
+      names: {
+        albumartist: 'Albumkünstler',
+        artist: 'Künstler',
+        album: 'Album',
+        year: 'Jahr',
+        disc: 'CD',
+        track: 'Titelnummer',
+        title: 'Titel',
+        originalyear: 'Ursprüngliches Jahr',
+        version: 'Ausgabe',
+        genre: 'Genre',
+        type: 'Art',
+        format: 'Format',
+      },
+      problem: {
+        empty: 'Ein Pfad wird gebraucht.',
+        too_long: 'Das ist zu lang.',
+        unknown: 'Den Wert "{about}" gibt es nicht.',
+        brackets: 'Zu einer Klammer fehlt das Gegenstück: {about}',
+        optional:
+          'In eckigen Klammern muss ein Wert stehen, der fehlen kann. Sollen die Klammern im Namen stehen, schreib vor jede einen Backslash.',
+        no_title:
+          'Der letzte Teil braucht den Titel oder die Titelnummer, sonst hießen alle Songs eines Albums gleich.',
+      },
+    },
     tagPreferences: {
       title: 'Bevorzugte Ausgaben',
       hint: 'Findet der Abgleich mit MusicBrainz mehrere Ausgaben, die gleich gut passen, stehen diese oben. Unerwünschte Typen rutschen nach unten, bleiben aber in der Liste.',
@@ -1802,6 +1871,8 @@ export default {
     deviceKeysFailed: 'Der Schlüssel konnte nicht geändert werden',
     diagnosticsTitle: 'Diagnose',
     tabGeneral: 'Allgemein',
+    tabTags: 'Tags & Dateien',
+    tagMatchingTitle: 'Tags abgleichen',
     tabServices: 'Dienste',
     servicesTitle: 'Online-Dienste',
     tabConnections: 'Verbindungen',
@@ -2839,12 +2910,13 @@ export default {
       },
     },
     tags: {
-      title: 'Tag-Änderungen',
+      title: 'Änderungen an Dateien',
       intro:
-        'Was an den Tags geändert wurde. Jede Änderung wird {days} Tage aufbewahrt und lässt sich bis dahin rückgängig machen, und auch das lässt sich wiederholen.',
+        'Geänderte Tags und umbenannte Dateien. Jede Änderung wird {days} Tage aufbewahrt und lässt sich bis dahin rückgängig machen, und auch das lässt sich wiederholen.',
       count: 'Eine Änderung | {n} Änderungen',
       none: 'Keine Änderungen.',
       files: 'eine Datei | {n} Dateien',
+      renamed: 'eine Datei umbenannt | {n} Dateien umbenannt',
       wasUndo: 'Rückgängig gemacht',
       undone: 'wurde rückgängig gemacht',
       state: {
@@ -2855,6 +2927,8 @@ export default {
       redo: 'Wiederholen',
       skipped: 'Seitdem geändert, deshalb unangetastet: {fields}',
       skippedSong: 'Die Datei ist nicht mehr in der Bibliothek.',
+      skippedPath:
+        'Die Datei liegt inzwischen woanders, oder ihr alter Platz ist belegt. Sie blieb, wo sie ist.',
     },
     held: {
       favourites: '{n} Favorit | {n} Favoriten',

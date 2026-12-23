@@ -256,7 +256,8 @@ than the same heading at a smaller size.
 
 The Settings page groups its sections into tabs (`views/SettingsView.vue`):
 General (account, language, appearance), Playback, Casting, Library,
-Services (what Beacon looks up outside, and the keys and names it needs),
+Tags & files (how the own library names files, and what matching tags goes
+by), Services (what Beacon looks up outside, and the keys and names it needs),
 Connections (the Beacon server, apps and devices), System and About Beacon. A tab is named after what its
 settings are about, never after who may change them: there is no
 "Advanced" tab to collect whatever is left over. The tab is part of the
@@ -268,7 +269,8 @@ the dot on the Settings button points at it wherever Settings opens.
 What only an administrator may change sits in the tab it belongs to and
 keeps itself out of everyone else's way, and a tab left with nothing in it
 for this account is not offered (Library, for a Navidrome account that may
-neither scan nor set up external sources):
+neither scan nor set up external sources; Tags & files, for everyone but
+an administrator of Beacon's own library):
 a section with nothing to show for this account hides itself (the log
 level, the casting permissions) or is left out by the page (the API keys
 and AudioMuse, `managesInstallation` in the auth store). On the desktop

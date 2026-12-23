@@ -318,6 +318,8 @@ export interface OwnLibrary {
   unavailable: boolean
   /** The ids of the accounts that see it. */
   users: string[]
+  /** How its files are named (services/connect/filePaths.ts). */
+  pattern?: string
 }
 
 export interface LibraryFolder {
@@ -344,7 +346,7 @@ export function createLibrary(library: {
 
 export function updateLibrary(
   id: number,
-  change: { name?: string; users?: string[] },
+  change: { name?: string; users?: string[]; pattern?: string },
 ): Promise<OwnLibrary> {
   return fetchConnect<OwnLibrary>(`/own-library/libraries/${id}`, {
     method: 'PATCH',

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"golang.org/x/sys/unix"
 )
@@ -37,11 +38,17 @@ func Rename(from, to string) error {
 	return err
 }
 
+// looking is held between looking for a name and taking it.
+var looking sync.Mutex
+
 func rename(from, to string) error {
 	err := renameat2(from, to)
 	if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EOPNOTSUPP) {
 		// A file system without RENAME_NOREPLACE (SMB among them): look
-		// first. Callers let one change through at a time.
+		// first. One at a time, so that nothing else of Beacon's takes the
+		// name in between: this rename would replace it.
+		looking.Lock()
+		defer looking.Unlock()
 		if _, err := os.Lstat(to); err == nil {
 			return &os.LinkError{Op: "rename", Old: from, New: to, Err: os.ErrExist}
 		}

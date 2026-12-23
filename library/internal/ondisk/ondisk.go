@@ -16,20 +16,20 @@ import (
 // Path is where rel, a stored path below root, is on disk. Straight there
 // when the names match byte for byte, which is nearly always; otherwise
 // each part is looked for among its folder's names, composed. A path that
-// is nowhere comes back joined as it is, for the caller's not-found.
+// is nowhere comes back as far as it exists and joined as it is from
+// there: for the caller's not-found, or to be made.
 func Path(root, rel string) string {
 	direct := filepath.Join(root, filepath.FromSlash(rel))
 	if _, err := os.Lstat(direct); err == nil {
 		return direct
 	}
 	at := root
-	for _, part := range strings.Split(rel, "/") {
+	parts := strings.Split(rel, "/")
+	for i, part := range parts {
 		next := filepath.Join(at, part)
 		if _, err := os.Lstat(next); err != nil {
-			entries, err := os.ReadDir(at)
-			if err != nil {
-				return direct
-			}
+			// Unreadable or no folder: nothing found.
+			entries, _ := os.ReadDir(at)
 			found := false
 			for _, e := range entries {
 				if tags.NFC(e.Name()) == part {
@@ -38,7 +38,7 @@ func Path(root, rel string) string {
 				}
 			}
 			if !found {
-				return direct
+				return filepath.Join(at, filepath.Join(parts[i:]...))
 			}
 		}
 		at = next

@@ -79,6 +79,17 @@
         <v-btn v-if="step !== 'edit' && !saving" variant="text" :disabled="asking" @click="back">
           {{ $t('nav.back') }}
         </v-btn>
+        <!-- By the tags as they are saved: with changes open it would name
+           - them after the old ones. -->
+        <v-btn
+          v-if="step === 'edit' && files.length && !saving"
+          variant="text"
+          prepend-icon="mdi-folder-edit-outline"
+          :disabled="dirty"
+          @click="renameFiles"
+        >
+          {{ $t('tagging.rename.menu') }}
+        </v-btn>
         <v-spacer />
         <v-btn variant="text" @click="close">
           {{ $t(saving || loadError ? 'common.close' : 'common.cancel') }}
@@ -414,6 +425,11 @@ export default {
       // stopped by it, and has its own notice at the end.
       this.opening += 1
       this.open = false
+    },
+    renameFiles(): void {
+      const { albums, name } = this.request!
+      void this.close()
+      emitter.emit('renameFiles', { albums, name })
     },
     async save(): Promise<void> {
       if (!this.request || !this.canSave || this.asking) return

@@ -168,4 +168,19 @@ describe('TagHistorySection', () => {
     wrapper.unmount()
     expect(signal!.aborted).toBe(true)
   })
+
+  it('shows where a renamed file went, and why one stayed', async () => {
+    const file = { path: 'in/a.mp3', title: 'A', fields: [], cover: false, skipped: [] as string[] }
+    vi.mocked(getTagChange).mockResolvedValue({
+      ...change('a', { what: 'paths' }),
+      files: [
+        { ...file, toPath: 'X/A.mp3' },
+        { ...file, path: 'in/b.mp3', toPath: '', skipped: ['song'] },
+      ],
+    })
+    await mountIt()
+    await click('Album a')
+    expect(document.body.textContent).toContain('X/A.mp3')
+    expect(document.body.textContent).toContain(t('tools.tags.skippedPath'))
+  })
 })
