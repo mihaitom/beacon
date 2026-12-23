@@ -26,6 +26,13 @@
           </p>
         </div>
         <import-library-select class="import-section__library" />
+        <v-btn
+          icon="mdi-help-circle-outline"
+          variant="text"
+          density="comfortable"
+          :title="$t('help.title')"
+          @click="$emitter.emit('openHelp', 'faq/importing')"
+        />
       </section>
       <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
 

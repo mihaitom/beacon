@@ -1,0 +1,58 @@
+---
+group: listening
+order: 9
+---
+
+# Importing music
+
+This is about [Beacon's own library](../guides/own-library.md#importing-new-albums), where the guide shows how to set the import folder up.
+
+## Why is there no Import under Tools?
+
+It only shows up when a folder is mounted at `/import` in the Docker image, for administrators, in the desktop layout. After changing the volumes, the container has to be created again. Restarting it is not enough.
+
+If the tab is there but says that the folder is part of the library, the import folder lies inside your music folder or the other way round. It needs a place outside.
+
+## Why does my album not show up, or stay under "Still arriving"?
+
+Beacon waits until nothing in its folder has changed for a minute and no unfinished download (`.part`, `.crdownload` and the like) lies there. A download that broke off keeps the album waiting: finish it, or remove the unfinished file. While the Import page is open Beacon looks every half minute, otherwise every few minutes.
+
+## Why can an album not be added with one click?
+
+Because something does not fit the edition Beacon found at MusicBrainz, and the list says what: songs are missing, there are more than the edition has, or a song could be another one. Open the album to choose another edition or to edit the tags by hand. "Add as it is" takes it in with the tags it has.
+
+## The library already has a song. What happens to the new file?
+
+Nothing, unless you say so: it is marked and stays in the import folder. If you open the album, you can add it beside the one that is there, or let it replace that one.
+
+Only songs on the same album count. A song you have on a best-of is still added with its original album, so that no album ends up with holes.
+
+## Does Beacon see that my new file is better, or that the old one is damaged?
+
+Yes, once you open the album. It compares format and bitrate, lossless before lossy, and plays the library's file through in the background to find out whether it breaks off early. That takes a few seconds per song. Where the new file is better or the old one is damaged, Beacon suggests replacing it. It never does so by itself, and "Add all clear ones" replaces nothing.
+
+A crackle or a skip in the middle of a file is not found, only a file that ends too soon or cannot be played at all.
+
+## Are live versions, remixes and radio edits mixed up?
+
+Live, acoustic, extended and instrumental versions and remixes are songs of their own. A remaster counts as the same song.
+
+A radio edit of the same recording is shown as "Another cut", with both lengths. Beacon does not suggest replacing it even if it sounds better, because you would lose the longer or shorter version. You still can.
+
+## What happens to the old file when I replace it?
+
+It moves into the `.beacon-duplicates` folder of its library and is deleted for good after 30 days, or earlier if you empty the trash under Tools > Deleted. The new file takes over its place, favourites, ratings, playlists and plays. For a few seconds both are there, until the library has read the new one.
+
+There is no button to undo it. To get the old file back within the 30 days, move it out of `.beacon-duplicates` by hand. The favourites and plays stay with the new one.
+
+## Why are files still in the import folder after I added them?
+
+Because Beacon could not or should not remove them: the folder is mounted read-only (`:ro`), the user set with `PUID` may not delete there, or a torrent client still shares the file through a hard link. They were copied into the library and are not offered again. Songs you left out stay as well, and so do covers and booklets while music is left in their folder.
+
+## What is the "Beacon recovered" folder?
+
+If the power fails in the middle of an import, a song can be left only as the copy Beacon was working on. Beacon then puts it back into the import folder, under "Beacon recovered", and you can add it again.
+
+## Can I undo an import?
+
+No. The songs can be edited, renamed or deleted like any others, and deleted ones can be restored for 30 days.

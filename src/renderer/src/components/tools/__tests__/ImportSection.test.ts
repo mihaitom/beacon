@@ -160,7 +160,7 @@ describe('what is shown', () => {
         album('b', { state: 'taking', done: 1, total: 9 }),
       ],
     })
-    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(wrapper.findAll('ul button')).toHaveLength(0)
     expect(wrapper.findAllComponents(RouterLinkStub)).toHaveLength(0)
   })
 

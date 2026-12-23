@@ -101,7 +101,8 @@ each started by hand, never by itself:
 - **Importing** copies an album from the import folder into a library, and then
   removes it from the import folder.
 
-Moved files stay there for 30 days and can be restored until then. Mount the
+Moved files stay there for 30 days. Deleted songs can be restored in Beacon
+until then, duplicates by moving them back by hand. Mount the
 music read-only (`/srv/music:/music:ro`) and Beacon plays everything just the
 same; measuring, editing tags, deleting, resolving duplicates, importing and adding to it are then
 refused for it.
@@ -447,13 +448,15 @@ in the import folder as it was.
   better, or the old one is damaged, "Replace" suggests itself; you can tick it
   for any other song too. The new file takes the old one's place, name,
   favourites, ratings, playlists and plays. The old one moves into
-  `.beacon-duplicates` and can be restored for 30 days. A new file that is
+  `.beacon-duplicates` and is deleted after 30 days. A new file that is
   damaged itself replaces nothing.
 - **Files a torrent client still shares** through a hard link stay where they
   are, and so does everything in a folder mounted read-only (`:ro`). They are
   copied, and not offered again.
 - **An import cannot be undone.** Its songs can be edited or deleted like any
   others.
+
+More answers are in [the import FAQ](../faq/importing.md).
 
 ## Moving over from Navidrome, Jellyfin or Plex
 

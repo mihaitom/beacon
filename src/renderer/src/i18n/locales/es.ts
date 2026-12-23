@@ -853,7 +853,7 @@ export default {
         'Una canción es mejor aquí que en la biblioteca, o allí está dañada. | {n} canciones son mejores aquí que en la biblioteca, o allí están dañadas.',
       replaceAll: 'Reemplazarla | Reemplazar estas {n}',
       willReplace:
-        'Una reemplaza un archivo antiguo, que se puede restaurar durante 30 días. | {n} reemplazan archivos antiguos, que se pueden restaurar durante 30 días.',
+        'Una reemplaza un archivo antiguo, que permanece 30 días en la carpeta .beacon-duplicates. | {n} reemplazan archivos antiguos, que permanecen 30 días en la carpeta .beacon-duplicates.',
       quality: {
         better: 'Mejor calidad aquí',
         same: 'Calidad parecida',

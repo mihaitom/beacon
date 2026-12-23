@@ -835,7 +835,7 @@ export default {
         'One song here is better than the one in the library, or that one is damaged. | {n} songs here are better than those in the library, or those are damaged.',
       replaceAll: 'Replace it | Replace these {n}',
       willReplace:
-        'One replaces an old file, which can be restored for 30 days. | {n} replace old files, which can be restored for 30 days.',
+        'One replaces an old file, which stays in the .beacon-duplicates folder for 30 days. | {n} replace old files, which stay in the .beacon-duplicates folder for 30 days.',
       quality: {
         better: 'Better quality here',
         same: 'About the same quality',

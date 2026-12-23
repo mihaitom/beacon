@@ -852,7 +852,7 @@ export default {
         'Un titre est meilleur ici que dans la bibliothèque, ou il y est endommagé. | {n} titres sont meilleurs ici que dans la bibliothèque, ou ils y sont endommagés.',
       replaceAll: 'Le remplacer | Remplacer ces {n} titres',
       willReplace:
-        'Un remplace un ancien fichier, qui peut être restauré pendant 30 jours. | {n} remplacent d’anciens fichiers, qui peuvent être restaurés pendant 30 jours.',
+        'Un remplace un ancien fichier, qui reste 30 jours dans le dossier .beacon-duplicates. | {n} remplacent d’anciens fichiers, qui restent 30 jours dans le dossier .beacon-duplicates.',
       quality: {
         better: 'Meilleure qualité ici',
         same: 'Qualité à peu près égale',

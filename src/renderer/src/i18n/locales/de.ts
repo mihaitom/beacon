@@ -859,7 +859,7 @@ export default {
         'Ein Song ist hier besser als in der Bibliothek, oder er ist dort beschädigt. | {n} Songs sind hier besser als in der Bibliothek, oder sie sind dort beschädigt.',
       replaceAll: 'Ersetzen | Diese {n} ersetzen',
       willReplace:
-        'Einer ersetzt eine alte Datei, die sich 30 Tage lang wiederherstellen lässt. | {n} ersetzen alte Dateien, die sich 30 Tage lang wiederherstellen lassen.',
+        'Einer ersetzt eine alte Datei, die noch 30 Tage im Ordner .beacon-duplicates bleibt. | {n} ersetzen alte Dateien, die noch 30 Tage im Ordner .beacon-duplicates bleiben.',
       quality: {
         better: 'Hier in besserer Qualität',
         same: 'Etwa gleiche Qualität',

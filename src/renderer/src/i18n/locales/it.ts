@@ -846,7 +846,7 @@ export default {
         'Un brano è migliore qui che nella libreria, oppure lì è danneggiato. | {n} brani sono migliori qui che nella libreria, oppure lì sono danneggiati.',
       replaceAll: 'Sostituiscilo | Sostituisci questi {n}',
       willReplace:
-        'Uno sostituisce un vecchio file, che si può ripristinare per 30 giorni. | {n} sostituiscono vecchi file, che si possono ripristinare per 30 giorni.',
+        'Uno sostituisce un vecchio file, che resta per 30 giorni nella cartella .beacon-duplicates. | {n} sostituiscono vecchi file, che restano per 30 giorni nella cartella .beacon-duplicates.',
       quality: {
         better: 'Qualità migliore qui',
         same: 'Qualità più o meno uguale',
