@@ -525,6 +525,7 @@ export default {
       XW: 'Monde entier',
     },
     menu: 'Modifier les tags',
+    unnamed: 'Album sans nom',
     forAlbum: 'Pour tout l’album',
     songs: 'Morceaux',
     before: 'Avant : {value}',
@@ -711,6 +712,7 @@ export default {
       key: 'Ou collez votre clé AcoustID',
     },
     pair: {
+      track: 'Piste : {title}',
       choose: 'Choisir la piste pour {title}',
       none: 'Pas sur cette édition',
       taken: 'Actuellement : {file}',
@@ -2510,7 +2512,7 @@ export default {
         purpose:
           "Afficher la pochette d'un enregistrement recommandé sur l'accueil. Aussi la pochette d'un album dont les tags sont comparés avec MusicBrainz.",
         sends:
-          "Rien sur vous. Il lit l'image de pochette d'un identifiant de sortie renvoyé par ListenBrainz. Lors de la comparaison des tags, l'identifiant de l'édition choisie.",
+          "Rien sur vous. Il lit l'image de pochette d'un identifiant de sortie renvoyé par ListenBrainz. Lors de la comparaison des tags, les identifiants des éditions listées, dès l’ouverture de la page, et celui de l’édition ouverte.",
       },
       fanart: {
         name: 'Fanart.tv',

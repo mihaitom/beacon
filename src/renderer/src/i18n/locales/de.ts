@@ -525,6 +525,7 @@ export default {
       XW: 'Weltweit',
     },
     menu: 'Tags bearbeiten',
+    unnamed: 'Album ohne Namen',
     forAlbum: 'Für das ganze Album',
     songs: 'Songs',
     before: 'Vorher: {value}',
@@ -718,6 +719,7 @@ export default {
       key: 'Oder deinen AcoustID-Schlüssel einfügen',
     },
     pair: {
+      track: 'Track: {title}',
       choose: 'Titel für {title} wählen',
       none: 'Nicht auf dieser Veröffentlichung',
       taken: 'Zurzeit: {file}',
@@ -2505,7 +2507,7 @@ export default {
         purpose:
           'Zeigt das Cover einer auf Home empfohlenen Aufnahme. Auch das Cover eines Albums, dessen Tags mit MusicBrainz abgeglichen werden.',
         sends:
-          'Nichts über dich. Es liest das Coverbild zu einer Release-Kennung, die ListenBrainz zurückgegeben hat. Beim Abgleich der Tags die Kennung der ausgewählten Veröffentlichung.',
+          'Nichts über dich. Es liest das Coverbild zu einer Release-Kennung, die ListenBrainz zurückgegeben hat. Beim Abgleich der Tags die Kennungen der aufgelisteten Ausgaben, sobald die Seite geöffnet wird, und die der geöffneten.',
       },
       fanart: {
         name: 'Fanart.tv',

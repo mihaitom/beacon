@@ -430,10 +430,10 @@ export async function fetchReleaseCover(
 }
 
 /** The small cover of just this edition, '' when the archive has none. */
-export async function fetchEditionCover(release: string): Promise<string> {
+export async function fetchEditionCover(release: string, signal?: AbortSignal): Promise<string> {
   const { thumbnail } = await fetchConnect<{ thumbnail: string }>(
     '/own-library/tagging/edition-cover',
-    { method: 'POST', body: { release } },
+    { method: 'POST', body: { release }, signal },
   )
   return thumbnail
 }

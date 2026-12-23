@@ -73,8 +73,13 @@ used at all. `/tools/albums/:id` (`TagAlbumView.vue`):
 - MusicBrainz is asked on opening. An edition with the right number of songs
   and a score of 90 or more, or the one the files name, is opened by itself;
   that writes nothing.
+  Never in place of one that is open, though: pairs put right by hand would
+  be lost.
+- From the press on Save on, the page is closed: what is shown is what gets
+  written.
 - Editions are told apart by year, country and their own small cover
-  (`/edition-cover`, the archive only: another edition's picture would mislead).
+  (`/edition-cover`, the archive only: another edition's picture would mislead,
+  two at a time, so a slow archive leaves connections to everything else).
 - Title, artist, album, album artist, date and genres are shown, the rest is
   folded.
 - "By hand" leaves the match out of what is saved, and going back finds it as

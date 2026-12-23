@@ -38,7 +38,7 @@
         </ol>
       </header>
 
-      <main class="tag-bench__body" :inert="saving || !!saved || undefined">
+      <main class="tag-bench__body" :inert="closed || undefined">
         <div v-if="loading" class="tag-bench__waiting" role="status">
           <v-progress-circular indeterminate color="primary" :aria-label="$t('common.loading')" />
         </div>
@@ -126,12 +126,13 @@
           variant="text"
           rounded="pill"
           prepend-icon="mdi-arrow-left"
+          :disabled="asking && !saving && step !== 'match'"
           @click="back"
         >
           {{ $t('nav.back') }}
         </v-btn>
         <p class="text-body-medium text-medium-emphasis tag-bench__say" role="status">{{ say }}</p>
-        <template v-if="files.length && !saving && !saved">
+        <template v-if="files.length && !closed">
           <v-btn
             v-if="step === 'match'"
             variant="tonal"
@@ -158,7 +159,7 @@
           variant="tonal"
           rounded="pill"
           prepend-icon="mdi-folder-edit-outline"
-          :disabled="dirty"
+          :disabled="dirty || saving"
           @click="renameFiles"
         >
           {{ $t('tagging.rename.menu') }}
@@ -169,6 +170,7 @@
           variant="flat"
           rounded="pill"
           append-icon="mdi-arrow-right"
+          :disabled="saving"
           @click="openAlbum"
         >
           {{ $t('tagging.openAlbum') }}
@@ -287,7 +289,8 @@ function fresh() {
     /** How the save ended, and the songs it was sent for. */
     saved: null as TagChange | null,
     sent: [] as string[],
-    /** The album's id after it. */
+    /** The album's id when it was opened, and after the save. */
+    openedAs: '',
     albumNow: '',
     failure: '',
     /** A file is another one by now: they have to be read again. */
@@ -341,7 +344,12 @@ export default {
       return String(this.$route.params.id ?? '')
     },
     name(): string {
-      return valueText(this.files[0]?.fields.album)
+      const [file] = this.files
+      return file ? valueText(file.fields.album) || this.$t('tagging.unnamed') : ''
+    },
+    /** From the press on Save on, what is shown is what gets written. */
+    closed(): boolean {
+      return this.asking || this.saving || !!this.saved
     },
     subtitle(): string {
       if (this.step === 'match' && this.match) return this.releaseLine
@@ -449,7 +457,10 @@ export default {
     },
   },
   watch: {
-    albumId: 'start',
+    albumId(id: string) {
+      // The same album under the id its save gave it (findAlbum).
+      if (id !== this.albumNow) this.start()
+    },
   },
   created() {
     this.start()
@@ -464,7 +475,7 @@ export default {
       this.opening += 1
       // The id also changes on the way out to another page.
       if (this.$route.name !== 'tag-album' || !this.allowed) return
-      Object.assign(this, fresh())
+      Object.assign(this, fresh(), { openedAs: this.albumId })
       void this.read()
     },
     async read(): Promise<void> {
@@ -485,6 +496,7 @@ export default {
       }
     },
     async go(step: Step): Promise<void> {
+      if (this.closed) return
       this.step = step
       this.failure = ''
       if (step === 'match' && JSON.stringify(this.matchFiles) !== this.searchKey) {
@@ -504,11 +516,25 @@ export default {
       else if (window.history.state?.back) this.$router.back()
       else void this.openAlbum()
     },
+    /** Back to the album's page, if it was opened from there. A save may
+     * have given the album another id: then that page is one of an album
+     * that is gone, and the new one takes its place. */
     openAlbum(): void {
-      void this.$router.push({
-        name: 'album-detail',
-        params: { id: this.albumNow || this.albumId },
-      })
+      const { $router } = this
+      const album = (id: string) => ({ name: 'album-detail', params: { id } })
+      const now = album(this.albumId)
+      const before = $router.resolve(album(this.openedAs)).fullPath
+      if (window.history.state?.back !== before) {
+        void $router.push(now)
+        return
+      }
+      if (this.openedAs !== this.albumId) {
+        const stop = $router.beforeEach((to) => {
+          stop()
+          return to.fullPath === before ? { ...now, replace: true } : true
+        })
+      }
+      $router.back()
     },
     dropMatch(): void {
       this.match = null
@@ -519,14 +545,26 @@ export default {
       this.coverMode = 'missing'
     },
     async pick(candidate: ReleaseCandidate, recordings: HeardRecordings): Promise<void> {
+      if (this.closed) return
       const { opening } = this
+      const same = this.match?.release.id === candidate.id
+      // What the songs sound like can pair them better; without that there
+      // is nothing new to load, and a click must not undo anything.
+      if (same && JSON.stringify(recordings) === JSON.stringify(this.recordings)) {
+        this.picking = ''
+        return
+      }
       this.recordings = recordings
       this.picking = candidate.id
       this.failure = ''
       try {
-        const match = await this.loadMatch(candidate.id)
+        const match = await this.loadMatch(candidate.id, same ? this.chosen : {})
         // Another one was picked, or another album opened meanwhile.
         if (opening !== this.opening || this.picking !== candidate.id) return
+        if (same) {
+          this.match = match
+          return
+        }
         this.dropMatch()
         this.match = match
         void this.loadCover(match)
@@ -602,14 +640,17 @@ export default {
       })
     },
     renameFiles(): void {
-      emitter.emit('renameFiles', { albums: [this.albumNow || this.albumId], name: this.name })
+      emitter.emit('renameFiles', { albums: [this.albumId], name: this.name })
     },
     /** Two albums that became one have a new id, and the songs know which. */
     async findAlbum(song?: string): Promise<void> {
       const { opening } = this
       try {
         const [file] = song ? await readTags({ songs: [song] }) : []
-        if (file && opening === this.opening) this.albumNow = file.albumId
+        if (!file || opening !== this.opening || file.albumId === this.albumId) return
+        this.albumNow = file.albumId
+        // The old address would show nothing when it is come back to.
+        await this.$router.replace({ name: 'tag-album', params: { id: file.albumId } })
       } catch (error) {
         console.warn('[tagging] album not found again:', error)
       }
@@ -851,7 +892,8 @@ export default {
 
   .tag-bench__foot {
     position: sticky;
-    bottom: 0;
+    /* The phone shell scrolls a pane that ends above the bars. */
+    bottom: var(--beacon-sticky-bottom, var(--v-layout-bottom, 0px));
     padding-inline: 16px;
     background: rgb(var(--v-theme-background));
   }

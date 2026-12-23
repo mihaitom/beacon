@@ -56,6 +56,7 @@ interface FetchConnectOptions {
   withSession?: boolean
   /** The answer as a file rather than JSON, for a download. */
   blob?: boolean
+  signal?: AbortSignal
   /** Outlives the page, for a request sent while it goes away. */
   keepalive?: boolean
 }
@@ -73,6 +74,7 @@ export async function fetchConnect<T>(
     withSession = true,
     blob = false,
     keepalive = false,
+    signal,
   } = options
 
   const headers: Record<string, string> = {
@@ -94,6 +96,7 @@ export async function fetchConnect<T>(
       headers,
       body: file ?? (body !== undefined ? JSON.stringify(body) : undefined),
       keepalive,
+      signal,
     })
   } catch (cause) {
     throw new ConnectUnreachableError(`Connect backend unreachable at ${auth.apiUrl}`, cause)

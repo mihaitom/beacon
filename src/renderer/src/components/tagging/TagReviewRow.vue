@@ -25,6 +25,14 @@
           <template v-if="paired && !track">{{ $t('tagging.pair.none') }}</template>
           <tag-change v-else-if="titleChange" :change="titleChange" />
           <template v-else>{{ title }}</template>
+          <!-- The title stays as it is, so it would not show which track the
+             - file was taken for. -->
+          <span
+            v-if="otherTrack"
+            class="text-body-small text-medium-emphasis tag-review-row__other"
+          >
+            {{ $t('tagging.pair.track', { title: otherTrack }) }}
+          </span>
         </span>
         <v-icon
           v-if="paired"
@@ -75,7 +83,7 @@
 import type { PropType } from 'vue'
 import type { ReleaseTrack, TagFile, TagValueChange, TrackPair } from '@/services/connect/tagging'
 import { formatDuration } from '@/services/library/songFormat'
-import { fileName, valueText } from '@/services/library/tagEditing'
+import { fileName, sameValues, valueText } from '@/services/library/tagEditing'
 import TagChange from './TagChange.vue'
 import TagChangeRows from './TagChangeRows.vue'
 
@@ -119,6 +127,12 @@ export default {
     },
     titleChange(): TagValueChange | undefined {
       return this.changes.find(({ name }) => name === 'title')
+    },
+    /** The track's title, where the row shows another one. */
+    otherTrack(): string {
+      if (!this.track) return ''
+      const shown = this.titleChange?.after ?? this.file.fields.title
+      return sameValues('title', shown, [this.track.title]) ? '' : this.track.title
     },
     /** Why the pair is worth a look, in words. */
     doubts(): string {
@@ -204,6 +218,11 @@ button.tag-review-row__track:hover:not(:disabled) {
 .tag-review-row__title {
   font-weight: 600;
   min-width: 0;
+}
+
+.tag-review-row__other {
+  display: block;
+  font-weight: 400;
 }
 
 /* Says that the song can be another one; loud only when pointed at. */

@@ -522,6 +522,7 @@ export default {
       XW: 'Tutto il mondo',
     },
     menu: 'Modifica tag',
+    unnamed: 'Album senza nome',
     forAlbum: 'Per tutto l’album',
     songs: 'Brani',
     before: 'Prima: {value}',
@@ -706,6 +707,7 @@ export default {
       key: 'Oppure incolla la tua chiave AcoustID',
     },
     pair: {
+      track: 'Traccia: {title}',
       choose: 'Scegli la traccia per {title}',
       none: 'Non in questa edizione',
       taken: 'Ora: {file}',
@@ -2492,7 +2494,7 @@ export default {
         purpose:
           'Mostrare la copertina di un brano consigliato nella Home. Anche la copertina di un album i cui tag vengono confrontati con MusicBrainz.',
         sends:
-          "Nulla su di te. Legge l'immagine di copertina di un identificatore di edizione restituito da ListenBrainz. Quando si confrontano i tag, l’identificatore dell’edizione scelta.",
+          "Nulla su di te. Legge l'immagine di copertina di un identificatore di edizione restituito da ListenBrainz. Quando si confrontano i tag, gli identificatori delle edizioni elencate, appena si apre la pagina, e quello dell’edizione aperta.",
       },
       fanart: {
         name: 'Fanart.tv',

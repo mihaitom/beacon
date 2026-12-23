@@ -181,9 +181,10 @@ html.mobile-shell body {
 /* Sticky headers clamp against the pane below, which already starts below
  * the app bar - offsetting them by its height again (the desktop's own
  * --v-layout-top) left a strip above them with rows scrolling through it.
- * See StickyFilter.vue. */
+ * See StickyFilter.vue. The same at the pane's lower edge. */
 html.mobile-shell {
   --beacon-sticky-top: 0px;
+  --beacon-sticky-bottom: 0px;
 }
 
 /* dvh, with vh under it for engines that know neither: this box sits

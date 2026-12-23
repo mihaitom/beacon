@@ -106,6 +106,21 @@ describe('TagMatchSearch', () => {
     expect(wrapper.emitted('pick')!.at(-1)![0]).toMatchObject({ id: ID })
   })
 
+  it('does not take the place of an edition opened while it listened', async () => {
+    const wrapper = await mountIt()
+    const picks = () => wrapper.emitted('pick')!.length
+    const before = picks()
+    await wrapper.setProps({ picked: 'other' })
+    await listen(wrapper)!.trigger('click')
+    await flushPromises()
+    expect(picks()).toBe(before)
+    // The open one is only paired better by it.
+    await wrapper.setProps({ picked: 'r1' })
+    await listen(wrapper)!.trigger('click')
+    await flushPromises()
+    expect(picks()).toBe(before + 1)
+  })
+
   it('searches with changed words', async () => {
     const wrapper = await mountIt()
     await wrapper.findAll('input')[1]!.setValue('Other')

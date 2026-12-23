@@ -518,6 +518,7 @@ export default {
       XW: 'Worldwide',
     },
     menu: 'Edit tags',
+    unnamed: 'Album without a name',
     forAlbum: 'For the whole album',
     songs: 'Songs',
     before: 'Before: {value}',
@@ -697,6 +698,7 @@ export default {
       key: 'Or paste your AcoustID key',
     },
     pair: {
+      track: 'Track: {title}',
       choose: 'Choose the track for {title}',
       none: 'Not on this release',
       taken: 'Currently: {file}',
@@ -2459,7 +2461,7 @@ export default {
         purpose:
           'Showing the cover of a recording recommended on Home. Also the cover of an album whose tags are matched with MusicBrainz.',
         sends:
-          'Nothing about you. It reads the cover image for a release id that ListenBrainz returned. When matching tags, the id of the release that was picked.',
+          'Nothing about you. It reads the cover image for a release id that ListenBrainz returned. When matching tags, the ids of the editions listed, as soon as the page opens, and of the one that is opened.',
       },
       fanart: {
         name: 'Fanart.tv',

@@ -3,7 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHashHistory,
+  RouterView,
+  type Router,
+} from 'vue-router'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -574,6 +580,113 @@ describe('saving', () => {
     checked({ files: 1, warnings: [], fitted: [] })
     await flushPromises()
     expect(save).not.toHaveBeenCalled()
+  })
+})
+
+describe('what is shown is what gets written', () => {
+  it('is closed from the press on Save on, until it is called off', async () => {
+    let checked!: (answer: object) => void
+    vi.mocked(previewTags).mockReturnValue(new Promise((resolve) => (checked = resolve)) as never)
+    await open()
+    await pick()
+    await click(t('common.save'))
+    const body = () => document.querySelector('main')!.hasAttribute('inert')
+    expect(body()).toBe(true)
+    expect(button(t('tagging.byHand'))).toBeUndefined()
+    vi.mocked(loadRelease).mockClear()
+    wrapper.findComponent(TagMatchSearch).vm.$emit('pick', { id: 'r2' } as ReleaseCandidate, {})
+    await flushPromises()
+    expect(loadRelease).not.toHaveBeenCalled()
+    checked({ files: 1, warnings: [{ kind: 'split', album: 'Album' }], fitted: [] })
+    await flushPromises()
+    await click(t('common.cancel'))
+    expect(body()).toBe(false)
+  })
+
+  it('keeps ticks and pairs when the open edition is clicked again', async () => {
+    await open()
+    await pick()
+    review().vm.$emit('update:unticked', ['genre'])
+    review().vm.$emit('pair', 'a', 't2')
+    await flushPromises()
+    vi.mocked(loadRelease).mockClear()
+    await pick()
+    expect(loadRelease).not.toHaveBeenCalled()
+    // Paired anew once the songs were listened to, around the same pairs.
+    wrapper
+      .findComponent(TagMatchSearch)
+      .vm.$emit('pick', { id: 'r1' } as ReleaseCandidate, { a: ['other'] })
+    await flushPromises()
+    expect(loadRelease).toHaveBeenCalledWith(
+      expect.objectContaining({ chosen: expect.objectContaining({ a: 't2' }) }),
+    )
+    expect(review().props('unticked')).toEqual(['genre'])
+  })
+
+  it('names the track a file is taken for when its title is left alone', async () => {
+    const track = t('tagging.pair.track', { title: 'Two' })
+    await open()
+    await pick()
+    expect(review().text()).not.toContain(track)
+    review().vm.$emit('update:unticked', ['title'])
+    await flushPromises()
+    expect(review().text()).toContain(track)
+  })
+
+  it('has a name for an album without one', async () => {
+    vi.mocked(readTags).mockResolvedValue([file('a', { album: [] })])
+    await byHand()
+    expect(wrapper.find('h1').text()).toBe(t('tagging.unnamed'))
+    await typeTitle('New')
+    await click(t('tagging.review'))
+    await click(t('common.save'))
+    expect(sent().name).toBe(t('tagging.unnamed'))
+  })
+})
+
+describe('an album whose id the save changed', () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 60))
+
+  it('leaves no page of the old one behind', async () => {
+    wrapper.unmount()
+    window.location.hash = '#/'
+    router = createRouter({ history: createWebHashHistory(), routes: router.options.routes })
+    wrapper = mount(RouterView, {
+      attachTo: document.body,
+      global: { plugins: [vuetify, i18n, router], stubs: { CoverArt: true } },
+    })
+    await router.push('/')
+    await router.push('/albums/al')
+    await byHand()
+    await typeTitle('New')
+    await click(t('tagging.review'))
+    vi.mocked(readTags).mockResolvedValue([file('a', {}, { albumId: 'merged' })])
+    await click(t('common.save'))
+    // Still the page that was saved, under the new address.
+    expect(router.currentRoute.value.path).toBe('/tools/albums/merged')
+    expect(document.body.textContent).toContain(t('tagging.savedHint'))
+    await click(t('tagging.openAlbum'))
+    await settled()
+    expect(router.currentRoute.value.path).toBe('/albums/merged')
+    router.back()
+    await settled()
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('does not lead on before the new id is known', async () => {
+    await byHand()
+    await typeTitle('New')
+    await click(t('tagging.review'))
+    let found!: (files: TagFile[]) => void
+    vi.mocked(readTags).mockReturnValue(new Promise((resolve) => (found = resolve)))
+    await click(t('common.save'))
+    expect(button(t('tagging.rename.menu'))!.disabled).toBe(true)
+    await click(t('tagging.openAlbum'))
+    expect(isOpen()).toBe(true)
+    found([file('a', {}, { albumId: 'merged' })])
+    await flushPromises()
+    await click(t('tagging.openAlbum'))
+    expect(router.currentRoute.value.path).toBe('/albums/merged')
   })
 })
 

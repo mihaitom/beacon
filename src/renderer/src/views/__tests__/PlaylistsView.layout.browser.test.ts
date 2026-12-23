@@ -90,11 +90,14 @@ describe('the Playlists grid', () => {
 
   it('makes each front record as wide as its column', async () => {
     await mountGrid()
-    const card = document.querySelector('.playlist-card') as HTMLElement
-    const cover = card.querySelector('.cover') as HTMLElement
-
-    expect(card.getBoundingClientRect().width).toBeGreaterThanOrEqual(220)
-    expect(cover.getBoundingClientRect().width).toBeCloseTo(card.getBoundingClientRect().width, 0)
+    // Until it holds, not after a fixed time: a busy machine lays out later.
+    await vi.waitFor(() => {
+      const card = document.querySelector('.playlist-card') as HTMLElement
+      const cover = card.querySelector('.cover') as HTMLElement
+      const { width } = card.getBoundingClientRect()
+      expect(width).toBeGreaterThanOrEqual(220)
+      expect(cover.getBoundingClientRect().width).toBeCloseTo(width, 0)
+    })
   })
 
   it('goes back to the fixed artwork in the list', async () => {

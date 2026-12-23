@@ -32,7 +32,8 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
-import { fetchEditionCover, type ReleaseCandidate } from '@/services/connect/tagging'
+import type { ReleaseCandidate } from '@/services/connect/tagging'
+import { editionCover } from '@/services/library/editionCovers'
 import { countryName } from '@/services/library/releaseCountries'
 import { releaseTypeName } from '@/services/library/releaseTypes'
 
@@ -55,7 +56,7 @@ export default {
   },
   emits: ['pick'],
   data() {
-    return { cover: '' }
+    return { cover: '', left: new AbortController() }
   },
   computed: {
     name(): string {
@@ -85,11 +86,15 @@ export default {
   },
   async created() {
     try {
-      this.cover = await fetchEditionCover(this.edition.id)
+      this.cover = await editionCover(this.edition.id, this.left.signal)
     } catch (error) {
+      if (this.left.signal.aborted) return
       // Only there to recognise the edition by.
       console.warn('[tagging] no small cover:', error)
     }
+  },
+  beforeUnmount() {
+    this.left.abort()
   },
 }
 </script>

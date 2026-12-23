@@ -206,13 +206,17 @@ export default {
         candidate.own || (candidate.score >= SURE && candidate.trackCount === this.files.length)
       )
     },
-    /** A pasted link names one release: that is the one, sure or not. */
+    /** A pasted link names one release: that is the one, sure or not. A sure
+     * one never takes the place of another that is open: listening takes a
+     * while, and pairs may have been put right meanwhile. */
     found(candidates: ReleaseCandidate[], named: boolean): void {
       this.candidates = candidates
       this.all = false
       const [first] = candidates
+      const open = this.picking || this.picked
       if (!first) this.termsOpen = true
-      else if (named || this.isSure(first)) this.$emit('pick', first, this.recordings)
+      else if (named || (this.isSure(first) && (!open || open === first.id)))
+        this.$emit('pick', first, this.recordings)
     },
     searchTerms(): Promise<void> {
       if (!this.link.trim()) return this.search({ artist: this.artist, album: this.album })

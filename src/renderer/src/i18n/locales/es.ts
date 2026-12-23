@@ -524,6 +524,7 @@ export default {
       XW: 'Todo el mundo',
     },
     menu: 'Editar etiquetas',
+    unnamed: 'Álbum sin nombre',
     forAlbum: 'Para todo el álbum',
     songs: 'Canciones',
     before: 'Antes: {value}',
@@ -712,6 +713,7 @@ export default {
       key: 'O pega tu clave de AcoustID',
     },
     pair: {
+      track: 'Pista: {title}',
       choose: 'Elegir la pista para {title}',
       none: 'No está en esta edición',
       taken: 'Ahora: {file}',
@@ -2499,7 +2501,7 @@ export default {
         purpose:
           'Mostrar la portada de una grabación recomendada en Inicio. También la portada de un álbum cuyas etiquetas se comparan con MusicBrainz.',
         sends:
-          'Nada sobre ti. Lee la imagen de portada de un identificador de edición que ha devuelto ListenBrainz. Al comparar etiquetas, el identificador de la edición elegida.',
+          'Nada sobre ti. Lee la imagen de portada de un identificador de edición que ha devuelto ListenBrainz. Al comparar etiquetas, los identificadores de las ediciones de la lista, en cuanto se abre la página, y el de la que se abre.',
       },
       fanart: {
         name: 'Fanart.tv',
