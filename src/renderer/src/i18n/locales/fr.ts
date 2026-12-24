@@ -555,6 +555,7 @@ export default {
     fewerSongs: 'Afficher moins',
     otherEdition: 'Autre édition',
     whatChanges: 'Ce qui change',
+    columns: { file: 'Fichier', track: 'Morceau sur MusicBrainz', changes: 'Modifications' },
     noChanges: 'Rien ne change ici.',
     inSongs: 'dans un morceau | dans {n} morceaux',
     removed: 'Supprimé',
@@ -986,7 +987,14 @@ export default {
       splitTitle: 'Séparer les parties ?',
       splitText:
         'Elles redeviennent des albums distincts, et Beacon ne les réunit plus de lui-même.',
-      akin: 'Est-ce que cela va ensemble ?',
+      akin: '« {name} » fait-il partie du même album ?',
+      akinWhy:
+        'Beacon pose la question car il n’a trouvé sur MusicBrainz aucune édition contenant tous les morceaux. Si vous ne les réunissez pas, ils restent deux albums.',
+      fits: 'Pour : les morceaux se complètent et aucun numéro n’est en double.',
+      thisAlbum: 'Cet album',
+      disc: 'CD {n}',
+      showSongs: 'Afficher les morceaux',
+      hideSongs: 'Masquer les morceaux',
       join: 'Réunir',
       changed: 'Cela a changé entre-temps. Rouvrez l’album depuis la liste.',
     },

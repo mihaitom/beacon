@@ -168,3 +168,29 @@ func TestAnIncompleteAlbumIsNamedAsOne(t *testing.T) {
 		t.Errorf("%+v", m)
 	}
 }
+
+func TestWhatAnAlbumMayBelongWithNamesItsSongs(t *testing.T) {
+	e := newEnv(t)
+	var body struct{ Albums []string }
+	if err := json.Unmarshal([]byte(e.twoParts(false)), &body); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, id := range body.Albums {
+		songs := e.own.akinSongs(id)
+		if len(songs) != 1 {
+			t.Fatalf("%+v", songs)
+		}
+		f := songs[0].Fields
+		seen[songs[0].Path] = f["title"][0] + " " + f["track"][0]
+		if songs[0].ID == "" || f["artist"] != nil {
+			t.Errorf("%+v", songs[0])
+		}
+	}
+	if seen["Parts/a/one.flac"] != "One 1" || seen["Parts/b/two.flac"] != "Two 2" {
+		t.Errorf("%v", seen)
+	}
+	if songs := e.own.akinSongs("gone"); songs != nil {
+		t.Errorf("one that left: %+v", songs)
+	}
+}

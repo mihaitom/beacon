@@ -39,6 +39,8 @@ export interface ImportAkin {
   id: string
   name: string
   folder: string
+  /** Only of the album open on its own page; absent from an older library. */
+  songs?: Pick<TagFile, 'id' | 'path' | 'fields'>[]
 }
 
 export interface ImportAlbum {

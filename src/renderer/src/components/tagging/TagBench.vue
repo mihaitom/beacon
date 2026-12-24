@@ -248,6 +248,7 @@ import {
   choosePair,
   fileName,
   hasProblem,
+  inTrackOrder,
   isWritable,
   JOINING_GROUPS,
   matchFile,
@@ -501,7 +502,7 @@ export default {
         const files = await this.source.read()
         if (this.left) return
         const first = !this.files.length
-        this.files = files
+        this.files = inTrackOrder(files)
         if (!this.searchFiles.length) this.searchFiles = this.matchFiles
         const found = first && this.source.found?.()
         if (found) void this.pick(found, {})

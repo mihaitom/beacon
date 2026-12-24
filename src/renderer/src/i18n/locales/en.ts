@@ -547,6 +547,7 @@ export default {
     fewerSongs: 'Show fewer',
     otherEdition: 'Other edition',
     whatChanges: 'What changes',
+    columns: { file: 'File', track: 'Song on MusicBrainz', changes: 'Changes' },
     noChanges: 'Nothing changes here.',
     inSongs: 'in one song | in {n} songs',
     removed: 'Removed',
@@ -969,7 +970,14 @@ export default {
       splitTitle: 'Separate the parts?',
       splitText:
         'They become albums of their own again, and Beacon no longer joins them by itself.',
-      akin: 'Do these belong together?',
+      akin: 'Is “{name}” part of the same album?',
+      akinWhy:
+        'Beacon asks because it found no edition on MusicBrainz that has all the songs. Unless you join them, they stay two albums.',
+      fits: 'This speaks for it: the songs complete each other, and no number is there twice.',
+      thisAlbum: 'This album',
+      disc: 'Disc {n}',
+      showSongs: 'Show songs',
+      hideSongs: 'Hide songs',
       join: 'Join',
       changed: 'This has changed in the meantime. Please open the album again from the list.',
     },

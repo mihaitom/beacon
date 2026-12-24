@@ -556,6 +556,7 @@ export default {
     fewerSongs: 'Weniger zeigen',
     otherEdition: 'Andere Ausgabe',
     whatChanges: 'Was sich ändert',
+    columns: { file: 'Datei', track: 'Song auf MusicBrainz', changes: 'Änderungen' },
     noChanges: 'Hier ändert sich nichts.',
     inSongs: 'in einem Song | in {n} Songs',
     removed: 'Entfernt',
@@ -1001,7 +1002,14 @@ export default {
       splitTitle: 'Teile trennen?',
       splitText:
         'Sie sind dann wieder eigene Alben, und Beacon legt sie nicht mehr von selbst zusammen.',
-      akin: 'Gehört das zusammen?',
+      akin: 'Gehört „{name}“ zum selben Album?',
+      akinWhy:
+        'Beacon hat auf MusicBrainz keine Ausgabe gefunden, auf der alle Songs sind, und fragt deshalb. Ohne Zusammenlegen bleiben es zwei Alben.',
+      fits: 'Dafür spricht: Die Songs ergänzen sich, keine Nummer kommt doppelt vor.',
+      thisAlbum: 'Dieses Album',
+      disc: 'CD {n}',
+      showSongs: 'Songs zeigen',
+      hideSongs: 'Songs ausblenden',
       join: 'Zusammenlegen',
       changed: 'Das hat sich inzwischen geändert. Bitte öffne das Album noch einmal aus der Liste.',
     },

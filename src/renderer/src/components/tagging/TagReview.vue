@@ -125,6 +125,16 @@
         role="list"
         class="beacon-panel beacon-panel--flush tag-review__songs"
       >
+        <!-- The rows say it themselves; this is for the eye. -->
+        <div
+          v-if="match"
+          class="text-body-small text-medium-emphasis tag-review__columns"
+          aria-hidden="true"
+        >
+          <span>{{ $t('tagging.columns.file') }}</span>
+          <span class="tag-review__column-track">{{ $t('tagging.columns.track') }}</span>
+          <span class="tag-review__column-changes">{{ $t('tagging.columns.changes') }}</span>
+        </div>
         <!-- A folder of loose songs is one album here, however many. -->
         <v-virtual-scroll renderless :items="shownFiles" :item-height="ROW_ESTIMATE">
           <template #default="{ item: file, itemRef }">
@@ -201,7 +211,9 @@ import type {
 } from '@/services/connect/tagging'
 import {
   fileName,
+  inTrackOrder,
   isWritable,
+  placeOf,
   type FileChange,
   type GroupSummary,
 } from '@/services/library/tagEditing'
@@ -305,9 +317,14 @@ export default {
         (file) => this.isDoubtful(file) || !this.writable(file) || notable.has(file.id),
       )
     },
-    /** Without a match there is no saying which ones those are. */
+    /** Without a match there is no saying which ones those are. In the
+     * order of the release, which can number them in another way. */
     shownFiles(): TagFile[] {
-      return this.all || !this.match ? this.files : this.worthALook
+      if (!this.match) return this.files
+      return inTrackOrder(this.all ? this.files : this.worthALook, (file) => {
+        const track = this.trackOf(file.id)
+        return track ? { disc: track.disc, track: track.position } : placeOf(file)
+      })
     },
     coverOptions() {
       return (['missing', 'replace', 'leave'] as const).map((value) => ({
@@ -460,6 +477,29 @@ label.tag-review__card:hover {
   height: 56px;
   border-radius: 6px;
   object-fit: cover;
+}
+
+/* As TagReviewRow.vue's. */
+.tag-review__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(7rem, auto);
+  gap: 14px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--beacon-hairline);
+}
+
+.tag-review__column-track {
+  padding-inline: 10px;
+}
+
+.tag-review__column-changes {
+  justify-self: end;
+}
+
+@container (max-width: 620px) {
+  .tag-review__columns {
+    display: none;
+  }
 }
 
 .tag-review__cover-mode {

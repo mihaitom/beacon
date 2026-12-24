@@ -66,6 +66,36 @@ type ImportAkin struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Folder string `json:"folder"`
+	// Songs only of an album asked for on its own: what there is to compare.
+	Songs []ImportAkinSong `json:"songs,omitempty"`
+}
+
+// ImportAkinSong is a song of an ImportAkin; Fields has its title and
+// numbers.
+type ImportAkinSong struct {
+	ID     string              `json:"id"`
+	Path   string              `json:"path"`
+	Fields map[string][]string `json:"fields"`
+}
+
+// akinSongs are the songs of an album another may belong with, none where
+// it left meanwhile.
+func (s *Server) akinSongs(id string) []ImportAkinSong {
+	a, err := s.imports.Album(id)
+	if err != nil {
+		return nil
+	}
+	var out []ImportAkinSong
+	for _, song := range a.Songs() {
+		o := ImportAkinSong{ID: song.ID, Path: song.Path, Fields: map[string][]string{}}
+		for _, field := range []string{"title", "track", "disc"} {
+			if v := song.Fields[field]; len(v) > 0 {
+				o.Fields[field] = v
+			}
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // ImportTaken is an album taken in.
@@ -131,7 +161,7 @@ func importAlbumOf(a importing.Album, present map[int64]map[string]importing.The
 		Folders: append([]string{}, a.Folders...), Akin: []ImportAkin{},
 		There: map[int64]int{}, Better: map[int64]int{}, Matching: a.Matching, Untagged: a.Untagged()}
 	for _, o := range a.Akin {
-		out.Akin = append(out.Akin, ImportAkin(o))
+		out.Akin = append(out.Akin, ImportAkin{ID: o.ID, Name: o.Name, Folder: o.Folder})
 	}
 	for _, song := range songs {
 		out.Size += song.Size
@@ -219,7 +249,11 @@ func (s *Server) importAlbum(r *http.Request, _ *caller) (any, error) {
 	if a.Match != nil {
 		release = a.Match.Release
 	}
-	return map[string]any{"album": importAlbumOf(a, present), "release": release, "files": files, "beside": a.Beside()}, nil
+	album := importAlbumOf(a, present)
+	for i := range album.Akin {
+		album.Akin[i].Songs = s.akinSongs(album.Akin[i].ID)
+	}
+	return map[string]any{"album": album, "release": release, "files": files, "beside": a.Beside()}, nil
 }
 
 // maxImported is how many albums one request takes in.

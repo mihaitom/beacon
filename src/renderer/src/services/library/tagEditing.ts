@@ -362,6 +362,37 @@ export function summarizeGroups(changes: readonly FileChange[]): GroupSummary[] 
     .sort((a, b) => (order.get(a.key) ?? order.size) - (order.get(b.key) ?? order.size))
 }
 
+/** Where a song stands on its album, by disc and number. */
+export interface TrackPlace {
+  disc: number
+  track: number
+}
+
+/** By a file's own tags: "3/12" is 3. Null without a number, and a disc
+ * that is not named is the first. */
+export function placeOf({ fields }: Pick<TagFile, 'fields'>): TrackPlace | null {
+  const track = parseInt(fields.track?.[0] ?? '', 10)
+  return track > 0 ? { disc: parseInt(fields.disc?.[0] ?? '', 10) || 1, track } : null
+}
+
+/** As the album plays, songs without a number last and by their file names. */
+export function inTrackOrder<T extends Pick<TagFile, 'fields' | 'path'>>(
+  files: readonly T[],
+  at: (file: T) => TrackPlace | null = placeOf,
+): T[] {
+  return files
+    .map((file) => ({ file, place: at(file), name: fileName(file.path) }))
+    .sort((a, b) => {
+      if (!a.place || !b.place) {
+        if (a.place || b.place) return a.place ? -1 : 1
+      } else if (a.place.disc !== b.place.disc || a.place.track !== b.place.track) {
+        return a.place.disc - b.place.disc || a.place.track - b.place.track
+      }
+      return a.name.localeCompare(b.name, undefined, { numeric: true })
+    })
+    .map(({ file }) => file)
+}
+
 /** The groups fields belong to, each once. */
 export function groupsOf(fields: readonly string[]): string[] {
   return [...new Set(inFieldOrder(fields).map(groupOf))]

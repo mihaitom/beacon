@@ -15,6 +15,7 @@ import {
   fieldProblem,
   fileChanges,
   hasProblem,
+  inTrackOrder,
   isWritable,
   matchFile,
   releaseIdIn,
@@ -424,5 +425,33 @@ describe('matching', () => {
     const chosen = choosePair({ a: 't1', b: null, c: null }, 'b', 't1')
     expect(chosen).toEqual({ b: 't1', c: null })
     expect(choosePair(chosen, 'd', null)).toEqual({ b: 't1', c: null, d: null })
+  })
+})
+
+describe('inTrackOrder', () => {
+  const at = (path: string, disc = '', track = '') => ({
+    path,
+    fields: { disc: disc ? [disc] : [], track: track ? [track] : [] },
+  })
+  const paths = (files: { path: string }[]) => files.map(({ path }) => path)
+
+  it('goes by disc and number, over the folders the songs lie in', () => {
+    const files = [
+      at('A/2-02.mp3', '2', '2'),
+      at('A/1-13.mp3', '1', '13/25'),
+      at('B/1-05.mp3', '1', '5'),
+      at('B/4.mp3', '', '4'),
+    ]
+    expect(paths(inTrackOrder(files))).toEqual([
+      'B/4.mp3',
+      'B/1-05.mp3',
+      'A/1-13.mp3',
+      'A/2-02.mp3',
+    ])
+  })
+
+  it('has songs without a number last, by their names', () => {
+    const files = [at('A/10 x.mp3'), at('B/9 x.mp3'), at('A/z.mp3', '3', '1')]
+    expect(paths(inTrackOrder(files))).toEqual(['A/z.mp3', 'B/9 x.mp3', 'A/10 x.mp3'])
   })
 })

@@ -13,6 +13,7 @@
       <import-parts
         v-if="album"
         :album="album"
+        :files="files"
         :busy="regrouping"
         :failure="partsFailure"
         @join="join"

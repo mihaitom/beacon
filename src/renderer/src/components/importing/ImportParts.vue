@@ -19,27 +19,16 @@
         {{ $t('importing.parts.split') }}
       </v-btn>
     </section>
-    <section v-if="akin.length" class="beacon-panel">
-      <h2 class="text-title-small">{{ $t('importing.parts.akin') }}</h2>
-      <ul class="import-parts__akin">
-        <li v-for="other in akin" :key="other.id" class="import-parts__panel">
-          <div class="import-parts__text">
-            <p class="text-body-medium">{{ nameOf(other) }}</p>
-            <p class="text-body-small text-medium-emphasis">{{ shown(other.folder) }}</p>
-          </div>
-          <v-btn
-            variant="tonal"
-            rounded="pill"
-            prepend-icon="mdi-call-merge"
-            :aria-label="`${$t('importing.parts.join')}: ${nameOf(other)}`"
-            :disabled="busy"
-            @click="$emit('join', other.id)"
-          >
-            {{ $t('importing.parts.join') }}
-          </v-btn>
-        </li>
-      </ul>
-    </section>
+    <import-akin-album
+      v-for="other in akin"
+      :key="other.id"
+      :akin="other"
+      :name="album.name"
+      :folder="album.folder"
+      :files="files"
+      :busy="busy"
+      @join="$emit('join', other.id)"
+    />
     <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
     <ask-dialog ref="ask" />
   </div>
@@ -48,14 +37,18 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import AskDialog from '@/components/AskDialog.vue'
+import type { TagFile } from '@/services/connect/tagging'
+import ImportAkinAlbum from './ImportAkinAlbum.vue'
 import { isJoined, type ImportAkin, type ImportAlbum } from '@/services/connect/importing'
 
 /** The folders an album was joined from, and the albums it may belong with. */
 export default {
   name: 'ImportParts',
-  components: { AskDialog },
+  components: { AskDialog, ImportAkinAlbum },
   props: {
     album: { type: Object as PropType<ImportAlbum>, required: true },
+    /** Its songs. */
+    files: { type: Array as PropType<TagFile[]>, required: true },
     busy: { type: Boolean, default: false },
     /** Why the last attempt came to nothing. */
     failure: { type: String, default: '' },
@@ -73,9 +66,6 @@ export default {
     /** Files at the top lie in no folder. */
     shown(folder: string): string {
       return folder || this.$t('importing.parts.top')
-    },
-    nameOf({ name }: ImportAkin): string {
-      return name || this.$t('tagging.unnamed')
     },
     /** Asked first: Beacon does not suggest joining them again. */
     async split(): Promise<void> {
@@ -111,19 +101,9 @@ export default {
   overflow-wrap: anywhere;
 }
 
-.import-parts__folders,
-.import-parts__akin {
+.import-parts__folders {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.import-parts__akin > li {
-  margin-top: 12px;
-}
-
-.import-parts__akin > li + li {
-  padding-top: 12px;
-  border-top: 1px solid var(--beacon-hairline);
 }
 </style>
