@@ -324,7 +324,7 @@ func TestAJoinedAlbumTakenBackInTheHistoryIsFollowed(t *testing.T) {
 		t.Helper()
 		over := make(chan struct{})
 		id, err := e.tags.Undo(e.ctx, e.ctx, func(f func() error) error { defer close(over); return e.guard(f) }, change,
-			[]string{tagging.WarnSplit, tagging.WarnMerge}, false)
+			[]string{tagging.WarnSplit, tagging.WarnMerge}, "", false)
 		if err != nil {
 			t.Fatal(err)
 		}

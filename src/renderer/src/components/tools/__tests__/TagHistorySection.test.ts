@@ -16,6 +16,8 @@ import {
   type TagChangedFile,
   type TagChangeSummary,
 } from '@/services/connect/tagging'
+import type { BulkRun } from '@/services/connect/tagBulk'
+import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
 import TagHistorySection from '../TagHistorySection.vue'
 
@@ -237,5 +239,71 @@ describe('TagHistorySection', () => {
     await click('Album a')
     expect(document.body.textContent).toContain(t('tagging.refused.denied'))
     expect(document.body.textContent).toContain(t('tools.tags.skippedBeside'))
+  })
+
+  describe('with a run over many albums', () => {
+    const batch = { run: 'r1', since: 1_699_990_000, albums: 1200, failed: 3 }
+    const many = change('r1-save', { batch, undoable: false })
+
+    beforeEach(() => {
+      vi.mocked(listTagChanges).mockImplementation(async (filter = {}) =>
+        filter.batch
+          ? filter.offset
+            ? list([change('c')], 3)
+            : list([change('a'), change('b')], 3)
+          : list([many, change('single')]),
+      )
+    })
+
+    it('shows it as one entry, with its albums once opened', async () => {
+      await mountIt()
+      const title = t('tagging.bulk.title')
+      expect(document.body.textContent).toContain(t('tools.tags.failures', { n: 3 }, 3))
+      expect(buttons('Album a')).toHaveLength(0)
+      await click(title)
+      expect(listTagChanges).toHaveBeenLastCalledWith(
+        expect.objectContaining({ batch: 'r1', kind: 'save' }),
+      )
+      await click(t('tools.missing.more'))
+      for (const id of ['a', 'b', 'c']) expect(buttons(`Album ${id}`)).toHaveLength(1)
+      // Any of them is still taken back alone.
+      const row = buttons('Album b')[0]!.parentElement!
+      row.querySelectorAll('button')[1]!.click()
+      await flushPromises()
+      expect(undo).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }), { confirmed: false })
+    })
+
+    it('reads the open albums again after a change', async () => {
+      await mountIt()
+      await click(t('tagging.bulk.title'))
+      vi.mocked(listTagChanges).mockImplementation(async (filter = {}) =>
+        filter.batch ? list([change('new')]) : list([{ ...many }]),
+      )
+      emitter.emit('tagsChanged', { songs: [], albums: [] })
+      await flushPromises()
+      expect(buttons('Album new')).toHaveLength(1)
+      expect(buttons('Album a')).toHaveLength(0)
+    })
+
+    it('takes all of it back while the library still has the run', async () => {
+      await mountIt()
+      expect(buttons(t('tagging.bulk.undo.button'))).toHaveLength(0)
+      const store = useTagBulkStore()
+      const all = (store.undo = vi.fn().mockResolvedValue(undefined) as never) as ReturnType<
+        typeof vi.fn
+      >
+      store.run = { id: 'r1', undoable: 1200, state: 'ready', albums: [] } as unknown as BulkRun
+      await flushPromises()
+      await click(t('tagging.bulk.undo.button'))
+      expect(all).not.toHaveBeenCalled()
+      await click(t('common.undo'))
+      expect(all).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves following a run to its own store', async () => {
+      vi.mocked(listTagChanges).mockResolvedValue(list([{ ...many, state: 'running' }]))
+      await mountIt()
+      expect(followTagChange).not.toHaveBeenCalled()
+    })
   })
 })

@@ -201,7 +201,7 @@ func (s *Server) tagUndo(r *http.Request, _ *caller) (any, error) {
 	}
 	target := r.PathValue("id")
 	return s.patiently(r, func(asked context.Context) (any, error) {
-		id, err := s.tagging.Undo(s.ctx, asked, s.tagGuard, target, req.Confirm, false)
+		id, err := s.tagging.Undo(s.ctx, asked, s.tagGuard, target, req.Confirm, "", false)
 		if err != nil {
 			return nil, tagRefusal(err)
 		}
@@ -267,6 +267,18 @@ type TagChange struct {
 	// How many files are listed (tagChangeFiles). Total leaves out those an
 	// undo skips while it runs.
 	Listed int `json:"listed"`
+	// All saves or undos of one run of many albums, listed with ?batch= and
+	// ?kind=: when the first was made, how many albums were written, and how
+	// often one was not or not in full. Absent for a single change.
+	Batch *TagBatch `json:"batch,omitempty"`
+}
+
+// TagBatch is what a TagChange stands for that is many.
+type TagBatch struct {
+	Run    string `json:"run"`
+	Since  int64  `json:"since"`
+	Albums int    `json:"albums"`
+	Failed int    `json:"failed"`
 }
 
 // TagChangeFile is what a change did to one file.
@@ -390,14 +402,31 @@ func (s *Server) tagChanges(r *http.Request, _ *caller) (any, error) {
 	if err != nil || limit <= 0 || limit > tagChangesPage {
 		limit = tagChangesPage
 	}
-	changes, total, err := s.store.TagChanges(r.Context(), store.TagChangeFilter{
-		Album: q.Get("album"), Song: q.Get("song"), Offset: max(offset, 0), Limit: limit})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]TagChange, len(changes))
-	for i, c := range changes {
-		out[i] = s.tagChangeOf(c)
+	out := []TagChange{}
+	var total int
+	if q.Get("album") == "" && q.Get("song") == "" && q.Get("batch") == "" {
+		entries, n, err := s.store.TagHistory(r.Context(), max(offset, 0), limit)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entries {
+			c := s.tagChangeOf(e.TagChange)
+			if e.Since > 0 {
+				c.Batch = &TagBatch{Run: e.TagChange.Batch, Since: e.Since, Albums: e.Albums, Failed: e.Failed}
+			}
+			out = append(out, c)
+		}
+		total = n
+	} else {
+		changes, n, err := s.store.TagChanges(r.Context(), store.TagChangeFilter{Album: q.Get("album"), Song: q.Get("song"),
+			Batch: q.Get("batch"), Kind: q.Get("kind"), Offset: max(offset, 0), Limit: limit})
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range changes {
+			out = append(out, s.tagChangeOf(c))
+		}
+		total = n
 	}
 	return map[string]any{"total": total, "keptDays": int(tagging.Kept / (24 * time.Hour)), "changes": out}, nil
 }

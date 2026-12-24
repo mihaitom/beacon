@@ -130,6 +130,8 @@ type TagChange struct {
 	CreatedAt                int64
 	State, Error, Detail     string
 	Undone                   bool
+	// Batch is the run of many albums it belongs to, "" for one made singly.
+	Batch string
 	// How many files it is about, and how many were written.
 	Files, Written int
 	// The cover of the album its first song is in now, "" for a renaming.
@@ -157,9 +159,9 @@ type TagChangeFile struct {
 // BeginTagChange records that a change has started; its files follow with
 // PlanTagChange.
 func (s *Store) BeginTagChange(ctx context.Context, c TagChange) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO tag_change (id, kind, target_id, name, created_at, state, what)
-		VALUES (?, ?, nullif(?, ''), ?, ?, ?, coalesce(nullif(?, ''), 'tags'))`,
-		c.ID, c.Kind, c.TargetID, c.Name, c.CreatedAt, TagRunning, c.What)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO tag_change (id, kind, target_id, name, created_at, state, what, batch)
+		VALUES (?, ?, nullif(?, ''), ?, ?, ?, coalesce(nullif(?, ''), 'tags'), ?)`,
+		c.ID, c.Kind, c.TargetID, c.Name, c.CreatedAt, TagRunning, c.What, c.Batch)
 	return err
 }
 
@@ -218,7 +220,7 @@ func (s *Store) EndTagChange(ctx context.Context, id, state, key, detail string)
 }
 
 const tagChangeColumns = `c.id, c.kind, coalesce(c.target_id, ''), c.name, c.created_at, c.state, c.error, c.detail,
-	c.what, c.undone, (SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id),
+	c.what, c.undone, c.batch, (SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id),
 	(SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id AND f.written = 1),
 	coalesce((SELECT 'al-' || al.id || iif(al.cover_version = '', '', '_' || al.cover_version)
 		FROM tag_change_file f JOIN song s ON s.id = f.song_id JOIN album al ON al.id = s.album_id
@@ -227,7 +229,7 @@ const tagChangeColumns = `c.id, c.kind, coalesce(c.target_id, ''), c.name, c.cre
 func scanTagChange(scan func(...any) error) (TagChange, error) {
 	var c TagChange
 	err := scan(&c.ID, &c.Kind, &c.TargetID, &c.Name, &c.CreatedAt, &c.State, &c.Error, &c.Detail,
-		&c.What, &c.Undone, &c.Files, &c.Written, &c.CoverArt)
+		&c.What, &c.Undone, &c.Batch, &c.Files, &c.Written, &c.CoverArt)
 	return c, err
 }
 
@@ -280,9 +282,11 @@ func (s *Store) TagChangeFilePage(ctx context.Context, id string, offset, limit 
 	return out, rows.Err()
 }
 
-// TagChangeFilter narrows TagChanges to an album's or a song's.
+// TagChangeFilter narrows TagChanges to an album's or a song's, or to the
+// saves or undos of a batch.
 type TagChangeFilter struct {
 	Album, Song   string
+	Batch, Kind   string
 	Offset, Limit int
 }
 
@@ -297,6 +301,10 @@ func (s *Store) TagChanges(ctx context.Context, f TagChangeFilter) ([]TagChange,
 	if f.Song != "" {
 		where = append(where, `EXISTS (SELECT 1 FROM tag_change_file t WHERE t.change_id = c.id AND t.song_id = ?)`)
 		args = append(args, f.Song)
+	}
+	if f.Batch != "" {
+		where = append(where, `c.batch = ? AND c.kind = ?`)
+		args = append(args, f.Batch, f.Kind)
 	}
 	from := ` FROM tag_change c WHERE ` + strings.Join(where, " AND ")
 	var total int
@@ -318,6 +326,74 @@ func (s *Store) TagChanges(ctx context.Context, f TagChangeFilter) ([]TagChange,
 		out = append(out, c)
 	}
 	return out, total, rows.Err()
+}
+
+// TagHistoryEntry is a change, or all saves or all undos of one batch. Of a
+// batch only what a change of many albums has is set: Kind, Batch, State,
+// Undone, and CreatedAt of the latest.
+type TagHistoryEntry struct {
+	TagChange
+	// Albums is how many albums a batch wrote, 0 for a single change; Failed
+	// how often it did not, or not in full.
+	Albums, Failed int
+	// Since is when the first change of a batch was made.
+	Since int64
+}
+
+// TagHistory lists changes with those of a batch as one, the latest first,
+// and how many entries there are.
+func (s *Store) TagHistory(ctx context.Context, offset, limit int) ([]TagHistoryEntry, int, error) {
+	const grouped = ` FROM tag_change GROUP BY iif(batch = '', id, batch || ' ' || kind)`
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1`+grouped+`)`).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT min(id), count(*), batch, kind, max(created_at), min(created_at),
+			sum(state IN ('done', 'partial')), sum(state IN ('failed', 'partial')), max(state = 'running'),
+			min(undone OR state = 'failed') AND max(undone)`+grouped+`
+		ORDER BY max(created_at) DESC, max(rowid) DESC LIMIT ? OFFSET ?`, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out := []TagHistoryEntry{}
+	single := map[string]int{}
+	for rows.Next() {
+		var e TagHistoryEntry
+		var id string
+		var n int
+		var running bool
+		if err := rows.Scan(&id, &n, &e.Batch, &e.Kind, &e.CreatedAt, &e.Since, &e.Albums, &e.Failed, &running, &e.Undone); err != nil {
+			return nil, 0, err
+		}
+		if n == 1 {
+			single[id] = len(out)
+		}
+		e.ID, e.What = e.Batch+"-"+e.Kind, ChangeTags
+		switch {
+		case running:
+			e.State = TagRunning
+		case e.Albums == 0:
+			e.State = TagFailed
+		case e.Failed > 0:
+			e.State = TagPartial
+		default:
+			e.State = TagDone
+		}
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	rows.Close()
+	for id, i := range single {
+		c, err := s.TagChangeByID(ctx, id)
+		if err != nil {
+			return nil, 0, err
+		}
+		out[i] = TagHistoryEntry{TagChange: c}
+	}
+	return out, total, nil
 }
 
 // UnfinishedTagChanges are those a stop cut off.

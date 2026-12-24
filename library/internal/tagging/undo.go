@@ -18,9 +18,9 @@ import (
 // still hold what it wrote. It is a change of its own, so it can be taken
 // back too. A hardlinked file was allowed to be written once already.
 //
-// Planning ends with asked, the undo itself with ctx. later is
-// Request.Later.
-func (j *Job) Undo(ctx, asked context.Context, guard Guard, id string, confirm []string, later bool) (string, error) {
+// Planning ends with asked, the undo itself with ctx. batch and
+// later are as in Request.
+func (j *Job) Undo(ctx, asked context.Context, guard Guard, id string, confirm []string, batch string, later bool) (string, error) {
 	target, err := j.store.TagChangeByID(ctx, id)
 	if err != nil {
 		return "", err
@@ -40,7 +40,7 @@ func (j *Job) Undo(ctx, asked context.Context, guard Guard, id string, confirm [
 				return j.moving(ctx, c, moves, err)
 			})
 	}
-	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name}, confirm, nil, true, later,
+	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name, Batch: batch}, confirm, nil, true, later,
 		func() ([]step, []picture, error) { return j.planUndo(asked, id) })
 }
 

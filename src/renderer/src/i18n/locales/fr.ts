@@ -3279,6 +3279,8 @@ export default {
       intro: 'Tout peut être annulé pendant {days} jours.',
       none: 'Aucune modification.',
       files: 'un fichier | {n} fichiers',
+      albums: 'un album | {n} albums',
+      failures: 'une tentative échouée | {n} tentatives échouées',
       renamed: 'un fichier renommé | {n} fichiers renommés',
       wasUndo: 'Annulation',
       undone: 'annulée',

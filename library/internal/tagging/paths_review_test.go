@@ -454,7 +454,7 @@ func TestARenamingCancelledWhilePlannedMovesNothing(t *testing.T) {
 	}
 	c := e.rename()
 	moved := e.disk()
-	if _, err := e.job.Undo(e.ctx, asked, e.guarded, c.ID, nil, false); !errors.Is(err, context.Canceled) {
+	if _, err := e.job.Undo(e.ctx, asked, e.guarded, c.ID, nil, "", false); !errors.Is(err, context.Canceled) {
 		t.Errorf("undo: %v", err)
 	}
 	if !slices.Equal(e.disk(), moved) || slices.Equal(moved, before) {

@@ -136,6 +136,17 @@ export interface TagChangeSummary {
   /** Why it failed, '' when it did not. */
   error?: string
   detail?: string
+  /** It stands for all saves, or all undos, of one run of many albums. */
+  batch?: TagBatch
+}
+
+export interface TagBatch {
+  run: string
+  /** When the first of them was made; createdAt is the last's. */
+  since: number
+  /** How many albums were written, and how often one was not, or in part. */
+  albums: number
+  failed: number
 }
 
 export interface TagChange extends TagChangeSummary {
@@ -212,9 +223,17 @@ export function listAlbumGaps(
   return fetchConnect<AlbumGapPage>(`/own-library/tagging/albums?${query}`)
 }
 
-/** The changes, newest first. */
+/** The changes, newest first; those of a run are one, unless asked for. */
 export function listTagChanges(
-  filter: { offset?: number; limit?: number; album?: string; song?: string } = {},
+  filter: {
+    offset?: number
+    limit?: number
+    album?: string
+    song?: string
+    /** The changes of one run, with the kind of them. */
+    batch?: string
+    kind?: TagChangeSummary['kind']
+  } = {},
 ): Promise<TagChangeList> {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(filter)) if (value) query.set(key, String(value))

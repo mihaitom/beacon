@@ -3278,6 +3278,8 @@ export default {
       intro: 'Alles lässt sich {days} Tage lang rückgängig machen.',
       none: 'Keine Änderungen.',
       files: 'eine Datei | {n} Dateien',
+      albums: 'ein Album | {n} Alben',
+      failures: 'ein Versuch fehlgeschlagen | {n} Versuche fehlgeschlagen',
       renamed: 'eine Datei umbenannt | {n} Dateien umbenannt',
       wasUndo: 'Rückgängig gemacht',
       undone: 'wurde rückgängig gemacht',

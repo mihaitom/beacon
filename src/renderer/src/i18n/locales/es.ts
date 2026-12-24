@@ -3269,6 +3269,8 @@ export default {
       intro: 'Todo se puede deshacer durante {days} días.',
       none: 'No hay cambios.',
       files: 'un archivo | {n} archivos',
+      albums: 'un álbum | {n} álbumes',
+      failures: 'un intento fallido | {n} intentos fallidos',
       renamed: 'un archivo renombrado | {n} archivos renombrados',
       wasUndo: 'Deshacer',
       undone: 'deshecho',

@@ -164,3 +164,23 @@ func TestAChangeCountsWhatItLeftAlone(t *testing.T) {
 		t.Errorf("%v", out)
 	}
 }
+
+func TestARunIsListedAsOneAndItsChangesWhenAsked(t *testing.T) {
+	e := newEnv(t)
+	login := credentials(admin, adminPw)
+	for _, id := range []string{"a", "b"} {
+		c := store.TagChange{ID: id, Kind: store.TagSave, Name: id, Batch: "run", CreatedAt: 5}
+		if err := errors.Join(e.store.BeginTagChange(t.Context(), c), e.store.EndTagChange(t.Context(), id, store.TagDone, "", "")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, out := e.do("GET", "/tagging/changes", login, "")
+	batch, _ := out["changes"].([]any)[0].(map[string]any)["batch"].(map[string]any)
+	if out["total"] != 1.0 || batch["run"] != "run" || batch["albums"] != 2.0 {
+		t.Errorf("%v", out)
+	}
+	_, out = e.do("GET", "/tagging/changes?batch=run&kind=save", login, "")
+	if changes := out["changes"].([]any); out["total"] != 2.0 || len(changes) != 2 || changes[0].(map[string]any)["batch"] != nil {
+		t.Errorf("%v", out)
+	}
+}

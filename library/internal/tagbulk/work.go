@@ -642,12 +642,12 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 		agreed := j.regrouped(ctx, a)
 		later = later && agreed == nil
 		id, err = j.patiently(ctx, func(guard tagging.Guard) (string, error) {
-			return j.tagging.Undo(ctx, ctx, guard, a.ChangeID, agreed, later)
+			return j.tagging.Undo(ctx, ctx, guard, a.ChangeID, agreed, j.runID(), later)
 		})
 	} else {
 		var req tagging.Request
 		if req, noCover, err = j.request(ctx, a); err == nil {
-			req.Later = later
+			req.Later, req.Batch = later, j.runID()
 			id, err = j.patiently(ctx, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, guard, req) })
 		}
 	}
@@ -692,6 +692,15 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 	}
 	j.fail(&next, err)
 	return &next
+}
+
+func (j *Job) runID() string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil {
+		return ""
+	}
+	return j.run.ID
 }
 
 // refusal is a failure by its key alone.

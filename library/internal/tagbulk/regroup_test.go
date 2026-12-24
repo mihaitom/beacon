@@ -268,3 +268,19 @@ func TestAFailedRegroupingIsTriedAgain(t *testing.T) {
 		t.Errorf("%d albums", e.shown())
 	}
 }
+
+func TestARunIsOneEntryOfTheHistory(t *testing.T) {
+	e := newEnv(t)
+	e.many(3)
+	e.queueAll(All)
+	e.work()
+	e.undo()
+	e.work()
+	h, n, err := e.store.TagHistory(e.ctx, 0, 10)
+	if err != nil || n != 2 {
+		t.Fatalf("%d entries, %v", n, err)
+	}
+	if h[0].Kind != store.TagUndo || h[0].Albums != 3 || h[1].Batch != e.run().ID || h[1].Albums != 3 || !h[1].Undone {
+		t.Errorf("%+v", h)
+	}
+}

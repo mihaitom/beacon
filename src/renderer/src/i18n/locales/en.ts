@@ -3219,6 +3219,8 @@ export default {
       intro: 'Everything can be undone for {days} days.',
       none: 'No changes.',
       files: 'one file | {n} files',
+      albums: 'one album | {n} albums',
+      failures: 'one attempt failed | {n} attempts failed',
       renamed: 'one file renamed | {n} files renamed',
       wasUndo: 'Undo',
       undone: 'undone',

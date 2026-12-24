@@ -876,7 +876,7 @@ func TestTheWholeRunIsTakenBack(t *testing.T) {
 	undo := func(change string) string {
 		t.Helper()
 		over := make(chan struct{})
-		id, err := e.tags.Undo(e.ctx, e.ctx, func(f func() error) error { defer close(over); return e.guard(f) }, change, nil, false)
+		id, err := e.tags.Undo(e.ctx, e.ctx, func(f func() error) error { defer close(over); return e.guard(f) }, change, nil, "", false)
 		if err != nil {
 			t.Fatal(err)
 		}

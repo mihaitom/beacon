@@ -373,6 +373,10 @@ all: with two libraries joined, album by album takes too long.
   album found, on top of MusicBrainz' own pace. The
   page gets 0.9 MB once, then only what changed. Tried once with a real album
   through connect and MusicBrainz, written and taken back.
+- **The history shows a run as one entry**, its undos as another. Each album
+  stays a change of its own below it, so one can fail or be taken back alone.
+  The whole run can be taken back from there too, until another search
+  replaces it.
 - **The library is regrouped after 50 albums or a minute, and at the end**, not
   after each: with 36,000 songs that took 0.8 s per album (local disk, now
   0.02 s), about as much as writing a file on a share. Songs not regrouped yet
