@@ -291,7 +291,7 @@ func TestAnUndoDoesNotTakeAnotherSongsFile(t *testing.T) {
 	e.scan()
 	os.Rename(e.path("X/B.mp3"), e.path("X/A.mp3"))
 	e.scan()
-	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, c.ID, nil); !errors.Is(err, ErrNothingLeft) {
+	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, c.ID, nil, false); !errors.Is(err, ErrNothingLeft) {
 		t.Errorf("%v", err)
 	}
 	e.isDisk("X/A.mp3", "X/moved.mp3")

@@ -362,11 +362,15 @@ all: with two libraries joined, album by album takes too long.
   finished. Trying again finds the cover alone; the undo takes back both.
 - Files are not renamed along.
 - Measured with 1,500 albums (18,000 songs) on local disk: 0.26 s of work per
-  album found, on top of MusicBrainz' own pace, and 0.34 s per album written. It
-  grows with the library, which is grouped anew each time: a review measured
-  about 1.8 s per album written with 120,000 songs. The
+  album found, on top of MusicBrainz' own pace. The
   page gets 0.9 MB once, then only what changed. Tried once with a real album
   through connect and MusicBrainz, written and taken back.
+- **The library is regrouped after 50 albums or a minute, and at the end**, not
+  after each: with 36,000 songs that took 0.8 s per album (local disk, now
+  0.02 s), about as much as writing a file on a share. Songs not regrouped yet
+  still count when an album would be joined with another. Joined albums are
+  regrouped at once, since their id changes. After a stop the scan at the start
+  does it.
 
 ## Scattered albums
 

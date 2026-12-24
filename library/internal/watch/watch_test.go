@@ -125,3 +125,25 @@ func TestNetworkFoldersAndOldRootsAreNotWatched(t *testing.T) {
 	write(t, filepath.Join(local, "a.flac"))
 	e.waitFor(1)
 }
+
+// Called after every change to files, it must not walk the folders again;
+// one that was away and is back is watched again.
+func TestTheSameRootsAreWalkedOnlyWhenOneWasLost(t *testing.T) {
+	e := newEnv(t)
+	root := filepath.Join(t.TempDir(), "music")
+	sub := filepath.Join(root, "A")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.w.Watch([]string{root})
+	e.w.fs.Remove(sub)
+	e.w.Watch([]string{root})
+	if n := len(e.w.fs.WatchList()); n != 1 {
+		t.Errorf("walked again: %d folders watched", n)
+	}
+	e.w.fs.Remove(root)
+	e.w.Watch([]string{root})
+	if n := len(e.w.fs.WatchList()); n != 2 {
+		t.Errorf("%d folders watched after it came back, want 2", n)
+	}
+}

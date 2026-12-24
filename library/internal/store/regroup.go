@@ -548,9 +548,10 @@ type GroupingPreview struct {
 // GroupingAfter tells what the next regroup would do to the albums of a
 // library with these songs' tags changed. It writes nothing. The songs
 // together, if any, are meant to be one album: only those of them becoming
-// that is not told, them not being one afterwards is.
-func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[string]tags.Track, together []string) (GroupingPreview, error) {
-	songs, err := s.groupingSongs(ctx, libraryID, changed, together)
+// that is not told, them not being one afterwards is. ungrouped are songs
+// whose tags were stored since the last regroup, if any.
+func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[string]tags.Track, together, ungrouped []string) (GroupingPreview, error) {
+	songs, err := s.groupingSongs(ctx, libraryID, changed, slices.Concat(together, ungrouped))
 	if err != nil {
 		return GroupingPreview{}, err
 	}
@@ -617,9 +618,9 @@ func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[
 // of the albums they are in, by what the last regroup made of them, or would
 // be in. Tagging many albums asks for each of them, and the whole library
 // was 76 MB every time (36,000 songs).
-func (s *Store) groupingSongs(ctx context.Context, libraryID int64, changed map[string]tags.Track, together []string) ([]*groupSong, error) {
+func (s *Store) groupingSongs(ctx context.Context, libraryID int64, changed map[string]tags.Track, besides []string) ([]*groupSong, error) {
 	named, err := s.groupSongs(ctx, libraryID, `id IN (SELECT value FROM json_each(?))`,
-		mustJSON(slices.AppendSeq(slices.Clone(together), maps.Keys(changed))))
+		mustJSON(slices.AppendSeq(slices.Clone(besides), maps.Keys(changed))))
 	if err != nil {
 		return nil, err
 	}

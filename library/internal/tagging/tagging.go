@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -105,6 +106,15 @@ type Job struct {
 
 	mu       sync.Mutex
 	progress map[string]Progress // of the changes being written
+	// ungrouped is what was written since its library was regrouped
+	// (Request.Later). Lost with a stop: the scan at the start regroups.
+	ungrouped map[int64]*ungrouped
+}
+
+// ungrouped are the songs written, and the folders they lie in.
+type ungrouped struct {
+	songs []string
+	dirs  map[string]bool
 }
 
 // Progress is how far a running change is.
@@ -112,7 +122,7 @@ type Progress struct{ Done, Total int }
 
 // New is a job keeping replaced pictures in coverDir.
 func New(s *store.Store, sc *scanner.Scanner, coverDir string, log *slog.Logger) *Job {
-	return &Job{store: s, scanner: sc, covers: covers{coverDir}, log: log, progress: map[string]Progress{}}
+	return &Job{store: s, scanner: sc, covers: covers{coverDir}, log: log, progress: map[string]Progress{}, ungrouped: map[int64]*ungrouped{}}
 }
 
 // File is a song's file as the editor gets it.
@@ -210,6 +220,10 @@ type Request struct {
 	// Together are songs that become one album, with no other song in it:
 	// that much is agreed to, and refused if it is not what would happen.
 	Together []string
+	// Later leaves regrouping the library to Regroup, or to the next change
+	// without it: for many in a row, as each takes a second or so in a
+	// library of 36,000 songs, more than writing a file does.
+	Later bool
 }
 
 // step is one file of a change, ready to be written.
@@ -320,7 +334,7 @@ func (j *Job) warnings(ctx context.Context, steps []step, together []string) ([]
 	}
 	out := []Warning{}
 	for id, changed := range perLibrary {
-		after, err := j.store.GroupingAfter(ctx, id, changed, together)
+		after, err := j.store.GroupingAfter(ctx, id, changed, together, j.ungroupedSongs(id))
 		if err != nil {
 			return nil, err
 		}
@@ -387,7 +401,7 @@ type Guard func(func() error) error
 // Save starts writing a request and answers its change's id as soon as it
 // is accepted. ctx is the service's: the writing outlives the request.
 func (j *Job) Save(ctx context.Context, guard Guard, req Request) (string, error) {
-	return j.start(ctx, ctx, guard, store.TagChange{Kind: store.TagSave, Name: req.Name}, req.Confirm, req.Together, req.Hardlinks,
+	return j.start(ctx, ctx, guard, store.TagChange{Kind: store.TagSave, Name: req.Name}, req.Confirm, req.Together, req.Hardlinks, req.Later,
 		func() ([]step, []picture, error) {
 			steps, images, err := j.planSave(ctx, req)
 			// Only an undo lists the files it leaves alone.
@@ -397,7 +411,7 @@ func (j *Job) Save(ctx context.Context, guard Guard, req Request) (string, error
 
 // start plans under the guard, answers once the change is recorded, and
 // goes on writing with the guard held.
-func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, confirm, together []string, hardlinks bool,
+func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, confirm, together []string, hardlinks, later bool,
 	plan func() ([]step, []picture, error)) (string, error) {
 	return j.begin(ctx, asked, guard, c, func(c store.TagChange) (int, func(), error) {
 		steps, images, err := plan()
@@ -420,7 +434,7 @@ func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, 
 		if slices.ContainsFunc(warnings, func(w Warning) bool { return !slices.Contains(confirm, w.Kind) }) {
 			return 0, nil, &ConfirmError{warnings}
 		}
-		return total, func() { j.write(ctx, c.ID, steps, images, hardlinks) }, nil
+		return total, func() { j.write(ctx, c.ID, steps, images, hardlinks, later) }, nil
 	})
 }
 
@@ -468,7 +482,7 @@ func (j *Job) begin(ctx, asked context.Context, guard Guard, c store.TagChange,
 
 // write makes every copy before the first original is replaced, so a file
 // that cannot take the change leaves all of them as they were.
-func (j *Job) write(ctx context.Context, id string, steps []step, images []picture, hardlinks bool) {
+func (j *Job) write(ctx context.Context, id string, steps []step, images []picture, hardlinks, later bool) {
 	total := len(images)
 	for _, s := range steps {
 		if !s.idle {
@@ -535,7 +549,7 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 		return
 	}
 
-	written, failure := j.commit(ctx, id, steps, prepared, images)
+	written, failure := j.commit(ctx, id, steps, prepared, images, later)
 	switch {
 	case errors.Is(failure, errUnrecorded):
 		// The files know better than the history, now or at the next start.
@@ -571,7 +585,7 @@ func (j *Job) end(ctx context.Context, id, state string, err error) {
 var errUnrecorded = errors.New("not recorded")
 
 // commit swaps the copies in, then reads the files into the library.
-func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*tagedit.Prepared, images []picture) (int, error) {
+func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*tagedit.Prepared, images []picture, later bool) (int, error) {
 	written := 0
 	var failure error
 	touched := map[int64]map[string]bool{}
@@ -612,7 +626,7 @@ func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*t
 			failure = fmt.Errorf("%w: %w", errUnrecorded, err)
 		}
 	}
-	if err := j.readIn(ctx, again, touched); err != nil && failure == nil {
+	if err := j.readIn(ctx, again, touched, later); err != nil && failure == nil {
 		// Written as asked; the next scan reads what is missing here.
 		j.log.Warn("changed files not read into the library yet", "err", err)
 	}
@@ -620,8 +634,8 @@ func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*t
 }
 
 // readIn stores the written files as they now read, and regroups their
-// libraries.
-func (j *Job) readIn(ctx context.Context, songs []store.TagSong, touched map[int64]map[string]bool) error {
+// libraries, or notes that this is still to be done.
+func (j *Job) readIn(ctx context.Context, songs []store.TagSong, touched map[int64]map[string]bool, later bool) error {
 	var batch []store.SongWrite
 	var errs []error
 	for _, s := range songs {
@@ -647,21 +661,90 @@ func (j *Job) readIn(ctx context.Context, songs []store.TagSong, touched map[int
 		s := byID[w.ID]
 		errs = append(errs, j.store.MarkMeasured(ctx, w.ID, w.Mtime, s.LoudnessChecked, s.TempoChecked))
 	}
+	// Noted in any case: a regrouping that fails is made up for by the next.
+	j.note(songs, touched)
+	if later {
+		return errors.Join(errs...)
+	}
 	libs, err := j.store.Libraries(ctx)
 	if err != nil {
 		return errors.Join(append(errs, err)...)
 	}
 	for _, lib := range libs {
-		if len(touched[lib.ID]) == 0 {
-			continue
+		if len(touched[lib.ID]) > 0 {
+			errs = append(errs, j.regroup(ctx, lib, nil))
 		}
-		dirs := make([]string, 0, len(touched[lib.ID]))
-		for d := range touched[lib.ID] {
-			dirs = append(dirs, d)
-		}
-		errs = append(errs, j.scanner.RegroupAfter(ctx, lib, dirs))
 	}
 	return errors.Join(errs...)
+}
+
+func (j *Job) note(songs []store.TagSong, touched map[int64]map[string]bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for lib, dirs := range touched {
+		u := j.ungrouped[lib]
+		if u == nil {
+			u = &ungrouped{dirs: map[string]bool{}}
+			j.ungrouped[lib] = u
+		}
+		maps.Copy(u.dirs, dirs)
+	}
+	for _, s := range songs {
+		if u := j.ungrouped[s.LibraryID]; u != nil {
+			u.songs = append(u.songs, s.ID)
+		}
+	}
+}
+
+func (j *Job) ungroupedSongs(library int64) []string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if u := j.ungrouped[library]; u != nil {
+		return slices.Clone(u.songs)
+	}
+	return nil
+}
+
+// regroup is RegroupAfter for songs in dirs and all noted before. With the
+// guard held, so nothing is noted meanwhile.
+func (j *Job) regroup(ctx context.Context, lib store.Library, dirs []string) error {
+	j.mu.Lock()
+	if u := j.ungrouped[lib.ID]; u != nil {
+		for d := range u.dirs {
+			// One may have been renamed since.
+			if _, err := os.Stat(ondisk.Path(lib.Path, d)); !slices.Contains(dirs, d) && !errors.Is(err, os.ErrNotExist) {
+				dirs = append(dirs, d)
+			}
+		}
+	}
+	j.mu.Unlock()
+	if err := j.scanner.RegroupAfter(ctx, lib, dirs); err != nil {
+		return err
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	delete(j.ungrouped, lib.ID)
+	return nil
+}
+
+// Regroup makes up for what changes left for later (Request.Later).
+func (j *Job) Regroup(ctx context.Context, guard Guard) error {
+	return guard(func() error {
+		libs, err := j.store.Libraries(ctx)
+		if err != nil {
+			return err
+		}
+		var errs []error
+		for _, lib := range libs {
+			j.mu.Lock()
+			noted := j.ungrouped[lib.ID] != nil
+			j.mu.Unlock()
+			if noted {
+				errs = append(errs, j.regroup(ctx, lib, nil))
+			}
+		}
+		return errors.Join(errs...)
+	})
 }
 
 // The keys a failed change is recorded with.

@@ -124,7 +124,7 @@ func (e *env) save(req Request) store.TagChange {
 
 func (e *env) undo(id string) store.TagChange {
 	e.t.Helper()
-	undo, err := e.job.Undo(e.ctx, e.ctx, e.guarded, id, []string{WarnMerge, WarnSplit})
+	undo, err := e.job.Undo(e.ctx, e.ctx, e.guarded, id, []string{WarnMerge, WarnSplit}, false)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestUndoPutsBackOnlyWhatIsStillOurs(t *testing.T) {
 	if !slices.Contains(files[0].Skipped, "COMMENT") || !slices.Contains(files[0].Skipped, "MUSICBRAINZ_TRACKID") {
 		t.Errorf("skipped: %v", files[0].Skipped)
 	}
-	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, saved.ID, nil); !errors.Is(err, ErrUndone) {
+	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, saved.ID, nil, false); !errors.Is(err, ErrUndone) {
 		t.Errorf("undone twice: %v", err)
 	}
 	// Taking the undo back makes the save count again.
@@ -485,7 +485,7 @@ func TestAFileChangedDuringTheWritingEndsTheChangeThere(t *testing.T) {
 	if err := taglib.WriteTags(last, map[string][]string{"COMMENT": {"theirs"}}, 0); err != nil {
 		t.Fatal(err)
 	}
-	written, failure := e.job.commit(e.ctx, "x", steps, prepared, nil)
+	written, failure := e.job.commit(e.ctx, "x", steps, prepared, nil, false)
 	if written != 1 || !errors.Is(failure, tagwrite.ErrChanged) {
 		t.Errorf("%d written, %v", written, failure)
 	}
@@ -579,7 +579,7 @@ func TestAFoldersImageIsCheckedBeforeAnySongIsWritten(t *testing.T) {
 		t.Fatal(images, err)
 	}
 	e.store.BeginTagChange(e.ctx, store.TagChange{ID: "x", Kind: store.TagSave})
-	e.job.write(e.ctx, "x", steps, images, false)
+	e.job.write(e.ctx, "x", steps, images, false, false)
 	if c, _ := e.store.TagChangeByID(e.ctx, "x"); c.State != store.TagFailed || c.Error != KeyHardlinked {
 		t.Errorf("%+v", c)
 	}
@@ -611,7 +611,7 @@ func TestAnUndoThatGotHalfwayCanBeTriedAgain(t *testing.T) {
 	// Only one of the three gets written before it stops.
 	half := store.TagChange{ID: "half", Kind: store.TagUndo, TargetID: saved.ID}
 	e.store.BeginTagChange(e.ctx, half)
-	e.job.write(e.ctx, half.ID, steps[:1], images, true)
+	e.job.write(e.ctx, half.ID, steps[:1], images, true, false)
 	e.store.EndTagChange(e.ctx, half.ID, store.TagPartial, KeyInterrupted, "")
 	if c, _ := e.store.TagChangeByID(e.ctx, saved.ID); c.Undone {
 		// write() ended it as done; set back as a stop would have left it.
@@ -649,7 +649,7 @@ func TestUndoingAMergeAsksFirst(t *testing.T) {
 	e := newEnv(t)
 	merged := e.save(Request{Confirm: []string{WarnMerge}, Changes: []Change{change(e.files()["d"], map[string][]string{"album": {"One"}})}})
 	var confirm *ConfirmError
-	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, merged.ID, nil); !errors.As(err, &confirm) {
+	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, merged.ID, nil, false); !errors.As(err, &confirm) {
 		t.Errorf("not asked: %v", err)
 	}
 }

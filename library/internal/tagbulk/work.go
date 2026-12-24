@@ -24,6 +24,13 @@ const (
 	outage = 30 * time.Second
 	// maxTries is how often an album may be the only one without an answer.
 	maxTries = 2
+	// The library is regrouped after so many albums, and while they are
+	// written this often: once for each was half the time of a run over
+	// 14,000 albums. Until then the library shows them as they were.
+	regroupEvery  = 50
+	regroupWithin = time.Minute
+	// regroupAgain is how long after a scan or a measuring was in the way.
+	regroupAgain = 10 * time.Second
 )
 
 // The keys of a failure that is not tagging's.
@@ -130,11 +137,15 @@ func (j *Job) ended(ctx context.Context, a *album, c store.TagChange) *album {
 		next.State, next.Kept = Written, false
 	}
 	j.follow(ctx, &next)
-	// Its picture may be another one now.
-	if art, _, err := j.store.AlbumPicture(ctx, next.ID); err == nil {
-		next.CoverArt = art
-	}
+	j.picture(ctx, &next)
 	return &next
+}
+
+// picture: it may be another one since the last regrouping.
+func (j *Job) picture(ctx context.Context, a *album) {
+	if art, _, err := j.store.AlbumPicture(ctx, a.ID); err == nil {
+		a.CoverArt = art
+	}
 }
 
 // keptSome: an undo left values alone that somebody changed since.
@@ -147,6 +158,9 @@ func (j *Job) keptSome(ctx context.Context, id string) bool {
 func (j *Job) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		a, asking, wait := j.next(ctx)
+		if a == nil || asking != nil {
+			wait = j.catchUp(ctx, wait)
+		}
 		switch {
 		case a == nil:
 			t := time.NewTimer(wait)
@@ -521,7 +535,7 @@ func (j *Job) work(ctx context.Context, a *album) {
 			next := *a
 			next.Task, next.Before, next.UndoFailed = "", "", a.Task == taskUndo
 			j.fail(&next, err)
-			j.replace(ctx, a, &next, nil)
+			j.finish(ctx, a, &next)
 		}
 		return
 	}
@@ -532,13 +546,78 @@ func (j *Job) work(ctx context.Context, a *album) {
 	if ctx.Err() != nil {
 		return // Load finds out at the next start
 	}
-	j.replace(ctx, started, next, nil)
+	j.finish(ctx, started, next)
 	if next.busy() {
 		return
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.progress.Done++
+}
+
+// finish puts next in was's place. Before the last one of a run, and every
+// now and then, the library is regrouped: a page that sees the run end reads
+// its albums again.
+func (j *Job) finish(ctx context.Context, was, next *album) {
+	full := len(j.ungrouped) >= regroupEvery || (len(j.ungrouped) > 0 && j.now().Sub(j.ungroupedAt) >= regroupWithin)
+	if full || (!next.busy() && !j.queuedBeside(was)) {
+		j.regroup(ctx, was)
+		j.picture(ctx, next)
+	}
+	j.replace(ctx, was, next, nil)
+}
+
+func (j *Job) queuedBeside(a *album) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return slices.ContainsFunc(j.albums, func(o *album) bool { return o != a && o.State == Queued })
+}
+
+// regroup makes up for what writing left for later. The album at hand, if
+// any, is left to its caller.
+func (j *Job) regroup(ctx context.Context, at *album) {
+	if len(j.ungrouped) == 0 {
+		return
+	}
+	err := j.tagging.Regroup(ctx, j.rules.Guard)
+	switch {
+	case ctx.Err() != nil:
+		return // the scan at the next start does it
+	case err != nil && j.rules.Busy(err):
+		j.regroupAfter = j.now().Add(regroupAgain)
+		return
+	case err != nil:
+		// The next change or scan does.
+		j.log.Warn("albums written are not regrouped yet", "err", err)
+	}
+	written := set(j.ungrouped)
+	j.ungrouped, j.regroupAfter = nil, time.Time{}
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	if _, err := j.change(ctx, func(a *album) *album {
+		if a == at || !written[a.ID] {
+			return nil
+		}
+		next := *a
+		if j.picture(ctx, &next); next.CoverArt == a.CoverArt {
+			return nil
+		}
+		return &next
+	}); err != nil {
+		j.log.Error("albums of the bulk run not recorded", "err", err)
+	}
+}
+
+// catchUp regroups what is left when no album is to be written: Stop came,
+// or something was in the way. Answers how long to wait at most.
+func (j *Job) catchUp(ctx context.Context, wait time.Duration) time.Duration {
+	if len(j.ungrouped) > 0 && !j.regroupAfter.After(j.now()) {
+		j.regroup(ctx, nil)
+	}
+	if len(j.ungrouped) > 0 {
+		wait = min(wait, max(j.regroupAfter.Sub(j.now()), 0))
+	}
+	return wait
 }
 
 // started is an album whose task begins.
@@ -555,14 +634,17 @@ func (j *Job) started(ctx context.Context, a *album) (*album, error) {
 func (j *Job) do(ctx context.Context, a *album) *album {
 	var id string
 	var err, noCover error
+	later := !a.joined() // whose id is another one once it is regrouped
 	if a.Task == taskUndo {
 		agreed := j.regrouped(ctx, a)
+		later = later && agreed == nil
 		id, err = j.patiently(ctx, func(guard tagging.Guard) (string, error) {
-			return j.tagging.Undo(ctx, ctx, guard, a.ChangeID, agreed)
+			return j.tagging.Undo(ctx, ctx, guard, a.ChangeID, agreed, later)
 		})
 	} else {
 		var req tagging.Request
 		if req, noCover, err = j.request(ctx, a); err == nil {
+			req.Later = later
 			id, err = j.patiently(ctx, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, guard, req) })
 		}
 	}
@@ -574,6 +656,12 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 	if err == nil {
 		c, err := j.store.TagChangeByID(ctx, id)
 		if err == nil {
+			if later && c.Written > 0 {
+				if len(j.ungrouped) == 0 {
+					j.ungroupedAt = j.now()
+				}
+				j.ungrouped = append(j.ungrouped, a.ID)
+			}
 			next := j.ended(ctx, a, c)
 			if next.State == Written && noCover != nil && !errors.Is(noCover, tagging.ErrNoCover) {
 				next.State, next.Error = Failed, keyCoverLeft

@@ -10,8 +10,10 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -37,7 +39,8 @@ type Watcher struct {
 	remote func(path string) bool
 
 	mu      sync.Mutex
-	full    bool // the kernel's watch limit was reached
+	full    bool            // the kernel's watch limit was reached
+	roots   map[string]bool // those watched, and which of them are remote
 	changed chan struct{}
 }
 
@@ -56,16 +59,30 @@ func (w *Watcher) Close() error { return w.fs.Close() }
 
 // Watch makes roots the folders watched, in place of the ones before: at
 // the start, and whenever a library is added or deleted. It walks every
-// folder below them, so it is best not run on the request that asked.
+// folder below them, so it is best not run on the request that asked. With
+// the same ones as before it does nothing: it is called after every change
+// to files, thousands of times when many albums are tagged.
 func (w *Watcher) Watch(roots []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for _, p := range w.fs.WatchList() {
+	now := make(map[string]bool, len(roots))
+	for _, root := range roots {
+		now[root] = w.remote(root)
+	}
+	list := w.fs.WatchList()
+	// One that was unmounted meanwhile is not in the list any more.
+	lost := slices.ContainsFunc(roots, func(root string) bool {
+		return !now[root] && !slices.Contains(list, filepath.Clean(root))
+	})
+	if w.roots != nil && !w.full && !lost && maps.Equal(now, w.roots) {
+		return
+	}
+	for _, p := range list {
 		w.fs.Remove(p)
 	}
-	w.full = false
+	w.full, w.roots = false, now
 	for _, root := range roots {
-		if w.remote(root) {
+		if now[root] {
 			w.log.Info("not watching a network folder; changes there are found by the scheduled scan", "folder", root)
 			continue
 		}

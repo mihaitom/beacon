@@ -276,6 +276,12 @@ type Job struct {
 	// unreachable: pausedTo is for a library's folder to come back.
 	unreachable bool
 
+	// The worker's alone: albums written since the last regrouping, when the
+	// first of them was, and until when nothing is tried after a refusal.
+	ungrouped    []string
+	ungroupedAt  time.Time
+	regroupAfter time.Time
+
 	wake chan struct{}
 	now  func() time.Time
 	// How long a change waits for others to be over before it tries again.

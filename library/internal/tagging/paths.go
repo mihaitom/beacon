@@ -821,7 +821,7 @@ func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) 
 				}
 			}
 		}
-		if err := j.scanner.RegroupAfter(ctx, lib, dirs); err != nil {
+		if err := j.regroup(ctx, lib, dirs); err != nil {
 			// The next scan finds the covers.
 			j.log.Warn("albums not read again after renaming", "err", err)
 		}

@@ -186,6 +186,9 @@ func (e *env) search(names ...string) {
 // step does the next piece of work, false when there is none now.
 func (e *env) step() bool {
 	a, asking, _ := e.job.next(e.ctx)
+	if a == nil || asking != nil {
+		e.job.catchUp(e.ctx, 0)
+	}
 	switch {
 	case a == nil:
 		return false
@@ -873,7 +876,7 @@ func TestTheWholeRunIsTakenBack(t *testing.T) {
 	undo := func(change string) string {
 		t.Helper()
 		over := make(chan struct{})
-		id, err := e.tags.Undo(e.ctx, e.ctx, func(f func() error) error { defer close(over); return e.guard(f) }, change, nil)
+		id, err := e.tags.Undo(e.ctx, e.ctx, func(f func() error) error { defer close(over); return e.guard(f) }, change, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}

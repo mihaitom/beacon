@@ -201,7 +201,7 @@ func (s *Server) tagUndo(r *http.Request, _ *caller) (any, error) {
 	}
 	target := r.PathValue("id")
 	return s.patiently(r, func(asked context.Context) (any, error) {
-		id, err := s.tagging.Undo(s.ctx, asked, s.tagGuard, target, req.Confirm)
+		id, err := s.tagging.Undo(s.ctx, asked, s.tagGuard, target, req.Confirm, false)
 		if err != nil {
 			return nil, tagRefusal(err)
 		}
