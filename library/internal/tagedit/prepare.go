@@ -145,6 +145,11 @@ func Prepare(ctx context.Context, j tagwrite.Journal, path string, expect tagwri
 	if err := writeInto(copied.Name(), fam, current, after, keys, len(pictures), cover); err != nil {
 		return nil, err
 	}
+	if strings.EqualFold(filepath.Ext(path), ".mp3") {
+		if err := restoreMP3(copied.Name(), path, after, keys); err != nil {
+			return nil, err
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

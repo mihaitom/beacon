@@ -59,18 +59,28 @@ type id3Frame struct {
 }
 
 // id3Frames counts the frames of a tag, header included, that TagLib does
-// not show, and refuses a tag TagLib would read or write wrongly.
+// not show.
 func (c *content) id3Frames(tag []byte) error {
+	major, frames, err := framesOf(tag)
+	if err != nil {
+		return err
+	}
+	return c.keepFrames("", frames, major)
+}
+
+// framesOf reads a tag, header included. It refuses one TagLib would read
+// or write wrongly.
+func framesOf(tag []byte) (byte, []id3Frame, error) {
 	if len(tag) < 10 || string(tag[:3]) != "ID3" {
-		return unsupported("a broken ID3 tag")
+		return 0, nil, unsupported("a broken ID3 tag")
 	}
 	major, flags := tag[3], tag[5]
 	size, ok := syncsafe(tag[6:])
 	if !ok || 10+size > len(tag) {
-		return unsupported("a broken ID3 header")
+		return 0, nil, unsupported("a broken ID3 header")
 	}
 	if major < 2 || major > 4 {
-		return unsupported("ID3v2.%d", major)
+		return 0, nil, unsupported("ID3v2.%d", major)
 	}
 	body := tag[10 : 10+size]
 	if major < 4 && flags&0x80 != 0 {
@@ -80,22 +90,19 @@ func (c *content) id3Frames(tag []byte) error {
 		// In 2.3 TagLib takes the header's size by 2.4's rule and then reads
 		// no tags at all; in 2.2 the flag means a compression nobody defined.
 		if major != 4 {
-			return unsupported("an ID3v2.%d tag with an extended header", major)
+			return 0, nil, unsupported("an ID3v2.%d tag with an extended header", major)
 		}
 		if len(body) < 6 {
-			return unsupported("a broken extended ID3 header")
+			return 0, nil, unsupported("a broken extended ID3 header")
 		}
 		n, ok := syncsafe(body)
 		if !ok || n < 6 || n > len(body) {
-			return unsupported("a broken extended ID3 header")
+			return 0, nil, unsupported("a broken extended ID3 header")
 		}
 		body = body[n:]
 	}
 	frames, err := parseID3(body, major, flags&0x80 != 0)
-	if err != nil {
-		return err
-	}
-	return c.keepFrames("", frames, major)
+	return major, frames, err
 }
 
 func (c *content) keepFrames(inside string, frames []id3Frame, major byte) error {

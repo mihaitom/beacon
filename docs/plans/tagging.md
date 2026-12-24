@@ -119,6 +119,9 @@ would be a tag library of our own.
   says so before saving and stores what fits; only a value typed by hand is
   refused. ID3v2.3 tags with an extended header, which
   TagLib misreads, are refused, as in `tagwrite`.
+- **What TagLib loses in an MP3 is put back** into the copy: with any save it
+  drops a year or track without a number in it (`0000`, `A1`, `0/3`) and
+  repeats the first of several comments.
 
 The price is that every tagged file is written anew, so a snapshot or a
 backup keeps the old one in full. Measuring avoids that because it touches a
