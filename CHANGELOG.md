@@ -8,44 +8,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- **Edit tags in Beacon's own library.** Administrators can edit a song's tags in its info dialog, and a whole album at once with "Edit tags" in the album's menu, written straight into the files
-  - An album gets a page of its own: you pick the edition MusicBrainz knows, and see what it would change and which songs need a look. Nothing is written before that. The cover can come along, from the Cover Art Archive or else from Deezer or the iTunes Store
-  - Many albums can be tagged at once: Beacon looks them up at MusicBrainz, and you take over all clear matches together. It fills in only what is missing, unless you choose to match everything, for example to go over the whole library again, and albums that need a look are listed separately. All of it can be undone in one go
-  - Albums of which you only have a few songs are tagged too, and you can leave them out. Songs that name no album get the artist's own one instead of a compilation
-  - Albums that fell apart, because their songs name different editions, are found while tagging and can be joined into one
-  - You can listen to a song or an album from there, to hear whether the match is right
-  - Tools > Tags & files shows how much of your music is tagged completely and which albums lack a year, a cover, a genre or something else. A click opens an album to put it right, and the search finds any other
-  - Preferred countries and types of release come first in that list, unwanted types last (Settings > Tags & files)
-  - Files can be renamed to match their tags, for one album or a whole library: the path is up to you, for example `artist/album/number - title`, and you first see the folders as they are now and as they will be. Covers and lyrics move along, and downloads from linked servers follow the same path. Albums by several artists go into the folder of the first one, so "A feat. B" and "A & C" are both found under "A". One path counts for all libraries, or each has its own
-  - Every change, renamed files included, is listed there too and can be undone for 30 days. Values another program changed since stay as they are
-  - Beacon asks first when a change would split an album or join it with another one
-- **Import new albums into Beacon's own library.** Mount a folder at `/import`, and Tools > Import lists the albums that arrive there. Beacon looks them up at MusicBrainz, and once you confirm, tags them, names the files and moves them into the library of your choice
-  - Thousands of albums can be added at once, for example to join two libraries, with the tags from MusicBrainz or the ones they have. Beacon sorts them into new ones, better ones, ones that need a look and ones you already have, and the rest can be stopped at any time. What MusicBrainz found is kept over a restart or an update
-  - Songs of one album in several folders are put together where one edition holds them all, and you can separate them again
-  - The headphones play a short excerpt of a waiting song or album, and of the library's own copy to compare
-  - Where something does not fit, Beacon says what, for example that a song could be another one, and you can choose another edition or edit the tags by hand
-  - Songs the library already has are marked. If the new file is of better quality, or the old one is damaged, Beacon suggests replacing it, for one album or for many: favourites, playlists and plays stay, and the old file is kept in a folder of its own for 30 days
-  - Live versions, remixes and other takes count as songs of their own
-  - Covers, booklets and lyrics move along
-- The own library recognises WAV and AIFF files another program damaged while tagging, so that the song ends in noise: Tools > Duplicates marks them and suggests another copy
+- **Edit tags in Beacon's own library.** Administrators can edit songs and whole albums, by hand or from MusicBrainz, written straight into the files. You see every change before it is made, and can undo it for 30 days
+  - Many albums can be tagged at once: you take over all clear matches together, and albums that need a look are listed separately. Only missing tags are filled in, unless you choose to replace the others too
+  - Albums that are incomplete or fell apart are recognised, and the parts can be joined into one
+  - Tools > Tags & files shows how complete your tags are and which albums lack a year, a cover, a genre or something else
+  - Files can be renamed to match their tags, by a path of your choice such as `artist/album/number - title`. Covers and lyrics move along, and downloads from linked servers follow the same path
+  - Preferred countries and types of release come first in the matches (Settings > Tags & files)
+- **Import new albums into Beacon's own library.** Mount a folder at `/import`, and Tools > Import lists what arrives there. Once you confirm, Beacon tags the albums, names the files and moves them into the library of your choice, with covers, booklets and lyrics
+  - Works for thousands of albums at once, for example to join two libraries, with the tags from MusicBrainz or their own. They are sorted into new ones, better ones, ones that need a look and ones you already have
+  - A better file can replace the one you have: favourites, playlists and plays stay, and the old file is kept for 30 days
+  - Songs of one album in several folders are put together
+- While tagging and importing, you can listen to a song or an album to hear whether the match is right
+- Tools > Duplicates marks WAV and AIFF files another program damaged while tagging, so that they end in noise, and suggests another copy
 
 ### Changed
 
-- **The Tools page is easier to find your way around:** every tool now looks the same, with what it does and its main button on top and the list below. Measuring is called "Loudness & tempo", Deleted is called "Trash", and for duplicates you choose between "Keep only the selected one" and "Keep both"
-- The Milkdrop visual Milky Way looks better, at about the same load on the graphics card:
-  - The black hole's disc is made of fine, swirling strands of gas with dark lanes between them, brighter and hotter on the side turning towards you, and the flight passes closer to it
-  - The emission nebula shows its layers from turquoise to violet, with dark dust in front
-  - Neutron stars sit in a nebula of fine threads, and their beams trail behind in a spiral as they turn. Suns have a corona of long rays, and planets' rings are brighter
-  - Polar lights are thin, folded curtains standing on an oval round the pole, seen on the night side; on gas giants they are blue-violet
+- **The Tools page is easier to find your way around:** every tool has the same layout, and some have clearer names, such as "Loudness & tempo" instead of "Measure" and "Trash" instead of "Deleted"
+- The Milkdrop visual Milky Way looks better, at about the same load on the graphics card: finer strands of gas around the black hole, more colourful nebulae, neutron stars with spiralling beams, longer coronas on suns, brighter planet rings and polar lights as folded curtains
 
 ### Fixed
 
 - Security, own library: a lyrics file that is a link to somewhere outside the music folder is no longer read. Anyone with an account could have read text files on the server through such a link
-- Own library: duplicates Beacon moved aside are no longer listed under Tools > Missing files
-- Own library: a song file with a back cover before the front cover shows the front one
 - Own library: when two albums become one, or an artist's tags are corrected, their favourites, ratings and plays stay
-- Own library: an album in disc folders (`Album/CD1`, `Album/CD2`) with its cover image in the folder above shows that cover when nothing else has one
-- The page of an artist with very many albums, such as "Various Artists", opens quickly, and its most played songs show up
+- The page of an artist with very many albums, such as "Various Artists", opens quickly and shows the most played songs
+- Own library: duplicates Beacon moved aside are no longer listed as missing files
+- Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
 - Settings > Library no longer says Navidrome does the scanning when it is Beacon's own library
 - A song's info dialog no longer shows a BPM of 0 for songs without one
 - Milky Way: storms near a gas giant's pole are no longer cut off in straight lines
