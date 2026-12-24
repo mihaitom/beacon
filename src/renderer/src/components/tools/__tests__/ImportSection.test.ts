@@ -380,7 +380,7 @@ describe('listening', () => {
       albums: [album('a', { folders: ['one', 'two'] }), album('b', { state: 'reading' })],
     })
     const row = (name: string) =>
-      wrapper.findAll('.album-row').find((found) => found.text().includes(name))!
+      wrapper.findAll('.work-row').find((found) => found.text().includes(name))!
     ;(wrapper.vm.$refs.menu as typeof menu).open = menu.open
     await row('Album a').trigger('contextmenu')
     expect(menu.open.mock.calls[0]![1]).toMatchObject({

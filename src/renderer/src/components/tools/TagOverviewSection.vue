@@ -84,39 +84,42 @@
           <h2 class="section-title">
             {{ $t(`tools.overview.${words ? 'found' : lacks === 'all' ? 'all' : 'title'}`) }}
           </h2>
-          <v-text-field
-            v-model="typed"
-            :placeholder="$t('tools.overview.search')"
-            :aria-label="$t('tools.overview.search')"
-            prepend-inner-icon="mdi-magnify"
-            variant="solo-filled"
-            density="compact"
-            flat
-            clearable
-            hide-details
-            class="tag-overview__search"
-          />
+          <div class="library-filter tag-overview__tools">
+            <v-text-field
+              v-model="typed"
+              :placeholder="$t('tools.overview.search')"
+              :aria-label="$t('tools.overview.search')"
+              prepend-inner-icon="mdi-magnify"
+              variant="solo-filled"
+              density="compact"
+              rounded="pill"
+              flat
+              clearable
+              hide-details
+              class="library-search"
+            />
+            <template v-if="bulk && albums.length">
+              <v-btn v-if="picked.length" variant="text" rounded="pill" @click="ticked = new Set()">
+                {{ $t('tagging.bulk.untick') }}
+              </v-btn>
+              <v-btn
+                color="primary"
+                :variant="run ? 'tonal' : 'flat'"
+                rounded="pill"
+                prepend-icon="mdi-tag-search-outline"
+                :disabled="loading || writing"
+                :loading="searching"
+                @click="search"
+              >
+                {{ $t('tagging.bulk.search', { n: $n(searchCount) }, searchCount) }}
+              </v-btn>
+            </template>
+          </div>
         </div>
 
-        <div v-if="bulk && albums.length" class="tag-overview__bulk">
-          <v-btn
-            variant="tonal"
-            color="primary"
-            rounded="pill"
-            prepend-icon="mdi-tag-search-outline"
-            :disabled="loading || writing"
-            :loading="searching"
-            @click="search"
-          >
-            {{ $t('tagging.bulk.search', { n: $n(searchCount) }, searchCount) }}
-          </v-btn>
-          <v-btn v-if="picked.length" variant="text" rounded="pill" @click="ticked = new Set()">
-            {{ $t('tagging.bulk.untick') }}
-          </v-btn>
-          <p v-if="searchFailure" class="text-body-medium text-error" role="alert">
-            {{ searchFailure }}
-          </p>
-        </div>
+        <p v-if="searchFailure" class="text-body-medium text-error" role="alert">
+          {{ searchFailure }}
+        </p>
         <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
         <ul v-if="albums.length" ref="wall" class="tag-overview__wall">
           <li
@@ -539,16 +542,9 @@ export default {
   gap: 8px 24px;
 }
 
-.tag-overview__search {
-  flex: 0 1 300px;
-  min-width: 200px;
-}
-
-.tag-overview__bulk {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
+.tag-overview__tools {
+  flex: 1 1 420px;
+  justify-content: flex-end;
 }
 
 .tag-overview__tile {

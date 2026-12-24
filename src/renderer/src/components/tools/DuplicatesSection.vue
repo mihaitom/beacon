@@ -1,199 +1,154 @@
 <template>
   <section class="dupes">
-    <h2 class="section-title">{{ $t('tools.duplicates.title') }}</h2>
-    <p class="text-body-medium text-medium-emphasis dupes__intro">
-      {{ $t('tools.duplicates.intro') }}
-    </p>
+    <tool-progress
+      v-if="search?.running"
+      :title="$t('tools.duplicates.searching')"
+      :line="phaseText"
+      :percent="search.total ? searchProgress : null"
+    >
+      <v-btn
+        variant="tonal"
+        rounded="pill"
+        prepend-icon="mdi-stop"
+        :disabled="busy"
+        @click="stopSearch"
+      >
+        {{ $t('tools.duplicates.stop') }}
+      </v-btn>
+    </tool-progress>
 
-    <div v-if="search?.running" class="beacon-panel dupes__search">
-      <h3 class="eyebrow-label panel-title">{{ $t('tools.duplicates.searching') }}</h3>
-      <v-progress-linear
-        :model-value="searchProgress"
-        :indeterminate="!search.total"
+    <tool-head v-else :text="$t('tools.duplicates.intro')">
+      <template #status>
+        <p class="text-body-small text-medium-emphasis">
+          {{ [lastSearch, scopeText].filter(Boolean).join(' · ') }}
+        </p>
+        <p v-if="waiting" class="text-body-small text-medium-emphasis">{{ waiting }}</p>
+        <p v-if="search?.error" class="text-body-small text-error">
+          {{ $t('tools.duplicates.searchError', { error: search.error }) }}
+        </p>
+      </template>
+      <!-- Filled only while there is nothing yet to decide on. -->
+      <v-btn
         color="primary"
-        height="6"
-        rounded
-      />
-      <p class="text-body-medium dupes__progress">{{ phaseText }}</p>
-      <div class="dupes__actions">
-        <v-btn
-          variant="text"
-          rounded="pill"
-          prepend-icon="mdi-stop"
-          :disabled="busy"
-          @click="stopSearch"
-        >
-          {{ $t('tools.duplicates.stop') }}
-        </v-btn>
-      </div>
-    </div>
-
-    <div v-else class="beacon-panel dupes__search">
-      <p class="text-body-small text-medium-emphasis">{{ lastSearch }}</p>
-      <p v-if="scopeText" class="text-body-small text-medium-emphasis">{{ scopeText }}</p>
-      <p v-if="waiting" class="text-body-small text-medium-emphasis">{{ waiting }}</p>
-      <p v-if="search?.error" class="text-body-small text-error">
-        {{ $t('tools.duplicates.searchError', { error: search.error }) }}
-      </p>
+        :variant="list?.total ? 'tonal' : 'flat'"
+        rounded="pill"
+        prepend-icon="mdi-magnify"
+        :disabled="!search || (libraries.length > 1 && !picked.length)"
+        :loading="busy"
+        @click="startSearch"
+      >
+        {{ $t(list?.searchedAt ? 'tools.duplicates.searchAgain' : 'tools.duplicates.search') }}
+      </v-btn>
       <!-- A copy in a second library is often there on purpose: libraries
          - are how songs are given to some accounts and not others. -->
-      <div v-if="libraries.length > 1" class="dupes__scope">
-        <v-select
-          v-model="picked"
-          :items="libraryChoices"
-          :label="$t('tools.duplicates.libraries')"
-          multiple
-          chips
-          closable-chips
+      <template v-if="libraries.length > 1" #options>
+        <div class="dupes__scope">
+          <v-select
+            v-model="picked"
+            :items="libraryChoices"
+            :label="$t('tools.duplicates.libraries')"
+            multiple
+            chips
+            closable-chips
+            density="compact"
+            variant="solo-filled"
+            hide-details
+            class="dupes__libraries"
+          />
+          <v-switch
+            v-if="picked.length > 1"
+            v-model="within"
+            :label="$t('tools.duplicates.within')"
+            color="primary"
+            density="compact"
+            hide-details
+          />
+        </div>
+      </template>
+    </tool-head>
+
+    <template v-if="list && showList">
+      <div v-if="list.total || filtered" class="library-filter">
+        <v-text-field
+          v-model="words"
+          :placeholder="$t('tools.duplicates.filter')"
+          :aria-label="$t('tools.duplicates.filter')"
+          prepend-inner-icon="mdi-magnify"
           density="compact"
           variant="solo-filled"
-          hide-details
-          class="dupes__libraries"
-        />
-        <v-switch
-          v-if="picked.length > 1"
-          v-model="within"
-          :label="$t('tools.duplicates.within')"
-          color="primary"
-          density="compact"
-          hide-details
-        />
-      </div>
-      <div class="dupes__actions">
-        <v-btn
-          color="primary"
-          variant="flat"
           rounded="pill"
-          prepend-icon="mdi-content-duplicate"
-          :disabled="!search || (libraries.length > 1 && !picked.length)"
-          :loading="busy"
-          @click="startSearch"
-        >
-          {{ $t(list?.searchedAt ? 'tools.duplicates.searchAgain' : 'tools.duplicates.search') }}
-        </v-btn>
-      </div>
-    </div>
-
-    <div v-if="showList" class="dupes__filters">
-      <segmented-control
-        v-model="kind"
-        :options="kinds"
-        :label="$t('tools.duplicates.kind')"
-        dense
-      />
-      <v-select
-        v-if="libraries.length > 1"
-        v-model="library"
-        :items="libraryFilter"
-        :label="$t('tools.missing.library')"
-        density="compact"
-        variant="solo-filled"
-        hide-details
-        class="dupes__words"
-      />
-      <v-text-field
-        v-model="words"
-        :label="$t('tools.duplicates.filter')"
-        prepend-inner-icon="mdi-magnify"
-        density="compact"
-        variant="solo-filled"
-        hide-details
-        clearable
-        class="dupes__words"
-      />
-    </div>
-
-    <!-- The groups: beside the controls when the page has room for both
-     - (ToolsView.vue), so the filter stays in view while they scroll. -->
-    <Teleport :to="outputTo || 'body'" :disabled="!outputTo" defer>
-      <div v-if="list && showList" class="dupes__output">
-        <h3 v-if="outputTo" class="eyebrow-label panel-title">
-          {{ $t('tools.duplicates.title') }}
-        </h3>
-        <div class="dupes__total">
+          flat
+          hide-details
+          clearable
+          class="library-search dupes__words"
+        />
+        <segmented-control
+          v-model="kind"
+          :options="kinds"
+          :label="$t('tools.duplicates.kind')"
+          dense
+          class="dupes__kinds"
+        />
+        <v-select
+          v-if="libraries.length > 1"
+          v-model="library"
+          :items="libraryFilter"
+          :aria-label="$t('tools.missing.library')"
+          prepend-inner-icon="mdi-folder-music-outline"
+          density="compact"
+          variant="solo-filled"
+          rounded="pill"
+          flat
+          hide-details
+          class="library-search"
+        />
+        <div class="library-controls">
           <span class="text-body-small text-medium-emphasis">
             {{ $t('tools.duplicates.groups', { n: number(list.total) }, list.total) }}
           </span>
           <v-btn
-            v-if="list.apart"
-            variant="text"
-            size="small"
-            :loading="forgetting"
-            :disabled="acting || !!search?.running"
-            class="dupes__forget-apart"
-            @click="forgetApart"
+            v-if="list.total && !accepting"
+            color="primary"
+            variant="flat"
+            rounded="pill"
+            prepend-icon="mdi-check-all"
+            :disabled="acting"
+            @click="acceptAll"
           >
-            {{ $t('tools.duplicates.forgetApart') }}
+            {{ $t('tools.duplicates.acceptAll') }}
           </v-btn>
         </div>
-        <div v-if="accepting" class="beacon-panel dupes__accepting">
-          <v-progress-linear
-            :model-value="accepting.total ? (accepting.done / accepting.total) * 100 : 0"
-            :indeterminate="!accepting.total"
-            color="primary"
-            height="6"
-            rounded
-          />
-          <div class="dupes__accepting-row">
-            <span class="text-body-medium dupes__progress">
-              {{
-                $t('tools.duplicates.acceptAllProgress', {
-                  done: number(accepting.done),
-                  total: number(accepting.total),
-                })
-              }}
-            </span>
-            <v-btn
-              variant="text"
-              rounded="pill"
-              prepend-icon="mdi-stop"
-              :disabled="accepting.stopping"
-              @click="accepting.stopping = true"
-            >
-              {{ $t('tools.duplicates.acceptAllStop') }}
-            </v-btn>
-          </div>
-        </div>
+      </div>
+
+      <tool-progress
+        v-if="accepting"
+        :title="$t('tools.duplicates.acceptAll')"
+        :line="
+          $t('tools.duplicates.acceptAllProgress', {
+            done: number(accepting.done),
+            total: number(accepting.total),
+          })
+        "
+        :percent="accepting.total ? (accepting.done / accepting.total) * 100 : null"
+      >
         <v-btn
-          v-else-if="list.total > 0"
           variant="tonal"
           rounded="pill"
-          prepend-icon="mdi-check-all"
-          :disabled="acting || !!search?.running"
-          class="dupes__accept-all"
-          @click="confirmingAll = true"
+          prepend-icon="mdi-stop"
+          :disabled="accepting.stopping"
+          @click="accepting.stopping = true"
         >
-          {{ $t('tools.duplicates.acceptAll') }}
+          {{ $t('tools.duplicates.acceptAllStop') }}
         </v-btn>
-        <v-dialog v-model="confirmingAll" max-width="440">
-          <v-card class="beacon-dialog">
-            <v-card-title>{{ $t('tools.duplicates.acceptAllTitle') }}</v-card-title>
-            <v-card-text>
-              <p>
-                {{ $t('tools.duplicates.acceptAllText', { n: number(list.total) }, list.total) }}
-              </p>
-              <p v-if="libraries.length > 1" class="dupes__accept-reach">
-                {{ $t('tools.duplicates.acceptAllReach') }}
-              </p>
-            </v-card-text>
-            <v-card-actions>
-              <v-spacer />
-              <v-btn variant="text" @click="confirmingAll = false">
-                {{ $t('common.cancel') }}
-              </v-btn>
-              <v-btn color="primary" variant="flat" @click="acceptAll">
-                {{ $t('tools.duplicates.acceptAll') }}
-              </v-btn>
-            </v-card-actions>
-          </v-card>
-        </v-dialog>
+      </tool-progress>
 
+      <div v-show="list.total">
         <!-- Cards side by side as far as the width allows, a row at a
-         - time. Past GROUP_VIRTUALIZE_THRESHOLD only the rows in view are
-         - mounted, as in AlbumsView.vue: covers and all, a few thousand
-         - groups otherwise freeze the page. paddingTop, not a margin, is
-         - the gap between rows: it lies inside the box the scroller
-         - measures. -->
+       - time. Past GROUP_VIRTUALIZE_THRESHOLD only the rows in view are
+       - mounted, as in AlbumsView.vue: covers and all, a few thousand
+       - groups otherwise freeze the page. paddingTop, not a margin, is
+       - the gap between rows: it lies inside the box the scroller
+       - measures. -->
         <div ref="groups" class="dupes__groups">
           <template v-if="!virtualize">
             <div
@@ -225,15 +180,37 @@
         </div>
         <infinite-scroll-trigger :disabled="!hasMore || loadingMore" @trigger="loadMore" />
       </div>
-    </Teleport>
+      <empty-state
+        v-if="!list.total"
+        :icon="filtered ? 'mdi-magnify' : 'mdi-check-circle-outline'"
+        :title="$t(filtered ? 'tools.duplicates.noHits' : 'tools.duplicates.none')"
+      />
+      <v-btn
+        v-if="list.apart"
+        variant="text"
+        rounded="pill"
+        prepend-icon="mdi-restore"
+        :loading="forgetting"
+        :disabled="acting"
+        class="dupes__forget-apart"
+        @click="forgetApart"
+      >
+        {{ $t('tools.duplicates.forgetApart') }}
+      </v-btn>
+    </template>
+    <ask-dialog ref="ask" />
     <song-context-menu v-if="menuSong" ref="songMenu" :song="menuSong" />
   </section>
 </template>
 
 <script lang="ts">
+import AskDialog from '@/components/AskDialog.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
 import DuplicateGroupCard from './DuplicateGroupCard.vue'
+import ToolHead from './ToolHead.vue'
+import ToolProgress from './ToolProgress.vue'
 import SongContextMenu from '@/components/library/SongContextMenu.vue'
 import type { Song } from '@/types/library'
 import { useLibraryStore } from '@/stores/library'
@@ -284,10 +261,15 @@ interface GroupRow {
  */
 export default {
   name: 'DuplicatesSection',
-  components: { DuplicateGroupCard, InfiniteScrollTrigger, SegmentedControl, SongContextMenu },
-  props: {
-    /** Where the groups go; left out, they stay here. */
-    outputTo: { type: String, default: null },
+  components: {
+    AskDialog,
+    DuplicateGroupCard,
+    EmptyState,
+    InfiniteScrollTrigger,
+    SegmentedControl,
+    SongContextMenu,
+    ToolHead,
+    ToolProgress,
   },
   emits: ['count'],
   data() {
@@ -324,7 +306,6 @@ export default {
       closed: false,
       /** The copy whose excerpt is being fetched. */
       listening: null as string | null,
-      confirmingAll: false,
       /** Accepting every group's pick, one after the other. */
       accepting: null as { done: number; total: number; stopping: boolean } | null,
       /** The copy the song menu is open for. */
@@ -338,6 +319,9 @@ export default {
     },
     showList(): boolean {
       return !!this.list?.searchedAt && !this.search?.running
+    },
+    filtered(): boolean {
+      return !!(this.kind || this.words || this.library)
     },
     /** One decision at a time: both change the list. */
     acting(): boolean {
@@ -437,7 +421,7 @@ export default {
     // The groups waiting, for the tool's tab: unfiltered only, a filtered
     // count says nothing about what waits.
     'list.total'(total: number | undefined) {
-      if (!this.kind && !this.words && !this.library) this.$emit('count', total ?? 0)
+      if (!this.filtered) this.$emit('count', total ?? 0)
     },
     kind() {
       this.firstPage()
@@ -450,6 +434,9 @@ export default {
       this.filterTimer = setTimeout(() => this.firstPage(), FILTER_DELAY_MS)
     },
     showList() {
+      // The list comes back as a new element after a search.
+      this.resizeObserver?.disconnect()
+      this.resizeObserver = null
       void this.$nextTick(() => this.observeWidth())
     },
   },
@@ -736,7 +723,17 @@ export default {
      * and so is one whose kept copy some account cannot see: that one is
      * the admin's to decide. A scan or measuring starting stops it all. */
     async acceptAll() {
-      this.confirmingAll = false
+      const n = this.list?.total ?? 0
+      const sure = await (this.$refs.ask as InstanceType<typeof AskDialog>).ask({
+        title: this.$t('tools.duplicates.acceptAllTitle'),
+        lines: [
+          this.$t('tools.duplicates.acceptAllText', { n: this.number(n) }, n),
+          this.libraries.length > 1 ? this.$t('tools.duplicates.acceptAllReach') : '',
+        ].filter(Boolean),
+        confirm: this.$t('tools.duplicates.acceptAll'),
+        cancel: this.$t('common.cancel'),
+      })
+      if (!sure) return
       // Through the component, so the progress shows as it moves.
       this.accepting = { done: 0, total: 0, stopping: false }
       const run = this.accepting
@@ -830,79 +827,30 @@ export default {
 </script>
 
 <style scoped>
-.dupes__intro {
-  max-width: 70ch;
-  margin-bottom: 16px;
-}
-
-.dupes__search {
-  margin-bottom: 16px;
-}
-
-.dupes__progress {
-  margin-top: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.dupes__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-top: 12px;
-}
-
-.dupes__filters {
+.dupes {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.dupes__words {
-  width: 100%;
-  max-width: 420px;
+  gap: 20px;
 }
 
 .dupes__scope {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
 }
 
 .dupes__libraries {
-  max-width: 420px;
+  flex: 0 1 420px;
 }
 
-.dupes__accept-reach {
-  margin-top: 8px;
+.dupes__kinds :deep(.segmented__option) {
+  padding-inline: 12px;
+  white-space: nowrap;
 }
 
-.dupes__total {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  margin-bottom: 12px;
-}
-
-.dupes__accept-all {
-  margin-bottom: 16px;
-}
-
-.dupes__accepting {
-  margin-bottom: 16px;
-}
-
-.dupes__accepting-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  margin-top: 8px;
+.dupes__forget-apart {
+  align-self: center;
 }
 
 .dupes__row {

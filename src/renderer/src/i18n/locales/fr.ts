@@ -587,7 +587,7 @@ export default {
     failed: 'Cela n’a pas fonctionné : {error}',
     bulk: {
       title: 'Comparaison avec MusicBrainz',
-      search: 'Rechercher un album sur MusicBrainz | Rechercher {n} albums sur MusicBrainz',
+      search: "Chercher les tags d'un album | Chercher les tags de {n} albums",
       untick: 'Effacer la sélection',
       show: 'Voir les résultats',
       back: 'Retour aux résultats',
@@ -3102,22 +3102,21 @@ export default {
       'Mesurer et résoudre les doublons modifient les fichiers musicaux eux-mêmes : seul un administrateur peut les lancer.',
     tabs: {
       import: 'Importer',
-      measure: 'Mesurer',
+      measure: 'Volume et tempo',
       duplicates: 'Doublons',
       missing: 'Fichiers manquants',
-      deleted: 'Supprimés',
+      deleted: 'Corbeille',
       tags: 'Tags et fichiers',
     },
     measure: {
-      title: 'ReplayGain et BPM',
-      coverage: "Mesuré jusqu'ici",
+      title: 'Volume et tempo',
       intro:
-        'Mesure le volume et le tempo et les écrit dans les tags des fichiers, pour que chaque app et chaque lecteur les voie. Seuls les tags changent, jamais le son.',
+        'Beacon mesure le volume et la vitesse de chaque morceau et les écrit dans ses tags, pour que tous les morceaux soient lus à peu près au même volume. Le son lui-même ne change pas.',
       songs: '{n} titre | {n} titres',
       readOnly: 'Montée en lecture seule : rien n’est mesuré ici.',
       noSongs: 'Pas encore de titres.',
-      loudness: 'ReplayGain',
-      tempo: 'BPM',
+      loudness: 'Volume (ReplayGain)',
+      tempo: 'Tempo (BPM)',
       open: '{n} à mesurer',
       loudnessUnsure: '{n} sans valeur (trop courts, ou un tag que Beacon ne sait pas écrire)',
       tempoUnsure: '{n} sans tempo certain',
@@ -3132,7 +3131,6 @@ export default {
       pause: 'Pause',
       resume: 'Reprendre',
       stop: 'Arrêter',
-      newRun: 'Mesurer',
       lastRun: 'Dernière fois {when}',
       lastRunNothing: 'Dernière fois {when} : plus rien à mesurer.',
       error: 'La dernière mesure s’est arrêtée : {error}',
@@ -3143,7 +3141,7 @@ export default {
       scopeAllHint: 'Remplace les valeurs existantes',
       hardlinks: 'Écrire aussi les fichiers à liens physiques',
       hardlinksHint:
-        "Certains fichiers existent aussi sous un second nom, souvent dans le dossier d'un client de téléchargement. Une valeur écrite modifie le fichier là aussi, et ce programme le trouve alors modifié. Sans cette option, ces fichiers sont ignorés et listés après la mesure.",
+        "Un tel fichier existe aussi sous un second nom, souvent dans le dossier d'un client de téléchargement, et change là aussi. Sans cette option, il est ignoré et listé ensuite.",
       start: 'Lancer la mesure',
       allReadOnly: 'Toutes les bibliothèques sont montées en lecture seule.',
       noWritableSongs: 'Aucune bibliothèque n’a de titres dans un format que Beacon écrit.',
@@ -3164,9 +3162,8 @@ export default {
     missing: {
       title: 'Fichiers manquants',
       intro:
-        'Les morceaux dont un scan n’a plus trouvé le fichier. Ils gardent favoris, notes, écoutes et leur place dans les playlists au cas où le fichier reviendrait, par exemple si un disque n’était simplement pas monté. Les retirer les oublie définitivement, avec tout ce qui s’y rattache. Cela n’arrive jamais tout seul.',
-      count: 'Un morceau manque | {n} morceaux manquent',
-      none: 'Aucun fichier manquant.',
+        "Les morceaux dont le fichier est introuvable. S'il revient, par exemple parce qu'il ne manquait qu'un disque, tout est de nouveau là. Retirer un morceau l'oublie définitivement, avec ses favoris, notes, écoutes et places dans les playlists.",
+      none: 'Aucun fichier ne manque',
       since: 'Manque depuis le {when}',
       waiting: 'Écoutes pas encore transmises',
       waitingHint: 'A des écoutes pas encore transmises ; pourra être retiré ensuite',
@@ -3212,11 +3209,10 @@ export default {
       successorLoadFailed: 'Impossible de charger les suggestions : {error}',
     },
     deleted: {
-      title: 'Morceaux supprimés',
+      title: 'Corbeille',
       intro:
-        'Morceaux supprimés de la bibliothèque. Leurs fichiers attendent 30 jours dans le dossier .beacon-deleted de leur bibliothèque, puis sont supprimés définitivement, tout comme les copies déplacées dans .beacon-duplicates. D’ici là, un morceau revient avec ses favoris, notes, écoutes et places dans les playlists.',
-      count: 'Un morceau supprimé | {n} morceaux supprimés',
-      none: 'Aucun morceau supprimé.',
+        "Les morceaux supprimés attendent ici 30 jours et peuvent d'ici là être restaurés avec leurs favoris, notes, écoutes et places dans les playlists. Ensuite, ou quand vous videz la corbeille, ils disparaissent définitivement.",
+      none: 'La corbeille est vide',
       dates: 'Supprimé le {deleted} · définitivement parti le {goes}',
       fileGone:
         'Son fichier est supprimé définitivement ; le morceau attend seulement que ses écoutes soient transmises.',
@@ -3290,7 +3286,7 @@ export default {
     duplicates: {
       title: 'Doublons',
       intro:
-        'Trouve le même morceau plusieurs fois : le même fichier, le même enregistrement, ou le même artiste et titre avec le même son, y compris une radio edit ou une intro plus longue. Les autres versions - live, remix, extended, instrumental - restent à part ; un remaster compte comme le même morceau. Garder une copie déplace les autres dans un dossier .beacon-duplicates de leur bibliothèque, où elles sont supprimées après 30 jours, et les favoris, notes, playlists et écoutes de chacun passent à la copie gardée.',
+        'Les morceaux présents plusieurs fois dans la bibliothèque. Vous choisissez la copie qui reste : favoris, notes, playlists et écoutes passent à elle, les autres copies sont écartées et supprimées après 30 jours.',
       libraries: 'Bibliothèques à parcourir',
       within: 'Seulement au sein de chaque bibliothèque, pas entre elles',
       part: 'Bibliothèque {part} sur {parts}',
@@ -3328,10 +3324,12 @@ export default {
         audio: 'Le même enregistrement',
         tags: 'Même artiste et titre',
       },
-      filter: 'Filtrer par titre, artiste, album ou chemin',
+      filter: 'Titre, artiste, album ou chemin',
       groups: '{n} groupe | {n} groupes',
-      apart: 'Pas des doublons',
-      forgetApart: 'Relancer la recherche avec les groupes séparés',
+      apart: 'Garder les deux | Garder les {n}',
+      none: 'Aucun doublon',
+      noHits: 'Aucun doublon ne correspond',
+      forgetApart: 'Inclure à nouveau les doublons gardés volontairement',
       acceptAll: 'Accepter toutes les suggestions',
       acceptAllTitle: 'Accepter toutes les suggestions ?',
       acceptAllText:
@@ -3343,7 +3341,7 @@ export default {
       keepWhich: 'Quelle copie de {title} garder',
       damaged: 'Endommagé : la fin est sans doute du bruit',
       suggested: 'Suggérée',
-      keep: "Garder la sélection, déplacer l'autre | Garder la sélection, déplacer les {n} autres",
+      keep: 'Garder seulement la sélection',
       listen: 'Écouter : {what}',
       refused: {
         changed: 'Une copie a changé depuis le dernier scan. Réessayez après le prochain.',

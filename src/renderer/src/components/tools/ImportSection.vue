@@ -13,16 +13,14 @@
       :text="$t(`importing.${problem}.text`)"
     />
     <template v-else-if="folder">
-      <section v-if="underway.length" class="beacon-panel import-section__underway">
-        <div class="import-section__text" role="status">
-          <h2 class="text-title-medium">
-            {{ adding.title }}
-          </h2>
-          <p v-if="current" class="text-body-small text-medium-emphasis">
-            {{ current.name || current.folder || $t('tagging.unnamed') }} ·
-            {{ $t('importing.adding', { done: $n(current.done), total: $n(current.total) }) }}
-          </p>
-        </div>
+      <tool-progress
+        v-if="underway.length"
+        :title="adding.title"
+        :line="currentLine"
+        :percent="adding.percent"
+        :bar="adding.percent !== null"
+        class="import-section__underway"
+      >
         <v-btn
           v-if="underway.some(({ state }) => state === 'queued')"
           variant="tonal"
@@ -33,31 +31,14 @@
         >
           {{ $t('importing.stop') }}
         </v-btn>
-        <v-progress-linear
-          v-if="adding.percent !== null"
-          :model-value="adding.percent"
-          color="primary"
-          rounded
-          height="4"
-          class="import-section__bar"
-          aria-hidden="true"
-        />
-      </section>
-
-      <section v-if="progress" class="beacon-panel import-section__progress">
-        <div>
-          <h2 class="text-title-medium" role="status">{{ progress.title }}</h2>
-          <p class="text-body-small text-medium-emphasis">{{ progress.line }}</p>
-        </div>
-        <v-progress-linear
-          :model-value="progress.percent ?? 0"
-          :indeterminate="progress.percent === null"
-          color="primary"
-          rounded
-          height="4"
-          aria-hidden="true"
-        />
-      </section>
+      </tool-progress>
+      <tool-progress
+        v-if="progress"
+        :title="progress.title"
+        :line="progress.line"
+        :percent="progress.percent"
+        class="import-section__progress"
+      />
 
       <empty-state
         v-if="!group && !folder.looking"
@@ -153,6 +134,7 @@ import AskDialog, { type Question } from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import AlbumWorklist, { type WorkGroup } from './AlbumWorklist.vue'
+import ToolProgress from './ToolProgress.vue'
 import ImportAlbumRow from '@/components/importing/ImportAlbumRow.vue'
 import ImportItemMenu from '@/components/importing/ImportItemMenu.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
@@ -193,6 +175,7 @@ export default {
     ImportLibrarySelect,
     LibraryItemMenu,
     SegmentedControl,
+    ToolProgress,
   },
   data() {
     return {
@@ -226,8 +209,13 @@ export default {
     current(): ImportAlbum | undefined {
       return this.underway.find(({ state }) => state === 'taking')
     },
-    /** What Beacon does with the folder by itself: always one of the same two
-     * steps, and always counted in albums. */
+    currentLine(): string {
+      const { current } = this
+      if (!current) return ''
+      const name = current.name || current.folder || this.$t('tagging.unnamed')
+      const { done, total } = current
+      return `${name} · ${this.$t('importing.adding', { done: this.$n(done), total: this.$n(total) })}`
+    },
     /** Of all that were asked for together, not only of those left. */
     adding(): { title: string; percent: number | null } {
       const { through = 0, inLine = 0 } = this.folder ?? {}
@@ -243,6 +231,8 @@ export default {
         percent: inLine ? (100 * (through + (total ? done / total : 0))) / inLine : null,
       }
     },
+    /** What Beacon does with the folder by itself: always one of the same two
+     * steps, and always counted in albums. */
     progress(): { title: string; line: string; percent: number | null } | null {
       const { looking, albums = [] } = this.folder ?? {}
       const count = (is: (album: ImportAlbum) => boolean) => albums.filter(is).length
@@ -478,30 +468,12 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  max-width: 1200px;
 }
 
 .import-section__waiting {
   display: grid;
   place-items: center;
   padding: 48px;
-}
-
-.import-section__underway {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 16px;
-}
-
-.import-section__bar {
-  flex-basis: 100%;
-}
-
-.import-section__progress {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
 }
 
 .import-section__text {

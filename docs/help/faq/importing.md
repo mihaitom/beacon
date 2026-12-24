@@ -65,7 +65,7 @@ A radio edit of the same recording is shown as "Another cut", with both lengths.
 
 ## What happens to the old file when I replace it?
 
-It moves into the `.beacon-duplicates` folder of its library and is deleted for good after 30 days, or earlier if you empty the trash under Tools > Deleted. The new file takes over its place, favourites, ratings, playlists and plays. For a few seconds both are there, until the library has read the new one.
+It moves into the `.beacon-duplicates` folder of its library and is deleted for good after 30 days, or earlier if you empty the trash under Tools > Trash. The new file takes over its place, favourites, ratings, playlists and plays. For a few seconds both are there, until the library has read the new one.
 
 There is no button to undo it. To get the old file back within the 30 days, move it out of `.beacon-duplicates` by hand. The favourites and plays stay with the new one.
 

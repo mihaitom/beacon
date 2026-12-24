@@ -29,6 +29,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Covers, booklets and lyrics move along
 - The own library recognises WAV and AIFF files another program damaged while tagging, so that the song ends in noise: Tools > Duplicates marks them and suggests another copy
 
+### Changed
+
+- **The Tools page is easier to find your way around:** every tool now looks the same, with what it does and its main button on top and the list below. Measuring is called "Loudness & tempo", Deleted is called "Trash", and for duplicates you choose between "Keep only the selected one" and "Keep both"
+
 ### Fixed
 
 - Security, own library: a lyrics file that is a link to somewhere outside the music folder is no longer read. Anyone with an account could have read text files on the server through such a link

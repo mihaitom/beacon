@@ -1,5 +1,5 @@
 <template>
-  <album-row
+  <work-row
     :name="name"
     :line="line"
     :state="state"
@@ -22,13 +22,13 @@
         :song-count="album.songs - album.unreadable"
       />
     </template>
-  </album-row>
+  </work-row>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
-import AlbumRow from '@/components/tools/AlbumRow.vue'
+import WorkRow from '@/components/tools/WorkRow.vue'
 import { waitingAlbumSongs } from '@/services/library/listening'
 import {
   describeAkin,
@@ -45,7 +45,7 @@ import { editionCover } from '@/services/library/editionCovers'
  * is special about it. Everything else is on its page. */
 export default {
   name: 'ImportAlbumRow',
-  components: { AlbumRow, PreviewButton },
+  components: { PreviewButton, WorkRow },
   props: {
     album: { type: Object as PropType<ImportAlbum>, required: true },
     /** The library it would go to, 0 while that is not known. */

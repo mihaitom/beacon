@@ -583,7 +583,7 @@ export default {
     failed: 'Non ha funzionato: {error}',
     bulk: {
       title: 'Confronto con MusicBrainz',
-      search: 'Cerca un album su MusicBrainz | Cerca {n} album su MusicBrainz',
+      search: 'Cerca i tag di un album | Cerca i tag di {n} album',
       untick: 'Annulla selezione',
       show: 'Mostra risultati',
       back: 'Torna ai risultati',
@@ -3084,22 +3084,21 @@ export default {
       'Misurare e risolvere i duplicati modificano i file musicali stessi, quindi solo un amministratore può avviarli.',
     tabs: {
       import: 'Importa',
-      measure: 'Misura',
+      measure: 'Volume e tempo',
       duplicates: 'Duplicati',
       missing: 'File mancanti',
-      deleted: 'Eliminati',
+      deleted: 'Cestino',
       tags: 'Tag e file',
     },
     measure: {
-      title: 'ReplayGain e BPM',
-      coverage: 'Misurato finora',
+      title: 'Volume e tempo',
       intro:
-        'Misura volume e tempo e li scrive nei tag dei file, così ogni app e ogni lettore li vede. Cambiano solo i tag, mai il suono.',
+        'Beacon misura il volume e la velocità di ogni brano e li scrive nei suoi tag, così tutti i brani suonano più o meno allo stesso volume. Il suono in sé non cambia.',
       songs: '{n} brano | {n} brani',
       readOnly: 'Montata in sola lettura: qui non si misura nulla.',
       noSongs: 'Ancora nessun brano.',
-      loudness: 'ReplayGain',
-      tempo: 'BPM',
+      loudness: 'Volume (ReplayGain)',
+      tempo: 'Tempo (BPM)',
       open: '{n} da misurare',
       loudnessUnsure: '{n} senza valore (troppo brevi, o un tag che Beacon non sa scrivere)',
       tempoUnsure: '{n} senza un tempo sicuro',
@@ -3114,7 +3113,6 @@ export default {
       pause: 'Pausa',
       resume: 'Riprendi',
       stop: 'Ferma',
-      newRun: 'Misura',
       lastRun: 'Ultima volta {when}',
       lastRunNothing: 'Ultima volta {when}: niente più da misurare.',
       error: 'L’ultima misurazione si è interrotta: {error}',
@@ -3125,7 +3123,7 @@ export default {
       scopeAllHint: 'Sovrascrive i valori esistenti',
       hardlinks: 'Scrivi anche i file con hard link',
       hardlinksHint:
-        'Alcuni file esistono anche con un secondo nome, spesso nella cartella di un programma di download. Un valore scritto cambia il file anche lì, e quel programma lo trova poi modificato. Senza questa opzione questi file vengono saltati ed elencati dopo la misurazione.',
+        'Un file così esiste anche con un secondo nome, spesso nella cartella di un programma di download, e cambia anche lì. Senza questa opzione viene saltato ed elencato dopo.',
       start: 'Avvia la misurazione',
       allReadOnly: 'Tutte le librerie sono montate in sola lettura.',
       noWritableSongs: 'Nessuna libreria ha brani in un formato che Beacon scrive.',
@@ -3146,9 +3144,8 @@ export default {
     missing: {
       title: 'File mancanti',
       intro:
-        'Brani il cui file una scansione non ha più trovato. Mantengono preferiti, valutazioni, ascolti e il loro posto nelle playlist nel caso il file torni, per esempio se un disco semplicemente non era montato. Rimuoverli li dimentica per sempre, con tutto ciò che vi è legato. Non succede mai da solo.',
-      count: 'Manca un brano | Mancano {n} brani',
-      none: 'Nessun file mancante.',
+        'Brani il cui file non si trova più. Se torna, per esempio perché mancava solo un disco, tutto è di nuovo al suo posto. Rimuovere un brano lo dimentica per sempre, con preferiti, valutazioni, ascolti e posti nelle playlist.',
+      none: 'Non manca nessun file',
       since: 'Manca dal {when}',
       waiting: 'Ascolti non ancora inviati',
       waitingHint: 'Ha ascolti non ancora inviati; si potrà rimuovere dopo',
@@ -3194,11 +3191,10 @@ export default {
       successorLoadFailed: 'Impossibile caricare i suggerimenti: {error}',
     },
     deleted: {
-      title: 'Brani eliminati',
+      title: 'Cestino',
       intro:
-        'Brani eliminati dalla libreria. I loro file attendono 30 giorni nella cartella .beacon-deleted della loro libreria e poi vengono eliminati definitivamente, come le copie spostate in .beacon-duplicates. Fino ad allora un brano torna con i suoi preferiti, valutazioni, ascolti e posti nelle playlist.',
-      count: 'Un brano eliminato | {n} brani eliminati',
-      none: 'Nessun brano eliminato.',
+        'I brani eliminati attendono qui 30 giorni e fino ad allora si possono ripristinare con preferiti, valutazioni, ascolti e posti nelle playlist. Dopo, o quando svuoti il cestino, sono persi per sempre.',
+      none: 'Il cestino è vuoto',
       dates: 'Eliminato il {deleted} · sparisce definitivamente il {goes}',
       fileGone:
         'Il suo file è eliminato definitivamente; il brano attende solo che i suoi ascolti vengano inoltrati.',
@@ -3272,7 +3268,7 @@ export default {
     duplicates: {
       title: 'Duplicati',
       intro:
-        "Trova lo stesso brano più di una volta: lo stesso file, la stessa registrazione o lo stesso artista e titolo con lo stesso audio, anche un radio edit o un'intro più lunga. Le altre versioni - live, remix, extended, strumentale - restano separate; un remaster conta come lo stesso brano. Tenendo una copia, le altre vengono spostate in una cartella .beacon-duplicates della loro libreria, dove vengono eliminate dopo 30 giorni, e preferiti, valutazioni, playlist e ascolti di tutti passano alla copia tenuta.",
+        'Brani presenti più di una volta nella libreria. Scegli tu quale copia resta: preferiti, valutazioni, playlist e ascolti passano a quella, le altre copie vengono messe da parte ed eliminate dopo 30 giorni.',
       libraries: 'Librerie in cui cercare',
       within: 'Solo all’interno di ogni libreria, non tra di esse',
       part: 'Libreria {part} di {parts}',
@@ -3309,10 +3305,12 @@ export default {
         audio: 'La stessa registrazione',
         tags: 'Stesso artista e titolo',
       },
-      filter: 'Filtra per titolo, artista, album o percorso',
+      filter: 'Titolo, artista, album o percorso',
       groups: '{n} gruppo | {n} gruppi',
-      apart: 'Non sono duplicati',
-      forgetApart: 'Cerca di nuovo con i gruppi separati',
+      apart: 'Tieni entrambi | Tieni tutti e {n}',
+      none: 'Nessun duplicato',
+      noHits: 'Nessun duplicato corrisponde',
+      forgetApart: 'Includi di nuovo i duplicati tenuti apposta',
       acceptAll: 'Accetta tutti i suggerimenti',
       acceptAllTitle: 'Accettare tutti i suggerimenti?',
       acceptAllText:
@@ -3324,7 +3322,7 @@ export default {
       keepWhich: 'Quale copia di {title} tenere',
       damaged: 'Danneggiato: la fine è probabilmente rumore',
       suggested: 'Suggerita',
-      keep: "Tieni la selezionata, sposta l'altra | Tieni la selezionata, sposta le altre {n}",
+      keep: 'Tieni solo la selezionata',
       listen: 'Ascolta: {what}',
       refused: {
         changed: "Una copia è cambiata dall'ultima scansione. Riprova dopo la prossima.",

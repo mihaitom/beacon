@@ -1,172 +1,140 @@
 <template>
   <section class="measure">
-    <h2 class="section-title">{{ $t('tools.measure.title') }}</h2>
-    <p class="text-body-medium text-medium-emphasis measure__intro">
-      {{ $t('tools.measure.intro') }}
-    </p>
+    <!-- The run going, or the form for the next one: one at a time. -->
+    <tool-progress
+      v-if="status?.running"
+      :title="$t(status.paused ? 'tools.measure.paused' : 'tools.measure.running')"
+      :line="runLine"
+      :percent="status.albums ? progress : null"
+    >
+      <v-btn
+        variant="tonal"
+        rounded="pill"
+        :prepend-icon="status.paused ? 'mdi-play' : 'mdi-pause'"
+        :loading="busy"
+        @click="control(status.paused ? 'resume' : 'pause')"
+      >
+        {{ $t(status.paused ? 'tools.measure.resume' : 'tools.measure.pause') }}
+      </v-btn>
+      <v-btn
+        variant="text"
+        rounded="pill"
+        prepend-icon="mdi-stop"
+        :disabled="busy"
+        @click="control('stop')"
+      >
+        {{ $t('tools.measure.stop') }}
+      </v-btn>
+    </tool-progress>
 
-    <!-- How far each library is, and what the last run left alone: beside
-       - the controls when the page has room (ToolsView.vue). -->
-    <Teleport :to="outputTo || 'body'" :disabled="!outputTo" defer>
-      <div class="measure__output">
-        <h3 v-if="outputTo" class="eyebrow-label panel-title">
-          {{ $t('tools.measure.coverage') }}
-        </h3>
-        <div v-if="libraries.length" class="beacon-panel beacon-panel--flush measure__libraries">
-          <div v-for="library in libraries" :key="library.id" class="measure__library">
-            <div class="measure__library-head">
-              <span class="measure__library-name">{{ library.name }}</span>
-              <span class="text-body-small text-medium-emphasis">
-                {{ $t('tools.measure.songs', { n: number(library.songs) }, library.songs) }}
-              </span>
+    <tool-head v-else :text="$t('tools.measure.intro')">
+      <template #status>
+        <p v-if="lastRun" class="text-body-small text-medium-emphasis">{{ lastRun }}</p>
+        <p v-if="status?.error" class="text-body-small text-error">
+          {{ $t('tools.measure.error', { error: status.error }) }}
+        </p>
+        <p v-if="nothingToWrite" class="text-body-small text-warning">{{ nothingToWrite }}</p>
+      </template>
+      <v-btn
+        color="primary"
+        variant="flat"
+        rounded="pill"
+        prepend-icon="mdi-waveform"
+        :disabled="!canStart"
+        :loading="busy"
+        @click="start"
+      >
+        {{ $t('tools.measure.start') }}
+      </v-btn>
+      <template #options>
+        <div class="measure__options">
+          <choice-tiles v-model="scope" :options="scopes" :label="$t('tools.measure.scope')" />
+          <div class="measure__switches">
+            <div class="measure__kinds">
+              <v-checkbox
+                v-model="request.loudness"
+                :label="$t('tools.measure.loudness')"
+                color="primary"
+                density="compact"
+                hide-details
+              />
+              <v-checkbox
+                v-model="request.tempo"
+                :label="$t('tools.measure.tempo')"
+                color="primary"
+                density="compact"
+                hide-details
+              />
             </div>
-            <p v-if="!library.writable" class="text-body-small measure__read-only">
-              <v-icon icon="mdi-lock-outline" size="16" />
-              {{ $t('tools.measure.readOnly') }}
+            <v-checkbox
+              v-model="request.hardlinks"
+              :label="$t('tools.measure.hardlinks')"
+              color="primary"
+              density="compact"
+              hide-details
+            />
+            <p class="text-body-small text-medium-emphasis measure__hint">
+              {{ $t('tools.measure.hardlinksHint') }}
             </p>
-            <p v-if="!library.songs" class="text-body-small text-medium-emphasis">
-              {{ $t('tools.measure.noSongs') }}
-            </p>
-            <div v-else class="measure__meters">
-              <div v-for="meter in metersOf(library)" :key="meter.kind" class="measure__meter">
-                <div class="measure__meter-label">
-                  <span class="measure__meter-name">{{ meter.name }}</span>
-                  <span class="measure__meter-share">{{ meter.share }}</span>
-                </div>
-                <v-progress-linear
-                  :model-value="meter.percent"
-                  color="primary"
-                  bg-color="on-surface"
-                  height="6"
-                  rounded
-                  :aria-label="`${library.name}: ${meter.name} ${meter.share}`"
-                />
-                <span class="text-body-small text-medium-emphasis">{{ meter.detail }}</span>
-              </div>
-            </div>
           </div>
         </div>
+      </template>
+    </tool-head>
 
-        <div v-if="status?.problemCount" class="measure__problems">
-          <h3 class="eyebrow-label panel-title">
-            {{ $t('tools.measure.problemsTitle', { n: number(status.problemCount) }) }}
-          </h3>
-          <ul class="beacon-panel beacon-panel--flush measure__problem-list">
-            <li
-              v-for="(problem, i) in status.problems"
-              :key="`${problem.library}/${problem.path}/${i}`"
-              class="measure__problem"
-            >
-              <span class="measure__problem-path">{{ problem.path }}</span>
-              <span class="text-body-small text-medium-emphasis">
-                {{ problemText(problem) }}
-              </span>
-            </li>
-          </ul>
-          <p v-if="moreProblems" class="text-body-small text-medium-emphasis measure__more">
-            {{ $t('tools.measure.moreProblems', { n: number(moreProblems) }) }}
-          </p>
+    <div v-if="libraries.length" class="beacon-panel beacon-panel--flush measure__libraries">
+      <div v-for="library in libraries" :key="library.id" class="measure__library">
+        <div class="measure__library-head">
+          <span class="measure__library-name">{{ library.name }}</span>
+          <span class="text-body-small text-medium-emphasis">
+            {{ $t('tools.measure.songs', { n: number(library.songs) }, library.songs) }}
+          </span>
         </div>
-      </div>
-    </Teleport>
-
-    <!-- The run going, or the form for the next one: one at a time. -->
-    <div v-if="status?.running" class="beacon-panel measure__run">
-      <h3 class="eyebrow-label panel-title">
-        {{ $t(status.paused ? 'tools.measure.paused' : 'tools.measure.running') }}
-      </h3>
-      <v-progress-linear
-        :model-value="progress"
-        :indeterminate="!status.albums"
-        color="primary"
-        height="6"
-        rounded
-      />
-      <p class="text-body-medium measure__progress">
-        {{
-          status.albums
-            ? $t('tools.measure.albumOf', {
-                done: number(status.albumsDone),
-                total: number(status.albums),
-              })
-            : $t('tools.measure.finding')
-        }}
-      </p>
-      <p class="text-body-small text-medium-emphasis">{{ counts }}</p>
-      <div class="measure__actions">
-        <v-btn
-          variant="tonal"
-          rounded="pill"
-          :prepend-icon="status.paused ? 'mdi-play' : 'mdi-pause'"
-          :loading="busy"
-          @click="control(status.paused ? 'resume' : 'pause')"
-        >
-          {{ $t(status.paused ? 'tools.measure.resume' : 'tools.measure.pause') }}
-        </v-btn>
-        <v-btn
-          variant="text"
-          rounded="pill"
-          prepend-icon="mdi-stop"
-          :disabled="busy"
-          @click="control('stop')"
-        >
-          {{ $t('tools.measure.stop') }}
-        </v-btn>
+        <p v-if="!library.writable" class="text-body-small measure__read-only">
+          <v-icon icon="mdi-lock-outline" size="16" />
+          {{ $t('tools.measure.readOnly') }}
+        </p>
+        <p v-if="!library.songs" class="text-body-small text-medium-emphasis">
+          {{ $t('tools.measure.noSongs') }}
+        </p>
+        <div v-else class="measure__meters">
+          <div v-for="meter in metersOf(library)" :key="meter.kind" class="measure__meter">
+            <div class="measure__meter-label">
+              <span class="measure__meter-name">{{ meter.name }}</span>
+              <span class="measure__meter-share">{{ meter.share }}</span>
+            </div>
+            <v-progress-linear
+              :model-value="meter.percent"
+              color="primary"
+              bg-color="on-surface"
+              height="6"
+              rounded
+              :aria-label="`${library.name}: ${meter.name} ${meter.share}`"
+            />
+            <span class="text-body-small text-medium-emphasis">{{ meter.detail }}</span>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div v-else class="beacon-panel measure__form">
-      <h3 class="eyebrow-label panel-title">{{ $t('tools.measure.newRun') }}</h3>
-      <p v-if="lastRun" class="text-body-small text-medium-emphasis measure__last">
-        {{ lastRun }}
-      </p>
-      <p v-if="status?.error" class="text-body-small text-error">
-        {{ $t('tools.measure.error', { error: status.error }) }}
-      </p>
-      <div class="measure__kinds">
-        <v-checkbox
-          v-model="request.loudness"
-          :label="$t('tools.measure.loudness')"
-          density="compact"
-          hide-details
-        />
-        <v-checkbox
-          v-model="request.tempo"
-          :label="$t('tools.measure.tempo')"
-          density="compact"
-          hide-details
-        />
-      </div>
-      <choice-tiles
-        v-model="scope"
-        :options="scopes"
-        :label="$t('tools.measure.scope')"
-        class="measure__scope"
-      />
-      <v-switch
-        v-model="request.hardlinks"
-        :label="$t('tools.measure.hardlinks')"
-        :hint="$t('tools.measure.hardlinksHint')"
-        persistent-hint
-        color="primary"
-        density="compact"
-      />
-      <div class="measure__actions">
-        <v-btn
-          color="primary"
-          variant="flat"
-          rounded="pill"
-          prepend-icon="mdi-waveform"
-          :disabled="!canStart"
-          :loading="busy"
-          @click="start"
+    <div v-if="status?.problemCount" class="measure__problems">
+      <h3 class="eyebrow-label panel-title">
+        {{ $t('tools.measure.problemsTitle', { n: number(status.problemCount) }) }}
+      </h3>
+      <ul class="beacon-panel beacon-panel--flush measure__problem-list">
+        <li
+          v-for="(problem, i) in status.problems"
+          :key="`${problem.library}/${problem.path}/${i}`"
+          class="measure__problem"
         >
-          {{ $t('tools.measure.start') }}
-        </v-btn>
-        <span v-if="nothingToWrite" class="text-body-small text-medium-emphasis">
-          {{ nothingToWrite }}
-        </span>
-      </div>
+          <span class="measure__problem-path">{{ problem.path }}</span>
+          <span class="text-body-small text-medium-emphasis">
+            {{ problemText(problem) }}
+          </span>
+        </li>
+      </ul>
+      <p v-if="moreProblems" class="text-body-small text-medium-emphasis measure__more">
+        {{ $t('tools.measure.moreProblems', { n: number(moreProblems) }) }}
+      </p>
     </div>
   </section>
 </template>
@@ -186,6 +154,8 @@ import {
 } from '@/services/connect/ownLibrary'
 import { formatTimestamp } from '@/services/library/songFormat'
 import { formatNumber, formatShare } from '@/services/library/statsFormat'
+import ToolHead from './ToolHead.vue'
+import ToolProgress from './ToolProgress.vue'
 
 // While a run goes: how often its progress is asked for, and every how
 // many of those the libraries' counts too. Those go over every song, about
@@ -208,11 +178,7 @@ interface Meter {
  */
 export default {
   name: 'MeasureSection',
-  components: { ChoiceTiles },
-  props: {
-    /** Where how far the libraries are goes; left out, it stays here. */
-    outputTo: { type: String, default: null },
-  },
+  components: { ChoiceTiles, ToolHead, ToolProgress },
   data() {
     return {
       libraries: [] as MeasureLibrary[],
@@ -263,6 +229,12 @@ export default {
     progress(): number {
       const st = this.status
       return st && st.albums ? (st.albumsDone / st.albums) * 100 : 0
+    },
+    runLine(): string {
+      const st = this.status
+      if (!st?.albums) return this.$t('tools.measure.finding')
+      const albums = { done: this.number(st.albumsDone), total: this.number(st.albums) }
+      return `${this.$t('tools.measure.albumOf', albums)} · ${this.counts}`
     },
     counts(): string {
       const st = this.status
@@ -404,15 +376,24 @@ export default {
 </script>
 
 <style scoped>
-.measure__intro {
-  max-width: 70ch;
-  margin-bottom: 16px;
+.measure {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
-.measure__libraries,
-.measure__run,
-.measure__form {
-  margin-bottom: 16px;
+/* The choices side by side where there is room, else below each other. */
+.measure__options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  align-items: start;
+  gap: 16px 40px;
+}
+
+/* In line with the labels, past the tick boxes. */
+.measure__hint {
+  max-width: 70ch;
+  padding-inline-start: 28px;
 }
 
 .measure__library {
@@ -470,32 +451,10 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 
-.measure__progress {
-  margin-top: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.measure__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-top: 16px;
-}
-
-.measure__last {
-  margin-bottom: 8px;
-}
-
 .measure__kinds {
   display: flex;
   flex-wrap: wrap;
   gap: 0 24px;
-  margin-bottom: 12px;
-}
-
-.measure__scope {
-  margin-bottom: 16px;
 }
 
 .measure__problem-list {

@@ -276,7 +276,7 @@ describe('parts of one album', () => {
 
   it('are opened together', async () => {
     await show([joined])
-    await wrapper.find('.album-row__album').trigger('click')
+    await wrapper.find('.work-row__album').trigger('click')
     await flushPromises()
     const { params, query } = router.currentRoute.value
     expect([params.id, query.with]).toEqual(['j', ['k']])

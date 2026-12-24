@@ -46,7 +46,7 @@ const pane = () => wrapper.find('.tools-view__pane:not([style*="none"])').elemen
 
 /** Whether rows cover the list, from its top on screen to the end of the page. */
 function covered(): boolean {
-  const rows = wrapper.findAll('.album-row').map(({ element }) => element.getBoundingClientRect())
+  const rows = wrapper.findAll('.work-row').map(({ element }) => element.getBoundingClientRect())
   if (!rows.length) return false
   const list = wrapper.find('.beacon-panel--flush').element.getBoundingClientRect()
   const border = 2
@@ -58,6 +58,7 @@ function covered(): boolean {
 
 it.each([
   ['beside the sidebar', 1300],
+  ['with less room than its tabs', 900],
   ['in a narrow window', 700],
 ])('fills the page with albums %s', async (_, width) => {
   await page.viewport(width, 1300)
@@ -103,6 +104,7 @@ it.each([
   })
   await flushPromises()
   await expect.poll(covered).toBe(true)
+  expect(pane().getBoundingClientRect().right).toBeLessThanOrEqual(width)
   // And not only until the rows were measured.
   await new Promise((done) => setTimeout(done, 400))
   await expect.poll(covered).toBe(true)
@@ -116,5 +118,5 @@ it.each([
   const scrolls = pane().scrollHeight > pane().clientHeight + 5
   const scroller = scrolls ? pane() : document.documentElement
   scroller.scrollTop = 20_000
-  await expect.poll(covered).toBe(true)
+  await expect.poll(covered, { timeout: 5000 }).toBe(true)
 })

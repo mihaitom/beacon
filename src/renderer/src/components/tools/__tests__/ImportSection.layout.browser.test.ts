@@ -52,9 +52,11 @@ it('keeps only the albums on screen, wherever the page is scrolled to', async ()
     },
   })
   await flushPromises()
-  const names = () => wrapper.findAll('.album-row__name').map((name) => name.text())
+  const names = () => wrapper.findAll('.work-row__name').map((name) => name.text())
   await expect.poll(() => names()[0]).toBe('Album 0')
   expect(names().length).toBeLessThan(60)
+  // Until the rows are measured the page ends after the first few.
+  await expect.poll(() => page.scrollHeight).toBeGreaterThan(50_000)
   page.scrollTop = page.scrollHeight
   await expect.poll(() => names().at(-1)).toBe('Album 1499')
   expect(names().length).toBeLessThan(60)

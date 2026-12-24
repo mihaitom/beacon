@@ -586,7 +586,7 @@ export default {
     failed: 'No ha funcionado: {error}',
     bulk: {
       title: 'Comparar con MusicBrainz',
-      search: 'Buscar un álbum en MusicBrainz | Buscar {n} álbumes en MusicBrainz',
+      search: 'Buscar etiquetas para un álbum | Buscar etiquetas para {n} álbumes',
       untick: 'Quitar selección',
       show: 'Ver resultados',
       back: 'Volver a los resultados',
@@ -3093,22 +3093,21 @@ export default {
       'Medir y resolver duplicados cambian los propios archivos de música, así que solo un administrador puede iniciarlos.',
     tabs: {
       import: 'Importar',
-      measure: 'Medir',
+      measure: 'Volumen y tempo',
       duplicates: 'Duplicados',
       missing: 'Archivos que faltan',
-      deleted: 'Borradas',
+      deleted: 'Papelera',
       tags: 'Etiquetas y archivos',
     },
     measure: {
-      title: 'ReplayGain y BPM',
-      coverage: 'Medido hasta ahora',
+      title: 'Volumen y tempo',
       intro:
-        'Mide el volumen y el tempo y los escribe en las etiquetas de los archivos, para que cualquier app y reproductor los vea. Solo cambian las etiquetas, nunca el sonido.',
+        'Beacon mide el volumen y la velocidad de cada canción y los escribe en sus etiquetas, para que todas suenen más o menos igual de fuerte. El sonido en sí no cambia.',
       songs: '{n} canción | {n} canciones',
       readOnly: 'Montada como solo lectura: aquí no se mide nada.',
       noSongs: 'Aún no hay canciones.',
-      loudness: 'ReplayGain',
-      tempo: 'BPM',
+      loudness: 'Volumen (ReplayGain)',
+      tempo: 'Tempo (BPM)',
       open: '{n} por medir',
       loudnessUnsure:
         '{n} sin valor (demasiado cortas, o una etiqueta que Beacon no puede escribir)',
@@ -3124,7 +3123,6 @@ export default {
       pause: 'Pausar',
       resume: 'Reanudar',
       stop: 'Detener',
-      newRun: 'Medir',
       lastRun: 'Última vez {when}',
       lastRunNothing: 'Última vez {when}: no quedaba nada por medir.',
       error: 'La última medición se detuvo: {error}',
@@ -3135,7 +3133,7 @@ export default {
       scopeAllHint: 'Sobrescribe los valores existentes',
       hardlinks: 'Escribir también archivos con enlaces duros',
       hardlinksHint:
-        'Algunos archivos existen además con un segundo nombre, a menudo en la carpeta de un programa de descargas. Un valor escrito cambia el archivo también allí, y ese programa lo encuentra modificado. Sin esta opción, esos archivos se omiten y se listan tras la medición.',
+        'Un archivo así existe también con un segundo nombre, a menudo en la carpeta de un programa de descargas, y cambia también allí. Sin esta opción se omite y se lista después.',
       start: 'Empezar a medir',
       allReadOnly: 'Todas las bibliotecas están montadas como solo lectura.',
       noWritableSongs: 'Ninguna biblioteca tiene canciones en un formato que Beacon escriba.',
@@ -3156,9 +3154,8 @@ export default {
     missing: {
       title: 'Archivos que faltan',
       intro:
-        'Canciones cuyo archivo un escaneo ya no encontró. Conservan favoritos, valoraciones, reproducciones y su lugar en las listas por si el archivo vuelve, por ejemplo si un disco solo no estaba montado. Quitarlas las olvida para siempre, con todo lo que tienen. Nunca ocurre por sí solo.',
-      count: 'Falta una canción | Faltan {n} canciones',
-      none: 'No falta ningún archivo.',
+        'Canciones cuyo archivo ya no se encuentra. Si vuelve, por ejemplo porque solo faltaba un disco, todo está de nuevo ahí. Quitar una canción la olvida para siempre, con sus favoritos, valoraciones, reproducciones y lugares en listas.',
+      none: 'No falta ningún archivo',
       since: 'Falta desde {when}',
       waiting: 'Reproducciones aún sin enviar',
       waitingHint: 'Tiene reproducciones aún sin enviar; se podrá quitar después',
@@ -3204,11 +3201,10 @@ export default {
       successorLoadFailed: 'No se pudieron cargar las sugerencias: {error}',
     },
     deleted: {
-      title: 'Canciones borradas',
+      title: 'Papelera',
       intro:
-        'Canciones borradas de la biblioteca. Sus archivos esperan 30 días en la carpeta .beacon-deleted de su biblioteca y después se borran definitivamente, igual que las copias movidas a .beacon-duplicates. Hasta entonces una canción vuelve con sus favoritos, valoraciones, reproducciones y lugares en listas.',
-      count: 'Una canción borrada | {n} canciones borradas',
-      none: 'No hay canciones borradas.',
+        'Las canciones borradas esperan aquí 30 días y hasta entonces se pueden recuperar con sus favoritos, valoraciones, reproducciones y lugares en listas. Después, o al vaciar la papelera, desaparecen para siempre.',
+      none: 'La papelera está vacía',
       dates: 'Borrada {deleted} · desaparece el {goes}',
       fileGone:
         'Su archivo está borrado definitivamente; la canción solo espera a que se envíen sus reproducciones.',
@@ -3281,7 +3277,7 @@ export default {
     duplicates: {
       title: 'Duplicados',
       intro:
-        'Encuentra la misma canción más de una vez: el mismo archivo, la misma grabación o el mismo artista y título con el mismo audio, también un radio edit o una intro más larga. Las demás versiones - en directo, remix, extended, instrumental - quedan aparte; un remaster cuenta como la misma canción. Al conservar una copia, las demás se mueven a una carpeta .beacon-duplicates de su biblioteca, donde se borran tras 30 días, y los favoritos, valoraciones, listas y reproducciones de todos pasan a la copia conservada.',
+        'Canciones que están más de una vez en la biblioteca. Tú eliges qué copia se queda: los favoritos, valoraciones, listas y reproducciones pasan a ella, y las demás copias se apartan y se borran tras 30 días.',
       libraries: 'Bibliotecas a buscar',
       within: 'Solo dentro de cada biblioteca, no entre ellas',
       part: 'Biblioteca {part} de {parts}',
@@ -3318,10 +3314,12 @@ export default {
         audio: 'La misma grabación',
         tags: 'Mismo artista y título',
       },
-      filter: 'Filtrar por título, artista, álbum o ruta',
+      filter: 'Título, artista, álbum o ruta',
       groups: '{n} grupo | {n} grupos',
-      apart: 'No son duplicados',
-      forgetApart: 'Buscar de nuevo con los grupos separados',
+      apart: 'Conservar ambas | Conservar las {n}',
+      none: 'No hay duplicados',
+      noHits: 'Ningún duplicado coincide',
+      forgetApart: 'Volver a incluir los duplicados conservados a propósito',
       acceptAll: 'Aceptar todas las sugerencias',
       acceptAllTitle: '¿Aceptar todas las sugerencias?',
       acceptAllText:
@@ -3333,7 +3331,7 @@ export default {
       keepWhich: 'Qué copia de {title} conservar',
       damaged: 'Dañado: el final probablemente es ruido',
       suggested: 'Sugerida',
-      keep: 'Conservar la seleccionada y mover la otra | Conservar la seleccionada y mover las otras {n}',
+      keep: 'Conservar solo la seleccionada',
       listen: 'Escuchar: {what}',
       refused: {
         changed:

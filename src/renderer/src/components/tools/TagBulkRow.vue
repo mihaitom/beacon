@@ -1,5 +1,5 @@
 <template>
-  <album-row
+  <work-row
     :name="album.name || $t('tagging.unnamed')"
     :line="line"
     :state="state"
@@ -29,7 +29,7 @@
         @click="$emit('split')"
       />
     </template>
-  </album-row>
+  </work-row>
 </template>
 
 <script lang="ts">
@@ -48,7 +48,7 @@ import {
 import { describeAkin } from '@/services/connect/importing'
 import { tagFieldLabel } from '@/services/connect/tagging'
 import { groupsOf } from '@/services/library/tagEditing'
-import AlbumRow from './AlbumRow.vue'
+import WorkRow from './WorkRow.vue'
 
 /** More of them say no more. */
 const FIELDS_NAMED = 3
@@ -56,7 +56,7 @@ const FIELDS_NAMED = 3
 /** One album of the run: what would change, or what speaks against it. */
 export default {
   name: 'TagBulkRow',
-  components: { AlbumRow, CoverArt, PreviewButton },
+  components: { CoverArt, PreviewButton, WorkRow },
   props: {
     album: { type: Object as PropType<BulkAlbum>, required: true },
     mode: { type: String as PropType<BulkMode>, required: true },

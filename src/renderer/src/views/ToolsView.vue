@@ -21,57 +21,26 @@
           />
         </div>
       </header>
-      <!-- An overview rather than controls beside their output. -->
+      <!-- Every tool stays mounted, as Settings' tabs do: each loads its own
+       - state when created, and a running search or measurement keeps
+       - reporting while another tool is open. Each scrolls on its own. -->
       <div v-show="tool === 'tags'" class="tools-view__pane">
         <tag-overview-section :active="tool === 'tags'" @count="counts.tags = $event" />
       </div>
       <div v-if="importing" v-show="tool === 'import'" class="tools-view__pane">
-        <import-section />
+        <import-section class="tools-view__tool" />
       </div>
-      <div v-show="tool !== 'tags' && tool !== 'import'" class="tools-view__columns">
-        <div class="tools-view__menus">
-          <!-- Every tool stays mounted, as Settings' tabs do: each loads its
-           - own state when created, and a running search or measurement
-           - keeps reporting while another tool is open. -->
-          <measure-section v-show="tool === 'measure'" output-to="#tools-output-measure" />
-          <duplicates-section
-            v-show="tool === 'duplicates'"
-            output-to="#tools-output-duplicates"
-            @count="counts.duplicates = $event"
-          />
-          <missing-section
-            v-show="tool === 'missing'"
-            output-to="#tools-output-missing"
-            @count="counts.missing = $event"
-          />
-          <deleted-section
-            v-show="tool === 'deleted'"
-            output-to="#tools-output-deleted"
-            @count="counts.deleted = $event"
-          />
-        </div>
-        <div class="tools-view__output">
-          <div
-            v-show="tool === 'measure'"
-            id="tools-output-measure"
-            class="tools-view__tool-output"
-          />
-          <div
-            v-show="tool === 'duplicates'"
-            id="tools-output-duplicates"
-            class="tools-view__tool-output"
-          />
-          <div
-            v-show="tool === 'missing'"
-            id="tools-output-missing"
-            class="tools-view__tool-output"
-          />
-          <div
-            v-show="tool === 'deleted'"
-            id="tools-output-deleted"
-            class="tools-view__tool-output"
-          />
-        </div>
+      <div v-show="tool === 'measure'" class="tools-view__pane">
+        <measure-section class="tools-view__tool" />
+      </div>
+      <div v-show="tool === 'duplicates'" class="tools-view__pane">
+        <duplicates-section @count="counts.duplicates = $event" />
+      </div>
+      <div v-show="tool === 'missing'" class="tools-view__pane">
+        <missing-section class="tools-view__tool" @count="counts.missing = $event" />
+      </div>
+      <div v-show="tool === 'deleted'" class="tools-view__pane">
+        <deleted-section class="tools-view__tool" @count="counts.deleted = $event" />
       </div>
     </div>
   </div>
@@ -115,10 +84,8 @@ const HELP: Partial<Record<Tool, string>> = { tags: 'faq/tagging', import: 'faq/
  * measuring, finding duplicates, forgetting songs whose files are gone,
  * putting back deleted ones, tidying up tags and renaming files
  * (docs/plans/own-library.md). One tool at a time, picked in the tabs over
- * the whole page. Tags & files is an overview, and so is what waits in the
- * import folder, where there is one; the others have their controls
- * on the left and what they show on the right, so a long list scrolls
- * without taking the controls along. The tool is part of the address
+ * the whole page, each in one column: what it does and its main action on
+ * top, below that what it is about. The tool is part of the address
  * (`/tools/missing`), as Settings' tab is. */
 export default {
   name: 'ToolsView',
@@ -196,6 +163,9 @@ export default {
 
 .tools-view {
   display: grid;
+  /* Without a column the row of tabs would widen the page instead of
+   * scrolling. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px));
 }
@@ -216,17 +186,7 @@ export default {
   min-width: 0;
 }
 
-.tools-view__columns {
-  display: grid;
-  /* Wider with the page, so a wide screen gives the tools room too
-   * rather than all of it to the list beside them. */
-  grid-template-columns: minmax(360px, clamp(520px, 28cqi, 680px)) minmax(0, 1fr);
-  min-height: 0;
-}
-
-.tools-view__pane,
-.tools-view__menus,
-.tools-view__output {
+.tools-view__pane {
   /* v-virtual-scroll measures how far down its list begins from here. */
   position: relative;
   overflow-y: auto;
@@ -234,8 +194,10 @@ export default {
   padding: 24px 24px 32px;
 }
 
-.tools-view__menus {
-  border-right: 1px solid var(--beacon-hairline);
+/* A list of rows stretched over a wide screen puts what is said about an
+ * album far from its name. Covers and cards fill the page instead. */
+.tools-view__tool {
+  max-width: 1200px;
 }
 
 .tools-view__title {
@@ -264,15 +226,11 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 
-/* Too narrow for two columns: one, the tool's output under its controls. */
+/* Too narrow for a list that scrolls on its own: the page does. */
 @container (max-width: 879px) {
-  .tools-view,
-  .tools-view__columns {
+  .tools-view {
     display: block;
     height: auto;
-  }
-
-  .tools-view {
     padding: 16px 16px 32px;
   }
 
@@ -281,17 +239,10 @@ export default {
     padding: 0;
   }
 
-  .tools-view__pane,
-  .tools-view__menus,
-  .tools-view__output {
+  .tools-view__pane {
     position: static;
     overflow: visible;
     padding: 0;
-    border: 0;
-  }
-
-  .tools-view__tool-output:not(:empty) {
-    margin-top: 16px;
   }
 }
 </style>

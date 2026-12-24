@@ -155,7 +155,7 @@ function button(wrapper: Wrapper, text: string) {
 }
 
 function keepButtons(wrapper: Wrapper) {
-  return wrapper.findAll('button').filter((b) => b.text().startsWith('Keep the selected one'))
+  return wrapper.findAll('button').filter((b) => b.text() === 'Keep only the selected one')
 }
 
 describe('DuplicatesSection', () => {
@@ -414,8 +414,26 @@ describe('DuplicatesSection', () => {
     expect(wrapper.text()).not.toContain('B/old.flac')
   })
 
+  it('says whether nothing was found at all, or only nothing of what is asked for', async () => {
+    vi.mocked(listDuplicates).mockResolvedValue(listing([]))
+    const { wrapper } = mountIt()
+    await flushPromises()
+    expect(wrapper.text()).toContain('No duplicates')
+    expect(wrapper.find('.dupes__words').exists()).toBe(false)
+
+    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g1')]))
+    const found = mountIt().wrapper
+    await flushPromises()
+    vi.mocked(listDuplicates).mockResolvedValue(listing([]))
+    await button(found, 'Same file').trigger('click')
+    await flushPromises()
+    expect(found.text()).toContain('No duplicates match this')
+    // The way back to all of them.
+    expect(found.find('.dupes__words').exists()).toBe(true)
+  })
+
   function apartButtons(wrapper: Wrapper) {
-    return wrapper.findAll('button').filter((b) => b.text() === 'Not duplicates')
+    return wrapper.findAll('button').filter((b) => b.text() === 'Keep both')
   }
 
   it('keeps a group apart, nothing moved', async () => {
@@ -443,7 +461,7 @@ describe('DuplicatesSection', () => {
   })
 
   it('offers the groups kept apart back only while there are any, with a search', async () => {
-    const again = 'Search again with the groups kept apart'
+    const again = 'Include duplicates kept on purpose again'
     const { wrapper } = mountIt()
     await flushPromises()
     expect(() => button(wrapper, again)).toThrow()

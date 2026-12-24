@@ -26,7 +26,7 @@
 
       <slot v-if="!albums" name="instead" />
       <template v-else>
-        <div v-if="tickable || searchable" class="album-worklist__tools">
+        <div v-if="tickable || searchable" class="library-filter album-worklist__tools">
           <v-checkbox-btn
             v-if="tickable"
             :model-value="allTicked"
@@ -49,10 +49,11 @@
             prepend-inner-icon="mdi-magnify"
             variant="solo-filled"
             density="compact"
+            rounded="pill"
             flat
             clearable
             hide-details
-            class="album-worklist__search"
+            class="library-search"
           />
         </div>
         <div class="beacon-panel beacon-panel--flush">
@@ -240,10 +241,6 @@ export default {
 
 .album-worklist__all {
   flex: none;
-}
-
-.album-worklist__search {
-  flex: 0 1 280px;
 }
 
 .album-worklist__none {

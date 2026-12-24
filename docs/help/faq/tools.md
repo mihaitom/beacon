@@ -35,7 +35,7 @@ The list after the run says why. A file with a second name (a hardlink, often fr
 
 The same file, the same recording, or the same artist and title with the same sound. A radio edit or a longer intro counts too, and so does a remaster. Live, remix, extended, acoustic and instrumental versions are songs of their own.
 
-Songs that are on an album and on a best-of are found as well, since they are the same recording. If you want to keep both, choose "Not duplicates", and the group does not come back.
+Songs that are on an album and on a best-of are found as well, since they are the same recording. If you want to keep both, choose "Keep both", and the group does not come back.
 
 ## Which copy does Beacon suggest keeping?
 
@@ -43,7 +43,7 @@ The one in better quality, lossless before lossy. A WAV or AIFF file that anothe
 
 ## I resolved a duplicate by mistake. How do I get the file back?
 
-It lies in the `.beacon-duplicates` folder of its library for 30 days. Move it back by hand, and the next scan finds it. There is no button for it, and its favourites and plays stay with the copy you kept. "Empty the trash now" under Tools > Deleted deletes these files too.
+It lies in the `.beacon-duplicates` folder of its library for 30 days. Move it back by hand, and the next scan finds it. There is no button for it, and its favourites and plays stay with the copy you kept. "Empty the trash now" under Tools > Trash deletes these files too.
 
 ## Songs are listed as missing, but the files are there
 
@@ -53,10 +53,10 @@ If many are missing at once, check first whether a drive or share is mounted. Th
 
 ## How do I delete songs, and can I get them back?
 
-Administrators find "Delete" in the menus of songs and albums. The files wait in `.beacon-deleted` for 30 days, and Tools > Deleted puts them back with their favourites, plays and places in playlists. After that, or once you empty the trash, they are gone for good.
+Administrators find "Delete" in the menus of songs and albums. The files wait in `.beacon-deleted` for 30 days, and Tools > Trash puts them back with their favourites, plays and places in playlists. After that, or once you empty the trash, they are gone for good.
 
 If a new file is in the old place by then, move that one away first.
 
 ## Why is my disk not getting any emptier?
 
-Deleted songs and resolved duplicates stay on the disk for 30 days. "Empty the trash now" under Tools > Deleted frees the space at once, and nothing can be put back after that.
+Deleted songs and resolved duplicates stay on the disk for 30 days. "Empty the trash now" under Tools > Trash frees the space at once, and nothing can be put back after that.

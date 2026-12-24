@@ -92,18 +92,18 @@
         class="dupes__resolve"
         @click="$emit('resolve')"
       >
-        {{ $t('tools.duplicates.keep', { n: group.songs.length - 1 }, group.songs.length - 1) }}
+        {{ $t('tools.duplicates.keep') }}
       </v-btn>
       <v-btn
         variant="text"
         rounded="pill"
-        prepend-icon="mdi-call-split"
+        prepend-icon="mdi-check-all"
         :loading="parting"
         :disabled="acting && !parting"
         class="dupes__apart"
         @click="$emit('apart')"
       >
-        {{ $t('tools.duplicates.apart') }}
+        {{ $t('tools.duplicates.apart', { n: $n(group.songs.length) }, group.songs.length - 1) }}
       </v-btn>
     </div>
   </div>

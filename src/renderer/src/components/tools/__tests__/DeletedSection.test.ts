@@ -7,6 +7,7 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { emitter } from '@/emitter'
+import type { AppEvents } from '@/types/events'
 import DeletedSection from '../DeletedSection.vue'
 import { ConnectApiError } from '@/services/connect/http'
 import {
@@ -48,12 +49,28 @@ function song(id: string, change: Partial<DeletedSong> = {}): DeletedSong {
   }
 }
 
+/** What the toasts said, the last one last. */
+const said: string[] = []
+const hear = (toast: AppEvents['toast']) => {
+  if (!Array.isArray(toast)) said.push(toast.message)
+}
+
 const mounted: { unmount(): void }[] = []
 
 function mountIt() {
   const wrapper = mount(DeletedSection, {
     attachTo: document.body,
-    global: { plugins: [vuetify, i18n] },
+    global: {
+      plugins: [vuetify, i18n],
+      stubs: {
+        InfiniteScrollTrigger: {
+          name: 'InfiniteScrollTrigger',
+          template: '<div />',
+          props: ['disabled'],
+          emits: ['trigger'],
+        },
+      },
+    },
   })
   mounted.push(wrapper)
   return wrapper
@@ -69,6 +86,8 @@ function buttonIn(root: ParentNode, text: string): HTMLButtonElement {
 
 describe('DeletedSection', () => {
   beforeEach(() => {
+    said.length = 0
+    emitter.on('toast', hear)
     vi.mocked(listDeleted)
       .mockReset()
       .mockResolvedValue({ total: 2, songs: [song('a'), song('b')] })
@@ -79,6 +98,7 @@ describe('DeletedSection', () => {
   })
 
   afterEach(() => {
+    emitter.off('toast', hear)
     mounted.splice(0).forEach((wrapper) => wrapper.unmount())
   })
 
@@ -93,11 +113,11 @@ describe('DeletedSection', () => {
   it('puts a song back and lists again', async () => {
     mountIt()
     await flushPromises()
-    document.body.querySelector<HTMLButtonElement>('button[aria-label="Put back"]')!.click()
+    buttonIn(document.body.querySelector('li')!, 'Put back').click()
     await flushPromises()
     expect(restoreDeleted).toHaveBeenCalledWith('a')
     expect(listDeleted).toHaveBeenCalledTimes(2)
-    expect(document.body.textContent).toContain('Title a is back.')
+    expect(said).toEqual(['Title a is back.'])
   })
 
   it('says a new file stands where the old one was', async () => {
@@ -106,9 +126,9 @@ describe('DeletedSection', () => {
     )
     mountIt()
     await flushPromises()
-    document.body.querySelector<HTMLButtonElement>('button[aria-label="Put back"]')!.click()
+    buttonIn(document.body.querySelector('li')!, 'Put back').click()
     await flushPromises()
-    expect(document.body.textContent).toContain('A new file is at its old place.')
+    expect(said.at(-1)).toContain('A new file is at its old place.')
   })
 
   it('empties the trash only once confirmed', async () => {
@@ -120,7 +140,7 @@ describe('DeletedSection', () => {
     buttonIn(document.querySelector('.v-overlay')!, 'Empty the trash now').click()
     await flushPromises()
     expect(emptyTrash).toHaveBeenCalledOnce()
-    expect(wrapper.text()).toContain('3 files deleted for good.')
+    expect(said).toEqual(['3 files deleted for good.'])
   })
 
   it('cannot put back a song whose file went for good', async () => {
@@ -128,7 +148,7 @@ describe('DeletedSection', () => {
     mountIt()
     await flushPromises()
     expect(document.body.textContent).toContain('Its file is deleted for good')
-    const button = document.body.querySelector<HTMLButtonElement>('button[aria-label="Put back"]')!
+    const button = buttonIn(document.body.querySelector('li')!, 'Put back')
     expect(button.disabled).toBe(true)
   })
 
@@ -148,8 +168,6 @@ describe('DeletedSection', () => {
     await flushPromises()
     buttonIn(document.querySelector('.v-overlay')!, 'Empty the trash now').click()
     await flushPromises()
-    expect(document.body.textContent).toContain(
-      "2 files were kept: their library's folder is empty.",
-    )
+    expect(said.at(-1)).toContain("2 files were kept: their library's folder is empty.")
   })
 })

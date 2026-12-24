@@ -312,9 +312,17 @@ beside a square Revoke. Icon-only buttons are circles already. A dialog opened
 from the page keeps the app-wide footer (text buttons, see Dialogs).
 
 The tools page (`views/ToolsView.vue`) borrows the same bar, horizontal across
-the whole page: one tool at a time, its controls in the left column and what
-it shows (the libraries measured, the duplicates, the missing files) in the
-right one, which scrolls on its own. The tool is part of the address
+the whole page: one tool at a time, all of them in one column. A tool opens
+with `ToolHead.vue`: a panel saying in a sentence or two what it does, with its
+one main action at the right and, where there are any, its choices below. The
+tab already names the tool, so nothing repeats the name, and what needs more
+words is in the help behind the "?". What it is about follows as a list or as
+cards. Lists are 1200px wide at most; covers and cards fill the page. While
+something runs, `ToolProgress.vue` says what and how far, with the ways to stop
+it. What came of an action is a toast, a question before one `AskDialog.vue`.
+A row is `WorkRow.vue` for an album and a song alike, with its actions at the
+end: an icon alone only where it is as plain as the bin. The tool is part of
+the address
 (`/tools/missing`), every tool stays mounted, and a tab carries a count of
 what waits on its tool, so there is a reason to open it without opening it
 first.
@@ -339,7 +347,7 @@ to replace the old one; what Beacon suggests is in `primary`, never ticked by
 itself.
 
 A list for acting on many albums is `components/tools/AlbumWorklist.vue` with
-`AlbumRow.vue`, for the import and for what a search at MusicBrainz found alike
+`WorkRow.vue`, for the import and for what a search at MusicBrainz found alike
 (`views/TagBulkView.vue`): groups as chips, one filled button that names its
 count, ticks, search, a virtual list. A choice that sorts the albums into other
 groups sits beside the chips. Doubtful ones are never part of "all". On the

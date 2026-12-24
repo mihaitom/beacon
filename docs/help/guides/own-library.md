@@ -250,7 +250,7 @@ Administrators get a **Tools** page in the browser. It is not in the phone app
 or the desktop app. Common questions are answered in
 [Measuring, duplicates and deleted songs](../faq/tools.md).
 
-### Measuring
+### Loudness & tempo
 
 Measures loudness (ReplayGain, track and album) and tempo (BPM) and writes
 them into the tags, so every app and player sees them. By default only songs
@@ -283,7 +283,8 @@ For each group you pick the copy to keep. Everyone's favourites, ratings,
 playlists and plays go to it, and the other copies move into
 `.beacon-duplicates`. If some accounts cannot see the copy you keep, the page
 says whose history it would cost, and "Accept all suggestions" leaves those
-groups for you to decide.
+groups for you to decide. "Keep both" leaves a group as it is, and it does not
+come back.
 
 ### Missing files
 
@@ -293,7 +294,7 @@ that was only not mounted). The list shows what hangs on each one. You can
 hand a missing song's history to a new file, with a suggestion which one, or
 remove it for good. Nothing is removed by itself.
 
-### Deleted songs
+### Trash
 
 Songs and albums can be deleted from the song and album menus. They move into
 `.beacon-deleted` in their library, can be restored for 30 days, and are then
