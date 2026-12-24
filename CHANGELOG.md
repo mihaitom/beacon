@@ -29,6 +29,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Covers, booklets and lyrics move along
 - The own library recognises WAV and AIFF files another program damaged while tagging, so that the song ends in noise: Tools > Duplicates marks them and suggests another copy
 
+### Changed
+
+- The Milkdrop visual Milky Way looks better, at about the same load on the graphics card:
+  - The black hole's disc is made of fine, swirling strands of gas with dark lanes between them, brighter and hotter on the side turning towards you, and the flight passes closer to it
+  - The emission nebula shows its layers from turquoise to violet, with dark dust in front
+  - Neutron stars sit in a nebula of fine threads, suns have a corona of long rays, and planets' rings are brighter
+
 ### Fixed
 
 - Security, own library: a lyrics file that is a link to somewhere outside the music folder is no longer read. Anyone with an account could have read text files on the server through such a link
