@@ -129,28 +129,6 @@ func (s *Store) SongsToName(ctx context.Context, libraryID int64, albums []strin
 		ORDER BY s.album_id, s.disc, s.track, s.path`, libraryID, jsonList(albums))
 }
 
-// SongsForExample are up to three songs of a library that show what a
-// pattern does: one of a compilation, one from a second disc, one of
-// neither, always the same ones.
-func (s *Store) SongsForExample(ctx context.Context, libraryID int64) ([]NamedSong, error) {
-	var out []NamedSong
-	seen := map[string]bool{}
-	for _, which := range []string{
-		`s.compilation = 0 AND s.disc < 2 AND s.album != '' AND s.track > 0`, `s.disc > 1`, `s.compilation = 1`, `1`} {
-		found, err := s.namedSongs(ctx, namedSong+` AND `+which+` ORDER BY a.order_album_artist, s.album_id, s.disc, s.track, s.id LIMIT 1`, libraryID)
-		if err != nil {
-			return nil, err
-		}
-		for _, n := range found {
-			if !seen[n.ID] && (which != `1` || len(out) == 0) {
-				seen[n.ID] = true
-				out = append(out, n)
-			}
-		}
-	}
-	return out, nil
-}
-
 // SongsAt are all songs of a library by path, missing ones included: a
 // path belongs to one song.
 func (s *Store) SongsAt(ctx context.Context, libraryID int64) (map[string]string, error) {

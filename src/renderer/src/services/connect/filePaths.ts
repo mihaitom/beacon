@@ -111,14 +111,16 @@ export async function plannedStays(
   return stays
 }
 
-/** What a pattern makes of a few of the library's songs. Rejects with
- * `pattern` for one that cannot be used (patternProblem). */
-export async function pathExamples(library: number, pattern: string): Promise<string[]> {
-  const { examples } = await fetchConnect<{ examples: string[] }>(
-    '/own-library/tagging/paths/example',
-    { method: 'POST', body: { library, pattern } },
-  )
-  return examples
+/** What a pattern makes of a few songs chosen to tell its values apart, and
+ * what each value is for them. Asking rejects with `pattern` for one that
+ * cannot be used (patternProblem). */
+export interface PathExamples {
+  examples: string[]
+  values: Partial<Record<(typeof PATTERN_NAMES)[number], string>>
+}
+
+export function pathExamples(pattern: string): Promise<PathExamples> {
+  return fetchConnect('/own-library/tagging/paths/example', { method: 'POST', body: { pattern } })
 }
 
 /** Both can be stopped with `signal` (postPatiently). */

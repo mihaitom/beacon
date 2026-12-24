@@ -32,6 +32,7 @@
           @click="insert(name)"
         >
           {{ $t(`settings.paths.names.${name}`) }}
+          <span v-if="values[name]" class="library-path__value">{{ values[name] }}</span>
         </v-chip>
       </div>
       <p class="setting__hint">{{ $t('settings.paths.syntax', SYNTAX) }}</p>
@@ -79,6 +80,7 @@ import {
   PATTERN_TEMPLATES,
   pathExamples,
   patternProblem,
+  type PathExamples,
 } from '@/services/connect/filePaths'
 import { updateLibrary, type OwnLibrary } from '@/services/connect/ownLibrary'
 import { describeTagError } from '@/services/connect/tagging'
@@ -103,11 +105,8 @@ const TEMPLATE_ICONS: Record<Template['key'], string> = {
 /** How long typing rests before the examples are asked for. */
 const EXAMPLE_DELAY_MS = 250
 
-/** Songs shown as examples, and libraries asked for them. */
-const EXAMPLES = 3
-
 /** How the files of a library, or of several alike, are named, with what
- * that makes of a few of their songs. Files named otherwise are renamed on the Tools page. */
+ * that makes of a few well-known songs. Files named otherwise are renamed on the Tools page. */
 export default {
   name: 'LibraryPathSetting',
   components: { PathExampleTree, SegmentedControl },
@@ -130,9 +129,11 @@ export default {
       pattern,
       /** The pattern is typed rather than one of the templates. */
       custom: !templateOf(pattern),
-      /** What each template makes of the library's songs, by its key. */
+      /** What each template makes of the example songs, by its key. */
       templateExamples: {} as Record<string, string[]>,
       examples: [] as string[],
+      /** What each value is for them, on its chip. */
+      values: {} as PathExamples['values'],
       problem: '',
       saving: false,
       timer: null as ReturnType<typeof setTimeout> | null,
@@ -197,18 +198,11 @@ export default {
     if (this.timer !== null) clearTimeout(this.timer)
   },
   methods: {
-    async examplesFor(pattern: string): Promise<string[]> {
-      // One without songs only has a made-up example.
-      const filled = this.libraries.filter(({ songs }) => songs)
-      const some = (filled.length ? filled : this.libraries.slice(0, 1)).slice(0, EXAMPLES)
-      const found = await Promise.all(some.map(({ id }) => pathExamples(id, pattern)))
-      return [...new Set(found.flat())].slice(0, EXAMPLES)
-    },
     async showTemplates(): Promise<void> {
       await Promise.all(
         PATTERN_TEMPLATES.map(async ({ key, pattern }) => {
           try {
-            this.templateExamples[key] = await this.examplesFor(pattern)
+            this.templateExamples[key] = (await pathExamples(pattern)).examples
           } catch {
             // Its name says enough, and show() tells what is wrong.
           }
@@ -223,9 +217,10 @@ export default {
         return
       }
       try {
-        const examples = await this.examplesFor(this.pattern.trim())
+        const { examples, values } = await pathExamples(this.pattern.trim())
         if (asked !== this.asked) return
         this.examples = examples
+        this.values = values
         this.problem = ''
       } catch (error) {
         if (asked !== this.asked) return
@@ -299,6 +294,11 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.library-path__value {
+  margin-inline-start: 6px;
+  opacity: 0.6;
 }
 
 /* Its text, not its padding, in line with what is above. */

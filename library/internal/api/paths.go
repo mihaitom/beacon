@@ -52,15 +52,35 @@ func patternError(err error) error {
 	return &Error{Status: http.StatusBadRequest, Key: KeyPattern, Detail: detail}
 }
 
-// sampleSong stands in for a library that has none yet.
-var sampleSong = store.NamedSong{Path: "a.flac", Title: "Title", Artist: "Artist", AlbumArtist: "Album Artist",
-	Album: "Album", Year: 2001, OriginalYear: 2001, Disc: 1, Track: 1, Genre: "Pop", ReleaseType: "album", Suffix: "flac"}
+// The songs a pattern is shown on. Not the library's own, which seldom tell
+// one value from another: a guest on an album of two artists, for which all
+// three artists differ, the second disc of a later edition, and a
+// compilation without disc numbers.
+var (
+	guestSong = store.NamedSong{Title: "No Church in the Wild", Artist: "JAY-Z & Kanye West feat. Frank Ocean",
+		AlbumArtist: "JAY-Z & Kanye West", MainArtist: "JAY-Z", Album: "Watch the Throne", Year: 2011, OriginalYear: 2011,
+		Disc: 1, Track: 1, Genre: "Hip-Hop", ReleaseType: "album", Suffix: "flac"}
+	editionSong = store.NamedSong{Title: "Comfortably Numb", Artist: "Pink Floyd", AlbumArtist: "Pink Floyd",
+		Album: "The Wall", Version: "Remastered", Year: 2011, OriginalYear: 1979,
+		Disc: 2, Track: 6, Genre: "Rock", ReleaseType: "album", Suffix: "flac"}
+	compilationSong = store.NamedSong{Title: "Jungle Boogie", Artist: "Kool & the Gang", AlbumArtist: "Various Artists",
+		Album: "Pulp Fiction", Year: 1994, OriginalYear: 1994, Track: 3, Genre: "Soundtrack", ReleaseType: "soundtrack", Suffix: "mp3"}
+)
 
-// pathsExample answers what a pattern makes of a few of a library's songs,
-// while it is being typed.
+// exampleValues say what each value is: the first song's, and the later
+// edition's where only that has one of its own.
+func exampleValues() naming.Values {
+	values, edition := tagging.ValuesOf(guestSong), tagging.ValuesOf(editionSong)
+	for _, name := range []string{naming.Version, naming.OriginalYear} {
+		values[name] = edition[name]
+	}
+	return values
+}
+
+// pathsExample answers what a pattern makes of the example songs, while it
+// is being typed.
 func (s *Server) pathsExample(r *http.Request, _ *caller) (any, error) {
 	var req struct {
-		Library int64  `json:"library"`
 		Pattern string `json:"pattern"`
 	}
 	if err := decode(r, &req); err != nil {
@@ -70,18 +90,11 @@ func (s *Server) pathsExample(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, patternError(err)
 	}
-	songs, err := s.store.SongsForExample(r.Context(), req.Library)
-	if err != nil {
-		return nil, err
+	var out []string
+	for _, song := range []store.NamedSong{guestSong, editionSong, compilationSong} {
+		out = append(out, pattern.PathAnyway(tagging.ValuesOf(song))+"."+song.Suffix)
 	}
-	if len(songs) == 0 {
-		songs = []store.NamedSong{sampleSong}
-	}
-	out := make([]string, len(songs))
-	for i, song := range songs {
-		out[i] = pattern.PathAnyway(tagging.ValuesOf(song)) + "." + song.Suffix
-	}
-	return map[string]any{"examples": out}, nil
+	return map[string]any{"examples": out, "values": exampleValues()}, nil
 }
 
 // PathsRequest is the body of POST /tagging/paths/preview and /rename: all

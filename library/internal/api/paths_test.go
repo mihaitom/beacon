@@ -67,19 +67,34 @@ func TestALibrarysPatternIsCheckedAndKept(t *testing.T) {
 	}
 }
 
-func TestAnExampleShowsTheLibrarysOwnSongs(t *testing.T) {
+func TestTheExamplesTellTheValuesApart(t *testing.T) {
 	e := newEnv(t)
-	ask := func(library, pattern string) (int, map[string]any) {
-		return e.do("POST", "/tagging/paths/example", credentials(admin, adminPw), `{"library": `+library+`, "pattern": "`+pattern+`"}`)
+	ask := func(pattern string) (int, map[string]any) {
+		return e.do("POST", "/tagging/paths/example", credentials(admin, adminPw), `{"pattern": "`+pattern+`"}`)
 	}
-	if code, out := ask(e.musicLibrary(), "x/{title}"); code != http.StatusOK || !strings.HasPrefix(out["examples"].([]any)[0].(string), "x/") ||
-		out["examples"].([]any)[0] == "x/Title.flac" {
-		t.Errorf("%d %v", code, out)
+	made := map[string]string{}
+	for _, name := range []string{"mainartist", "albumartist", "artist", "year", "originalyear"} {
+		code, out := ask("{" + name + "}/{title}")
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d %v", name, code, out)
+		}
+		paths := fmt.Sprint(out["examples"])
+		if other, is := made[paths]; is {
+			t.Errorf("%s looks like %s: %s", name, other, paths)
+		}
+		made[paths] = name
 	}
-	if _, out := ask("999", "x/{title}"); out["examples"].([]any)[0] != "x/Title.flac" {
-		t.Errorf("without songs %v", out)
+	// An optional part is there for one and not for another.
+	_, out := ask("[{disc}-]{track} {title}")
+	if got := fmt.Sprint(out["examples"]); got != "[1-01 No Church in the Wild.flac 2-06 Comfortably Numb.flac 03 Jungle Boogie.mp3]" {
+		t.Error(got)
 	}
-	if code, out := ask("1", "{title"); code != http.StatusBadRequest || out["error"] != KeyPattern {
+	for name, value := range out["values"].(map[string]any) {
+		if value == "" {
+			t.Errorf("nothing for %s", name)
+		}
+	}
+	if code, out := ask("{title"); code != http.StatusBadRequest || out["error"] != KeyPattern {
 		t.Errorf("%d %v", code, out)
 	}
 }

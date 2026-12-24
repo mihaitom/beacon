@@ -323,7 +323,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /tagging/save": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/save", e.tagBody("saved " + store.NewID())
 		}},
-		"POST /tagging/paths/example": {adminOnly, fixed("/tagging/paths/example", `{"library": 1, "pattern": "{title}"}`)},
+		"POST /tagging/paths/example": {adminOnly, fixed("/tagging/paths/example", `{"pattern": "{title}"}`)},
 		"POST /tagging/paths/preview": {adminOnly, fixed("/tagging/paths/preview", `{"library": 1}`)},
 		"POST /tagging/paths/rename": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/paths/rename", e.pathsBody()

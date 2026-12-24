@@ -7,7 +7,7 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
-import { PATTERN_TEMPLATES, pathExamples } from '@/services/connect/filePaths'
+import { PATTERN_TEMPLATES, pathExamples, type PathExamples } from '@/services/connect/filePaths'
 import { ConnectApiError } from '@/services/connect/http'
 import { updateLibrary, type OwnLibrary } from '@/services/connect/ownLibrary'
 import LibraryPathSetting from '../LibraryPathSetting.vue'
@@ -28,6 +28,8 @@ const router = createRouter({
   history: createMemoryHistory(),
   routes: [{ path: '/tools/:tool?', name: 'tools', component: { template: '<div />' } }],
 })
+
+const made = (examples: string[]): PathExamples => ({ examples, values: { artist: 'Somebody' } })
 
 function wrong(reason: string): ConnectApiError {
   return Object.assign(new ConnectApiError('x', 400), { body: { detail: 'pattern', reason } })
@@ -53,7 +55,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.mocked(pathExamples)
     .mockReset()
-    .mockImplementation(async (_id, pattern) => [`made of ${pattern.replaceAll('/', '+')}`])
+    .mockImplementation(async (pattern) => made([`made of ${pattern.replaceAll('/', '+')}`]))
   vi.mocked(updateLibrary)
     .mockReset()
     .mockImplementation(async (_id, change) => ({ ...library, ...change }))
@@ -95,13 +97,19 @@ describe('LibraryPathSetting', () => {
 
   it('does not let a slow answer replace a newer one', async () => {
     const { wrapper, type } = await mountIt()
-    let late: (examples: string[]) => void = () => {}
+    let late: (examples: PathExamples) => void = () => {}
     vi.mocked(pathExamples).mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
     await type('{album}{title}')
     await type('{title}')
-    late(['too late'])
+    late(made(['too late']))
     await flushPromises()
     expect(wrapper.text()).not.toContain('too late')
+  })
+
+  it('says on each value what it is', async () => {
+    const { wrapper } = await mountIt()
+    const chip = wrapper.findAll('.v-chip').find((c) => c.attributes('title') === '{artist}')!
+    expect(chip.text()).toContain('Somebody')
   })
 
   it('puts a value where the cursor is', async () => {
@@ -127,10 +135,12 @@ describe('LibraryPathSetting', () => {
 
   it('shows the songs as the chosen template would lay them out, shared folders once', async () => {
     const [first, second] = PATTERN_TEMPLATES
-    vi.mocked(pathExamples).mockImplementation(async (_id, pattern) =>
-      pattern === second.pattern
-        ? ['Artist/Album/1.mp3', 'Artist/Other/2.mp3']
-        : ['Artist/Album (2004)/1.mp3'],
+    vi.mocked(pathExamples).mockImplementation(async (pattern) =>
+      made(
+        pattern === second.pattern
+          ? ['Artist/Album/1.mp3', 'Artist/Other/2.mp3']
+          : ['Artist/Album (2004)/1.mp3'],
+      ),
     )
     const { wrapper, button } = await mountIt({ ...library, pattern: first.pattern })
     const names = () => wrapper.findAll('li > span').map((row) => row.text())
@@ -145,9 +155,6 @@ describe('LibraryPathSetting', () => {
     const { wrapper, button, type } = await mountIt(library, other, { ...library, id: 9, songs: 0 })
     // They differ, so there is something to save before anything is typed.
     expect(button('common.save')).toBeDefined()
-    expect(pathExamples).toHaveBeenCalledWith(8, '{artist}/{title}')
-    // An empty library's example would be a made-up one.
-    expect(pathExamples).not.toHaveBeenCalledWith(9, expect.anything())
     await button('common.save')!.trigger('click')
     await flushPromises()
     expect(vi.mocked(updateLibrary).mock.calls).toEqual([[8, { pattern: '{artist}/{title}' }]])

@@ -873,8 +873,9 @@ thumb, the same in settings and on the tools page.
 `SegmentedControl.vue`, for two to four options with short names, with an
 `icon` each where that helps telling them apart. What an option does is shown
 once below it, for the one chosen, rather than under every option: the file
-paths (`LibraryPathSetting.vue`) show the library's own songs in the folders
-the chosen pattern makes.
+paths (`LibraryPathSetting.vue`) show a few songs in the folders the
+chosen pattern makes. The songs are fixed ones that tell the options apart;
+what a library happens to hold seldom does.
 
 ## Advice on a setting
 
