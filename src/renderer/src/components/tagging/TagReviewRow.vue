@@ -84,7 +84,11 @@
       </span>
     </div>
     <slot name="about" />
-    <p v-if="doubts && !leftOut" class="text-body-small text-warning tag-review-row__doubt">
+    <p
+      v-if="doubts && !leftOut"
+      class="text-body-small tag-review-row__doubt"
+      :class="pair?.confidence === 'check' ? 'text-warning' : 'text-medium-emphasis'"
+    >
       <v-icon icon="mdi-alert-outline" size="16" />
       {{ doubts }}
     </p>
@@ -161,15 +165,16 @@ export default {
       const shown = this.titleChange?.after ?? this.file.fields.title
       return sameValues('title', shown, [this.track.title]) ? '' : this.track.title
     },
-    /** Why the pair is worth a look, in words. */
+    /** What does not agree, in words, also where the pair is certain. */
     doubts(): string {
-      if (!this.pair || this.pair.confidence !== 'check') return ''
+      if (!this.pair?.track) return ''
       const notes = this.pair.notes.map((note) => {
         const words = this.$t(`tagging.pair.notes.${note}`)
         if (note !== 'length' || !this.track?.length) return words
         return `${words} (${formatDuration(this.file.duration)} / ${formatDuration(this.track.length)})`
       })
-      return notes.join(' · ') || this.$t('tagging.pair.check')
+      if (notes.length) return notes.join(' · ')
+      return this.pair.confidence === 'check' ? this.$t('tagging.pair.check') : ''
     },
   },
   methods: { listeningId, songsToHear },

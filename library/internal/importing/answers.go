@@ -40,6 +40,9 @@ func (j *Job) recall(ctx context.Context) error {
 				continue
 			}
 		}
+		if match.Outdated() {
+			continue
+		}
 		if k.Parts == nil {
 			j.matched[k.Key] = match
 			continue

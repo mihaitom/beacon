@@ -448,8 +448,16 @@ def _length_score(release: dict, files: list[File]) -> float | None:
     if not measured:
         return None
     pairs = pair(release, files)
-    agreeing = [f for f in measured if (t := pairs[f.id].track) and _length_match(f, t)]
-    return len(agreeing) / len(measured)
+    agree = []
+    for file in measured:
+        track = pairs[file.id].track
+        same = _length_match(file, track) if track else False
+        # MusicBrainz often has no length, which says nothing. Nor does
+        # another one than the file's where its tags name that very track.
+        if same is None or (same is False and track and _tagged_as(file, track)):
+            continue
+        agree.append(same)
+    return sum(agree) / len(agree) if agree else None
 
 
 def _track_count(release: dict) -> int:
@@ -799,6 +807,13 @@ def _alike(file: File, track: Track) -> bool:
     return title >= (0.5 if length else _SAME_TITLE)
 
 
+def _tagged_as(file: File, track: Track) -> bool:
+    """The file's tags name this very track, by its id and its title."""
+    title = _title_match(file, track)
+    named = bool(track.id) and track.id == file.mb_releasetrack.lower()
+    return named and title is not None and title >= _SAME_TITLE
+
+
 def _notes(file: File, track: Track, numbered: dict[str, Track]) -> list[str]:
     notes = []
     title = _title_match(file, track)
@@ -818,6 +833,8 @@ def _notes(file: File, track: Track, numbered: dict[str, Track]) -> list[str]:
 
 
 def _confidence(file: File, track: Track, notes: list[str], by_recording: bool) -> str:
+    if notes == ["length"] and _tagged_as(file, track):
+        return "high"  # still noted, for whoever looks
     if notes:
         return "check"
     # Nothing against it is not yet something for it.
@@ -1025,6 +1042,9 @@ def matched(
 
 
 # ── the best match, without anybody looking ─────────────────────────────────
+#
+# The library keeps these verdicts. When a change here clears up doubts, raise
+# Judging in library/internal/importing/match.go: doubtful ones are asked anew.
 
 # As the page opens an edition by itself (TagMatchSearch.vue).
 _CLEAR_SCORE = 90

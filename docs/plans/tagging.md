@@ -280,7 +280,13 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   songs as the edition has, and every song paired without a doubt. Incomplete
   is one where only songs are missing: those there are paired without a doubt,
   and the score is 90 or more without their number. It counts as sure too, and
-  the question before adding has a switch for it. Answers are
+  the question before adding has a switch for it. A length MusicBrainz does
+  not have says nothing, and another one than the file's is no doubt where the
+  file's tags name that very track by id and title: in a library of 15,000
+  albums most doubts were only that. The page still shows both lengths. Such a
+  change to the rules raises `importing.Judging`, and what was in doubt is
+  asked for once more after the update, here and in tagging many albums.
+  Answers are
   kept over a restart (`import_answer`, migration 0042) as long as the files
   are the same: 30 days, or 7 where nothing was found.
 - **A few songs** go to the album they are from (`tag_match._part_of`), looked

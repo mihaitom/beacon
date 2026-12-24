@@ -33,9 +33,20 @@ type Match struct {
 	// Joins: asked Together, one release has a track of its own for every
 	// file.
 	Joins bool `json:"joins"`
+	// Judged is the Judging it was found by.
+	Judged int `json:"judged,omitempty"`
 
 	// as are the songs as their tags would then describe them.
 	as map[string]store.AlbumSong
+}
+
+// Judging counts the changes to how connect judges a match (tag_match.py,
+// best). What was doubtful by an earlier one is asked for again.
+const Judging = 1
+
+// Outdated: it was in doubt, and may not be by now.
+func (m *Match) Outdated() bool {
+	return m != nil && !m.Clear && !m.Incomplete && m.Judged < Judging
 }
 
 // Doubt is a reason to look first: have of so many.
@@ -275,6 +286,7 @@ func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) 
 	if err != nil || m == nil {
 		return nil, err
 	}
+	m.Judged = Judging
 	m.describe(a.songs)
 	return m, nil
 }

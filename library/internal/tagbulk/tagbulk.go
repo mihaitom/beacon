@@ -169,6 +169,8 @@ type album struct {
 	Pieces []piece `json:"pieces,omitempty"`
 	// Group is the release group of what was found.
 	Group string `json:"group,omitempty"`
+	// Judged is the importing.Judging it was found by.
+	Judged int `json:"judged,omitempty"`
 	// Apart are albums it was taken apart from by hand, Asked the unions with
 	// it that no release has shown to be one (unionKey).
 	Apart []string `json:"apart,omitempty"`
@@ -189,6 +191,18 @@ const taskUndo = "undo"
 func (a *album) busy() bool { return a.State == Queued || a.State == Writing }
 
 func (a *album) unsearched() bool { return a.State == Waiting || a.State == Unavailable }
+
+// outdated: it was in doubt, and may not be by now.
+func (a *album) outdated() bool {
+	return a.State == Found && !a.Clear && !a.Incomplete && a.Judged < importing.Judging
+}
+
+// anew is an album to be looked for once more.
+func (a *album) anew() *album {
+	return &album{Album: Album{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Songs: a.Songs, State: Waiting,
+		ChangeID: a.ChangeID, Parts: a.Parts, Akin: a.Akin, Beside: a.Beside},
+		Earlier: a.Earlier, Pieces: a.Pieces, Apart: a.Apart, Asked: a.Asked}
+}
 
 func (a *album) undoable() bool {
 	return a.ChangeID != "" && !a.busy() && a.State != Undone
@@ -628,9 +642,7 @@ func (j *Job) Write(ctx context.Context, ids []string, mode string) error {
 		if !chosen[a.ID] || a.retry() != RetrySearch {
 			return nil
 		}
-		return &album{Album: Album{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Songs: a.Songs, State: Waiting,
-			ChangeID: a.ChangeID, Parts: a.Parts, Akin: a.Akin, Beside: a.Beside},
-			Earlier: a.Earlier, Pieces: a.Pieces, Apart: a.Apart, Asked: a.Asked}
+		return a.anew()
 	})
 	if n == 0 || err != nil {
 		return err

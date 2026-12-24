@@ -976,6 +976,48 @@ func TestARestartGoesOnWhereItWas(t *testing.T) {
 	}
 }
 
+// What was in doubt before the judging changed is looked for once more, and
+// only that.
+func TestDoubtsOfAnEarlierJudgingAreLookedForAgain(t *testing.T) {
+	e := newEnv(t)
+	names := []string{"Clear", "Incomplete", "Doubtful", "Aside"}
+	for _, n := range names {
+		e.album(n, nil)
+		e.mb.match[n] = func(r importing.MatchRequest) (*importing.Match, error) {
+			m, err := says("r-"+n, year)(r)
+			m.Clear, m.Incomplete = n == "Clear", n == "Incomplete"
+			return m, err
+		}
+	}
+	e.scan()
+	e.search(names...)
+	e.work()
+	if err := e.job.Done(e.ctx, []string{e.of("Aside").ID}); err != nil {
+		t.Fatal(err)
+	}
+	e.mb.asked = nil
+	e.restart()
+	e.work()
+	if len(e.mb.asked) != 0 {
+		t.Fatalf("%+v", e.mb.asked)
+	}
+	if _, err := e.job.change(e.ctx, func(a *album) *album {
+		next := *a
+		next.Judged = 0
+		return &next
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.mb.match["Doubtful"] = says("r-Doubtful", year)
+	e.restart()
+	e.is("Doubtful", Waiting, "")
+	e.work()
+	if len(e.mb.asked) != 1 || !e.of("Doubtful").Clear {
+		t.Fatalf("%+v", e.mb.asked)
+	}
+	e.is("Aside", Done, "")
+}
+
 // An older change of the album is not what became of this one.
 func TestARestartKnowsWhichChangeWasItsOwn(t *testing.T) {
 	e := newEnv(t)

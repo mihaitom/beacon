@@ -57,6 +57,41 @@ async def test_a_complete_album_is_a_clear_match(musicbrainz):
     assert all(fields["album"] == ["Low Tide"] for fields in found["fields"].values())
 
 
+async def _verdict_on(musicbrainz, files, on=None):
+    _, answers = musicbrainz
+    answers["release"] = {"releases": [hit(RELEASE)]}
+    answers[f"release/{RELEASE}"] = on or release()
+    return await tag_match.best(files)
+
+
+async def test_a_length_musicbrainz_does_not_know_is_no_doubt(musicbrainz):
+    lengthless = release([medium(1, [track(i, t, None) for i, (t, _) in enumerate(SONGS, 1)])])
+    found = await _verdict_on(musicbrainz, album_files(), lengthless)
+    assert (found["clear"], found["release"]["score"]) == (True, 100)
+
+
+async def test_another_length_is_no_doubt_where_the_tags_name_the_very_track(musicbrainz):
+    def longer(**more):
+        return [replace(f, duration=f.duration + 40, **more) for f in album_files()]
+
+    def tagged(files):
+        return [replace(f, mb_release=RELEASE, mb_releasetrack=uid(int(f.id))) for f in files]
+
+    assert not (await _verdict_on(musicbrainz, longer()))["clear"]
+    assert (await _verdict_on(musicbrainz, tagged(longer())))["clear"]
+    assert (await _verdict_on(musicbrainz, tagged(longer())[:1]))["incomplete"]
+    # The id alone is not enough, nor is it for two files of one track.
+    assert not (await _verdict_on(musicbrainz, tagged(longer(title="Something Else"))))["clear"]
+    first = tagged(longer())[0]
+    twice = await _verdict_on(musicbrainz, [first, replace(first, id="copy")])
+    assert not twice["clear"] and not twice["incomplete"]
+    untitled = [replace(f, title=f"Track 0{f.id}") for f in tagged(longer())]
+    assert not (await _verdict_on(musicbrainz, untitled))["clear"]
+    # It is still said to whoever looks.
+    pairs = tag_match.pair(release(), tagged(longer()))
+    assert {(p.confidence, *p.notes) for p in pairs.values()} == {("high", "length")}
+
+
 async def test_songs_missing_are_no_doubt_but_too_many_are(musicbrainz):
     _, answers = musicbrainz
     answers["release"] = {"releases": [hit(RELEASE)]}

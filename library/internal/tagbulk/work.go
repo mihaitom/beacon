@@ -59,10 +59,13 @@ func (j *Job) Load(ctx context.Context) error {
 	j.begin(run, albums)
 	j.mu.Unlock()
 	if _, err := j.change(ctx, func(a *album) *album {
-		if a.State != Writing {
-			return nil
+		switch {
+		case a.State == Writing:
+			return j.cutOff(ctx, a)
+		case a.outdated() && j.Available():
+			return a.anew()
 		}
-		return j.cutOff(ctx, a)
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -358,7 +361,7 @@ func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 		return &next, nil, nil
 	}
 	next.State, next.Release, next.Clear, next.Doubts = Found, match.ReleaseID(), match.Clear, match.Doubts
-	next.Incomplete = match.Incomplete
+	next.Incomplete, next.Judged = match.Incomplete, importing.Judging
 	next.Joins, next.Group = a.joined(), groupOf(match)
 	f := &found{Release: match.Release}
 	for try := range 3 {
