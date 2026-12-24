@@ -233,6 +233,8 @@ export function listTagChanges(
     /** The changes of one run, with the kind of them. */
     batch?: string
     kind?: TagChangeSummary['kind']
+    /** Only those not written, or not in full. */
+    failed?: boolean
   } = {},
 ): Promise<TagChangeList> {
   const query = new URLSearchParams()

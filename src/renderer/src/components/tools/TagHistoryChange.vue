@@ -136,7 +136,11 @@ export default {
         timeStyle: 'short',
       })
       const files = change.what === 'paths' ? 'tools.tags.renamed' : 'tools.tags.files'
-      const parts = [when, this.$t(files, { n: this.$n(change.total) }, change.total)]
+      const parts = [when]
+      // "0 files" would look as if there had been none to write.
+      if (change.total || change.state === 'done') {
+        parts.push(this.$t(files, { n: this.$n(change.total) }, change.total))
+      }
       if (change.kind === 'undo') parts.push(this.$t('tools.tags.wasUndo'))
       if (change.state !== 'done') parts.push(this.$t(`tools.tags.state.${change.state}`))
       if (change.undone) parts.push(this.$t('tools.tags.undone'))

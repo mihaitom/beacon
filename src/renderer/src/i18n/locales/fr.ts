@@ -3281,6 +3281,7 @@ export default {
       none: 'Aucune modification.',
       files: 'un fichier | {n} fichiers',
       albums: 'un album | {n} albums',
+      show: { label: 'Quels albums', all: 'Tous', failed: 'Échoués ({n})' },
       failures: 'une tentative échouée | {n} tentatives échouées',
       renamed: 'un fichier renommé | {n} fichiers renommés',
       wasUndo: 'Annulation',

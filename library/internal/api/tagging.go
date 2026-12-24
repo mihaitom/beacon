@@ -419,7 +419,7 @@ func (s *Server) tagChanges(r *http.Request, _ *caller) (any, error) {
 		total = n
 	} else {
 		changes, n, err := s.store.TagChanges(r.Context(), store.TagChangeFilter{Album: q.Get("album"), Song: q.Get("song"),
-			Batch: q.Get("batch"), Kind: q.Get("kind"), Offset: max(offset, 0), Limit: limit})
+			Batch: q.Get("batch"), Kind: q.Get("kind"), Failed: q.Get("failed") != "", Offset: max(offset, 0), Limit: limit})
 		if err != nil {
 			return nil, err
 		}

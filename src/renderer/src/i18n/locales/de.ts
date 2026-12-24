@@ -3280,6 +3280,7 @@ export default {
       none: 'Keine Änderungen.',
       files: 'eine Datei | {n} Dateien',
       albums: 'ein Album | {n} Alben',
+      show: { label: 'Welche Alben', all: 'Alle', failed: 'Fehlgeschlagen ({n})' },
       failures: 'ein Versuch fehlgeschlagen | {n} Versuche fehlgeschlagen',
       renamed: 'eine Datei umbenannt | {n} Dateien umbenannt',
       wasUndo: 'Rückgängig gemacht',

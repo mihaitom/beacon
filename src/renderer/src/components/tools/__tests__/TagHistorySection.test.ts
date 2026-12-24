@@ -241,6 +241,15 @@ describe('TagHistorySection', () => {
     expect(document.body.textContent).toContain(t('tools.tags.skippedBeside'))
   })
 
+  it('names no number of files for a change that wrote none', async () => {
+    vi.mocked(listTagChanges).mockResolvedValue(
+      list([change('a', { state: 'failed', total: 0, undoable: false })]),
+    )
+    await mountIt()
+    expect(document.body.textContent).toContain(t('tools.tags.state.failed'))
+    expect(document.body.textContent).not.toContain(t('tools.tags.files', { n: 0 }, 0))
+  })
+
   describe('with a run over many albums', () => {
     const batch = { run: 'r1', since: 1_699_990_000, albums: 1200, failed: 3 }
     const many = change('r1-save', { batch, undoable: false })
@@ -271,6 +280,22 @@ describe('TagHistorySection', () => {
       row.querySelectorAll('button')[1]!.click()
       await flushPromises()
       expect(undo).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }), { confirmed: false })
+    })
+
+    it('shows only the failed ones when asked, also after a change', async () => {
+      await mountIt()
+      await click(t('tagging.bulk.title'))
+      vi.mocked(listTagChanges).mockImplementation(async (filter = {}) =>
+        filter.batch ? list([change(filter.failed ? 'bad' : 'a')]) : list([{ ...many }]),
+      )
+      await click(t('tools.tags.show.failed', { n: 3 }))
+      expect(buttons('Album bad')).toHaveLength(1)
+      expect(buttons('Album a')).toHaveLength(0)
+      emitter.emit('tagsChanged', { songs: [], albums: [] })
+      await flushPromises()
+      expect(buttons('Album bad')).toHaveLength(1)
+      await click(t('tools.tags.show.all'))
+      expect(buttons('Album a')).toHaveLength(1)
     })
 
     it('reads the open albums again after a change', async () => {

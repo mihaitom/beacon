@@ -33,8 +33,17 @@
       {{ failure }}
     </p>
     <template v-if="opened">
+      <segmented-control
+        v-if="choices.length"
+        :model-value="shown"
+        :options="choices"
+        :label="$t('tools.tags.show.label')"
+        dense
+        class="tag-history-batch__shown"
+        @update:model-value="show"
+      />
       <p
-        v-if="!changes.length && !failure"
+        v-if="!changes.length && loading"
         class="text-body-small text-medium-emphasis tag-history-batch__note"
       >
         {{ $t('common.loading') }}
@@ -68,6 +77,7 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import AskDialog from '@/components/AskDialog.vue'
+import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import { describeTagError, listTagChanges, type TagChangeSummary } from '@/services/connect/tagging'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import TagHistoryChange from './TagHistoryChange.vue'
@@ -78,7 +88,7 @@ const PAGE = 50
  * with the albums in it. */
 export default {
   name: 'TagHistoryBatch',
-  components: { AskDialog, TagHistoryChange },
+  components: { AskDialog, SegmentedControl, TagHistoryChange },
   props: {
     change: { type: Object as PropType<TagChangeSummary>, required: true },
     /** The change being undone, by id. */
@@ -89,6 +99,7 @@ export default {
   data() {
     return {
       opened: false,
+      shown: 'all' as 'all' | 'failed',
       // Which reading an answer is for.
       reading: 0,
       changes: [] as TagChangeSummary[],
@@ -113,6 +124,15 @@ export default {
       if (undone) parts.push(this.$t('tools.tags.undone'))
       return parts.join(' · ')
     },
+    /** None where all of them failed, or none did. */
+    choices(): SegmentedOption[] {
+      const { albums, failed } = this.change.batch!
+      if (!albums || !failed) return []
+      return [
+        { value: 'all', title: this.$t('tools.tags.show.all') },
+        { value: 'failed', title: this.$t('tools.tags.show.failed', { n: this.$n(failed) }) },
+      ]
+    },
     /** Only the library's present run can be taken back as a whole. */
     undoable(): boolean {
       const { run } = useTagBulkStore()
@@ -136,6 +156,12 @@ export default {
       if (this.opened) await this.read(0, PAGE)
       else this.reading += 1
     },
+    show(which: string): Promise<void> {
+      this.shown = which === 'failed' ? 'failed' : 'all'
+      this.changes = []
+      this.total = 0
+      return this.read(0, PAGE)
+    },
     more(): Promise<void> {
       return this.read(this.changes.length, PAGE)
     },
@@ -144,7 +170,8 @@ export default {
       this.loading = true
       try {
         const { batch, kind } = this.change
-        const page = await listTagChanges({ batch: batch!.run, kind, offset, limit })
+        const failed = this.shown === 'failed' && this.choices.length > 0
+        const page = await listTagChanges({ batch: batch!.run, kind, failed, offset, limit })
         if (reading !== this.reading) return
         const before = this.changes.slice(0, offset)
         const known = new Set(before.map(({ id }) => id))
@@ -228,6 +255,11 @@ export default {
 
 .tag-history-batch__text {
   flex: 1;
+}
+
+.tag-history-batch__shown {
+  width: fit-content;
+  margin: 0 14px 10px 42px;
 }
 
 .tag-history-batch__note {

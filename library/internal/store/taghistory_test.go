@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -67,6 +68,39 @@ func TestTheHistoryShowsARunAsOneEntry(t *testing.T) {
 
 	of, n, err := st.TagChanges(ctx, TagChangeFilter{Batch: "run", Kind: TagSave, Limit: 2})
 	if err != nil || n != 3 || len(of) != 2 || of[0].ID != "c" || of[1].ID != "b" {
+		t.Errorf("%d %+v %v", n, of, err)
+	}
+	of, n, err = st.TagChanges(ctx, TagChangeFilter{Batch: "run", Kind: TagSave, Failed: true, Limit: 9})
+	if err != nil || n != 2 || of[0].ID != "c" || of[1].ID != "b" {
+		t.Errorf("failed: %d %+v %v", n, of, err)
+	}
+}
+
+func TestTheRunsFailedAttemptsBecomePartOfIt(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t, nil)
+	if err := st.ReplaceBulkRun(ctx, BulkRun{ID: "run", CreatedAt: 100}, []BulkAlbum{
+		{AlbumID: "x", Shown: []byte(`{"id": "x", "name": "Low Tide"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		id, name, state string
+		at              int64
+	}{{"of it", "Low Tide", TagFailed, 100}, {"before it", "Low Tide", TagFailed, 99}, {"another album", "Other", TagFailed, 200}, {"written", "Low Tide", TagDone, 200}} {
+		if err := errors.Join(st.BeginTagChange(ctx, TagChange{ID: c.id, Kind: TagSave, Name: c.name, CreatedAt: c.at}),
+			st.EndTagChange(ctx, c.id, c.state, "", "")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sql, err := os.ReadFile("migrations/0044_tag_change_batch_failed.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(string(sql)); err != nil {
+		t.Fatal(err)
+	}
+	of, n, err := st.TagChanges(ctx, TagChangeFilter{Batch: "run", Kind: TagSave, Limit: 9})
+	if err != nil || n != 1 || of[0].ID != "of it" {
 		t.Errorf("%d %+v %v", n, of, err)
 	}
 }

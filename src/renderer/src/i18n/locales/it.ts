@@ -3263,6 +3263,7 @@ export default {
       none: 'Nessuna modifica.',
       files: 'un file | {n} file',
       albums: 'un album | {n} album',
+      show: { label: 'Quali album', all: 'Tutti', failed: 'Non riusciti ({n})' },
       failures: 'un tentativo non riuscito | {n} tentativi non riusciti',
       renamed: 'un file rinominato | {n} file rinominati',
       wasUndo: 'Annullamento',

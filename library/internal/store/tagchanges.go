@@ -287,6 +287,7 @@ func (s *Store) TagChangeFilePage(ctx context.Context, id string, offset, limit 
 type TagChangeFilter struct {
 	Album, Song   string
 	Batch, Kind   string
+	Failed        bool // only those not written, or not in full
 	Offset, Limit int
 }
 
@@ -305,6 +306,9 @@ func (s *Store) TagChanges(ctx context.Context, f TagChangeFilter) ([]TagChange,
 	if f.Batch != "" {
 		where = append(where, `c.batch = ? AND c.kind = ?`)
 		args = append(args, f.Batch, f.Kind)
+	}
+	if f.Failed {
+		where = append(where, `c.state IN ('failed', 'partial')`)
 	}
 	from := ` FROM tag_change c WHERE ` + strings.Join(where, " AND ")
 	var total int

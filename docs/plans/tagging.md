@@ -122,11 +122,14 @@ would be a tag library of our own.
 - **What TagLib loses in an MP3 is put back** into the copy: with any save it
   drops a year or track without a number in it (`0000`, `A1`, `0/3`) and
   repeats the first of several comments. Lyrics in several languages would
-  lose those.
+  lose those. A comment frame with several values stays byte for byte, unless
+  the comment itself is edited: then the file is refused.
+- **What lies behind the end a WAV or AIFF file says it has stays there**: old
+  tags of another tagger, which TagLib would make part of the file.
 - **An MP3 whose tags TagLib does not see in full is refused**, as a save would
   drop the rest and the check compares only what TagLib shows: a second ID3
-  tag, an empty frame in front of others, UTF-16 without its byte order,
-  several values in one comment.
+  tag, an empty frame in front of others, UTF-16 without its byte order.
+  In WAV, AIFF and DSF also several values in one comment.
 
 The price is that every tagged file is written anew, so a snapshot or a
 backup keeps the old one in full. Measuring avoids that because it touches a
@@ -374,7 +377,8 @@ all: with two libraries joined, album by album takes too long.
   page gets 0.9 MB once, then only what changed. Tried once with a real album
   through connect and MusicBrainz, written and taken back.
 - **The history shows a run as one entry**, its undos as another. Each album
-  stays a change of its own below it, so one can fail or be taken back alone.
+  stays a change of its own below it, so one can fail or be taken back alone;
+  the failed ones can be shown by themselves.
   The whole run can be taken back from there too, until another search
   replaces it.
 - **The library is regrouped after 50 albums or a minute, and at the end**, not
