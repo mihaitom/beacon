@@ -1,8 +1,8 @@
 // How one scene of the Fractal Zoom gives way to the next. A Mandelbrot
-// scene going on into another Mandelbrot scene or a Julia set ends on its
-// minibrot, framed as the next scene opens on the whole set, and cuts
-// there; every other scene drains away into black and the next comes up
-// out of it. Runs the preset's own equations through the cut and checks
+// scene going on into another ends on its minibrot, framed as the next
+// scene opens on the whole set, and cuts there. Into every other scene the
+// zoom dives: the next one comes up in the middle, over the last picture
+// carried along. Runs the preset's own equations through the cut and checks
 // that the frames on either side of it show the same points - whatever the
 // shader does with them, a cut between two different views would show.
 import { describe, expect, it } from 'vitest'
@@ -26,13 +26,6 @@ function zoom(scene: number, next: number, depth: number): () => Vars {
     frame(a)
     return { ...a }
   }
-}
-
-/** The fewest steps (its 2nd percentile) a scene's end view takes to
- * escape, as measured into its row of the scene table. */
-function fewestSteps(scene: number): number {
-  const table = preset.frame_eqs_str.match(/var S=(\[[\s\S]*?\]\]);/)![1]!
-  return (JSON.parse(table) as number[][])[scene]![24]!
 }
 
 type C = [number, number]
@@ -68,10 +61,7 @@ function runToCut(step: () => Vars): { before: Vars; after: Vars } {
 }
 
 describe('Fractal Zoom seams', () => {
-  const SEAMS = MANDELBROT_SCENES.flatMap((scene) => [
-    [scene, (scene + 1) % MANDELBROT_SCENES.length],
-    [scene, RABBIT],
-  ])
+  const SEAMS = MANDELBROT_SCENES.map((scene) => [scene, (scene + 1) % MANDELBROT_SCENES.length])
 
   it.each(SEAMS)('scene %i goes on into scene %i through its minibrot', (scene, next) => {
     const step = zoom(scene, next, 30)
@@ -103,48 +93,49 @@ describe('Fractal Zoom seams', () => {
     }
   })
 
-  it('opens a Julia set out of the whole set, then zooms', () => {
-    const { after } = runToCut(zoom(4, RABBIT, 37))
-    const step = zoom(4, RABBIT, 37)
+  it.each([
+    ['a Mandelbrot scene into a Julia set', 4, RABBIT, 35],
+    ['a Mandelbrot scene into the Burning Ship', 4, BURNING_SHIP, 35],
+    ['a Julia set into a Mandelbrot scene', RABBIT, 0, 25],
+  ])('dives from %s without going dark', (_, scene, next, depth) => {
+    const step = zoom(scene, next, depth)
     let q = step()
-    while (!q.cut) q = step()
-    expect(q.q29).toBe(0)
-    let shaping = 0
-    while (q.q29! < 1) {
-      expect(q.D).toBe(0)
+    while (!q.cut) {
+      // Not through the minibrot, which would open on the whole set.
+      expect(q.q26).toBe(0)
+      expect(q.q30).toBe(0)
       q = step()
-      shaping++
     }
-    expect(after.sc).toBe(RABBIT)
-    // Some seconds of it, at 60 steps a second.
-    expect(shaping).toBeGreaterThan(60)
-    q = step()
-    expect(q.D).toBeGreaterThan(0)
+    expect(q.sc).toBe(next)
+    // The first frame is the last picture, where it was: the two views have
+    // nothing to do with each other.
+    expect([q.q30, q.q13, q.q15, q.q16]).toEqual([1, 1, 0, 0])
+    // Further out than the scene opens, so it has room to come up from.
+    expect(q.D).toBeLessThan(0)
+    let left = q.q30!
+    let frames = 0
+    while (left > 0) {
+      const { D } = q
+      q = step()
+      // q17 tells the shader how much of the old picture went since then.
+      if (q.q30! > 0) expect(q.q17).toBeCloseTo(left - q.q30!, 9)
+      expect(q.q30).toBeLessThan(left)
+      expect(q.D).toBeGreaterThan(D!)
+      expect(q.fade).toBe(1)
+      left = q.q30!
+      frames++
+    }
+    expect(q.sc).toBe(next)
+    // Long enough to be seen, at 60 steps a second.
+    expect(frames).toBeGreaterThan(45)
   })
 
-  it('drains away into black where the next scene is no Mandelbrot or Julia scene', () => {
-    const step = zoom(0, BURNING_SHIP, 79)
-    let q = step()
-    let last = q.q9!
-    let lowest = 1
-    while (!q.cut) {
-      last = q.q9!
-      q = step()
-      lowest = Math.min(lowest, q.fade!)
-      if (!q.cut) expect(q.q9!).toBeLessThanOrEqual(last + 1e-9)
+  it('goes on from a Mandelbrot scene into another one often', () => {
+    let through = 0
+    for (let i = 0; i < 400; i++) {
+      if (MANDELBROT_SCENES.includes(runToCut(zoom(RABBIT, 4, 25.9)).after.nx!)) through++
     }
-    expect(lowest).toBe(1)
-    expect(q.sc).toBe(BURNING_SHIP)
-    // Black on both sides of the cut: before it, a limit far below the
-    // fewest steps the scene's end measured; after it, a step or two,
-    // which nothing in the next scene's first view escapes in.
-    expect(last).toBeLessThan(fewestSteps(0) / 10)
-    expect(q.q9).toBeLessThan(2)
-    expect(q.q26).toBe(0)
-    // And up out of it to the scene's own limit.
-    let rising = q.q9!
-    for (let i = 0; i < 600; i++) rising = step().q9!
-    expect(rising).toBeGreaterThan(250)
+    expect(through).toBeGreaterThan(120)
   })
 
   it('picks the scene after next at each cut', () => {
