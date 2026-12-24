@@ -186,6 +186,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	limitMemory()
+	profileMemory(ctx, filepath.Dir(data.Database()), log)
 	st, err := store.Open(ctx, data.Database())
 	if err != nil {
 		return err

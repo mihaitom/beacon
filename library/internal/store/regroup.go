@@ -91,7 +91,7 @@ type artistRow struct {
 // recognisable, and favourites and ratings follow where they cannot be, see
 // passOn.
 func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFinder) error {
-	songs, err := s.groupSongs(ctx, libraryID)
+	songs, err := s.groupSongs(ctx, libraryID, "TRUE")
 	if err != nil {
 		return err
 	}
@@ -550,7 +550,7 @@ type GroupingPreview struct {
 // together, if any, are meant to be one album: only those of them becoming
 // that is not told, them not being one afterwards is.
 func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[string]tags.Track, together []string) (GroupingPreview, error) {
-	songs, err := s.groupSongs(ctx, libraryID)
+	songs, err := s.groupingSongs(ctx, libraryID, changed, together)
 	if err != nil {
 		return GroupingPreview{}, err
 	}
@@ -611,6 +611,38 @@ func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[
 	slices.Sort(p.Split)
 	slices.Sort(p.Merge)
 	return p, nil
+}
+
+// groupingSongs are the songs GroupingAfter has to know: those named, and all
+// of the albums they are in, by what the last regroup made of them, or would
+// be in. Tagging many albums asks for each of them, and the whole library
+// was 76 MB every time (36,000 songs).
+func (s *Store) groupingSongs(ctx context.Context, libraryID int64, changed map[string]tags.Track, together []string) ([]*groupSong, error) {
+	named, err := s.groupSongs(ctx, libraryID, `id IN (SELECT value FROM json_each(?))`,
+		mustJSON(slices.AppendSeq(slices.Clone(together), maps.Keys(changed))))
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	there := make(map[string]bool, len(named))
+	for _, sg := range named {
+		there[sg.id] = true
+		keys = appendNew(keys, albumKey(sg))
+		if t, ok := changed[sg.id]; ok {
+			keys = appendNew(keys, albumKey(sg.withTags(t)))
+		}
+	}
+	around, err := s.groupSongs(ctx, libraryID, `album_id IN (SELECT id FROM album
+		WHERE library_id = ? AND key IN (SELECT value FROM json_each(?)))`, libraryID, mustJSON(keys))
+	if err != nil {
+		return nil, err
+	}
+	for _, sg := range around {
+		if !there[sg.id] {
+			named = append(named, sg)
+		}
+	}
+	return named, nil
 }
 
 // withTags is the song as the grouping will see it with these tags.
@@ -786,12 +818,13 @@ func appendNew(list []string, values ...string) []string {
 	return list
 }
 
-func (s *Store) groupSongs(ctx context.Context, libraryID int64) ([]*groupSong, error) {
+// groupSongs are a library's songs, those where only holds.
+func (s *Store) groupSongs(ctx context.Context, libraryID int64, only string, args ...any) ([]*groupSong, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT rowid, id, album_id, path, mtime, created_at, album, sort_album,
 		album_artist, album_artists, artists, album_version, mbz_album_id, mbz_release_group_id,
 		compilation, year, original_year, original_date, release_year, release_date,
 		genres, labels, release_types, moods, explicit_status, duration, size, disc, track, has_picture
-		FROM song WHERE library_id = ? AND missing = 0`, libraryID)
+		FROM song WHERE library_id = ? AND missing = 0 AND `+only, append([]any{libraryID}, args...)...)
 	if err != nil {
 		return nil, err
 	}
