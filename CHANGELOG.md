@@ -37,6 +37,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - The emission nebula shows its layers from turquoise to violet, with dark dust in front
   - Neutron stars sit in a nebula of fine threads, and their beams trail behind in a spiral as they turn. Suns have a corona of long rays, and planets' rings are brighter
   - Polar lights are thin, folded curtains standing on an oval round the pole, seen on the night side; on gas giants they are blue-violet
+- The Milkdrop visual Fractal Zoom has better transitions and more depth:
+  - A Mandelbrot zoom that ends on a small copy of the set goes on into it as another Mandelbrot zoom, and more often. It no longer turns into a different fractal right after
+  - Between all other fractals there is no black pause any more: the next one comes up out of the middle while the last one flies past
+  - The patterns look carved, with light from one side, and show their colours where they used to blur into grey
 
 ### Fixed
 
