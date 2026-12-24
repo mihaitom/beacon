@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - The black hole's disc is made of fine, swirling strands of gas with dark lanes between them, brighter and hotter on the side turning towards you, and the flight passes closer to it
   - The emission nebula shows its layers from turquoise to violet, with dark dust in front
   - Neutron stars sit in a nebula of fine threads, and their beams trail behind in a spiral as they turn. Suns have a corona of long rays, and planets' rings are brighter
+  - Polar lights are thin, folded curtains standing on an oval round the pole, seen on the night side; on gas giants they are blue-violet
 
 ### Fixed
 
@@ -45,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The page of an artist with very many albums, such as "Various Artists", opens quickly, and its most played songs show up
 - Settings > Library no longer says Navidrome does the scanning when it is Beacon's own library
 - A song's info dialog no longer shows a BPM of 0 for songs without one
+- Milky Way: storms near a gas giant's pole are no longer cut off in straight lines
 
 ## [2.1.0] - 2026-12-22
 
