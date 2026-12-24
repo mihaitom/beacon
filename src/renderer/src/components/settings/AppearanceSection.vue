@@ -6,10 +6,9 @@
     </div>
     <div class="beacon-panel">
       <div class="setting">
-        <div class="scoped-row">
+        <div class="setting__scoped-row">
           <v-select
             :model-value="appearance.theme"
-            class="scoped-row__control"
             :items="themeItems"
             :label="$t('settings.theme')"
             variant="solo-filled"
@@ -48,10 +47,9 @@
       </div>
 
       <div class="setting">
-        <div class="scoped-row">
+        <div class="setting__scoped-row">
           <v-switch
             :model-value="appearance.adaptiveAccent"
-            class="scoped-row__control"
             color="primary"
             density="compact"
             hide-details
@@ -160,7 +158,8 @@ export default {
       return [
         { id: 'theme', scope: 'device' },
         { id: 'accent', scope: 'device' },
-        { id: 'customThemes', shared: 'customThemes' },
+        // Only there while one of them is chosen.
+        ...(this.selected ? [{ id: 'customThemes', shared: 'customThemes' } as const] : []),
       ]
     },
     appearance() {
@@ -233,19 +232,6 @@ export default {
 </script>
 
 <style scoped>
-/* A control with the marks of where it holds at its end, for a setting
- * whose control is its own heading. */
-.scoped-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.scoped-row__control {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 .theme-option {
   display: inline-flex;
   align-items: center;

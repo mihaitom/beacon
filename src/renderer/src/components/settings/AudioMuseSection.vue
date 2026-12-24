@@ -27,6 +27,7 @@
             class="audiomuse-row__field"
             @keyup.enter="save"
           />
+          <setting-scopes :items="scopeItems" part="url" />
         </div>
 
         <div class="audiomuse-row">
@@ -46,6 +47,7 @@
             @keyup.enter="save"
           />
           <quality-tips :lines="[$t('settings.audiomuseStep1'), $t('settings.audiomuseStep2')]" />
+          <setting-scopes :items="scopeItems" part="key" />
         </div>
 
         <div class="audiomuse-actions">
@@ -120,10 +122,8 @@ export default {
     scopeItems(): ScopeItem[] {
       const settings = this.settings
       return [
-        {
-          scope: 'everyone',
-          lent: !!settings && (settings.urlFromServer || settings.key.fromServer),
-        },
+        { id: 'url', scope: 'everyone', lent: !!settings?.urlFromServer },
+        { id: 'key', scope: 'everyone', lent: !!settings?.key.fromServer },
       ]
     },
     audiomuse() {

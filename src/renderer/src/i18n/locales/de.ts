@@ -1651,9 +1651,9 @@ export default {
       apartHint: 'Ausgeschaltet gilt ein Pfad für alle.',
       templates: 'Vorlagen',
       template: {
-        year: 'Album mit Jahr',
-        plain: 'Album ohne Jahr',
-        discs: 'Jahr vor dem Album, ein Ordner pro CD',
+        year: 'Mit Jahr',
+        plain: 'Ohne Jahr',
+        discs: 'Ordner pro CD',
         custom: 'Eigener Pfad',
       },
       insert: 'Wert einfügen',

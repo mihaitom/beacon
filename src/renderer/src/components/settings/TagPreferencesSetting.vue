@@ -1,10 +1,7 @@
 <template>
   <!-- Nothing with a library older than the setting, which would refuse it. -->
   <div v-if="failure || preferences" class="setting">
-    <div class="tag-preferences__head">
-      <h3 class="text-body-large">{{ $t('settings.tagPreferences.title') }}</h3>
-      <setting-scopes :items="[{ scope: 'everyone' }]" />
-    </div>
+    <h3 class="text-body-large tag-preferences__head">{{ $t('settings.tagPreferences.title') }}</h3>
     <p v-if="failure" class="setting__hint">{{ failure }}</p>
     <template v-if="preferences">
       <p class="setting__description">{{ $t('settings.tagPreferences.hint') }}</p>
@@ -46,13 +43,12 @@ import { describeTagError } from '@/services/connect/tagging'
 import { countryChoices } from '@/services/library/releaseCountries'
 import { RELEASE_TYPES, releaseTypeName } from '@/services/library/releaseTypes'
 import PreferenceList from './PreferenceList.vue'
-import SettingScopes from './SettingScopes.vue'
 
 /** Which editions a MusicBrainz match lists first, for the whole library.
  * On the tab only who edits tags gets. */
 export default {
   name: 'TagPreferencesSetting',
-  components: { PreferenceList, SettingScopes },
+  components: { PreferenceList },
   data() {
     return {
       preferences: null as TagPreferences | null,
@@ -111,10 +107,6 @@ export default {
 
 <style scoped>
 .tag-preferences__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   margin-bottom: 8px;
 }
 

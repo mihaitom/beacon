@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 
 - **The Tools page is easier to find your way around:** every tool has the same layout, and some have clearer names, such as "Loudness & tempo" instead of "Measure" and "Trash" instead of "Deleted"
+- Settings say more consistently where they apply: the icon for "this device", "all accounts" or "synced" is at the section's heading when it holds for all of it, otherwise at each setting
 - The Milkdrop visual Milky Way looks better, at about the same load on the graphics card: finer strands of gas around the black hole, more colourful nebulae, neutron stars with spiralling beams, longer coronas on suns, brighter planet rings and polar lights as folded curtains
 
 ### Fixed

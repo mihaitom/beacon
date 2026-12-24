@@ -1,38 +1,11 @@
 <template>
   <div class="setting library-path">
     <h3 v-if="named" class="text-body-large">{{ libraries[0]!.name }}</h3>
-    <v-radio-group
+    <segmented-control
       v-model="choice"
-      hide-details
-      class="library-path__choices"
-      :aria-label="$t('settings.paths.templates')"
-    >
-      <v-radio
-        v-for="template in PATTERN_TEMPLATES"
-        :key="template.key"
-        :value="template.key"
-        class="library-path__choice"
-      >
-        <template #label>
-          <span class="library-path__label">
-            <span class="text-body-medium">{{
-              $t(`settings.paths.template.${template.key}`)
-            }}</span>
-            <path-trail
-              v-for="example in examplesOf(template)"
-              :key="example"
-              :path="example"
-              class="text-body-small"
-            />
-          </span>
-        </template>
-      </v-radio>
-      <v-radio value="custom" class="library-path__choice">
-        <template #label>
-          <span class="text-body-medium">{{ $t('settings.paths.template.custom') }}</span>
-        </template>
-      </v-radio>
-    </v-radio-group>
+      :options="choices"
+      :label="$t('settings.paths.templates')"
+    />
 
     <div v-if="custom" class="library-path__custom">
       <v-text-field
@@ -62,17 +35,13 @@
         </v-chip>
       </div>
       <p class="setting__hint">{{ $t('settings.paths.syntax', SYNTAX) }}</p>
-      <div v-if="examples.length" class="library-path__examples" aria-live="polite">
-        <span class="eyebrow-label">{{ $t('settings.paths.example') }}</span>
-        <path-trail
-          v-for="example in examples"
-          :key="example"
-          :path="example"
-          class="text-body-medium"
-        />
-      </div>
     </div>
     <p v-else-if="problem" class="text-body-small text-error" role="alert">{{ problem }}</p>
+
+    <div v-if="shown.length" class="library-path__preview" aria-live="polite">
+      <span class="eyebrow-label">{{ $t('settings.paths.example') }}</span>
+      <path-example-tree :paths="shown" />
+    </div>
 
     <div class="library-path__actions">
       <v-btn
@@ -113,7 +82,8 @@ import {
 } from '@/services/connect/filePaths'
 import { updateLibrary, type OwnLibrary } from '@/services/connect/ownLibrary'
 import { describeTagError } from '@/services/connect/tagging'
-import PathTrail from './PathTrail.vue'
+import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
+import PathExampleTree from './PathExampleTree.vue'
 
 /** Handed to the text rather than written in it: vue-i18n reads braces and
  * bars in a message as its own. */
@@ -123,6 +93,12 @@ type Template = (typeof PATTERN_TEMPLATES)[number]
 
 const templateOf = (pattern: string): Template | undefined =>
   PATTERN_TEMPLATES.find((template) => template.pattern === pattern)
+
+const TEMPLATE_ICONS: Record<Template['key'], string> = {
+  year: 'mdi-calendar-blank-outline',
+  plain: 'mdi-album',
+  discs: 'mdi-folder-multiple-outline',
+}
 
 /** How long typing rests before the examples are asked for. */
 const EXAMPLE_DELAY_MS = 250
@@ -134,7 +110,7 @@ const EXAMPLES = 3
  * that makes of a few of their songs. Files named otherwise are renamed on the Tools page. */
 export default {
   name: 'LibraryPathSetting',
-  components: { PathTrail },
+  components: { PathExampleTree, SegmentedControl },
   props: {
     libraries: { type: Array as PropType<OwnLibrary[]>, required: true },
     /** Say which library it is: there are several. */
@@ -175,6 +151,25 @@ export default {
         // A path of one's own starts from what was chosen before.
         if (template) this.pattern = template.pattern
       },
+    },
+    choices(): SegmentedOption[] {
+      return [
+        ...PATTERN_TEMPLATES.map(({ key }) => ({
+          value: key,
+          title: this.$t(`settings.paths.template.${key}`),
+          icon: TEMPLATE_ICONS[key],
+        })),
+        {
+          value: 'custom',
+          title: this.$t('settings.paths.template.custom'),
+          icon: 'mdi-pencil-outline',
+        },
+      ]
+    },
+    /** A template's are there already, so changing between them shows no
+     * paths of the one before. */
+    shown(): string[] {
+      return (this.custom ? undefined : this.templateExamples[this.choice]) ?? this.examples
     },
     /** Those that name their files otherwise until now. */
     outdated(): OwnLibrary[] {
@@ -219,11 +214,6 @@ export default {
           }
         }),
       )
-    },
-    /** One each to compare, all of them for the one chosen. */
-    examplesOf({ key }: Template): string[] {
-      const examples = this.templateExamples[key] ?? []
-      return this.choice === key ? examples : examples.slice(0, 1)
     },
     async show(): Promise<void> {
       const asked = ++this.asked
@@ -298,27 +288,9 @@ export default {
   font-size: 0.8125rem;
 }
 
-.library-path__choice {
-  align-items: flex-start;
-}
-
-.library-path__choice :deep(.v-label) {
-  /* In line with the button, which is taller than one line of text. */
-  padding-block: 10px;
-  opacity: 1;
-}
-
-.library-path__label,
 .library-path__custom {
   display: flex;
   flex-direction: column;
-}
-
-.library-path__label {
-  gap: 2px;
-}
-
-.library-path__custom {
   gap: 12px;
 }
 
@@ -334,9 +306,13 @@ export default {
   margin-inline-start: -10px;
 }
 
-.library-path__examples {
+.library-path__preview {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--beacon-hairline);
+  border-radius: 12px;
+  background: rgba(var(--v-theme-on-surface), 0.03);
 }
 </style>

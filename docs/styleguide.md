@@ -868,6 +868,14 @@ just not removable.
 A `v-switch` is never `inset`: the app's switches are the plain track and
 thumb, the same in settings and on the tools page.
 
+## A choice of a few
+
+`SegmentedControl.vue`, for two to four options with short names, with an
+`icon` each where that helps telling them apart. What an option does is shown
+once below it, for the one chosen, rather than under every option: the file
+paths (`LibraryPathSetting.vue`) show the library's own songs in the folders
+the chosen pattern makes.
+
 ## Advice on a setting
 
 A setting says what it is in its label, and what it does in the `.setting__hint`
@@ -896,7 +904,8 @@ and is weighing compatibility instead.
 A section whose settings do not simply belong to the account says so with
 icons at the end of its heading, `components/settings/SettingScopes.vue` in
 a `.section-head` row: this device only (`scope: 'device'`), all accounts
-(`scope: 'everyone'`, what an administrator sets, a shield), synced with the paired
+(`scope: 'everyone'`, what an administrator sets, a shield; `'server'` for what
+reaches the media server's other accounts, a scan), synced with the paired
 Beacon server (`shared: '<account setting>'`, or `synced` for something with
 its own record of that), and lent by that server and changed there (`lent`).
 A setting of the account carries nothing: that is most of them, and marking
@@ -905,11 +914,14 @@ the rule would only be noise.
 Only icons, so a heading stays a heading; what each one means is its
 tooltip and its accessible name, with `open-on-click` for a phone, the way
 the info buttons do it. While every setting of a section holds alike, the
-icon sits at the end of the section heading. Where they differ (Playback,
-Appearance), the section heading carries none, and each setting carries its
-own at the end of its own heading (`part` with the setting's `id`): the
-label row, or for a select or a switch that is its own heading, the row of
-the control. The marks sit outside the `h2`, so the heading's name is the
+icon sits at the end of the section heading, once, and not at the settings
+too. Where they differ (Playback, Online services), the section heading
+carries none, and each setting carries its own at the end of its own heading
+(`part` with the setting's `id`): the label row, or for a field, a select or a
+switch that is its own heading, the row of the control
+(`.setting__scoped-row`). The list given is what is on show for this account:
+a setting that is hidden must not keep the section from its mark, and one that
+is there must not be left out, an administrator's key among them. The marks sit outside the `h2`, so the heading's name is the
 title alone.
 
 `everyone` is the installation's, so on the desktop app, whose backend

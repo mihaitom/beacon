@@ -2,7 +2,10 @@
   <!-- A non-admin Navidrome account has neither the scan nor the refresh
      - (services/capabilities.ts's libraryScan), and then nothing to show. -->
   <section v-if="hasContent" class="settings-section">
-    <h2 class="section-title">{{ $t('settings.libraryTitle') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.libraryTitle') }}</h2>
+      <setting-scopes :items="scopeItems" />
+    </div>
     <div class="beacon-panel">
       <div v-if="authStore.capabilities.libraryScan" class="setting">
         <p class="setting__description">
@@ -64,7 +67,10 @@
        - CACHE_TTL_MS. Shows real progress since a large Jellyfin library can
        - take a couple of minutes (see stores/library/catalog.ts's refreshLibrary()). -->
       <div v-else-if="authStore.serverType === 'jellyfin'" class="setting">
-        <p class="setting__description">{{ $t('settings.libraryRefreshHint') }}</p>
+        <div class="setting__scoped-row library-section__what">
+          <p class="setting__description">{{ $t('settings.libraryRefreshHint') }}</p>
+          <setting-scopes :items="scopeItems" part="refresh" />
+        </div>
         <!-- Same fixed label, same reason as the scan button above. This
            - one already had somewhere to put its progress; it now carries
            - the count as well, which used to be written invisibly into the
@@ -95,7 +101,10 @@
       <!-- A linked server scans for whoever is its admin, whatever they are
          - on the main one. -->
       <div v-if="linkedFolders.length" class="setting">
-        <p class="setting__description">{{ $t('settings.linkedScanHint') }}</p>
+        <div class="setting__scoped-row library-section__what">
+          <p class="setting__description">{{ $t('settings.linkedScanHint') }}</p>
+          <setting-scopes :items="scopeItems" part="linkedScan" />
+        </div>
         <library-scan-list :folders="linkedFolders" />
       </div>
     </div>
@@ -109,6 +118,7 @@ import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { serverOf } from '@/services/serverIds'
 import LibraryScanList from './LibraryScanList.vue'
+import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 import { libraryHasSettings } from './libraryHasSettings'
 import type { MusicFolder } from '@/types/library'
 
@@ -122,7 +132,7 @@ import type { MusicFolder } from '@/types/library'
  */
 export default {
   name: 'LibrarySection',
-  components: { LibraryScanList },
+  components: { LibraryScanList, SettingScopes },
   created() {
     // A scan may already be running — one this app started before a
     // restart, or one somebody kicked off on the server itself. Asked
@@ -144,6 +154,16 @@ export default {
       return useLibraryFoldersStore().labelledFolders.filter(
         ({ id }) => servers.byKey.get(serverOf(id))?.is_admin,
       )
+    },
+    /** A scan is the server's, for everybody on it; the refresh only
+     * fetches this device's copy again. */
+    scopeItems(): ScopeItem[] {
+      const items: ScopeItem[] = []
+      if (this.authStore.capabilities.libraryScan) items.push({ id: 'scan', scope: 'server' })
+      else if (this.authStore.serverType === 'jellyfin')
+        items.push({ id: 'refresh', scope: 'device' })
+      if (this.linkedFolders.length) items.push({ id: 'linkedScan', scope: 'server' })
+      return items
     },
     scanFolder(): string | null {
       return this.libraryStore.scanFolder
@@ -240,6 +260,14 @@ export default {
 </script>
 
 <style scoped>
+.library-section__what {
+  margin-bottom: 12px;
+}
+
+.library-section__what .setting__description {
+  margin-bottom: 0;
+}
+
 .library-section__folders {
   margin-top: 14px;
 }

@@ -10,6 +10,7 @@ import { useLyricsProvidersStore } from '@/stores/lyricsProviders'
 import { useFanartStore } from '@/stores/fanart'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useAuthStore } from '@/stores/auth'
+import { useServerLinkStore } from '@/stores/serverLink'
 import ServicesSection from '../ServicesSection.vue'
 
 vi.mock('@/services/connect/accountSettings', () => ({
@@ -160,5 +161,40 @@ describe('ServicesSection library lookups', () => {
 
     auth.isAdmin = false
     expect(mountSection().findComponent({ name: 'ExternalInfoSetting' }).exists()).toBe(false)
+  })
+})
+
+describe('ServicesSection marks', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    useServerLinkStore().status = {
+      available: true,
+      linked: true,
+      state: 'connected',
+      shared_settings: [
+        'fanartEnabled',
+        'recommendationsEnabled',
+        'listenbrainzUsername',
+        'lyricsProviders',
+      ],
+    }
+  })
+
+  it("stand at the section while it only has the account's settings", () => {
+    useAuthStore().isAdmin = false
+    const wrapper = mountSection()
+    expect(wrapper.findAll('.section-head .setting-scopes button')).toHaveLength(1)
+    expect(wrapper.findAll('.beacon-panel .setting-scopes button')).toHaveLength(0)
+  })
+
+  it("stand at every setting beside the installation's key", () => {
+    useAuthStore().isAdmin = true
+    const wrapper = mountSection()
+    expect(wrapper.findAll('.section-head .setting-scopes button')).toHaveLength(0)
+    const marks = wrapper.findAll('.setting-scopes button').map((b) => b.attributes('aria-label'))
+    expect(new Set(marks)).toEqual(
+      new Set([i18n.global.t('settings.scope.shared'), i18n.global.t('settings.scope.everyone')]),
+    )
   })
 })

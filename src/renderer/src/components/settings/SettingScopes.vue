@@ -36,8 +36,9 @@ export interface ScopeItem {
    * (`part`). */
   id?: string
   /** `everyone` is the installation's: on the desktop app, whose backend
-   * serves nobody else, that is this device. */
-  scope?: 'device' | 'everyone'
+   * serves nobody else, that is this device. `server` is the media
+   * server's, whose other accounts it reaches from the desktop app too. */
+  scope?: 'device' | 'everyone' | 'server'
   /** An account setting, marked while a pairing shares it. */
   shared?: SharedSetting
   /** Kept in step with the paired Beacon server, by its own record. */
@@ -79,6 +80,7 @@ export default {
       return this.items.map((item) => {
         if (item.lent) return 'lent'
         if (item.synced) return 'shared'
+        if (item.scope === 'server') return 'everyone'
         if (item.scope === 'everyone') return window.api ? 'device' : 'everyone'
         if (item.scope === 'device') return 'device'
         if (item.shared && link.shares(item.shared)) return 'shared'

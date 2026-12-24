@@ -10,14 +10,17 @@
          - under it only keeps the requests on the installation's own
          - limit. -->
       <div class="setting">
-        <v-switch
-          :model-value="fanartStore.enabled"
-          color="primary"
-          density="compact"
-          hide-details
-          :label="$t('settings.fanartEnabled')"
-          @update:model-value="fanartStore.setEnabled(!!$event)"
-        />
+        <div class="setting__scoped-row">
+          <v-switch
+            :model-value="fanartStore.enabled"
+            color="primary"
+            density="compact"
+            hide-details
+            :label="$t('settings.fanartEnabled')"
+            @update:model-value="fanartStore.setEnabled(!!$event)"
+          />
+          <setting-scopes :items="scopeItems" part="fanart" />
+        </div>
         <p class="setting__hint">{{ $t('settings.fanartEnabledHint') }}</p>
         <fanart-key-setting v-if="authStore.managesInstallation" />
       </div>
@@ -28,26 +31,31 @@
          - builder's history and sources need it whether or not the shelf
          - is on. A public name, not a credential. -->
       <div class="setting">
-        <v-switch
-          :model-value="recommendationsStore.enabled"
-          color="primary"
-          density="compact"
-          hide-details
-          :label="$t('settings.recommendations')"
-          @update:model-value="recommendationsStore.setEnabled(!!$event)"
-        />
+        <div class="setting__scoped-row">
+          <v-switch
+            :model-value="recommendationsStore.enabled"
+            color="primary"
+            density="compact"
+            hide-details
+            :label="$t('settings.recommendations')"
+            @update:model-value="recommendationsStore.setEnabled(!!$event)"
+          />
+          <setting-scopes :items="scopeItems" part="recommendations" />
+        </div>
         <p class="setting__hint">{{ $t('settings.recommendationsHint') }}</p>
-        <v-text-field
-          v-model="listenbrainzUsername"
-          :label="$t('settings.listenbrainzUsername')"
-          variant="solo-filled"
-          autocomplete="off"
-          spellcheck="false"
-          hide-details
-          class="services__field"
-          @change="saveListenbrainzUsername"
-          @keyup.enter="saveListenbrainzUsername"
-        />
+        <div class="setting__scoped-row services__field">
+          <v-text-field
+            v-model="listenbrainzUsername"
+            :label="$t('settings.listenbrainzUsername')"
+            variant="solo-filled"
+            autocomplete="off"
+            spellcheck="false"
+            hide-details
+            @change="saveListenbrainzUsername"
+            @keyup.enter="saveListenbrainzUsername"
+          />
+          <setting-scopes :items="scopeItems" part="listenbrainz" />
+        </div>
         <p class="setting__hint">{{ $t('settings.listenbrainzHint') }}</p>
         <external-info-setting v-if="authStore.administersOwnLibrary" />
       </div>
@@ -57,17 +65,20 @@
          - out), not an error, so a hint says what that leaves. -->
       <div class="setting">
         <p class="setting__description">{{ $t('settings.lyricsProvidersHint') }}</p>
-        <v-select
-          :model-value="lyricsProvidersStore.enabled"
-          :items="lyricProviders"
-          :label="$t('settings.lyricsProvidersTitle')"
-          variant="solo-filled"
-          multiple
-          chips
-          closable-chips
-          hide-details
-          @update:model-value="lyricsProvidersStore.setEnabled($event)"
-        />
+        <div class="setting__scoped-row">
+          <v-select
+            :model-value="lyricsProvidersStore.enabled"
+            :items="lyricProviders"
+            :label="$t('settings.lyricsProvidersTitle')"
+            variant="solo-filled"
+            multiple
+            chips
+            closable-chips
+            hide-details
+            @update:model-value="lyricsProvidersStore.setEnabled($event)"
+          />
+          <setting-scopes :items="scopeItems" part="lyrics" />
+        </div>
         <!-- What goes to each provider is in Privacy (About Beacon), with
            - the rest of what leaves the server, rather than here. -->
         <p v-if="lyricsProvidersStore.enabled.length === 0" class="setting__hint">
@@ -110,14 +121,18 @@ export default {
     }
   },
   computed: {
-    // The key carries its own mark: it holds for every account.
     scopeItems(): ScopeItem[] {
-      return [
-        { shared: 'fanartEnabled' },
-        { shared: 'recommendationsEnabled' },
-        { shared: 'listenbrainzUsername' },
-        { shared: 'lyricsProviders' },
+      const items: ScopeItem[] = [
+        { id: 'fanart', shared: 'fanartEnabled' },
+        { id: 'recommendations', shared: 'recommendationsEnabled' },
+        { id: 'listenbrainz', shared: 'listenbrainzUsername' },
+        { id: 'lyrics', shared: 'lyricsProviders' },
       ]
+      // These two never hold like the account's above. They carry their
+      // marks themselves, and here only keep the section from having one.
+      if (this.authStore.managesInstallation) items.push({ scope: 'everyone' })
+      if (this.authStore.administersOwnLibrary) items.push({ scope: 'everyone' })
+      return items
     },
     authStore() {
       return useAuthStore()

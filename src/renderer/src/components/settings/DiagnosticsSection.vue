@@ -32,16 +32,19 @@
       <!-- Only for an account the server lets change it. -->
       <div v-if="authStore.capabilities.logLevelControl" class="setting">
         <p class="setting__description">{{ $t('settings.logLevelHint') }}</p>
-        <v-select
-          v-model="logLevel"
-          :items="logLevelOptions"
-          :label="$t('settings.logLevel')"
-          :loading="logLevelBusy"
-          :disabled="logLevelBusy || logLevel === null"
-          variant="solo-filled"
-          hide-details
-          @update:model-value="onLogLevelChange"
-        />
+        <div class="setting__scoped-row">
+          <v-select
+            v-model="logLevel"
+            :items="logLevelOptions"
+            :label="$t('settings.logLevel')"
+            :loading="logLevelBusy"
+            :disabled="logLevelBusy || logLevel === null"
+            variant="solo-filled"
+            hide-details
+            @update:model-value="onLogLevelChange"
+          />
+          <setting-scopes :items="scopeItems" part="logLevel" />
+        </div>
       </div>
     </div>
     <DiagnosticsSummaryDialog v-model="summaryOpen" :compact="compact" />
@@ -84,7 +87,10 @@ export default {
   },
   computed: {
     scopeItems(): ScopeItem[] {
-      return this.authStore.capabilities.logLevelControl ? [{ scope: 'everyone' }] : []
+      // The report above the log level is for whoever asks for it.
+      return this.authStore.capabilities.logLevelControl
+        ? [{ id: 'report' }, { id: 'logLevel', scope: 'everyone' }]
+        : []
     },
     authStore() {
       return useAuthStore()

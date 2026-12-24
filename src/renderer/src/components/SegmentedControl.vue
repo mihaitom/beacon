@@ -24,7 +24,8 @@
       :aria-checked="modelValue === option.value"
       @click="$emit('update:modelValue', option.value)"
     >
-      {{ option.title }}
+      <v-icon v-if="option.icon" :icon="option.icon" size="18" class="segmented__icon" />
+      <span>{{ option.title }}</span>
     </button>
   </div>
 </template>
@@ -35,6 +36,7 @@ import type { PropType } from 'vue'
 export interface SegmentedOption {
   title: string
   value: string
+  icon?: string
 }
 
 export default {
@@ -75,6 +77,10 @@ export default {
 }
 
 .segmented__option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   flex: 1;
   padding: 8px;
   border-radius: 8px;
@@ -99,6 +105,15 @@ export default {
   color: rgb(var(--v-theme-on-surface));
   font-weight: 600;
 }
+
+.segmented__icon {
+  flex: none;
+}
+
+.segmented__option--active .segmented__icon {
+  color: rgb(var(--v-theme-primary));
+}
+
 .segmented--dense .segmented__option {
   padding: 5px 8px;
   font-size: 0.75rem;

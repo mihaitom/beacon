@@ -531,6 +531,19 @@ body {
   margin-bottom: 0;
 }
 
+/* A control that is its own heading, with the marks of where it holds
+ * (SettingScopes.vue) at its end. */
+.setting__scoped-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting__scoped-row > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* Reads before the control it introduces; the hint below reads after one.
  * Two names rather than one class plus a modifier, because which side of
  * the control a line belongs on is the whole difference between them. */

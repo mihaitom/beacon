@@ -1,6 +1,9 @@
 <template>
   <section v-if="visible" class="settings-section">
-    <h2 class="section-title">{{ $t('settings.serverLinkTitle') }}</h2>
+    <div class="section-head">
+      <h2 class="section-title">{{ $t('settings.serverLinkTitle') }}</h2>
+      <setting-scopes :items="[{ scope: 'device' }]" />
+    </div>
     <div class="beacon-panel server-link">
       <div class="server-link__head">
         <div class="link-figure" :class="`link-figure--${figureState}`" aria-hidden="true">
@@ -152,6 +155,7 @@
 </template>
 
 <script lang="ts">
+import SettingScopes from './SettingScopes.vue'
 import { syncWithAccount } from '@/services/accountScopedStores'
 import { pollingAllowed } from '@/services/connect/pollGate'
 import { timeAgo } from '@/services/relativeTime'
@@ -187,6 +191,7 @@ const SHARED_ITEMS = [
  */
 export default {
   name: 'ServerLinkSection',
+  components: { SettingScopes },
   data() {
     return {
       url: '',

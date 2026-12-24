@@ -119,10 +119,25 @@ describe('LibraryPathSetting', () => {
     expect(wrapper.find('input[type="text"]').exists()).toBe(false)
     expect(wrapper.text()).toContain(t('settings.paths.template.plain'))
 
-    await wrapper.find(`input[value="${second.key}"]`).setValue(true)
+    await button(`settings.paths.template.${second.key}`)!.trigger('click')
     await button('common.save')!.trigger('click')
     await flushPromises()
     expect(updateLibrary).toHaveBeenCalledWith(7, { pattern: second.pattern })
+  })
+
+  it('shows the songs as the chosen template would lay them out, shared folders once', async () => {
+    const [first, second] = PATTERN_TEMPLATES
+    vi.mocked(pathExamples).mockImplementation(async (_id, pattern) =>
+      pattern === second.pattern
+        ? ['Artist/Album/1.mp3', 'Artist/Other/2.mp3']
+        : ['Artist/Album (2004)/1.mp3'],
+    )
+    const { wrapper, button } = await mountIt({ ...library, pattern: first.pattern })
+    const names = () => wrapper.findAll('li > span').map((row) => row.text())
+    expect(names()).toEqual(['Artist', 'Album (2004)', '1.mp3'])
+
+    await button(`settings.paths.template.${second.key}`)!.trigger('click')
+    expect(names()).toEqual(['Artist', 'Album', '1.mp3', 'Other', '2.mp3'])
   })
 
   it('saves one path for several libraries, to those that have another', async () => {
@@ -148,7 +163,7 @@ describe('LibraryPathSetting', () => {
   it('starts a path of its own from the template chosen', async () => {
     const [first] = PATTERN_TEMPLATES
     const { wrapper, button } = await mountIt({ ...library, pattern: first.pattern })
-    await wrapper.find('input[value="custom"]').setValue(true)
+    await button('settings.paths.template.custom')!.trigger('click')
     expect(wrapper.find<HTMLInputElement>('input[type="text"]').element.value).toBe(first.pattern)
     expect(button('common.save')).toBeUndefined()
   })

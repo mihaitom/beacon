@@ -52,6 +52,11 @@ describe('SettingScopes', () => {
     expect(marks([{ scope: 'everyone' }])).toEqual([t('settings.scope.device')])
   })
 
+  it("marks the media server's as everyone's on the desktop app too", () => {
+    ;(window as unknown as { api: unknown }).api = {}
+    expect(marks([{ scope: 'server' }])).toEqual([t('settings.scope.everyone')])
+  })
+
   it('marks what the paired server lends rather than this device', () => {
     ;(window as unknown as { api: unknown }).api = {}
     expect(marks([{ scope: 'everyone', lent: true }])).toEqual([t('settings.scope.lent')])

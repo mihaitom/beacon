@@ -69,6 +69,23 @@ describe('AudioMuseSection', () => {
     wrapper.unmount()
   })
 
+  it('says it at each field where only the address is lent', async () => {
+    vi.mocked(getAudioMuseSettings).mockResolvedValue({
+      ...LENT,
+      key: { ...LENT.key, fromServer: false },
+    })
+    const wrapper = mountSection()
+    await flushPromises()
+
+    expect(wrapper.find('.section-head .setting-scopes').exists()).toBe(false)
+    const marks = wrapper.findAll('.setting-scopes button').map((b) => b.attributes('aria-label'))
+    expect(marks).toEqual([
+      i18n.global.t('settings.scope.lent'),
+      i18n.global.t('settings.scope.everyone'),
+    ])
+    wrapper.unmount()
+  })
+
   it('says that an address the paired server lends comes from there, not from this device', async () => {
     ;(window as unknown as { api: unknown }).api = {}
     try {

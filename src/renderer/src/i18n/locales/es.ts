@@ -1636,9 +1636,9 @@ export default {
       apartHint: 'Si está desactivado, una ruta vale para todas.',
       templates: 'Plantillas',
       template: {
-        year: 'Álbum con año',
-        plain: 'Álbum sin año',
-        discs: 'Año antes del álbum, una carpeta por disco',
+        year: 'Con año',
+        plain: 'Sin año',
+        discs: 'Carpeta por disco',
         custom: 'Ruta propia',
       },
       insert: 'Insertar un valor',

@@ -3,7 +3,7 @@
      - beside this Beacon: the library's own lookups, which serve every
      - account and other apps whatever one account's switch above says. -->
   <div class="external-info">
-    <div class="external-info__row">
+    <div class="setting__scoped-row">
       <v-switch
         :model-value="on"
         :loading="busy"
@@ -74,11 +74,5 @@ export default {
 <style scoped>
 .external-info {
   margin-top: 18px;
-}
-
-.external-info__row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 </style>

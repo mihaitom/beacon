@@ -36,6 +36,17 @@ describe('AppearanceSection', () => {
     expect(wrapper.find('.custom-colors').exists()).toBe(true)
   })
 
+  it('says so once while everything on show is for this device alone', async () => {
+    const wrapper = mountSection()
+    const marks = (within: string) => wrapper.findAll(`${within} .setting-scopes button`).length
+    expect([marks('.section-head'), marks('.beacon-panel')]).toEqual([1, 0])
+
+    // A theme of one's own is the account's: each says it for itself.
+    useAppearanceStore().addCustomTheme('Mine')
+    await wrapper.vm.$nextTick()
+    expect([marks('.section-head'), marks('.beacon-panel')]).toEqual([0, 2])
+  })
+
   it('warns about an accent that does not stand out from its background', async () => {
     const store = useAppearanceStore()
     store.addCustomTheme('Mine')
