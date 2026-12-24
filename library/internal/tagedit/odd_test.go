@@ -130,8 +130,6 @@ func TestID3TagsLeftAlone(t *testing.T) {
 		"a second tag":                     append(id3Tag(4, frame4("TIT2", "\x03Tone")), id3Tag(3, frame3("POPM", "a@b\x00\xc4"))...),
 		"UTF-16 without its byte order":    id3Tag(3, frame3("TIT2", "\x01T\x00o\x00"), frame3("TALB", "\x00Album")),
 		"a comment like that":              id3Tag(3, frame3("COMM", "\x01eng\xff\xfe\x00\x00T\x00")),
-		"a comment of two values":          id3Tag(4, frame4("COMM", "\x03eng\x00a\x00b")),
-		"lyrics of two values":             id3Tag(4, frame4("USLT", "\x03eng\x00a\x00b")),
 		"a version from after this Beacon": id3Tag(5, frame4("TIT2", "\x03Tone")),
 	}
 	for name, tag := range cases {

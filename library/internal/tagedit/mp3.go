@@ -12,6 +12,7 @@ import (
 // a year or track TagLib finds no number in ("0000", a record's "A1") is
 // lost with any save, and of several comments the first is there twice.
 // Several comments or lyrics also lose their languages, in one TXXX frame.
+// And of a comment that itself has several values only the first is left.
 var mp3Lost = []string{"DATE", "TRACKNUMBER", "COMMENT", "LYRICS"}
 
 // inLanguages are those of them with a language, and their frames.
@@ -60,18 +61,24 @@ func restoreMP3(path, original string, after map[string][]string, changed []stri
 			put[key] = mp3Frames(key, after[key])
 		}
 	}
-	if len(put) == 0 {
+	_, were, err := leadingFrames(original)
+	if err != nil {
+		return err
+	}
+	// Beside such a comment TagLib may lose others too: all are put back.
+	several := slices.ContainsFunc(were, id3Frame.several)
+	if len(put) == 0 && !several {
 		return nil
+	}
+	unchanged := func(f id3Frame) bool {
+		key := f.languageKey()
+		return key != "" && !slices.Contains(changed, key)
 	}
 	for key := range inLanguages {
 		if put[key] == nil || slices.Contains(changed, key) {
 			continue
 		}
-		_, frames, err := leadingFrames(original)
-		if err != nil {
-			return err
-		}
-		frames = slices.DeleteFunc(frames, func(f id3Frame) bool { return f.lostKey() != key })
+		frames := slices.DeleteFunc(slices.Clone(were), func(f id3Frame) bool { return f.lostKey() != key })
 		// None, if they come from an APE tag.
 		if len(frames) > 0 {
 			put[key] = frames
@@ -85,7 +92,32 @@ func restoreMP3(path, original string, after map[string][]string, changed []stri
 	for _, key := range mp3Lost {
 		frames = append(frames, put[key]...)
 	}
+	if several {
+		frames = slices.DeleteFunc(frames, unchanged)
+		frames = append(frames, slices.DeleteFunc(were, func(f id3Frame) bool { return !unchanged(f) })...)
+	}
 	return replaceID3(path, size, frames)
+}
+
+// languageKey is the tag TagLib makes of a frame with a comment or lyrics,
+// "" for any other frame.
+func (f id3Frame) languageKey() string {
+	texts := f.texts()
+	if len(texts) == 0 {
+		return ""
+	}
+	name := asciiUpper(decodeID3(f.content[0], texts[0]))
+	for key, id := range inLanguages {
+		switch {
+		case f.id == id && name == "":
+			return key
+		case f.id == id && name != key:
+			return key + ":" + name
+		case (f.id == id || f.id == "TXXX") && (name == key || strings.HasPrefix(name, key+":")):
+			return name
+		}
+	}
+	return ""
 }
 
 func mp3Frames(key string, values []string) []id3Frame {

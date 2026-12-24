@@ -66,6 +66,15 @@ func (c *content) id3Frames(tag []byte) error {
 	if err != nil {
 		return err
 	}
+	for _, f := range frames {
+		if !f.several() {
+			continue
+		}
+		if !c.mp3 {
+			return unsupported("a %s frame with several values", f.id)
+		}
+		c.keep("ID3 "+f.id, f.content) // restoreMP3
+	}
 	return c.keepFrames("", frames, major)
 }
 
@@ -145,6 +154,16 @@ func (f id3Frame) texts() [][]byte {
 	return append(out, b[from:])
 }
 
+// several says whether a comment or lyrics have more than the one value they
+// may. TagLib reads the first, and writes only that.
+func (f id3Frame) several() bool {
+	if f.id != "COMM" && f.id != "USLT" {
+		return false
+	}
+	texts := f.texts()
+	return len(texts) > 2 && slices.ContainsFunc(texts[2:], func(b []byte) bool { return len(bytes.Trim(b, "\x00")) > 0 })
+}
+
 // legible refuses a text TagLib reads as empty or in part, and then drops:
 // nothing of that shows in the tags compared.
 func (f id3Frame) legible() error {
@@ -155,9 +174,6 @@ func (f id3Frame) legible() error {
 	first := texts[:1] // whose byte order the others share
 	if f.id == "COMM" || f.id == "USLT" {
 		first = texts[:min(len(texts), 2)]
-		if slices.ContainsFunc(texts[len(first):], func(b []byte) bool { return len(bytes.Trim(b, "\x00")) > 0 }) {
-			return unsupported("a %s frame with several values", f.id)
-		}
 	}
 	for _, b := range first {
 		if f.content[0] == 1 && len(b) > 0 && !bytes.HasPrefix(b, []byte{0xFF, 0xFE}) && !bytes.HasPrefix(b, []byte{0xFE, 0xFF}) {

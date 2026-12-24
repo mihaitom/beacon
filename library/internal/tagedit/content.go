@@ -26,6 +26,7 @@ type content struct {
 	// kept are the things inside the tags TagLib does not show, a rating
 	// or a chapter, with how often each is there. None may go missing.
 	kept map[string]int
+	mp3  bool
 }
 
 func newContent() *content {
@@ -116,6 +117,7 @@ func readContent(path string, tags map[string][]string) (*content, error) {
 	switch ext {
 	case ".mp3":
 		// It may start with anything, as players look for the first frame.
+		c.mp3 = true
 		if ok = !is(0, "RIFF") && !is(4, "ftyp") && !is(0, "OggS"); ok {
 			err = c.framed(r, ext)
 		}
