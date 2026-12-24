@@ -20,6 +20,10 @@ on a device, what is decided and what is not.
 - [Sonos: pause and stop fail once the speaker is pulled into another group](casting/sonos-pause-fails-as-group-member.md) - never seen, probably small; reproduce before fixing
 - [One device dropping out of a multi-target cast is never surfaced](../investigations/casting/multi-target-drop-not-surfaced.md) - shelved 2026-08-28, no small fix; the analysis is an investigation
 
+## Playback
+
+- [Keep playing while the media server restarts](playback/keep-playing-while-the-media-server-restarts.md) - ffmpeg's part measured, the fix is known; a song is cut off after a few seconds of 502
+
 ## Radio
 
 - [Radio stations are global instead of per account](radio/stations-per-account.md) - the migration is decided (every account branches off the existing list), not built
