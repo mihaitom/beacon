@@ -1152,6 +1152,29 @@ async def best(
     return await _part_of(files, artist, album, preferences) or likely
 
 
+async def best_of(
+    editions: list[str],
+    files: list[File],
+    artist: str = "",
+    album: str = "",
+    complete: bool = False,
+) -> dict | None:
+    """The first of these releases the files surely are, with none missing
+    where `complete`."""
+    want = wanted(files, artist, album)
+    unnumbered = [replace(f, track="", disc="") for f in files]
+    for id in editions:
+        release = await _still_there(id)
+        if not release:
+            continue
+        # Another edition may count differently (_surely_on).
+        for listed in (files, unnumbered):
+            verdict = await asyncio.to_thread(_verdict, release, listed, want)
+            if verdict and (verdict["clear"] or (verdict["incomplete"] and not complete)):
+                return verdict
+    return None
+
+
 async def _still_there(id: str) -> dict | None:
     """The release, None if it was removed since the search listed it."""
     try:

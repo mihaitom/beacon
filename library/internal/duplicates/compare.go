@@ -25,6 +25,13 @@ func SameTitle(a, b store.DuplicateCandidate) bool {
 		!placeholderArtists[artist] && artist == primaryArtist(b.Artist)
 }
 
+// Letters is a text by its letters and digits alone, without case or accents:
+// file names lack or replace the rest.
+func Letters(s string) string { return normalize(s) }
+
+// PrimaryArtist is the first of those a credit names, as Letters.
+func PrimaryArtist(credit string) string { return primaryArtist(credit) }
+
 // SameLength: they need no comparing by ear.
 func SameLength(a, b store.DuplicateCandidate) bool {
 	return sameLength(context.Background(), &candidate{DuplicateCandidate: a}, &candidate{DuplicateCandidate: b}, true, nil)

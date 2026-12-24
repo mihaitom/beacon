@@ -95,6 +95,8 @@ type AlbumSong struct {
 	Album string
 	Track int
 	Disc  int
+	// Untitled: its title is the file's name.
+	Untitled bool
 }
 
 // AlbumNames are a library's albums, their names by their ids.
@@ -118,7 +120,7 @@ func (s *Store) AlbumNames(ctx context.Context, libraryID int64) (map[string]str
 // AlbumSongs are the present songs of these albums.
 func (s *Store) AlbumSongs(ctx context.Context, albums []string) ([]AlbumSong, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.library_id, l.path, s.path, s.suffix, s.bitrate,
-		s.size, s.mtime, s.duration, s.artist, s.title, s.mbz_recording_id, s.album, s.track, s.disc
+		s.size, s.mtime, s.duration, s.artist, s.title, s.mbz_recording_id, s.album, s.track, s.disc, s.untitled
 		FROM json_each(?) j JOIN song s ON s.album_id = j.value JOIN library l ON l.id = s.library_id
 		WHERE s.missing = 0 ORDER BY s.path`, mustJSON(albums))
 	if err != nil {
@@ -129,12 +131,23 @@ func (s *Store) AlbumSongs(ctx context.Context, albums []string) ([]AlbumSong, e
 	for rows.Next() {
 		var c AlbumSong
 		if err := rows.Scan(&c.ID, &c.LibraryID, &c.LibraryPath, &c.Path, &c.Suffix, &c.Bitrate, &c.Size, &c.Mtime,
-			&c.Duration, &c.Artist, &c.Title, &c.Recording, &c.Album, &c.Track, &c.Disc); err != nil {
+			&c.Duration, &c.Artist, &c.Title, &c.Recording, &c.Album, &c.Track, &c.Disc, &c.Untitled); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// Editions are the MusicBrainz releases of a release group there are albums
+// of, those with the most songs first.
+func (s *Store) Editions(ctx context.Context, releaseGroup string) ([]string, error) {
+	if releaseGroup == "" {
+		return nil, nil
+	}
+	return s.strings(ctx, `SELECT lower(mbz_album_id) FROM album
+		WHERE missing = 0 AND lower(mbz_release_group_id) = lower(?) AND mbz_album_id != ''
+		GROUP BY 1 ORDER BY sum(song_count) DESC, 1`, releaseGroup)
 }
 
 // ImportReplacement is a song in place that is to take over an old one's.

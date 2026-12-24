@@ -318,6 +318,11 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   be taken in all the same, and gets a name of its own.
 - **The same song** is told as the duplicates are (`duplicates/compare.go`):
   versions stay apart, and where lengths differ the fingerprints decide.
+- **A damaged file without tags** is told by its name (2026-12-24,
+  `importing/nameless.go`), since a WAV damaged by another tagger often has none
+  that can be read: folder, artist, title, number and length all have to agree,
+  and the damage has to show. Tried against a library of 36,000 songs: all 19
+  such files found, nothing else.
 - **Replacing** (decided 2026-12-23): only where an administrator ticks it. The
   new file goes to the old one's folder; once a scan has read it, the old one
   is set aside as a resolved duplicate (`import_replace` remembers that over a
@@ -414,9 +419,9 @@ editions, for the import folder and for many albums at once
 - First planned and dropped: holding back albums with gaps in their track
   numbers until everything is read. Many collections are single songs, and gaps
   say nothing. Only a folder of the same name still to be read is waited for.
-- Open: an import whose album is in the library already as another edition
-  becomes a second album there. Tagging many albums finds and joins it
-  afterwards.
+- **An import takes the edition the library has the album in** (2026-12-24),
+  where the files fit that as surely as the one found: a complete album is not
+  made an incomplete one. An edition the files name stays.
 
 ## Listening
 

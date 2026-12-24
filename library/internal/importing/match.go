@@ -62,6 +62,7 @@ type release struct {
 	Title        string `json:"title"`
 	Artist       string `json:"artist"`
 	ReleaseGroup string `json:"releaseGroup"`
+	Own          bool   `json:"own"` // the files name it
 }
 
 func (m *Match) release() release {
@@ -97,6 +98,10 @@ type MatchRequest struct {
 	TagPreferences json.RawMessage `json:"tagPreferences"`
 	// Together: the files are parts that may be one album (Match.Joins).
 	Together bool `json:"together,omitempty"`
+	// Editions: only these releases are asked about, the first that the files
+	// fit without a doubt, and Complete, with none missing.
+	Editions []string `json:"editions,omitempty"`
+	Complete bool     `json:"complete,omitempty"`
 }
 
 // Matcher asks MusicBrainz and the cover archives.
@@ -286,10 +291,40 @@ func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) 
 	if err != nil || m == nil {
 		return nil, err
 	}
+	if m, err = j.asThere(ctx, req, m); err != nil {
+		return nil, err
+	}
 	m.Judged = Judging
 	m.describe(a.songs)
 	return m, nil
 }
+
+// asThere is the match with the edition the library has the album in, where
+// the files fit that as surely: else the new songs would be a second album
+// beside the others.
+func (j *Job) asThere(ctx context.Context, req MatchRequest, m *Match) (*Match, error) {
+	r := m.release()
+	if r.Own || (req.Together && !m.Joins) {
+		return m, nil
+	}
+	editions, err := j.store.Editions(ctx, r.ReleaseGroup)
+	if err != nil {
+		return nil, err
+	}
+	if len(editions) == 0 || slices.Contains(editions, strings.ToLower(r.ID)) {
+		return m, nil
+	}
+	req.Together, req.Editions, req.Complete = false, editions[:min(len(editions), maxEditions)], m.Clear
+	there, err := j.matcher.Match(ctx, req)
+	if err != nil || there == nil {
+		return m, err
+	}
+	there.Joins = m.Joins
+	return there, nil
+}
+
+// maxEditions is how many editions of an album are asked about.
+const maxEditions = 5
 
 // describe works out what the songs' tags would be, unless that is known.
 func (m *Match) describe(songs []*song) {

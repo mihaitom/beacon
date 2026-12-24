@@ -505,3 +505,33 @@ async def test_only_songs_that_can_be_told_by_length_are_looked_for(monkeypatch)
     assert (await tag_match.best(files))["release"]["id"] == BARE
     sought = [params["query"] for path, params in asked if path == "recording"]
     assert len(sought) == 3 and not any("Harbour" in query for query in sought)
+
+
+async def test_the_edition_there_is_taken_only_where_the_files_surely_fit(musicbrainz):
+    asked, answers = musicbrainz
+    extra = ("Afterglow", 222)
+    editions(answers, edition(BARE, SONGS), edition(DELUXE, [extra, *SONGS]))
+    files = album_files()
+    found = await tag_match.best_of([DELUXE], files)
+    # Numbered differently there.
+    assert (found["release"]["id"], found["incomplete"]) == (DELUXE, True)
+    assert found["fields"]["1"]["track"] == ["2"]
+    assert await tag_match.best_of([DELUXE], files, complete=True) is None
+    either = await tag_match.best_of([DELUXE, BARE], files, complete=True)
+    assert either["release"]["id"] == BARE
+    more = [*files, file("x", extra[0], 5, extra[1])]
+    assert await tag_match.best_of([BARE], more) is None
+    assert await tag_match.best_of([uid(404)], files) is None  # gone from MusicBrainz
+    assert "release" not in [path for path, _ in asked]  # nothing is searched for
+
+
+def test_the_route_asks_about_the_editions_there(client, library, monkeypatch):
+    asked = []
+
+    async def best_of(editions, files, artist, album, complete):
+        asked.append((editions, [f.id for f in files], complete))
+
+    monkeypatch.setattr(tag_match, "best_of", best_of)
+    body = {"files": [{"id": "s1"}], "editions": [BARE, "../x"], "complete": True}
+    r = client.post("/library-import/match", json=body, headers=HEADERS)
+    assert (r.status_code, r.json(), asked) == (200, {"match": None}, [([BARE], ["s1"], True)])

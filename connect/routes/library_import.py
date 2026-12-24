@@ -30,6 +30,10 @@ class ImportedAlbum(BaseModel):
     album: Text = ""
     # Parts that may be one album: only an edition with all of them counts.
     together: bool = False
+    # The releases the library has the album in already: only these are looked
+    # at, and with `complete` only for an album none of whose songs is missing.
+    editions: list[Text] = Field(default_factory=list, max_length=20)
+    complete: bool = False
     # The library's setting of that name.
     tagPreferences: dict = Field(default_factory=dict)
 
@@ -39,8 +43,13 @@ async def match(req: ImportedAlbum, x_library_token: str | None = Header(default
     check_library_token(x_library_token)
     preferences = tag_match.Preferences.of({"tagPreferences": req.tagPreferences})
     try:
-        look = tag_match.best_together if req.together else tag_match.best
-        found = await look(_files(req.files), req.artist, req.album, preferences)
+        files = _files(req.files)
+        if req.editions:
+            editions = [id for text in req.editions if (id := tag_match.mbid(text))]
+            found = await tag_match.best_of(editions, files, req.artist, req.album, req.complete)
+        else:
+            look = tag_match.best_together if req.together else tag_match.best
+            found = await look(files, req.artist, req.album, preferences)
     except tag_match.ReleaseNotFound:
         found = None  # merged or removed since the search listed it
     except tag_match.Unavailable as e:

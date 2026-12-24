@@ -15,6 +15,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 // What a library has already, told as the duplicates are: the same version of
@@ -62,6 +63,9 @@ type shelf struct {
 	songs  map[string][]store.AlbumSong
 	known  map[string]*There            // what was found, by song and match
 	placed map[string][]store.AlbumSong // by album name
+	// Songs without tags, by the album their folder is named after; nil
+	// until read.
+	nameless map[string][]nameless
 }
 
 // shelfAge is how long what a library has is taken as read: tags can change
@@ -191,8 +195,22 @@ func (x *shelf) find(ctx context.Context, listen bool, as ...store.AlbumSong) (*
 			}
 		}
 	}
+	var byName []nameless
+	if len(near) == 0 {
+		var err error
+		if byName, err = x.namelessLike(ctx, as); err != nil {
+			x.mu.Unlock()
+			return nil, err
+		}
+	}
 	x.mu.Unlock()
 	mine := as[0]
+	for _, n := range byName {
+		// A whole file without tags may be anything.
+		if tagwrite.Broken(ondisk.Path(n.LibraryPath, n.Path)) {
+			near = append(near, n.AlbumSong)
+		}
+	}
 	slices.SortStableFunc(near, func(a, b store.AlbumSong) int {
 		return cmp.Compare(math.Abs(a.Duration-mine.Duration), math.Abs(b.Duration-mine.Duration))
 	})
