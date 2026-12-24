@@ -107,8 +107,11 @@ type Job struct {
 	mu       sync.Mutex
 	progress map[string]Progress // of the changes being written
 	// ungrouped is what was written since its library was regrouped
-	// (Request.Later). Lost with a stop: the scan at the start regroups.
+	// (Request.Later). Lost with a stop, so a library not in regrouped,
+	// those regrouped since the start, may have some nobody knows of: the
+	// scan at the start fails if its folder is not there yet.
 	ungrouped map[int64]*ungrouped
+	regrouped map[int64]bool
 }
 
 // ungrouped are the songs written, and the folders they lie in.
@@ -122,7 +125,8 @@ type Progress struct{ Done, Total int }
 
 // New is a job keeping replaced pictures in coverDir.
 func New(s *store.Store, sc *scanner.Scanner, coverDir string, log *slog.Logger) *Job {
-	return &Job{store: s, scanner: sc, covers: covers{coverDir}, log: log, progress: map[string]Progress{}, ungrouped: map[int64]*ungrouped{}}
+	return &Job{store: s, scanner: sc, covers: covers{coverDir}, log: log, progress: map[string]Progress{},
+		ungrouped: map[int64]*ungrouped{}, regrouped: map[int64]bool{}}
 }
 
 // File is a song's file as the editor gets it.
@@ -324,7 +328,8 @@ func sameTags(a, b map[string][]string) bool {
 	return true
 }
 
-func (j *Job) warnings(ctx context.Context, steps []step, together []string) ([]Warning, error) {
+// tagsAfter are the songs' tags once the steps are done, by library.
+func tagsAfter(steps []step) map[int64]map[string]tags.Track {
 	perLibrary := map[int64]map[string]tags.Track{}
 	for _, s := range steps {
 		if perLibrary[s.song.LibraryID] == nil {
@@ -332,8 +337,12 @@ func (j *Job) warnings(ctx context.Context, steps []step, together []string) ([]
 		}
 		perLibrary[s.song.LibraryID][s.song.ID] = tags.Parse(s.after)
 	}
+	return perLibrary
+}
+
+func (j *Job) warnings(ctx context.Context, steps []step, together []string) ([]Warning, error) {
 	out := []Warning{}
-	for id, changed := range perLibrary {
+	for id, changed := range tagsAfter(steps) {
 		after, err := j.store.GroupingAfter(ctx, id, changed, together, j.ungroupedSongs(id))
 		if err != nil {
 			return nil, err
@@ -426,6 +435,9 @@ func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, 
 		}
 		if total == 0 {
 			return 0, nil, nil
+		}
+		if err := j.regroupFirst(ctx, steps); err != nil {
+			return 0, nil, err
 		}
 		warnings, err := j.warnings(ctx, steps, together)
 		if err != nil {
@@ -724,6 +736,36 @@ func (j *Job) regroup(ctx context.Context, lib store.Library, dirs []string) err
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	delete(j.ungrouped, lib.ID)
+	j.regrouped[lib.ID] = true
+	return nil
+}
+
+// regroupFirst regroups the libraries of the steps where that cannot wait
+// until they are written: what they join or replace would not be seen.
+func (j *Job) regroupFirst(ctx context.Context, steps []step) error {
+	after := tagsAfter(steps)
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return err
+	}
+	for _, lib := range libs {
+		if after[lib.ID] == nil {
+			continue
+		}
+		j.mu.Lock()
+		due := !j.regrouped[lib.ID]
+		j.mu.Unlock()
+		if !due {
+			if due, err = j.store.TakesOver(ctx, lib.ID, after[lib.ID], j.ungroupedSongs(lib.ID)); err != nil {
+				return err
+			}
+		}
+		if due {
+			if err := j.regroup(ctx, lib, nil); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 

@@ -348,8 +348,6 @@ func run() error {
 		},
 	})
 
-	go many.Run(ctx)
-
 	mux := http.NewServeMux()
 	mux.Handle("/rest/", api.Handler())
 	mux.Handle(ownapi.Prefix, own.Handler())
@@ -371,6 +369,8 @@ func run() error {
 
 	sc.Start(ctx)
 	rewatch()
+	// After the first scan has started, which it would keep out for hours.
+	go many.Run(ctx)
 	// After the first scan has started: emptying first would have it
 	// refused, and the scan would wait for the next hour. Refused now
 	// by the scan, emptying tries again later.

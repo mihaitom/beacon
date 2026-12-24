@@ -216,13 +216,18 @@ func (c *content) leadingID3(r *io.SectionReader, tagsInUse bool) (int64, error)
 		if at+n > r.Size() {
 			return 0, unsupported("an ID3 tag longer than the file")
 		}
-		if first && tagsInUse {
+		if tagsInUse {
 			tag := make([]byte, n)
 			if _, err := r.ReadAt(tag, at); err != nil {
 				return 0, err
 			}
-			if err := c.id3Frames(tag); err != nil {
-				return 0, err
+			if first {
+				if err := c.id3Frames(tag); err != nil {
+					return 0, err
+				}
+			} else if _, frames, err := framesOf(tag); err != nil || len(frames) > 0 {
+				// TagLib reads the first alone and drops this one.
+				return 0, unsupported("a second ID3 tag")
 			}
 		}
 		at += n

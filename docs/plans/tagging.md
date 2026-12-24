@@ -121,7 +121,12 @@ would be a tag library of our own.
   TagLib misreads, are refused, as in `tagwrite`.
 - **What TagLib loses in an MP3 is put back** into the copy: with any save it
   drops a year or track without a number in it (`0000`, `A1`, `0/3`) and
-  repeats the first of several comments.
+  repeats the first of several comments. Lyrics in several languages would
+  lose those.
+- **An MP3 whose tags TagLib does not see in full is refused**, as a save would
+  drop the rest and the check compares only what TagLib shows: a second ID3
+  tag, an empty frame in front of others, UTF-16 without its byte order,
+  several values in one comment.
 
 The price is that every tagged file is written anew, so a snapshot or a
 backup keeps the old one in full. Measuring avoids that because it touches a
@@ -372,8 +377,10 @@ all: with two libraries joined, album by album takes too long.
   after each: with 36,000 songs that took 0.8 s per album (local disk, now
   0.02 s), about as much as writing a file on a share. Songs not regrouped yet
   still count when an album would be joined with another. Joined albums are
-  regrouped at once, since their id changes. After a stop the scan at the start
-  does it.
+  regrouped at once, since their id changes. So is the library before the first
+  change after a start, as the scan then fails where a share is not mounted
+  yet, and before a name is taken that another album or artist has just left:
+  its favourites would go to the newcomer.
 
 ## Scattered albums
 

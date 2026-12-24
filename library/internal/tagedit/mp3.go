@@ -11,7 +11,11 @@ import (
 // its ID3v2 one. That has the year and the track as numbers and one comment:
 // a year or track TagLib finds no number in ("0000", a record's "A1") is
 // lost with any save, and of several comments the first is there twice.
-var mp3Lost = []string{"DATE", "TRACKNUMBER", "COMMENT"}
+// Several comments or lyrics also lose their languages, in one TXXX frame.
+var mp3Lost = []string{"DATE", "TRACKNUMBER", "COMMENT", "LYRICS"}
+
+// inLanguages are those of them with a language, and their frames.
+var inLanguages = map[string]string{"COMMENT": "COMM", "LYRICS": "USLT"}
 
 func (f id3Frame) lostKey() string {
 	switch f.id {
@@ -19,21 +23,23 @@ func (f id3Frame) lostKey() string {
 		return "DATE"
 	case "TRCK":
 		return "TRACKNUMBER"
-	case "COMM":
-		// With a description it is a tag of its own.
-		if len(f.content) > 4 && id3Text(append([]byte{f.content[0]}, f.content[4:]...))[0] == "" {
-			return "COMMENT"
-		}
-	case "TXXX":
-		if strings.EqualFold(id3Text(f.content)[0], "COMMENT") {
-			return "COMMENT"
+	}
+	texts := f.texts()
+	if len(texts) == 0 {
+		return ""
+	}
+	name := decodeID3(f.content[0], texts[0])
+	for key, id := range inLanguages {
+		// With another description it is a tag of its own.
+		if f.id == id && name == "" || (f.id == id || f.id == "TXXX") && strings.EqualFold(name, key) {
+			return key
 		}
 	}
 	return ""
 }
 
 func atRisk(key string, values []string) bool {
-	if key == "COMMENT" {
+	if inLanguages[key] != "" {
 		return len(values) > 1
 	}
 	return len(values) > 0 && !strings.ContainsAny(leadingDigits(values[0]), "123456789")
@@ -45,8 +51,8 @@ func leadingDigits(s string) string {
 }
 
 // restoreMP3 puts into the written copy what TagLib lost of after, the tags
-// it was to have. A comment nobody changed is taken from the original, with
-// its languages.
+// it was to have. Comments and lyrics nobody changed are taken from the
+// original, with their languages.
 func restoreMP3(path, original string, after map[string][]string, changed []string) error {
 	put := map[string][]id3Frame{}
 	for _, key := range mp3Lost {
@@ -57,15 +63,18 @@ func restoreMP3(path, original string, after map[string][]string, changed []stri
 	if len(put) == 0 {
 		return nil
 	}
-	if _, ok := put["COMMENT"]; ok && !slices.Contains(changed, "COMMENT") {
+	for key := range inLanguages {
+		if put[key] == nil || slices.Contains(changed, key) {
+			continue
+		}
 		_, frames, err := leadingFrames(original)
 		if err != nil {
 			return err
 		}
-		frames = slices.DeleteFunc(frames, func(f id3Frame) bool { return f.lostKey() != "COMMENT" })
+		frames = slices.DeleteFunc(frames, func(f id3Frame) bool { return f.lostKey() != key })
 		// None, if they come from an APE tag.
 		if len(frames) > 0 {
-			put["COMMENT"] = frames
+			put[key] = frames
 		}
 	}
 	size, frames, err := leadingFrames(path)
@@ -92,7 +101,7 @@ func mp3Frames(key string, values []string) []id3Frame {
 	}
 	var out []id3Frame
 	for _, v := range values {
-		out = append(out, id3Frame{"COMM", []byte(utf8 + "XXX\x00" + v)})
+		out = append(out, id3Frame{inLanguages[key], []byte(utf8 + "XXX\x00" + v)})
 	}
 	return out
 }

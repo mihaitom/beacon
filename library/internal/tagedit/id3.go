@@ -3,6 +3,7 @@ package tagedit
 import (
 	"bytes"
 	"encoding/binary"
+	"slices"
 	"strings"
 	"unicode/utf16"
 )
@@ -102,7 +103,72 @@ func framesOf(tag []byte) (byte, []id3Frame, error) {
 		body = body[n:]
 	}
 	frames, err := parseID3(body, major, flags&0x80 != 0)
-	return major, frames, err
+	if err != nil {
+		return 0, nil, err
+	}
+	for i, f := range frames {
+		if len(f.content) == 0 && i < len(frames)-1 {
+			// TagLib stops at it, and a save would drop all that follows.
+			return 0, nil, unsupported("an empty %s frame in front of others", f.id)
+		}
+		if err := f.legible(); err != nil {
+			return 0, nil, err
+		}
+	}
+	return major, frames, nil
+}
+
+// texts are the texts of a frame, the description before the value where it
+// has one, as they are stored.
+func (f id3Frame) texts() [][]byte {
+	b, skip := f.content, 1
+	if f.id == "COMM" || f.id == "USLT" {
+		skip = 4 // a language
+	} else if f.id[0] != 'T' && f.id != "WXXX" {
+		return nil
+	}
+	if len(b) <= skip {
+		return nil
+	}
+	end := []byte{0}
+	if b[0] == 1 || b[0] == 2 {
+		end = []byte{0, 0}
+	}
+	var out [][]byte
+	from := skip
+	for at := skip; at+len(end) <= len(b); at += len(end) {
+		if bytes.Equal(b[at:at+len(end)], end) {
+			out = append(out, b[from:at])
+			from = at + len(end)
+		}
+	}
+	return append(out, b[from:])
+}
+
+// legible refuses a text TagLib reads as empty or in part, and then drops:
+// nothing of that shows in the tags compared.
+func (f id3Frame) legible() error {
+	texts := f.texts()
+	if len(texts) == 0 {
+		return nil
+	}
+	first := texts[:1] // whose byte order the others share
+	if f.id == "COMM" || f.id == "USLT" {
+		first = texts[:min(len(texts), 2)]
+		if slices.ContainsFunc(texts[len(first):], func(b []byte) bool { return len(bytes.Trim(b, "\x00")) > 0 }) {
+			return unsupported("a %s frame with several values", f.id)
+		}
+	}
+	for _, b := range first {
+		if f.content[0] == 1 && len(b) > 0 && !bytes.HasPrefix(b, []byte{0xFF, 0xFE}) && !bytes.HasPrefix(b, []byte{0xFE, 0xFF}) {
+			return unsupported("a %s frame in UTF-16 without its byte order", f.id)
+		}
+	}
+	return nil
+}
+
+func decodeID3(encoding byte, text []byte) string {
+	return id3Text(append([]byte{encoding}, text...))[0]
 }
 
 func (c *content) keepFrames(inside string, frames []id3Frame, major byte) error {

@@ -25,7 +25,7 @@ var otherTitle = Edit{Fields: map[string][]string{"title": {"Other"}}}
 // mp3With is an MP3 with this tag, and end behind the audio.
 func mp3With(t *testing.T, tag []byte, end string) string {
 	t.Helper()
-	p := encode(t, "a.mp3", "-write_id3v2", "0", "-map_metadata", "-1")
+	p := encode(t, "a.mp3", "-id3v2_version", "0", "-map_metadata", "-1")
 	audio, _ := os.ReadFile(p)
 	if err := os.WriteFile(p, append(append(bytes.Clone(tag), audio...), end...), 0o644); err != nil {
 		t.Fatal(err)
@@ -125,6 +125,13 @@ func TestID3TagsLeftAlone(t *testing.T) {
 		"a compressed frame":               id3Tag(3, frame3("TIT2", "\x00Tone"), compressed),
 		"a credit TagLib has no name for":  id3Tag(4, frame4("TIT2", "\x03Tone"), frame4("TIPL", "\x03producer\x00Bob\x00weird role\x00Al")),
 		"a frame longer than the tag":      id3Tag(4, "TIT2\x00\x00\x7f\x7f\x00\x00\x03Tone"),
+		"an empty frame before others":     id3Tag(4, frame4("TIT2", "\x03Tone"), frame4("TPE2", ""), frame4("TALB", "\x03Album")),
+		"the same in 2.3":                  id3Tag(3, frame3("TIT2", "\x00Tone"), frame3("PRIV", ""), frame3("TALB", "\x00Album")),
+		"a second tag":                     append(id3Tag(4, frame4("TIT2", "\x03Tone")), id3Tag(3, frame3("POPM", "a@b\x00\xc4"))...),
+		"UTF-16 without its byte order":    id3Tag(3, frame3("TIT2", "\x01T\x00o\x00"), frame3("TALB", "\x00Album")),
+		"a comment like that":              id3Tag(3, frame3("COMM", "\x01eng\xff\xfe\x00\x00T\x00")),
+		"a comment of two values":          id3Tag(4, frame4("COMM", "\x03eng\x00a\x00b")),
+		"lyrics of two values":             id3Tag(4, frame4("USLT", "\x03eng\x00a\x00b")),
 		"a version from after this Beacon": id3Tag(5, frame4("TIT2", "\x03Tone")),
 	}
 	for name, tag := range cases {

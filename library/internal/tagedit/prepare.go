@@ -68,6 +68,7 @@ type Prepared struct {
 // Prepare writes the edit into a checked copy beside the file. The original
 // is untouched until Commit.
 func Prepare(ctx context.Context, j tagwrite.Journal, path string, expect tagwrite.Expect, e Edit, o Options) (_ *Prepared, err error) {
+	defer caught(&err)
 	fam, err := familyOf(path)
 	if err != nil {
 		return nil, err
@@ -142,6 +143,7 @@ func Prepare(ctx context.Context, j tagwrite.Journal, path string, expect tagwri
 			err = errors.Join(err, copied.Discard(context.WithoutCancel(ctx)))
 		}
 	}()
+	defer caught(&err) // before the copy is discarded
 	if err := writeInto(copied.Name(), fam, current, after, keys, len(pictures), cover); err != nil {
 		return nil, err
 	}
@@ -164,6 +166,14 @@ func Prepare(ctx context.Context, j tagwrite.Journal, path string, expect tagwri
 	}
 	p.copy = copied
 	return p, nil
+}
+
+// caught turns a panic into an error: one odd file fails its change, and does
+// not end the library, which would try it again after every start.
+func caught(err *error) {
+	if r := recover(); r != nil {
+		*err = fmt.Errorf("the file could not be taken apart: %v", r)
+	}
 }
 
 // look is the file as it should be: a regular one, as the caller read it.

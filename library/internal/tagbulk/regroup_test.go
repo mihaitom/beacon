@@ -1,10 +1,14 @@
 package tagbulk
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 )
 
@@ -160,5 +164,107 @@ func TestAnotherChangeRegroupsWhatIsLeft(t *testing.T) {
 	<-over
 	if n := e.shown(); n != 1 {
 		t.Errorf("%d albums, want 1", n)
+	}
+}
+
+// two are two albums that get these fields, waiting to be written.
+func (e *env) two(first, second fields) {
+	e.t.Helper()
+	e.album("A", map[string][]string{"ARTIST": {"Ann"}})
+	e.album("B", map[string][]string{"ARTIST": {"Bob"}})
+	e.mb.match["A"], e.mb.match["B"] = says("r1", first), says("r2", second)
+	e.scan()
+	e.search()
+}
+
+// The folder was away when the library started, so its scan failed.
+func TestARestartKnowsWhatIsNotRegrouped(t *testing.T) {
+	e := newEnv(t)
+	same := fields{"album": {"Same"}, "artist": {"X"}}
+	e.two(same, same)
+	e.write(All, "A")
+	if err := e.job.Write(e.ctx, []string{e.of("B").ID}, All); err != nil {
+		t.Fatal(err)
+	}
+	e.turn()
+	e.tags = tagging.New(e.store, e.sc, t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e.restart()
+	e.work()
+	states := map[string]int{}
+	for _, a := range e.run().Albums {
+		states[a.State+" "+a.Error]++
+	}
+	if states["written "] != 1 || states["failed confirm"] != 1 {
+		t.Errorf("%v", states)
+	}
+}
+
+// One takes the name another has just left: the star goes with the album, and
+// with the artist, it was given to.
+func TestMarksDoNotStayWithANameThatWasLeft(t *testing.T) {
+	t.Run("an album", func(t *testing.T) {
+		marksFollow(t, fields{"album": {"A2"}}, fields{"album": {"A"}, "artist": {"Ann"}}, "A2", "Ann")
+	})
+	t.Run("an artist", func(t *testing.T) {
+		marksFollow(t, fields{"artist": {"Ann Two"}}, fields{"artist": {"Ann"}}, "A", "Ann Two")
+	})
+}
+
+func marksFollow(t *testing.T, first, second fields, wantAlbum, wantArtist string) {
+	t.Helper()
+	e := newEnv(t)
+	e.two(first, second)
+	u, err := e.store.CreateUser(e.ctx, "ann", "pw", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := func(table, name string) (id string) {
+		t.Helper()
+		if err := e.store.DB().QueryRow(`SELECT id FROM `+table+` WHERE name = ?`, name).Scan(&id); err != nil {
+			t.Fatalf("%s %s: %v", table, name, err)
+		}
+		return id
+	}
+	album, artist := id("album", "A"), id("artist", "Ann")
+	for kind, starred := range map[string]string{store.ItemAlbum: album, store.ItemArtist: artist} {
+		if err := e.store.Star(e.ctx, u.ID, kind, []string{starred}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.write(All, "A")
+	if err := e.job.Write(e.ctx, []string{e.of("B").ID}, All); err != nil {
+		t.Fatal(err)
+	}
+	e.work()
+	e.is("B", Written, "")
+	if id("album", wantAlbum) != album {
+		t.Error("the album is taken for another")
+	}
+	if id("artist", wantArtist) != artist {
+		t.Error("the artist is taken for another")
+	}
+	marks := 0
+	if err := e.store.DB().QueryRow(`SELECT count(*) FROM annotation WHERE starred_at IS NOT NULL AND item_id IN (?, ?)`,
+		album, artist).Scan(&marks); err != nil || marks != 2 {
+		t.Errorf("%d stars, %v", marks, err)
+	}
+}
+
+func TestAFailedRegroupingIsTriedAgain(t *testing.T) {
+	e := newEnv(t)
+	e.many(3)
+	e.queueAll(All)
+	e.turn()
+	if err := e.job.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.job.rules.Guard = func(func() error) error { return errors.New("broken") }
+	if wait := e.job.catchUp(e.ctx, time.Hour); wait != regroupWithin || e.shown() != 0 {
+		t.Errorf("waits %v, %d albums", wait, e.shown())
+	}
+	e.job.rules.Guard = e.guard
+	e.clock = e.clock.Add(regroupWithin)
+	if e.job.catchUp(e.ctx, time.Hour); e.shown() != 1 {
+		t.Errorf("%d albums", e.shown())
 	}
 }

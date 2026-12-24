@@ -646,6 +646,66 @@ func (s *Store) groupingSongs(ctx context.Context, libraryID int64, changed map[
 	return named, nil
 }
 
+// TakesOver says whether a changed song gets the key of an album or an artist
+// that songs left whose tags were stored since the last regroup. Regrouped
+// together, the newcomer would be taken for what had the key before, with its
+// id, favourites and ratings.
+func (s *Store) TakesOver(ctx context.Context, libraryID int64, changed map[string]tags.Track, ungrouped []string) (bool, error) {
+	if len(ungrouped) == 0 {
+		return false, nil
+	}
+	songs, err := s.groupSongs(ctx, libraryID, `id IN (SELECT value FROM json_each(?))`, mustJSON(ungrouped))
+	if err != nil {
+		return false, err
+	}
+	now := map[string]bool{}
+	for _, sg := range songs {
+		for _, k := range sg.keys() {
+			now[k] = true
+		}
+	}
+	// By what the last regroup made of them.
+	rows, err := s.db.QueryContext(ctx, `
+		WITH left_song AS (SELECT id, album_id FROM song WHERE id IN (SELECT value FROM json_each(?1)) AND library_id = ?2)
+		SELECT 'album', key FROM album WHERE id IN (SELECT album_id FROM left_song)
+		UNION SELECT 'artist', key FROM artist WHERE id IN (
+			SELECT artist_id FROM song_artist WHERE song_id IN (SELECT id FROM left_song)
+			UNION SELECT artist_id FROM album_artist WHERE album_id IN (SELECT album_id FROM left_song))`,
+		mustJSON(ungrouped), libraryID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	left := map[string]bool{}
+	for rows.Next() {
+		var kind, key string
+		if err := rows.Scan(&kind, &key); err != nil {
+			return false, err
+		}
+		if k := kind + " " + key; !now[k] {
+			left[k] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	for _, t := range changed {
+		if slices.ContainsFunc((&groupSong{}).withTags(t).keys(), func(k string) bool { return left[k] }) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// keys are those of a song's album and artists, told apart.
+func (sg *groupSong) keys() []string {
+	out := []string{"album " + albumKey(sg)}
+	for _, c := range slices.Concat(sg.artists, sg.albumArtists) {
+		out = append(out, "artist "+artistKey(c))
+	}
+	return out
+}
+
 // withTags is the song as the grouping will see it with these tags.
 func (sg *groupSong) withTags(t tags.Track) *groupSong {
 	out := *sg

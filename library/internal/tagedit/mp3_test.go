@@ -29,7 +29,13 @@ func TestAnMP3KeepsWhatIsNoNumberAndEveryComment(t *testing.T) {
 		"long comments":                 id3Tag(4, comment("eng", long), comment("deu", long+"2")),
 		"an own field for comments":     id3Tag(4, comment("eng", "a"), frame4("TXXX", "\x03COMMENT\x00b\x00c")),
 		"a long word for a date":        id3Tag(4, frame4("TDRC", "\x03"+strings.Repeat("unknown ", 1000))),
-		"all of it":                     id3Tag(4, frame4("TDRC", "\x030000"), frame4("TRCK", "\x03B2"), comment("eng", "a"), comment("deu", "b")),
+		"comments and an empty frame":   id3Tag(4, comment("eng", "a"), comment("deu", "b"), frame4("TXXX", "")),
+		"a comment called one":          id3Tag(4, frame4("COMM", "\x03engComment\x00a"), comment("deu", "b")),
+		"lyrics in two languages":       id3Tag(4, frame4("USLT", "\x03eng\x00a"), frame4("USLT", "\x03deu\x00b")),
+		"what looks odd and is not": id3Tag(3, frame3("TPE2", "\x01"), frame3("COMM", "\x01eng\x00\x00\xff\xfea\x00\x00\x00"),
+			frame3("TPE1", "\x01\xff\xfex\x00\x00\x00y\x00"), frame3("TALB", "\x02\x00a")),
+		"a second tag without anything in it": append(id3Tag(4, frame4("TALB", "\x03a")), id3Tag(4, strings.Repeat("\x00", 50))...),
+		"all of it":                           id3Tag(4, frame4("TDRC", "\x030000"), frame4("TRCK", "\x03B2"), comment("eng", "a"), comment("deu", "b")),
 	} {
 		for _, end := range []string{"", string(v1)} {
 			t.Run(name, func(t *testing.T) {
@@ -49,11 +55,12 @@ func TestAnMP3KeepsWhatIsNoNumberAndEveryComment(t *testing.T) {
 	}
 }
 
-func TestCommentsKeepTheirLanguages(t *testing.T) {
-	path := mp3With(t, id3Tag(4, frame4("COMM", "\x03eng\x00a"), frame4("COMM", "\x03deu\x00b")), "")
+func TestCommentsAndLyricsKeepTheirLanguages(t *testing.T) {
+	path := mp3With(t, id3Tag(4, frame4("COMM", "\x03eng\x00a"), frame4("COMM", "\x03deu\x00b"),
+		frame4("USLT", "\x03eng\x00c"), frame4("USLT", "\x03deu\x00d")), "")
 	write(t, path, otherTitle)
 	b, _ := os.ReadFile(path)
-	for _, want := range []string{"\x03eng\x00a", "\x03deu\x00b"} {
+	for _, want := range []string{"\x03eng\x00a", "\x03deu\x00b", "\x03eng\x00c", "\x03deu\x00d"} {
 		if !bytes.Contains(b, []byte(want)) {
 			t.Errorf("%q is gone", want)
 		}
@@ -79,5 +86,18 @@ func TestSuchValuesAreWrittenAndTakenBack(t *testing.T) {
 	write(t, path, Edit{Raw: p.Before})
 	if got := read(t, path).Tags; !reflect.DeepEqual(got, was) {
 		t.Errorf("taken back %q, want %q", got, was)
+	}
+}
+
+// A file that makes the code panic must not end the library.
+func TestAPanicIsAnError(t *testing.T) {
+	err := func() (err error) {
+		defer caught(&err)
+		var none []string
+		_ = none[0]
+		return nil
+	}()
+	if err == nil {
+		t.Error("no error")
 	}
 }

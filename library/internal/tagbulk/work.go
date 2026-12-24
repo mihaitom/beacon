@@ -29,7 +29,8 @@ const (
 	// 14,000 albums. Until then the library shows them as they were.
 	regroupEvery  = 50
 	regroupWithin = time.Minute
-	// regroupAgain is how long after a scan or a measuring was in the way.
+	// regroupAgain is how long after a scan or a measuring was in the way;
+	// after any other failure it is regroupWithin.
 	regroupAgain = 10 * time.Second
 )
 
@@ -560,6 +561,7 @@ func (j *Job) work(ctx context.Context, a *album) {
 // its albums again.
 func (j *Job) finish(ctx context.Context, was, next *album) {
 	full := len(j.ungrouped) >= regroupEvery || (len(j.ungrouped) > 0 && j.now().Sub(j.ungroupedAt) >= regroupWithin)
+	full = full && !j.regroupAfter.After(j.now())
 	if full || (!next.busy() && !j.queuedBeside(was)) {
 		j.regroup(ctx, was)
 		j.picture(ctx, next)
@@ -587,8 +589,9 @@ func (j *Job) regroup(ctx context.Context, at *album) {
 		j.regroupAfter = j.now().Add(regroupAgain)
 		return
 	case err != nil:
-		// The next change or scan does.
 		j.log.Warn("albums written are not regrouped yet", "err", err)
+		j.regroupAfter = j.now().Add(regroupWithin)
+		return
 	}
 	written := set(j.ungrouped)
 	j.ungrouped, j.regroupAfter = nil, time.Time{}
