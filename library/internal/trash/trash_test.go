@@ -497,6 +497,17 @@ func TestADuplicateMovedAsideGoesAfter30Days(t *testing.T) {
 		t.Errorf("recorded %s from %s, %s, library %d", path, from, kind, lib)
 	}
 
+	if page, err := e.st.MissingSongs(e.ctx, 0, 0, 10); err != nil || page.Total != 0 || len(page.Songs) != 0 {
+		t.Errorf("a duplicate put aside is listed as missing: %+v %v", page, err)
+	}
+	// Nor does removing all that is missing touch it: its file is on record.
+	if n, _, err := e.st.RemoveMissing(e.ctx, nil, true, 0); err != nil || n != 0 {
+		t.Errorf("removed %d as missing: %v", n, err)
+	}
+	if _, _, err := e.st.MissingCandidate(e.ctx, other); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a new file is looked for: %v", err)
+	}
+
 	// The decision is dated by the real clock.
 	e.now = time.Now()
 	if done, err := e.job.Empty(e.ctx, false); err != nil || done.Files != 0 {
@@ -505,8 +516,18 @@ func TestADuplicateMovedAsideGoesAfter30Days(t *testing.T) {
 	var moved int64
 	e.st.DB().QueryRow(`SELECT moved_at FROM trash_file`).Scan(&moved)
 	e.now = time.Unix(moved, 0).Add(Kept + time.Hour)
+	known := func(id string) (n int) {
+		e.st.DB().QueryRow(`SELECT count(*) FROM song WHERE id = ?`, id).Scan(&n)
+		return n
+	}
+	if known(other) != 1 {
+		t.Error("forgotten while its file is there")
+	}
 	if done, err := e.job.Empty(e.ctx, false); err != nil || done.Files != 1 || exists(path) {
 		t.Errorf("after: %+v %v", done, err)
+	}
+	if known(other) != 0 || known(keep) != 1 {
+		t.Errorf("known after: the duplicate %d, the one kept %d", known(other), known(keep))
 	}
 }
 

@@ -686,9 +686,10 @@ only later.
   after a confirmation, does it earlier.
 - **`.beacon-duplicates/` is emptied the same way** (decided and built
   2026-12-14). A duplicate's history went to the kept copy, so
-  only the file goes. That needs the move recorded with its date, as the
-  journal record is gone once a decision commits; files moved there
-  before stay until removed by hand, since only recorded moves are
+  only the file goes, and the empty entry with it. Until then the entry is
+  marked missing but not listed under Missing files. That needs the move
+  recorded with its date, as the journal record is gone once a decision
+  commits; files moved there before stay until removed by hand, since only recorded moves are
   deleted. Until then a resolved duplicate can be fetched back from the
   folder by hand. The duplicates page shows how many files wait
   there and when the next go.

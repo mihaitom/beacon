@@ -342,7 +342,8 @@ func (s *Store) ForgetTrashFiles(ctx context.Context, paths []string) error {
 }
 
 // RemoveEmptiedDeleted forgets for good the deleted songs whose files are
-// gone from the trash: deleted at or before before, or any with all. Like
+// gone from the trash: deleted at or before before, or any with all; and
+// the duplicates whose files are, which have no history left. Like
 // RemoveMissing it leaves a song with plays still to be sent, and answers
 // how many went and how many wait.
 func (s *Store) RemoveEmptiedDeleted(ctx context.Context, before int64, all bool) (removed, waiting int, err error) {
@@ -351,7 +352,8 @@ func (s *Store) RemoveEmptiedDeleted(ctx context.Context, before int64, all bool
 		return 0, 0, err
 	}
 	defer tx.Rollback()
-	where := `s.deleted_at != 0 AND (?1 OR s.deleted_at <= ?2)
+	where := `((s.deleted_at != 0 AND (?1 OR s.deleted_at <= ?2))
+			OR (s.missing = 1 AND ` + setAsideSong + `))
 		AND NOT EXISTS (SELECT 1 FROM trash_file t WHERE t.song_id = s.id)`
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM song s WHERE `+where+` AND `+waitingPlay,
 		all, before).Scan(&waiting); err != nil {

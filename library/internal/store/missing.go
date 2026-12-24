@@ -48,11 +48,20 @@ type MissingPage struct {
 const waitingPlay = `EXISTS (SELECT 1 FROM play p WHERE p.song_id = s.id
 	AND (p.for_connect = 1 OR p.id IN (SELECT play_id FROM scrobble_queue)))`
 
+// setAsideSong is a condition on song s: it was a duplicate or lost to a
+// better copy, and its file waits in the duplicates folder. It counts as
+// missing so that nothing plays it, but nobody has to look for it.
+const setAsideSong = `s.path LIKE '` + DuplicatesFolder + `/%'`
+
+// lostSong is a condition on song s: missing, and not because Beacon moved
+// its file away.
+const lostSong = `s.missing = 1 AND s.deleted_at = 0 AND NOT ` + setAsideSong
+
 // MissingSongs lists the missing songs, longest gone first, at most limit
 // from offset. library 0 is every one.
 func (s *Store) MissingSongs(ctx context.Context, library int64, offset, limit int) (MissingPage, error) {
 	page := MissingPage{Songs: []MissingSong{}}
-	where, args := `s.missing = 1 AND s.deleted_at = 0`, []any{}
+	where, args := lostSong, []any{}
 	if library != 0 {
 		where += ` AND s.library_id = ?`
 		args = append(args, library)
@@ -112,7 +121,7 @@ func (s *Store) RemoveMissing(ctx context.Context, ids []string, all bool, libra
 		return 0, 0, err
 	}
 	defer tx.Rollback()
-	where, args := `s.missing = 1 AND s.deleted_at = 0`, []any{}
+	where, args := lostSong, []any{}
 	if !all {
 		// One JSON value rather than a placeholder each: any number of ids.
 		list, err := json.Marshal(ids)
