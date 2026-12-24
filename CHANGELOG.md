@@ -32,6 +32,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 
 - **The Tools page is easier to find your way around:** every tool now looks the same, with what it does and its main button on top and the list below. Measuring is called "Loudness & tempo", Deleted is called "Trash", and for duplicates you choose between "Keep only the selected one" and "Keep both"
+- The Milkdrop visual Milky Way looks better, at about the same load on the graphics card:
+  - The black hole's disc is made of fine, swirling strands of gas with dark lanes between them, brighter and hotter on the side turning towards you, and the flight passes closer to it
+  - The emission nebula shows its layers from turquoise to violet, with dark dust in front
+  - Neutron stars sit in a nebula of fine threads, suns have a corona of long rays, and planets' rings are brighter
 
 ### Fixed
 
