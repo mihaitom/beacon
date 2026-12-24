@@ -38,7 +38,9 @@
       >
         <span v-if="paired" class="text-medium-emphasis tag-review-row__number">{{ number }}</span>
         <span class="tag-review-row__title">
-          <template v-if="paired && !track">{{ $t('tagging.pair.none') }}</template>
+          <template v-if="paired && !track">{{
+            givenTo ? $t('tagging.pair.given', { file: givenTo }) : $t('tagging.pair.none')
+          }}</template>
           <tag-change v-else-if="titleChange" :change="titleChange" />
           <template v-else>{{ title }}</template>
           <!-- The title stays as it is, so it would not show which track the
@@ -126,6 +128,8 @@ export default {
     paired: { type: Boolean, default: false },
     pair: { type: Object as PropType<TrackPair>, default: undefined },
     track: { type: Object as PropType<ReleaseTrack>, default: undefined },
+    /** The file that has the track this one would be. */
+    givenTo: { type: String, default: '' },
     /** How many the release has: with one, its number says nothing. */
     discs: { type: Number, default: 1 },
     locked: { type: Boolean, default: false },

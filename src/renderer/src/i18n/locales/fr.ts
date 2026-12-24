@@ -825,7 +825,8 @@ export default {
     pair: {
       track: 'Piste : {title}',
       choose: 'Choisir la piste pour {title}',
-      none: 'Pas sur cette édition',
+      none: 'Aucune piste correspondante sur cette édition',
+      given: 'Piste déjà attribuée à {file}',
       taken: 'Actuellement : {file}',
       check: 'Correspondance incertaine',
       toCheck: 'Un morceau à vérifier | {n} morceaux à vérifier',

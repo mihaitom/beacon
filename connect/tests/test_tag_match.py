@@ -193,6 +193,20 @@ def test_no_track_is_given_away_twice():
     assert pairs["b"].confidence == "none"
 
 
+def test_a_second_file_of_a_song_says_which_track_the_first_one_has():
+    files = album_files()
+    second = replace(files[1], id="again", duration=files[1].duration + 0.5)
+    stranger = file("x", "Something Else", "9", 77)
+    pairs = tag_match.pair(release(), [*files, second, stranger])
+
+    assert pairs["again"].track is None
+    assert pairs["again"].given == pairs[files[1].id].track.id
+    assert pairs["x"].given == ""
+    # Left out on purpose, it is not missing its track.
+    chosen = tag_match.pair(release(), [*files, second], {"again": None})
+    assert chosen["again"].given == ""
+
+
 def test_a_song_that_is_not_on_the_release_gets_no_track():
     pairs = tag_match.pair(release(), [file("a", "Somewhere Else", 9, 400)])
     assert pairs["a"].track is None
@@ -687,9 +701,19 @@ def test_a_release_beside_the_files():
         "artist": "The Piers",
         "length": 251.0,
     }
-    assert answer["pairs"]["2"] == {"track": uid(2), "confidence": "high", "notes": []}
+    assert answer["pairs"]["2"] == {
+        "track": uid(2),
+        "confidence": "high",
+        "notes": [],
+        "given": None,
+    }
     assert answer["fields"]["2"]["title"] == ["Lanterns"]
-    assert answer["pairs"]["x"] == {"track": None, "confidence": "none", "notes": []}
+    assert answer["pairs"]["x"] == {
+        "track": None,
+        "confidence": "none",
+        "notes": [],
+        "given": None,
+    }
     assert answer["fields"]["x"] == {}
 
 

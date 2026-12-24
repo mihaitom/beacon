@@ -69,6 +69,8 @@ class Pair:
     track: Track | None = None
     confidence: str = "none"
     notes: list[str] = field(default_factory=list)
+    # Without a track: the one it would be, had another file not got it.
+    given: str = ""
 
 
 # ── ids ─────────────────────────────────────────────────────────────────────
@@ -871,6 +873,19 @@ def _confidence(file: File, track: Track, notes: list[str], by_recording: bool) 
     return "high" if known or by_recording else "check"
 
 
+def _given_away(file: File, tracks: list[Track], heard: dict[str, list[str]]) -> Track | None:
+    """The track of a file that got none, which another file then has: every
+    free one that fits is taken by now. A title that is only alike is no
+    reason to say so."""
+
+    def fits(track: Track) -> bool:
+        title = _title_match(file, track)
+        return _alike(file, track) and (title is None or title >= _SAME_TITLE)
+
+    fitting = _recorded_as(file, tracks, heard.get(file.id, [])) or [t for t in tracks if fits(t)]
+    return max(fitting, key=lambda t: _evidence(file, t), default=None)
+
+
 def pair(
     release: dict,
     files: list[File],
@@ -915,7 +930,8 @@ def pair(
     for file in files:
         track = pairing.of.get(file.id)
         if track is None:
-            pairs[file.id] = Pair()
+            given = None if file.id in pairing.left_out else _given_away(file, tracks, heard)
+            pairs[file.id] = Pair(given=given.id if given else "")
             continue
         notes = _notes(file, track, numbered)
         sure = _confidence(file, track, notes, file.id in by_recording)
@@ -1063,6 +1079,7 @@ def matched(
                 "track": p.track.id if p.track else None,
                 "confidence": p.confidence,
                 "notes": p.notes,
+                "given": p.given or None,
             }
             for id, p in pairs.items()
         },

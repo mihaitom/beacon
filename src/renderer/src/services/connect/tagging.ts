@@ -425,6 +425,8 @@ export interface TrackPair {
   confidence: 'high' | 'check' | 'none'
   /** What speaks against the pair. */
   notes: PairNote[]
+  /** Without a track: the one it would be, had another file not got it. */
+  given?: string | null
 }
 
 export interface ReleaseMatch {

@@ -811,7 +811,8 @@ export default {
     pair: {
       track: 'Track: {title}',
       choose: 'Choose the track for {title}',
-      none: 'Not on this release',
+      none: 'No matching track on this edition',
+      given: 'Track already taken by {file}',
       taken: 'Currently: {file}',
       check: 'Uncertain match',
       toCheck: 'One song to check | {n} songs to check',

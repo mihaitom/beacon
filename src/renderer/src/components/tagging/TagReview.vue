@@ -147,6 +147,7 @@
               :paired="!!match"
               :pair="match?.pairs[file.id]"
               :track="trackOf(file.id)"
+              :given-to="takenBy.get(match?.pairs[file.id]?.given ?? '')"
               :discs="discs"
               :locked="!writable(file)"
               :busy="busy"

@@ -838,7 +838,8 @@ export default {
     pair: {
       track: 'Track: {title}',
       choose: 'Titel für {title} wählen',
-      none: 'Nicht auf dieser Veröffentlichung',
+      none: 'Kein passender Track auf dieser Ausgabe',
+      given: 'Track schon vergeben an {file}',
       taken: 'Zurzeit: {file}',
       check: 'Unsichere Zuordnung',
       toCheck: 'Ein Song zu prüfen | {n} Songs zu prüfen',

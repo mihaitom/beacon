@@ -822,7 +822,8 @@ export default {
     pair: {
       track: 'Traccia: {title}',
       choose: 'Scegli la traccia per {title}',
-      none: 'Non in questa edizione',
+      none: 'Nessuna traccia corrispondente in questa edizione',
+      given: 'Traccia già assegnata a {file}',
       taken: 'Ora: {file}',
       check: 'Corrispondenza incerta',
       toCheck: 'Un brano da controllare | {n} brani da controllare',
