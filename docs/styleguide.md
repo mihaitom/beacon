@@ -930,7 +930,7 @@ Width, by what the dialog is for:
 | 460-480     | a form that opens with `ChoiceTiles` - a playlist, a key |
 | 560-720     | something to read - shortcuts, privacy, a track's fields |
 | 820-920     | a list or a long document - Discover, release notes      |
-| 1080        | the help, whose contents column sits beside the page     |
+| 1080-1100   | the help with its contents column, albums side by side   |
 
 Height is **one value, not a judgement call**: a dialog whose content can be
 arbitrarily long wears `.beacon-dialog`, which caps it at

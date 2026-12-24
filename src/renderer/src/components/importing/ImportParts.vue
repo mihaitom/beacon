@@ -19,41 +19,59 @@
         {{ $t('importing.parts.split') }}
       </v-btn>
     </section>
-    <import-akin-album
-      v-for="other in akin"
-      :key="other.id"
-      :akin="other"
-      :name="album.name"
-      :folder="album.folder"
-      :files="files"
-      :busy="busy"
-      @join="$emit('join', other.id)"
-    />
+    <section v-if="akin.length" class="beacon-panel import-parts__panel">
+      <div class="import-parts__text">
+        <h2 class="text-title-small">{{ belongs }}</h2>
+        <p class="text-body-small text-medium-emphasis">{{ $t('importing.hints.together') }}</p>
+      </div>
+      <v-btn
+        variant="tonal"
+        rounded="pill"
+        prepend-icon="mdi-compare"
+        :disabled="busy"
+        @click="compare"
+      >
+        {{ $t('importing.parts.compare') }}
+      </v-btn>
+    </section>
     <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
     <ask-dialog ref="ask" />
+    <import-compare-dialog
+      ref="compare"
+      :busy="busy"
+      :failure="failure"
+      @join="$emit('join', $event)"
+      @apart="$emit('apart', $event)"
+    />
   </div>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
 import AskDialog from '@/components/AskDialog.vue'
-import type { TagFile } from '@/services/connect/tagging'
-import ImportAkinAlbum from './ImportAkinAlbum.vue'
-import { isJoined, type ImportAkin, type ImportAlbum } from '@/services/connect/importing'
+import ImportCompareDialog from './ImportCompareDialog.vue'
+import {
+  describeAkin,
+  isJoined,
+  type ImportAkin,
+  type ImportAlbum,
+} from '@/services/connect/importing'
 
 /** The folders an album was joined from, and the albums it may belong with. */
 export default {
   name: 'ImportParts',
-  components: { AskDialog, ImportAkinAlbum },
+  components: { AskDialog, ImportCompareDialog },
   props: {
     album: { type: Object as PropType<ImportAlbum>, required: true },
-    /** Its songs. */
-    files: { type: Array as PropType<TagFile[]>, required: true },
     busy: { type: Boolean, default: false },
     /** Why the last attempt came to nothing. */
     failure: { type: String, default: '' },
   },
-  emits: { join: (id: string) => !!id, split: () => true },
+  emits: {
+    join: (ids: string[]) => ids.length > 1,
+    apart: (ids: string[]) => ids.length > 1,
+    split: () => true,
+  },
   computed: {
     joined(): boolean {
       return isJoined(this.album)
@@ -61,8 +79,14 @@ export default {
     akin(): ImportAkin[] {
       return this.album.akin ?? []
     },
+    belongs(): string {
+      return describeAkin(this.akin, this.$t)
+    },
   },
   methods: {
+    compare(): void {
+      void (this.$refs.compare as InstanceType<typeof ImportCompareDialog>).open(this.album.id)
+    },
     /** Files at the top lie in no folder. */
     shown(folder: string): string {
       return folder || this.$t('importing.parts.top')

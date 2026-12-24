@@ -239,6 +239,11 @@ export async function joinImports(albums: string[]): Promise<string> {
   return id
 }
 
+/** These are not one album, and Beacon does not ask about them again. */
+export async function keepImportsApart(albums: string[]): Promise<void> {
+  await fetchConnect('/own-library/import/apart', { method: 'POST', body: { albums } })
+}
+
 /** Its parts are albums of their own again, and stay that. */
 export async function splitImport(album: string): Promise<void> {
   await fetchConnect('/own-library/import/split', { method: 'POST', body: { album } })
@@ -264,7 +269,7 @@ export function songsToTake(album: ImportAlbum, library: number): number {
   return Math.max(0, album.songs - album.unreadable - (album.there[library] ?? 0))
 }
 
-export type ImportGroup = 'new' | 'better' | 'check' | 'failed' | 'there' | 'preparing'
+export type ImportGroup = 'new' | 'together' | 'better' | 'check' | 'failed' | 'there' | 'preparing'
 
 export function isJoined({ folders }: ImportAlbum): boolean {
   return (folders?.length ?? 0) > 1
@@ -280,7 +285,7 @@ export function importGroup(album: ImportAlbum, library: number): ImportGroup | 
   if (state === 'arriving' || state === 'reading') return 'preparing'
   if (state === 'failed') return state
   if (songsToTake(album, library)) {
-    if (album.akin?.length && !isJoined(album)) return 'check'
+    if (album.akin?.length && !isJoined(album)) return 'together'
     return match?.clear || match?.incomplete || !untagged ? 'new' : 'check'
   }
   if (better[library]) return 'better'
@@ -290,6 +295,12 @@ export function importGroup(album: ImportAlbum, library: number): ImportGroup | 
 /** Whether Beacon suggests taking the new file for the old one. */
 export function isUpgrade({ id, damaged, quality, otherCut, checking }: ImportThere): boolean {
   return !!id && !checking && (damaged || (quality === 'better' && !otherCut))
+}
+
+/** The albums that may be one with this one, itself among them, and the same
+ * for each of them. Empty for an album on its own. */
+export function togetherWith({ id, akin }: ImportAlbum): string[] {
+  return akin?.length ? [id, ...akin.map((other) => other.id)].sort() : []
 }
 
 type Translate = (key: string, named: Record<string, unknown>, n?: number) => string

@@ -418,6 +418,10 @@ it.each([
 describe('parts of one album', () => {
   const akin = [{ id: 'other', name: 'Other', folder: 'New/CD2' }]
   const store = () => useImportingStore()
+  const compareAnd = async (what: 'join' | 'apart') => {
+    await click(t('importing.parts.compare'))
+    await click(t(`importing.parts.${what}`))
+  }
 
   it('are joined, and the page goes on as that of the new album', async () => {
     answer([file('a')], { akin })
@@ -430,7 +434,7 @@ describe('parts of one album', () => {
       })
       return 'both'
     })
-    await click(t('importing.parts.join'))
+    await compareAnd('join')
     expect(store().join).toHaveBeenCalledWith(['im', 'other'])
     expect(path()).toBe('/tools/import/both')
     expect(getImportAlbum).toHaveBeenLastCalledWith('both')
@@ -448,7 +452,7 @@ describe('parts of one album', () => {
     answer([file('a')], { akin })
     await open()
     store().join = vi.fn().mockRejectedValue(new ImportRefused('overlap'))
-    await click(t('importing.parts.join'))
+    await compareAnd('join')
     expect(path()).toBe('/tools/import/im')
     expect(document.body.textContent).toContain(t('importing.refused.overlap'))
     expect(button(t('importing.parts.join'))!.disabled).toBe(false)
@@ -465,7 +469,7 @@ describe('parts of one album', () => {
     input.value = 'Typed'
     input.dispatchEvent(new Event('input'))
     await flushPromises()
-    await click(t('importing.parts.join'))
+    await compareAnd('join')
     await click(t('tagging.discard.cancel'))
     expect(store().join).not.toHaveBeenCalled()
     await click(t('importing.parts.join'))
@@ -473,12 +477,28 @@ describe('parts of one album', () => {
     expect(path()).toBe('/tools/import/both')
   })
 
+  it('are kept apart once that is confirmed, and the page stays', async () => {
+    answer([file('a')], { akin })
+    await open()
+    store().keepApart = vi.fn().mockResolvedValue(undefined)
+    await compareAnd('apart')
+    expect(store().keepApart).not.toHaveBeenCalled()
+    const confirm = [...document.querySelectorAll('button')].filter(
+      (b) => b.textContent?.trim() === t('importing.parts.apart'),
+    )
+    confirm.at(-1)!.click()
+    await flushPromises()
+    expect(store().keepApart).toHaveBeenCalledWith(['im', 'other'])
+    expect(path()).toBe('/tools/import/im')
+    expect(button(t('importing.parts.compare'))).toBeUndefined()
+  })
+
   it('leads nowhere once the page was left', async () => {
     answer([file('a')], { akin })
     await open()
     let done!: (id: string) => void
     store().join = vi.fn().mockReturnValue(new Promise((resolve) => (done = resolve)))
-    await click(t('importing.parts.join'))
+    await compareAnd('join')
     await router.push('/tools/import')
     done('both')
     await flushPromises()

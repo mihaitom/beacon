@@ -29,7 +29,7 @@ Adding cannot be undone, so try it with a few selected albums first.
 
 Yes, if it is sure. Folders whose songs a library would show as one album anyway become one at once. If they name different editions of an album, or only some of them name one, Beacon asks MusicBrainz for one edition that has all of the songs. If there is one, they are listed as one album, and with the tags from MusicBrainz all of them get that edition. That songs are missing does not matter.
 
-They stay apart if a song is there twice, since then it is two copies or two editions, and if they are different albums, such as a single and the album named after it. If Beacon is not sure, the album's page asks. It shows which numbers each of the two has and the other one's songs, and you can join them there.
+They stay apart if a song is there twice, since then it is two copies or two editions, and if they are different albums, such as a single and the album named after it. If Beacon is not sure, they stand together under "Maybe one album". "Compare" puts them side by side, song by song, so you can see whether one has what the other lacks. Then you join them or keep them apart, and Beacon does not ask again.
 
 "Separate" on the album's page undoes it, and Beacon remembers that. With "Keep tags" every song keeps its tags, so songs that name different editions stay different albums in the library too. Songs without an album name are never put together by guessing.
 

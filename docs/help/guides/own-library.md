@@ -446,7 +446,7 @@ administrators:
    Folders that hold parts of one album become one, if that is certain or one
    edition at MusicBrainz has all of the songs. "Separate" undoes it.
 2. **It looks the album up at MusicBrainz** and sorts it into a group: "New",
-   "Better than yours", "Needs a look" or "Already there".
+   "Better than yours", "Maybe one album", "Needs a look" or "Already there".
 3. **You pick the library and add them**, all of a group at once or only those
    you select. Nothing is moved before you confirm. "Stop" leaves the albums
    that still wait in the import folder.

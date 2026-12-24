@@ -894,6 +894,7 @@ export default {
     },
     groups: {
       new: 'New',
+      together: 'Maybe one album',
       better: 'Better than yours',
       there: 'Already there',
       failed: 'Not added',
@@ -903,6 +904,8 @@ export default {
     },
     hints: {
       new: 'The library does not have these yet.',
+      together:
+        'These could be parts of the same album. Compare them and decide whether Beacon joins them.',
       better: 'The library has these songs, but in worse quality.',
       check: 'Open an album to put it right, or add it with the tags it has.',
       failed: 'The reason is beside each album.',
@@ -970,14 +973,16 @@ export default {
       splitTitle: 'Separate the parts?',
       splitText:
         'They become albums of their own again, and Beacon no longer joins them by itself.',
-      akin: 'Is “{name}” part of the same album?',
-      akinWhy:
-        'Beacon asks because it found no edition on MusicBrainz that has all the songs. Unless you join them, they stay two albums.',
-      fits: 'This speaks for it: the songs complete each other, and no number is there twice.',
-      thisAlbum: 'This album',
       disc: 'Disc {n}',
-      showSongs: 'Show songs',
-      hideSongs: 'Hide songs',
+      block: 'These {n} could be one album',
+      compare: 'Compare',
+      title: 'Is this one album?',
+      how: 'Beacon found no edition on MusicBrainz with all of these songs. Where one album fills the gaps of the other, they are usually parts of the same one.',
+      pick: 'Belongs to it',
+      number: 'No.',
+      apart: 'Keep apart',
+      apartTitle: 'Keep them apart?',
+      apartText: 'They stay albums of their own, and Beacon does not ask again.',
       join: 'Join',
       changed: 'This has changed in the meantime. Please open the album again from the list.',
     },

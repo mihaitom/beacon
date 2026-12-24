@@ -13,10 +13,10 @@
       <import-parts
         v-if="album"
         :album="album"
-        :files="files"
         :busy="regrouping"
         :failure="partsFailure"
         @join="join"
+        @apart="apart"
         @split="split"
       />
       <p v-for="note in notes" :key="note" class="text-body-medium text-medium-emphasis">
@@ -271,11 +271,33 @@ export default {
         .map(({ id }) => id)
       this.replacing = replacing.filter((id) => known.has(id) && !this.leftOut.includes(id))
     },
-    join(other: string): Promise<void> {
+    join(albums: string[]): Promise<void> {
       return this.regroup(async (store) => {
-        const id = await store.join([this.albumId, other])
+        const id = await store.join(albums)
         return () => this.$router.replace({ name: 'import-album', params: { id } })
       })
+    },
+    /** The album stays what it is, only the question goes. */
+    async apart(albums: string[]): Promise<void> {
+      if (this.regrouping) return
+      const { opening } = this
+      this.regrouping = true
+      this.partsFailure = ''
+      try {
+        await useImportingStore().keepApart(albums)
+        if (opening !== this.opening || !this.album) return
+        const akin = (this.album.akin ?? []).filter(({ id }) => !albums.includes(id))
+        this.album = { ...this.album, akin }
+      } catch (error) {
+        if (opening === this.opening) this.partsFailure = this.whyNot(error)
+      } finally {
+        if (opening === this.opening) this.regrouping = false
+      }
+    },
+    whyNot(error: unknown): string {
+      return importErrorKey(error) === 'nothing'
+        ? this.$t('importing.parts.changed')
+        : describeImportError(error, this.$t)
     },
     split(): Promise<void> {
       return this.regroup(async (store) => {
@@ -301,10 +323,7 @@ export default {
       } catch (error) {
         if (opening !== this.opening) return
         this.regrouping = false
-        this.partsFailure =
-          importErrorKey(error) === 'nothing'
-            ? this.$t('importing.parts.changed')
-            : describeImportError(error, this.$t)
+        this.partsFailure = this.whyNot(error)
       }
     },
     /** Beacon listens to the library's songs only once somebody opens the

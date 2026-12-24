@@ -70,8 +70,8 @@
               dense
             />
             <v-btn
-              color="primary"
-              variant="flat"
+              :color="group === 'together' ? undefined : 'primary'"
+              :variant="group === 'together' ? 'tonal' : 'flat'"
               rounded="pill"
               :disabled="!acting(picked, shown).length || !library"
               :loading="sending"
@@ -82,6 +82,21 @@
           </template>
         </template>
         <template #row="{ album, ticked, tick }">
+          <div v-if="blocks.has(album.id)" class="import-section__block">
+            <p class="text-title-small">
+              {{ $t('importing.parts.block', { n: $n(blocks.get(album.id)!) }) }}
+            </p>
+            <v-btn
+              variant="tonal"
+              rounded="pill"
+              size="small"
+              prepend-icon="mdi-compare"
+              :aria-label="`${$t('importing.parts.compare')}: ${album.name || album.folder}`"
+              @click="compare(album.id)"
+            >
+              {{ $t('importing.parts.compare') }}
+            </v-btn>
+          </div>
           <import-album-row
             :album="album"
             :library="library"
@@ -124,6 +139,13 @@
       </album-worklist>
     </template>
     <ask-dialog ref="ask" />
+    <import-compare-dialog
+      ref="compare"
+      :busy="regrouping"
+      :failure="regroupFailure"
+      @join="regroup('join', $event)"
+      @apart="regroup('keepApart', $event)"
+    />
     <import-item-menu ref="menu" />
     <library-item-menu ref="libraryMenu" />
   </div>
@@ -136,6 +158,7 @@ import SegmentedControl from '@/components/SegmentedControl.vue'
 import AlbumWorklist, { type WorkGroup } from './AlbumWorklist.vue'
 import ToolProgress from './ToolProgress.vue'
 import ImportAlbumRow from '@/components/importing/ImportAlbumRow.vue'
+import ImportCompareDialog from '@/components/importing/ImportCompareDialog.vue'
 import ImportItemMenu from '@/components/importing/ImportItemMenu.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import { waitingAlbumSongs } from '@/services/library/listening'
@@ -145,6 +168,7 @@ import {
   describeImportRefusal,
   importGroup,
   songsToTake,
+  togetherWith,
   type ImportAlbum,
   type ImportFolder,
   type ImportGroup,
@@ -153,11 +177,20 @@ import {
 import { useImportingStore } from '@/stores/importing'
 
 /** In this order, and the first one with albums is open. */
-const GROUPS = ['new', 'better', 'check', 'failed', 'there', 'preparing', 'taken'] as const
+const GROUPS = [
+  'new',
+  'better',
+  'together',
+  'check',
+  'failed',
+  'there',
+  'preparing',
+  'taken',
+] as const
 type Tab = (typeof GROUPS)[number]
 
 /** Those something can be done about for many at once. */
-const ACTIONS = ['new', 'better', 'check', 'failed'] as const
+const ACTIONS = ['new', 'better', 'together', 'check', 'failed'] as const
 type Action = (typeof ACTIONS)[number]
 
 /** What waits in the import folder (docs/plans/tagging.md, C): one group at
@@ -171,6 +204,7 @@ export default {
     AskDialog,
     EmptyState,
     ImportAlbumRow,
+    ImportCompareDialog,
     ImportItemMenu,
     ImportLibrarySelect,
     LibraryItemMenu,
@@ -184,6 +218,9 @@ export default {
       tags: 'musicbrainz',
       sending: false,
       stopping: false,
+      /** Albums are being joined, or kept apart. */
+      regrouping: false,
+      regroupFailure: '',
       failure: '',
       /** Why albums were refused the last time, by their id. */
       refused: {} as Record<string, string>,
@@ -251,14 +288,47 @@ export default {
     },
     byGroup(): Map<ImportGroup, ImportAlbum[]> {
       const groups = new Map<ImportGroup, ImportAlbum[]>()
-      for (const album of this.folder?.albums ?? []) {
-        const key = importGroup(album, this.library)
-        if (!key) continue
+      const albums = this.folder?.albums ?? []
+      // All that may be one are shown together, also those that would need
+      // no look by themselves.
+      const asked = new Set(
+        albums
+          .filter((album) => importGroup(album, this.library) === 'together')
+          .flatMap(togetherWith),
+      )
+      for (const album of albums) {
+        const own = importGroup(album, this.library)
+        if (!own) continue
+        const key = asked.has(album.id) ? 'together' : own
         const group = groups.get(key)
         if (group) group.push(album)
         else groups.set(key, [album])
       }
+      const together = groups.get('together')
+      if (together) {
+        const blocks = new Map<string, ImportAlbum[]>()
+        for (const album of together) {
+          const key = togetherWith(album).join()
+          blocks.set(key, [...(blocks.get(key) ?? []), album])
+        }
+        groups.set('together', [...blocks.values()].flat())
+      }
       return groups
+    },
+    /** How many may be one album, by the first of them in the list. */
+    blocks(): Map<string, number> {
+      const blocks = new Map<string, number>()
+      if (this.group !== 'together') return blocks
+      let last = ''
+      for (const album of this.of) {
+        const ids = togetherWith(album)
+        if (ids.join() !== last) blocks.set(album.id, ids.length)
+        last = ids.join()
+      }
+      return blocks
+    },
+    names(): Map<string, string> {
+      return new Map(this.of.map((album) => [album.id, this.wordsOf(album)]))
     },
     tabs(): (WorkGroup & { key: Tab })[] {
       return GROUPS.map((key) => ({
@@ -296,7 +366,10 @@ export default {
     /** Where the match is sure; the choice shows only beside new albums.
      * Those to check are added as they are, which is what the button says. */
     fromMusicBrainz(): boolean {
-      return this.group === 'new' ? this.tags === 'musicbrainz' : this.group !== 'check'
+      return this.group === 'new' ? this.tags === 'musicbrainz' : !this.asTheyAre
+    },
+    asTheyAre(): boolean {
+      return this.group === 'check' || this.group === 'together'
     },
     tagChoices() {
       return ['musicbrainz', 'own'].map((value) => ({
@@ -343,16 +416,47 @@ export default {
     isSearched({ matching }: ImportAlbum): boolean {
       return this.tags === 'musicbrainz' && (matching === 'waiting' || matching === 'unavailable')
     },
-    textOf({ artist, name, folder, folders = [folder] }: ImportAlbum): string {
+    wordsOf({ artist, name, folder, folders = [folder] }: ImportAlbum): string {
       return [artist, name, ...folders].join(' ')
+    },
+    /** A search finds all that may be one, or the question loses its sense. */
+    textOf(album: ImportAlbum): string {
+      if (this.group !== 'together') return this.wordsOf(album)
+      return togetherWith(album)
+        .map((id) => this.names.get(id) ?? '')
+        .join(' ')
+    },
+    compare(id: string): void {
+      this.regroupFailure = ''
+      void (this.$refs.compare as InstanceType<typeof ImportCompareDialog>).open(id)
+    },
+    async regroup(how: 'join' | 'keepApart', albums: string[]): Promise<void> {
+      if (this.regrouping) return
+      this.regrouping = true
+      this.regroupFailure = ''
+      try {
+        await useImportingStore()[how](albums)
+        ;(this.$refs.compare as InstanceType<typeof ImportCompareDialog> | undefined)?.close()
+      } catch (error) {
+        this.regroupFailure = describeImportError(error, this.$t)
+      } finally {
+        this.regrouping = false
+      }
     },
     /** What the button is for: those ticked, else all shown. */
     acting(picked: ImportAlbum[], shown: ImportAlbum[]): ImportAlbum[] {
       const albums = picked.length ? picked : shown
-      return this.group === 'new' ? albums.filter((album) => !this.isSearched(album)) : albums
+      if (this.group === 'new') return albums.filter((album) => !this.isSearched(album))
+      // Some are only there for the others, and the library has them.
+      if (this.group === 'together') {
+        return albums.filter((album) => songsToTake(album, this.library) > 0)
+      }
+      return albums
     },
     actionLabel(n: number): string {
-      return this.action ? this.$t(`importing.actions.${this.action}`, { n: this.$n(n) }, n) : ''
+      if (!this.action) return ''
+      const action = this.asTheyAre ? 'check' : this.action
+      return this.$t(`importing.actions.${action}`, { n: this.$n(n) }, n)
     },
     /** Of an album the library has whole, only better songs can come in. */
     replaces(album: ImportAlbum): boolean {
@@ -483,6 +587,16 @@ export default {
 
 .import-section__library {
   flex: 0 1 200px;
+}
+
+.import-section__block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 14px 18px 10px;
+  background: rgba(var(--v-theme-on-surface), 0.05);
 }
 
 .import-section__list {

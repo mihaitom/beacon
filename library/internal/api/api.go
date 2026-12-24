@@ -257,6 +257,7 @@ func (s *Server) routes() map[string]route {
 		"POST /import/take":            {adminOnly, s.importTake},
 		"POST /import/stop":            {adminOnly, s.importStop},
 		"POST /import/join":            {adminOnly, s.importJoin},
+		"POST /import/apart":           {adminOnly, s.importApart},
 		"POST /import/split":           {adminOnly, s.importSplit},
 
 		"POST /take-in":     {adminOnly, s.takeInStart},

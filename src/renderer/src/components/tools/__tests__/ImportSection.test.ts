@@ -198,7 +198,7 @@ describe('adding', () => {
     ]
     await show({ albums: [album('a', { akin })] })
     expect(act('new', 1)).toBeUndefined()
-    expect(wrapper.text()).toContain(t('importing.akinMore', { name: 'Other', n: 1 }, 1))
+    expect(tab('together')).toBeTruthy()
     await act('check', 1)!.trigger('click')
     await flushPromises()
     expect(sent()).toMatchObject([{ id: 'a', matched: false }])
@@ -391,5 +391,42 @@ describe('listening', () => {
     await tab('preparing')!.trigger('click')
     await row('Album b').trigger('contextmenu')
     expect(menu.open.mock.calls[1]![1]).toMatchObject({ load: undefined, to: undefined })
+  })
+})
+
+describe('albums that may be one', () => {
+  const of = (...ids: string[]) => ids.map((id) => ({ id, name: `Album ${id}`, folder: id }))
+  const pair = (a: string, b: string, change: Partial<ImportAlbum> = {}) => [
+    album(a, { akin: of(b), ...change }),
+    album(b, { akin: of(a) }),
+  ]
+  const rows = () =>
+    wrapper.findAllComponents({ name: 'ImportAlbumRow' }).map((row) => row.props('album').id)
+  const compares = () =>
+    wrapper.findAll('button').filter((b) => b.text() === t('importing.parts.compare'))
+
+  it('stand together, whatever lies between them', async () => {
+    const [a, b] = pair('a', 'b')
+    const [x, y] = pair('x', 'y')
+    await show({ albums: [a!, x!, album('n'), y!, b!] })
+    await tab('together')!.trigger('click')
+    expect(rows()).toEqual(['a', 'b', 'x', 'y'])
+    expect(compares()).toHaveLength(2)
+  })
+
+  it('bring along one the library has already, which is not added again', async () => {
+    await show({ albums: pair('a', 'b', { there: { 1: 10 } }) })
+    expect(rows()).toEqual(['a', 'b'])
+    await act('check', 1)!.trigger('click')
+    await flushPromises()
+    expect(sent().map(({ id }) => id)).toEqual(['b'])
+  })
+
+  it('are found together by the name of either', async () => {
+    const many = Array.from({ length: 7 }, (_, i) => pair(`p${i}`, `q${i}`)).flat()
+    await show({ albums: many })
+    await wrapper.find(`input[aria-label="${t('importing.search')}"]`).setValue('Album q3')
+    await flushPromises()
+    expect(rows()).toEqual(['p3', 'q3'])
   })
 })

@@ -784,10 +784,13 @@ func (j *Job) readDecisions(ctx context.Context) error {
 }
 
 // decide notes for every two of these what somebody said, and arranges the
-// albums by it.
-func (j *Job) decide(ctx context.Context, parts []*Album, joined bool) error {
+// albums by it. skip leaves two out, nil none.
+func (j *Job) decide(ctx context.Context, parts []*Album, joined bool, skip func(a, b *Album) bool) error {
 	var rows []store.ImportJoin
 	pairs(parts, func(a, b *Album) {
+		if skip != nil && skip(a, b) {
+			return
+		}
 		if a.ID > b.ID {
 			a, b = b, a
 		}
@@ -818,30 +821,50 @@ func (j *Job) decide(ctx context.Context, parts []*Album, joined bool) error {
 	return nil
 }
 
-// Join makes one album of several and says its id.
-func (j *Job) Join(ctx context.Context, ids []string) (string, error) {
-	var parts []*Album
-	var from []int // which of the albums each is of
+// partsOf are the parts of several albums, and which of the albums each is
+// of. At least two albums, all of them at rest.
+func (j *Job) partsOf(ids []string) (parts []*Album, from []int, err error) {
 	j.mu.Lock()
+	defer j.mu.Unlock()
 	for n, id := range ids {
 		a := j.albums[id]
 		switch {
 		case slices.Contains(ids[:n], id):
 			continue
 		case a == nil:
-			j.mu.Unlock()
-			return "", ErrGone
+			return nil, nil, ErrGone
 		case a.State != Ready && a.State != Failed:
-			j.mu.Unlock()
-			return "", ErrBusy
+			return nil, nil, ErrBusy
 		}
 		for _, p := range a.each() {
 			parts, from = append(parts, p), append(from, n)
 		}
 	}
-	j.mu.Unlock()
 	if len(from) == 0 || from[0] == from[len(from)-1] {
-		return "", ErrNothing
+		return nil, nil, ErrNothing
+	}
+	return parts, from, nil
+}
+
+// Apart keeps albums that may belong together albums of their own, for good.
+// What is joined already stays so.
+func (j *Job) Apart(ctx context.Context, ids []string) error {
+	parts, from, err := j.partsOf(ids)
+	if err != nil {
+		return err
+	}
+	of := map[string]int{}
+	for i, p := range parts {
+		of[p.ID] = from[i]
+	}
+	return j.decide(ctx, parts, false, func(a, b *Album) bool { return of[a.ID] == of[b.ID] })
+}
+
+// Join makes one album of several and says its id.
+func (j *Job) Join(ctx context.Context, ids []string) (string, error) {
+	parts, from, err := j.partsOf(ids)
+	if err != nil {
+		return "", err
 	}
 	for i, a := range parts {
 		for k, b := range parts[:i] {
@@ -850,7 +873,7 @@ func (j *Job) Join(ctx context.Context, ids []string) (string, error) {
 			}
 		}
 	}
-	if err := j.decide(ctx, parts, true); err != nil {
+	if err := j.decide(ctx, parts, true, nil); err != nil {
 		return "", err
 	}
 	j.mu.Lock()
@@ -877,7 +900,7 @@ func (j *Job) Split(ctx context.Context, id string) error {
 	case a.parts == nil:
 		return ErrNothing
 	}
-	if err := j.decide(ctx, a.parts, false); err != nil {
+	if err := j.decide(ctx, a.parts, false, nil); err != nil {
 		return err
 	}
 	j.mu.Lock()

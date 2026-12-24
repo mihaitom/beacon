@@ -362,6 +362,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /import/take":            {adminOnly, fixed("/import/take", `{"albums": [{"id": "x", "library": 1}]}`)},
 		"POST /import/stop":            {adminOnly, fixed("/import/stop", "")},
 		"POST /import/join":            {adminOnly, func(e *env) (string, string) { return "/import/join", e.twoParts(false) }},
+		"POST /import/apart":           {adminOnly, func(e *env) (string, string) { return "/import/apart", e.twoParts(false) }},
 		"POST /import/split":           {adminOnly, func(e *env) (string, string) { return "/import/split", e.twoParts(true) }},
 		"POST /take-in": {adminOnly, func(e *env) (string, string) {
 			return "/take-in", e.takeInBody("x")

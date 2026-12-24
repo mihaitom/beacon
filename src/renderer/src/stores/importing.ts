@@ -7,6 +7,7 @@ import {
   describeImportRefusal,
   getImportFolder,
   joinImports,
+  keepImportsApart,
   splitImport,
   stopImport,
   takeIn,
@@ -258,6 +259,11 @@ export const useImportingStore = defineStore('importing', {
       const id = await joinImports(albums)
       await this.load()
       return id
+    },
+
+    async keepApart(albums: string[]): Promise<void> {
+      await keepImportsApart(albums)
+      await this.load()
     },
 
     async split(album: string): Promise<void> {

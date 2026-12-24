@@ -782,3 +782,48 @@ func TestAThirdPartThatIsGoneLeavesTheOthersJoined(t *testing.T) {
 		t.Error("asked again")
 	}
 }
+
+// Two joined already stay one when a third is said not to belong there, and
+// that is not asked again.
+func TestAlbumsSaidToBeApartAreNotAskedAboutAgain(t *testing.T) {
+	e := newEnv(t)
+	e.part("x", "Low Tide", 1)
+	e.part("y", "Low Tide", 2)
+	e.partWith("z", 3, map[string]string{"ALBUMVERSION": "Deluxe"})
+	all := e.arrive()
+	if shape(all) != "x+y z" || len(all[0].Akin) != 1 || len(all[1].Akin) != 1 {
+		t.Fatalf("%s %+v", shape(all), all)
+	}
+	if err := e.job.Apart(e.ctx, []string{all[0].ID, all[0].ID}); !errors.Is(err, ErrNothing) {
+		t.Errorf("one album apart from itself: %v", err)
+	}
+	if err := e.job.Apart(e.ctx, []string{all[0].ID, "gone"}); !errors.Is(err, ErrGone) {
+		t.Errorf("one that left: %v", err)
+	}
+	if err := e.job.Apart(e.ctx, []string{all[0].ID, all[1].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if all = e.arrive(); shape(all) != "x+y z" || len(all[0].Akin) != 0 || len(all[1].Akin) != 0 {
+		t.Errorf("%s %+v", shape(all), all)
+	}
+}
+
+// Of three, two are said to be apart: whether the third belongs to one of
+// them is still a question.
+func TestTheThirdIsStillAskedAboutWhenTwoAreApart(t *testing.T) {
+	e := newEnv(t)
+	for n, version := range []string{"A", "B", "C"} {
+		e.partWith(string(rune('x'+n)), n+1, map[string]string{"ALBUMVERSION": version})
+	}
+	all := e.arrive()
+	if shape(all) != "x y z" || len(all[0].Akin) != 2 {
+		t.Fatalf("%s %+v", shape(all), all)
+	}
+	if err := e.job.Apart(e.ctx, []string{all[0].ID, all[1].ID}); err != nil {
+		t.Fatal(err)
+	}
+	all = e.arrive()
+	if shape(all) != "x y z" || len(all[2].Akin) != 1 || len(all[0].Akin)+len(all[1].Akin) != 1 {
+		t.Errorf("%s %+v", shape(all), all)
+	}
+}

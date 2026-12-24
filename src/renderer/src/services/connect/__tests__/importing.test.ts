@@ -95,7 +95,7 @@ describe('importGroup', () => {
   } as unknown as ImportAlbum
 
   it('has a look at one that may be only a part', () => {
-    expect(importGroup(part, 1)).toBe('check')
+    expect(importGroup(part, 1)).toBe('together')
     expect(importGroup({ ...part, folders: ['A', 'B'] }, 1)).toBe('new')
     expect(importGroup({ ...part, akin: undefined }, 1)).toBe('new')
   })

@@ -341,8 +341,8 @@ func (s *Server) importStop(*http.Request, *caller) (any, error) {
 	return map[string]any{}, nil
 }
 
-// importJoin is POST /import/join: albums made one by hand.
-func (s *Server) importJoin(r *http.Request, _ *caller) (any, error) {
+// importedAlbums are the albums a request names.
+func (s *Server) importedAlbums(r *http.Request) ([]string, error) {
 	var req struct {
 		Albums []string `json:"albums"`
 	}
@@ -355,11 +355,33 @@ func (s *Server) importJoin(r *http.Request, _ *caller) (any, error) {
 	if s.imports == nil {
 		return nil, importRefusal(importing.ErrGone)
 	}
-	id, err := s.imports.Join(r.Context(), req.Albums)
+	return req.Albums, nil
+}
+
+// importJoin is POST /import/join: albums made one by hand.
+func (s *Server) importJoin(r *http.Request, _ *caller) (any, error) {
+	albums, err := s.importedAlbums(r)
+	if err != nil {
+		return nil, err
+	}
+	id, err := s.imports.Join(r.Context(), albums)
 	if err != nil {
 		return nil, importRefusal(err)
 	}
 	return map[string]string{"id": id}, nil
+}
+
+// importApart is POST /import/apart: albums that are not one, whatever they
+// look like.
+func (s *Server) importApart(r *http.Request, _ *caller) (any, error) {
+	albums, err := s.importedAlbums(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.imports.Apart(r.Context(), albums); err != nil {
+		return nil, importRefusal(err)
+	}
+	return map[string]any{}, nil
 }
 
 // maxJoined is how many albums can be made one.

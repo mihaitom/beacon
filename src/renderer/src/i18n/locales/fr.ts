@@ -910,6 +910,7 @@ export default {
     },
     groups: {
       new: 'Nouveaux',
+      together: 'Peut-être un seul album',
       better: 'Meilleurs que les vôtres',
       there: 'Déjà là',
       failed: 'Non ajoutés',
@@ -919,6 +920,8 @@ export default {
     },
     hints: {
       new: 'La bibliothèque ne les a pas encore.',
+      together:
+        'Ils pourraient être des parties du même album. Comparez-les et décidez si Beacon les réunit.',
       better: 'La bibliothèque a ces morceaux, mais en moins bonne qualité.',
       check: 'Ouvrez un album pour le corriger, ou ajoutez-le avec ses tags actuels.',
       failed: 'La raison est indiquée à côté de chaque album.',
@@ -987,14 +990,16 @@ export default {
       splitTitle: 'Séparer les parties ?',
       splitText:
         'Elles redeviennent des albums distincts, et Beacon ne les réunit plus de lui-même.',
-      akin: '« {name} » fait-il partie du même album ?',
-      akinWhy:
-        'Beacon pose la question car il n’a trouvé sur MusicBrainz aucune édition contenant tous les morceaux. Si vous ne les réunissez pas, ils restent deux albums.',
-      fits: 'Pour : les morceaux se complètent et aucun numéro n’est en double.',
-      thisAlbum: 'Cet album',
       disc: 'CD {n}',
-      showSongs: 'Afficher les morceaux',
-      hideSongs: 'Masquer les morceaux',
+      block: 'Ces {n} pourraient être un seul album',
+      compare: 'Comparer',
+      title: 'Est-ce un seul album ?',
+      how: 'Beacon n’a trouvé sur MusicBrainz aucune édition contenant tous ces morceaux. Si un album comble les trous de l’autre, ce sont généralement des parties du même.',
+      pick: 'En fait partie',
+      number: 'N°',
+      apart: 'Laisser séparés',
+      apartTitle: 'Les laisser séparés ?',
+      apartText: 'Ils restent des albums distincts et Beacon ne posera plus la question.',
       join: 'Réunir',
       changed: 'Cela a changé entre-temps. Rouvrez l’album depuis la liste.',
     },

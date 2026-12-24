@@ -924,6 +924,7 @@ export default {
     },
     groups: {
       new: 'Neu',
+      together: 'Vielleicht ein Album',
       better: 'Besser als deine',
       there: 'Schon da',
       failed: 'Nicht hinzugefügt',
@@ -933,6 +934,8 @@ export default {
     },
     hints: {
       new: 'Diese hat die Bibliothek noch nicht.',
+      together:
+        'Diese könnten Teile desselben Albums sein. Vergleiche sie und entscheide, ob Beacon sie zusammenlegt.',
       better: 'Diese Songs hat die Bibliothek, aber in schlechterer Qualität.',
       check: 'Öffne ein Album, um es zu berichtigen, oder füge es mit seinen jetzigen Tags hinzu.',
       failed: 'Der Grund steht beim Album.',
@@ -1002,14 +1005,16 @@ export default {
       splitTitle: 'Teile trennen?',
       splitText:
         'Sie sind dann wieder eigene Alben, und Beacon legt sie nicht mehr von selbst zusammen.',
-      akin: 'Gehört „{name}“ zum selben Album?',
-      akinWhy:
-        'Beacon hat auf MusicBrainz keine Ausgabe gefunden, auf der alle Songs sind, und fragt deshalb. Ohne Zusammenlegen bleiben es zwei Alben.',
-      fits: 'Dafür spricht: Die Songs ergänzen sich, keine Nummer kommt doppelt vor.',
-      thisAlbum: 'Dieses Album',
       disc: 'CD {n}',
-      showSongs: 'Songs zeigen',
-      hideSongs: 'Songs ausblenden',
+      block: 'Diese {n} könnten ein Album sein',
+      compare: 'Vergleichen',
+      title: 'Ist das ein Album?',
+      how: 'Beacon hat auf MusicBrainz keine Ausgabe mit all diesen Songs gefunden. Füllt ein Album die Lücken des anderen, sind es meist Teile desselben.',
+      pick: 'Gehört dazu',
+      number: 'Nr.',
+      apart: 'Getrennt lassen',
+      apartTitle: 'Getrennt lassen?',
+      apartText: 'Sie bleiben eigene Alben, und Beacon fragt nicht noch einmal.',
       join: 'Zusammenlegen',
       changed: 'Das hat sich inzwischen geändert. Bitte öffne das Album noch einmal aus der Liste.',
     },
