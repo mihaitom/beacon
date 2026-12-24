@@ -34,7 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The Milkdrop visual Milky Way looks better, at about the same load on the graphics card:
   - The black hole's disc is made of fine, swirling strands of gas with dark lanes between them, brighter and hotter on the side turning towards you, and the flight passes closer to it
   - The emission nebula shows its layers from turquoise to violet, with dark dust in front
-  - Neutron stars sit in a nebula of fine threads, suns have a corona of long rays, and planets' rings are brighter
+  - Neutron stars sit in a nebula of fine threads, and their beams trail behind in a spiral as they turn. Suns have a corona of long rays, and planets' rings are brighter
 
 ### Fixed
 
