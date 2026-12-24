@@ -462,6 +462,8 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 				t.Errorf("admin: %d %v", code, out)
 			}
 		})
+		// Measuring every song the routes before it made takes long.
+		e.own.measure.Stop()
 		e.waitIdle()
 	}
 	for _, path := range []string{"/nothing", "/users/x/y"} {
@@ -476,11 +478,14 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 
 func (e *env) waitIdle() map[string]any {
 	e.t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for {
 		_, st := e.do("GET", "/measure", credentials(admin, adminPw), "")
-		if (st["running"] == false && !e.dupes.Status().Running && !e.scanning()) || time.Now().After(deadline) {
+		if st["running"] == false && !e.dupes.Status().Running && !e.scanning() {
 			return st
+		}
+		if time.Now().After(deadline) {
+			e.t.Fatalf("still busy: %v", st)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

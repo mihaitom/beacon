@@ -74,7 +74,9 @@ func TestALargeLibraryIsQuick(t *testing.T) {
 	if got := Unions(parts, never); len(got) < 15_000 {
 		t.Errorf("%d unions", len(got))
 	}
-	if took := time.Since(start); took > 5*time.Second {
+	// A fifth of a second, five in CI with -race and coverage. Comparing each
+	// with each would take many minutes.
+	if took := time.Since(start); took > 30*time.Second {
 		t.Errorf("took %s", took)
 	}
 }
