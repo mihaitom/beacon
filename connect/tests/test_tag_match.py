@@ -3,6 +3,7 @@ be, which file is which track, and the tags that follow. MusicBrainz' answers
 are made up in the shape it gives them."""
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 
@@ -845,3 +846,28 @@ async def test_one_release_that_hangs_holds_up_no_other(musicbrainz, monkeypatch
     other = await asyncio.wait_for(tag_match.fetch_release(uid(1)), 1)
     assert other["id"] == uid(1)
     slow.cancel()
+
+
+def _longer_release():
+    more = [track(n, f"Bonus {n}", 100 + n) for n in range(5, 9)]
+    songs = [track(n, title, seconds) for n, (title, seconds) in enumerate(SONGS, 1)]
+    return release([medium(1, songs + more)])
+
+
+def test_an_album_there_in_two_formats_is_not_taken_for_a_longer_one():
+    files = album_files()
+    twice = files + [replace(f, id=f"{f.id}-mp3", duration=f.duration + 0.5) for f in files]
+    want = tag_match.wanted(twice)
+    short, long = release(), _longer_release()
+
+    assert tag_match.score(short, twice, want) > tag_match.score(long, twice, want)
+    assert tag_match.score(short, twice, want) == tag_match.score(
+        short, files, tag_match.wanted(files)
+    )
+
+
+@pytest.mark.parametrize("change", [{"track": "9"}, {"disc": "2"}, {"duration": 230}])
+def test_songs_of_one_title_that_differ_otherwise_are_two(change):
+    one = file("a", "Harbour", "1", 200, disc="1")
+    assert len(tag_match._songs([one, replace(one, id="b", **change)])) == 2
+    assert len(tag_match._songs([one, replace(one, id="b")])) == 1

@@ -42,7 +42,7 @@ type Match struct {
 
 // Judging counts the changes to how connect judges a match (tag_match.py,
 // best). What was doubtful by an earlier one is asked for again.
-const Judging = 1
+const Judging = 2
 
 // Outdated: it was in doubt, and may not be by now.
 func (m *Match) Outdated() bool {

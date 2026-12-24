@@ -468,14 +468,43 @@ def _track_count(release: dict) -> int:
     return release.get("track-count") or sum(m.get("track-count") or 0 for m in media)
 
 
+# Two files of one recording, whatever their formats, are as long to within this.
+_SAME_FILE_SECONDS = 2.0
+
+
+def _songs(files: list[File]) -> list[File]:
+    """The files without second ones of the same song, as an album has that is
+    there as WAV and MP3: counted twice, a longer edition would fit better."""
+    songs: list[File] = []
+    titled: dict[tuple, list[File]] = {}
+    for file in files:
+        if file.duration > 0 and not _NO_TITLE.fullmatch(file.title.strip()):
+            alike = titled.setdefault(_title_key(file.title), [])
+            if any(_same_song(file, other) for other in alike):
+                continue
+            alike.append(file)
+        songs.append(file)
+    return songs
+
+
+def _same_song(a: File, b: File) -> bool:
+    """Of two with the same title."""
+    numbers = ((_number(a.disc), _number(b.disc)), (_number(a.track), _number(b.track)))
+    if any(None not in pair and pair[0] != pair[1] for pair in numbers):
+        return False
+    return abs(a.duration - b.duration) <= _SAME_FILE_SECONDS
+
+
 def score(release: dict, files: list[File], want: Wanted, heard: float | None = None) -> int:
     """0..100, over what is known. `heard`: the share of the files whose
     recording AcoustID heard on this release."""
+    songs = _songs(files)
+    count = max(want.count - (len(files) - len(songs)), 0)
     parts = [
         (30, _title_score(release, want.album)),
         (25, _artist_score(release, want)),
-        (25, _count_score(_track_count(release), want.count)),
-        (20, _length_score(release, files)),
+        (25, _count_score(_track_count(release), count)),
+        (20, _length_score(release, songs)),
         (40, heard),
     ]
     known = [(weight, value) for weight, value in parts if value is not None]
