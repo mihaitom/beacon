@@ -815,6 +815,8 @@ export default {
       songCount: 'Un brano | {n} brani',
       own: 'Indicata nei file',
       which: 'Quale edizione?',
+      completes: 'Completa il tuo album ({n} brani su {total})',
+      there: 'Già nella libreria ({n} brani su {total})',
       otherTerms: 'Cerca diversamente',
     },
     acoustid: {

@@ -28,7 +28,7 @@
           <h1 ref="heading" tabindex="-1" class="detail-title tag-bench__title">{{ name }}</h1>
           <p class="text-body-medium text-medium-emphasis">{{ subtitle }}</p>
         </div>
-        <preview-button v-if="files.length && !shut" :load="hear" :song-count="files.length" />
+        <preview-button v-if="files.length && !closed" :load="hear" :song-count="files.length" />
       </header>
 
       <main class="tag-bench__body">
@@ -41,8 +41,9 @@
         <template v-else>
           <!-- Kept while it is typed by hand: back means back to the same
              - list. Other words typed make it another search.
-             - Once saved nothing can be changed, only listened to. Not the scrolling elements
-             - themselves are inert: those would not take the wheel. -->
+             - While it is saved nothing can be changed. Not the scrolling
+             - elements themselves are inert: those would not take the
+             - wheel. -->
           <div v-if="searchFiles.length" v-show="step === 'match'" class="tag-bench__editions">
             <tag-match-search
               :key="searchKey"
@@ -57,7 +58,7 @@
             />
           </div>
           <div class="tag-bench__main" :class="{ 'tag-bench__main--wide': step !== 'match' }">
-            <div class="tag-bench__content" :inert="shut || undefined">
+            <div class="tag-bench__content" :inert="closed || undefined">
               <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
               <p v-if="note" class="text-body-medium text-medium-emphasis" role="status">
                 {{ note }}
@@ -76,12 +77,7 @@
                   {{ $t('tagging.unwritable', { n: $n(unwritable) }, unwritable) }}
                 </p>
               </slot>
-              <tag-hardlinks
-                v-if="hardlinked"
-                v-model="hardlinks"
-                :count="hardlinked"
-                :inert="closed || undefined"
-              />
+              <tag-hardlinks v-if="hardlinked" v-model="hardlinks" :count="hardlinked" />
               <tag-album-form
                 v-if="step === 'edit'"
                 v-model:album="albumEdits"
@@ -90,7 +86,6 @@
                 :hardlinks="hardlinks"
                 :known-artists="knownArtists"
                 :waiting="source.waiting"
-                :inert="closed || undefined"
                 @menu="openMenu"
               />
               <tag-review
@@ -99,7 +94,7 @@
                 :changes="changes"
                 :groups="groups"
                 :hardlinks="hardlinks"
-                :written="written"
+                :written="isSaved ? written : []"
                 :left-out="without"
                 :optional="optional"
                 :waiting="source.waiting"
@@ -118,8 +113,8 @@
                 :class="{ 'tag-bench__match--old': !!picking }"
               >
                 <tag-verdict v-slot="{ verdict }" :files="files" :match="match">
-                  <!-- In here it could no longer be clicked. -->
-                  <slot v-if="!saved" name="verdict" :verdict="verdict" />
+                  <!-- Then the way is to the songs left out (actions). -->
+                  <slot v-if="!isSaved" name="verdict" :verdict="verdict" />
                 </tag-verdict>
                 <tag-what-changes
                   v-if="taking.length"
@@ -131,7 +126,6 @@
                   :cover="cover"
                   :cover-state="coverState"
                   :cover-mode="coverMode"
-                  :inert="closed || undefined"
                   @update:cover-mode="coverMode = $event as CoverMode"
                 />
                 <tag-compare
@@ -141,8 +135,7 @@
                   :sounds="sounds"
                   :hardlinks="hardlinks"
                   :busy="pairing || !!picking"
-                  :closed="closed"
-                  :written="written"
+                  :written="isSaved ? written : []"
                   :left-out="without"
                   :waiting="source.waiting"
                   @menu="openMenu"
@@ -191,7 +184,7 @@
           variant="text"
           rounded="pill"
           prepend-icon="mdi-arrow-left"
-          :disabled="saved ? saving : asking && !saving && step !== 'match'"
+          :disabled="isSaved ? saving : asking && !saving && step !== 'match'"
           @click="back"
         >
           {{ $t('nav.back') }}
@@ -220,14 +213,14 @@
         <slot
           name="actions"
           :album-name="name"
-          :saved="!!saved"
+          :saved="isSaved"
           :left-out="without"
           :saving="saving"
           :dirty="dirty"
           :editing="step === 'edit' && files.length > 0"
         />
         <v-btn
-          v-if="!saved && step === 'edit' && files.length"
+          v-if="!isSaved && step === 'edit' && files.length"
           color="primary"
           variant="flat"
           rounded="pill"
@@ -237,7 +230,7 @@
           {{ $t('tagging.review') }}
         </v-btn>
         <v-btn
-          v-else-if="!saved && (step === 'review' || match)"
+          v-else-if="!isSaved && (step === 'review' || match)"
           color="primary"
           variant="flat"
           rounded="pill"
@@ -282,6 +275,7 @@ import {
   type ReleaseMatch,
   type TagFields,
   type TagFile,
+  type TagSaveRequest,
 } from '@/services/connect/tagging'
 import { soundsKept } from '@/services/library/heardSounds'
 import { songsToHear, songToHear } from '@/services/library/listening'
@@ -308,7 +302,7 @@ import {
 } from '@/services/library/tagEditing'
 import { fitOf, leftOutAtFirst } from '@/services/library/tagFit'
 import { useLibraryStore } from '@/stores/library'
-import type { BenchSource } from './benchSource'
+import type { BenchSource, Saved } from './benchSource'
 
 type Step = 'match' | 'edit' | 'review'
 
@@ -391,6 +385,11 @@ export default {
       saved: '',
       /** The songs whose files have their new values by now. */
       written: [] as string[],
+      /** What was still to be done then: the format of a file may not hold
+       * every value. Anything else is a new change. */
+      rest: '',
+      /** The cover each song got with a save, by its id. */
+      covered: {} as Record<string, string>,
       failure: '',
       note: '',
       onDeleted: null as ((gone: { songs: string[] }) => void) | null,
@@ -415,14 +414,23 @@ export default {
     taking(): TagFile[] {
       return this.files.filter(({ id }) => !this.without.includes(id))
     },
-    /** From the press on Save on, what is shown is what gets written. */
+    /** From the press on Save on, what is shown is what gets written. What
+     * was imported is then no longer where it waited. */
     closed(): boolean {
-      return this.asking || this.saving || !!this.saved
+      return this.asking || this.saving || (!!this.saved && !this.source.again)
     },
-    /** Not even listened to: while the files are written, and what was
-     * imported is no longer where it waited. */
-    shut(): boolean {
-      return this.closed && (!this.saved || this.saving || !!this.source.waiting)
+    /** Saved, and nothing else chosen or typed since. */
+    isSaved(): boolean {
+      return !!this.saved && (this.closed || this.toDo === this.rest)
+    },
+    /** Everything a save would do, to compare. */
+    toDo(): string {
+      const covers = this.taking.filter(this.getsCover).map(({ id }) => id)
+      return JSON.stringify([
+        this.changes.map(({ file, fields }) => [file.id, fields]),
+        covers,
+        covers.length ? this.coverChoice?.id : '',
+      ])
     },
     subtitle(): string {
       if (this.step === 'match' && this.match) return this.releaseLine
@@ -476,7 +484,10 @@ export default {
       return this.taking.some(this.getsCover)
     },
     newCover(): string {
-      return this.coverWanted ? (this.cover?.thumbnail ?? '') : ''
+      const { cover } = this
+      if (!cover || !this.shownMatch) return ''
+      const written = this.taking.some(({ id }) => this.covered[id] === cover.id)
+      return this.coverWanted || written ? cover.thumbnail : ''
     },
     sound(): boolean {
       const typed = [this.albumEdits, ...Object.values(this.songEdits)]
@@ -496,7 +507,7 @@ export default {
       return Object.keys(this.albumEdits).length > 0 || Object.keys(this.songEdits).length > 0
     },
     dirty(): boolean {
-      return !this.saving && !this.saved && (this.typed || Object.keys(this.chosen).length > 0)
+      return !this.saving && !this.isSaved && (this.typed || Object.keys(this.chosen).length > 0)
     },
     hardlinked(): number {
       const songs = this.files.filter((file) => file.locked === 'hardlinked').length
@@ -513,7 +524,7 @@ export default {
     },
     /** The line beside the buttons. */
     say(): string {
-      if (this.saved) return this.saved
+      if (this.isSaved) return this.saved
       if (this.saving) return this.$t('tagging.leaveHint')
       if (this.step === 'edit' || (this.step === 'match' && !this.match)) return ''
       const n = this.source.unchangedToo ? this.taking.length : this.sending
@@ -565,6 +576,7 @@ export default {
         if (found) void this.pick(found, soundsKept(this.searchFiles))
         this.stale = false
         this.failure = ''
+        this.covered = {} // they may have been changed elsewhere
       } catch (error) {
         if (!this.left) this.loadError = this.source.describe(error)
       } finally {
@@ -593,8 +605,8 @@ export default {
       ;(this.$refs.heading as HTMLElement | undefined)?.focus()
     },
     back(): void {
-      // Nothing can be changed any more, so back leaves the page.
-      const leaves = this.saving || !!this.saved
+      // There is nothing to go back over, so it leaves the page.
+      const leaves = this.saving || this.isSaved
       if (this.step === 'review' && !leaves) void this.go('edit')
       else if (this.step === 'edit' && !leaves) void this.go('match')
       // Opened from a link or a reload there is nothing to go back to.
@@ -775,7 +787,7 @@ export default {
       if (!files.length) {
         this.dropMatch()
         this.loadError = this.$t('tagging.single.empty')
-      } else if (this.match && !this.picking && !this.saved) {
+      } else if (this.match && !this.picking && !this.closed) {
         void this.pairAnew(this.match, this.chosen)
       }
     },
@@ -834,6 +846,7 @@ export default {
     getsCover(file: TagFile): boolean {
       return (
         !!this.coverChoice &&
+        this.covered[file.id] !== this.coverChoice.id &&
         this.isOfEdition(file) &&
         isWritable(file, this.hardlinks) &&
         (this.coverChoice.mode === 'replace' || !file.hasCover)
@@ -851,10 +864,48 @@ export default {
         destructive: true,
       })
     },
+    /** The files as they are now, so that whoever thinks again can go on
+     * from there. */
+    async goOn({ partly, say }: Saved, request: TagSaveRequest): Promise<void> {
+      if (!this.source.again) return
+      const ids = this.files.map(({ id }) => id)
+      const got = this.taking.filter(this.getsCover).map(({ id }) => id)
+      const cover = this.coverChoice?.id
+      try {
+        const now = new Map((await this.source.again(ids)).map((file) => [file.id, file]))
+        if (this.left) return
+        this.files = this.files.map((file) => now.get(file.id) ?? file)
+      } catch (error) {
+        if (this.left) return
+        console.warn('[tagging] not read again after the save:', error)
+        this.stale = true
+        this.rest = this.toDo
+        return
+      }
+      if (partly) {
+        // What is not written yet stays to be saved.
+        this.saved = ''
+        this.note = say
+        return
+      }
+      if (cover && request.cover) {
+        this.covered = { ...this.covered, ...Object.fromEntries(got.map((id) => [id, cover])) }
+      }
+      const written = new Set(this.taking.map(({ id }) => id))
+      this.albumEdits = {}
+      this.songEdits = Object.fromEntries(
+        Object.entries(this.songEdits).filter(([id]) => !written.has(id)),
+      )
+      if (this.step === 'review') this.step = 'edit'
+      this.rest = this.toDo
+    },
     async save(): Promise<void> {
       if (!this.canSave || this.asking) return
       this.asking = true
       this.failure = ''
+      this.note = ''
+      this.saved = ''
+      this.written = []
       const request = saveRequest(this.name, this.taking.filter(this.isOfEdition), this.changes, {
         hardlinks: this.hardlinks,
         cover: this.coverWanted ? this.coverChoice : null,
@@ -877,7 +928,8 @@ export default {
         }
         this.written = outcome.written
         this.saved = outcome.say
-        await this.source.saved?.()
+        // Seen as saved meanwhile, so a new address loses nothing.
+        await Promise.all([this.source.saved?.(), this.goOn(outcome, request)])
       } catch (error) {
         if (!still()) return
         this.failure = this.source.describe(error)

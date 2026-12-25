@@ -25,6 +25,9 @@
       <span class="text-body-medium" :title="name">{{ name }}</span>
       <span class="text-body-small text-medium-emphasis" :title="released">{{ released }}</span>
       <span class="text-body-small text-medium-emphasis" :title="pressing">{{ pressing }}</span>
+      <span v-if="there" class="text-body-small tag-edition__there" :title="there">
+        {{ there }}
+      </span>
       <span class="tag-edition__bar" aria-hidden="true">
         <span
           v-if="fit"
@@ -106,6 +109,15 @@ export default {
       return [own, formats, [label, catalogNumber].filter(Boolean).join(' ')]
         .filter(Boolean)
         .join(' · ')
+    },
+    /** Picking it puts the songs into that album. */
+    there(): string {
+      const { there, trackCount } = this.edition
+      if (!there) return ''
+      const counts = { n: this.$n(there.songs), total: this.$n(trackCount) }
+      return there.completes
+        ? this.$t('tagging.match.completes', counts)
+        : this.$t('tagging.match.there', counts)
     },
     verdict(): string {
       return this.fit ? verdictOf(this.fit.fits, this.fit.files) : ''
@@ -207,6 +219,11 @@ export default {
 
 .tag-edition__artist {
   font-weight: 600;
+}
+
+.tag-edition__there {
+  font-weight: 600;
+  color: rgb(var(--v-theme-primary));
 }
 
 .tag-edition__bar {

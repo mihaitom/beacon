@@ -405,6 +405,9 @@ export interface ReleaseCandidate {
   score: number
   /** The release the files name already. */
   own: boolean
+  /** An album of it in the library, beside the files: how many songs it has,
+   * and whether they would complete it. */
+  there: { songs: number; completes: boolean } | null
 }
 
 export interface MatchRequest {

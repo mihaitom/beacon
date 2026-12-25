@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Edit tags in Beacon's own library.** Administrators can edit songs and whole albums, by hand or from MusicBrainz, written straight into the files. You see every change before it is made, and can undo it for 30 days
   - Many albums can be tagged at once: you take over all clear matches together, and albums that need a look are listed separately. Only missing tags are filled in, unless you choose to replace the others too
   - Albums that are incomplete or fell apart are recognised, and the parts can be joined into one
-  - Every edition is listed with how many of your songs it fits, and your files are shown beside its songs, with their lengths and what is missing
+  - Every edition is listed with how many of your songs it fits, and your files are shown beside its songs, with their lengths and what is missing. An edition you already have a part of is marked and comes first among those that fit as well, so the songs end up in one album
   - Songs wrongly tagged as one album can be matched one by one: Beacon recognises them by their sound and suggests the albums they came out on
   - Files that carry another album's tags are noticed by their lengths and, if you like, by their sound through AcoustID. AcoustIDs your files already have can be used for that, or every song is listened to again
   - Beacon can check your whole library for songs that are not what their tags say. It listens to every song through AcoustID and lists those that sound like another one, without changing any file. Tagging an album later uses what was heard, and the AcoustID is added to files that are written anyway

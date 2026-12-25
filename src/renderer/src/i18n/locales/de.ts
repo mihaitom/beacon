@@ -831,6 +831,8 @@ export default {
       songCount: 'Ein Song | {n} Songs',
       own: 'Steht in den Dateien',
       which: 'Welche Ausgabe?',
+      completes: 'Ergänzt dein Album ({n} von {total} Songs da)',
+      there: 'Schon in der Bibliothek ({n} von {total} Songs)',
       otherTerms: 'Anders suchen',
     },
     acoustid: {

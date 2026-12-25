@@ -14,7 +14,7 @@ from routes.own_library import NOT_OWN_LIBRARY, UNREACHABLE
 
 # A session signed in to the library, and the library itself stood in for.
 from tests.test_own_library import library_api, own_library  # noqa: F401
-from tests.test_tag_match import GROUP, RELEASE, musicbrainz, release, uid  # noqa: F401
+from tests.test_tag_match import GROUP, RELEASE, hit, musicbrainz, release, uid  # noqa: F401
 
 URL = "/own-library/tagging"
 FILES = [{"id": "s1", "title": "Harbour", "album": "Low Tide", "track": "1", "duration": 200}]
@@ -122,7 +122,26 @@ def test_the_librarys_preferences_order_the_matches(client, own_library, library
     r = client.post(f"{URL}/match", json={"files": FILES})
     assert [c["id"] for c in r.json()["candidates"]] == [uid(2), uid(1)]
     # The question who is an administrator brought them along.
-    assert len(calls) == 1
+    assert [call["url"].rsplit("/", 1)[-1] for call in calls] == ["settings", "editions"]
+
+
+def test_a_match_says_what_the_library_has_of_it(client, own_library, library_api, musicbrainz):
+    calls, answers = library_api
+    musicbrainz[1]["release"] = {"releases": [hit(uid(1)), hit(uid(2))]}
+    editions = [{"release": uid(2), "album": "al", "songs": 3}]
+    answers += [httpx.Response(200, json={}), httpx.Response(200, json={"editions": editions})]
+    found = client.post(f"{URL}/match", json={"files": FILES}).json()["candidates"]
+    assert [(c["id"], c["there"]) for c in found] == [
+        (uid(2), {"songs": 3, "completes": True}),
+        (uid(1), None),
+    ]
+    asked = json.loads(calls[1]["content"])
+    assert (sorted(asked["releases"]), asked["without"]) == ([uid(1), uid(2)], ["s1"])
+
+    # Not knowing it is no reason to show nothing.
+    answers += [httpx.Response(200, json={}), httpx.Response(500)]
+    found = client.post(f"{URL}/match", json={"files": FILES}).json()["candidates"]
+    assert [c["there"] for c in found] == [None, None]
 
 
 @pytest.mark.parametrize("path", ["/match", "/release", "/fit"])

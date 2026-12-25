@@ -246,10 +246,14 @@ export default {
       if (!this.pointing) this.sort()
     },
     /** Once, when all are compared: a list that moves with every answer
-     * cannot be read. One not compared yet stands before those that fit nothing. */
+     * cannot be read. One not compared yet stands before those that fit nothing.
+     * Of those that fit alike, an album the files would complete goes first. */
     sort(): void {
       const fitting = ({ id }: ReleaseCandidate) => this.fits[id]?.fits ?? 0.5
-      this.listed = [...(this.candidates ?? [])].sort((a, b) => fitting(b) - fitting(a))
+      this.listed = [...(this.candidates ?? [])].sort(
+        (a, b) =>
+          fitting(b) - fitting(a) || Number(!!b.there?.completes) - Number(!!a.there?.completes),
+      )
     },
     letGo(): void {
       this.pointing = false

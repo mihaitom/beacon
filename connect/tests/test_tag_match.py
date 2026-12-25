@@ -512,6 +512,7 @@ async def test_a_named_release_is_the_only_candidate(musicbrainz):
         "disambiguation": "",
         "score": 100,
         "own": False,
+        "there": None,
     }
     assert [path for path, _ in asked] == [f"release/{RELEASE}"]
 
@@ -542,6 +543,58 @@ async def test_beside_the_files_own_release_the_others_are_listed(musicbrainz):
     answers["release"] = None
     found = await tag_match.candidates(files, beside=True)
     assert [c["id"] for c in found] == [RELEASE]
+
+
+def library_with(asked=None, **songs):
+    async def library(releases, groups):
+        if asked is not None:
+            asked.append((releases, groups))
+        return [tag_match.There(id, n) for id, n in songs.items()]
+
+    return library
+
+
+async def test_an_album_the_files_would_complete_goes_first(musicbrainz):
+    _, answers = musicbrainz
+    answers["release"] = {"releases": [hit(uid(n), tracks=8) for n in (1, 2, 3)]}
+    files = album_files()
+    # Eight songs: with four files there is room for four more.
+    for songs, first in ((4, uid(3)), (5, uid(1))):
+        found = await tag_match.candidates(files, library=library_with(**{uid(3): songs}))
+        assert found[0]["id"] == first
+        there = {c["id"]: c["there"] for c in found}
+        assert there == {
+            uid(1): None,
+            uid(2): None,
+            uid(3): {"songs": songs, "completes": songs == 4},
+        }
+
+
+async def test_another_album_does_not_go_first_for_being_there(musicbrainz):
+    _, answers = musicbrainz
+    answers["release"] = {"releases": [hit(uid(1)), hit(uid(2), "Something Low", 8)]}
+    found = await tag_match.candidates(album_files(), library=library_with(**{uid(2): 1}))
+    assert [c["id"] for c in found] == [uid(1), uid(2)]
+
+
+async def test_an_edition_that_is_there_is_listed_though_the_search_missed_it(musicbrainz):
+    _, answers = musicbrainz
+    answers["release"] = {"releases": [{**hit(uid(1)), "release-group": {"id": GROUP}}]}
+    answers[f"release/{RELEASE}"] = release()
+    answers[f"release/{uid(8)}"] = release(id=uid(9))  # merged into another
+    told = []
+    library = library_with(told, **{RELEASE: 2, uid(8): 1})
+    found = await tag_match.candidates(album_files(), library=library)
+    assert told == [([uid(1)], [GROUP])]
+    assert {c["id"]: c["there"] and c["there"]["songs"] for c in found} == {
+        uid(1): None,
+        RELEASE: 2,
+    }
+    # One that cannot be had is left out.
+    del answers[f"release/{RELEASE}"]
+    tag_match._releases.clear()
+    found = await tag_match.candidates(album_files(), library=library)
+    assert [c["id"] for c in found] == [uid(1)]
 
 
 async def test_a_typed_name_is_searched_for_beside_the_files_own_release(musicbrainz):

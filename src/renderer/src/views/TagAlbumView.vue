@@ -169,6 +169,7 @@ export default {
         unchangedToo: false,
         willDo: (songs) => this.$t('tagging.willWrite', { n: this.$n(songs) }, songs),
         read: this.read,
+        again: (songs) => readTags({ songs }),
         found: () => this.release,
         onlyMissing: this.from === 'results' && this.$route.query.mode !== 'all',
         joins: this.albumIds.length > 1,
@@ -252,6 +253,7 @@ export default {
         ? {
             state: 'saved',
             written: [],
+            partly: true,
             say: this.$t('tagging.filesWritten', { n: this.$n(change.done) }, change.done),
           }
         : { state: 'saved', written: target.songs, say: this.$t('tagging.savedHint') }

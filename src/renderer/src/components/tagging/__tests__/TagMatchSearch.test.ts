@@ -101,6 +101,26 @@ describe('TagMatchSearch', () => {
     expect(other!.text()).toContain('Somebody Else')
   })
 
+  it('puts an album the files would complete before others that fit alike', async () => {
+    const there = (songs: number, completes: boolean) => ({ there: { songs, completes } })
+    vi.mocked(matchReleases).mockResolvedValue([
+      candidate('r1'),
+      { ...candidate('r2'), ...there(8, false), trackCount: 8 },
+      { ...candidate('r3'), ...there(6, true), trackCount: 8 },
+      { ...candidate('r4'), ...there(1, true), trackCount: 8 },
+    ])
+    vi.mocked(fitRelease).mockImplementation(async ({ release }) => ({
+      files: 2,
+      fits: release === 'r4' ? 0 : 2,
+      off: 0,
+    }))
+    const rows = (await mountIt()).findAll('li')
+    const names = rows.map((row) => /Release (r\d)/.exec(row.text())![1])
+    expect(names).toEqual(['r3', 'r1', 'r2', 'r4'])
+    expect(rows[0]!.text()).toContain(t('tagging.match.completes', { n: 6, total: 8 }))
+    expect(rows[2]!.text()).toContain(t('tagging.match.there', { n: 8, total: 8 }))
+  })
+
   it('starts by itself with what the files say, and hands on the pick', async () => {
     const wrapper = await mountIt()
     expect(matchReleases).toHaveBeenCalledWith({ files })

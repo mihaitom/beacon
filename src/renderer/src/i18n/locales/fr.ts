@@ -818,6 +818,8 @@ export default {
       songCount: 'Un morceau | {n} morceaux',
       own: 'Indiquée dans les fichiers',
       which: 'Quelle édition ?',
+      completes: 'Complète votre album ({n} morceaux sur {total})',
+      there: 'Déjà dans la bibliothèque ({n} morceaux sur {total})',
       otherTerms: 'Chercher autrement',
     },
     acoustid: {

@@ -16,7 +16,7 @@ import asyncio
 import re
 import time
 from collections import Counter
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from functools import lru_cache
@@ -721,6 +721,66 @@ async def _search(want: Wanted) -> list[dict]:
     return (found or {}).get("releases") or []
 
 
+# An edition the library has a part of, and lacks as many songs as there are
+# files: they are likely the rest of it. Worth more than a preference or a
+# song too many, not more than being the right album.
+_COMPLETES = 5.0
+# Editions the library has that the search did not bring, each a request.
+_MAX_ADDED = 2
+_LIKELY_GROUPS = 3
+
+
+@dataclass(frozen=True)
+class There:
+    """An album the library has beside the files."""
+
+    release: str
+    songs: int
+
+
+# Asked for releases and release groups, those with the most songs first.
+Library = Callable[[list[str], list[str]], Awaitable[list[There]]]
+
+
+def _group_of(release: dict) -> str:
+    return (release.get("release-group") or {}).get("id") or ""
+
+
+def _there(release: dict, files: list[File], songs: int) -> dict | None:
+    if not songs:
+        return None
+    return {"songs": songs, "completes": songs + len(files) <= _track_count(release)}
+
+
+async def _in_library(
+    library: Library | None,
+    found: dict[str, tuple[dict, float | None]],
+    files: list[File],
+    want: Wanted,
+) -> dict[str, int]:
+    """How many songs the library has of each release found. Other editions
+    it has of the likeliest albums are added to those found."""
+    if not library or not found:
+        return {}
+
+    def likeliest() -> list[str]:
+        by_score = sorted(
+            found.values(), key=lambda f: score(f[0], files, want, f[1]), reverse=True
+        )
+        return _once([_group_of(entry) for entry, _ in by_score])[:_LIKELY_GROUPS]
+
+    there = await library(list(found), await asyncio.to_thread(likeliest))
+    for edition in [e for e in there if e.release not in found][:_MAX_ADDED]:
+        try:
+            release = await fetch_release(edition.release)
+        except (ReleaseNotFound, Unavailable):
+            continue
+        # Merged into another since: its songs would not join that one's.
+        if release["id"] == edition.release:
+            found.setdefault(release["id"], (release, None))
+    return {edition.release: edition.songs for edition in there}
+
+
 async def candidates(
     files: list[File],
     artist: str = "",
@@ -729,6 +789,7 @@ async def candidates(
     heard: dict[str, list[str]] | None = None,
     preferences: Preferences = Preferences(),
     beside: bool = False,
+    library: Library | None = None,
 ) -> list[dict]:
     """The releases the files could be, the likeliest first, or a preferred
     edition of those that fit about as well. One that is
@@ -736,7 +797,9 @@ async def candidates(
     those with the recordings heard, and a search by name where that brought
     nothing. Listening, or typing a name, always adds to the files' own
     release, or there would be no way past a wrong id; with `beside` the
-    search by name does as well."""
+    search by name does as well. `library` tells which of them it has songs
+    of: those the files would complete come before others that fit about as
+    well."""
     want = wanted(files, artist, album)
     own = _own_releases(files)
     if release:
@@ -745,7 +808,9 @@ async def candidates(
             raise ReleaseNotFound(release)
         named = await fetch_release(id)
         points = await asyncio.to_thread(score, named, files, want)
-        return [candidate(named, points, id in own or named["id"] in own)]
+        songs = await library([named["id"]], []) if library else []
+        shape = candidate(named, points, id in own or named["id"] in own)
+        return [shape | {"there": _there(named, files, songs[0].songs if songs else 0)}]
 
     typed = bool(artist.strip() or album.strip())
     found: dict[str, tuple[dict, float | None]] = {}
@@ -772,6 +837,7 @@ async def candidates(
             if entry.get("id"):
                 found.setdefault(entry["id"], (entry, None))
 
+    songs_there = await _in_library(library, found, files, want)
     ordered_by = _ranked_as(want, files, preferences)
 
     def ranked() -> list[dict]:
@@ -781,9 +847,12 @@ async def candidates(
             official = entry.get("status") in (None, "Official")
             date = entry.get("date") or "9999"
             fits = points if ordered_by is want else score(entry, files, ordered_by, share)
+            there = _there(entry, files, songs_there.get(id, 0))
             rank = fits + preferences.bonus(entry)
+            if there and there["completes"]:
+                rank += _COMPLETES
             order = (id not in own, -rank, not official, not _ripped_from(entry), date)
-            shape = candidate(entry, points, id in own)
+            shape = candidate(entry, points, id in own) | {"there": there}
             # The app shows only the first of many countries.
             shape["countries"].sort(key=lambda code: code not in preferences.countries)
             listed.append((order, shape))

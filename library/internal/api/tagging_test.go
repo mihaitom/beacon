@@ -216,3 +216,43 @@ func TestSoundsAreKeptAndToldWithTheTags(t *testing.T) {
 		t.Error("kept though it is not known any more")
 	}
 }
+
+func TestWhichEditionsTheLibraryHasBesideTheSongsTagged(t *testing.T) {
+	e := newEnv(t)
+	login := credentials(admin, adminPw)
+	// Two files of one track, another track, one of another edition, and one
+	// that is gone.
+	for i, tags := range [][]any{{"REL-1", "grp", 1, 0}, {"rel-1", "grp", 1, 0}, {"rel-1", "grp", 2, 0}, {"rel-2", "GRP", 1, 0}, {"rel-2", "grp", 2, 1}} {
+		id := fmt.Sprint("song", i)
+		if _, err := e.store.DB().Exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title,
+			created_at, updated_at, suffix, album_id, mbz_album_id, mbz_release_group_id, track, missing)
+			SELECT ?, library_id, ?, 0, 0, 'Song', 'song', 0, 0, 'mp3', album_id, ?, ?, ?, ? FROM song WHERE id = ?`,
+			id, id+".mp3", tags[0], tags[1], tags[2], tags[3], e.presentSong()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := func(body string) string {
+		t.Helper()
+		code, out := e.do("POST", "/tagging/editions", login, body)
+		if code != http.StatusOK {
+			t.Fatalf("%d %v", code, out)
+		}
+		var got []string
+		for _, one := range out["editions"].([]any) {
+			edition := one.(map[string]any)
+			got = append(got, fmt.Sprintf("%v:%v", edition["release"], edition["songs"]))
+		}
+		return strings.Join(got, " ")
+	}
+	for body, want := range map[string]string{
+		`{"releases": ["rel-2"]}`:                            "rel-2:1",
+		`{"releases": ["Rel-1"]}`:                            "rel-1:2",
+		`{"groups": ["grp"]}`:                                "rel-1:2 rel-2:1",
+		`{"groups": ["grp"], "without": ["song2", "song3"]}`: "rel-1:1",
+		`{"groups": [""], "releases": [""]}`:                 "",
+	} {
+		if got := there(body); got != want {
+			t.Errorf("%s: %q, not %q", body, got, want)
+		}
+	}
+}

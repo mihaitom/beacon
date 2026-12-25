@@ -509,6 +509,21 @@ func (s *Server) tagsSounds(r *http.Request, _ *caller) (any, error) {
 	return map[string]any{}, s.store.SaveSounds(r.Context(), songs)
 }
 
+// tagsEditions tells connect which of the releases it found the library has
+// albums of already, beside the songs being tagged.
+func (s *Server) tagsEditions(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Releases []string `json:"releases"`
+		Groups   []string `json:"groups"`
+		Without  []string `json:"without"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	there, err := s.store.EditionsThere(r.Context(), req.Releases, req.Groups, req.Without)
+	return map[string]any{"editions": there}, err
+}
+
 type soundFile struct {
 	id, path string
 	duration float64

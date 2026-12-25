@@ -1,10 +1,17 @@
 import type { Question } from '@/components/AskDialog.vue'
 import type { ReleaseCandidate, TagFile, TagSaveRequest } from '@/services/connect/tagging'
 
+/** `partly`: some files were not written, and can be tried again. */
+export interface Saved {
+  state: 'saved'
+  written: string[]
+  say: string
+  partly?: boolean
+}
+
 /** How saving ended. `failed`: nothing was written; `lost`: nobody knows,
  * so the files have to be read again after either. */
-export type BenchOutcome =
-  { state: 'saved'; written: string[]; say: string } | { state: 'failed' | 'lost' | 'called-off' }
+export type BenchOutcome = Saved | { state: 'failed' | 'lost' | 'called-off' }
 
 export interface BenchSaving {
   /** Every song it is about, those that stay as they are too. */
@@ -30,6 +37,9 @@ export interface BenchSource {
   /** What saving does to so many songs. */
   willDo: (songs: number) => string
   read: () => Promise<TagFile[]>
+  /** The same songs as they are after a save, to go on with. Without it
+   * nothing can be changed any more then. */
+  again?: (songs: string[]) => Promise<TagFile[]>
   /** The edition opened at first, where one was found before. */
   found?: () => ReleaseCandidate | null
   /** Values there are stay, until their tick is set. */

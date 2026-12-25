@@ -87,6 +87,17 @@ used at all. `/tools/albums/:id` (`TagAlbumView.vue`):
   put in order of them once, at the end and not while the mouse is over it:
   one that moves with every answer cannot be read. The order by name and tags
   before that is only right where the tags are.
+- **An edition the library has songs of says so** (2026-12-25):
+  `/tagging/match` asks the library (`POST /tagging/editions`) for the
+  releases found and for others of the likeliest release groups, without the
+  files being tagged; up to two the search missed are added. Where the files
+  would complete the album it gets 5 points, and goes first among those that
+  fit as many files: the same release id makes them one album. One that is
+  complete already is only marked, since the files would be there twice.
+- **After a save the page goes on** (2026-12-25): the files are read again,
+  and it says "Saved" until something else is chosen or typed. What a format
+  cannot hold does not count as a change, and a cover is not written twice.
+  Only the import closes the page: its files are gone from there.
 - **On the right the files lie beside the edition's songs**, with what is
   missing and what is none of it. What a file says about its track (`_fit()` in
   `connect/core/tag_match.py`) goes by length, title and sound, never by the

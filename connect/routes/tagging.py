@@ -214,8 +214,31 @@ def _musicbrainz_refusal(e: Exception) -> HTTPException:
     return HTTPException(status_code=502, detail=MUSICBRAINZ_UNREACHABLE)
 
 
+def _library_of(session: SessionState, files: list[TaggedFile]) -> tag_match.Library:
+    """What the library has of releases, beside the files themselves."""
+
+    async def there(releases: list[str], groups: list[str]) -> list[tag_match.There]:
+        asked = {"releases": releases, "groups": groups, "without": [f.id for f in files]}
+        body = json.dumps(asked).encode()
+        try:
+            answer = await _ask_library(session, "POST", "tagging/editions", body)
+        except HTTPException as e:
+            logger.warning(f"[tagging] the matches are listed without the albums there: {e.detail}")
+            return []
+        return [
+            tag_match.There(edition["release"], edition["songs"])
+            for edition in answer.get("editions") or []
+        ]
+
+    return there
+
+
 @router.post("/match")
-async def match(req: MatchRequest, settings: dict = Depends(_settings)):
+async def match(
+    req: MatchRequest,
+    settings: dict = Depends(_settings),
+    session: SessionState = Depends(require_authenticated_session),
+):
     try:
         found = await tag_match.candidates(
             _files(req.files),
@@ -225,6 +248,7 @@ async def match(req: MatchRequest, settings: dict = Depends(_settings)):
             tag_match.heard_in(_sounds(req.sounds)),
             tag_match.Preferences.of(settings),
             beside=True,
+            library=_library_of(session, req.files),
         )
     except (tag_match.ReleaseNotFound, tag_match.Unavailable) as e:
         raise _musicbrainz_refusal(e) from e

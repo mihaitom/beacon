@@ -227,7 +227,7 @@ describe('typing', () => {
     await click(t('tagging.review'))
     vi.mocked(readTags).mockResolvedValue([file('a', {}, { albumId: 'merged' })])
     await click(t('common.save'))
-    expect(readTags).toHaveBeenLastCalledWith({ songs: ['a'] })
+    expect(readTags).toHaveBeenCalledWith({ songs: ['a'] })
     await click(t('tagging.openAlbum'))
     expect(router.currentRoute.value.path).toBe('/albums/merged')
   })
@@ -858,7 +858,7 @@ describe('what is shown is what gets written', () => {
     expect(body()).toBe(false)
   })
 
-  it('can still be listened to once it is saved, but not changed', async () => {
+  it('can still be listened to once it is saved', async () => {
     const getSong = vi.fn(async (id: string) => ({ id }))
     vi.spyOn(useLibraryStore(), 'client').mockReturnValue({ getSong } as never)
     const album = vi.spyOn(usePlaybackStore(), 'startPreview').mockResolvedValue(undefined as never)
@@ -878,14 +878,90 @@ describe('what is shown is what gets written', () => {
     await listen.trigger('click')
     await flushPromises()
     expect(song).toHaveBeenCalledWith([{ id: 'a' }])
+  })
 
-    const open_ = (part: { element: Element }) =>
-      [...part.element.querySelectorAll('input, button[aria-haspopup]')].filter(
-        (el) => !el.closest('[inert]') && !(el as HTMLInputElement).disabled,
-      )
-    expect(open_(compare())).toEqual([])
-    expect(open_(whatChanges())).toEqual([])
-    expect(open_(wrapper.findComponent(TagMatchSearch))).toEqual([])
+  it('goes on after a save with the files as they are then', async () => {
+    await open()
+    await pick()
+    const now = [
+      file('a', { title: ['One'], genre: ['Rock'] }, { revision: 'new-a' }),
+      file('b', { title: ['Two'], genre: ['Rock'] }, { revision: 'new-b' }),
+    ]
+    vi.mocked(readTags).mockResolvedValue(now)
+    await click(t('common.save'))
+    expect(document.body.textContent).toContain(t('tagging.savedHint'))
+    // Nothing is left to do, and nothing is asked about on the way out.
+    expect(button(t('common.save'))).toBeUndefined()
+
+    // Another edition after all: only what differs from now on is written.
+    const other = match({
+      fields: { a: { title: ['One'], genre: ['Rock'] }, b: { title: ['Zwei'] } },
+    })
+    vi.mocked(loadRelease).mockResolvedValue({
+      ...other,
+      release: { ...other.release, id: 'r2' },
+    })
+    wrapper.findComponent(TagMatchSearch).vm.$emit('pick', { id: 'r2' } as ReleaseCandidate, {})
+    await flushPromises()
+    expect(document.body.textContent).not.toContain(t('tagging.savedHint'))
+    await click(t('common.save'))
+    expect(save.mock.calls[1]![0].changes).toEqual([
+      expect.objectContaining({ id: 'b', revision: 'new-b', fields: { title: ['Zwei'] } }),
+    ])
+  })
+
+  it('writes a cover once, and calls what a file cannot hold saved too', async () => {
+    vi.mocked(fetchReleaseCover).mockResolvedValue({ id: 'c1', thumbnail: 'data:x' } as never)
+    await open()
+    await pick()
+    // Read again, the files say what they said before.
+    await click(t('common.save'))
+    expect(sent().cover).toBe('c1')
+    expect(document.body.textContent).toContain(t('tagging.savedHint'))
+    expect(wrapper.find('.tag-bench__new-cover').exists()).toBe(true)
+    whatChanges().vm.$emit('update:unticked', ['genre'])
+    await flushPromises()
+    await click(t('common.save'))
+    expect(save.mock.calls[1]![0].cover ?? '').toBe('')
+  })
+
+  it('goes on from what was typed and saved to typing more', async () => {
+    await byHand()
+    await typeTitle('New')
+    await click(t('tagging.review'))
+    vi.mocked(readTags).mockResolvedValue([file('a', { title: ['New'] }, { revision: 'new' })])
+    await click(t('common.save'))
+    expect(document.body.textContent).toContain(t('tagging.savedHint'))
+    await typeTitle('Newer')
+    await click(t('tagging.review'))
+    await click(t('common.save'))
+    expect(save.mock.calls[1]![0].changes).toEqual([
+      expect.objectContaining({ id: 'a', revision: 'new', fields: { title: ['Newer'] } }),
+    ])
+  })
+
+  it('has to be read again by hand when that failed after the save', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await open()
+    await pick()
+    vi.mocked(readTags).mockRejectedValue(new Error('away'))
+    await click(t('common.save'))
+    expect(document.body.textContent).toContain(t('tagging.savedHint'))
+    expect(button(t('tagging.readAgain'))).toBeDefined()
+  })
+
+  it('leaves what a save did not get to for another try', async () => {
+    save.mockResolvedValueOnce({ id: 'c', state: 'partial', done: 1 })
+    await open()
+    await pick()
+    vi.mocked(readTags).mockResolvedValue([
+      file('a', { title: ['One'], genre: ['Rock'] }),
+      file('b', { title: ['2'] }),
+    ])
+    await click(t('common.save'))
+    expect(document.body.textContent).toContain(t('tagging.filesWritten', { n: 1 }, 1))
+    await click(t('common.save'))
+    expect(save.mock.calls[1]![0].changes.map(({ id }: { id: string }) => id)).toEqual(['b'])
   })
 
   it('keeps ticks and pairs when the open edition is clicked again', async () => {

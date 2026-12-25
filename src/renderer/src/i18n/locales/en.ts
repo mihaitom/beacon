@@ -808,6 +808,8 @@ export default {
       songCount: 'One song | {n} songs',
       own: 'Named in the files',
       which: 'Which edition?',
+      completes: 'Completes your album ({n} of {total} songs there)',
+      there: 'Already in the library ({n} of {total} songs)',
       otherTerms: 'Search differently',
     },
     acoustid: {
