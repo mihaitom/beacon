@@ -1000,6 +1000,8 @@ def heard_by(artist):
         ("I / Going Home", "The Piers", heard_as("Imagine"), "other"),
         # The name of one of several artists has an "&" in it.
         ("Harbour", "Mumford & Sons; Baaba Maal", heard_by("Mumford & Sons"), "same"),
+        ("Harbour", "2Eivissa", heard_by("2 Eivissa"), "same"),
+        ("Harbour", "2 Eivissa", heard_by("3 Eivissa"), "other"),
         ("Harbour", "Somebody feat. Else; The Piers", heard_as("Harbour"), "same"),
         ("Harbour", "The Piers", heard_as("Somewhere"), "other"),
         # The same title is not the same song.

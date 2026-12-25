@@ -1268,6 +1268,13 @@ def _named_within(title: str, longer: str) -> bool:
     return added != whole and _VERSION_WORDS.issuperset(added.split())
 
 
+def _same_artist(a: str, b: str) -> bool:
+    """Spaces aside: similar() takes the 2 of "2 Eivissa" for a number that
+    "2Eivissa" lacks."""
+    joined = [_title_key(name)[0].replace(" ", "") for name in (a, b)]
+    return joined[0] == joined[1] or similar(a, b) >= _SAME_TITLE
+
+
 def _same_named(song: dict, track: Track) -> bool:
     heard, listed = song["title"], track.title
     # MusicBrainz often files "Song (Live)" and "Song" under one sound.
@@ -1285,7 +1292,7 @@ def _same_named(song: dict, track: Track) -> bool:
         return True
     return any(
         (artist.get("id") and artist["id"] in ids)
-        or any(similar(artist.get("name") or "", name) >= _SAME_TITLE for name in names)
+        or any(_same_artist(artist.get("name") or "", name) for name in names)
         for artist in artists
     )
 
