@@ -127,6 +127,34 @@ async def test_all_files_are_asked_about_at_once(musicbrainz):
     assert params["query"] == f"rid:({uid(1)} OR {uid(2)})"
 
 
+async def test_songs_of_one_album_get_the_same_edition(musicbrainz):
+    # Each has an earlier one the other song is not on.
+    both = [on(3, group=9, date="2003"), on(4, group=9, date="2002")]
+    musicbrainz[1]["recording"] = {
+        "recordings": [
+            recording(1, on(1, group=9, date="1999"), *both),
+            recording(2, on(2, group=9, date="1998"), *reversed(both)),
+        ]
+    }
+    sounds = {id: sound((n, "Harbour", "The Piers")) for id, n in (("a", 1), ("b", 2))}
+    files = [file(id, seconds=200) for id in "ab"]
+    found = await song_match.heard(files, sounds, Preferences())
+    assert {s["options"][0]["release"] for s in found.values()} == {uid(4)}
+
+
+async def test_an_edition_with_another_cut_is_not_taken_to_keep_songs_together(musicbrainz):
+    musicbrainz[1]["recording"] = {
+        "recordings": [
+            recording(1, on(1, group=9), on(3, group=9, seconds=300)),
+            recording(2, on(3, group=9)),
+        ]
+    }
+    sounds = {id: sound((n, "Harbour", "The Piers")) for id, n in (("a", 1), ("b", 2))}
+    files = [file(id, seconds=200) for id in "ab"]
+    found = await song_match.heard(files, sounds, Preferences())
+    assert found["a"]["options"][0]["release"] == uid(1)
+
+
 async def test_a_song_by_its_name_and_then_by_its_words(musicbrainz):
     asked, answers = musicbrainz
     wanted = {"recordings": [recording(1, on(1))]}

@@ -12,7 +12,7 @@
         <p class="text-body-small text-medium-emphasis song-assign__cut" :title="file.path">
           {{ [formatDuration(file.duration || null), name].filter(Boolean).join(' · ') }}
         </p>
-        <sound-says :sound="sound" :verdict="verdict" :song="likeliest" />
+        <sound-says :sound="sound" :verdict="heardIn" :song="heardName" />
       </div>
     </div>
 
@@ -31,7 +31,7 @@
           :aria-expanded="open"
           :aria-label="`${$t('tagging.single.choose')}: ${title}`"
           :disabled="busy"
-          @click="open = !open"
+          @click="toggle"
         >
           {{ $t('tagging.single.choose') }}
         </v-btn>
@@ -155,10 +155,23 @@ export default {
     title(): string {
       return valueText(this.file.fields.title) || this.name
     },
-    /** The first to choose, by the name it has there. */
-    likeliest(): string {
-      const [first] = this.found?.options ?? []
-      return first ? `${first.artist} - ${first.title}` : ''
+    /** The chosen song, if it is one the sound was heard as. */
+    chosenHeard(): SongOption | undefined {
+      return this.found?.options.find((option) => this.keyOf(option) === this.chosenKey)
+    },
+    /** By the name it has on the album chosen, else on the likeliest. */
+    heardName(): string {
+      const song = this.chosenHeard ?? this.found?.options[0]
+      return song ? `${song.artist} - ${song.title}` : ''
+    },
+    /** The old tags no longer matter once a song is chosen. */
+    heardIn(): SoundVerdict | undefined {
+      if (this.choice.kind !== 'song') return this.verdict
+      if (!this.sound?.sure) return undefined
+      if (this.chosenHeard) return 'same'
+      const plain = (title: string) => title.trim().toLowerCase()
+      const { title } = this.choice.option
+      return this.sound.songs.some((song) => plain(song.title) === plain(title)) ? 'same' : 'other'
     },
     options(): SongOption[] {
       return this.named ?? this.found?.options ?? []
@@ -172,6 +185,14 @@ export default {
     songsToHear,
     keyOf({ release, track }: SongOption): string {
       return `${release}/${track}`
+    },
+    toggle(): void {
+      this.open = !this.open
+      if (!this.open || this.artist || this.searched) return
+      // What is heard, as the tags may be another song's.
+      const heard = this.sound?.sure ? this.found?.options[0] : undefined
+      this.artist = heard?.artist ?? valueText(this.file.fields.artist)
+      this.searched = heard?.title ?? valueText(this.file.fields.title)
     },
     choose(choice: SongChoice): void {
       this.open = false

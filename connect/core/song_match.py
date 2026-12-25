@@ -61,10 +61,34 @@ def _off(length: float, duration: float) -> bool:
     return known and abs(length - duration) > tag_match._LENGTH_TOLERANCE
 
 
-def options(recordings: list[dict], duration: float, preferences: Preferences) -> list[dict]:
+def _group(release: dict) -> str:
+    return (release.get("release-group") or {}).get("id") or release["id"]
+
+
+def _shared(found: dict[str, list[dict]], durations: dict[str, float]) -> Counter:
+    """For each edition, how many of the files are on it in their length."""
+    return Counter(
+        release
+        for id, recordings in found.items()
+        for release in {
+            release["id"]
+            for recording in recordings
+            for release, track in _tracks(recording)
+            if not _off(_option(recording, release, track)["length"], durations[id])
+        }
+    )
+
+
+def options(
+    recordings: list[dict],
+    duration: float,
+    preferences: Preferences,
+    shared: Counter | None = None,
+) -> list[dict]:
     """The albums and singles with one of the recordings, one edition of
     each: with a track as long as the file first, then the artist's own album
-    before a compilation, then the earliest."""
+    before a compilation, then the earliest. `shared` (_shared) keeps songs of
+    one album together: of its editions, the one with most of them."""
     ranked = []
     for recording in recordings:
         for release, track in _tracks(recording):
@@ -85,13 +109,17 @@ def options(recordings: list[dict], duration: float, preferences: Preferences) -
                 -preferences.bonus(release),
                 release["id"],
             )
-            group = (release.get("release-group") or {}).get("id") or release["id"]
-            ranked.append((rank, (group, _song_key(option)), option))
+            ranked.append((rank, (_group(release), _song_key(option)), option, release))
     ranked.sort(key=lambda entry: entry[0])
-    best: dict[tuple, dict] = {}
-    for _, album, option in ranked:
-        best.setdefault(album, option)
-    return list(best.values())[:_MAX_OPTIONS]
+    best: dict[tuple, tuple] = {}
+    for rank, album, option, release in ranked:
+        files = (shared or {}).get(release["id"], 0)
+        # Nothing of the song in here, or the files would part at a draw.
+        together = (tag_match._date(release), -preferences.bonus(release), release["id"])
+        edition = (*rank[:2], -files, together if files > 1 else (), rank)
+        if album not in best or edition < best[album][0]:
+            best[album] = (edition, option)
+    return [option for _, option in best.values()][:_MAX_OPTIONS]
 
 
 def _song_key(option: dict) -> str:
@@ -146,10 +174,11 @@ async def heard(
         query = f"rid:({' OR '.join(wanted[start : start + _AT_ONCE])})"
         answer = await tag_match._ask("recording", {"query": query, **_LIMIT}) or {}
         found.update({r["id"]: r for r in answer.get("recordings") or [] if r.get("id")})
+    known = {f.id: [found[id] for id in ids.get(f.id, []) if id in found] for f in files}
+    shared = _shared(known, {file.id: file.duration for file in files})
     songs = {}
     for file in files:
-        recordings = [found[id] for id in ids.get(file.id, []) if id in found]
-        if listed := options(recordings, file.duration, preferences):
+        if listed := options(known[file.id], file.duration, preferences, shared):
             # The right song in another cut is for the user to pick.
             clear = bool(one[file.id]) and not _off(listed[0]["length"], file.duration)
             songs[file.id] = {"clear": clear, "options": listed}

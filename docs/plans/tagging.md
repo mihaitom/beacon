@@ -246,6 +246,8 @@ songs somebody tagged as one album they are not from.
   all of them are on (`connect/core/song_match.py`): one edition of each, those
   with a track as long as the file first, the artist's own album before a
   single and a compilation.
+- Of an album's editions, the one most of the files are on in their length.
+  Chosen song by song, one album ended up as two with different covers.
 - Chosen beforehand only where AcoustID knows the sound as one song. It files
   two under one now and then (Milk Inc.'s Sunrise and Sleepwalker).
 - What it does not know stays as it is, unless it is searched for by name, its

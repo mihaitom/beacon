@@ -24,6 +24,7 @@ import { forgetSounds } from '@/services/library/heardSounds'
 import { assignSongs } from '@/services/library/songAssigning'
 import { useAuthStore } from '@/stores/auth'
 import SongAssignRow from '@/components/tagging/SongAssignRow.vue'
+import SoundSays from '@/components/tagging/SoundSays.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
 import TagSongsView from '../TagSongsView.vue'
 
@@ -153,6 +154,35 @@ describe('TagSongsView', () => {
       a: { kind: 'song', option: { release: 'r2' } },
       c: { kind: 'clear' },
     })
+  })
+
+  it('judges the sound by the song chosen, not by the old tags', async () => {
+    const songs = [{ id: 'x', title: 'Song', artists: [{ id: '', name: 'Artist' }] }]
+    vi.mocked(listenToSongs).mockResolvedValue({ ...sounds, a: { id: 'a', sure: true, songs } })
+    vi.mocked(searchSong).mockResolvedValue([optionOf('r9', 'Another')])
+    await open()
+    const verdict = () => row(0).findComponent(SoundSays).props('verdict')
+    expect(verdict()).toBe('same')
+    await click(t('tagging.single.choose'), row(0))
+    await row(0).find('form').trigger('submit')
+    await flushPromises()
+    await click('Album r9', row(0))
+    expect(verdict()).toBe('other')
+    await click(t('tagging.single.choose'), row(0))
+    await click(t('tagging.single.toKeep'), row(0))
+    expect(verdict()).toBe('other')
+  })
+
+  it('starts the search with the song heard, else with the tags', async () => {
+    await open()
+    const typed = async (at: number) => {
+      await click(t('tagging.single.choose'), row(at))
+      return row(at)
+        .findAll('input')
+        .map(({ element }) => element.value)
+    }
+    expect(await typed(0)).toEqual(['Artist', 'Song'])
+    expect(await typed(2)).toEqual(['', 'Title c'])
   })
 
   it('finds a song by its name where nobody knows its sound', async () => {
