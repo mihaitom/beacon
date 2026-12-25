@@ -17,6 +17,9 @@
     <p v-if="songs.length" class="text-body-medium text-medium-emphasis sound-view__hint">
       {{ $t('tools.sound.hint') }}
     </p>
+    <p v-if="cut" class="text-body-medium" role="status">
+      {{ $t('tools.sound.cut', { n: $n(songs.length), of: $n(total) }) }}
+    </p>
     <!-- Not by itself: the list would move under the mouse. -->
     <v-btn
       v-if="behind"
@@ -116,6 +119,8 @@ export default {
       /** Here, since the list was read: they stay to be taken back. */
       accepted: new Set<string>(),
       sending: new Set<string>(),
+      /** How many there were when it was read. */
+      total: 0,
       loaded: false,
       loading: false,
       failure: '',
@@ -137,13 +142,15 @@ export default {
       }
       return [...albums.values()]
     },
-    /** Whether the check has found others than the list shows. */
+    /** Whether one answer did not hold them all. */
+    cut(): boolean {
+      return this.songs.length >= MOST && this.total > this.songs.length
+    },
+    /** Whether there are others than the list shows. */
     behind(): boolean {
       if (!this.loaded || this.loading || !this.status || this.sending.size) return false
-      const shown = this.songs.length - this.accepted.size
-      return (
-        this.status.other !== shown && !(this.songs.length >= MOST && this.status.other > shown)
-      )
+      if (this.cut && this.accepted.size) return true
+      return this.status.other !== (this.cut ? this.total : this.songs.length) - this.accepted.size
     },
   },
   watch: {
@@ -168,6 +175,7 @@ export default {
         this.accepted = new Set()
         this.loaded = true
         await useSoundCheckStore().load()
+        this.total = this.status?.other ?? 0
       } catch (error) {
         this.failure = describeTagError(error, this.$t)
       } finally {

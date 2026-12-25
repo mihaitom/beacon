@@ -3,7 +3,7 @@
     <tool-progress
       :title="headline"
       :line="line"
-      :failure="failure"
+      :failure="failure || broken"
       :percent="(status.checked / Math.max(1, status.songs)) * 100"
       :bar="status.running"
     >
@@ -28,17 +28,22 @@
       >
         {{ $t('tools.sound.check', { n: $n(open) }, open) }}
       </v-btn>
+      <template v-else-if="detailed">
+        <v-btn
+          v-if="status.unreadable"
+          variant="text"
+          rounded="pill"
+          :disabled="sending"
+          @click="start(false)"
+        >
+          {{ $t('tools.sound.retryUnreadable') }}
+        </v-btn>
+        <v-btn variant="text" rounded="pill" :loading="sending" @click="startAgain">
+          {{ $t('tools.sound.again') }}
+        </v-btn>
+      </template>
       <v-btn
-        v-else-if="detailed"
-        variant="text"
-        rounded="pill"
-        :loading="sending"
-        @click="startAgain"
-      >
-        {{ $t('tools.sound.again') }}
-      </v-btn>
-      <v-btn
-        v-if="!detailed && status.checked"
+        v-if="!detailed && (status.checked || status.other)"
         variant="tonal"
         rounded="pill"
         append-icon="mdi-arrow-right"
@@ -100,11 +105,15 @@ export default {
     open(): number {
       return this.status ? Math.max(0, this.status.songs - this.status.checked) : 0
     },
+    broken(): string {
+      const failure = this.status?.failure
+      return failure ? this.$t(`tools.sound.failure.${failure}`) : ''
+    },
     headline(): string {
       const { running, checked, songs, other } = this.status!
       if (running)
         return this.$t('tools.sound.running', { done: this.$n(checked), n: this.$n(songs) }, songs)
-      if (!checked) return this.$t('tools.sound.title')
+      if (!checked && !other) return this.$t('tools.sound.title')
       return other
         ? this.$t('tools.sound.other', { n: this.$n(other) }, other)
         : this.$t('tools.sound.noneOther')
@@ -114,7 +123,7 @@ export default {
         this.status!
       if (keyNeeded) return this.$t('tagging.refused.acoustid_key_needed')
       if (waiting) return this.$t('tools.sound.waiting')
-      if (!running && !checked)
+      if (!running && !checked && !other)
         return `${this.$t('tools.sound.intro')} ${this.$t('tools.sound.takes', { time: this.time(songs) })}`
       return [
         running
@@ -171,11 +180,17 @@ export default {
       }
     },
     async start(again: boolean): Promise<void> {
-      // Somebody may have connected it in the settings meanwhile.
-      if (this.link?.state !== 'linked') this.link = await getAcoustId().catch(() => this.link)
       this.again = again
+      // Somebody may have connected it in the settings meanwhile, and a key
+      // that worked may be gone.
+      if (this.link?.state !== 'linked' || this.status?.keyNeeded) await this.askLink()
+      if (this.linking) return
+      await this.act(() => this.check.start(again))
+      if (this.status?.keyNeeded) await this.askLink()
+    },
+    async askLink(): Promise<void> {
+      this.link = await getAcoustId().catch(() => this.link)
       this.linking = !!this.link && this.link.state !== 'linked'
-      if (!this.linking) await this.act(() => this.check.start(again))
     },
     async startAgain(): Promise<void> {
       const songs = this.status?.songs ?? 0
@@ -192,7 +207,9 @@ export default {
     },
     onLink(link: AcoustIdLink): void {
       this.link = link
-      if (link.state === 'linked') void this.start(this.again)
+      if (link.state !== 'linked') return
+      this.linking = false
+      void this.start(this.again)
     },
   },
 }

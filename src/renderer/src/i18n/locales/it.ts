@@ -3306,6 +3306,13 @@ export default {
       },
     },
     sound: {
+      retryUnreadable: 'Riprova quelli non leggibili',
+      cut: 'Qui ci sono i primi {n} di {of}. Gli altri seguono quando avrai corretto questi o li avrai tolti dall’elenco.',
+      failure: {
+        failed: 'Il controllo si è interrotto. Il log dice perché. Puoi riprenderlo.',
+        no_fingerprints:
+          'L’ffmpeg di questo server non può calcolare impronte (manca Chromaprint), quindi nessun brano può essere controllato.',
+      },
       title: 'I tag corrispondono al suono?',
       intro:
         'Beacon fa ascoltare ogni brano ad AcoustID ed elenca quelli che sembrano un altro. Nei file non viene scritto nulla.',

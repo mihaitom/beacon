@@ -10,6 +10,9 @@ export interface SoundCheckStatus {
   waiting: boolean
   /** Stopped, as AcoustID has to be connected first. */
   keyNeeded: boolean
+  /** Why it ended before it was through: `failed`, where the log says more, or
+   * `no_fingerprints` with an ffmpeg that cannot make any. */
+  failure: '' | 'failed' | 'no_fingerprints'
   songs: number
   /** Those whose result still holds: new and retagged ones have none. */
   checked: number

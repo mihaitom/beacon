@@ -11,9 +11,9 @@ import (
 const (
 	SoundSame       = "same"
 	SoundOther      = "other"
-	SoundUnknown    = "unknown" // AcoustID does not know it
-	SoundUnsure     = "unsure"  // or the tags name no song to compare it with
-	SoundUnreadable = "unreadable"
+	SoundUnknown    = "unknown"    // AcoustID does not know it
+	SoundUnsure     = "unsure"     // or the tags name no song to compare it with
+	SoundUnreadable = "unreadable" // or AcoustID takes nothing of it
 )
 
 // SoundSong is a song to be heard.
@@ -27,7 +27,9 @@ type SoundSong struct {
 	Recording   string // its id at MusicBrainz
 	Duration    float64
 
-	shownTitle string
+	shownTitle  string
+	credits     string
+	mtime, size int64
 }
 
 // SoundCheck is what was heard in a song.
@@ -38,14 +40,18 @@ type SoundCheck struct {
 	HeardArtist string
 }
 
-// judged: the verdict c is about the song s as it is now.
-const judged = `(c.title = s.title AND c.artist = s.artist AND abs(c.duration - s.duration) < 1)`
+// judged: the verdict c is about the song s as it is now. Only for a file that
+// could not be read it has to be the same file still: measuring writes into
+// the others, and leaves their verdicts right.
+const judged = `(c.title = s.title AND c.artist = s.artist AND c.artists = s.artists
+	AND c.recording = s.mbz_recording_id AND abs(c.duration - s.duration) < 1
+	AND (c.verdict <> 'unreadable' OR (c.mtime = s.mtime AND c.size = s.size)))`
 
 // SongsToHear are the songs without a verdict on what they are now, those of
 // a folder together.
 func (s *Store) SongsToHear(ctx context.Context) ([]SoundSong, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, l.path, s.path, s.title, s.untitled, s.artist, s.artists,
-		s.mbz_recording_id, s.duration
+		s.mbz_recording_id, s.duration, s.mtime, s.size
 		FROM song s JOIN library l ON l.id = s.library_id LEFT JOIN sound_check c ON c.song_id = s.id
 		WHERE s.missing = 0 AND (c.song_id IS NULL OR c.again OR NOT `+judged+`)
 		ORDER BY s.library_id, s.path`)
@@ -57,16 +63,15 @@ func (s *Store) SongsToHear(ctx context.Context) ([]SoundSong, error) {
 	for rows.Next() {
 		var song SoundSong
 		var untitled bool
-		var artists string
-		if err := rows.Scan(&song.ID, &song.LibraryPath, &song.Path, &song.shownTitle, &untitled, &song.Artist, &artists,
-			&song.Recording, &song.Duration); err != nil {
+		if err := rows.Scan(&song.ID, &song.LibraryPath, &song.Path, &song.shownTitle, &untitled, &song.Artist, &song.credits,
+			&song.Recording, &song.Duration, &song.mtime, &song.size); err != nil {
 			return nil, err
 		}
 		if !untitled {
 			song.Title = song.shownTitle
 		}
 		var credits []storedCredit
-		if err := json.Unmarshal([]byte(artists), &credits); err != nil {
+		if err := json.Unmarshal([]byte(song.credits), &credits); err != nil {
 			return nil, err
 		}
 		for _, c := range credits {
@@ -77,8 +82,8 @@ func (s *Store) SongsToHear(ctx context.Context) ([]SoundSong, error) {
 	return out, rows.Err()
 }
 
-// SaveSoundChecks keeps verdicts. What was accepted stays so while the same
-// is heard in the same song.
+// SaveSoundChecks keeps verdicts. What was accepted stays so for the same song
+// under the same name, whatever AcoustID calls it by now.
 func (s *Store) SaveSoundChecks(ctx context.Context, checks []SoundCheck) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -88,25 +93,29 @@ func (s *Store) SaveSoundChecks(ctx context.Context, checks []SoundCheck) error 
 	for _, c := range checks {
 		// From the song, which may have been deleted meanwhile.
 		if _, err := tx.ExecContext(ctx, `INSERT INTO sound_check
-			(song_id, title, artist, duration, verdict, heard_title, heard_artist, checked_at)
-			SELECT id, ?, ?, ?, ?, ?, ?, ? FROM song WHERE id = ?
+			(song_id, title, artist, artists, recording, duration, mtime, size,
+				verdict, heard_title, heard_artist, checked_at)
+			SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM song WHERE id = ?
 			ON CONFLICT (song_id) DO UPDATE SET
 				accepted = accepted AND title = excluded.title AND artist = excluded.artist
-					AND heard_title = excluded.heard_title AND heard_artist = excluded.heard_artist,
-				title = excluded.title, artist = excluded.artist, duration = excluded.duration,
+					AND abs(duration - excluded.duration) < 1,
+				title = excluded.title, artist = excluded.artist, artists = excluded.artists,
+				recording = excluded.recording, duration = excluded.duration,
+				mtime = excluded.mtime, size = excluded.size,
 				verdict = excluded.verdict, heard_title = excluded.heard_title,
 				heard_artist = excluded.heard_artist, checked_at = excluded.checked_at, again = 0`,
-			c.Song.shownTitle, c.Song.Artist, c.Song.Duration, c.Verdict, c.HeardTitle, c.HeardArtist,
-			time.Now().Unix(), c.Song.ID); err != nil {
+			c.Song.shownTitle, c.Song.Artist, c.Song.credits, c.Song.Recording, c.Song.Duration,
+			c.Song.mtime, c.Song.size, c.Verdict, c.HeardTitle, c.HeardArtist, time.Now().Unix(), c.Song.ID); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
 
-// HearAgain has every song heard anew. Until then the old verdicts hold.
-func (s *Store) HearAgain(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET again = 1`)
+// HearAgain has every song heard anew, or only those that could not be read.
+// Until then the old verdicts hold.
+func (s *Store) HearAgain(ctx context.Context, all bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET again = 1 WHERE ? OR verdict = 'unreadable'`, all)
 	return err
 }
 

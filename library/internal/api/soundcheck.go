@@ -16,14 +16,15 @@ const maxOthers = 1000
 
 // SoundCheckStatus is how the check stands. The counts are of songs.
 type SoundCheckStatus struct {
-	Running    bool `json:"running"`
-	Waiting    bool `json:"waiting"`
-	KeyNeeded  bool `json:"keyNeeded"`
-	Songs      int  `json:"songs"`
-	Checked    int  `json:"checked"`
-	Other      int  `json:"other"`
-	Unknown    int  `json:"unknown"`
-	Unreadable int  `json:"unreadable"`
+	Running    bool   `json:"running"`
+	Waiting    bool   `json:"waiting"`
+	KeyNeeded  bool   `json:"keyNeeded"`
+	Failure    string `json:"failure"`
+	Songs      int    `json:"songs"`
+	Checked    int    `json:"checked"`
+	Other      int    `json:"other"`
+	Unknown    int    `json:"unknown"`
+	Unreadable int    `json:"unreadable"`
 }
 
 // OtherSong is a song that sounds like another one.
@@ -47,7 +48,7 @@ func (s *Server) WithSoundCheck(j *soundcheck.Job) *Server {
 
 func (s *Server) soundStatus(r *http.Request, _ *caller) (any, error) {
 	st, err := s.sounds.Status(r.Context())
-	return SoundCheckStatus{Running: st.Running, Waiting: st.Waiting, KeyNeeded: st.KeyNeeded, Songs: st.Songs,
+	return SoundCheckStatus{Running: st.Running, Waiting: st.Waiting, KeyNeeded: st.KeyNeeded, Failure: st.Failure, Songs: st.Songs,
 		Checked: st.Checked, Other: st.Other, Unknown: st.Unknown, Unreadable: st.Unreadable}, err
 }
 

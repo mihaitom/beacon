@@ -500,13 +500,21 @@ MusicBrainz, so it is not part of measuring and nothing has to wait for it.
   Only a sound AcoustID is sure of speaks against the tags.
 - 24 songs are asked about at a time, three files read at once. AcoustID's limit
   of three a second is what takes the time, not the network share.
-- The result is kept per song with the title, the artist and the length it was
-  judged with, not with the file's time: measuring the loudness writes into
-  every file and would have made all of them due again.
+- The result is kept per song with the title, the artists, the recording's id
+  and the length it was judged with, not with the file's time: measuring the
+  loudness writes into every file and would have made all of them due again.
 - Stopping holds it, and starting goes on with the songs that are left. A
   restart goes on by itself. Away AcoustID or an away music folder is waited for.
-- "Tags are right" takes a song off the list, for as long as it is tagged the
-  same and AcoustID says the same.
+- "Tags are right" takes a song off the list, for as long as it has the same
+  title, artist and length.
+- One song never holds the others. AcoustID refuses the empty fingerprint of a
+  song of up to three seconds (error 3, asked 2026-12-25): it is not sent, and
+  counts as not known. What AcoustID refuses about a song is that song's
+  alone. If a group fails three times, its songs are asked about one by one,
+  and one that fails while AcoustID answers otherwise is left out.
+- The songs of a music folder that is away come last, and only they are waited
+  for.
+- Files that could not be read are tried again at each start.
 - Of 150 random songs of a real library, 9 were listed at first, 5 of them
   with right tags written differently ("A presents B", "A vs. B", medleys).
   Those are told apart since; of 150 others, 2 were listed.

@@ -43,11 +43,9 @@ export function leftOutAtFirst(match: ReleaseMatch, files: readonly TagFile[]): 
 }
 
 /** The song AcoustID hears, "Artist - Title"; '' where it knows no name.
- * It lists remixes and strays with it, whose titles are longer. */
+ * connect lists the plainest title of the likeliest sound first. */
 export function heardAs(sound: HeardSound | undefined): string {
-  const [song] = (sound?.songs ?? [])
-    .filter(({ title }) => title)
-    .sort((a, b) => a.title.length - b.title.length)
+  const song = sound?.songs.find(({ title }) => title)
   if (!song) return ''
   const artists = song.artists.map(({ name }) => name).filter(Boolean)
   return [artists.join(', '), song.title].filter(Boolean).join(' - ')

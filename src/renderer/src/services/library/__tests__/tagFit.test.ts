@@ -40,8 +40,8 @@ describe('leftOutAtFirst', () => {
 })
 
 describe('heardAs', () => {
-  it('names the song itself, not a remix filed under the same sound', () => {
-    const songs = ['', 'Satisfy You (club mix)', 'Satisfy You'].map((title) => ({
+  it('takes the first with a name', () => {
+    const songs = ['', 'Satisfy You', 'You'].map((title) => ({
       id: title,
       title,
       artists: [{ id: '', name: 'Puff Daddy' }],

@@ -3,6 +3,7 @@ package duplicates
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -207,6 +208,21 @@ func LookupFingerprintArgs(path string) []string {
 		"-vn", "-map", "0:a:0", "-t", "120", "-ac", "2", "-f", "chromaprint", "-fp_format", "base64", "-"}
 }
 
+// ErrTooShort: a song of up to three seconds has nothing to recognise it by.
+var ErrTooShort = errors.New("too short for a fingerprint")
+
+// noItems: a fingerprint starts with its algorithm and the number of its
+// items, which is all there is of an empty one.
+func noItems(value string) bool {
+	head, err := base64.RawURLEncoding.DecodeString(value[:min(len(value), 8)])
+	return err == nil && len(head) >= 4 && head[1] == 0 && head[2] == 0 && head[3] == 0
+}
+
+// CanFingerprint is whether ffmpeg is one that can: many are built without.
+func CanFingerprint(ffmpeg string) bool {
+	return (&Chromaprint{FFmpeg: ffmpeg, Log: slog.New(slog.DiscardHandler)}).hasChromaprint()
+}
+
 // LookupFingerprint is that fingerprint of a file, never empty.
 func LookupFingerprint(ctx context.Context, ffmpeg, path string) (string, error) {
 	out, err := exec.CommandContext(ctx, ffmpeg, LookupFingerprintArgs(path)...).Output()
@@ -216,6 +232,9 @@ func LookupFingerprint(ctx context.Context, ffmpeg, path string) (string, error)
 	value := strings.TrimSpace(string(out))
 	if err == nil && value == "" {
 		err = errors.New("nothing to be heard")
+	}
+	if err == nil && noItems(value) {
+		return "", ErrTooShort
 	}
 	return value, err
 }

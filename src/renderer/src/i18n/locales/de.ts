@@ -3324,6 +3324,13 @@ export default {
       },
     },
     sound: {
+      retryUnreadable: 'Nicht lesbare noch einmal versuchen',
+      cut: 'Hier stehen die ersten {n} von {of}. Die übrigen folgen, sobald du diese berichtigt oder von der Liste genommen hast.',
+      failure: {
+        failed: 'Die Prüfung ist abgebrochen. Das Log sagt, warum. Du kannst sie fortsetzen.',
+        no_fingerprints:
+          'Das ffmpeg auf diesem Server kann keine Fingerabdrücke berechnen (Chromaprint fehlt), deshalb lässt sich kein Song prüfen.',
+      },
       title: 'Stimmen die Tags mit dem Klang überein?',
       intro:
         'Beacon lässt AcoustID jeden Song anhören und listet die auf, die nach einem anderen klingen. In die Dateien wird nichts geschrieben.',

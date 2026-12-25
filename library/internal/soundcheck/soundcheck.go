@@ -28,10 +28,26 @@ const (
 	// Each is two minutes of a song read and decoded. More than AcoustID
 	// takes, from a network share too.
 	fingerprintsAtOnce = 3
+	// After so many failures the songs are asked about one by one, in case it
+	// is one of them AcoustID stumbles over.
+	togetherFor = 3
+	// Asked for to learn whether AcoustID answers and takes the key. Nothing
+	// is known under it.
+	nobody = "00000000-0000-4000-8000-000000000000"
+	// How long a start waits for that.
+	probeTime = 10 * time.Second
 )
 
 // ErrUnavailable: nobody to ask, as the library runs without connect.
 var ErrUnavailable = errors.New("AcoustID cannot be asked")
+
+var errNoFingerprints = errors.New("this ffmpeg cannot make fingerprints")
+
+// Why a check ended before it was through (Status.Failure).
+const (
+	Failed         = "failed" // the log says why
+	NoFingerprints = "no_fingerprints"
+)
 
 // Status is how the check stands.
 type Status struct {
@@ -40,6 +56,7 @@ type Status struct {
 	Waiting bool
 	// KeyNeeded: stopped, as AcoustID has to be connected first.
 	KeyNeeded bool
+	Failure   string
 	store.SoundCounts
 }
 
@@ -51,6 +68,7 @@ type Job struct {
 	log      *slog.Logger
 
 	fingerprint func(ctx context.Context, path string) (string, error)
+	able        func() bool // to make fingerprints
 	reachable   func(root string) bool
 	patience    time.Duration
 
@@ -59,6 +77,7 @@ type Job struct {
 	asked     int             // counts the starts
 	waiting   map[string]bool // for what
 	keyNeeded bool
+	failure   string
 	cancel    context.CancelFunc
 	wake      chan struct{}
 }
@@ -68,6 +87,7 @@ func New(s *store.Store, matcher importing.Matcher, log *slog.Logger) *Job {
 	listener, _ := matcher.(importing.Listener)
 	return &Job{store: s, listener: listener, log: log, wake: make(chan struct{}, 1),
 		waiting: map[string]bool{}, patience: time.Minute, reachable: ondisk.Reachable,
+		able: func() bool { return duplicates.CanFingerprint(loudness.FFmpeg()) },
 		fingerprint: func(ctx context.Context, path string) (string, error) {
 			return duplicates.LookupFingerprint(ctx, loudness.FFmpeg(), path)
 		}}
@@ -78,10 +98,19 @@ func (j *Job) Start(ctx context.Context, again bool) error {
 	if j.listener == nil {
 		return ErrUnavailable
 	}
-	if again {
-		if err := j.store.HearAgain(ctx); err != nil {
-			return err
+	// Before the results there are count as old.
+	probe, cancel := context.WithTimeout(ctx, probeTime)
+	defer cancel()
+	if err := j.probe(probe); errors.Is(err, importing.ErrSoundKey) {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		if !j.running {
+			j.keyNeeded, j.failure = true, ""
 		}
+		return nil
+	}
+	if err := j.store.HearAgain(ctx, again); err != nil {
+		return err
 	}
 	if err := j.asks(ctx); err != nil {
 		return err
@@ -93,13 +122,19 @@ func (j *Job) Start(ctx context.Context, again bool) error {
 	return nil
 }
 
+// probe is nil when AcoustID answers and takes the key.
+func (j *Job) probe(ctx context.Context) error {
+	_, err := j.listener.Listen(ctx, []importing.SongSound{{ID: "probe", AcoustID: nobody}})
+	return err
+}
+
 func (j *Job) asks(ctx context.Context) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if err := j.store.SetSoundCheckRunning(ctx, true); err != nil {
 		return err
 	}
-	j.running, j.keyNeeded = true, false
+	j.running, j.keyNeeded, j.failure = true, false, ""
 	j.asked++
 	return nil
 }
@@ -124,7 +159,7 @@ func (j *Job) Status(ctx context.Context) (Status, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return Status{Running: j.running, Waiting: j.running && len(j.waiting) > 0, KeyNeeded: j.keyNeeded,
-		SoundCounts: counts}, err
+		Failure: j.failure, SoundCounts: counts}, err
 }
 
 // Run works until ctx ends, first on a check a stop of the service cut off.
@@ -168,11 +203,15 @@ func (j *Job) begin(ctx context.Context) (context.Context, context.CancelFunc, i
 }
 
 func (j *Job) end(ctx context.Context, asked int, err error) {
-	needed := errors.Is(err, importing.ErrSoundKey)
+	needed, failure := errors.Is(err, importing.ErrSoundKey), ""
 	switch {
 	case needed:
 		j.log.Warn("the sound check stopped: AcoustID needs to be connected")
+	case errors.Is(err, errNoFingerprints):
+		failure = NoFingerprints
+		j.log.Error("the sound check cannot be done", "err", err)
 	case err != nil:
+		failure = Failed
 		j.log.Error("the sound check failed", "err", err)
 	default:
 		j.log.Info("the sound check is through")
@@ -185,42 +224,72 @@ func (j *Job) end(ctx context.Context, asked int, err error) {
 	if err := j.store.SetSoundCheckRunning(context.WithoutCancel(ctx), false); err != nil {
 		j.log.Error("the sound check is not recorded as over", "err", err)
 	}
-	j.running, j.keyNeeded = false, needed
+	j.running, j.keyNeeded, j.failure = false, needed, failure
 }
 
 // check goes over the songs until none is left. Again after a round, as
-// tags may have been changed under it; a round nothing came of is the last.
+// tags may have been changed under it; a round nothing came of is the last,
+// unless a music folder was away.
 func (j *Job) check(ctx context.Context) error {
+	if !j.able() {
+		return errNoFingerprints
+	}
 	for {
 		songs, err := j.store.SongsToHear(ctx)
 		if err != nil || len(songs) == 0 {
 			return err
 		}
 		j.log.Info("checking songs by their sound", "songs", len(songs))
-		saved, err := j.round(ctx, songs)
-		if err != nil || saved == 0 {
+		saved, away, err := j.round(ctx, songs)
+		if err != nil {
 			return err
+		}
+		if saved == 0 && (!away || !j.wait(ctx, "files")) {
+			return ctx.Err()
 		}
 	}
 }
 
-// batch is songs with their fingerprints, "" for one that has none.
-type batch struct {
-	songs  []store.SoundSong
-	prints []string
+// taken is a song with its fingerprint, or without one the verdict that
+// follows from that.
+type taken struct {
+	song    store.SoundSong
+	print   string
+	verdict string
 }
 
-// round reads files while AcoustID answers about those before.
-func (j *Job) round(ctx context.Context, songs []store.SoundSong) (saved int, err error) {
+// folders are those found away in a round, so that their songs are passed
+// over without a try for each.
+type folders struct {
+	mu   sync.Mutex
+	away map[string]bool
+}
+
+func (f *folders) isAway(root string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.away[root]
+}
+
+func (f *folders) lost(root string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.away[root] = true
+}
+
+// round reads files while AcoustID answers about those before. away: a music
+// folder was not there, and its songs were left out.
+func (j *Job) round(ctx context.Context, songs []store.SoundSong) (saved int, away bool, err error) {
 	ctx, cancel := context.WithCancel(ctx)
-	read := make(chan batch, 1)
+	read := make(chan []taken, 1)
+	gone := &folders{away: map[string]bool{}}
 	var reading sync.WaitGroup
 	defer reading.Wait()
 	defer cancel()
 	reading.Go(func() {
 		defer close(read)
 		for some := range slices.Chunk(songs, atOnce) {
-			b := j.read(ctx, some)
+			b := j.read(ctx, some, gone)
 			select {
 			case read <- b:
 			case <-ctx.Done():
@@ -231,62 +300,63 @@ func (j *Job) round(ctx context.Context, songs []store.SoundSong) (saved int, er
 	for b := range read {
 		checks, err := j.judge(ctx, b)
 		if err != nil {
-			return saved, err
+			return saved, false, err
 		}
 		if err := j.store.SaveSoundChecks(ctx, checks); err != nil {
-			return saved, err
+			return saved, false, err
 		}
 		saved += len(checks)
 	}
-	return saved, ctx.Err()
+	return saved, len(gone.away) > 0, ctx.Err()
 }
 
-func (j *Job) read(ctx context.Context, songs []store.SoundSong) batch {
-	b := batch{prints: make([]string, len(songs))}
-	there := make([]bool, len(songs))
+func (j *Job) read(ctx context.Context, songs []store.SoundSong, gone *folders) []taken {
+	all := make([]*taken, len(songs))
 	var wg sync.WaitGroup
 	limit := make(chan struct{}, fingerprintsAtOnce)
 	for i, song := range songs {
 		wg.Go(func() {
 			limit <- struct{}{}
 			defer func() { <-limit }()
-			b.prints[i], there[i] = j.print(ctx, song)
+			all[i] = j.take(ctx, song, gone)
 		})
 	}
 	wg.Wait()
-	var prints []string
-	for i, song := range songs {
-		if there[i] {
-			b.songs, prints = append(b.songs, song), append(prints, b.prints[i])
+	var out []taken
+	for _, t := range all {
+		if t != nil {
+			out = append(out, *t)
 		}
 	}
-	b.prints = prints
-	return b
+	return out
 }
 
-// print is false for a file that is not where it was: a scan has to find it
-// first.
-func (j *Job) print(ctx context.Context, song store.SoundSong) (string, bool) {
-	path := ondisk.Path(song.LibraryPath, song.Path)
-	for {
-		value, err := j.fingerprint(ctx, path)
-		if err == nil {
-			return value, true
-		}
-		if ctx.Err() != nil {
-			return "", false
-		}
-		if j.reachable(song.LibraryPath) {
-			if _, gone := os.Stat(path); gone != nil {
-				return "", false
-			}
-			j.log.Warn("no fingerprint for a song", "path", song.Path, "err", err)
-			return "", true
-		}
-		if !j.wait(ctx, "files") {
-			return "", false
-		}
+// take is nil for a file that is not where it was: a scan has to find it
+// first, or its folder has to be back.
+func (j *Job) take(ctx context.Context, song store.SoundSong, gone *folders) *taken {
+	if gone.isAway(song.LibraryPath) || ctx.Err() != nil {
+		return nil
 	}
+	path := ondisk.Path(song.LibraryPath, song.Path)
+	value, err := j.fingerprint(ctx, path)
+	if err == nil {
+		return &taken{song: song, print: value}
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	if errors.Is(err, duplicates.ErrTooShort) {
+		return &taken{song: song, verdict: store.SoundUnknown}
+	}
+	if !j.reachable(song.LibraryPath) {
+		gone.lost(song.LibraryPath)
+		return nil
+	}
+	if _, missing := os.Stat(path); missing != nil {
+		return nil
+	}
+	j.log.Warn("no fingerprint for a song", "path", song.Path, "err", err)
+	return &taken{song: song, verdict: store.SoundUnreadable}
 }
 
 // wait is false once the check is stopped.
@@ -311,23 +381,57 @@ func (j *Job) setWaiting(what string, on bool) {
 	}
 }
 
-func (j *Job) judge(ctx context.Context, b batch) ([]store.SoundCheck, error) {
+func (j *Job) judge(ctx context.Context, b []taken) ([]store.SoundCheck, error) {
 	var asked []importing.SongSound
-	for i, song := range b.songs {
-		if b.prints[i] != "" {
-			asked = append(asked, importing.SongSound{ID: song.ID, Fingerprint: b.prints[i], Duration: song.Duration,
-				Title: song.Title, Artist: artistOf(song), Recording: song.Recording})
+	for _, t := range b {
+		if t.print != "" {
+			asked = append(asked, importing.SongSound{ID: t.song.ID, Fingerprint: t.print, Duration: t.song.Duration,
+				Title: t.song.Title, Artist: artistOf(t.song), Recording: t.song.Recording})
 		}
 	}
+	sounds, err := j.listen(ctx, asked)
+	if err != nil {
+		return nil, err
+	}
+	checks := make([]store.SoundCheck, len(b))
+	for i, t := range b {
+		checks[i] = store.SoundCheck{Song: t.song, Verdict: t.verdict}
+		if t.print == "" {
+			continue
+		}
+		if sound, heard := sounds[t.song.ID]; heard {
+			checks[i] = verdict(t.song, sound)
+		} else {
+			checks[i].Verdict = store.SoundUnreadable
+		}
+	}
+	return checks, nil
+}
+
+// listen has what AcoustID says about the songs, however long it is away. One
+// it fails over while it answers otherwise is left out.
+func (j *Job) listen(ctx context.Context, asked []importing.SongSound) (map[string]importing.Sound, error) {
 	sounds := map[string]importing.Sound{}
-	for len(asked) > 0 {
-		heard, err := j.listener.Listen(ctx, asked)
+	for try := 1; len(asked) > 0; try++ {
+		some := asked
+		if try > togetherFor {
+			some = asked[:1]
+		}
+		heard, err := j.listener.Listen(ctx, some)
 		if err == nil {
-			sounds = heard
-			break
+			for _, s := range some {
+				sounds[s.ID] = heard[s.ID]
+			}
+			asked = asked[len(some):]
+			continue
 		}
 		if errors.Is(err, importing.ErrSoundKey) {
 			return nil, err
+		}
+		if len(some) == 1 && try > togetherFor && j.probe(ctx) == nil {
+			j.log.Warn("AcoustID cannot be asked about a song", "id", some[0].ID, "err", err)
+			asked = asked[1:]
+			continue
 		}
 		if ctx.Err() == nil {
 			j.log.Warn("AcoustID did not answer, asked again later", "err", err)
@@ -336,14 +440,7 @@ func (j *Job) judge(ctx context.Context, b batch) ([]store.SoundCheck, error) {
 			return nil, ctx.Err()
 		}
 	}
-	checks := make([]store.SoundCheck, len(b.songs))
-	for i, song := range b.songs {
-		checks[i] = store.SoundCheck{Song: song, Verdict: store.SoundUnreadable}
-		if b.prints[i] != "" {
-			checks[i] = verdict(song, sounds[song.ID])
-		}
-	}
-	return checks, nil
+	return sounds, nil
 }
 
 func artistOf(song store.SoundSong) string {
@@ -368,8 +465,8 @@ func verdict(song store.SoundSong, sound importing.Sound) store.SoundCheck {
 		return check
 	}
 	for _, h := range heard {
-		// Remixes and strays are listed with it, and have longer titles.
-		if h.Title == "" || (check.HeardTitle != "" && len(h.Title) >= len(check.HeardTitle)) {
+		// The first with a title is what to call it (connect/core/acoustid.py).
+		if h.Title == "" {
 			continue
 		}
 		var names []string
@@ -377,6 +474,7 @@ func verdict(song store.SoundSong, sound importing.Sound) store.SoundCheck {
 			names = append(names, a.Name)
 		}
 		check.HeardTitle, check.HeardArtist = h.Title, strings.Join(names, ", ")
+		break
 	}
 	if sound.Tagged == store.SoundSame || sound.Tagged == store.SoundOther {
 		check.Verdict = sound.Tagged

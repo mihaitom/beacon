@@ -977,6 +977,11 @@ def test_a_second_file_of_a_song_can_be_tagged_as_another():
     assert "tagged" not in pairs["1"]
 
 
+def heard_by(artist):
+    song = {"id": "r", "title": "Harbour", "artists": [{"id": "", "name": artist}]}
+    return tag_match.Sound(id="a", sure=True, songs=[song])
+
+
 @pytest.mark.parametrize(
     ("title", "artist", "sound", "verdict"),
     [
@@ -987,6 +992,15 @@ def test_a_second_file_of_a_song_can_be_tagged_as_another():
         ("Harbour", "The Piers vs. Somebody", heard_as("Harbour"), "same"),
         ("Low Tide / Harbour / Sails", "The Piers", heard_as("Harbour"), "same"),
         ("Low Tide / Sails", "The Piers", heard_as("Harbour"), "other"),
+        ("Harbour (Live at the Pier)", "The Piers", heard_as("Harbour"), "same"),
+        ("Harbour", "The Piers", heard_as("Harbour: II. Low Tide, slowly"), "same"),
+        ("Harbour Live Acoustic Instrumental", "The Piers", heard_as("Harbour"), "same"),
+        # Only begins like it.
+        ("One", "The Piers", heard_as("One More Time"), "other"),
+        ("I / Going Home", "The Piers", heard_as("Imagine"), "other"),
+        # The name of one of several artists has an "&" in it.
+        ("Harbour", "Mumford & Sons; Baaba Maal", heard_by("Mumford & Sons"), "same"),
+        ("Harbour", "Somebody feat. Else; The Piers", heard_as("Harbour"), "same"),
         ("Harbour", "The Piers", heard_as("Somewhere"), "other"),
         # The same title is not the same song.
         ("Harbour", "Somebody", heard_as("Harbour"), "other"),

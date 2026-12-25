@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
@@ -30,12 +31,24 @@ type acoustid struct {
 	// answer is called before each answer, and may refuse it.
 	answer func(n int) error
 	calls  int
+	// refuses is a title every question with it fails over.
+	refuses string
+	// probed is what is said to a question about nobody.
+	probed error
 }
 
 func (a *acoustid) Listen(_ context.Context, songs []importing.SongSound) (map[string]importing.Sound, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if songs[0].Fingerprint == "" {
+		return nil, a.probed
+	}
 	a.calls++
+	for _, s := range songs {
+		if a.refuses != "" && s.Title == a.refuses {
+			return nil, errors.New("it stumbles over that one")
+		}
+	}
 	if a.answer != nil {
 		if err := a.answer(a.calls); err != nil {
 			return nil, err
@@ -45,7 +58,7 @@ func (a *acoustid) Listen(_ context.Context, songs []importing.SongSound) (map[s
 	for _, s := range songs {
 		a.asked = append(a.asked, s)
 		sound := importing.Sound{ID: "x", Sure: true, Tagged: a.tagged[s.Title], Songs: json.RawMessage(
-			`[{"title": "Yesterday (live)", "artists": []}, {"title": ""}, {"title": "Yesterday", "artists": [{"name": "A"}, {"name": "B"}]}]`)}
+			`[{"title": ""}, {"title": "Yesterday", "artists": [{"name": "A"}, {"name": "B"}]}, {"title": "No", "artists": []}]`)}
 		if s.Title == "Rare" {
 			sound = importing.Sound{Songs: json.RawMessage(`[]`)}
 		}
@@ -92,8 +105,12 @@ func newEnv(t *testing.T) *env {
 func (e *env) newJob() *Job {
 	j := New(e.store, e.ears, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	j.patience = time.Millisecond
+	j.able = func() bool { return true }
 	j.fingerprint = func(_ context.Context, path string) (string, error) {
 		body, err := os.ReadFile(path)
+		if string(body) == "short" {
+			err = duplicates.ErrTooShort
+		}
 		if err == nil && len(body) == 0 {
 			err = errors.New("nothing to be heard")
 		}
@@ -179,7 +196,6 @@ func TestEverySongIsHeldAgainstItsTags(t *testing.T) {
 	if want := (store.SoundCounts{Songs: 5, Checked: 5, Other: 1, Unknown: 1, Unreadable: 1}); st.SoundCounts != want {
 		t.Errorf("%+v", st)
 	}
-	// By the plainest of the names it is known under.
 	if got := e.others(); !slices.Equal(got, []string{"Wrong is Yesterday by A, B"}) {
 		t.Error(got)
 	}
@@ -282,6 +298,7 @@ func TestStopHoldsItAndStartGoesOn(t *testing.T) {
 		}
 		return nil
 	}
+	e.ears.probed = errors.New("away")
 	if err := e.job.Start(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +317,7 @@ func TestStopHoldsItAndStartGoesOn(t *testing.T) {
 		t.Error("a restart would go on")
 	}
 	e.ears.mu.Lock()
-	e.ears.answer = nil
+	e.ears.answer, e.ears.probed = nil, nil
 	e.ears.mu.Unlock()
 	if err := e.job.Start(t.Context(), false); err != nil {
 		t.Fatal(err)
@@ -317,6 +334,11 @@ func TestWithoutAKeyItStopsAndSaysWhy(t *testing.T) {
 	}
 	e.ears.answer = nil
 	if st := e.check(false); st.KeyNeeded || st.Checked != 1 {
+		t.Errorf("%+v", st)
+	}
+	// Known before anything starts: the results there are still count.
+	e.ears.probed = importing.ErrSoundKey
+	if st := e.check(true); !st.KeyNeeded || st.Checked != 1 {
 		t.Errorf("%+v", st)
 	}
 }
@@ -343,6 +365,111 @@ func TestAMissingFolderIsWaitedForAndAMissingFileLeftOut(t *testing.T) {
 	e.job.reachable = func(string) bool { return away.Add(-1) < 0 }
 	if st := e.check(true); st.Checked != 1 || st.Unreadable != 0 || away.Load() > 0 {
 		t.Errorf("%+v, away %d", st, away.Load())
+	}
+}
+
+func TestASongAcoustIDStumblesOverDoesNotHoldTheOthers(t *testing.T) {
+	e := newEnv(t)
+	for _, title := range []string{"A", "Bad", "C"} {
+		e.song(title, "same", title)
+	}
+	e.song("Skit", "same", "short")
+	e.ears.refuses = "Bad"
+	if st := e.check(false); st.Checked != 4 || st.Unreadable != 1 || st.Unknown != 1 {
+		t.Errorf("%+v", st)
+	}
+	// With the service away it is not the song's doing.
+	e.exec(`UPDATE sound_check SET again = 1`)
+	e.ears.probed = errors.New("away")
+	if err := e.job.Start(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); e.job.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	time.Sleep(50 * time.Millisecond)
+	if st, _ := e.job.Status(t.Context()); !st.Running {
+		t.Errorf("given up: %+v", st)
+	}
+}
+
+func TestAnUnreadableFileIsTriedAgain(t *testing.T) {
+	e := newEnv(t)
+	e.song("Broken", "same", "")
+	if st := e.check(false); st.Unreadable != 1 || st.Checked != 1 {
+		t.Fatalf("%+v", st)
+	}
+	if err := os.WriteFile(filepath.Join(e.root, "Broken"), []byte("whole"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.check(false); st.Unreadable != 0 || st.Checked != 1 {
+		t.Errorf("not at the next start: %+v", st)
+	}
+	// Once a scan has seen another file it counts as to be checked by itself.
+	e.exec(`UPDATE sound_check SET verdict = 'unreadable'`)
+	e.exec(`UPDATE song SET mtime = 9`)
+	if st, _ := e.job.Status(t.Context()); st.Unreadable != 0 || st.Checked != 0 {
+		t.Errorf("%+v", st)
+	}
+}
+
+func TestAnotherRecordingOrOtherArtistsAreJudgedAnew(t *testing.T) {
+	e := newEnv(t)
+	e.song("One", "other", "a")
+	for _, change := range []string{`mbz_recording_id = 'r'`, `artists = '[{"name": "A & B"}]'`} {
+		e.check(false)
+		e.ears.titles()
+		e.exec(`UPDATE song SET ` + change)
+		e.check(false)
+		if got := e.ears.titles(); len(got) != 1 {
+			t.Errorf("%s: %v", change, got)
+		}
+	}
+}
+
+func TestAnAwayFolderDoesNotHoldTheOtherLibraries(t *testing.T) {
+	e := newEnv(t)
+	e.song("Away", "same", "a")
+	other := t.TempDir()
+	lib, err := e.store.EnsureLibrary(t.Context(), "Other", other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.song("There", "same", "b")
+	e.exec(`UPDATE song SET library_id = ? WHERE id = 'There'`, lib.ID)
+	if err := os.WriteFile(filepath.Join(other, "There"), []byte("b"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(e.root, "Away")); err != nil {
+		t.Fatal(err)
+	}
+	e.job.reachable = func(root string) bool { return root == other }
+	if err := e.job.Start(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); e.job.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	e.until(e.job, func(s Status) bool { return s.Running && s.Waiting && s.Checked == 1 })
+}
+
+func TestACheckThatFailsSaysSo(t *testing.T) {
+	e := newEnv(t)
+	e.song("One", "same", "a")
+	e.job.able = func() bool { return false }
+	if st := e.check(false); st.Failure != NoFingerprints || st.Unreadable != 0 {
+		t.Errorf("%+v", st)
+	}
+	e.job.able = func() bool { return true }
+	e.exec(`CREATE TRIGGER broken BEFORE INSERT ON sound_check BEGIN SELECT RAISE(ABORT, 'disk'); END`)
+	if st := e.check(false); st.Failure != Failed {
+		t.Errorf("%+v", st)
+	}
+	e.exec(`DROP TRIGGER broken`)
+	if st := e.check(false); st.Failure != "" || st.Checked != 1 {
+		t.Errorf("%+v", st)
 	}
 }
 

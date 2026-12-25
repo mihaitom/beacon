@@ -3317,6 +3317,13 @@ export default {
       },
     },
     sound: {
+      retryUnreadable: 'Volver a intentar los ilegibles',
+      cut: 'Aquí están los primeros {n} de {of}. Los demás aparecen cuando hayas corregido estos o los hayas quitado de la lista.',
+      failure: {
+        failed: 'La comprobación se ha interrumpido. El registro dice por qué. Puedes continuarla.',
+        no_fingerprints:
+          'El ffmpeg de este servidor no puede calcular huellas (falta Chromaprint), así que no se puede comprobar ninguna canción.',
+      },
       title: '¿Coinciden las etiquetas con el sonido?',
       intro:
         'Beacon hace que AcoustID escuche cada canción y muestra las que suenan a otra. No se escribe nada en los archivos.',

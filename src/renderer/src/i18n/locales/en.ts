@@ -3268,6 +3268,13 @@ export default {
       },
     },
     sound: {
+      retryUnreadable: 'Try the unreadable ones again',
+      cut: 'The first {n} of {of} are listed. The others follow once you have put these right or taken them off the list.',
+      failure: {
+        failed: 'The check broke off. The log says why. You can go on with it.',
+        no_fingerprints:
+          "This server's ffmpeg cannot make fingerprints (Chromaprint is missing), so no song can be checked.",
+      },
       title: 'Do the tags match the sound?',
       intro:
         'Beacon has AcoustID listen to every song and lists those that sound like another one. Nothing is written into the files.',

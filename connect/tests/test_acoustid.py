@@ -247,6 +247,29 @@ async def test_a_song_without_a_fingerprint_is_not_looked_up(linked):
     assert len(asked) == 1
 
 
+@pytest.mark.parametrize("code", [3, 7, 8])
+async def test_a_song_acoustid_refuses_does_not_stop_the_others(linked, code):
+    _, answers, _ = linked
+    good = results({"score": 0.95, "id": "t1", "recordings": [{"id": "r1"}]})
+    answers["lookup"] = [good, error(code), good]
+    heard = await acoustid.listen(LIBRARY, [song("a"), song("b"), song("c")])
+    assert {id: h.recordings for id, h in heard.items()} == {"a": ["r1"], "b": [], "c": ["r1"]}
+    assert kept_key() == "user-key"
+
+
+async def test_a_sound_is_called_by_the_plainest_title_of_the_likeliest(linked):
+    def named(*titles):
+        return [{"id": title or "none", "title": title} for title in titles]
+
+    linked[1]["lookup"] = results(
+        {"score": 0.7, "id": "t2", "recordings": named("Un")},
+        {"score": 0.98, "id": "t1", "recordings": named("Песня (club mix)", "", "Песня")},
+    )
+    heard = await acoustid.listen(LIBRARY, [song("a")])
+    titles = [s["title"] for s in heard["a"].songs]
+    assert titles == ["Песня", "Песня (club mix)", "", "Un"]
+
+
 async def test_three_requests_a_second_for_all_together(linked, monkeypatch):
     _, answers, _ = linked
     answers["lookup"] = results()

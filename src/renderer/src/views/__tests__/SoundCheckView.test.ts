@@ -43,6 +43,7 @@ const status = (other: number): SoundCheckStatus => ({
   running: false,
   waiting: false,
   keyNeeded: false,
+  failure: '',
   songs: 100,
   checked: 100,
   other,
@@ -116,6 +117,19 @@ describe('SoundCheckView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Song 2')
     expect(buttons(t('tools.sound.refresh'))).toHaveLength(0)
+  })
+
+  it('says that there are more than one answer holds, and leads to them', async () => {
+    await show(
+      Array.from({ length: 1000 }, (_, i) => song(String(i), 'a')),
+      1500,
+    )
+    expect(wrapper.text()).toContain(t('tools.sound.cut', { n: '1,000', of: '1,500' }))
+    expect(buttons(t('tools.sound.refresh'))).toHaveLength(0)
+    vi.mocked(acceptSound).mockResolvedValue(status(1499))
+    await buttons(t('tools.sound.accept'))[0]!.trigger('click')
+    await flushPromises()
+    expect(buttons(t('tools.sound.refresh'))).toHaveLength(1)
   })
 
   it('says so when a song could not be taken off', async () => {

@@ -36,6 +36,7 @@ const status = (change: Partial<SoundCheckStatus> = {}): SoundCheckStatus => ({
   running: false,
   waiting: false,
   keyNeeded: false,
+  failure: '',
   songs: 100,
   checked: 0,
   other: 0,
@@ -149,6 +150,44 @@ describe('SoundCheckPanel', () => {
     await click(t('tools.sound.again'))
     await click(t('importing.go'))
     expect(startSoundCheck).toHaveBeenCalledWith(true)
+  })
+
+  it('has AcoustID connected anew when its key is gone', async () => {
+    await show(status({ checked: 40 }))
+    // It was linked when the page was opened, and is refused by now.
+    vi.mocked(startSoundCheck).mockResolvedValue(status({ checked: 40, keyNeeded: true }))
+    vi.mocked(getAcoustId).mockResolvedValue({ state: 'unlinked' })
+    await click(check(60))
+    expect(find(t('tagging.acoustid.connect'))).toBeTruthy()
+    vi.mocked(startSoundCheck).mockResolvedValue(running)
+    vi.mocked(getAcoustId).mockResolvedValue({ state: 'linked' })
+    vi.mocked(linkAcoustId).mockResolvedValue({ state: 'linked' })
+    await click(t('tagging.acoustid.connect'))
+    expect(startSoundCheck).toHaveBeenCalledTimes(2)
+    expect(find(t('importing.stop'))).toBeTruthy()
+  })
+
+  it('does not start with a key that went during the check', async () => {
+    await show(status({ checked: 40, keyNeeded: true }))
+    vi.mocked(getAcoustId).mockResolvedValue({ state: 'unlinked' })
+    await click(check(60))
+    expect(startSoundCheck).not.toHaveBeenCalled()
+    expect(find(t('tagging.acoustid.connect'))).toBeTruthy()
+  })
+
+  it('tries unreadable songs again, and leads to the songs while all are heard anew', async () => {
+    await show(status({ checked: 100, unreadable: 2 }), true)
+    await click(t('tools.sound.retryUnreadable'))
+    expect(startSoundCheck).toHaveBeenCalledWith(false)
+    wrapper.unmount()
+    useSoundCheckStore().resetForLogout()
+    await show(status({ other: 3 }))
+    expect(find(t('tagging.bulk.show'))).toBeTruthy()
+  })
+
+  it('says that it broke off', async () => {
+    await show(status({ checked: 40, failure: 'no_fingerprints' }))
+    expect(wrapper.find('[role="alert"]').text()).toBe(t('tools.sound.failure.no_fingerprints'))
   })
 
   it('says why it stands still', async () => {

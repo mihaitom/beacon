@@ -39,6 +39,9 @@ _AT_ONCE = 3
 
 _TOO_MANY_REQUESTS = 14
 _USER_KEY_REQUIRED = 21
+# About the song that was asked for, not about the key or the service: no
+# fingerprint (a song of three seconds has an empty one), no id, no length.
+_ABOUT_THE_SONG = frozenset({3, 7, 8})
 
 # Below this it is another song that sounds alike.
 _MIN_SCORE = 0.6
@@ -82,7 +85,8 @@ class Heard:
     # doubt.
     id: str = ""
     sure: bool = False
-    # The recordings once more, {id, title, artists: [{id, name}]}.
+    # The recordings once more, {id, title, artists: [{id, name}]}: the first
+    # with a title is what to call it.
     songs: list[dict] = field(default_factory=list)
 
 
@@ -310,9 +314,11 @@ def _read(answer: dict) -> Heard:
         if not heard.id and recordings and isinstance(result.get("id"), str):
             heard.id, heard.sure = result["id"], result["score"] >= _SURE_SCORE
         heard.recordings += _ids(recordings)
-        heard.songs += [_song(r) for r in recordings if isinstance(r.get("id"), str)]
+        room = _MAX_RECORDINGS - len(heard.songs)
+        songs = [_song(r) for r in recordings if isinstance(r.get("id"), str)][:room]
+        # Remixes and strays are filed with it, and have longer titles.
+        heard.songs += sorted(songs, key=lambda s: (not s["title"], len(s["title"])))
     heard.recordings = list(dict.fromkeys(heard.recordings))[:_MAX_RECORDINGS]
-    heard.songs = heard.songs[:_MAX_RECORDINGS]
     return heard
 
 
@@ -323,6 +329,9 @@ async def _lookup(library: str, key: str, what: dict[str, str]) -> Heard:
     except Refused as e:
         if e.code == _USER_KEY_REQUIRED:
             raise KeyNeeded from e
+        if e.code in _ABOUT_THE_SONG:
+            logger.info(f"[acoustid] a song cannot be looked up: {e}")
+            return Heard()
         # A withdrawn key is refused like a wrong one. Its state says which
         # it is, so a key is not thrown away over some other error.
         entry = await asyncio.to_thread(_load, library)

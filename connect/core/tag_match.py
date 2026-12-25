@@ -1233,9 +1233,12 @@ def heard_against_tags(file: File, sound: Sound) -> str:
     "other", or "" where one of them does not say."""
     if not sound.sure or _NO_TITLE.fullmatch(file.title.strip()):
         return ""
-    # Several are one text by now, and may each be the one it knows.
-    names = [file.artist, *_BETWEEN_ARTISTS.split(_FEATURING.sub("", file.artist))]
-    credit = [{"name": name.strip()} for name in names if name.strip()]
+    # Several are one text by now, and may each be the one it knows. "&" may
+    # stand between two of them or in one's name.
+    names = [file.artist]
+    for artist in file.artist.split(";"):
+        names += [artist, *_BETWEEN_ARTISTS.split(_FEATURING.sub("", artist))]
+    credit = [{"name": name} for name in _once([name.strip() for name in names])]
     recording = mbid(file.mb_recording)
     # A medley is known by one of its songs.
     alike = [
@@ -1251,11 +1254,28 @@ def heard_against_tags(file: File, sound: Sound) -> str:
     return "other" if False in alike else ""
 
 
+# Where a title goes on to say which part or version of the song it is.
+_ADDITION = re.compile(r"\s*[(\[:,/]|\s+-\s")
+
+
+def _named_within(title: str, longer: str) -> bool:
+    """Whether `longer` is the title with something added: "Song (Live)" is
+    "Song", and "One More Time" is not "One"."""
+    key, (whole, _, _) = _title_key(title)[0], _title_key(longer)
+    if any(_title_key(longer[: m.start()])[0] == key for m in _ADDITION.finditer(longer)):
+        return True
+    added = whole.removeprefix(f"{key} ")
+    return added != whole and _VERSION_WORDS.issuperset(added.split())
+
+
 def _same_named(song: dict, track: Track) -> bool:
+    heard, listed = song["title"], track.title
     # MusicBrainz often files "Song (Live)" and "Song" under one sound.
-    heard, listed = _title_key(song["title"])[0], _title_key(track.title)[0]
-    longer, shorter = sorted((heard, listed), key=len, reverse=True)
-    if not longer.startswith(shorter) and _ratio(heard, listed) < _SAME_TITLE:
+    if (
+        _ratio(_title_key(heard)[0], _title_key(listed)[0]) < _SAME_TITLE
+        and not _named_within(heard, listed)
+        and not _named_within(listed, heard)
+    ):
         return False
     credit = _credit(track.raw) or _credit(track.raw.get("recording") or {})
     ids = {(part.get("artist") or {}).get("id") for part in credit}

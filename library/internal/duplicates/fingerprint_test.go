@@ -275,3 +275,12 @@ kill -9 $$
 		t.Errorf("%v, %d kept", err, len(c.cache))
 	}
 }
+
+// What AcoustID refused on 2026-12-25 for songs of up to three seconds.
+func TestAFingerprintOfNothingIsRecognised(t *testing.T) {
+	for value, empty := range map[string]bool{"AQAAAA": true, "AQADtEmS": false, "": false, "?": false} {
+		if noItems(value) != empty {
+			t.Errorf("%q", value)
+		}
+	}
+}
