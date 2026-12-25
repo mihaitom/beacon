@@ -149,7 +149,7 @@ export default {
     /** The one that is open. */
     picked: { type: String, default: '' },
   },
-  emits: ['pick', 'heard'],
+  emits: ['pick', 'heard', 'searching'],
   data() {
     return {
       BLANKS,
@@ -187,12 +187,16 @@ export default {
     },
   },
   watch: {
+    searching(now: boolean) {
+      this.$emit('searching', now)
+    },
     link() {
       this.linkWrong = false
     },
   },
   created() {
     if (Object.keys(this.sounds).length) this.sayHeard()
+    this.openNamed()
     // Without words of ours: the ids in the files go first.
     void this.search({})
     getAcoustId()
@@ -208,6 +212,15 @@ export default {
       return (
         candidate.own || (candidate.score >= SURE && candidate.trackCount === this.files.length)
       )
+    },
+    /** The edition all the files name is the one the search would open. That
+     * takes several questions to MusicBrainz, one a second, so it is opened
+     * without waiting for the list. */
+    openNamed(): void {
+      if (this.picking || this.picked) return
+      const named = new Set(this.files.map((file) => file.mb_release))
+      const id = named.size === 1 && releaseIdIn([...named][0] ?? '')
+      if (id) this.$emit('pick', { id }, this.sounds)
     },
     /** A pasted link names one release: that is the one, sure or not. A sure
      * one never takes the place of another that is open: listening takes a
@@ -381,7 +394,20 @@ export default {
   height: 140px;
   margin-bottom: 8px;
   border-radius: 12px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  animation: tag-search-wait 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes tag-search-wait {
+  to {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tag-search__blank {
+    animation: none;
+  }
 }
 
 .tag-search__listen {

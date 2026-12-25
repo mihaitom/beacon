@@ -55,6 +55,7 @@
               :inert="closed || undefined"
               @pick="pick"
               @heard="onHeard"
+              @searching="looking = $event"
             />
           </div>
           <div class="tag-bench__main" :class="{ 'tag-bench__main--wide': step !== 'match' }">
@@ -149,12 +150,11 @@
                   </template>
                 </tag-compare>
               </div>
-              <div v-else-if="picking" class="tag-bench__waiting" role="status">
-                <v-progress-circular
-                  indeterminate
-                  color="primary"
-                  :aria-label="$t('common.loading')"
-                />
+              <div v-else-if="picking || looking" class="tag-bench__waiting" role="status">
+                <v-progress-circular indeterminate color="primary" aria-hidden="true" />
+                <p class="text-body-medium text-medium-emphasis">
+                  {{ $t(picking ? 'common.loading' : 'tagging.match.searching') }}
+                </p>
               </div>
               <empty-state
                 v-else
@@ -355,6 +355,8 @@ export default {
       songEdits: {} as Record<string, TagFields>,
       /** What was searched with: typing alone must not search anew. */
       searchFiles: [] as MatchFile[],
+      /** The search for editions is under way, as it is from the start. */
+      looking: true,
       match: null as ReleaseMatch | null,
       sounds: {} as HeardSounds,
       /** Those the open edition was paired with. */
@@ -598,6 +600,7 @@ export default {
         this.sounds = {}
         this.pairedWith = {}
         this.picking = ''
+        this.looking = true
         this.searchFiles = this.matchFiles
       }
       // What had the focus is gone with the last step.
@@ -1036,6 +1039,11 @@ export default {
   display: grid;
   grid-column: 1 / -1;
   place-items: center;
+  gap: 14px;
+}
+
+.tag-bench__content > .tag-bench__waiting {
+  padding-block: 72px;
 }
 
 .tag-bench__editions,

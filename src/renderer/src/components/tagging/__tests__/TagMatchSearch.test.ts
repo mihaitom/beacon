@@ -91,6 +91,33 @@ describe('TagMatchSearch', () => {
     expect(text).toContain(`Germany, ${t('tagging.regions.XE')}, Switzerland +2`)
   })
 
+  it('opens the edition all the files name before the search is through', async () => {
+    let answer: (found: ReleaseCandidate[]) => void = () => {}
+    vi.mocked(matchReleases).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const named = files.map((file) => ({ ...file, mb_release: ID }))
+    const open = (props: object) =>
+      mount(TagMatchSearch, {
+        props: { files: named, ...props },
+        global: { plugins: [vuetify, i18n] },
+      })
+    const wrapper = open({})
+    await flushPromises()
+    expect(wrapper.emitted('pick')).toEqual([[{ id: ID }, {}]])
+    expect(wrapper.emitted('searching')).toEqual([[true]])
+    await wrapper.setProps({ picking: ID })
+    answer([{ ...candidate(ID), own: true }])
+    await flushPromises()
+    // Not once more.
+    expect(wrapper.emitted('pick')).toHaveLength(1)
+    expect(wrapper.emitted('searching')).toEqual([[true], [false]])
+
+    const already = open({ picking: 'r2' })
+    const several = open({ files: [named[0]!, { ...named[1]!, mb_release: '' }] })
+    await flushPromises()
+    expect(already.emitted('pick')).toBeUndefined()
+    expect(several.emitted('pick')?.[0]).not.toEqual([{ id: ID }, {}])
+  })
+
   it('says whose album it is where another artist has one of that name', async () => {
     vi.mocked(matchReleases).mockResolvedValue([
       { ...candidate('own'), title: 'Album' },

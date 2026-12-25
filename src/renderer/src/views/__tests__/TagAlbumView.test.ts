@@ -18,6 +18,7 @@ import { ConnectApiError } from '@/services/connect/http'
 import {
   fetchReleaseCover,
   loadRelease,
+  matchReleases,
   previewTags,
   readTags,
   type ReleaseCandidate,
@@ -204,6 +205,18 @@ afterEach(() => {
 })
 
 describe('typing', () => {
+  it('says that it is searching, and asks for a pick only once that brought nothing', async () => {
+    let answer: (found: ReleaseCandidate[]) => void = () => {}
+    vi.mocked(matchReleases).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await open()
+    const main = () => wrapper.find('.tag-bench__main').text()
+    expect(main()).toContain(t('tagging.match.searching'))
+    expect(main()).not.toContain(t('tagging.pickTitle'))
+    answer([])
+    await flushPromises()
+    expect(main()).toContain(t('tagging.pickTitle'))
+  })
+
   it('writes what was typed, after a look at it', async () => {
     await byHand()
     expect(button(t('tagging.review'))!.disabled).toBe(true)

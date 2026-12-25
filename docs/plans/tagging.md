@@ -133,6 +133,10 @@ counts as lacking: a hole in the numbers is a song that is not there, and a
 missing album artist is not kept in the database, as the first artist stands
 in for it. A record's numbers ("A1") count as numbers. Coming back from an
 album finds the same filter and the same place.
+- The search takes 6 to 16 s on a real server (measured 2026-12-25): several
+  questions to MusicBrainz, one a second, many refused with a 503 at first.
+  Reading the files takes 0.1 s. So the edition all files name is opened at
+  once, without waiting for the list, and the page says that it is searching.
 
 ### A2. Writing, the risky part
 
