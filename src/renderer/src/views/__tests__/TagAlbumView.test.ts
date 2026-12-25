@@ -438,6 +438,25 @@ describe('matching', () => {
     expect(sent().changes.map(({ id }: { id: string }) => id)).toEqual(['a', 'b'])
   })
 
+  it('leads on to the songs the edition has no track for, but not to second files', async () => {
+    const none = { track: null, confidence: 'none' as const, notes: [] }
+    const files = ['a', 'b', 'c'].map((id) => file(id, {}))
+    vi.mocked(readTags).mockResolvedValue(files)
+    const pairs = {
+      a: match().pairs.a!,
+      b: { ...none, fit: 'none' as const },
+      c: { ...none, fit: 'double' as const },
+    }
+    vi.mocked(loadRelease).mockResolvedValue(match({ pairs, fields: { a: { title: ['One'] } } }))
+    await open()
+    await pick()
+    await click(t('common.save'))
+    const rest = wrapper
+      .findAll('a')
+      .find((a) => a.text() === t('tagging.single.rest', { n: 1 }, 1))
+    expect(rest?.attributes('href')).toBe('/tools/albums/al/songs?song=b')
+  })
+
   it('leads on to the songs left out once the others are saved, and only to them', async () => {
     const links = () => wrapper.findAll('a').map((a) => [a.text(), a.attributes('href')])
     const rest = t('tagging.single.rest', { n: 1 }, 1)

@@ -214,7 +214,7 @@
           name="actions"
           :album-name="name"
           :saved="isSaved"
-          :left-out="without"
+          :remaining="remaining"
           :saving="saving"
           :dirty="dirty"
           :editing="step === 'edit' && files.length > 0"
@@ -411,6 +411,19 @@ export default {
     without(): string[] {
       if (this.optional) return this.leftOut
       return this.step === 'match' ? this.skipped : []
+    },
+    /** The songs a save leaves without an album: those left out, and those
+     * the edition has no track for, which have no tick to take away. A second
+     * file of a track is no other song. */
+    remaining(): string[] {
+      const { shownMatch: match, without, written } = this
+      return this.files
+        .map(({ id }) => id)
+        .filter(
+          (id) =>
+            without.includes(id) ||
+            (!!match && !written.includes(id) && fitOf(match, id) === 'none'),
+        )
     },
     /** The songs something is done to. */
     taking(): TagFile[] {

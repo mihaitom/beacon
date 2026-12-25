@@ -28,7 +28,7 @@
         {{ $t('tagging.single.title') }}
       </v-btn>
     </template>
-    <template #actions="{ albumName, saved, saving, dirty, editing, leftOut }">
+    <template #actions="{ albumName, saved, saving, dirty, editing, remaining }">
       <!-- By the tags as they are saved: with changes open it would name
            - them after the old ones. -->
       <v-btn
@@ -43,14 +43,14 @@
       </v-btn>
       <!-- Only them: the others have just been put right. -->
       <v-btn
-        v-if="saved && leftOut.length"
+        v-if="saved && remaining.length"
         variant="tonal"
         rounded="pill"
         prepend-icon="mdi-music-note-plus"
         :disabled="saving"
-        :to="{ name: 'tag-songs', params: { id: albumId }, query: { song: leftOut } }"
+        :to="{ name: 'tag-songs', params: { id: albumId }, query: { song: remaining } }"
       >
-        {{ $t('tagging.single.rest', { n: $n(leftOut.length) }, leftOut.length) }}
+        {{ $t('tagging.single.rest', { n: $n(remaining.length) }, remaining.length) }}
       </v-btn>
       <v-btn
         v-if="saved"

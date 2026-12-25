@@ -282,8 +282,8 @@ songs somebody tagged as one album they are not from.
 - Two copies of a song get the same track, asked about one after the other. A
   file whose track the release has no more is left alone and named.
 - One change in the history for each album.
-- Once an album is saved, its page leads on to the songs left out, and only to
-  those (`?song=`): the album may have another id by then, and the others have
+- Once an album is saved, its page leads on to the songs left out and those the
+  edition has no track for, and only to them (`?song=`): the album may have another id by then, and the others have
   just been put right.
 - The files still lie together afterwards, so the page leads on to renaming.
   Until then the folder's image is shown for them.
