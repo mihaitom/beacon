@@ -67,6 +67,7 @@ def _option(recording: dict, release: dict, track: dict) -> dict:
         "date": release.get("date") or "",
         "types": tag_match._types(release),
         "of": release.get("track-count") or 0,
+        "compiled": tag_match._is_various(release) or "Compilation" in tag_match._types(release),
         "at": track.get("at"),
     }
 
@@ -144,9 +145,21 @@ def options(
         )
         if album not in best or edition < best[album][0]:
             best[album] = (edition, option)
-    listed = [option for _, option in best.values()]
-    listed.sort(key=lambda o: o["release"] not in there or _off(o["length"], duration))
+    listed = [
+        option | {"ours": _is_ours(option, there) and not _off(option["length"], duration)}
+        for _, option in best.values()
+    ]
+    listed.sort(key=lambda o: not o["ours"])
     return listed[:_MAX_OPTIONS]
+
+
+def _is_ours(option: dict, there: Mapping[str, int]) -> bool:
+    """Whether the library has the album, and not a song or two of a
+    compilation: those say little about where another one is from."""
+    songs = there.get(option["release"], 0)
+    if not songs or not option["compiled"]:
+        return songs > 0
+    return songs * 2 >= option["of"] > 0
 
 
 async def _editions_there(recordings: list[dict], library: Shelves | None) -> dict[str, int]:
@@ -173,7 +186,7 @@ async def _with_shelves(
     songs = dict(zip(owned, found, strict=False))
     out = []
     for option in listed:
-        shown = {key: value for key, value in option.items() if key not in ("of", "at")}
+        shown = {key: value for key, value in option.items() if key not in ("of", "at", "compiled")}
         if option["release"] in songs:
             same = [s for s in songs[option["release"]] if _is_track(s, option)]
             shown["there"] = {
@@ -195,7 +208,8 @@ def _as_song(name: str, entries: int, listed: list[dict], duration: float) -> di
     def double(option: dict) -> bool:
         return bool((option.get("there") or {}).get("double"))
 
-    listed = sorted(listed, key=lambda o: (off(o), "there" not in o or off(o), double(o)))
+    listed = sorted(listed, key=lambda o: (off(o), not o["ours"], double(o)))
+    listed = [{key: value for key, value in o.items() if key != "ours"} for o in listed]
     return {
         "song": name or f"{listed[0]['artist']} - {listed[0]['title']}",
         "entries": entries,

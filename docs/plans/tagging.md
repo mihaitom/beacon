@@ -277,9 +277,10 @@ songs somebody tagged as one album they are not from.
   then which of its albums. One list of both named the same artist five times
   and hid the other song in between.
 - An album the library has songs of comes first, and of an album's editions the
-  one that is there, both only in the file's length. One that has the very song
-  already is never chosen beforehand (`song_match.Shelves`). Another edition of
-  an album there is not recognised as such.
+  one that is there, both only in the file's length. A compilation does so only
+  with half of its songs: 1 of 100 came before the artist's own album. One that
+  has the very song already is never chosen beforehand (`song_match.Shelves`).
+  Another edition of an album there is not recognised as such.
 - What it does not know stays as it is, unless it is searched for by name, its
   wrong tags are removed or it goes into the trash.
 - A song's old tags all go, but for the comment: also those no field is for,

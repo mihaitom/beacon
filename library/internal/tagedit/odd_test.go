@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -144,6 +145,38 @@ func TestID3TagsLeftAlone(t *testing.T) {
 				t.Error("the file changed")
 			}
 			wantAlone(t, j, path)
+		})
+	}
+}
+
+// People TagLib shows are tags like others: they stay with an edit of
+// something else, go with the song they are of, and come back with an undo.
+func TestPeopleGoOnlyWhenAskedTo(t *testing.T) {
+	did := "\x03arranger\x00Ann\x00producer\x00Bob\x00producer\x00Ann\x00mix\x00Cy"
+	played := "\x03drums (drum set)\x00Jim\x00drums (drum set)\x00Karen\x00oboe\x00Earle, Red\x00lead vocals\x00Karen"
+	for name, tag := range map[string][]byte{
+		"2.4": id3Tag(4, frame4("TIT2", "\x03Tone"), frame4("TIPL", did), frame4("TMCL", played)),
+		"2.3": id3Tag(3, frame3("TIT2", "\x00Tone"), frame3("IPLS", "\x00"+did[1:]+"\x00guitar\x00Tony")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := mp3With(t, tag, "")
+			write(t, path, otherTitle)
+			before := read(t, path).Tags
+			raw := map[string][]string{}
+			for _, key := range OfTheSong(before) {
+				raw[key] = nil
+			}
+			if len(raw) < 4 {
+				t.Fatalf("shown are %v", before)
+			}
+			p := write(t, path, Edit{Raw: raw})
+			if after := read(t, path).Tags; len(after) != 1 {
+				t.Errorf("left are %v", after)
+			}
+			write(t, path, Edit{Raw: p.Before})
+			if back := read(t, path).Tags; !maps.EqualFunc(back, before, slices.Equal) {
+				t.Errorf("back are %v, not %v", back, before)
+			}
 		})
 	}
 }

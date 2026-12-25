@@ -27,6 +27,8 @@ type content struct {
 	// or a chapter, with how often each is there. None may go missing.
 	kept map[string]int
 	mp3  bool
+	// tags are the ones TagLib shows.
+	tags map[string][]string
 }
 
 func newContent() *content {
@@ -112,6 +114,7 @@ func readContent(path string, tags map[string][]string) (*content, error) {
 	}
 	is := func(at int, s string) bool { return string(magic[at:at+len(s)]) == s }
 	c := newContent()
+	c.tags = tags
 	ok := true
 	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {

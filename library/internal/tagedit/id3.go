@@ -196,8 +196,12 @@ func (c *content) keepFrames(inside string, frames []id3Frame, major byte) error
 		case id == "UFID" && bytes.HasPrefix(b, []byte("http://musicbrainz.org\x00")) && inside == "":
 		case id == "IPLS", id == "TIPL", id == "TMCL":
 			// TagLib sorts people into two frames by what they did.
-			for i := 0; i+1 < len(id3Text(b)); i += 2 {
-				c.keep(inside+"ID3 people", []byte(strings.Join(id3Text(b)[i:i+2], "\x00")))
+			for pair := range slices.Chunk(id3Text(b), 2) {
+				// Those it shows are compared with the tags, and may be
+				// taken out on purpose.
+				if len(pair) == 2 && (inside != "" || !c.showsPerson(pair[0], pair[1])) {
+					c.keep(inside+"ID3 people", []byte(strings.Join(pair, "\x00")))
+				}
 			}
 		case id[0] == 'T' && id != "TXXX":
 			c.keep(name, []byte(strings.Join(id3Text(b), "\x00")))
@@ -220,6 +224,19 @@ func (c *content) keepFrames(inside string, frames []id3Frame, major byte) error
 		}
 	}
 	return nil
+}
+
+// id3Roles are TagLib's keys for what people did, but for the instruments:
+// those are "PERFORMER:GUITAR".
+var id3Roles = map[string]string{"ARRANGER": "ARRANGER", "ENGINEER": "ENGINEER", "PRODUCER": "PRODUCER", "DJ-MIX": "DJMIXER", "MIX": "MIXER"}
+
+func (c *content) showsPerson(role, name string) bool {
+	role = strings.ToUpper(role)
+	shown := slices.Concat(c.tags[id3Roles[role]], c.tags["PERFORMER:"+role])
+	// It takes several names in one apart.
+	return !slices.ContainsFunc(strings.Split(name, ","), func(one string) bool {
+		return !slices.ContainsFunc(shown, func(s string) bool { return strings.TrimSpace(s) == strings.TrimSpace(one) })
+	})
 }
 
 // keepChapter takes a chapter or a list of them apart: the frames inside are
