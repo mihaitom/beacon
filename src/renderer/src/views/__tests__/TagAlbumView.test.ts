@@ -813,7 +813,10 @@ describe('what is shown is what gets written', () => {
     await open()
     await pick()
     await click(t('common.save'))
-    const body = () => document.querySelector('main')!.hasAttribute('inert')
+    const body = () =>
+      [TagMatchSearch, TagCompare].some(
+        (part) => !!wrapper.findComponent(part as typeof TagCompare).element.closest('[inert]'),
+      )
     expect(body()).toBe(true)
     expect(button(t('tagging.byHand'))).toBeUndefined()
     vi.mocked(loadRelease).mockClear()

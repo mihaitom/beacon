@@ -52,7 +52,7 @@ const status = (other: number): SoundCheckStatus => ({
 })
 
 let wrapper: VueWrapper
-async function show(songs: OtherSong[], other = songs.length) {
+async function show(songs: OtherSong[], other = songs.length, stubs = {}) {
   vi.mocked(listOtherSongs).mockResolvedValue(songs)
   vi.mocked(getSoundCheck).mockResolvedValue(status(other))
   const page = { template: '<p />' }
@@ -66,7 +66,7 @@ async function show(songs: OtherSong[], other = songs.length) {
   wrapper = mount(SoundCheckView, {
     global: {
       plugins: [vuetify, i18n, router],
-      stubs: { SoundCheckPanel: true, ListenButton: true },
+      stubs: { SoundCheckPanel: true, ListenButton: true, ...stubs },
     },
   })
   await flushPromises()
@@ -123,6 +123,8 @@ describe('SoundCheckView', () => {
     await show(
       Array.from({ length: 1000 }, (_, i) => song(String(i), 'a')),
       1500,
+      // A thousand of Vuetify's take seconds.
+      { VBtn: { template: '<button><slot /></button>' }, VIcon: true },
     )
     expect(wrapper.text()).toContain(t('tools.sound.cut', { n: '1,000', of: '1,500' }))
     expect(buttons(t('tools.sound.refresh'))).toHaveLength(0)

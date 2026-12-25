@@ -35,7 +35,7 @@
         />
       </header>
 
-      <main class="tag-bench__body" :inert="closed || undefined">
+      <main class="tag-bench__body">
         <div v-if="loading" class="tag-bench__waiting" role="status">
           <v-progress-circular indeterminate color="primary" :aria-label="$t('common.loading')" />
         </div>
@@ -44,125 +44,129 @@
         </p>
         <template v-else>
           <!-- Kept while it is typed by hand: back means back to the same
-             - list. Other words typed make it another search. -->
-          <tag-match-search
-            v-if="searchFiles.length"
-            v-show="step === 'match'"
-            :key="searchKey"
-            :files="searchFiles"
-            :initial-artist="searchFiles[0]?.albumartist || searchFiles[0]?.artist"
-            :initial-album="searchFiles[0]?.album"
-            :picking="picking"
-            :picked="match?.release.id"
-            class="tag-bench__editions"
-            @pick="pick"
-            @heard="onHeard"
-          />
-          <div class="tag-bench__main" :class="{ 'tag-bench__main--wide': step !== 'match' }">
-            <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
-            <p v-if="note" class="text-body-medium text-medium-emphasis" role="status">
-              {{ note }}
-            </p>
-            <v-btn
-              v-if="stale"
-              variant="tonal"
-              rounded="pill"
-              class="tag-bench__again"
-              @click="read"
-            >
-              {{ $t('tagging.readAgain') }}
-            </v-btn>
-            <slot name="notes">
-              <p v-if="unwritable" class="text-body-medium text-error">
-                {{ $t('tagging.unwritable', { n: $n(unwritable) }, unwritable) }}
-              </p>
-            </slot>
-            <tag-hardlinks v-if="hardlinked" v-model="hardlinks" :count="hardlinked" />
-            <tag-album-form
-              v-if="step === 'edit'"
-              v-model:album="albumEdits"
-              v-model:songs="songEdits"
-              :files="files"
-              :hardlinks="hardlinks"
-              :known-artists="knownArtists"
-              :waiting="source.waiting"
-              @menu="openMenu"
+             - list. Other words typed make it another search.
+             - Once saved nothing can be changed. Not the scrolling elements
+             - themselves are inert: those would not take the wheel. -->
+          <div v-if="searchFiles.length" v-show="step === 'match'" class="tag-bench__editions">
+            <tag-match-search
+              :key="searchKey"
+              :files="searchFiles"
+              :initial-artist="searchFiles[0]?.albumartist || searchFiles[0]?.artist"
+              :initial-album="searchFiles[0]?.album"
+              :picking="picking"
+              :picked="match?.release.id"
+              :inert="closed || undefined"
+              @pick="pick"
+              @heard="onHeard"
             />
-            <tag-review
-              v-else-if="step === 'review'"
-              :files="files"
-              :changes="changes"
-              :groups="groups"
-              :hardlinks="hardlinks"
-              :written="written"
-              :left-out="without"
-              :optional="optional"
-              :waiting="source.waiting"
-              @menu="openMenu"
-              @update:left-out="leaveOut"
-            >
-              <template v-if="$slots.about" #about="{ file }">
-                <slot name="about" :file="file" />
-              </template>
-            </tag-review>
-            <!-- Another edition is on its way: this one's values are not
-               - its. -->
-            <div
-              v-else-if="match"
-              class="tag-bench__match"
-              :class="{ 'tag-bench__match--old': !!picking }"
-            >
-              <tag-verdict v-slot="{ verdict }" :files="files" :match="match">
-                <slot name="verdict" :verdict="verdict" />
-              </tag-verdict>
-              <tag-what-changes
-                v-if="taking.length"
-                v-model:unticked="unticked"
-                ticks
-                folds
-                :files="taking"
-                :groups="groups"
-                :cover="cover"
-                :cover-state="coverState"
-                :cover-mode="coverMode"
-                @update:cover-mode="coverMode = $event as CoverMode"
-              />
-              <tag-compare
+          </div>
+          <div class="tag-bench__main" :class="{ 'tag-bench__main--wide': step !== 'match' }">
+            <div class="tag-bench__content" :inert="closed || undefined">
+              <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
+              <p v-if="note" class="text-body-medium text-medium-emphasis" role="status">
+                {{ note }}
+              </p>
+              <v-btn
+                v-if="stale"
+                variant="tonal"
+                rounded="pill"
+                class="tag-bench__again"
+                @click="read"
+              >
+                {{ $t('tagging.readAgain') }}
+              </v-btn>
+              <slot name="notes">
+                <p v-if="unwritable" class="text-body-medium text-error">
+                  {{ $t('tagging.unwritable', { n: $n(unwritable) }, unwritable) }}
+                </p>
+              </slot>
+              <tag-hardlinks v-if="hardlinked" v-model="hardlinks" :count="hardlinked" />
+              <tag-album-form
+                v-if="step === 'edit'"
+                v-model:album="albumEdits"
+                v-model:songs="songEdits"
                 :files="files"
-                :match="match"
-                :changes="changes"
-                :sounds="sounds"
                 :hardlinks="hardlinks"
-                :busy="pairing || !!picking"
-                :written="written"
-                :left-out="without"
+                :known-artists="knownArtists"
                 :waiting="source.waiting"
                 @menu="openMenu"
-                @pair="choose"
-                @clear="clearTags"
-                @trash="trash"
+              />
+              <tag-review
+                v-else-if="step === 'review'"
+                :files="files"
+                :changes="changes"
+                :groups="groups"
+                :hardlinks="hardlinks"
+                :written="written"
+                :left-out="without"
+                :optional="optional"
+                :waiting="source.waiting"
+                @menu="openMenu"
                 @update:left-out="leaveOut"
               >
                 <template v-if="$slots.about" #about="{ file }">
                   <slot name="about" :file="file" />
                 </template>
-              </tag-compare>
+              </tag-review>
+              <!-- Another edition is on its way: this one's values are not
+               - its. -->
+              <div
+                v-else-if="match"
+                class="tag-bench__match"
+                :class="{ 'tag-bench__match--old': !!picking }"
+              >
+                <tag-verdict v-slot="{ verdict }" :files="files" :match="match">
+                  <slot name="verdict" :verdict="verdict" />
+                </tag-verdict>
+                <tag-what-changes
+                  v-if="taking.length"
+                  v-model:unticked="unticked"
+                  ticks
+                  folds
+                  :files="taking"
+                  :groups="groups"
+                  :cover="cover"
+                  :cover-state="coverState"
+                  :cover-mode="coverMode"
+                  @update:cover-mode="coverMode = $event as CoverMode"
+                />
+                <tag-compare
+                  :files="files"
+                  :match="match"
+                  :changes="changes"
+                  :sounds="sounds"
+                  :hardlinks="hardlinks"
+                  :busy="pairing || !!picking"
+                  :written="written"
+                  :left-out="without"
+                  :waiting="source.waiting"
+                  @menu="openMenu"
+                  @pair="choose"
+                  @clear="clearTags"
+                  @trash="trash"
+                  @update:left-out="leaveOut"
+                >
+                  <template v-if="$slots.about" #about="{ file }">
+                    <slot name="about" :file="file" />
+                  </template>
+                </tag-compare>
+              </div>
+              <div v-else-if="picking" class="tag-bench__waiting" role="status">
+                <v-progress-circular
+                  indeterminate
+                  color="primary"
+                  :aria-label="$t('common.loading')"
+                />
+              </div>
+              <empty-state
+                v-else
+                icon="mdi-music-box-multiple-outline"
+                :title="$t('tagging.pickTitle')"
+                :text="$t('tagging.pickText')"
+              >
+                <slot name="unmatched" />
+              </empty-state>
             </div>
-            <div v-else-if="picking" class="tag-bench__waiting" role="status">
-              <v-progress-circular
-                indeterminate
-                color="primary"
-                :aria-label="$t('common.loading')"
-              />
-            </div>
-            <empty-state
-              v-else
-              icon="mdi-music-box-multiple-outline"
-              :title="$t('tagging.pickTitle')"
-              :text="$t('tagging.pickText')"
-            >
-              <slot name="unmatched" />
-            </empty-state>
           </div>
         </template>
       </main>
@@ -973,6 +977,9 @@ export default {
 
 .tag-bench__main {
   container-type: inline-size;
+}
+
+.tag-bench__content {
   display: flex;
   flex-direction: column;
   gap: 18px;
