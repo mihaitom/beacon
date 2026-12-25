@@ -1198,6 +1198,8 @@ def compared(
         # Without a track the tags are all there is to hold a sound against.
         if said := heard_against_tags(file, sounds.get(file.id, Sound())):
             shown["pairs"][file.id]["tagged"] = said
+        if name := _heard_as(sounds.get(file.id), pairs[file.id].track):
+            shown["pairs"][file.id]["heard"] = name
     shown["fields"] = _with_sound(shown["fields"], pairs, sounds)
     return shown
 
@@ -1236,6 +1238,20 @@ def _sounds_like(sound: Sound, track: Track) -> bool | None:
     if not named or not track.title:
         return None
     return any(_same_named(song, track) for song in named)
+
+
+def _heard_as(sound: Sound | None, track: Track | None) -> str:
+    """The track as AcoustID names it, "" where it does not hear it. It may
+    file another song under the same sound, which would be named instead."""
+    if not sound or not track:
+        return ""
+    named = [song for song in sound.songs if song.get("title")]
+    ours = [s for s in named if track.recording and s.get("id") == track.recording]
+    ours += [s for s in named if track.title and _same_named(s, track)]
+    if not ours:
+        return ""
+    artists = ", ".join(a["name"] for a in ours[0].get("artists") or [] if a.get("name"))
+    return " - ".join(part for part in (artists, ours[0]["title"]) if part)
 
 
 _BETWEEN_ARTISTS = re.compile(

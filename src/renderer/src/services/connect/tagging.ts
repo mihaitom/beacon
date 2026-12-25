@@ -453,6 +453,8 @@ export interface TrackPair {
   fit: TrackFit
   /** Its sound against its own tags; nothing where that cannot be said. */
   tagged?: SoundVerdict
+  /** The track as AcoustID names it, where it hears that. */
+  heard?: string
 }
 
 export interface ReleaseMatch {

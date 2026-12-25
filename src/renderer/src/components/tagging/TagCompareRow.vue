@@ -33,6 +33,7 @@
             v-if="fit !== 'fits' || sound?.songs.length"
             :sound="sound"
             :verdict="verdict"
+            :song="heard"
           />
         </div>
         <span class="text-body-small text-medium-emphasis tag-compare-row__time">
@@ -155,6 +156,8 @@ export default {
     sound: { type: Object as PropType<HeardSound>, default: undefined },
     /** The sound against the file's own tags. */
     tagged: { type: String as PropType<SoundVerdict>, default: undefined },
+    /** The track's name by its sound, where that is heard. */
+    heard: { type: String, default: '' },
     /** The file that has the track this one would be. */
     givenTo: { type: String, default: '' },
     /** How many the release has: with one, its number says nothing. */

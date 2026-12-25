@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -303,6 +304,17 @@ def _song(recording: dict) -> dict:
     }
 
 
+def _plainest_first(songs: list[dict]) -> list[dict]:
+    """What most of them are called first, as another song is filed with it now
+    and then, and of that the shortest: remixes have longer titles."""
+
+    def name(song: dict) -> str:
+        return re.split(r"\s*[(\[]", song["title"].strip(), maxsplit=1)[0].casefold()
+
+    times = Counter(name(s) for s in songs)
+    return sorted(songs, key=lambda s: (not s["title"], -times[name(s)], len(s["title"])))
+
+
 def _read(answer: dict) -> Heard:
     results = [r for r in answer.get("results") or [] if isinstance(r, dict)]
     results = [
@@ -316,8 +328,7 @@ def _read(answer: dict) -> Heard:
         heard.recordings += _ids(recordings)
         room = _MAX_RECORDINGS - len(heard.songs)
         songs = [_song(r) for r in recordings if isinstance(r.get("id"), str)][:room]
-        # Remixes and strays are filed with it, and have longer titles.
-        heard.songs += sorted(songs, key=lambda s: (not s["title"], len(s["title"])))
+        heard.songs += _plainest_first(songs)
     heard.recordings = list(dict.fromkeys(heard.recordings))[:_MAX_RECORDINGS]
     return heard
 

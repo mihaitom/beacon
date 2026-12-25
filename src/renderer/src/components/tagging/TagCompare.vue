@@ -250,6 +250,7 @@ export default {
         fit: fitOf(this.match, file.id),
         sound: this.sounds[file.id],
         tagged: pair?.tagged,
+        heard: pair?.heard,
         givenTo: this.takenBy.get(pair?.given ?? '') ?? '',
         changes: this.changesOf.get(file.id),
         included: !this.leftOut.includes(file.id),

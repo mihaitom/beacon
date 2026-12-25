@@ -270,6 +270,13 @@ async def test_a_sound_is_called_by_the_plainest_title_of_the_likeliest(linked):
     assert titles == ["Песня", "Песня (club mix)", "", "Un"]
 
 
+def test_what_most_recordings_are_called_comes_first():
+    titles = ["Bliss", "Guarantee (remix)", "", "Guarantee", "guarantee"]
+    songs = [{"id": str(n), "title": title} for n, title in enumerate(titles)]
+    ordered = [s["title"] for s in acoustid._plainest_first(songs)]
+    assert ordered == ["Guarantee", "guarantee", "Guarantee (remix)", "Bliss", ""]
+
+
 async def test_three_requests_a_second_for_all_together(linked, monkeypatch):
     _, answers, _ = linked
     answers["lookup"] = results()

@@ -983,6 +983,14 @@ def test_the_id_acoustid_has_goes_with_the_tags_it_confirms():
     assert "acoustid" not in fields["2"]
 
 
+def test_a_sound_two_songs_are_filed_under_is_named_after_the_track():
+    stray, ours = heard_as("Bliss", "Somebody").songs, heard_as("Harbour").songs
+    sounds = {"1": tag_match.Sound("a", True, stray + ours), "2": heard_as("Somewhere")}
+    pairs = tag_match.compared(release(), album_files(), sounds=sounds)["pairs"]
+    assert (pairs["1"]["fit"], pairs["1"]["heard"]) == ("fits", "The Piers - Harbour")
+    assert "heard" not in pairs["2"] and "heard" not in pairs["3"]
+
+
 def test_a_second_file_surely_heard_as_another_song_is_no_copy():
     tracks = release()
     files = [file("a", "Harbour", 1, 200), file("b", "Harbour", 1, 200)]

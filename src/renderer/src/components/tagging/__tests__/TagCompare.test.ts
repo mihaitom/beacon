@@ -143,6 +143,16 @@ describe('TagCompare', () => {
     expect(rare).not.toContain(t('tagging.fit.soundUnknown'))
   })
 
+  it('names the song it is where AcoustID files another one with it', () => {
+    const named = (title: string) => ({ id: title, title, artists: [] })
+    const sounds = { a: { id: 'x', sure: true, songs: [named('Stray'), named('Song 1')] } }
+    const match = matchOf(1, { a: ['t1', 'fits'] })
+    match.pairs.a!.heard = 'Band - Song 1'
+    const [row] = rowsOf(mountIt([fileOf('a')], match, sounds))
+    expect(row).toContain(t('tagging.fit.soundsLike', { song: 'Band - Song 1' }))
+    expect(row).not.toContain('Stray')
+  })
+
   it('does not bury a few files under a box set', async () => {
     const wrapper = mountIt([fileOf('a')], matchOf(100, { a: ['t50', 'fits'] }))
     expect(rowsOf(wrapper)).toHaveLength(1)
