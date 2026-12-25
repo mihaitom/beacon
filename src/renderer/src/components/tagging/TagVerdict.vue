@@ -46,6 +46,8 @@ export default {
       const { fits, files, fitting, match } = this
       const count = (wanted: TrackFit) => fits.filter((fit) => fit === wanted).length
       const taken = new Set(files.map(({ id }) => match.pairs[id]?.track).filter(Boolean))
+      const without = match.tracks.filter(({ id }) => !taken.has(id))
+      const there = without.filter(({ id }) => match.there?.[id]).length
       const some = (key: string, n: number) =>
         n ? this.$t(`tagging.fit.facts.${key}`, { n: this.$n(n) }, n) : ''
       return [
@@ -55,7 +57,8 @@ export default {
         some('unsure', count('unsure')),
         some('double', count('double')),
         some('none', count('none')),
-        some('missing', match.tracks.length - taken.size),
+        some('there', there),
+        some('missing', without.length - there),
       ]
         .filter(Boolean)
         .join(' · ')

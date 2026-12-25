@@ -71,6 +71,31 @@ describe('TagCompare', () => {
     expect(third).toContain(t('tagging.fit.say.fits'))
   })
 
+  it('shows the songs the album has already, and which would be there twice', () => {
+    const there = (title: string) => ({
+      id: title,
+      title,
+      path: `Old/${title}.flac`,
+      duration: 200,
+    })
+    const files = [fileOf('one.mp3')]
+    const match = {
+      ...matchOf(3, { 'one.mp3': ['t1', 'fits'] }),
+      there: { t1: there('Twice'), t2: there('Mine') },
+    }
+    const wrapper = mountIt(files, match)
+    const [first, second, third] = rowsOf(wrapper)
+    expect(first).toContain(t('tagging.fit.thereToo', { file: 'Twice.flac' }))
+    expect(second).toContain('Mine.flac')
+    expect(second).toContain(t('tagging.fit.say.there'))
+    expect(second).not.toContain(t('tagging.fit.say.missing'))
+    expect(third).toContain(t('tagging.fit.say.missing'))
+
+    const verdict = mount(TagVerdict, { props: { files, match }, global: { plugins: [i18n] } })
+    expect(verdict.text()).toContain(t('tagging.fit.facts.there', { n: 1 }, 1))
+    expect(verdict.text()).toContain(t('tagging.fit.facts.missing', { n: 1 }, 1))
+  })
+
   it('offers no tick for a song nothing would be written into', async () => {
     const files = [fileOf('a.mp3'), fileOf('b.mp3')]
     const wrapper = mountIt(files, matchOf(1, { 'a.mp3': ['t1', 'fits'], 'b.mp3': [null, 'none'] }))

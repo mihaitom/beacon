@@ -1273,6 +1273,20 @@ def compared(
     return shown
 
 
+def tracks_there(release: dict, songs: list[dict]) -> dict[str, dict]:
+    """Which tracks the library has already, from what it says of the songs
+    it has of this release: by the track they name, or else by their number."""
+    tracks = tracks_of(release)
+    by_id = {track.id: track.id for track in tracks}
+    by_number = {(track.disc, track.position): track.id for track in tracks}
+    there: dict[str, dict] = {}
+    for song in songs:
+        number = (song["disc"] or 1, song["track"])
+        if id := by_id.get(song["releaseTrack"]) or by_number.get(number):
+            there.setdefault(id, {key: song[key] for key in ("id", "title", "path", "duration")})
+    return there
+
+
 # ── the best match, without anybody looking ─────────────────────────────────
 #
 # The library keeps these verdicts. When a change here clears up doubts, raise

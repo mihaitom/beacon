@@ -869,6 +869,7 @@ export default {
         wrong: 'Ce n’est très probablement pas cet album',
       },
       facts: {
+        there: 'un déjà dans l’album | {n} déjà dans l’album',
         length: 'un d’une autre durée | {n} d’une autre durée',
         other: 'un ressemble à un autre morceau | {n} ressemblent à d’autres morceaux',
         unsure: 'un incertain | {n} incertains',
@@ -879,6 +880,7 @@ export default {
       },
       columns: { yours: 'Votre fichier', theirs: 'Sur cette édition' },
       say: {
+        there: 'Déjà dans l’album',
         fits: 'Correspond',
         other: 'Autre morceau',
         unsure: 'Incertain',
@@ -887,6 +889,7 @@ export default {
         shorter: '{time} de moins',
         longer: '{time} de plus',
       },
+      thereToo: 'Déjà dans l’album, il y sera ensuite en double : {file}',
       soundsLike: 'Ressemble à : {song}',
       soundUnknown: 'AcoustID ne connaît pas ce son',
       doubles: 'En double',

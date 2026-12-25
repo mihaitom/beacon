@@ -329,12 +329,13 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /tagging/paths/rename": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/paths/rename", e.pathsBody()
 		}},
-		"POST /tagging/covers":       {adminOnly, fixed("/tagging/covers", onePixel)},
-		"POST /tagging/fingerprints": {adminOnly, fixed("/tagging/fingerprints", `{"songs": ["nothing"]}`)},
-		"POST /tagging/sounds":       {adminOnly, fixed("/tagging/sounds", `{"songs": []}`)},
-		"POST /tagging/editions":     {adminOnly, fixed("/tagging/editions", `{"releases": []}`)},
-		"GET /tagging/albums":        {adminOnly, fixed("/tagging/albums", "")},
-		"GET /tagging/changes":       {adminOnly, fixed("/tagging/changes", "")},
+		"POST /tagging/covers":         {adminOnly, fixed("/tagging/covers", onePixel)},
+		"POST /tagging/fingerprints":   {adminOnly, fixed("/tagging/fingerprints", `{"songs": ["nothing"]}`)},
+		"POST /tagging/sounds":         {adminOnly, fixed("/tagging/sounds", `{"songs": []}`)},
+		"POST /tagging/editions":       {adminOnly, fixed("/tagging/editions", `{"releases": []}`)},
+		"POST /tagging/editions/songs": {adminOnly, fixed("/tagging/editions/songs", `{"release": "none"}`)},
+		"GET /tagging/albums":          {adminOnly, fixed("/tagging/albums", "")},
+		"GET /tagging/changes":         {adminOnly, fixed("/tagging/changes", "")},
 		"GET /tagging/changes/{id}": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/changes/" + e.savedTags("seen "+store.NewID()), ""
 		}},

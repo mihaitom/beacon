@@ -72,7 +72,7 @@ Pick another one from the list on the left, which says how many of your songs ea
 
 If you often get editions from the wrong country, name the ones you prefer under Settings > Tags & files. Add Europe and Worldwide there too, since many releases are filed under those. A preference only decides between editions that fit equally well.
 
-If a part of the album is already in your library, its edition says "Completes your album". Pick that one, and the songs join the others in one album.
+If a part of the album is already in your library, its edition says "Completes your album". Pick that one, and the songs join the others in one album. Beside the edition you see which songs are there already, and which of yours would be there twice.
 
 Changed your mind after saving? Pick another edition on the same page and save again. Every save can be undone by itself.
 

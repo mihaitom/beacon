@@ -466,6 +466,15 @@ export interface ReleaseMatch {
   pairs: Record<string, TrackPair>
   /** Only what MusicBrainz has; nothing for a file without a track. */
   fields: Record<string, TagFields>
+  /** The songs the library has of it beside the files, by track. */
+  there: Record<string, SongThere>
+}
+
+export interface SongThere {
+  id: string
+  title: string
+  path: string
+  duration: number
 }
 
 export function loadRelease(request: {

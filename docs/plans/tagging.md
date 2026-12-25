@@ -94,6 +94,9 @@ used at all. `/tools/albums/:id` (`TagAlbumView.vue`):
   would complete the album it gets 5 points, and goes first among those that
   fit as many files: the same release id makes them one album. One that is
   complete already is only marked, since the files would be there twice.
+  Opened, the edition shows the songs that are there on their tracks
+  (`POST /tagging/editions/songs`), by the track's id or its number, and
+  warns where a file would be a second one of them.
 - **After a save the page goes on** (2026-12-25): the files are read again,
   and it says "Saved" until something else is chosen or typed. What a format
   cannot hold does not count as a change, and a cover is not written twice.

@@ -233,6 +233,18 @@ def _library_of(session: SessionState, files: list[TaggedFile]) -> tag_match.Lib
     return there
 
 
+async def _songs_there(session: SessionState, release: str, files: list[TaggedFile]) -> list[dict]:
+    asked = {"release": release, "without": [f.id for f in files]}
+    try:
+        answer = await _ask_library(
+            session, "POST", "tagging/editions/songs", json.dumps(asked).encode()
+        )
+    except HTTPException as e:
+        logger.warning(f"[tagging] the edition is shown without the songs there: {e.detail}")
+        return []
+    return answer.get("songs") or []
+
+
 @router.post("/match")
 async def match(
     req: MatchRequest,
@@ -261,9 +273,11 @@ async def release(req: ReleaseRequest, session: SessionState = Depends(_administ
         found = await tag_match.fetch_release(tag_match.release_id(req.release))
     except (tag_match.ReleaseNotFound, tag_match.Unavailable) as e:
         raise _musicbrainz_refusal(e) from e
-    return await asyncio.to_thread(
+    shown = await asyncio.to_thread(
         tag_match.compared, found, _files(req.files), req.chosen, _sounds(req.sounds)
     )
+    songs = await _songs_there(session, found["id"], req.files)
+    return shown | {"there": tag_match.tracks_there(found, songs)}
 
 
 @router.post("/fit")

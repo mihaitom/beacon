@@ -255,4 +255,13 @@ func TestWhichEditionsTheLibraryHasBesideTheSongsTagged(t *testing.T) {
 			t.Errorf("%s: %q, not %q", body, got, want)
 		}
 	}
+	_, out := e.do("POST", "/tagging/editions/songs", login, `{"release": "Rel-1", "without": ["song0"]}`)
+	var got []string
+	for _, one := range out["songs"].([]any) {
+		song := one.(map[string]any)
+		got = append(got, fmt.Sprintf("%v:%v", song["id"], song["track"]))
+	}
+	if want := "song1:1 song2:2"; strings.Join(got, " ") != want {
+		t.Errorf("songs %v, not %s", got, want)
+	}
 }

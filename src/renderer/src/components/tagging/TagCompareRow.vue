@@ -35,9 +35,31 @@
             :verdict="verdict"
             :song="heard"
           />
+          <p v-if="there" class="text-body-small text-warning" :title="there.path">
+            {{ $t('tagging.fit.thereToo', { file: fileName(there.path) }) }}
+          </p>
         </div>
         <span class="text-body-small text-medium-emphasis tag-compare-row__time">
           {{ formatDuration(file.duration || null) }}
+        </span>
+      </div>
+      <div v-else-if="there" class="tag-compare-row__file">
+        <span class="tag-compare-row__tick" />
+        <listen-button
+          :song-id="there.id"
+          :name="there.title"
+          :load="() => songToHear(there!.id)"
+        />
+        <div class="tag-compare-row__names">
+          <p class="text-body-medium tag-compare-row__cut" :title="there.title">
+            {{ there.title }}
+          </p>
+          <p class="text-body-small text-medium-emphasis tag-compare-row__cut" :title="there.path">
+            {{ fileName(there.path) }}
+          </p>
+        </div>
+        <span class="text-body-small text-medium-emphasis tag-compare-row__time">
+          {{ formatDuration(there.duration || null) }}
         </span>
       </div>
       <span v-else class="text-body-medium text-medium-emphasis tag-compare-row__missing">
@@ -79,6 +101,11 @@
         />
       </component>
 
+      <div v-if="!file && there" class="tag-compare-row__end">
+        <span class="text-body-small tag-compare-row__there">
+          {{ $t('tagging.fit.say.there') }}
+        </span>
+      </div>
       <div v-if="file" class="tag-compare-row__end">
         <span v-if="said" class="text-body-small" :class="`tag-compare-row__say--${fit}`">
           {{ said }}
@@ -130,12 +157,13 @@ import type { PropType } from 'vue'
 import type {
   HeardSound,
   ReleaseTrack,
+  SongThere,
   SoundVerdict,
   TagFile,
   TagValueChange,
   TrackFit,
 } from '@/services/connect/tagging'
-import { listeningId, songsToHear } from '@/services/library/listening'
+import { listeningId, songsToHear, songToHear } from '@/services/library/listening'
 import { formatDuration } from '@/services/library/songFormat'
 import { fileName, valueText } from '@/services/library/tagEditing'
 import ListenButton from './ListenButton.vue'
@@ -145,13 +173,15 @@ import TagChangeRows from './TagChangeRows.vue'
 const NO_CHANGES: TagValueChange[] = []
 
 /** A file beside the track it was taken for, and whether it is that song;
- * or a track there is no file for. */
+ * or a track there is no file for, or one the library's album has. */
 export default {
   name: 'TagCompareRow',
   components: { ListenButton, SoundSays, TagChangeRows },
   props: {
     file: { type: Object as PropType<TagFile>, default: undefined },
     track: { type: Object as PropType<ReleaseTrack>, default: undefined },
+    /** The library has the track already, in the album this becomes. */
+    there: { type: Object as PropType<SongThere>, default: undefined },
     fit: { type: String as PropType<TrackFit>, default: 'none' },
     sound: { type: Object as PropType<HeardSound>, default: undefined },
     /** The sound against the file's own tags. */
@@ -210,9 +240,11 @@ export default {
     },
   },
   methods: {
+    fileName,
     formatDuration,
     listeningId,
     songsToHear,
+    songToHear,
     onMenu(event: MouseEvent): void {
       if (!this.file) return
       event.preventDefault()
@@ -344,6 +376,10 @@ button.tag-compare-row__track:hover .tag-compare-row__hint {
   align-items: flex-end;
   gap: 2px;
   text-align: end;
+}
+
+.tag-compare-row__there {
+  color: rgb(var(--v-theme-primary));
 }
 
 .tag-compare-row__say--fits {

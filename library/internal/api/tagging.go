@@ -524,6 +524,20 @@ func (s *Server) tagsEditions(r *http.Request, _ *caller) (any, error) {
 	return map[string]any{"editions": there}, err
 }
 
+// tagsEditionSongs are the songs the library has of one release, beside those
+// being tagged.
+func (s *Server) tagsEditionSongs(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Release string   `json:"release"`
+		Without []string `json:"without"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	songs, err := s.store.EditionSongs(r.Context(), req.Release, req.Without)
+	return map[string]any{"songs": songs}, err
+}
+
 type soundFile struct {
 	id, path string
 	duration float64

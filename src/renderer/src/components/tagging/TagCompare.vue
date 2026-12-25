@@ -16,6 +16,7 @@
               role="listitem"
               v-bind="item.file ? aboutFile(item.file) : {}"
               :track="item.track"
+              :there="there[item.track.id]"
               :discs="discs"
               @take="take(item.key, $event)"
               @choose="openTracks"
@@ -126,6 +127,7 @@ import type {
   HeardSounds,
   ReleaseMatch,
   ReleaseTrack,
+  SongThere,
   TagFile,
   TagValueChange,
 } from '@/services/connect/tagging'
@@ -194,8 +196,11 @@ export default {
     tracks(): ReleaseTrack[] {
       return [...this.match.tracks].sort((a, b) => a.disc - b.disc || a.position - b.position)
     },
+    there(): Record<string, SongThere> {
+      return this.match.there ?? {}
+    },
     missing(): ReleaseTrack[] {
-      return this.tracks.filter(({ id }) => !this.fileOf.has(id))
+      return this.tracks.filter(({ id }) => !this.fileOf.has(id) && !this.there[id])
     },
     folds(): boolean {
       return this.missing.length > MISSING_SHOWN
@@ -204,7 +209,9 @@ export default {
       return this.tracks.flatMap((track) => {
         const file = this.fileOf.get(track.id)
         if (file) return [{ key: file.id, file, track }]
-        return this.folds && !this.all ? [] : [{ key: `track:${track.id}`, track }]
+        return this.folds && !this.all && !this.there[track.id]
+          ? []
+          : [{ key: `track:${track.id}`, track }]
       })
     },
     outside(): TagFile[] {
