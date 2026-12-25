@@ -749,6 +749,7 @@ export default {
     warning: {
       title: 'Questo raggruppa gli album in modo diverso',
       split: '"{album}" si divide in più album.',
+      staying: 'Questi brani mantengono i loro tag: {songs}',
       merge: '"{album}" si unisce a un altro album.',
       fittedTitle: 'Non tutto entra in questi file',
       shortened: 'Il loro formato salva un solo valore, quindi resta solo il primo: {fields}',
@@ -839,6 +840,9 @@ export default {
       toKeep: 'Lascia com’è',
       toClear: 'Rimuovi i tag sbagliati',
       toTrash: 'Sposta nel cestino',
+      clearTitle: 'Rimuovere i tag di "{name}"?',
+      clearText:
+        'Titolo, artista, album e copertina vengono rimossi subito. Dopo, il brano non appartiene a nessun album. Puoi annullarlo per 30 giorni in Strumenti > Tag e file.',
       none: 'Nessun risultato. Prova con un’altra grafia.',
       notChanged: 'Non modificato: {why}',
       trackGone: 'questo brano non è più nell’album scelto su MusicBrainz. Scegline un altro.',
@@ -877,6 +881,9 @@ export default {
       },
       soundsLike: 'Suona come: {song}',
       soundUnknown: 'AcoustID non conosce il suono',
+      doubles: 'Doppioni',
+      doublesHint:
+        'Un altro file ha già la loro traccia. I loro tag e le loro copertine restano come sono.',
       outside: 'Non fanno parte di questa edizione',
       outsideHint:
         'I loro tag e le loro copertine restano come sono. Puoi scegliere una traccia per un brano o abbinare i brani uno a uno.',

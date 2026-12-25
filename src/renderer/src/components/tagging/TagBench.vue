@@ -60,6 +60,9 @@
           />
           <div class="tag-bench__main" :class="{ 'tag-bench__main--wide': step !== 'match' }">
             <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
+            <p v-if="note" class="text-body-medium text-medium-emphasis" role="status">
+              {{ note }}
+            </p>
             <v-btn
               v-if="stale"
               variant="tonal"
@@ -136,6 +139,8 @@
                 :waiting="source.waiting"
                 @menu="openMenu"
                 @pair="choose"
+                @clear="clearTags"
+                @trash="trash"
                 @update:left-out="leaveOut"
               >
                 <template v-if="$slots.about" #about="{ file }">
@@ -250,6 +255,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ImportItemMenu from '@/components/importing/ImportItemMenu.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
+import { emitter } from '@/emitter'
 import TagAlbumForm from './TagAlbumForm.vue'
 import TagCompare from './TagCompare.vue'
 import TagHardlinks from './TagHardlinks.vue'
@@ -270,6 +276,7 @@ import {
 } from '@/services/connect/tagging'
 import { soundsKept } from '@/services/library/heardSounds'
 import { songsToHear } from '@/services/library/listening'
+import { assignSongs, describeNotAssigned } from '@/services/library/songAssigning'
 import { countryName } from '@/services/library/releaseCountries'
 import {
   albumChanges,
@@ -375,6 +382,8 @@ export default {
       /** The songs whose files have their new values by now. */
       written: [] as string[],
       failure: '',
+      note: '',
+      onDeleted: null as ((gone: { songs: string[] }) => void) | null,
       /** A file is another one by now: they have to be read again. */
       stale: false,
       /** The page was left: what is still on its way was for it. */
@@ -502,11 +511,16 @@ export default {
     },
   },
   created() {
+    if (!this.source.waiting) {
+      this.onDeleted = ({ songs }) => this.takeOut(songs)
+      emitter.on('songsDeleted', this.onDeleted)
+    }
     void this.read()
   },
   beforeUnmount() {
     // A save is not stopped by it, and has its own notice at the end.
     this.left = true
+    if (this.onDeleted) emitter.off('songsDeleted', this.onDeleted)
   },
   methods: {
     songsToHear,
@@ -519,7 +533,7 @@ export default {
         return
       }
       ;(this.$refs.importMenu as InstanceType<typeof ImportItemMenu>).open(event, {
-        name: valueText(file.fields.title) || fileName(file.path),
+        name: this.titleOf(file),
         path: file.path,
         load: file.locked === 'unreadable' ? undefined : () => songsToHear([file], true),
       })
@@ -685,15 +699,23 @@ export default {
     /** One file is another track: the rest is paired anew around it. */
     choose(file: string, track: string | null): void {
       if (!this.match || this.pairing) return
-      this.choosing = this.pairAnew(this.match, file, track).finally(() => (this.choosing = null))
+      const chosen = choosePair(this.chosen, file, track)
+      // Whoever says which track it is wants it written.
+      const wanted = track ? file : ''
+      this.choosing = this.pairAnew(this.match, chosen, wanted).finally(
+        () => (this.choosing = null),
+      )
     },
-    async pairAnew(match: ReleaseMatch, file: string, track: string | null): Promise<void> {
+    async pairAnew(
+      match: ReleaseMatch,
+      chosen: Record<string, string | null>,
+      wanted = '',
+    ): Promise<void> {
       // Whatever is being opened knows nothing of this pair. It is made with
       // the same sounds, so nothing of that is lost.
       const meanwhile = !!this.picking
       this.asked += 1
       this.picking = ''
-      const chosen = choosePair(this.chosen, file, track)
       this.pairing = true
       this.failure = ''
       try {
@@ -705,8 +727,7 @@ export default {
         this.pairedWith = this.sounds
         this.chosen = chosen
         this.keepWhatIsThere(replaced)
-        // Whoever says which track it is wants it written.
-        if (track && !this.optional) this.leaveOut(this.skipped.filter((id) => id !== file))
+        if (wanted && !this.optional) this.leaveOut(this.skipped.filter((id) => id !== wanted))
       } catch (error) {
         if (this.left) return
         this.sounds = this.pairedWith
@@ -714,6 +735,66 @@ export default {
       } finally {
         if (!this.left) this.pairing = false
       }
+    },
+    /** Songs that are no longer of the album. A track one of them had may be
+     * another file's now. */
+    takeOut(gone: readonly string[]): void {
+      const stays = (id: string) => !gone.includes(id)
+      const files = this.files.filter(({ id }) => stays(id))
+      if (files.length === this.files.length) return
+      const kept = <T,>(of: Record<string, T>): Record<string, T> =>
+        Object.fromEntries(Object.entries(of).filter(([id]) => stays(id)))
+      this.files = files
+      this.songEdits = kept(this.songEdits)
+      this.skipped = this.skipped.filter(stays)
+      this.chosen = kept(this.chosen)
+      if (!files.length) {
+        this.dropMatch()
+        this.loadError = this.$t('tagging.single.empty')
+      } else if (this.match && !this.picking && !this.saved) {
+        void this.pairAnew(this.match, this.chosen)
+      }
+    },
+    /** It asks first, and says when it is done (songsDeleted). */
+    trash(file: TagFile): void {
+      emitter.emit('deleteSongs', { songs: [file.id], name: this.titleOf(file) })
+    },
+    titleOf(file: TagFile): string {
+      return valueText(file.fields.title) || fileName(file.path)
+    },
+    /** At once, as the trash does: it has nothing to do with the edition
+     * that is open. */
+    async clearTags(file: TagFile): Promise<void> {
+      if (this.closed) return
+      const sure = await this.ask({
+        title: this.$t('tagging.single.clearTitle', { name: this.titleOf(file) }),
+        lines: [this.$t('tagging.single.clearText')],
+        confirm: this.$t('tagging.single.toClear'),
+        cancel: this.$t('common.cancel'),
+        destructive: true,
+      })
+      if (!sure || this.left || this.closed) return
+      this.asking = true
+      this.failure = ''
+      this.note = ''
+      const { id } = file
+      const { failed } = await assignSongs({
+        files: [file],
+        choices: { [id]: { kind: 'clear' } },
+        sounds: {},
+        name: this.name,
+        hardlinks: this.hardlinks,
+      })
+      if (this.left) return
+      this.asking = false
+      if (id in failed) {
+        this.failure = describeNotAssigned(failed[id], this.$t)
+        // It may have got part of the way.
+        this.stale = true
+        return
+      }
+      this.note = this.$t('tagging.single.saved', { n: 1 }, 1)
+      this.takeOut([id])
     },
     ask(question: Question): Promise<boolean> {
       return (this.$refs.ask as InstanceType<typeof AskDialog>).ask(question)
@@ -755,8 +836,10 @@ export default {
         cover: this.coverWanted ? this.coverChoice : null,
       })
       const still = (): boolean => !this.left
+      const sent = new Set(request.changes.map(({ id }) => id))
       try {
         const outcome = await this.source.save(request, {
+          staying: this.files.filter(({ id }) => !sent.has(id)).map(this.titleOf),
           songs: this.taking.map(({ id }) => id),
           ask: this.ask,
           wanted: still,

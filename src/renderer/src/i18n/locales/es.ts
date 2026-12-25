@@ -753,6 +753,7 @@ export default {
     warning: {
       title: 'Esto reagrupa álbumes',
       split: '"{album}" se divide en varios álbumes.',
+      staying: 'Estas canciones conservan sus etiquetas: {songs}',
       merge: '"{album}" se une con otro álbum.',
       fittedTitle: 'No todo cabe en estos archivos',
       shortened: 'Su formato solo guarda un valor, así que se guarda el primero: {fields}',
@@ -847,6 +848,9 @@ export default {
       toKeep: 'Dejar como está',
       toClear: 'Quitar etiquetas erróneas',
       toTrash: 'Mover a la papelera',
+      clearTitle: '¿Quitar las etiquetas de "{name}"?',
+      clearText:
+        'El título, el artista, el álbum y la portada se quitan enseguida. Después, la canción no pertenece a ningún álbum. Puedes deshacerlo durante 30 días en Herramientas > Etiquetas y archivos.',
       none: 'No se encontró nada. Prueba con otra grafía.',
       notChanged: 'Sin cambios: {why}',
       trackGone: 'esta canción ya no está en el álbum elegido en MusicBrainz. Elige otra.',
@@ -885,6 +889,8 @@ export default {
       },
       soundsLike: 'Suena a: {song}',
       soundUnknown: 'AcoustID no conoce el sonido',
+      doubles: 'Duplicadas',
+      doublesHint: 'Otro archivo ya tiene su pista. Sus etiquetas y portadas se quedan como están.',
       outside: 'No son de esta edición',
       outsideHint:
         'Sus etiquetas y portadas se quedan como están. Puedes elegir una pista para una canción o identificar las canciones una a una.',

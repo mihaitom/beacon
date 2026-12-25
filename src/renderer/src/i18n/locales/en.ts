@@ -743,6 +743,7 @@ export default {
     warning: {
       title: 'This regroups albums',
       split: '"{album}" splits into several albums.',
+      staying: 'These songs keep the tags they have: {songs}',
       merge: '"{album}" merges with another album.',
       fittedTitle: 'Not everything fits these files',
       shortened: 'Their format holds only one value, so only the first is stored: {fields}',
@@ -832,6 +833,9 @@ export default {
       toKeep: 'Leave as it is',
       toClear: 'Remove wrong tags',
       toTrash: 'Move to trash',
+      clearTitle: 'Remove the tags of "{name}"?',
+      clearText:
+        'Title, artist, album and cover are removed at once. The song is in no album after that. You can undo it for 30 days under Tools > Tags & files.',
       none: 'Nothing found. Try another spelling.',
       notChanged: 'Not changed: {why}',
       trackGone:
@@ -871,6 +875,8 @@ export default {
       },
       soundsLike: 'Sounds like: {song}',
       soundUnknown: 'AcoustID does not know the sound',
+      doubles: 'There twice',
+      doublesHint: 'Another file already has their track. Their tags and covers stay as they are.',
       outside: 'Not part of this edition',
       outsideHint:
         'Their tags and covers stay as they are. You can choose a track for a song, or match the songs one by one.',

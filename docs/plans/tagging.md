@@ -87,7 +87,11 @@ used at all. `/tools/albums/:id` (`TagAlbumView.vue`):
   `connect/core/tag_match.py`) goes by length, title and sound, never by the
   ids and numbers it was paired with: those are the tags in question.
 - A file without a track on the edition keeps its tags and its cover, and has
-  no tick, but for an import, which takes it in with the album.
+  no tick, but for an import, which takes it in with the album. One whose track
+  another file has is listed apart, as there twice.
+- The list a track is chosen from also removes the file's tags or moves it to
+  the trash, at once and not with the save. The file then leaves the page and
+  the rest is paired anew, as its track may be free.
 - Fewer than half fitting, and three or more that do not: "very likely not
   this album". Then only the songs that fit are written at first. Otherwise
   every paired one is, but for those AcoustID surely hears as another song. A

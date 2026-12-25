@@ -9,6 +9,8 @@ export type BenchOutcome =
 export interface BenchSaving {
   /** Every song it is about, those that stay as they are too. */
   songs: string[]
+  /** Those nothing is written into, by name. */
+  staying: string[]
   ask: (question: Question) => Promise<boolean>
   /** False once the page was left: nothing starts after that. */
   wanted: () => boolean

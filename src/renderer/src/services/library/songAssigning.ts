@@ -1,6 +1,8 @@
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import {
   fetchReleaseCover,
+  describeTagError,
+  describeTagRefusal,
   loadRelease,
   type HeardSounds,
   type ReleaseCover,
@@ -52,6 +54,16 @@ export class NotWritten extends Error {
 
 /** Thrown for a song whose track the release has no more. */
 export class TrackGone extends Error {}
+
+/** Why a song stays as it is, in words. */
+export function describeNotAssigned(
+  error: unknown,
+  t: (key: string, named?: Record<string, unknown>) => string,
+): string {
+  if (error instanceof TrackGone) return t('tagging.single.trackGone')
+  if (!(error instanceof NotWritten)) return describeTagError(error, t)
+  return error.key ? describeTagRefusal(error.key, error.detail, t) : t('tagging.lostTrack')
+}
 
 const BUSY_TRIES = 5
 const BUSY_WAIT_MS = 1000

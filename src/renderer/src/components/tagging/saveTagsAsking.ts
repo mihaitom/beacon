@@ -14,12 +14,21 @@ import { useTaggingStore } from '@/stores/tagging'
 
 type Translate = (key: string, named?: Record<string, unknown>) => string
 
+/** So many of the songs left behind are named. */
+const NAMED = 3
+
 function question(
   warnings: readonly TagWarning[],
   fitted: readonly TagFitted[],
+  staying: readonly string[],
   t: Translate,
 ): Question {
   const lines = warnings.map(({ kind, album }) => t(`tagging.warning.${kind}`, { album }))
+  if (staying.length && warnings.some(({ kind }) => kind === 'split')) {
+    const more = staying.length - NAMED
+    const songs = staying.slice(0, NAMED).join(', ') + (more > 0 ? ` +${more}` : '')
+    lines.push(t('tagging.warning.staying', { songs }))
+  }
   const named = (some: readonly TagFitted[]): string =>
     [...new Set(some.map(({ field }) => tagFieldLabel(field, t)))].join(', ')
   const shortened = named(fitted.filter(({ values }) => values?.length))
@@ -47,6 +56,8 @@ export async function saveTagsAsking(
     /** False once the dialog was closed: nothing starts after that. */
     wanted: () => boolean
     started: () => void
+    /** The album's songs nothing is written into, by name. */
+    staying?: readonly string[]
     t: Translate
   },
 ): Promise<TagChange | null | false> {
@@ -57,7 +68,8 @@ export async function saveTagsAsking(
     const { warnings, fitted } = await previewTags(request)
     if (!options.wanted()) return false
     if (warnings.length || fitted.length) {
-      if (!(await options.ask(question(warnings, fitted, options.t)))) return false
+      const asked = question(warnings, fitted, options.staying ?? [], options.t)
+      if (!(await options.ask(asked))) return false
     }
     warnings.forEach(({ kind }) => confirmed.add(kind))
     options.started()

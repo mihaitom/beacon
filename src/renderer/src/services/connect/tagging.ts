@@ -449,6 +449,8 @@ export interface TrackPair {
   /** Without a track: the one it would be, had another file not got it. */
   given?: string | null
   fit: TrackFit
+  /** Its sound against its own tags; nothing where that cannot be said. */
+  tagged?: SoundVerdict
 }
 
 export interface ReleaseMatch {

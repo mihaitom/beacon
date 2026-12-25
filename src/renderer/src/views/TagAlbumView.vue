@@ -217,9 +217,15 @@ export default {
         songs: request.changes.map(({ id }) => id),
         albums: this.albumIds,
       }
-      const { ask, wanted, started } = saving
+      const { ask, wanted, started, staying } = saving
       const { from, openedAs } = this
-      const change = await saveTagsAsking(request, target, { ask, wanted, started, t: this.$t })
+      const change = await saveTagsAsking(request, target, {
+        ask,
+        wanted,
+        started,
+        staying,
+        t: this.$t,
+      })
       if (change === false) return { state: 'called-off' }
       // Lost sight of: the files may be written or not.
       if (!change) return { state: 'lost' }

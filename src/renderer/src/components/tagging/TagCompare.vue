@@ -46,13 +46,16 @@
       </v-btn>
     </section>
 
-    <section v-if="outside.length">
-      <h2 class="eyebrow-label tag-compare__head">{{ $t('tagging.fit.outside') }}</h2>
-      <p v-if="outsideStays" class="text-body-small text-medium-emphasis tag-compare__hint">
-        {{ $t('tagging.fit.outsideHint') }}
+    <section v-for="group in apart" :key="group.head">
+      <h2 class="eyebrow-label tag-compare__head">{{ group.head }}</h2>
+      <p
+        v-if="staysAsItIs(group.files)"
+        class="text-body-small text-medium-emphasis tag-compare__hint"
+      >
+        {{ group.hint }}
       </p>
       <div role="list" class="beacon-panel beacon-panel--flush">
-        <v-virtual-scroll renderless :items="outside" :item-height="ROW_ESTIMATE">
+        <v-virtual-scroll renderless :items="group.files" :item-height="ROW_ESTIMATE">
           <template #default="{ item: file, itemRef }">
             <tag-compare-row
               :ref="itemRef"
@@ -60,6 +63,7 @@
               role="listitem"
               v-bind="aboutFile(file)"
               @take="take(file.id, $event)"
+              @trash="$emit('trash', file)"
               @choose="openTracks"
               @menu="(event: MouseEvent, of: TagFile) => $emit('menu', event, of)"
             >
@@ -74,31 +78,44 @@
 
     <!-- One menu for every row, at the button it was opened from: a select
        - in each would be the release's tracks as many times over. -->
-    <v-menu
-      v-model="choosing"
-      :target="anchor ?? undefined"
-      location="bottom end"
-      max-height="360"
-      max-width="420"
-    >
-      <v-list density="compact" role="listbox">
-        <v-list-item :active="!chosenTrack" @click="choose(null)">
-          <v-list-item-title>{{ $t('tagging.pair.none') }}</v-list-item-title>
-        </v-list-item>
-        <v-list-item
-          v-for="track in match.tracks"
-          :key="track.id"
-          :active="track.id === chosenTrack"
-          @click="choose(track.id)"
-        >
-          <v-list-item-title>
-            {{ track.disc }}-{{ track.number || track.position }} · {{ track.title }}
-          </v-list-item-title>
-          <v-list-item-subtitle v-if="takenBy.has(track.id) && track.id !== chosenTrack">
-            {{ $t('tagging.pair.taken', { file: takenBy.get(track.id) }) }}
-          </v-list-item-subtitle>
-        </v-list-item>
-      </v-list>
+    <v-menu v-model="choosing" :target="anchor ?? undefined" location="bottom end" max-width="420">
+      <v-card class="tag-compare__menu">
+        <v-list density="compact" role="listbox" class="tag-compare__tracks">
+          <v-list-item :active="!chosenTrack" @click="choose(null)">
+            <v-list-item-title>{{ $t('tagging.pair.none') }}</v-list-item-title>
+          </v-list-item>
+          <v-list-item
+            v-for="track in match.tracks"
+            :key="track.id"
+            :active="track.id === chosenTrack"
+            @click="choose(track.id)"
+          >
+            <v-list-item-title>
+              {{ track.disc }}-{{ track.number || track.position }} · {{ track.title }}
+            </v-list-item-title>
+            <v-list-item-subtitle v-if="takenBy.has(track.id) && track.id !== chosenTrack">
+              {{ $t('tagging.pair.taken', { file: takenBy.get(track.id) }) }}
+            </v-list-item-subtitle>
+          </v-list-item>
+        </v-list>
+        <!-- What waits in the import folder is unticked instead. -->
+        <template v-if="chosenFile && !waiting">
+          <v-divider />
+          <v-list density="compact" class="tag-compare__others">
+            <v-list-item
+              prepend-icon="mdi-tag-off-outline"
+              :title="$t('tagging.single.toClear')"
+              :disabled="!isWritable(chosenFile, hardlinks)"
+              @click="$emit('clear', chosenFile)"
+            />
+            <v-list-item
+              prepend-icon="mdi-delete-outline"
+              :title="$t('tagging.single.toTrash')"
+              @click="$emit('trash', chosenFile)"
+            />
+          </v-list>
+        </template>
+      </v-card>
     </v-menu>
   </div>
 </template>
@@ -147,7 +164,7 @@ export default {
     /** They wait in the import folder. */
     waiting: { type: Boolean, default: false },
   },
-  emits: ['update:leftOut', 'pair', 'menu'],
+  emits: ['update:leftOut', 'pair', 'clear', 'trash', 'menu'],
   data() {
     return {
       ROW_ESTIMATE,
@@ -193,10 +210,24 @@ export default {
     outside(): TagFile[] {
       return this.files.filter(({ id }) => !this.match.pairs[id]?.track)
     },
-    /** Nothing is written into them. Typed values are, and an import takes
-     * them in with the album. */
-    outsideStays(): boolean {
-      return !this.waiting && !this.outside.some(({ id }) => this.changesOf.get(id)?.length)
+    /** What has no track, and why: another file has it, or there is none. */
+    apart(): { head: string; hint: string; files: TagFile[] }[] {
+      const double = (file: TagFile) => fitOf(this.match, file.id) === 'double'
+      return [
+        {
+          head: this.$t('tagging.fit.doubles'),
+          hint: this.$t('tagging.fit.doublesHint'),
+          files: this.outside.filter(double),
+        },
+        {
+          head: this.$t('tagging.fit.outside'),
+          hint: this.$t('tagging.fit.outsideHint'),
+          files: this.outside.filter((file) => !double(file)),
+        },
+      ].filter(({ files }) => files.length)
+    },
+    chosenFile(): TagFile | undefined {
+      return this.files.find(({ id }) => id === this.choosingFor)
     },
     discs(): number {
       return Math.max(1, ...this.match.tracks.map(({ disc }) => disc))
@@ -206,12 +237,19 @@ export default {
     },
   },
   methods: {
+    isWritable,
+    /** Typed values are written all the same, and an import takes the files
+     * in with the album. */
+    staysAsItIs(files: TagFile[]): boolean {
+      return !this.waiting && !files.some(({ id }) => this.changesOf.get(id)?.length)
+    },
     aboutFile(file: TagFile) {
       const pair = this.match.pairs[file.id]
       return {
         file,
         fit: fitOf(this.match, file.id),
         sound: this.sounds[file.id],
+        tagged: pair?.tagged,
         givenTo: this.takenBy.get(pair?.given ?? '') ?? '',
         changes: this.changesOf.get(file.id),
         included: !this.leftOut.includes(file.id),
@@ -259,6 +297,26 @@ export default {
 }
 
 .tag-compare__head {
+  margin-bottom: 8px;
+}
+
+/* The tracks scroll, what else can be done stays in sight. */
+.tag-compare__menu {
+  display: flex;
+  flex-direction: column;
+  max-height: 440px;
+}
+
+.tag-compare__tracks {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.tag-compare__others {
+  flex: none;
+}
+
+.tag-compare__hint {
   margin-bottom: 8px;
 }
 

@@ -1178,6 +1178,10 @@ def compared(
     shown = matched(release, files, chosen, heard)
     for id, fit in fits(release, files, pairs, sounds).items():
         shown["pairs"][id]["fit"] = fit
+    for file in files:
+        # Without a track the tags are all there is to hold a sound against.
+        if said := heard_against_tags(file, sounds.get(file.id, Sound())):
+            shown["pairs"][file.id]["tagged"] = said
     shown["fields"] = _with_sound(shown["fields"], pairs, sounds)
     return shown
 

@@ -108,7 +108,6 @@ import { emitter } from '@/emitter'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import {
   describeTagError,
-  describeTagRefusal,
   findSongs,
   getAcoustId,
   readTags,
@@ -120,12 +119,7 @@ import {
   type TagFile,
 } from '@/services/connect/tagging'
 import { hearSongs, soundsKept } from '@/services/library/heardSounds'
-import {
-  assignSongs,
-  NotWritten,
-  TrackGone,
-  type SongChoice,
-} from '@/services/library/songAssigning'
+import { assignSongs, describeNotAssigned, type SongChoice } from '@/services/library/songAssigning'
 import { inTrackOrder, isWritable, matchFile, valueText } from '@/services/library/tagEditing'
 import { useAuthStore } from '@/stores/auth'
 
@@ -270,13 +264,6 @@ export default {
     trash(file: TagFile): void {
       emitter.emit('deleteSongs', { songs: [file.id], name: valueText(file.fields.title) })
     },
-    why(error: unknown): string {
-      if (error instanceof TrackGone) return this.$t('tagging.single.trackGone')
-      if (!(error instanceof NotWritten)) return describeTagError(error, this.$t)
-      return error.key
-        ? describeTagRefusal(error.key, error.detail, this.$t)
-        : this.$t('tagging.lostTrack')
-    },
     async save(): Promise<void> {
       if (this.saving || !this.changing.length) return
       this.saving = true
@@ -293,7 +280,7 @@ export default {
         this.choices = { ...this.choices, ...choices }
         this.written = [...this.written, ...written]
         this.failed = Object.fromEntries(
-          Object.entries(failed).map(([id, error]) => [id, this.why(error)]),
+          Object.entries(failed).map(([id, error]) => [id, describeNotAssigned(error, this.$t)]),
         )
         await this.findAlbums()
       } finally {

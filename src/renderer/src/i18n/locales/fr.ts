@@ -751,6 +751,7 @@ export default {
     warning: {
       title: 'Cela regroupe des albums autrement',
       split: '« {album} » se sépare en plusieurs albums.',
+      staying: 'Ces morceaux gardent leurs tags : {songs}',
       merge: '« {album} » fusionne avec un autre album.',
       fittedTitle: 'Tout ne tient pas dans ces fichiers',
       shortened:
@@ -842,6 +843,9 @@ export default {
       toKeep: 'Laisser tel quel',
       toClear: 'Supprimer les tags erronés',
       toTrash: 'Mettre à la corbeille',
+      clearTitle: 'Supprimer les tags de « {name} » ?',
+      clearText:
+        'Le titre, l’artiste, l’album et la pochette sont supprimés aussitôt. Le morceau n’appartient ensuite à aucun album. Vous pouvez l’annuler pendant 30 jours sous Outils > Tags et fichiers.',
       none: 'Rien trouvé. Essayez une autre orthographe.',
       notChanged: 'Non modifié : {why}',
       trackGone:
@@ -882,6 +886,9 @@ export default {
       },
       soundsLike: 'Ressemble à : {song}',
       soundUnknown: 'AcoustID ne connaît pas ce son',
+      doubles: 'En double',
+      doublesHint:
+        'Un autre fichier a déjà leur piste. Leurs tags et leurs pochettes restent tels quels.',
       outside: 'Ne font pas partie de cette édition',
       outsideHint:
         'Leurs tags et leurs pochettes restent tels quels. Vous pouvez choisir une piste pour un morceau ou associer les morceaux un par un.',

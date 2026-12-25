@@ -83,6 +83,23 @@ describe('TagCompare', () => {
     expect(wrapper.text()).not.toContain(t('tagging.fit.outsideHint'))
   })
 
+  it('has a trash for a second file of a song, but not in the import folder', async () => {
+    const files = [fileOf('a.mp3'), fileOf('b.mp3'), fileOf('c.mp3')]
+    const match = matchOf(1, {
+      'a.mp3': ['t1', 'fits'],
+      'b.mp3': [null, 'double', 't1'],
+      'c.mp3': [null, 'none'],
+    })
+    const wrapper = mountIt(files, match)
+    const trash = () =>
+      wrapper.findAll('button').filter((b) => b.text() === t('tagging.single.toTrash'))
+    expect(trash()).toHaveLength(1)
+    await trash()[0]!.trigger('click')
+    expect(wrapper.emitted('trash')).toEqual([[files[1]]])
+    await wrapper.setProps({ waiting: true })
+    expect(trash()).toHaveLength(0)
+  })
+
   it('sets apart what is no song of it: another file has the track, or none fits', () => {
     const files = ['a.wav', 'a.mp3', 'b.mp3'].map((id) => fileOf(id))
     const match = matchOf(1, {

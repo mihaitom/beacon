@@ -761,6 +761,7 @@ export default {
     warning: {
       title: 'Das gruppiert Alben neu',
       split: '"{album}" zerfällt in mehrere Alben.',
+      staying: 'Diese Songs behalten ihre bisherigen Tags: {songs}',
       merge: '"{album}" wird mit einem anderen Album zu einem.',
       fittedTitle: 'Nicht alles passt in diese Dateien',
       shortened: 'Ihr Format speichert nur einen Wert, daher bleibt nur der erste: {fields}',
@@ -855,6 +856,9 @@ export default {
       toKeep: 'So lassen',
       toClear: 'Falsche Tags entfernen',
       toTrash: 'In den Papierkorb',
+      clearTitle: 'Tags von "{name}" entfernen?',
+      clearText:
+        'Titel, Künstler, Album und Cover werden sofort entfernt. Der Song gehört danach zu keinem Album mehr. Du kannst es unter Werkzeuge > Tags & Dateien 30 Tage lang rückgängig machen.',
       none: 'Nichts gefunden. Versuch es mit einer anderen Schreibweise.',
       notChanged: 'Nicht geändert: {why}',
       trackGone:
@@ -894,6 +898,9 @@ export default {
       },
       soundsLike: 'Klingt nach: {song}',
       soundUnknown: 'AcoustID kennt den Klang nicht',
+      doubles: 'Doppelt vorhanden',
+      doublesHint:
+        'Eine andere Datei hat ihren Track schon. Ihre Tags und Cover bleiben, wie sie sind.',
       outside: 'Gehören nicht zu dieser Ausgabe',
       outsideHint:
         'Ihre Tags und Cover bleiben, wie sie sind. Du kannst einem Song einen Track zuweisen oder die Songs einzeln zuordnen.',

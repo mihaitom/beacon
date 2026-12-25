@@ -28,6 +28,8 @@ import {
 } from '@/services/connect/tagging'
 import { getBulkRelease } from '@/services/connect/tagBulk'
 import { useTagBulkStore } from '@/stores/tagBulk'
+import { emitter } from '@/emitter'
+import { assignSongs, NotWritten } from '@/services/library/songAssigning'
 import { useTaggingStore } from '@/stores/tagging'
 import appRouter from '@/router'
 import { useAuthStore } from '@/stores/auth'
@@ -38,6 +40,10 @@ import TagReview from '@/components/tagging/TagReview.vue'
 import TagWhatChanges from '@/components/tagging/TagWhatChanges.vue'
 import TagAlbumView from '../TagAlbumView.vue'
 
+vi.mock('@/services/library/songAssigning', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/library/songAssigning')>()),
+  assignSongs: vi.fn(),
+}))
 vi.mock('@/services/connect/tagBulk', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagBulk')>()),
   getBulkRelease: vi.fn(),
@@ -511,6 +517,81 @@ describe('matching', () => {
   })
 })
 
+describe('a song that is not to stay', () => {
+  const menuOf = async (at: number) => {
+    await wrapper.findAll('button.tag-compare-row__track')[at]!.trigger('click')
+    await flushPromises()
+  }
+  const fromMenu = async (text: string) => {
+    ;[...document.querySelectorAll<HTMLElement>('.v-list-item')]
+      .find((item) => item.textContent?.trim() === text)!
+      .click()
+    await flushPromises()
+  }
+  const shown = () =>
+    compare()
+      .props('files')
+      .map(({ id }: TagFile) => id)
+
+  beforeEach(async () => {
+    vi.mocked(assignSongs)
+      .mockReset()
+      .mockResolvedValue({ written: ['a'], failed: {} })
+    await open()
+    await pick()
+    vi.mocked(loadRelease).mockClear()
+  })
+
+  it('goes to the trash, and its track is free for another', async () => {
+    const asked = vi.fn()
+    emitter.on('deleteSongs', asked)
+    await menuOf(0)
+    await fromMenu(t('tagging.single.toTrash'))
+    emitter.off('deleteSongs', asked)
+    expect(asked).toHaveBeenCalledWith({ songs: ['a'], name: '1' })
+    // It is there until it is deleted.
+    expect(shown()).toEqual(['a', 'b'])
+    emitter.emit('songsDeleted', { songs: ['a'], albums: [] })
+    await flushPromises()
+    expect(shown()).toEqual(['b'])
+    const { files } = vi.mocked(loadRelease).mock.calls[0]![0]
+    expect(files.map(({ id }) => id)).toEqual(['b'])
+  })
+
+  it('loses its tags only after a question, and is none of the album then', async () => {
+    await menuOf(0)
+    await fromMenu(t('tagging.single.toClear'))
+    await click(t('common.cancel'))
+    expect(assignSongs).not.toHaveBeenCalled()
+    await menuOf(0)
+    await fromMenu(t('tagging.single.toClear'))
+    await click(t('tagging.single.toClear'))
+    expect(vi.mocked(assignSongs).mock.calls[0]![0]).toMatchObject({
+      files: [{ id: 'a' }],
+      choices: { a: { kind: 'clear' } },
+    })
+    expect(shown()).toEqual(['b'])
+  })
+
+  it('stays where its tags could not be removed', async () => {
+    vi.mocked(assignSongs).mockResolvedValue({
+      written: [],
+      failed: { a: new NotWritten('', '') },
+    })
+    await menuOf(0)
+    await fromMenu(t('tagging.single.toClear'))
+    await click(t('tagging.single.toClear'))
+    expect(shown()).toEqual(['a', 'b'])
+    expect(wrapper.text()).toContain(t('tagging.lostTrack'))
+  })
+
+  it('says so once none is left', async () => {
+    emitter.emit('songsDeleted', { songs: ['a', 'b'], albums: [] })
+    await flushPromises()
+    expect(wrapper.text()).toContain(t('tagging.single.empty'))
+  })
+})
+
 describe('the cover', () => {
   it('does not go to a song that is none of the edition', async () => {
     const found = match({ fields: { a: { title: ['One'] }, b: {} } })
@@ -601,6 +682,8 @@ describe('saving', () => {
     await toReview()
     await click(t('common.save'))
     expect(document.body.textContent).toContain(t('tagging.warning.split', { album: 'Album' }))
+    // The one that was not typed in is what is left behind.
+    expect(document.body.textContent).toContain(t('tagging.warning.staying', { songs: '2' }))
     await click(t('common.cancel'))
     expect(save).not.toHaveBeenCalled()
     expect(isOpen()).toBe(true)

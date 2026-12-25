@@ -78,6 +78,16 @@
         <span v-if="said" class="text-body-small" :class="`tag-compare-row__say--${fit}`">
           {{ said }}
         </span>
+        <v-btn
+          v-if="fit === 'double' && !waiting"
+          variant="text"
+          size="small"
+          rounded="pill"
+          prepend-icon="mdi-delete-outline"
+          @click="$emit('trash')"
+        >
+          {{ $t('tagging.single.toTrash') }}
+        </v-btn>
         <v-icon
           v-if="written"
           icon="mdi-check-circle"
@@ -139,6 +149,8 @@ export default {
     track: { type: Object as PropType<ReleaseTrack>, default: undefined },
     fit: { type: String as PropType<TrackFit>, default: 'none' },
     sound: { type: Object as PropType<HeardSound>, default: undefined },
+    /** The sound against the file's own tags. */
+    tagged: { type: String as PropType<SoundVerdict>, default: undefined },
     /** The file that has the track this one would be. */
     givenTo: { type: String, default: '' },
     /** How many the release has: with one, its number says nothing. */
@@ -153,7 +165,7 @@ export default {
     /** It waits in the import folder. */
     waiting: { type: Boolean, default: false },
   },
-  emits: ['choose', 'take', 'menu'],
+  emits: ['choose', 'take', 'trash', 'menu'],
   data() {
     return { open: false }
   },
@@ -185,6 +197,7 @@ export default {
     },
     /** Against the track; a file without one has none it could be. */
     verdict(): SoundVerdict | undefined {
+      if (this.fit === 'double') return this.tagged
       if (!this.sound?.sure || this.fit === 'unsure') return undefined
       return this.fit === 'other' || this.fit === 'none' ? 'other' : 'same'
     },
@@ -221,7 +234,7 @@ export default {
 
 /* Its tick and what was heard stay as clear as the others. */
 .tag-compare-row--out .tag-compare-row__track,
-.tag-compare-row--out .tag-compare-row__names > :not(.tag-compare-row__heard) {
+.tag-compare-row--out .tag-compare-row__names > :not(.sound-says) {
   opacity: 0.55;
 }
 

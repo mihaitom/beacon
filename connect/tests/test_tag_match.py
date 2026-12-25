@@ -969,6 +969,14 @@ def test_a_second_file_surely_heard_as_another_song_is_no_copy():
         assert tag_match.fitting(tracks, files, sounds)["fits"] == fits
 
 
+def test_a_second_file_of_a_song_can_be_tagged_as_another():
+    files = [*album_files(), tag_match.File("z", "Somewhere", "The Piers", track="1", duration=200)]
+    sounds = {"z": heard_as("Harbour")}
+    pairs = tag_match.compared(release(), files, sounds=sounds)["pairs"]
+    assert pairs["z"]["tagged"] == "other"
+    assert "tagged" not in pairs["1"]
+
+
 @pytest.mark.parametrize(
     ("title", "artist", "sound", "verdict"),
     [
