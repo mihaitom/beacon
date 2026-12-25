@@ -82,8 +82,15 @@
       {{ $t('tagging.match.none') }}
     </p>
 
-    <ul v-if="candidates?.length && !searching" class="tag-search__list">
-      <li v-for="candidate in candidates" :key="candidate.id">
+    <transition-group
+      v-if="listed.length && !searching"
+      tag="ul"
+      name="tag-search"
+      class="tag-search__list"
+      @mouseenter="pointing = true"
+      @mouseleave="letGo"
+    >
+      <li v-for="candidate in listed" :key="candidate.id">
         <tag-edition
           :edition="candidate"
           :fit="fits[candidate.id]"
@@ -93,7 +100,7 @@
           @pick="$emit('pick', candidate, sounds)"
         />
       </li>
-    </ul>
+    </transition-group>
   </div>
 </template>
 
@@ -150,7 +157,12 @@ export default {
       album: this.initialAlbum,
       link: '',
       linkWrong: false,
+      /** The likeliest by their names first, as connect ranks them. */
       candidates: null as ReleaseCandidate[] | null,
+      /** The same, those that fit most of the files first. */
+      listed: [] as ReleaseCandidate[],
+      /** The mouse is over the list: nothing moves away under it. */
+      pointing: false,
       sounds: soundsKept(this.files) as HeardSounds,
       /** How many files each edition fits, as far as they were compared. */
       fits: {} as Record<string, EditionFit>,
@@ -194,6 +206,7 @@ export default {
      * while, and pairs may have been put right meanwhile. */
     found(candidates: ReleaseCandidate[], named: boolean): void {
       this.candidates = candidates
+      this.listed = candidates
       const [first] = candidates
       const open = this.picking || this.picked
       if (!first) this.termsOpen = true
@@ -214,6 +227,7 @@ export default {
           const fit = await fitRelease({ release: id, files: this.files, ...heard }, signal)
           if (signal.aborted) return
           this.fits[id] = fit
+          if (!this.pointing) this.sort()
           failures = 0
         } catch (error) {
           if (signal.aborted) return
@@ -222,6 +236,16 @@ export default {
         }
       }
       this.comparing = false
+      this.sort()
+    },
+    /** One not compared yet stands before those that fit nothing. */
+    sort(): void {
+      const fitting = ({ id }: ReleaseCandidate) => this.fits[id]?.fits ?? 0.5
+      this.listed = [...(this.candidates ?? [])].sort((a, b) => fitting(b) - fitting(a))
+    },
+    letGo(): void {
+      this.pointing = false
+      this.sort()
     },
     heard(): { sounds?: HeardSounds } {
       return Object.keys(this.sounds).length ? { sounds: this.sounds } : {}
@@ -319,6 +343,22 @@ export default {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+/* Its cards change places: the view stays where it is, and does not follow
+ * the one that was on top. */
+.tag-search__list {
+  overflow-anchor: none;
+}
+
+.tag-search-move {
+  transition: transform 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tag-search-move {
+    transition: none;
+  }
 }
 
 /* As high as an edition, so the list does not jump when it comes. */

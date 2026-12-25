@@ -213,13 +213,42 @@ describe('TagMatchSearch', () => {
     const wrapper = await mountIt()
     const cards = () => wrapper.findAll('li').map((card) => card.text())
     expect(cards()).toHaveLength(ids.length)
-    expect(cards()[0]).toContain(t('tagging.fit.files', { n: 1, total: 2 }))
-    expect(cards()[1]).toContain(t('tagging.fit.comparing'))
+    const card = (id: string) => cards().find((text) => text.includes(`Release ${id}`))
+    expect(card('r1')).toContain(t('tagging.fit.files', { n: 1, total: 2 }))
+    expect(card('r2')).toContain(t('tagging.fit.comparing'))
     expect(fitRelease).toHaveBeenCalledTimes(2)
     answer({ files: 2, fits: 0, off: 2 })
     await flushPromises()
-    expect(cards()[1]).toContain(t('tagging.fit.files', { n: 0, total: 2 }))
+    expect(card('r2')).toContain(t('tagging.fit.files', { n: 0, total: 2 }))
     expect(fitRelease).toHaveBeenCalledTimes(ids.length)
+  })
+
+  it('lists what fits most of the files first, but moves nothing under the mouse', async () => {
+    vi.mocked(matchReleases).mockResolvedValue(['r1', 'r2', 'r3', 'r4'].map(candidate))
+    const answers: ((fits: number) => void)[] = []
+    vi.mocked(fitRelease).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push((fits) => resolve({ files: 2, fits, off: 0 }))
+        }),
+    )
+    const wrapper = await mountIt()
+    const order = () => wrapper.findAll('li').map((card) => card.text().match(/Release (r\d)/)![1])
+    const answer = async (fits: number) => {
+      answers.at(-1)!(fits)
+      await flushPromises()
+    }
+    await answer(0)
+    expect(order()).toEqual(['r2', 'r3', 'r4', 'r1'])
+    await answer(1)
+    await wrapper.find('.tag-search__list').trigger('mouseenter')
+    await answer(2)
+    expect(order()).toEqual(['r2', 'r3', 'r4', 'r1'])
+    await wrapper.find('.tag-search__list').trigger('mouseleave')
+    expect(order()).toEqual(['r3', 'r2', 'r4', 'r1'])
+    // As many as another: the likelier one by its name stays ahead.
+    await answer(1)
+    expect(order()).toEqual(['r3', 'r2', 'r4', 'r1'])
   })
 
   it('stops comparing once it is left, or MusicBrainz stays away', async () => {
