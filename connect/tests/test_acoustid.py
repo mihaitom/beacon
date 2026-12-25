@@ -270,6 +270,14 @@ async def test_a_sound_is_called_by_the_plainest_title_of_the_likeliest(linked):
     assert titles == ["Песня", "Песня (club mix)", "", "Un"]
 
 
+def test_of_one_title_the_artist_with_most_recordings_comes_first():
+    songs = [
+        {"id": str(i), "title": "Sorry", "artists": [{"id": "", "name": name}]}
+        for i, name in enumerate(["The Hangovers", "Madonna", "Madonna"])
+    ]
+    assert acoustid._plainest_first(songs)[0]["artists"][0]["name"] == "Madonna"
+
+
 def test_what_most_recordings_are_called_comes_first():
     titles = ["Bliss", "Guarantee (remix)", "", "Guarantee", "guarantee"]
     songs = [{"id": str(n), "title": title} for n, title in enumerate(titles)]

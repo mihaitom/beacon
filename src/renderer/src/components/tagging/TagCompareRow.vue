@@ -33,7 +33,7 @@
             v-if="fit !== 'fits' || sound?.songs.length"
             :sound="sound"
             :verdict="verdict"
-            :song="heard"
+            :song="heard || filed?.[0]?.song"
             :stray="stray"
             :filed="filed"
           />

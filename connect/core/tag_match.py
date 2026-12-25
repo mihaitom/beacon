@@ -1365,6 +1365,24 @@ def _name_of(song: dict) -> str:
     return " - ".join(part for part in (artists, song["title"]) if part)
 
 
+def _same_recorded_song(a: dict, b: dict) -> bool:
+    """By the title and one of the artists, where both name any: Madonna and
+    The Hangovers both have a "Sorry"."""
+    if not _same_title(a["title"], b["title"]):
+        return False
+    ours, theirs = a.get("artists") or [], b.get("artists") or []
+    return (
+        not ours
+        or not theirs
+        or any(
+            (one.get("id") and one["id"] == other.get("id"))
+            or _same_artist(one.get("name") or "", other.get("name") or "")
+            for one in ours
+            for other in theirs
+        )
+    )
+
+
 def _filed_under(sound: Sound) -> list[list[dict]]:
     """The songs AcoustID has the sound as, each with its recordings, the one
     with the most first. Of 35,000 songs a quarter had more than one, mostly
@@ -1373,7 +1391,7 @@ def _filed_under(sound: Sound) -> list[list[dict]]:
     # Two sounds alike may both list it.
     for song in {s["id"]: s for s in reversed(sound.songs) if s.get("title")}.values():
         for others in songs:
-            if _same_title(song["title"], others[0]["title"]):
+            if _same_recorded_song(song, others[0]):
                 others.insert(0, song)
                 break
         else:

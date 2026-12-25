@@ -1077,6 +1077,29 @@ def test_a_song_hardly_ever_filed_under_the_sound_is_said_to_be_doubtful():
     assert not of(twice)["stray"]
 
 
+def test_songs_of_one_name_by_different_artists_are_different_songs():
+    by = {"artist-credit": credit(("The Piers", "", BAND))}
+    edition = release([medium(1, [track(1, "Harbour", 200, **by)])])
+    files = [file("1", "Harbour", 1, 200)]
+
+    def of(*artists):
+        songs = [
+            {"id": uid(8000 + i), "title": "Harbour", "artists": [{"id": "", "name": artist}]}
+            for i, artist in enumerate(artists)
+        ]
+        sounds = {"1": tag_match.Sound("a", True, songs)}
+        return tag_match.compared(edition, files, sounds=sounds)["pairs"]["1"]
+
+    other = of("Somebody", "Madonna", "Madonna")
+    assert other["fit"] == "other"
+    assert other["sounds"] == [
+        {"song": "Madonna - Harbour", "entries": 2},
+        {"song": "Somebody - Harbour", "entries": 1},
+    ]
+    assert of("The Piers", "Madonna", "Madonna", "Madonna")["stray"]
+    assert "sounds" not in of("The Piers", "ThePiers")
+
+
 @pytest.mark.parametrize(("seconds", "track"), [(200, uid(1)), (394, None)])
 def test_a_stray_recording_pairs_only_a_file_of_its_length(seconds, track):
     recording = tag_match.tracks_of(release())[0].recording

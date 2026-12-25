@@ -178,6 +178,22 @@ describe('TagCompare', () => {
     expect(row).not.toContain('Stray')
   })
 
+  it('names the likeliest song where the sound is none of the edition', () => {
+    const songs = ['The Hangovers', 'Madonna'].map((name) => ({
+      id: name,
+      title: 'Sorry',
+      artists: [{ id: '', name }],
+    }))
+    const match = matchOf(1, { a: ['t1', 'other'] })
+    match.pairs.a!.sounds = [
+      { song: 'Madonna - Sorry', entries: 3 },
+      { song: 'The Hangovers - Sorry', entries: 1 },
+    ]
+    const [row] = rowsOf(mountIt([fileOf('a')], match, { a: { id: 'x', sure: true, songs } }))
+    expect(row).toContain(t('tagging.fit.soundsLike', { song: 'Madonna - Sorry' }))
+    expect(row).toContain(t('tagging.fit.soundMore', { n: 1 }, 1))
+  })
+
   it('doubts a song the sound is hardly ever filed as, and says what else it could be', async () => {
     const sounds = {
       a: { id: 'x', sure: true, songs: [{ id: 'q', title: 'Song 1', artists: [] }] },

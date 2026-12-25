@@ -306,13 +306,21 @@ def _song(recording: dict) -> dict:
 
 def _plainest_first(songs: list[dict]) -> list[dict]:
     """What most of them are called first, as another song is filed with it now
-    and then, and of that the shortest: remixes have longer titles."""
+    and then, by whom most of those are, and of that the shortest: remixes
+    have longer titles."""
 
     def name(song: dict) -> str:
         return re.split(r"\s*[(\[]", song["title"].strip(), maxsplit=1)[0].casefold()
 
+    def by(song: dict) -> tuple:
+        return name(song), *(a["id"] or a["name"] for a in (song.get("artists") or [])[:1])
+
     times = Counter(name(s) for s in songs)
-    return sorted(songs, key=lambda s: (not s["title"], -times[name(s)], len(s["title"])))
+    times_by = Counter(by(s) for s in songs)
+    return sorted(
+        songs,
+        key=lambda s: (not s["title"], -times[name(s)], -times_by[by(s)], len(s["title"])),
+    )
 
 
 def _read(answer: dict) -> Heard:
