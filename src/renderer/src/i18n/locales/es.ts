@@ -584,7 +584,7 @@ export default {
       title: 'Comparar con MusicBrainz',
       search: 'Buscar etiquetas para un álbum | Buscar etiquetas para {n} álbumes',
       untick: 'Quitar selección',
-      show: 'Ver resultados',
+      show: 'Ver coincidencias',
       back: 'Volver a los resultados',
       start: 'Buscar',
       replace: {
@@ -666,11 +666,14 @@ export default {
       listen: {
         label: 'Con qué detalle comprueba Beacon',
         way: {
+          heard: 'Etiquetas, duraciones y sonido',
           none: 'Etiquetas y duraciones',
           known: 'Comprobar también por el sonido',
           all: 'Escuchar todo de nuevo',
         },
         hint: {
+          heard:
+            'El sonido ya está comprobado y se tiene en cuenta. No hay que volver a escuchar nada.',
           none: 'Compara lo que dicen los archivos y la duración de las canciones con MusicBrainz. Es lo más rápido.',
           known:
             'AcoustID dice además qué canción es realmente cada archivo. Solo se escuchan las canciones sin AcoustID que nunca se han escuchado y los álbumes cuyas duraciones no encajan.',
@@ -3333,6 +3336,8 @@ export default {
       title: '¿Coinciden las etiquetas con el sonido?',
       intro:
         'Beacon hace que AcoustID escuche cada canción y muestra las que suenan a otra. No se escribe nada en los archivos.',
+      before: 'Mejor hacerlo primero: la búsqueda de etiquetas usa lo que se ha escuchado.',
+      show: 'Ver canciones',
       takes: 'Tarda aproximadamente {time}; la música sigue sonando.',
       left: 'Quedan unos {time}',
       check: 'Comprobar {n} canción | Comprobar {n} canciones',
@@ -3360,6 +3365,9 @@ export default {
       searchHint: 'La búsqueda encuentra todos los álbumes, también los que están completos.',
       noHits: 'Ningún álbum con estas palabras',
       allTidy: 'Aquí no falta nada',
+      soundsOther: 'Suena distinto',
+      butOther:
+        'Pero en un álbum hay una canción que suena a otra. | Pero en {n} álbumes hay canciones que suenan a otra.',
       lacks: {
         album: 'Sin nombre de álbum',
         title: 'Sin título',
@@ -3371,6 +3379,7 @@ export default {
       },
     },
     rename: {
+      last: 'Mejor hacerlo al final: las carpetas y los archivos se llaman como las etiquetas.',
       title: 'Renombrar archivos',
       change: 'Cambiar la ruta',
     },

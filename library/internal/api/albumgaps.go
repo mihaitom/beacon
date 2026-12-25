@@ -21,20 +21,28 @@ type AlbumGap struct {
 // albumGaps is GET /tagging/albums: how many albums there are, how many of
 // them lack what, and a page of those lacking something, or with ?lacks=
 // just that. With ?q= it is a page of all albums with those words, tidy
-// ones too: to find one to edit. ?lacks=all is every album there is.
+// ones too: to find one to edit. ?lacks=all is every album there is. `other`
+// is how many have a song that sounds like another one (sound-check/songs),
+// and `open` how many have that or lack something.
 func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 	all, err := s.store.AlbumGaps(r.Context())
 	if err != nil {
 		return nil, err
 	}
 	q := r.URL.Query()
-	counts, tidy := map[string]int{}, 0
+	counts, tidy, other, open := map[string]int{}, 0, 0, 0
 	for _, a := range all {
 		for _, kind := range a.Lacks {
 			counts[kind]++
 		}
 		if len(a.Lacks) == 0 {
 			tidy++
+		}
+		if a.SoundsOther {
+			other++
+		}
+		if a.SoundsOther || len(a.Lacks) > 0 {
+			open++
 		}
 	}
 	found := gapsListed(all, q.Get("lacks"), q.Get("q"))
@@ -44,7 +52,7 @@ func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 		albums = append(albums, AlbumGap{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Lacks: a.Lacks})
 	}
 	return map[string]any{"albums": len(all), "tidy": tidy, "lacks": counts,
-		"total": len(found), "found": albums}, nil
+		"other": other, "open": open, "total": len(found), "found": albums}, nil
 }
 
 // everyAlbum in place of what is lacking: to match the tidy ones again too.

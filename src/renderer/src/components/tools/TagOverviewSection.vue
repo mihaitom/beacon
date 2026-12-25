@@ -15,61 +15,50 @@
       <div class="tag-overview__text">
         <h2 class="text-title-medium" role="status">{{ headline }}</h2>
         <div v-if="page?.albums" class="tag-overview__filters">
-          <div v-for="(group, index) in filters" :key="index" class="tag-overview__kinds">
-            <v-chip
-              v-for="{ key, label, count, on } in group"
-              :key="key"
-              :variant="on ? 'flat' : 'tonal'"
-              :color="on ? 'primary' : undefined"
-              :aria-pressed="on"
-              @click="filter(key)"
-            >
-              {{ label }}
-              <strong class="tag-overview__count">{{ $n(count) }}</strong>
-            </v-chip>
-          </div>
+          <template v-for="(group, index) in filters" :key="index">
+            <div class="tag-overview__kinds">
+              <v-chip
+                v-for="{ key, label, count, on } in group"
+                :key="key"
+                :variant="on ? 'flat' : 'tonal'"
+                :color="on ? 'primary' : undefined"
+                :aria-pressed="on"
+                @click="filter(key)"
+              >
+                {{ label }}
+                <strong class="tag-overview__count">{{ $n(count) }}</strong>
+              </v-chip>
+            </div>
+            <!-- No filter: they are listed by song, with what was heard. -->
+            <div v-if="index === 0 && page.other" class="tag-overview__kinds">
+              <v-chip
+                :to="{ name: 'sound-check' }"
+                variant="tonal"
+                prepend-icon="mdi-waveform"
+                append-icon="mdi-chevron-right"
+              >
+                {{ $t('tools.overview.soundsOther') }}
+                <strong class="tag-overview__count">{{ $n(page.other) }}</strong>
+              </v-chip>
+            </div>
+          </template>
         </div>
       </div>
-      <p v-if="librariesFailure" class="text-body-small text-error" role="alert">
-        {{ $t('tools.rename.title') }}: {{ librariesFailure }}
-      </p>
-      <v-menu v-if="libraries.length" location="bottom end">
-        <template #activator="{ props: menu }">
-          <v-btn
-            v-bind="menu"
-            variant="tonal"
-            rounded="pill"
-            prepend-icon="mdi-folder-edit-outline"
-            append-icon="mdi-chevron-down"
-          >
-            {{ $t('tools.rename.title') }}
-          </v-btn>
-        </template>
-        <v-list density="comfortable">
-          <v-list-item
-            v-for="library in libraries"
-            :key="library.id"
-            :title="library.name"
-            :disabled="running"
-            prepend-icon="mdi-folder-music-outline"
-            @click="$emitter.emit('renameFiles', { library: library.id, name: library.name })"
-          />
-          <v-divider />
-          <v-list-item
-            :title="$t('tools.rename.change')"
-            prepend-icon="mdi-cog-outline"
-            :to="{ name: 'settings', params: { tab: 'tags' } }"
-          />
-        </v-list>
-      </v-menu>
     </section>
 
+    <!-- In the order it is done in: the search goes by what was heard. -->
+    <sound-check-panel :waits="next === 'results'" @offered="checkOffered = $event" />
     <tag-bulk-progress v-if="run" :run="run">
-      <v-btn variant="tonal" rounded="pill" append-icon="mdi-arrow-right" :to="results">
+      <v-btn
+        :variant="next === 'results' ? 'flat' : 'tonal'"
+        :color="next === 'results' ? 'primary' : undefined"
+        rounded="pill"
+        append-icon="mdi-arrow-right"
+        :to="results"
+      >
         {{ $t('tagging.bulk.show') }}
       </v-btn>
     </tag-bulk-progress>
-    <sound-check-panel />
 
     <div class="tag-overview__columns">
       <section class="tag-overview__albums">
@@ -96,8 +85,8 @@
                 {{ $t('tagging.bulk.untick') }}
               </v-btn>
               <v-btn
-                color="primary"
-                :variant="run ? 'tonal' : 'flat'"
+                :color="next === 'search' ? 'primary' : undefined"
+                :variant="next === 'search' ? 'flat' : 'tonal'"
                 rounded="pill"
                 prepend-icon="mdi-tag-search-outline"
                 :disabled="loading || writing"
@@ -161,9 +150,9 @@
         </ul>
         <empty-state
           v-else-if="page && !loading && !failure"
-          :icon="words ? 'mdi-magnify' : 'mdi-check-circle-outline'"
+          :icon="words ? 'mdi-magnify' : page.other ? 'mdi-waveform' : 'mdi-check-circle-outline'"
           :title="$t(words ? 'tools.overview.noHits' : 'tools.overview.allTidy')"
-          :text="$t('tools.overview.searchHint')"
+          :text="nothingHint"
         />
         <v-btn
           v-if="page && albums.length < page.total"
@@ -176,7 +165,47 @@
           {{ $t('tools.missing.more') }}
         </v-btn>
       </section>
-      <tag-history-section class="tag-overview__history" />
+      <div class="tag-overview__beside">
+        <section
+          v-if="libraries.length || librariesFailure"
+          class="beacon-panel tag-overview__rename"
+        >
+          <p class="text-body-small text-medium-emphasis">{{ $t('tools.rename.last') }}</p>
+          <p v-if="librariesFailure" class="text-body-small text-error" role="alert">
+            {{ $t('tools.rename.title') }}: {{ librariesFailure }}
+          </p>
+          <v-menu v-if="libraries.length" location="bottom end">
+            <template #activator="{ props: menu }">
+              <v-btn
+                v-bind="menu"
+                variant="tonal"
+                rounded="pill"
+                prepend-icon="mdi-folder-edit-outline"
+                append-icon="mdi-chevron-down"
+              >
+                {{ $t('tools.rename.title') }}
+              </v-btn>
+            </template>
+            <v-list density="comfortable">
+              <v-list-item
+                v-for="library in libraries"
+                :key="library.id"
+                :title="library.name"
+                :disabled="running"
+                prepend-icon="mdi-folder-music-outline"
+                @click="$emitter.emit('renameFiles', { library: library.id, name: library.name })"
+              />
+              <v-divider />
+              <v-list-item
+                :title="$t('tools.rename.change')"
+                prepend-icon="mdi-cog-outline"
+                :to="{ name: 'settings', params: { tab: 'tags' } }"
+              />
+            </v-list>
+          </v-menu>
+        </section>
+        <tag-history-section />
+      </div>
     </div>
     <tag-search-dialog ref="ask" />
     <library-item-menu ref="menu" />
@@ -199,6 +228,7 @@ import {
   type AlbumGapPage,
   type AlbumLack,
 } from '@/services/connect/tagging'
+import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
 import SoundCheckPanel from './SoundCheckPanel.vue'
@@ -230,8 +260,9 @@ interface Filter {
 
 /**
  * Tags & files at a glance (docs/plans/tagging.md): how much of the library
- * is complete, the albums that lack something, each a click from the page it
- * is put right on, and what was changed. The search finds the others too.
+ * is complete, the check by sound and the search at MusicBrainz in the order
+ * they are done in, the albums that lack something, each a click from the page
+ * it is put right on, and what was changed. The search finds the others too.
  *
  * What is filtered by is in the address, so coming back from an album shows
  * the same ones; how far down it was is kept beside it (Place).
@@ -268,6 +299,7 @@ export default {
       failure: '',
       ticked: new Set<string>(),
       searching: false,
+      checkOffered: false,
       every: localStorage.getItem(EVERY_KEY) !== null,
       searchFailure: '',
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -335,6 +367,25 @@ export default {
     run(): BulkRun | null {
       return useTagBulkStore().run as BulkRun | null
     },
+    checking(): boolean {
+      return !!useSoundCheckStore().status?.running
+    },
+    /** The one button that stands out, none while something runs that comes
+     * before it. */
+    next(): 'results' | 'check' | 'search' | '' {
+      const { run } = this
+      if (run && run.state !== 'ready') return ''
+      if (run?.albums.some(isOpen)) return 'results'
+      if (this.checking) return ''
+      return this.checkOffered && !useSoundCheckStore().status?.checked ? 'check' : 'search'
+    },
+    /** Under an empty list: complete is not yet right. */
+    nothingHint(): string {
+      const other = this.words ? 0 : (this.page?.other ?? 0)
+      return other
+        ? this.$t('tools.overview.butOther', { n: this.$n(other) }, other)
+        : this.$t('tools.overview.searchHint')
+    },
     writing(): boolean {
       return useTagBulkStore().writing
     },
@@ -360,6 +411,10 @@ export default {
     },
     active() {
       this.writeAddress()
+    },
+    /** What it found counts here too. */
+    checking(now: boolean) {
+      if (!now) this.reload()
     },
     typed(text: string | null) {
       clearTimeout(this.timer)
@@ -495,7 +550,7 @@ export default {
         this.page = page
         this.failure = ''
         this.remember()
-        this.$emit('count', page.albums - page.tidy)
+        this.$emit('count', page.open ?? page.albums - page.tidy)
       } catch (error) {
         if (asked === this.asked) this.failure = describeTagError(error, this.$t)
       } finally {
@@ -566,6 +621,20 @@ export default {
   grid-template-columns: minmax(0, 1fr) minmax(320px, 24cqi);
   gap: 32px;
   align-items: start;
+}
+
+.tag-overview__beside {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+.tag-overview__rename {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .tag-overview__albums {

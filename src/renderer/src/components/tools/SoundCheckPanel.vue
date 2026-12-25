@@ -19,8 +19,8 @@
       </v-btn>
       <v-btn
         v-else-if="open"
-        :variant="status.checked ? 'tonal' : 'flat'"
-        :color="status.checked ? undefined : 'primary'"
+        :variant="first ? 'flat' : 'tonal'"
+        :color="first ? 'primary' : undefined"
         rounded="pill"
         prepend-icon="mdi-waveform"
         :loading="sending"
@@ -49,7 +49,7 @@
         append-icon="mdi-arrow-right"
         :to="{ name: 'sound-check' }"
       >
-        {{ $t('tagging.bulk.show') }}
+        {{ $t('tools.sound.show') }}
       </v-btn>
     </tool-progress>
     <div v-if="linking" class="beacon-panel">
@@ -77,7 +77,12 @@ const SONGS_A_SECOND = 2.8
 export default {
   name: 'SoundCheckPanel',
   components: { AskDialog, TagAcoustId, ToolProgress },
-  props: { detailed: { type: Boolean, default: false } },
+  props: {
+    detailed: { type: Boolean, default: false },
+    /** Whether something else on the page is to be done first. */
+    waits: { type: Boolean, default: false },
+  },
+  emits: { offered: (offered: boolean) => typeof offered === 'boolean' },
   data() {
     return {
       link: null as AcoustIdLink | null,
@@ -102,6 +107,10 @@ export default {
       if (!status?.songs) return false
       return status.checked > 0 || (this.linkAsked && this.link?.state !== 'unavailable')
     },
+    /** Whether it is the page's main action: until it has begun once. */
+    first(): boolean {
+      return !this.status?.checked && !this.waits
+    },
     open(): number {
       return this.status ? Math.max(0, this.status.songs - this.status.checked) : 0
     },
@@ -124,7 +133,13 @@ export default {
       if (keyNeeded) return this.$t('tagging.refused.acoustid_key_needed')
       if (waiting) return this.$t('tools.sound.waiting')
       if (!running && !checked && !other)
-        return `${this.$t('tools.sound.intro')} ${this.$t('tools.sound.takes', { time: this.time(songs) })}`
+        return [
+          this.$t('tools.sound.intro'),
+          this.detailed ? '' : this.$t('tools.sound.before'),
+          this.$t('tools.sound.takes', { time: this.time(songs) }),
+        ]
+          .filter(Boolean)
+          .join(' ')
       return [
         running
           ? this.$t('tools.sound.left', { time: this.time(this.open) })
@@ -138,6 +153,12 @@ export default {
     },
   },
   watch: {
+    offered: {
+      immediate: true,
+      handler(offered: boolean) {
+        this.$emit('offered', offered)
+      },
+    },
     /** Not asked for a library that cannot check. */
     status: {
       immediate: true,

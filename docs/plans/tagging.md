@@ -550,6 +550,10 @@ MusicBrainz, so it is not part of measuring and nothing has to wait for it.
 - The songs of a music folder that is away come last, and only they are waited
   for.
 - Files that could not be read are tried again at each start.
+- The overview counts albums with such a song beside those that lack something
+  (`other` and `open` of `GET /tagging/albums`), and the tab counts both. The
+  ring stays at what is complete. Once all songs are checked, the search for
+  many albums no longer offers "Check by sound too", as it uses what was heard.
 - Of 150 random songs of a real library, 9 were listed at first, 5 of them
   with right tags written differently ("A presents B", "A vs. B", medleys).
   Those are told apart since; of 150 others, 2 were listed.

@@ -139,7 +139,7 @@ describe('SoundCheckPanel', () => {
     await show(status({ checked: 100, other: 3, unknown: 7 }))
     expect(wrapper.text()).toContain(t('tools.sound.other', { n: '3' }, 3))
     expect(wrapper.text()).toContain(t('tools.sound.unknown', { n: '7' }, 7))
-    expect(find(t('tagging.bulk.show'))?.getAttribute('href')).toBe('/sound')
+    expect(find(t('tools.sound.show'))?.getAttribute('href')).toBe('/sound')
   })
 
   it('checks all again only after asking', async () => {
@@ -182,7 +182,7 @@ describe('SoundCheckPanel', () => {
     wrapper.unmount()
     useSoundCheckStore().resetForLogout()
     await show(status({ other: 3 }))
-    expect(find(t('tagging.bulk.show'))).toBeTruthy()
+    expect(find(t('tools.sound.show'))).toBeTruthy()
   })
 
   it('says that it broke off', async () => {

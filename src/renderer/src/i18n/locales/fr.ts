@@ -585,7 +585,7 @@ export default {
       title: 'Comparaison avec MusicBrainz',
       search: "Chercher les tags d'un album | Chercher les tags de {n} albums",
       untick: 'Effacer la sélection',
-      show: 'Voir les résultats',
+      show: 'Voir les correspondances',
       back: 'Retour aux résultats',
       start: 'Rechercher',
       replace: {
@@ -667,8 +667,14 @@ export default {
       notWrittenHint: 'Les résultats sous Outils > Tags et fichiers disent pourquoi.',
       listen: {
         label: 'Précision de la vérification',
-        way: { none: 'Tags et durées', known: 'Vérifier aussi au son', all: 'Tout réécouter' },
+        way: {
+          heard: 'Tags, durées et son',
+          none: 'Tags et durées',
+          known: 'Vérifier aussi au son',
+          all: 'Tout réécouter',
+        },
         hint: {
+          heard: 'Le son est déjà vérifié et pris en compte. Rien n’a besoin d’être réécouté.',
           none: 'Compare le contenu des fichiers et la durée des morceaux avec MusicBrainz. C’est le plus rapide.',
           known:
             'AcoustID indique en plus quel morceau est réellement chaque fichier. Seuls sont écoutés les morceaux sans AcoustID jamais écoutés auparavant et les albums dont les durées ne correspondent pas.',
@@ -3343,6 +3349,9 @@ export default {
       title: 'Les tags correspondent-ils au son ?',
       intro:
         'Beacon fait écouter chaque morceau à AcoustID et liste ceux qui ressemblent à un autre. Rien n’est écrit dans les fichiers.',
+      before:
+        'À faire de préférence en premier : la recherche de tags utilise ce qui a été écouté.',
+      show: 'Voir les morceaux',
       takes: 'Cela prend environ {time}, et la musique continue.',
       left: 'Encore environ {time}',
       check: 'Vérifier {n} morceau | Vérifier {n} morceaux',
@@ -3370,6 +3379,9 @@ export default {
       searchHint: 'La recherche trouve tous les albums, même ceux à qui rien ne manque.',
       noHits: 'Aucun album avec ces mots',
       allTidy: 'Il ne manque rien ici',
+      soundsOther: 'Son différent',
+      butOther:
+        'Mais un album contient un morceau qui ressemble à un autre. | Mais {n} albums contiennent des morceaux qui ressemblent à d’autres.',
       lacks: {
         album: 'Sans nom d’album',
         title: 'Sans titre',
@@ -3381,6 +3393,7 @@ export default {
       },
     },
     rename: {
+      last: 'À faire de préférence en dernier : les dossiers et fichiers portent le nom des tags.',
       title: 'Renommer les fichiers',
       change: 'Modifier le chemin',
     },

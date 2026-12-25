@@ -34,11 +34,17 @@
 import ChoiceTiles, { type ChoiceTile } from '@/components/ChoiceTiles.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
 import type { BulkListen } from '@/services/connect/tagBulk'
+import { useSoundCheckStore } from '@/stores/soundCheck'
 import { getAcoustId, type AcoustIdLink } from '@/services/connect/tagging'
 
 const WAYS: readonly { value: BulkListen; key: string; icon: string }[] = [
   { value: '', key: 'none', icon: 'mdi-tag-text-outline' },
   { value: 'known', key: 'known', icon: 'mdi-waveform' },
+  { value: 'all', key: 'all', icon: 'mdi-headphones' },
+]
+/** Every search goes by what the check of the library heard. */
+const WAYS_ONCE_HEARD: typeof WAYS = [
+  { value: '', key: 'heard', icon: 'mdi-waveform' },
   { value: 'all', key: 'all', icon: 'mdi-headphones' },
 ]
 
@@ -63,6 +69,11 @@ export default {
     mayListen(): boolean {
       return !!this.link && this.link.state !== 'unavailable'
     },
+    /** Whether the check by sound is through with the whole library. */
+    heard(): boolean {
+      const { status } = useSoundCheckStore()
+      return !!status?.songs && !status.running && status.checked >= status.songs
+    },
     choice(): BulkListen {
       return this.mayListen ? this.listen : ''
     },
@@ -70,7 +81,7 @@ export default {
       return !this.choice || this.link?.state === 'linked'
     },
     ways(): ChoiceTile[] {
-      return WAYS.map(({ value, key, icon }) => ({
+      return (this.heard ? WAYS_ONCE_HEARD : WAYS).map(({ value, key, icon }) => ({
         value,
         icon,
         name: this.$t(`tagging.bulk.listen.way.${key}`),
@@ -92,6 +103,7 @@ export default {
       }
       if (!this.mayListen && !warnings.length) return ''
       this.resolve?.(null)
+      if (this.heard && this.listen === 'known') this.listen = ''
       this.count = count
       this.warnings = warnings
       this.open = true

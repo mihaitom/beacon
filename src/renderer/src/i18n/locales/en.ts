@@ -575,7 +575,7 @@ export default {
       title: 'Matching with MusicBrainz',
       search: 'Find tags for one album | Find tags for {n} albums',
       untick: 'Clear selection',
-      show: 'Show results',
+      show: 'Show matches',
       back: 'Back to the results',
       start: 'Search',
       replace: {
@@ -658,11 +658,14 @@ export default {
       listen: {
         label: 'How closely Beacon looks',
         way: {
+          heard: 'Tags, lengths and sound',
           none: 'Tags and lengths',
           known: 'Check by sound too',
           all: 'Listen to everything again',
         },
         hint: {
+          heard:
+            'The sound is checked already and is taken into account. Nothing has to be listened to again.',
           none: 'Compares what the files say, and how long the songs are, with MusicBrainz. This is the fastest.',
           known:
             'AcoustID also says which song each file really is. Only songs without an AcoustID that Beacon has never heard before are listened to, and albums whose lengths look wrong.',
@@ -3284,6 +3287,8 @@ export default {
       title: 'Do the tags match the sound?',
       intro:
         'Beacon has AcoustID listen to every song and lists those that sound like another one. Nothing is written into the files.',
+      before: 'Best done first: the search for tags uses what it hears.',
+      show: 'Show songs',
       takes: 'Takes about {time}, and the music plays on.',
       left: 'About {time} left',
       check: 'Check {n} song | Check {n} songs',
@@ -3310,6 +3315,9 @@ export default {
       searchHint: 'The search finds every album, also those that lack nothing.',
       noHits: 'No album has these words',
       allTidy: 'Nothing is missing here',
+      soundsOther: 'Sounds different',
+      butOther:
+        'One album has a song that sounds like another one, though. | {n} albums have songs that sound like another one, though.',
       lacks: {
         album: 'No album name',
         title: 'No title',
@@ -3321,6 +3329,7 @@ export default {
       },
     },
     rename: {
+      last: 'Best done last: folders and files are named after the tags.',
       title: 'Rename files',
       change: 'Change the path',
     },

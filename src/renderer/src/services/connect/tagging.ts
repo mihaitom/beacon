@@ -215,6 +215,10 @@ export interface AlbumGapPage {
   tidy: number
   /** How many albums lack what. */
   lacks: Partial<Record<AlbumLack, number>>
+  /** How many have a song that sounds like another one, and how many have that
+   * or lack something. Not from an older library. */
+  other?: number
+  open?: number
   /** Of `found`, which is a page. */
   total: number
   found: AlbumGap[]

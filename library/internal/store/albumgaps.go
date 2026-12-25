@@ -25,6 +25,8 @@ type AlbumGap struct {
 	ID, Name, Artist, CoverArt string
 	Lacks                      []string
 	Songs                      int
+	// SoundsOther: one of its songs sounds like another one than its tags say.
+	SoundsOther bool
 }
 
 // AlbumGaps are the albums with songs there, those lacking most first.
@@ -34,7 +36,9 @@ type AlbumGap struct {
 func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT al.id, al.name, al.album_artist, al.cover_version,
 			g.album, g.title, g.artist, g.year, g.number, g.genre,
-			al.cover_path = '' AND al.cover_song_id = '', g.songs
+			al.cover_path = '' AND al.cover_song_id = '', g.songs,
+			al.id IN (SELECT s.album_id FROM sound_check c JOIN song s ON s.id = c.song_id
+				WHERE s.missing = 0 AND `+soundsOther+`)
 		FROM (SELECT album_id,
 				max(album = '') AS album, max(untitled) AS title,
 				max(artist = '') AS artist,
@@ -59,7 +63,7 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 		for i := range lacks {
 			into = append(into, &lacks[i])
 		}
-		into = append(into, &a.Songs)
+		into = append(into, &a.Songs, &a.SoundsOther)
 		if err := rows.Scan(into...); err != nil {
 			return nil, err
 		}

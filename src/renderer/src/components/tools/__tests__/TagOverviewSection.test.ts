@@ -17,6 +17,8 @@ import {
 } from '@/services/connect/tagging'
 import { bulkAlbum, bulkRun } from '@/services/connect/__tests__/bulkFixtures'
 import type { BulkRun } from '@/services/connect/tagBulk'
+import { getSoundCheck, type SoundCheckStatus } from '@/services/connect/soundCheck'
+import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
 import TagOverviewSection from '../TagOverviewSection.vue'
@@ -63,6 +65,7 @@ async function mountAt(address = '/tools/tags', active = true) {
     routes: [
       { path: '/tools/:tool?', name: 'tools', component: { template: '<div />' } },
       { path: '/tools/tags/results', name: 'tag-bulk', component: { template: '<div />' } },
+      { path: '/tools/tags/sound', name: 'sound-check', component: { template: '<div />' } },
       { path: '/tools/albums/:id', name: 'tag-album', component: { template: '<div />' } },
       { path: '/settings/:tab?', name: 'settings', component: { template: '<div />' } },
     ],
@@ -86,6 +89,19 @@ const chip = (kind: string) =>
     .find((c) => c.text().includes(t(`tools.overview.lacks.${kind}`)))!
 const asked = () => vi.mocked(listAlbumGaps).mock.calls.at(-1)![0]
 
+const heard = (change: Partial<SoundCheckStatus> = {}): SoundCheckStatus => ({
+  running: false,
+  waiting: false,
+  keyNeeded: false,
+  failure: '',
+  songs: 100,
+  checked: 100,
+  other: 0,
+  unknown: 0,
+  unreadable: 0,
+  ...change,
+})
+
 const search = vi.fn()
 
 beforeEach(() => {
@@ -98,6 +114,7 @@ beforeEach(() => {
   vi.mocked(listAlbumGaps)
     .mockReset()
     .mockResolvedValue(page([album('1')]))
+  vi.mocked(getSoundCheck).mockResolvedValue(undefined)
   vi.mocked(listLibraries).mockResolvedValue([
     { id: 1, name: 'Music' },
     { id: 2, name: 'Unsorted' },
@@ -108,6 +125,7 @@ afterEach(() => {
   window.history.replaceState(null, '')
   vi.useRealTimers()
   wrapper.unmount()
+  useSoundCheckStore().resetForLogout()
   document.body.innerHTML = ''
 })
 
@@ -246,6 +264,27 @@ it('looks again once tags were changed', async () => {
   expect(wrapper.text()).toContain(t('tools.overview.allTidy'))
 })
 
+it('counts albums that sound different, and does not call them all in order', async () => {
+  vi.mocked(listAlbumGaps).mockResolvedValue(
+    page([], { albums: 10, tidy: 10, lacks: {}, other: 4, open: 4 }),
+  )
+  await mountAt()
+  expect(wrapper.find('a[href="/tools/tags/sound"]').text()).toContain(
+    t('tools.overview.soundsOther'),
+  )
+  expect(wrapper.emitted('count')).toEqual([[4]])
+  expect(wrapper.text()).toContain(t('tools.overview.butOther', { n: '4' }, 4))
+})
+
+it('counts anew once the check by sound is through', async () => {
+  vi.mocked(getSoundCheck).mockResolvedValue(heard({ running: true, checked: 40 }))
+  await mountAt()
+  const before = vi.mocked(listAlbumGaps).mock.calls.length
+  useSoundCheckStore().status = heard({ other: 2 })
+  await flushPromises()
+  expect(vi.mocked(listAlbumGaps).mock.calls.length).toBe(before + 1)
+})
+
 it('says so when the albums cannot be read', async () => {
   vi.mocked(listAlbumGaps).mockRejectedValue(new Error('x'))
   await mountAt()
@@ -358,6 +397,45 @@ describe('searching for many albums', () => {
     await mountAt()
     await click(label(1))
     expect(search).toHaveBeenCalledWith({ lacks: '', q: '' }, '')
+  })
+
+  it('has one button that stands out, for what comes next', async () => {
+    const outstanding = () =>
+      wrapper
+        .findAll('.v-btn--variant-flat.bg-primary')
+        .map((b) => b.text())
+        .filter(Boolean)
+    const check = (n: number) => t('tools.sound.check', { n: String(n) }, n)
+    known(null)
+    vi.mocked(getSoundCheck).mockResolvedValue(heard({ checked: 0 }))
+    await mountAt()
+    expect(outstanding()).toEqual([check(100)])
+    useSoundCheckStore().status = heard({ running: true, checked: 40 })
+    await flushPromises()
+    expect(outstanding()).toEqual([])
+    useSoundCheckStore().status = heard()
+    await flushPromises()
+    expect(outstanding()).toEqual([label(1)])
+    known(bulkRun([bulkAlbum('x')]))
+    useSoundCheckStore().status = heard({ checked: 0 })
+    await flushPromises()
+    expect(outstanding()).toEqual([t('tagging.bulk.show')])
+  })
+
+  it('does not offer to check by sound what was checked already', async () => {
+    known(null)
+    vi.mocked(getSoundCheck).mockResolvedValue(heard({ checked: 99 }))
+    await mountAt()
+    await click(label(1))
+    way('known').click()
+    await click(t('common.cancel'))
+    useSoundCheckStore().status = heard()
+    await click(label(1))
+    expect(way('known')).toBeUndefined()
+    expect(way('all')).toBeDefined()
+    // What was chosen before is no choice any more.
+    await click(t('tagging.bulk.start'))
+    expect(search).toHaveBeenLastCalledWith({ lacks: '', q: '' }, '')
   })
 
   it('is only for the albums ticked, until the filter changes', async () => {

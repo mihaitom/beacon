@@ -581,7 +581,7 @@ export default {
       title: 'Confronto con MusicBrainz',
       search: 'Cerca i tag di un album | Cerca i tag di {n} album',
       untick: 'Annulla selezione',
-      show: 'Mostra risultati',
+      show: 'Mostra corrispondenze',
       back: 'Torna ai risultati',
       start: 'Cerca',
       replace: {
@@ -665,8 +665,14 @@ export default {
       notWrittenHint: 'I risultati in Strumenti > Tag e file dicono perché.',
       listen: {
         label: 'Quanto a fondo controlla Beacon',
-        way: { none: 'Tag e durate', known: 'Controlla anche dal suono', all: 'Riascolta tutto' },
+        way: {
+          heard: 'Tag, durate e suono',
+          none: 'Tag e durate',
+          known: 'Controlla anche dal suono',
+          all: 'Riascolta tutto',
+        },
         hint: {
+          heard: 'Il suono è già controllato e viene considerato. Non serve riascoltare nulla.',
           none: 'Confronta ciò che dicono i file e la durata dei brani con MusicBrainz. È il modo più veloce.',
           known:
             'AcoustID dice inoltre quale brano è davvero ogni file. Vengono ascoltati solo i brani senza AcoustID mai ascoltati prima e gli album le cui durate non tornano.',
@@ -3322,6 +3328,8 @@ export default {
       title: 'I tag corrispondono al suono?',
       intro:
         'Beacon fa ascoltare ogni brano ad AcoustID ed elenca quelli che sembrano un altro. Nei file non viene scritto nulla.',
+      before: 'Meglio farlo per primo: la ricerca dei tag usa ciò che è stato ascoltato.',
+      show: 'Mostra brani',
       takes: 'Richiede circa {time}, e la musica continua.',
       left: 'Ancora circa {time}',
       check: 'Controlla {n} brano | Controlla {n} brani',
@@ -3348,6 +3356,9 @@ export default {
       searchHint: 'La ricerca trova tutti gli album, anche quelli a cui non manca nulla.',
       noHits: 'Nessun album con queste parole',
       allTidy: 'Qui non manca nulla',
+      soundsOther: 'Suona diverso',
+      butOther:
+        'In un album però c’è un brano che sembra un altro. | In {n} album però ci sono brani che sembrano altri.',
       lacks: {
         album: 'Senza nome dell’album',
         title: 'Senza titolo',
@@ -3359,6 +3370,7 @@ export default {
       },
     },
     rename: {
+      last: 'Meglio farlo per ultimo: cartelle e file prendono il nome dai tag.',
       title: 'Rinomina i file',
       change: 'Cambia il percorso',
     },

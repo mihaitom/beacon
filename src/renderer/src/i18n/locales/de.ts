@@ -587,7 +587,7 @@ export default {
       title: 'Abgleich mit MusicBrainz',
       search: 'Tags für ein Album suchen | Tags für {n} Alben suchen',
       untick: 'Auswahl aufheben',
-      show: 'Ergebnisse ansehen',
+      show: 'Treffer ansehen',
       back: 'Zurück zum Abgleich',
       start: 'Suchen',
       replace: {
@@ -675,8 +675,15 @@ export default {
       notWrittenHint: 'Warum, steht unter Werkzeuge > Tags & Dateien bei den Ergebnissen.',
       listen: {
         label: 'Wie genau Beacon prüft',
-        way: { none: 'Tags und Längen', known: 'Auch am Klang prüfen', all: 'Alles neu hören' },
+        way: {
+          heard: 'Tags, Längen und Klang',
+          none: 'Tags und Längen',
+          known: 'Auch am Klang prüfen',
+          all: 'Alles neu hören',
+        },
         hint: {
+          heard:
+            'Der Klang ist schon geprüft und wird berücksichtigt. Nichts muss noch einmal gehört werden.',
           none: 'Vergleicht, was in den Dateien steht und wie lang die Songs sind, mit MusicBrainz. Das geht am schnellsten.',
           known:
             'AcoustID sagt dazu, welcher Song eine Datei wirklich ist. Gehört werden nur Songs ohne AcoustID, die noch nie gehört wurden, und Alben, deren Längen nicht passen.',
@@ -3340,6 +3347,8 @@ export default {
       title: 'Stimmen die Tags mit dem Klang überein?',
       intro:
         'Beacon lässt AcoustID jeden Song anhören und listet die auf, die nach einem anderen klingen. In die Dateien wird nichts geschrieben.',
+      before: 'Am besten zuerst: Die Suche nach Tags nutzt, was dabei gehört wurde.',
+      show: 'Songs ansehen',
       takes: 'Dauert etwa {time}, die Musik spielt dabei weiter.',
       left: 'Noch etwa {time}',
       check: '{n} Song prüfen | {n} Songs prüfen',
@@ -3366,6 +3375,9 @@ export default {
       searchHint: 'Die Suche findet jedes Album, auch wenn ihm nichts fehlt.',
       noHits: 'Kein Album mit diesen Wörtern',
       allTidy: 'Hier fehlt nichts',
+      soundsOther: 'Klingt anders',
+      butOther:
+        'Bei einem Album klingt aber ein Song nach einem anderen. | Bei {n} Alben klingen aber Songs nach anderen.',
       lacks: {
         album: 'Kein Albumname',
         title: 'Kein Titel',
@@ -3377,6 +3389,7 @@ export default {
       },
     },
     rename: {
+      last: 'Am besten zuletzt: Ordner und Dateien heißen nach den Tags.',
       title: 'Dateien umbenennen',
       change: 'Pfad ändern',
     },

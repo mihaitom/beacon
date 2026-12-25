@@ -48,6 +48,10 @@ const judged = `(c.title = s.title AND c.artist = s.artist AND c.artists = s.art
 	AND c.recording = s.mbz_recording_id AND abs(c.duration - s.duration) < 1
 	AND (c.verdict <> 'unreadable' OR (c.mtime = s.mtime AND c.size = s.size)))`
 
+// soundsOther: the song s sounds like another one, and nobody has said that its
+// tags are right.
+const soundsOther = `(c.verdict = 'other' AND NOT c.accepted AND ` + judged + `)`
+
 // SongsToHear are the songs without a verdict on what they are now, those of
 // a folder together.
 func (s *Store) SongsToHear(ctx context.Context) ([]SoundSong, error) {
@@ -155,7 +159,7 @@ func (s *Store) SoundCounts(ctx context.Context) (SoundCounts, error) {
 	var n SoundCounts
 	err := s.db.QueryRowContext(ctx, `SELECT count(*),
 		count(*) FILTER (WHERE `+judged+` AND NOT c.again),
-		count(*) FILTER (WHERE `+judged+` AND c.verdict = 'other' AND NOT c.accepted),
+		count(*) FILTER (WHERE `+soundsOther+`),
 		count(*) FILTER (WHERE `+judged+` AND c.verdict = 'unknown'),
 		count(*) FILTER (WHERE `+judged+` AND c.verdict = 'unreadable')
 		FROM song s LEFT JOIN sound_check c ON c.song_id = s.id WHERE s.missing = 0`).
@@ -182,7 +186,7 @@ func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) 
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album_id, s.album, s.path, s.duration,
 		c.heard_title, c.heard_artist
 		FROM sound_check c JOIN song s ON s.id = c.song_id
-		WHERE s.missing = 0 AND c.verdict = 'other' AND NOT c.accepted AND `+judged+`
+		WHERE s.missing = 0 AND `+soundsOther+`
 		ORDER BY s.album_artist COLLATE NOCASE, s.album COLLATE NOCASE, s.album_id, s.disc, s.track, s.path LIMIT ?`, limit)
 	if err != nil {
 		return nil, err

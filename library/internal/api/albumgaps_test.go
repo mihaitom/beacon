@@ -117,6 +117,42 @@ func TestAlbumsAreListedByWhatTheirTagsLack(t *testing.T) {
 	}
 }
 
+func TestAlbumsWithASongThatSoundsLikeAnotherAreCounted(t *testing.T) {
+	e := newEnv(t) // the album "A", which lacks something
+	testmusic.Write(t, e.root, "Tidy/1.flac", map[string][]string{"TITLE": {"One"}, "ARTIST": {"Björk"},
+		"ALBUM": {"Tidy"}, "DATE": {"1997"}, "GENRE": {"Pop"}, "TRACKNUMBER": {"1"}})
+	if err := os.WriteFile(filepath.Join(e.root, "Tidy", "cover.png"), []byte(onePixel), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.scan(); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string) {
+		t.Helper()
+		if _, err := e.store.DB().Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(when string, other, open float64) {
+		t.Helper()
+		_, out := e.do("GET", "/tagging/albums", credentials(admin, adminPw), "")
+		if out["other"] != other || out["open"] != open || out["tidy"] != 1.0 {
+			t.Errorf("%s: other %v, open %v, tidy %v", when, out["other"], out["open"], out["tidy"])
+		}
+	}
+	expect("nothing heard", 0, 1)
+	exec(`INSERT INTO sound_check (song_id, title, artist, artists, recording, duration, mtime, size,
+		verdict, heard_title, heard_artist, checked_at)
+		SELECT id, title, artist, artists, mbz_recording_id, duration, mtime, size, 'other', 'X', 'Y', 0 FROM song`)
+	// "A" lacks something too, and is one album all the same.
+	expect("both sound like another", 2, 2)
+	exec(`UPDATE sound_check SET accepted = 1 WHERE title = 'One'`)
+	expect("the tidy one is right", 1, 1)
+	exec(`UPDATE sound_check SET accepted = 0`)
+	exec(`UPDATE song SET title = 'New' WHERE title = 'One'`)
+	expect("retagged since", 1, 1)
+}
+
 func TestAChangeHasTheCoverOfItsAlbum(t *testing.T) {
 	e := newEnv(t)
 	e.savedTags("New title")

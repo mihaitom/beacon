@@ -96,13 +96,13 @@ Every file that changes is written anew, so a backup or snapshot stores all of t
 
 Often. If most songs of an album are clearly longer or shorter than MusicBrainz says, Beacon puts it under "Needs a look", however well the tags fit.
 
-For more certainty, choose "Check by sound too" when Beacon asks how closely to look, before the search starts. AcoustID then says which song each file really is, and an album with another song in it is put under "Needs a look" as well. Only songs without an AcoustID that Beacon has never heard before are listened to for that. "Listen to everything again" also finds files whose AcoustID is wrong. It needs a free AcoustID key, and for thousands of songs it takes hours.
+For more certainty, choose "Check by sound too" when Beacon asks how closely to look, before the search starts. AcoustID then says which song each file really is, and an album with another song in it is put under "Needs a look" as well. Only songs without an AcoustID that Beacon has never heard before are listened to for that. "Listen to everything again" also finds files whose AcoustID is wrong. Once Beacon has checked your whole library by sound, "Check by sound too" is no longer there: the search uses what was heard anyway. Listening needs a free AcoustID key, and for thousands of songs it takes hours.
 
 AcoustID does not know every recording. If it knows none of an album's songs, Beacon says so: with rare music that is normal, with a well-known album it is worth a listen.
 
 ## Can Beacon check my whole library for wrong tags?
 
-Yes, without changing anything: Tools > Tags & files > **Do the tags match the sound?** AcoustID listens to every song, and Beacon lists those that sound like another one than their tags say. A click on the album leads to its tags.
+Yes, without changing anything: Tools > Tags & files > **Do the tags match the sound?** AcoustID listens to every song, and Beacon lists those that sound like another one than their tags say. A click on the album leads to its tags. "Sounds different" at the top of the page counts the albums concerned and leads to the same list.
 
 AcoustID takes a little under three songs a second, so 10,000 songs take about an hour. You can stop at any time and go on later, also after a restart, and the music plays on meanwhile. The results are kept: the next time, only new songs and those with a changed title or artist are listened to.
 
