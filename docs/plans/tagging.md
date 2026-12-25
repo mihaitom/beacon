@@ -79,9 +79,10 @@ used at all. `/tools/albums/:id` (`TagAlbumView.vue`):
 - **All editions stay on the left** (2026-12-25), each with artist, title and
   how many of the files it fits, also where the files name one: that id may be
   wrong with the rest. The numbers come one after another
-  (`/fit`), as MusicBrainz answers once a second, and the editions that fit most
-  move to the top with them, though not while the mouse is over the list. Their
-  order by name and tags is only right where the tags are.
+  (`/fit`), as MusicBrainz answers once a second, and the list is
+  put in order of them once, at the end and not while the mouse is over it:
+  one that moves with every answer cannot be read. The order by name and tags
+  before that is only right where the tags are.
 - **On the right the files lie beside the edition's songs**, with what is
   missing and what is none of it. What a file says about its track (`_fit()` in
   `connect/core/tag_match.py`) goes by length, title and sound, never by the

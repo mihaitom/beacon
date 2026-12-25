@@ -223,32 +223,39 @@ describe('TagMatchSearch', () => {
     expect(fitRelease).toHaveBeenCalledTimes(ids.length)
   })
 
-  it('lists what fits most of the files first, but moves nothing under the mouse', async () => {
-    vi.mocked(matchReleases).mockResolvedValue(['r1', 'r2', 'r3', 'r4'].map(candidate))
-    const answers: ((fits: number) => void)[] = []
-    vi.mocked(fitRelease).mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          answers.push((fits) => resolve({ files: 2, fits, off: 0 }))
-        }),
-    )
-    const wrapper = await mountIt()
-    const order = () => wrapper.findAll('li').map((card) => card.text().match(/Release (r\d)/)![1])
-    const answer = async (fits: number) => {
-      answers.at(-1)!(fits)
+  it('lists what fits most first, once all are compared and the mouse is away', async () => {
+    const compareAll = async (between: (wrapper: Wrapper) => Promise<void>) => {
+      vi.mocked(matchReleases).mockResolvedValue(['r1', 'r2', 'r3', 'r4'].map(candidate))
+      let answer!: (fit: EditionFit) => void
+      vi.mocked(fitRelease).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+      const wrapper = await mountIt()
+      for (const fits of [0, 1, 2]) {
+        answer({ files: 2, fits, off: 0 })
+        await flushPromises()
+      }
+      expect(order(wrapper)).toEqual(['r1', 'r2', 'r3', 'r4'])
+      await between(wrapper)
+      // As many as another: the likelier one by its name stays ahead.
+      answer({ files: 2, fits: 1, off: 0 })
       await flushPromises()
+      return wrapper
     }
-    await answer(0)
-    expect(order()).toEqual(['r2', 'r3', 'r4', 'r1'])
-    await answer(1)
-    await wrapper.find('.tag-search__list').trigger('mouseenter')
-    await answer(2)
-    expect(order()).toEqual(['r2', 'r3', 'r4', 'r1'])
-    await wrapper.find('.tag-search__list').trigger('mouseleave')
-    expect(order()).toEqual(['r3', 'r2', 'r4', 'r1'])
-    // As many as another: the likelier one by its name stays ahead.
-    await answer(1)
-    expect(order()).toEqual(['r3', 'r2', 'r4', 'r1'])
+    const order = (wrapper: Wrapper) =>
+      wrapper.findAll('li').map((card) => card.text().match(/Release (r\d)/)![1])
+    const sorted = ['r3', 'r2', 'r4', 'r1']
+    expect(order(await compareAll(async () => {}))).toEqual(sorted)
+
+    const list = (wrapper: Wrapper) => wrapper.find('.tag-search__list')
+    const pointed = await compareAll(async (wrapper) => {
+      // Leaving it before the end does not sort it either.
+      await list(wrapper).trigger('mouseenter')
+      await list(wrapper).trigger('mouseleave')
+      expect(order(wrapper)).toEqual(['r1', 'r2', 'r3', 'r4'])
+      await list(wrapper).trigger('mouseenter')
+    })
+    expect(order(pointed)).toEqual(['r1', 'r2', 'r3', 'r4'])
+    await list(pointed).trigger('mouseleave')
+    expect(order(pointed)).toEqual(sorted)
   })
 
   it('stops comparing once it is left, or MusicBrainz stays away', async () => {

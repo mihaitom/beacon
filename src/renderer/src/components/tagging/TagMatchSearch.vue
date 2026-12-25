@@ -227,7 +227,6 @@ export default {
           const fit = await fitRelease({ release: id, files: this.files, ...heard }, signal)
           if (signal.aborted) return
           this.fits[id] = fit
-          if (!this.pointing) this.sort()
           failures = 0
         } catch (error) {
           if (signal.aborted) return
@@ -236,16 +235,17 @@ export default {
         }
       }
       this.comparing = false
-      this.sort()
+      if (!this.pointing) this.sort()
     },
-    /** One not compared yet stands before those that fit nothing. */
+    /** Once, when all are compared: a list that moves with every answer
+     * cannot be read. One not compared yet stands before those that fit nothing. */
     sort(): void {
       const fitting = ({ id }: ReleaseCandidate) => this.fits[id]?.fits ?? 0.5
       this.listed = [...(this.candidates ?? [])].sort((a, b) => fitting(b) - fitting(a))
     },
     letGo(): void {
       this.pointing = false
-      this.sort()
+      if (!this.comparing) this.sort()
     },
     heard(): { sounds?: HeardSounds } {
       return Object.keys(this.sounds).length ? { sounds: this.sounds } : {}
