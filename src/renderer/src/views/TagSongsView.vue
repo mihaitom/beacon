@@ -31,23 +31,39 @@
         </v-btn>
       </div>
       <tag-hardlinks v-if="hardlinked" v-model="hardlinks" :count="hardlinked" />
-      <ul class="beacon-panel beacon-panel--flush tag-songs__list">
-        <song-assign-row
-          v-for="file in files"
-          :key="file.id"
-          :file="file"
-          :choice="choiceOf(file.id)"
-          :found="found[file.id]"
-          :sound="sounds[file.id]"
-          :verdict="verdicts[file.id]"
-          :locked="!isWritable(file, hardlinks)"
-          :busy="saving"
-          :written="written.includes(file.id)"
-          :failure="failed[file.id]"
-          @choose="choices[file.id] = $event"
-          @trash="trash(file)"
-        />
-      </ul>
+      <div class="tag-songs__body">
+        <ul class="beacon-panel beacon-panel--flush tag-songs__list">
+          <li v-for="file in files" :key="file.id">
+            <song-assign-row
+              :file="file"
+              :choice="choiceOf(file.id)"
+              :current="file === current"
+              :locked="!isWritable(file, hardlinks)"
+              :written="written.includes(file.id)"
+              :failed="file.id in failed"
+              @click="show(file.id)"
+            />
+          </li>
+        </ul>
+        <!-- Whoever is at it is not to be taken to another song. -->
+        <div v-if="current" ref="detail" class="tag-songs__detail" @focusin="shownId = current.id">
+          <song-assign-detail
+            :key="current.id"
+            :file="current"
+            :choice="choiceOf(current.id)"
+            :found="found[current.id]"
+            :named="named[current.id]"
+            :sound="sounds[current.id]"
+            :locked="!isWritable(current, hardlinks)"
+            :busy="saving"
+            :written="written.includes(current.id)"
+            :failure="failed[current.id]"
+            @choose="choose(current.id, $event)"
+            @update:named="named[current.id] = $event"
+            @trash="trash(current)"
+          />
+        </div>
+      </div>
     </template>
 
     <footer class="tag-songs__foot">
@@ -101,6 +117,7 @@
 
 <script lang="ts">
 import EmptyState from '@/components/EmptyState.vue'
+import SongAssignDetail from '@/components/tagging/SongAssignDetail.vue'
 import SongAssignRow from '@/components/tagging/SongAssignRow.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
 import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
@@ -115,7 +132,7 @@ import {
   type FoundSong,
   type HeardSounds,
   type MatchFile,
-  type SoundVerdict,
+  type SongAlbums,
   type TagFile,
 } from '@/services/connect/tagging'
 import { hearSongs, rememberSounds, soundsKept } from '@/services/library/heardSounds'
@@ -127,7 +144,7 @@ import { useAuthStore } from '@/stores/auth'
  * recognised by its sound and given an album of its own. */
 export default {
   name: 'TagSongsView',
-  components: { EmptyState, SongAssignRow, TagAcoustId, TagHardlinks },
+  components: { EmptyState, SongAssignDetail, SongAssignRow, TagAcoustId, TagHardlinks },
   beforeRouteUpdate() {
     // The page of another album would carry this one's songs over.
     return false
@@ -144,7 +161,10 @@ export default {
       linking: false,
       sounds: {} as HeardSounds,
       found: {} as Record<string, FoundSong>,
-      verdicts: {} as Record<string, SoundVerdict>,
+      /** Searched for by name, by the file it is for. */
+      named: {} as Record<string, SongAlbums[]>,
+      /** The song beside the list, once somebody chose one. */
+      shownId: '',
       choices: {} as Record<string, SongChoice>,
       hardlinks: false,
       saving: false,
@@ -175,13 +195,38 @@ export default {
           ['song', 'clear'].includes(this.choiceOf(file.id).kind),
       )
     },
+    /** Until one is chosen, the first there is something to say about. */
+    current(): TagFile | undefined {
+      return (
+        this.files.find(({ id }) => id === this.shownId) ??
+        this.files.find(({ id }) => this.choiceOf(id).kind === 'open') ??
+        this.files[0]
+      )
+    },
+    /** What a save would do, and what is still to be decided. */
+    summary(): string {
+      const count = (key: string, n: number): string =>
+        n ? this.$t(`tagging.single.sum.${key}`, { n: this.$n(n) }, n) : ''
+      const albums = this.changing.flatMap(({ id }) => {
+        const choice = this.choiceOf(id)
+        return choice.kind === 'song' && choice.option.there ? [choice.option.there] : []
+      })
+      const open = this.files.filter(({ id }) => this.choiceOf(id).kind === 'open')
+      return [
+        count('completes', albums.filter(({ double }) => !double).length),
+        count('double', albums.filter(({ double }) => double).length),
+        count('open', open.length),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    },
     say(): string {
       if (this.saving) {
         const total = this.changing.length
         return this.$t('tagging.single.saving', { done: this.$n(this.done), total: this.$n(total) })
       }
       const n = this.written.length
-      return n ? this.$t('tagging.single.saved', { n: this.$n(n) }, n) : ''
+      return n ? this.$t('tagging.single.saved', { n: this.$n(n) }, n) : this.summary
     },
   },
   created() {
@@ -203,8 +248,20 @@ export default {
       const { [id]: chosen } = this.choices
       if (chosen) return chosen
       const { [id]: song } = this.found
-      if (song?.clear) return { kind: 'song', option: song.options[0]! }
+      const option = song?.clear && song.songs[0]?.options[0]
+      if (option) return { kind: 'song', option }
       return { kind: song ? 'open' : 'keep' }
+    },
+    choose(id: string, choice: SongChoice): void {
+      this.shownId = id
+      this.choices[id] = choice
+    },
+    async show(id: string): Promise<void> {
+      this.shownId = id
+      await this.$nextTick()
+      // In a narrow window it is below the list; beside it nothing moves.
+      const detail = this.$refs.detail as HTMLElement | undefined
+      detail?.scrollIntoView?.({ block: 'nearest' })
     },
     async read(): Promise<void> {
       this.loading = true
@@ -243,10 +300,9 @@ export default {
         if (this.left) return
         this.sounds = sounds
         this.stage = 'looking'
-        const { songs, verdicts } = await findSongs(files, sounds)
+        const { songs } = await findSongs(files, sounds)
         if (this.left) return
         this.found = songs
-        this.verdicts = verdicts
       } catch (error) {
         if (this.left) return
         if (ownLibraryErrorKey(error) === 'acoustid_key_needed') {
@@ -331,7 +387,23 @@ export default {
 
 .tag-songs > :not(.tag-songs__foot) {
   width: 100%;
-  max-width: 1200px;
+  max-width: 1400px;
+}
+
+.tag-songs__body {
+  display: grid;
+  grid-template-columns: minmax(320px, 5fr) minmax(0, 8fr);
+  align-items: start;
+  gap: 20px;
+}
+
+/* Stays beside a long list; one longer than the window scrolls by itself. */
+.tag-songs__detail {
+  position: sticky;
+  top: calc(var(--v-layout-top, 0px) + 12px);
+  max-height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px) - 96px);
+  overflow-y: auto;
+  scroll-margin: 12px 0 80px;
 }
 
 .tag-songs__head {
@@ -359,6 +431,10 @@ export default {
   list-style: none;
 }
 
+.tag-songs__list > li:not(:last-child) {
+  border-bottom: 1px solid var(--beacon-hairline);
+}
+
 .tag-songs__foot {
   position: sticky;
   /* The phone shell scrolls a pane that ends above the bars. */
@@ -376,5 +452,17 @@ export default {
 
 .tag-songs__say {
   flex: 1 1 200px;
+}
+
+@container (max-width: 820px) {
+  .tag-songs__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tag-songs__detail {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
 }
 </style>

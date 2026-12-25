@@ -7,13 +7,18 @@ sound, or what somebody types. The tags of a song then come from the release
 chosen for it, as for any album (tag_match.compared).
 """
 
+import asyncio
 from collections import Counter
+from collections.abc import Awaitable, Callable, Mapping
+from typing import NamedTuple
 
 from core import recommendations, tag_match
 from core.tag_match import File, Preferences, Sound
 
-# Of one song, the likeliest first.
+# Of the song it likely is, and of each other one filed under the sound.
 _MAX_HEARD = 6
+_MAX_HEARD_OTHER = 2
+_MAX_SONGS = 4
 # As many as one question to MusicBrainz takes.
 _AT_ONCE = 60
 _MAX_OPTIONS = 12
@@ -26,13 +31,21 @@ _SAME_CUT = 3
 _LIMIT = {"limit": "100"}
 
 
+class Shelves(NamedTuple):
+    """What the library has beside the files."""
+
+    editions: tag_match.Library
+    # Of one release.
+    songs: Callable[[str], Awaitable[list[dict]]]
+
+
 def _tracks(recording: dict) -> list[tuple[dict, dict]]:
     """(release, track) for every one the recording is on. A video is no
     track a file could be, see tag_match.tracks_of."""
     if recording.get("video"):
         return []
     return [
-        (release, track)
+        (release, track | {"at": (medium.get("position") or 1, medium.get("track-offset"))})
         for release in recording.get("releases") or []
         for medium in release.get("media") or []
         for track in medium.get("track") or []
@@ -53,6 +66,8 @@ def _option(recording: dict, release: dict, track: dict) -> dict:
         "albumArtist": tag_match._printed(credit),
         "date": release.get("date") or "",
         "types": tag_match._types(release),
+        "of": release.get("track-count") or 0,
+        "at": track.get("at"),
     }
 
 
@@ -84,11 +99,14 @@ def options(
     duration: float,
     preferences: Preferences,
     shared: Counter | None = None,
+    there: Mapping[str, int] | None = None,
 ) -> list[dict]:
     """The albums and singles with one of the recordings, one edition of
     each: with a track as long as the file first, then the artist's own album
     before a compilation, then the earliest. `shared` (_shared) keeps songs of
-    one album together: of its editions, the one with most of them."""
+    one album together: of its editions, the one with most of them. `there`
+    are the editions the library has songs of, which come first."""
+    there = there or {}
     ranked = []
     for recording in recordings:
         for release, track in _tracks(recording):
@@ -116,10 +134,74 @@ def options(
         files = (shared or {}).get(release["id"], 0)
         # Nothing of the song in here, or the files would part at a draw.
         together = (tag_match._date(release), -preferences.bonus(release), release["id"])
-        edition = (*rank[:2], -files, together if files > 1 else (), rank)
+        edition = (
+            rank[0],
+            release["id"] not in there,
+            rank[1],
+            -files,
+            together if files > 1 else (),
+            rank,
+        )
         if album not in best or edition < best[album][0]:
             best[album] = (edition, option)
-    return [option for _, option in best.values()][:_MAX_OPTIONS]
+    listed = [option for _, option in best.values()]
+    listed.sort(key=lambda o: o["release"] not in there or _off(o["length"], duration))
+    return listed[:_MAX_OPTIONS]
+
+
+async def _editions_there(recordings: list[dict], library: Shelves | None) -> dict[str, int]:
+    releases = tag_match._once([r["id"] for found in recordings for r, _ in _tracks(found)])
+    if not library or not releases:
+        return {}
+    return {edition.release: edition.songs for edition in await library.editions(releases, [])}
+
+
+def _is_track(song: dict, option: dict) -> bool:
+    if song.get("releaseTrack"):
+        return song["releaseTrack"] == option["track"]
+    disc, offset = option["at"] or (0, None)
+    return offset is not None and (song["disc"] or 1, song["track"]) == (disc, offset + 1)
+
+
+async def _with_shelves(
+    listed: list[dict], there: Mapping[str, int], library: Shelves | None
+) -> list[dict]:
+    """The options with what the library has of their album, and which file of
+    the very song. Those it lacks the song of come first."""
+    owned = tag_match._once([o["release"] for o in listed if o["release"] in there])
+    found = await asyncio.gather(*(library.songs(id) for id in owned)) if library else []
+    songs = dict(zip(owned, found, strict=False))
+    out = []
+    for option in listed:
+        shown = {key: value for key, value in option.items() if key not in ("of", "at")}
+        if option["release"] in songs:
+            same = [s for s in songs[option["release"]] if _is_track(s, option)]
+            shown["there"] = {
+                "songs": there[option["release"]],
+                "of": option["of"],
+                "double": same[0]["path"] if same else "",
+            }
+        out.append(shown)
+    return out
+
+
+def _as_song(name: str, entries: int, listed: list[dict], duration: float) -> dict:
+    """A song with its albums. `fits` when the first can be taken unseen: in
+    the file's length, and the library lacks the song there."""
+
+    def off(option: dict) -> bool:
+        return _off(option["length"], duration)
+
+    def double(option: dict) -> bool:
+        return bool((option.get("there") or {}).get("double"))
+
+    listed = sorted(listed, key=lambda o: (off(o), "there" not in o or off(o), double(o)))
+    return {
+        "song": name or f"{listed[0]['artist']} - {listed[0]['title']}",
+        "entries": entries,
+        "fits": not off(listed[0]) and not double(listed[0]),
+        "options": listed,
+    }
 
 
 def _song_key(option: dict) -> str:
@@ -158,31 +240,57 @@ def _one_song(sound: Sound) -> set[str]:
     return same if len(same) >= _CLEAR_SHARE * len(named) else set()
 
 
+def _songs_of(sound: Sound) -> list[tuple[str, int, list[str]]]:
+    """The songs a sound may be, likeliest first: the name, how many of its
+    recordings are that song, and those to ask about."""
+    one = _one_song(sound)
+    if one:
+        songs = [[s for s in sound.songs if s["id"] in one]]
+    else:
+        songs = tag_match._filed_under(sound) or [sound.songs]
+    out = []
+    for at, entries in enumerate(songs[:_MAX_SONGS]):
+        ids = tag_match._once([id for s in entries if (id := tag_match.mbid(s["id"]))])
+        if ids:
+            name = tag_match._name_of(entries[0]) if entries[0].get("title") else ""
+            out.append((name, len(ids), ids[: _MAX_HEARD_OTHER if at else _MAX_HEARD]))
+    return out
+
+
 async def heard(
-    files: list[File], sounds: dict[str, Sound], preferences: Preferences
+    files: list[File],
+    sounds: dict[str, Sound],
+    preferences: Preferences,
+    library: Shelves | None = None,
 ) -> dict[str, dict]:
-    """For each file AcoustID knows: the albums its song is on, and whether
-    there is no doubt which song it is."""
-    one = {id: _one_song(sound) for id, sound in sounds.items()}
-    ids = {
-        id: [r for r in recordings if not one[id] or r in one[id]][:_MAX_HEARD]
-        for id, recordings in tag_match.heard_in(sounds).items()
-    }
-    wanted = tag_match._once([id for recordings in ids.values() for id in recordings])
+    """For each file AcoustID knows: the songs it may be with the albums each
+    is on, and whether there is no doubt which song it is."""
+    maybe = {id: _songs_of(sound) for id, sound in sounds.items()}
+    wanted = tag_match._once([id for songs in maybe.values() for *_, ids in songs for id in ids])
     found: dict[str, dict] = {}
     for start in range(0, len(wanted), _AT_ONCE):
         query = f"rid:({' OR '.join(wanted[start : start + _AT_ONCE])})"
         answer = await tag_match._ask("recording", {"query": query, **_LIMIT}) or {}
         found.update({r["id"]: r for r in answer.get("recordings") or [] if r.get("id")})
-    known = {f.id: [found[id] for id in ids.get(f.id, []) if id in found] for f in files}
+    known = {
+        f.id: [found[id] for *_, ids in maybe.get(f.id, []) for id in ids if id in found]
+        for f in files
+    }
     shared = _shared(known, {file.id: file.duration for file in files})
-    songs = {}
+    there = await _editions_there(list(found.values()), library)
+    out = {}
     for file in files:
-        if listed := options(known[file.id], file.duration, preferences, shared):
+        songs = []
+        for name, entries, ids in maybe.get(file.id, []):
+            recordings = [found[id] for id in ids if id in found]
+            if listed := options(recordings, file.duration, preferences, shared, there):
+                listed = await _with_shelves(listed, there, library)
+                songs.append(_as_song(name, entries, listed, file.duration))
+        if songs:
             # The right song in another cut is for the user to pick.
-            clear = bool(one[file.id]) and not _off(listed[0]["length"], file.duration)
-            songs[file.id] = {"clear": clear, "options": listed}
-    return songs
+            clear = bool(_one_song(sounds[file.id])) and songs[0]["fits"]
+            out[file.id] = {"clear": clear, "songs": songs}
+    return out
 
 
 def _as_long(duration: float) -> str:
@@ -190,9 +298,15 @@ def _as_long(duration: float) -> str:
     return f"dur:[{shortest} TO {round((duration + tag_match._LENGTH_TOLERANCE) * 1000)}]"
 
 
-async def called(title: str, artist: str, duration: float, preferences: Preferences) -> list[dict]:
-    """The same for a song by its name; a name written differently is looked
-    for by its words."""
+async def called(
+    title: str,
+    artist: str,
+    duration: float,
+    preferences: Preferences,
+    library: Shelves | None = None,
+) -> list[dict]:
+    """The songs of a name with their albums; one written differently is
+    looked for by its words."""
     phrase, words = recommendations.phrase, tag_match._words
     if not words(title):
         return []
@@ -207,6 +321,11 @@ async def called(title: str, artist: str, duration: float, preferences: Preferen
         for asked in ([f"{query} AND {_as_long(duration)}"] if duration > 0 else []) + [query]:
             answer = await tag_match._ask("recording", {"query": asked, **_LIMIT}) or {}
             found |= {r["id"]: r for r in answer.get("recordings") or [] if r.get("id")}
-        if listed := options(list(found.values()), duration, preferences):
-            return listed
+        there = await _editions_there(list(found.values()), library)
+        if listed := options(list(found.values()), duration, preferences, there=there):
+            songs: dict[tuple, list[dict]] = {}
+            for option in await _with_shelves(listed, there, library):
+                key = (option["artist"].casefold(), _song_key(option))
+                songs.setdefault(key, []).append(option)
+            return [_as_song("", 0, albums, duration) for albums in songs.values()]
     return []

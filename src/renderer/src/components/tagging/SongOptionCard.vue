@@ -1,66 +1,63 @@
 <template>
-  <component
-    :is="asButton ? 'button' : 'div'"
-    :type="asButton ? 'button' : undefined"
-    :aria-pressed="asButton ? picked : undefined"
+  <button
+    type="button"
+    :aria-pressed="picked"
     class="song-option"
     :class="{ 'song-option--picked': picked }"
   >
-    <span class="song-option__cover">
-      <img v-if="cover" :src="cover" alt="" class="song-option__image" />
-      <v-icon v-else icon="mdi-album" size="22" />
-    </span>
+    <release-thumb :release="option.release" />
     <span class="song-option__text">
-      <span class="text-body-medium song-option__title">
-        {{ option.artist }} - {{ option.title }}
+      <span class="text-body-medium song-option__title">{{ option.album }}</span>
+      <span class="text-body-small text-medium-emphasis">{{ about }}</span>
+      <span v-if="double" class="text-body-small text-warning" :title="double">
+        {{ $t('tagging.single.twice', { file: fileName(double) }) }}
       </span>
-      <span class="text-body-small text-medium-emphasis">{{ album }}</span>
+      <span v-else-if="there" class="text-body-small song-option__there">{{ there }}</span>
     </span>
     <span class="text-body-small text-medium-emphasis song-option__time">
       {{ formatDuration(option.length || null) }}
     </span>
-  </component>
+  </button>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
 import type { SongOption } from '@/services/connect/tagging'
-import { editionCover } from '@/services/library/editionCovers'
 import { releaseTypeName } from '@/services/library/releaseTypes'
 import { formatDuration } from '@/services/library/songFormat'
+import { fileName } from '@/services/library/tagEditing'
+import ReleaseThumb from './ReleaseThumb.vue'
 
-/** A song and an album it came out on. */
+/** An album a song came out on, and what the library has of it. */
 export default {
   name: 'SongOptionCard',
+  components: { ReleaseThumb },
   props: {
     option: { type: Object as PropType<SongOption>, required: true },
+    /** The name the song goes by above; on the album it may have another. */
+    song: { type: String, default: '' },
     picked: { type: Boolean, default: false },
-    /** One of several to choose from. */
-    asButton: { type: Boolean, default: false },
-  },
-  data() {
-    return { cover: '', left: new AbortController() }
   },
   computed: {
-    album(): string {
-      const { album, albumArtist, artist, date, types } = this.option
+    about(): string {
+      const { title, albumArtist, artist, date, types } = this.option
+      const named = this.song.endsWith(` - ${title}`) ? '' : title
       const by = albumArtist === artist ? '' : albumArtist
       const kind = types.map((type) => releaseTypeName(type, this.$t, this.$te)).join(' + ')
-      return [album, by, date.slice(0, 4), kind].filter(Boolean).join(' · ')
+      return [named, by, date.slice(0, 4), kind].filter(Boolean).join(' · ')
+    },
+    double(): string {
+      return this.option.there?.double ?? ''
+    },
+    there(): string {
+      const { there } = this.option
+      if (!there) return ''
+      return there.of > there.songs
+        ? this.$t('tagging.match.completes', { n: this.$n(there.songs), total: this.$n(there.of) })
+        : this.$t('tagging.single.completes')
     },
   },
-  async created() {
-    try {
-      this.cover = await editionCover(this.option.release, this.left.signal)
-    } catch (error) {
-      // Only there to recognise the album by.
-      if (!this.left.signal.aborted) console.warn('[tagging] no small cover:', error)
-    }
-  },
-  beforeUnmount() {
-    this.left.abort()
-  },
-  methods: { formatDuration },
+  methods: { fileName, formatDuration },
 }
 </script>
 
@@ -72,25 +69,22 @@ export default {
   gap: 12px;
   width: 100%;
   min-width: 0;
-  padding: 6px 10px 6px 6px;
+  padding: 6px 12px 6px 6px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
-}
-
-button.song-option {
   cursor: pointer;
   transition: background 0.15s ease;
 }
 
-button.song-option:hover {
+.song-option:hover:not(:disabled) {
   background: var(--beacon-hover);
 }
 
-button.song-option:focus-visible {
+.song-option:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 1px;
 }
@@ -98,27 +92,6 @@ button.song-option:focus-visible {
 .song-option--picked {
   border-color: rgba(var(--v-theme-primary), 0.45);
   background: rgba(var(--v-theme-primary), 0.1);
-}
-
-.song-option__cover {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: rgba(var(--v-theme-on-surface), 0.06);
-  color: rgba(var(--v-theme-on-surface), 0.35);
-}
-
-.song-option__image {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .song-option__text {
@@ -131,6 +104,10 @@ button.song-option:focus-visible {
 
 .song-option__title {
   font-weight: 600;
+}
+
+.song-option__there {
+  color: rgb(var(--v-theme-primary));
 }
 
 .song-option__time {

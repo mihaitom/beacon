@@ -206,15 +206,27 @@ def test_an_endless_title_is_cut_not_refused(client, own_library, library_api, m
 
 
 def test_songs_that_belong_to_no_album_together(client, own_library, library_api, musicbrainz):
+    calls, library = library_api
     _, answers = musicbrainz
     on = {"position": 1, "track": [{"id": uid(1), "title": "Harbour", "length": 200_000}]}
     listed = {"id": RELEASE, "title": "Low Tide", "media": [on]}
     answers["recording"] = {"recordings": [{"id": uid(1001), "releases": [listed]}]}
     body = {"files": FILES, "sounds": {"s1": sound(uid(1001))}}
-    [option] = client.post(f"{URL}/songs", json=body).json()["songs"]["s1"]["options"]
-    assert (option["release"], option["track"]) == (RELEASE, uid(1))
-    r = client.post(f"{URL}/songs/search", json={"title": "Harbour", "duration": 200})
-    assert r.json()["options"] == [option]
+    editions = {"editions": [{"release": RELEASE, "album": "al", "songs": 3}]}
+    there = {"path": "A/1.mp3", "disc": 1, "track": 1, "releaseTrack": uid(1)}
+    for path, sent in (
+        ("/songs", body),
+        ("/songs/search", {"title": "Harbour", "duration": 200, "file": "s1"}),
+    ):
+        library += [
+            httpx.Response(200, json=answer) for answer in ({}, editions, {"songs": [there]})
+        ]
+        found = client.post(URL + path, json=sent).json()["songs"]
+        [song] = found["s1"]["songs"] if path == "/songs" else found
+        [option] = song["options"]
+        assert (option["release"], option["track"]) == (RELEASE, uid(1))
+        assert option["there"] == {"songs": 3, "of": 0, "double": "A/1.mp3"}
+        assert [json.loads(c["content"])["without"] for c in calls[-2:]] == [["s1"], ["s1"]]
 
     answers["recording"] = None
     for path, sent in (("/songs", body), ("/songs/search", {"title": "Harbour"})):

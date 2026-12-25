@@ -1,0 +1,355 @@
+<template>
+  <section class="beacon-panel song-detail" :aria-label="title">
+    <header class="song-detail__head">
+      <listen-button
+        :song-id="file.id"
+        :name="title"
+        :load="() => songsToHear([file], false)"
+        :disabled="file.locked === 'unreadable'"
+      />
+      <div class="song-detail__names">
+        <h2 class="text-body-large song-detail__title">{{ title }}</h2>
+        <p class="text-body-small text-medium-emphasis" :title="file.path">{{ about }}</p>
+        <!-- Else the songs below say it. -->
+        <sound-says v-if="!found" :sound="sound" />
+      </div>
+    </header>
+
+    <p v-if="locked" class="text-body-medium text-error">
+      {{ $t(`tagging.locked.${file.locked}`) }}
+    </p>
+    <p v-else-if="written" class="text-body-medium song-detail__written">
+      <v-icon icon="mdi-check-circle" size="18" color="success" />
+      {{ $t('tagging.written') }}
+    </p>
+    <template v-else>
+      <p v-if="failure" class="text-body-medium text-error" role="alert">
+        {{ $t('tagging.single.notChanged', { why: failure }) }}
+      </p>
+      <template v-if="shown">
+        <div>
+          <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichSong') }}</h3>
+          <div class="song-detail__songs">
+            <button
+              v-for="song in songs"
+              :key="song.song"
+              type="button"
+              class="song-detail__song"
+              :class="{ 'song-detail__song--picked': song === shown }"
+              :aria-pressed="song === shown"
+              :disabled="busy"
+              @click="pickSong(song)"
+            >
+              <span class="text-body-medium song-detail__title">{{ song.song }}</span>
+              <span class="text-body-small text-medium-emphasis">
+                {{
+                  song.entries
+                    ? $t(
+                        'tagging.single.entries',
+                        { n: $n(song.entries), total: $n(entries) },
+                        entries,
+                      )
+                    : $t('tagging.single.byName')
+                }}
+              </span>
+            </button>
+          </div>
+        </div>
+        <div>
+          <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichAlbum') }}</h3>
+          <ul class="song-detail__albums">
+            <li v-for="option in shown.options" :key="keyOf(option)">
+              <song-option-card
+                :option="option"
+                :song="shown.song"
+                :picked="keyOf(option) === chosenKey"
+                :disabled="busy"
+                @click="$emit('choose', { kind: 'song', option })"
+              />
+            </li>
+          </ul>
+        </div>
+      </template>
+
+      <form v-if="searchOpen || !songs.length" class="song-detail__search" @submit.prevent="search">
+        <v-text-field
+          v-model="artist"
+          :label="$t('tagging.fields.artist')"
+          variant="solo-filled"
+          density="compact"
+          hide-details
+        />
+        <v-text-field
+          v-model="searched"
+          :label="$t('tagging.fields.title')"
+          variant="solo-filled"
+          density="compact"
+          hide-details
+        />
+        <v-btn
+          type="submit"
+          variant="tonal"
+          rounded="pill"
+          prepend-icon="mdi-magnify"
+          :loading="searching"
+          :disabled="!searched.trim()"
+        >
+          {{ $t('tagging.match.search') }}
+        </v-btn>
+      </form>
+      <p v-if="said" class="text-body-small text-medium-emphasis" role="status">{{ said }}</p>
+
+      <div class="song-detail__others">
+        <v-btn
+          v-if="songs.length"
+          variant="text"
+          size="small"
+          rounded="pill"
+          :append-icon="searchOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          :aria-expanded="searchOpen"
+          @click="searchOpen = !searchOpen"
+        >
+          {{ $t('tagging.match.otherTerms') }}
+        </v-btn>
+        <v-btn
+          v-for="kind in OTHERS"
+          :key="kind"
+          size="small"
+          rounded="pill"
+          :variant="choice.kind === kind ? 'tonal' : 'text'"
+          :aria-pressed="choice.kind === kind"
+          :disabled="busy"
+          @click="$emit('choose', { kind })"
+        >
+          {{ $t(kind === 'keep' ? 'tagging.single.toKeep' : 'tagging.single.toClear') }}
+        </v-btn>
+        <v-btn variant="text" size="small" rounded="pill" :disabled="busy" @click="$emit('trash')">
+          {{ $t('tagging.single.toTrash') }}
+        </v-btn>
+      </div>
+    </template>
+  </section>
+</template>
+
+<script lang="ts">
+import type { PropType } from 'vue'
+import {
+  describeTagError,
+  searchSong,
+  type FoundSong,
+  type HeardSound,
+  type SongAlbums,
+  type SongOption,
+  type TagFile,
+} from '@/services/connect/tagging'
+import { songsToHear } from '@/services/library/listening'
+import type { SongChoice } from '@/services/library/songAssigning'
+import { formatDuration } from '@/services/library/songFormat'
+import { fileName, valueText } from '@/services/library/tagEditing'
+import ListenButton from './ListenButton.vue'
+import SongOptionCard from './SongOptionCard.vue'
+import SoundSays from './SoundSays.vue'
+
+const OTHERS = ['keep', 'clear'] as const
+
+/** What one of the songs could be: which song first, then which of its
+ * albums. Keyed by the file, so what is typed is one file's. */
+export default {
+  name: 'SongAssignDetail',
+  components: { ListenButton, SongOptionCard, SoundSays },
+  props: {
+    file: { type: Object as PropType<TagFile>, required: true },
+    choice: { type: Object as PropType<SongChoice>, required: true },
+    found: { type: Object as PropType<FoundSong>, default: undefined },
+    /** Found by name before, which the page keeps. */
+    named: { type: Array as PropType<SongAlbums[]>, default: () => [] },
+    sound: { type: Object as PropType<HeardSound>, default: undefined },
+    locked: { type: Boolean, default: false },
+    busy: { type: Boolean, default: false },
+    written: { type: Boolean, default: false },
+    failure: { type: String, default: '' },
+  },
+  emits: ['choose', 'trash', 'update:named'],
+  data() {
+    return {
+      OTHERS,
+      /** The song whose albums are shown, by its name. */
+      song: '',
+      searchOpen: false,
+      artist: valueText(this.file.fields.artist),
+      searched: valueText(this.file.fields.title),
+      searching: false,
+      said: '',
+    }
+  },
+  computed: {
+    title(): string {
+      return valueText(this.file.fields.title) || fileName(this.file.path)
+    },
+    about(): string {
+      const { file } = this
+      return [
+        valueText(file.fields.artist),
+        formatDuration(file.duration || null),
+        fileName(file.path),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    },
+    /** Those searched for first: they are what was asked for last. */
+    songs(): SongAlbums[] {
+      const heard = this.found?.songs ?? []
+      return [
+        ...this.named,
+        ...heard.filter(({ song }) => !this.named.some((n) => n.song === song)),
+      ]
+    },
+    entries(): number {
+      return this.songs.reduce((sum, { entries }) => sum + entries, 0)
+    },
+    chosenKey(): string {
+      return this.choice.kind === 'song' ? this.keyOf(this.choice.option) : ''
+    },
+    shown(): SongAlbums | undefined {
+      const chosen = ({ options }: SongAlbums) =>
+        options.some((option) => this.keyOf(option) === this.chosenKey)
+      return (
+        this.songs.find(({ song }) => song === this.song) ??
+        this.songs.find(chosen) ??
+        this.songs[0]
+      )
+    },
+  },
+  methods: {
+    songsToHear,
+    keyOf({ release, track }: SongOption): string {
+      return `${release}/${track}`
+    },
+    /** With its likeliest album, unless something speaks against that. */
+    pickSong(song: SongAlbums): void {
+      this.song = song.song
+      const [option] = song.options
+      this.$emit('choose', song.fits && option ? { kind: 'song', option } : { kind: 'open' })
+    },
+    async search(): Promise<void> {
+      if (this.searching || !this.searched.trim()) return
+      this.searching = true
+      this.said = ''
+      try {
+        const songs = await searchSong({
+          title: this.searched,
+          artist: this.artist,
+          duration: this.file.duration,
+          file: this.file.id,
+        })
+        if (songs[0]) {
+          this.$emit('update:named', songs)
+          this.song = songs[0].song
+        } else this.said = this.$t('tagging.single.none')
+      } catch (error) {
+        this.said = describeTagError(error, this.$t)
+      } finally {
+        this.searching = false
+      }
+    },
+  },
+}
+</script>
+
+<style scoped>
+.song-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.song-detail__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.song-detail__names {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.song-detail__title {
+  font-weight: 600;
+}
+
+.song-detail__written {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.song-detail__step {
+  margin-bottom: 8px;
+}
+
+.song-detail__songs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.song-detail__song {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--beacon-hairline);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.song-detail__song:hover:not(:disabled) {
+  background: var(--beacon-hover);
+}
+
+.song-detail__song:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 1px;
+}
+
+.song-detail__song--picked {
+  border-color: rgba(var(--v-theme-primary), 0.45);
+  background: rgba(var(--v-theme-primary), 0.1);
+}
+
+.song-detail__albums {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.song-detail__search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.song-detail__search > .v-text-field {
+  flex: 1 1 180px;
+}
+
+.song-detail__others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--beacon-hairline);
+}
+</style>

@@ -122,7 +122,10 @@ async def test_all_files_are_asked_about_at_once(musicbrainz):
     }
     files = [file(id, seconds=200) for id in "abc"]
     found = await song_match.heard(files, sounds, Preferences())
-    assert {id: s["options"][0]["release"] for id, s in found.items()} == {"a": uid(1), "b": uid(2)}
+    assert {id: s["songs"][0]["options"][0]["release"] for id, s in found.items()} == {
+        "a": uid(1),
+        "b": uid(2),
+    }
     [(_, params)] = asked
     assert params["query"] == f"rid:({uid(1)} OR {uid(2)})"
 
@@ -139,7 +142,7 @@ async def test_songs_of_one_album_get_the_same_edition(musicbrainz):
     sounds = {id: sound((n, "Harbour", "The Piers")) for id, n in (("a", 1), ("b", 2))}
     files = [file(id, seconds=200) for id in "ab"]
     found = await song_match.heard(files, sounds, Preferences())
-    assert {s["options"][0]["release"] for s in found.values()} == {uid(4)}
+    assert {s["songs"][0]["options"][0]["release"] for s in found.values()} == {uid(4)}
 
 
 async def test_an_edition_with_another_cut_is_not_taken_to_keep_songs_together(musicbrainz):
@@ -152,14 +155,16 @@ async def test_an_edition_with_another_cut_is_not_taken_to_keep_songs_together(m
     sounds = {id: sound((n, "Harbour", "The Piers")) for id, n in (("a", 1), ("b", 2))}
     files = [file(id, seconds=200) for id in "ab"]
     found = await song_match.heard(files, sounds, Preferences())
-    assert found["a"]["options"][0]["release"] == uid(1)
+    assert found["a"]["songs"][0]["options"][0]["release"] == uid(1)
 
 
 async def test_a_song_by_its_name_and_then_by_its_words(musicbrainz):
     asked, answers = musicbrainz
     wanted = {"recordings": [recording(1, on(1))]}
     answers["recording"] = lambda query: wanted if "~1" in query else {"recordings": []}
-    [found] = await song_match.called("Harbuor", "Piers", 200, Preferences())
+    [song] = await song_match.called("Harbuor", "Piers", 200, Preferences())
+    [found] = song["options"]
+    assert song["song"] == "The Piers - Harbour"
     assert (found["title"], found["artist"], found["track"]) == ("Harbour", "The Piers", uid(101))
     assert [params["query"] for _, params in asked[:2]] == [
         'recording:"Harbuor" AND artist:"Piers" AND dur:[193000 TO 207000]',
@@ -174,8 +179,8 @@ async def test_one_as_long_as_the_file_is_found_among_hundreds(musicbrainz):
     live = {"recordings": [recording(1, on(1, seconds=400))]}
     studio = {"recordings": [recording(2, on(2))]}
     musicbrainz[1]["recording"] = lambda query: studio if "dur:" in query else live
-    found = await song_match.called("Harbour", "The Piers", 200, Preferences())
-    assert [option["release"] for option in found] == [uid(2), uid(1)]
+    [found] = await song_match.called("Harbour", "The Piers", 200, Preferences())
+    assert [option["release"] for option in found["options"]] == [uid(2), uid(1)]
 
 
 @pytest.mark.parametrize(("seconds", "clear"), [(200, True), (400, False), (0, True)])
@@ -195,3 +200,79 @@ async def test_no_answer_is_not_no_song(musicbrainz):
     musicbrainz[1]["recording"] = None
     with pytest.raises(tag_match.Unavailable):
         await song_match.called("Harbour", "", 0, Preferences())
+
+
+async def test_each_song_a_sound_may_be_has_albums_of_its_own(musicbrainz):
+    answers = musicbrainz[1]
+    recordings = [recording(n, on(n, group=n)) for n in range(1, 4)]
+    recordings.append(recording(4, on(4), title="Lanterns"))
+    answers["recording"] = {"recordings": recordings}
+    songs = [(n, "Harbour", "The Piers") for n in range(1, 4)]
+    heard = {"a": sound((4, "Lanterns", "The Piers"), *songs)}
+    found = await song_match.heard([file("a", seconds=200)], heard, Preferences())
+    assert found["a"]["clear"] is False
+    assert [(s["song"], s["entries"], len(s["options"])) for s in found["a"]["songs"]] == [
+        ("The Piers - Harbour", 3, 3),
+        ("The Piers - Lanterns", 1, 1),
+    ]
+
+
+def shelves(**songs):
+    """The library with songs of releases, by their number: r1=[...]."""
+    there = {uid(int(name[1:])): listed for name, listed in songs.items()}
+
+    async def editions(releases, _groups):
+        return [tag_match.There(id, len(there[id])) for id in releases if id in there]
+
+    async def songs_of(release):
+        return there[release]
+
+    return song_match.Shelves(editions, songs_of)
+
+
+def song_there(n=0, track=9):
+    return {"path": f"{n}.flac", "disc": 0, "track": track, "releaseTrack": n and uid(100 + n)}
+
+
+async def heard_beside(library, *releases, seconds=200):
+    heard = {"a": sound((1, "Harbour", "The Piers"))}
+    files = [file("a", seconds=seconds)]
+    found = await song_match.heard(files, heard, Preferences(), library)
+    albums = [
+        (o["release"], (o.get("there") or {}).get("double"))
+        for o in found["a"]["songs"][0]["options"]
+    ]
+    return found["a"]["clear"], albums
+
+
+async def test_an_album_the_library_has_part_of_comes_first(musicbrainz):
+    releases = [on(1, date="1990"), on(2, kind="Single", **{"track-count": 12})]
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, *releases)]}
+    assert await heard_beside(shelves()) == (True, [(uid(1), None), (uid(2), None)])
+    assert await heard_beside(shelves(r2=[song_there(7)])) == (
+        True,
+        [(uid(2), ""), (uid(1), None)],
+    )
+    # But not for a cut of another length.
+    longer = [on(1), on(2, seconds=300)]
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, *longer)]}
+    _, albums = await heard_beside(shelves(r2=[song_there(7)]))
+    assert albums[0] == (uid(1), None)
+
+
+async def test_of_an_albums_editions_the_one_the_library_has_is_taken(musicbrainz):
+    releases = [on(1, group=9, date="1990"), on(2, group=9, date="1999")]
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, *releases)]}
+    assert (await heard_beside(shelves(r2=[song_there(7)])))[1] == [(uid(2), "")]
+
+
+async def test_a_song_the_library_has_already_is_not_chosen_beforehand(musicbrainz):
+    first = on(1)
+    first["media"][0]["track-offset"] = 4
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, first, on(2))]}
+    for song in (song_there(1), song_there(track=5)):
+        clear, albums = await heard_beside(shelves(r1=[song]))
+        assert (clear, albums[0]) == (False, (uid(1), song["path"]))
+    # Where another album of it lacks the song, that one is taken.
+    clear, albums = await heard_beside(shelves(r1=[song_there(1)], r2=[song_there(7)]))
+    assert (clear, albums[0]) == (True, (uid(2), ""))

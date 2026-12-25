@@ -16,15 +16,17 @@ import {
   listenToSongs,
   readTags,
   searchSong,
+  type FoundSong,
   type HeardSounds,
+  type SongAlbums,
   type SongOption,
   type TagFile,
 } from '@/services/connect/tagging'
 import { forgetSounds } from '@/services/library/heardSounds'
 import { assignSongs } from '@/services/library/songAssigning'
 import { useAuthStore } from '@/stores/auth'
+import SongAssignDetail from '@/components/tagging/SongAssignDetail.vue'
 import SongAssignRow from '@/components/tagging/SongAssignRow.vue'
-import SoundSays from '@/components/tagging/SoundSays.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
 import TagSongsView from '../TagSongsView.vue'
 
@@ -67,6 +69,17 @@ const optionOf = (release: string, title = 'Song'): SongOption => ({
   types: ['Album'],
 })
 
+const songOf = (options: SongOption[], change: Partial<SongAlbums> = {}): SongAlbums => ({
+  song: 'Artist - Song',
+  entries: 3,
+  fits: true,
+  options,
+  ...change,
+})
+
+const found = (songs: Record<string, FoundSong>) =>
+  vi.mocked(findSongs).mockResolvedValue({ songs })
+
 const sounds = Object.fromEntries(
   ['a', 'b', 'c'].map((id) => [id, { id, sure: true, songs: [] }]),
 ) as HeardSounds
@@ -92,6 +105,8 @@ async function open(query = ''): Promise<void> {
 }
 
 const row = (at: number) => wrapper.findAllComponents(SongAssignRow)[at]!
+const detail = () => wrapper.findComponent(SongAssignDetail)
+const show = (at: number) => row(at).trigger('click')
 
 async function click(text: string, within: { findAll: VueWrapper['findAll'] } = wrapper) {
   await within
@@ -115,15 +130,11 @@ beforeEach(() => {
     .mockResolvedValue(['a', 'b', 'c'].map((id) => fileOf(id)))
   vi.mocked(getAcoustId).mockReset().mockResolvedValue({ state: 'linked' })
   vi.mocked(listenToSongs).mockReset().mockResolvedValue(sounds)
-  vi.mocked(findSongs)
-    .mockReset()
-    .mockResolvedValue({
-      songs: {
-        a: { clear: true, options: [optionOf('r1'), optionOf('r2')] },
-        b: { clear: false, options: [optionOf('r3')] },
-      },
-      verdicts: { a: 'other' },
-    })
+  vi.mocked(findSongs).mockReset()
+  found({
+    a: { clear: true, songs: [songOf([optionOf('r1'), optionOf('r2')])] },
+    b: { clear: false, songs: [songOf([optionOf('r3')])] },
+  })
   vi.mocked(searchSong).mockReset()
   vi.mocked(assignSongs)
     .mockReset()
@@ -153,10 +164,10 @@ describe('TagSongsView', () => {
 
   it('takes another album, or no tags at all, when told to', async () => {
     await open()
-    await click(t('tagging.single.choose'), row(0))
-    await click('Album r2', row(0))
-    await click(t('tagging.single.choose'), row(2))
-    await click(t('tagging.single.toClear'), row(2))
+    await show(0)
+    await click('Album r2', detail())
+    await show(2)
+    await click(t('tagging.single.toClear'), detail())
     await saveButton(2)!.trigger('click')
     expect(assigned().choices).toMatchObject({
       a: { kind: 'song', option: { release: 'r2' } },
@@ -164,46 +175,74 @@ describe('TagSongsView', () => {
     })
   })
 
-  it('judges the sound by the song chosen, not by the old tags', async () => {
-    const songs = [{ id: 'x', title: 'Song', artists: [{ id: '', name: 'Artist' }] }]
-    vi.mocked(listenToSongs).mockResolvedValue({ ...sounds, a: { id: 'a', sure: true, songs } })
-    vi.mocked(searchSong).mockResolvedValue([optionOf('r9', 'Another')])
+  it('shows the first song to decide on, and stays at one somebody is at', async () => {
     await open()
-    const verdict = () => row(0).findComponent(SoundSays).props('verdict')
-    expect(verdict()).toBe('same')
-    await click(t('tagging.single.choose'), row(0))
-    await row(0).find('form').trigger('submit')
-    await flushPromises()
-    await click('Album r9', row(0))
-    expect(verdict()).toBe('other')
-    await click(t('tagging.single.choose'), row(0))
-    await click(t('tagging.single.toKeep'), row(0))
-    expect(verdict()).toBe('other')
+    expect(detail().props('file').id).toBe('b')
+    await click('Album r3', detail())
+    expect(detail().props('file').id).toBe('b')
   })
 
-  it('starts the search with the song heard, else with the tags', async () => {
+  it('takes the album of another song with it, unless something speaks against that', async () => {
+    found({
+      a: {
+        clear: true,
+        songs: [
+          songOf([optionOf('r1')]),
+          songOf([optionOf('r5', 'Other')], { song: 'Artist - Other' }),
+          songOf([optionOf('r6', 'Third')], { song: 'Artist - Third', fits: false }),
+        ],
+      },
+    })
     await open()
-    const typed = async (at: number) => {
-      await click(t('tagging.single.choose'), row(at))
-      return row(at)
-        .findAll('input')
-        .map(({ element }) => element.value)
-    }
-    expect(await typed(0)).toEqual(['Artist', 'Song'])
-    expect(await typed(2)).toEqual(['', 'Title c'])
+    await click('Artist - Other', detail())
+    expect(row(0).props('choice')).toMatchObject({ option: { release: 'r5' } })
+    await click('Artist - Third', detail())
+    expect(row(0).props('choice')).toEqual({ kind: 'open' })
+    expect(detail().text()).toContain('Album r6')
+    expect(saveButton(1)).toBeUndefined()
+  })
+
+  it('says what completes an album there and what would be there twice', async () => {
+    const there = (double: string) => ({ there: { songs: 3, of: 12, double } })
+    found({
+      a: { clear: true, songs: [songOf([{ ...optionOf('r1'), ...there('') }])] },
+      b: {
+        clear: false,
+        songs: [songOf([{ ...optionOf('r3'), ...there('F/old.mp3') }], { fits: false })],
+      },
+    })
+    await open()
+    expect(row(0).text()).toContain(t('tagging.single.completes'))
+    expect(detail().text()).toContain(t('tagging.single.twice', { file: 'old.mp3' }))
+    expect(wrapper.text()).toContain(t('tagging.single.sum.open', { n: 1 }, 1))
+    await click('Album r3', detail())
+    expect(row(1).text()).toContain(t('tagging.single.double'))
+    expect(wrapper.text()).toContain(t('tagging.single.sum.double', { n: 1 }, 1))
+    await show(0)
+    expect(detail().text()).toContain(t('tagging.match.completes', { n: 3, total: 12 }))
   })
 
   it('finds a song by its name where nobody knows its sound', async () => {
-    vi.mocked(searchSong).mockResolvedValue([optionOf('r9', 'Typed')])
+    const typed = songOf([optionOf('r9', 'Typed')], { song: 'Artist - Typed', entries: 0 })
+    vi.mocked(searchSong).mockResolvedValue([typed])
     await open()
-    await click(t('tagging.single.choose'), row(2))
-    const [artist, title] = row(2).findAll('input')
+    await show(2)
+    const [artist, title] = detail().findAll('input')
+    expect(title!.element.value).toBe('Title c')
     await artist!.setValue('Artist')
     await title!.setValue('Typed')
-    await row(2).find('form').trigger('submit')
+    await detail().find('form').trigger('submit')
     await flushPromises()
-    expect(searchSong).toHaveBeenCalledWith({ artist: 'Artist', title: 'Typed', duration: 200 })
-    await click('Album r9', row(2))
+    expect(searchSong).toHaveBeenCalledWith({
+      artist: 'Artist',
+      title: 'Typed',
+      duration: 200,
+      file: 'c',
+    })
+    // Still there after a look at another song.
+    await show(0)
+    await show(2)
+    await click('Album r9', detail())
     expect(saveButton(2)).toBeDefined()
   })
 
@@ -211,8 +250,8 @@ describe('TagSongsView', () => {
     const asked = vi.fn()
     emitter.on('deleteSongs', asked)
     await open()
-    await click(t('tagging.single.choose'), row(2))
-    await click(t('tagging.single.toTrash'), row(2))
+    await show(2)
+    await click(t('tagging.single.toTrash'), detail())
     expect(asked).toHaveBeenCalledWith({ songs: ['c'], name: 'Title c' })
     expect(wrapper.findAllComponents(SongAssignRow)).toHaveLength(3)
     emitter.emit('songsDeleted', { songs: ['c'], albums: [] })
@@ -240,7 +279,8 @@ describe('TagSongsView', () => {
     await open()
     await saveButton(1)!.trigger('click')
     await flushPromises()
-    expect(row(0).text()).toContain(t('tagging.refused.changed'))
+    await show(0)
+    expect(detail().text()).toContain(t('tagging.refused.changed'))
     expect(saveButton(1)!.attributes('disabled')).toBeUndefined()
   })
 

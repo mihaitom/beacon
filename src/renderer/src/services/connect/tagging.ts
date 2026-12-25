@@ -536,12 +536,33 @@ export interface SongOption {
   albumArtist: string
   date: string
   types: string[]
+  /** The library has songs of the album, beside the file. */
+  there?: {
+    songs: number
+    /** How many the album has, 0 when that is not known. */
+    of: number
+    /** The path of the very song, where it is one of them. */
+    double: string
+  }
+}
+
+/** A song with the albums it came out on, the first being the likeliest. */
+export interface SongAlbums {
+  /** "Artist - Title". */
+  song: string
+  /** How many of the sound's recordings are that song; 0 for one searched
+   * for by its name. */
+  entries: number
+  /** The first album has the song in the file's length, and the library lacks
+   * it there. */
+  fits: boolean
+  options: SongOption[]
 }
 
 export interface FoundSong {
-  /** There is no doubt which song it is. */
+  /** There is no doubt which song it is, and nothing against the first album. */
   clear: boolean
-  options: SongOption[]
+  songs: SongAlbums[]
 }
 
 /** Whether AcoustID surely hears the song a file should be. */
@@ -550,8 +571,6 @@ export type SoundVerdict = 'same' | 'other'
 export interface FoundSongs {
   /** Each with where it came out; nothing for a file nobody knows. */
   songs: Record<string, FoundSong>
-  /** Against the files' own tags; nothing where that cannot be said. */
-  verdicts: Record<string, SoundVerdict>
 }
 
 export function findSongs(files: MatchFile[], sounds: HeardSounds): Promise<FoundSongs> {
@@ -566,12 +585,14 @@ export async function searchSong(song: {
   title: string
   artist: string
   duration: number
-}): Promise<SongOption[]> {
-  const { options } = await fetchConnect<{ options: SongOption[] }>(
+  /** The song of the library it is for. */
+  file: string
+}): Promise<SongAlbums[]> {
+  const { songs } = await fetchConnect<{ songs: SongAlbums[] }>(
     '/own-library/tagging/songs/search',
     { method: 'POST', body: song },
   )
-  return options
+  return songs
 }
 
 /** So many at once: a long album on a slow share would take longer than a

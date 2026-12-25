@@ -129,6 +129,8 @@ class SongSearch(BaseModel):
     title: Text
     artist: Text = ""
     duration: float = Field(default=0, ge=0, allow_inf_nan=False)
+    # The song it is for, which says nothing about what else is there.
+    file: Text = ""
 
 
 class ListenRequest(BaseModel):
@@ -214,11 +216,11 @@ def _musicbrainz_refusal(e: Exception) -> HTTPException:
     return HTTPException(status_code=502, detail=MUSICBRAINZ_UNREACHABLE)
 
 
-def _library_of(session: SessionState, files: list[TaggedFile]) -> tag_match.Library:
+def _library_of(session: SessionState, files: list[str]) -> tag_match.Library:
     """What the library has of releases, beside the files themselves."""
 
     async def there(releases: list[str], groups: list[str]) -> list[tag_match.There]:
-        asked = {"releases": releases, "groups": groups, "without": [f.id for f in files]}
+        asked = {"releases": releases, "groups": groups, "without": files}
         body = json.dumps(asked).encode()
         try:
             answer = await _ask_library(session, "POST", "tagging/editions", body)
@@ -233,8 +235,8 @@ def _library_of(session: SessionState, files: list[TaggedFile]) -> tag_match.Lib
     return there
 
 
-async def _songs_there(session: SessionState, release: str, files: list[TaggedFile]) -> list[dict]:
-    asked = {"release": release, "without": [f.id for f in files]}
+async def _songs_there(session: SessionState, release: str, files: list[str]) -> list[dict]:
+    asked = {"release": release, "without": files}
     try:
         answer = await _ask_library(
             session, "POST", "tagging/editions/songs", json.dumps(asked).encode()
@@ -243,6 +245,13 @@ async def _songs_there(session: SessionState, release: str, files: list[TaggedFi
         logger.warning(f"[tagging] the edition is shown without the songs there: {e.detail}")
         return []
     return answer.get("songs") or []
+
+
+def _shelves(session: SessionState, files: list[str]) -> song_match.Shelves:
+    async def songs(release: str) -> list[dict]:
+        return await _songs_there(session, release, files)
+
+    return song_match.Shelves(_library_of(session, files), songs)
 
 
 @router.post("/match")
@@ -260,7 +269,7 @@ async def match(
             tag_match.heard_in(_sounds(req.sounds)),
             tag_match.Preferences.of(settings),
             beside=True,
-            library=_library_of(session, req.files),
+            library=_library_of(session, [f.id for f in req.files]),
         )
     except (tag_match.ReleaseNotFound, tag_match.Unavailable) as e:
         raise _musicbrainz_refusal(e) from e
@@ -276,7 +285,7 @@ async def release(req: ReleaseRequest, session: SessionState = Depends(_administ
     shown = await asyncio.to_thread(
         tag_match.compared, found, _files(req.files), req.chosen, _sounds(req.sounds)
     )
-    songs = await _songs_there(session, found["id"], req.files)
+    songs = await _songs_there(session, found["id"], [f.id for f in req.files])
     return shown | {"there": tag_match.tracks_there(found, songs)}
 
 
@@ -290,25 +299,34 @@ async def fit(req: ReleaseRequest, session: SessionState = Depends(_administrato
 
 
 @router.post("/songs")
-async def songs(req: SongsRequest, settings: dict = Depends(_settings)):
+async def songs(
+    req: SongsRequest,
+    settings: dict = Depends(_settings),
+    session: SessionState = Depends(require_authenticated_session),
+):
     preferences = tag_match.Preferences.of(settings)
     try:
         files, sounds = _files(req.files), _sounds(req.sounds)
-        found = await song_match.heard(files, sounds, preferences)
+        shelves = _shelves(session, [f.id for f in files])
+        found = await song_match.heard(files, sounds, preferences, shelves)
     except tag_match.Unavailable as e:
         raise _musicbrainz_refusal(e) from e
-    said = {f.id: tag_match.heard_against_tags(f, sounds[f.id]) for f in files if f.id in sounds}
-    return {"songs": found, "verdicts": {id: verdict for id, verdict in said.items() if verdict}}
+    return {"songs": found}
 
 
 @router.post("/songs/search")
-async def search_song(req: SongSearch, settings: dict = Depends(_settings)):
+async def search_song(
+    req: SongSearch,
+    settings: dict = Depends(_settings),
+    session: SessionState = Depends(require_authenticated_session),
+):
     preferences = tag_match.Preferences.of(settings)
     try:
-        found = await song_match.called(req.title, req.artist, req.duration, preferences)
+        shelves = _shelves(session, [req.file] if req.file else [])
+        found = await song_match.called(req.title, req.artist, req.duration, preferences, shelves)
     except tag_match.Unavailable as e:
         raise _musicbrainz_refusal(e) from e
-    return {"options": found}
+    return {"songs": found}
 
 
 @router.post("/listen")
