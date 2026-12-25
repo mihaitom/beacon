@@ -177,7 +177,7 @@ func (e *env) search(names ...string) {
 	if len(names) > 0 {
 		all = slices.DeleteFunc(all, func(a store.AlbumGap) bool { return !slices.Contains(names, a.Name) })
 	}
-	if err := e.job.Search(e.ctx, all); err != nil {
+	if err := e.job.Search(e.ctx, all, ""); err != nil {
 		e.t.Fatal(err)
 	}
 	e.work()
@@ -629,7 +629,7 @@ func TestAnAlbumGoneMeanwhileIsNoReasonToStop(t *testing.T) {
 	e.scan()
 	e.mb.match["Two"] = says("r2", year)
 	all, _ := e.store.AlbumGaps(e.ctx)
-	if err := e.job.Search(e.ctx, all); err != nil {
+	if err := e.job.Search(e.ctx, all, ""); err != nil {
 		t.Fatal(err)
 	}
 	os.RemoveAll(filepath.Join(e.root, "One"))
@@ -816,7 +816,7 @@ func TestAWriteWaitsForAScanAndCanBeCalledOff(t *testing.T) {
 	if err := e.job.Discard(e.ctx); !errors.Is(err, ErrBusy) {
 		t.Errorf("%v", err)
 	}
-	if err := e.job.Search(e.ctx, []store.AlbumGap{{ID: "x"}}); !errors.Is(err, ErrBusy) {
+	if err := e.job.Search(e.ctx, []store.AlbumGap{{ID: "x"}}, ""); !errors.Is(err, ErrBusy) {
 		t.Errorf("%v", err)
 	}
 	if err := e.job.Undo(e.ctx); !errors.Is(err, ErrBusy) {
@@ -927,7 +927,7 @@ func TestARestartGoesOnWhereItWas(t *testing.T) {
 	}
 	e.scan()
 	all, _ := e.store.AlbumGaps(e.ctx)
-	if err := e.job.Search(e.ctx, all); err != nil {
+	if err := e.job.Search(e.ctx, all, ""); err != nil {
 		t.Fatal(err)
 	}
 	e.step()
@@ -979,9 +979,9 @@ func TestARestartGoesOnWhereItWas(t *testing.T) {
 	}
 }
 
-// What was in doubt before the judging changed is looked for once more, and
-// only that.
-func TestDoubtsOfAnEarlierJudgingAreLookedForAgain(t *testing.T) {
+// What the judging may think differently of by now is looked for once more,
+// and only that: at first it was the doubtful, then the sure.
+func TestAlbumsOfAnEarlierJudgingAreLookedForAgain(t *testing.T) {
 	e := newEnv(t)
 	names := []string{"Clear", "Incomplete", "Doubtful", "Aside"}
 	for _, n := range names {
@@ -1006,7 +1006,9 @@ func TestDoubtsOfAnEarlierJudgingAreLookedForAgain(t *testing.T) {
 	}
 	if _, err := e.job.change(e.ctx, func(a *album) *album {
 		next := *a
-		next.Judged = 0
+		if next.Judged = 0; a.Clear || a.Incomplete {
+			next.Judged = importing.Judging
+		}
 		return &next
 	}); err != nil {
 		t.Fatal(err)
@@ -1019,6 +1021,22 @@ func TestDoubtsOfAnEarlierJudgingAreLookedForAgain(t *testing.T) {
 		t.Fatalf("%+v", e.mb.asked)
 	}
 	e.is("Aside", Done, "")
+
+	e.mb.asked = nil
+	if _, err := e.job.change(e.ctx, func(a *album) *album {
+		next := *a
+		next.Judged = 2
+		if a.Name == "Doubtful" {
+			next.Clear = false
+		}
+		return &next
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.restart()
+	e.is("Clear", Waiting, "")
+	e.is("Incomplete", Waiting, "")
+	e.is("Doubtful", Found, "")
 }
 
 // An older change of the album is not what became of this one.

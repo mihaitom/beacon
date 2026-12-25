@@ -53,9 +53,13 @@ func (s *Server) bulkSearch(r *http.Request, _ *caller) (any, error) {
 		Albums []string `json:"albums"`
 		Lacks  string   `json:"lacks"`
 		Q      string   `json:"q"`
+		Listen string   `json:"listen"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
+	}
+	if !slices.Contains([]string{"", tagbulk.ListenKnown, tagbulk.ListenAll}, req.Listen) {
+		return nil, badBody("no such way to listen")
 	}
 	if !s.bulk.Available() {
 		return nil, &Error{Status: http.StatusServiceUnavailable, Key: KeyNoMusicBrainz}
@@ -73,7 +77,7 @@ func (s *Server) bulkSearch(r *http.Request, _ *caller) (any, error) {
 		}
 		all = slices.DeleteFunc(all, func(a store.AlbumGap) bool { return !named[a.ID] })
 	}
-	return s.bulkAnswer(r, "", s.bulk.Search(r.Context(), all))
+	return s.bulkAnswer(r, "", s.bulk.Search(r.Context(), all, req.Listen))
 }
 
 func (s *Server) bulkStop(r *http.Request, _ *caller) (any, error) {

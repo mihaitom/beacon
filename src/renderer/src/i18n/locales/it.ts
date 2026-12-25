@@ -668,6 +668,18 @@ export default {
       undoneMany: 'Un album annullato | {n} album annullati',
       notWritten: 'Un album non è stato completato. | {n} album non sono stati completati.',
       notWrittenHint: 'I risultati in Strumenti > Tag e file dicono perché.',
+      listen: {
+        label: 'Controlla anche dal suono',
+        way: { known: 'Usa gli AcoustID presenti', all: 'Riascolta tutto' },
+        hint: {
+          known:
+            'Beacon confronta i brani con i loro tag tramite AcoustID. Vengono ascoltati solo i brani senza AcoustID e gli album le cui durate non tornano.',
+          all: 'Beacon confronta i brani con i loro tag tramite AcoustID e li ascolta tutti, anche quelli che hanno già un AcoustID. È il modo più lungo.',
+        },
+        keyNeeded:
+          'Prima bisogna collegare AcoustID (Impostazioni > Tag e file). Poi puoi continuare.',
+        unknown: 'AcoustID non conosce nessuno dei brani',
+      },
       undo: {
         button: 'Annulla tutto',
         title: 'Annullare un album? | Annullare {n} album?',
@@ -880,6 +892,7 @@ export default {
       mb_releasegroup: 'ID MusicBrainz del gruppo di edizioni',
       mb_artist: 'ID MusicBrainz degli artisti',
       mb_albumartist: 'ID MusicBrainz degli artisti dell’album',
+      acoustid: 'AcoustID',
       mbids: 'ID MusicBrainz',
     },
   },
@@ -977,6 +990,8 @@ export default {
       extra: "Ci sono {have} brani, ma l'edizione ne ha solo {of}",
       pairs: '{have} brani su {of} potrebbero essere un altro',
       score: 'I nomi corrispondono solo al {have} per cento',
+      lengths: '{have} brani su {of} hanno un’altra durata, potrebbe essere un altro album',
+      sound: 'Un brano sembra un altro | {have} brani sembrano altri',
     },
     fromFolders: '{songs} da {n} cartelle',
     akin: 'Forse va con {name}',
@@ -2776,7 +2791,7 @@ export default {
         purpose:
           'Riconoscere dal suono brani della libreria di Beacon, quando un amministratore lo chiede confrontando i tag.',
         sends:
-          'Un’impronta acustica e la durata di ciascuno di quei brani, con la chiave di Beacon e la chiave AcoustID salvata per questa installazione.',
+          'Un’impronta acustica e la durata di ciascuno di quei brani, o l’AcoustID già presente nel file, con la chiave di Beacon e la chiave AcoustID salvata per questa installazione.',
       },
       coverartarchive: {
         name: 'Cover Art Archive',

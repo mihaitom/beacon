@@ -1,6 +1,6 @@
 // Which albums can be written without a look, and which never from the list.
 import { describe, expect, it } from 'vitest'
-import { bulkGroup, canWrite, isOpen } from '../tagBulk'
+import { bulkGroup, canWrite, isOpen, isUnheardOf } from '../tagBulk'
 import { bulkAlbum, effect, NOTHING } from './bulkFixtures'
 
 describe('bulkGroup', () => {
@@ -34,6 +34,10 @@ describe('parts of one album', () => {
     expect(bulkGroup(more, 'missing')).toBe('check')
   })
 
+  it('are looked at where something speaks against it', () => {
+    expect(bulkGroup(bulkAlbum('a', { joins: true, clear: false }), 'missing')).toBe('check')
+  })
+
   it('are looked at when nothing proved it, also when nothing was found', () => {
     const akin = [{ id: 'b', name: 'B' }]
     expect(bulkGroup(bulkAlbum('a', { akin }), 'missing')).toBe('check')
@@ -58,4 +62,11 @@ it('has nothing open once all is written, or nothing was to change', () => {
   expect(isOpen(bulkAlbum('a', { missing: NOTHING, all: NOTHING }))).toBe(false)
   expect(isOpen(bulkAlbum('a', { state: 'written' }))).toBe(false)
   expect(isOpen(bulkAlbum('a', { state: 'waiting' }))).toBe(true)
+})
+
+it('says an album is unheard of only where no song of several is known', () => {
+  expect(isUnheardOf(bulkAlbum('a', { songs: 12, unknown: 12 }))).toBe(true)
+  expect(isUnheardOf(bulkAlbum('a', { songs: 12, unknown: 11 }))).toBe(false)
+  expect(isUnheardOf(bulkAlbum('a', { songs: 1, unknown: 1 }))).toBe(false)
+  expect(isUnheardOf(bulkAlbum('a', { songs: 12 }))).toBe(false)
 })

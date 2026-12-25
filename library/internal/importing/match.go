@@ -42,12 +42,30 @@ type Match struct {
 
 // Judging counts the changes to how connect judges a match (tag_match.py,
 // best). What was doubtful by an earlier one is asked for again.
-const Judging = 2
+const Judging = 3
 
-// Outdated: it was in doubt, and may not be by now.
-func (m *Match) Outdated() bool {
-	return m != nil && !m.Clear && !m.Incomplete && m.Judged < Judging
+// The last changes that took doubts away, and that found new ones: only
+// those change what is thought of a doubtful match, and of a sure one.
+const (
+	fewerDoubts = 2
+	moreDoubts  = 3
+)
+
+// JudgedAnew says whether a match may be thought of differently by now.
+func JudgedAnew(sure bool, judged int) bool {
+	if sure {
+		return judged < moreDoubts
+	}
+	return judged < fewerDoubts
 }
+
+// Outdated: it may be in doubt by now, or no longer.
+func (m *Match) Outdated() bool {
+	return m != nil && JudgedAnew(m.Clear || m.Incomplete, m.Judged)
+}
+
+// DoubtLengths: most songs are of another length than their tracks.
+const DoubtLengths = "lengths"
 
 // Doubt is a reason to look first: have of so many.
 type Doubt struct {
@@ -102,6 +120,35 @@ type MatchRequest struct {
 	// fit without a doubt, and Complete, with none missing.
 	Editions []string `json:"editions,omitempty"`
 	Complete bool     `json:"complete,omitempty"`
+	// Sounds are what a Listener heard in the files, by their id.
+	Sounds map[string]Sound `json:"sounds,omitempty"`
+}
+
+// Sound is what AcoustID knows a song's sound as: nothing without ID.
+type Sound struct {
+	ID    string          `json:"id"`
+	Sure  bool            `json:"sure"`
+	Songs json.RawMessage `json:"songs"` // passed on as it came
+}
+
+// SongSound is a song to be recognised: by the AcoustID its file names, or
+// else by its fingerprint.
+type SongSound struct {
+	ID          string  `json:"id"`
+	AcoustID    string  `json:"acoustid,omitempty"`
+	Fingerprint string  `json:"fingerprint,omitempty"`
+	Duration    float64 `json:"duration"`
+}
+
+// MaxSounds is how many songs a Listener takes at once.
+const MaxSounds = 50
+
+// ErrSoundKey: AcoustID wants a key of the administrator's.
+var ErrSoundKey = errors.New("AcoustID needs to be connected")
+
+// Listener asks AcoustID.
+type Listener interface {
+	Listen(ctx context.Context, songs []SongSound) (map[string]Sound, error)
 }
 
 // Matcher asks MusicBrainz and the cover archives.
@@ -355,8 +402,9 @@ type Connect struct {
 
 // The routes connect answers with.
 const (
-	MatchPath = "/library-import/match"
-	CoverPath = "/library-import/cover"
+	MatchPath  = "/library-import/match"
+	ListenPath = "/library-import/listen"
+	CoverPath  = "/library-import/cover"
 )
 
 // NewConnect is a Matcher for connect at address.
@@ -367,7 +415,10 @@ func NewConnect(address, token string) *Connect {
 		Client: &http.Client{Timeout: 3 * time.Minute}}
 }
 
-var errNone = errors.New("not found")
+var (
+	errNone    = errors.New("not found")
+	errRefused = errors.New("refused")
+)
 
 func (c *Connect) Match(ctx context.Context, r MatchRequest) (*Match, error) {
 	body, err := c.post(ctx, MatchPath, r, 32<<20)
@@ -381,6 +432,20 @@ func (c *Connect) Match(ctx context.Context, r MatchRequest) (*Match, error) {
 		return nil, err
 	}
 	return answer.Match, nil
+}
+
+func (c *Connect) Listen(ctx context.Context, songs []SongSound) (map[string]Sound, error) {
+	body, err := c.post(ctx, ListenPath, map[string]any{"songs": songs}, 32<<20)
+	if errors.Is(err, errRefused) {
+		return nil, ErrSoundKey
+	}
+	if err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Sounds map[string]Sound `json:"sounds"`
+	}
+	return answer.Sounds, json.Unmarshal(body, &answer)
 }
 
 func (c *Connect) Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error) {
@@ -412,6 +477,8 @@ func (c *Connect) post(ctx context.Context, route string, what any, most int64) 
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, fmt.Errorf("connect: %w", errNone)
+	case resp.StatusCode == http.StatusConflict:
+		return nil, fmt.Errorf("connect: %w", errRefused)
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("connect answered %s", resp.Status)
 	case err != nil:

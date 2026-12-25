@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Edit tags in Beacon's own library.** Administrators can edit songs and whole albums, by hand or from MusicBrainz, written straight into the files. You see every change before it is made, and can undo it for 30 days
   - Many albums can be tagged at once: you take over all clear matches together, and albums that need a look are listed separately. Only missing tags are filled in, unless you choose to replace the others too
   - Albums that are incomplete or fell apart are recognised, and the parts can be joined into one
+  - Files that carry another album's tags are noticed by their lengths and, if you like, by their sound through AcoustID. AcoustIDs your files already have can be used for that, or every song is listened to again
   - Tools > Tags & files shows how complete your tags are and which albums lack a year, a cover, a genre or something else
   - Files can be renamed to match their tags, by a path of your choice such as `artist/album/number - title`. Covers and lyrics move along, and downloads from linked servers follow the same path
   - Preferred countries and types of release come first in the matches (Settings > Tags & files)

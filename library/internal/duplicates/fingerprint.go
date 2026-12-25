@@ -207,6 +207,19 @@ func LookupFingerprintArgs(path string) []string {
 		"-vn", "-map", "0:a:0", "-t", "120", "-ac", "2", "-f", "chromaprint", "-fp_format", "base64", "-"}
 }
 
+// LookupFingerprint is that fingerprint of a file, never empty.
+func LookupFingerprint(ctx context.Context, ffmpeg, path string) (string, error) {
+	out, err := exec.CommandContext(ctx, ffmpeg, LookupFingerprintArgs(path)...).Output()
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	value := strings.TrimSpace(string(out))
+	if err == nil && value == "" {
+		err = errors.New("nothing to be heard")
+	}
+	return value, err
+}
+
 func (c *Chromaprint) compute(ctx context.Context, path string) ([]uint32, error) {
 	cmd := exec.CommandContext(ctx, c.FFmpeg, FingerprintArgs(path)...)
 	var stdout, stderr bytes.Buffer

@@ -114,9 +114,9 @@ func TestThatAnAlbumIsIncompleteIsKept(t *testing.T) {
 	}
 }
 
-// What was in doubt before the judging changed is asked for once more, and
-// only that.
-func TestDoubtsOfAnEarlierJudgingAreAskedForAgain(t *testing.T) {
+// What the judging may think differently of by now is asked for once more,
+// and only that: at first it was the doubtful, then the sure.
+func TestAlbumsOfAnEarlierJudgingAreAskedForAgain(t *testing.T) {
 	e := newEnv(t)
 	for i, name := range []string{"Clear", "Incomplete", "Doubtful"} {
 		e.part(name, name, i+1)
@@ -135,7 +135,9 @@ func TestDoubtsOfAnEarlierJudgingAreAskedForAgain(t *testing.T) {
 		t.Fatalf("%+v", e.matcher.asked)
 	}
 	for key, m := range e.job.matched {
-		m.Judged = 0
+		if m.Judged = 0; m.Clear || m.Incomplete {
+			m.Judged = Judging
+		}
 		e.job.keepAnswer(e.ctx, key, nil, m)
 	}
 	for range 2 {
@@ -144,6 +146,16 @@ func TestDoubtsOfAnEarlierJudgingAreAskedForAgain(t *testing.T) {
 		if len(e.matcher.asked) != 1 || e.matcher.asked[0].Files[0].Album != "Doubtful" {
 			t.Fatalf("%+v", e.matcher.asked)
 		}
+	}
+	for key, m := range e.job.matched {
+		m.Judged = 2
+		e.job.keepAnswer(e.ctx, key, nil, m)
+	}
+	e.matcher.asked = nil
+	e.restart()
+	e.arrive()
+	if len(e.matcher.asked) != 2 || slices.ContainsFunc(e.matcher.asked, func(r MatchRequest) bool { return r.Files[0].Album == "Doubtful" }) {
+		t.Fatalf("%+v", e.matcher.asked)
 	}
 }
 

@@ -60,8 +60,9 @@ export default {
       )
     },
     hint(): string {
-      const { state, unreachable } = this.run
+      const { state, unreachable, keyNeeded } = this.run
       if (unreachable) return this.$t('tagging.bulk.unreachable')
+      if (keyNeeded && state === 'stopped') return this.$t('tagging.bulk.listen.keyNeeded')
       if (state === 'searching') return this.$t('tagging.bulk.searchHint')
       return state === 'writing' || state === 'undoing' ? this.$t('tagging.bulk.leaveHint') : ''
     },

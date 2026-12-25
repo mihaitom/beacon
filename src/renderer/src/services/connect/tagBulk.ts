@@ -9,6 +9,10 @@ import { describeTagRefusal, type AlbumFilter, type ReleaseCandidate } from './t
 /** What is taken from a match: only values a song has none for, or all. */
 export type BulkMode = 'missing' | 'all'
 
+/** How the songs are listened to: not at all, by the AcoustIDs the files name
+ * and only the others by ear, or every one by ear. */
+export type BulkListen = '' | 'known' | 'all'
+
 export type BulkRunState = 'searching' | 'stopped' | 'ready' | 'writing' | 'undoing'
 
 export type BulkAlbumState =
@@ -77,6 +81,8 @@ export interface BulkAlbum {
   akin?: { id: string; name: string }[]
   /** Not in the run, but by all appearances a part of the same album. */
   beside?: { id: string; name: string }[]
+  /** Songs listened to that AcoustID does not know. */
+  unknown?: number
 }
 
 export interface BulkRun {
@@ -92,6 +98,8 @@ export interface BulkRun {
   undoable: number
   /** The music folder cannot be reached, and all waits for it. */
   unreachable: boolean
+  /** Stopped, as AcoustID has to be connected first. */
+  keyNeeded?: boolean
   /** Asked with it, the next answer has only what changed since. */
   rev: string
   full: boolean
@@ -123,7 +131,8 @@ function post(what: string, body?: object): Promise<BulkRun | null> {
 }
 
 /** Refused with `busy` while tags are written, `nothing` without albums. */
-export const searchBulk = (target: BulkTarget) => post('search', target)
+export const searchBulk = (target: BulkTarget, listen: BulkListen = '') =>
+  post('search', { ...target, listen })
 export const stopBulk = () => post('stop')
 export const resumeBulk = () => post('resume')
 export const writeBulk = (albums: string[], mode: BulkMode) => post('write', { albums, mode })
@@ -171,8 +180,8 @@ export function bulkGroup(album: BulkAlbum, mode: BulkMode): BulkGroup | null {
       if (album.akin?.length) return 'check'
       if (!hasEffect(album[mode])) return 'unchanged'
       if (album[mode].regroups) return 'check'
-      if (album.joins) return 'join'
-      return album.clear || album.incomplete ? 'clear' : 'check'
+      if (!album.clear && !album.incomplete) return 'check'
+      return album.joins ? 'join' : 'clear'
     default:
       return album.state
   }
@@ -190,6 +199,12 @@ export function canWrite(album: BulkAlbum, mode: BulkMode): boolean {
 export function isOpen(album: BulkAlbum): boolean {
   if (album.state === 'found') return hasEffect(album.all)
   return album.state === 'waiting' || album.state === 'unavailable' || album.state === 'failed'
+}
+
+/** An album AcoustID knows not one song of. Rare music is like that, and so
+ * are files of another album than their tags say. */
+export function isUnheardOf({ unknown = 0, songs }: BulkAlbum): boolean {
+  return songs >= 3 && unknown >= songs
 }
 
 type Translate = (key: string, named: Record<string, unknown>) => string

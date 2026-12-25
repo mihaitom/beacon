@@ -12,6 +12,8 @@ type BulkRun struct {
 	ID        string
 	CreatedAt int64
 	Searching bool
+	// Listen is how it listens to the songs, as internal/tagbulk names it.
+	Listen string
 }
 
 // BulkAlbum is an album of it, both parts as internal/tagbulk writes them.
@@ -30,8 +32,8 @@ func (s *Store) ReplaceBulkRun(ctx context.Context, r BulkRun, albums []BulkAlbu
 		if err := dropBulk(ctx, tx); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO tag_bulk (id, created_at, searching) VALUES (?, ?, ?)`,
-			r.ID, r.CreatedAt, r.Searching); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO tag_bulk (id, created_at, searching, listen) VALUES (?, ?, ?, ?)`,
+			r.ID, r.CreatedAt, r.Searching, r.Listen); err != nil {
 			return err
 		}
 		for i, a := range albums {
@@ -121,7 +123,7 @@ func (s *Store) SwapBulkAlbums(ctx context.Context, gone []string, added, others
 // LoadBulkRun is the run and its albums in order, or nil without one.
 func (s *Store) LoadBulkRun(ctx context.Context) (*BulkRun, []BulkAlbum, error) {
 	var r BulkRun
-	err := s.db.QueryRowContext(ctx, `SELECT id, created_at, searching FROM tag_bulk`).Scan(&r.ID, &r.CreatedAt, &r.Searching)
+	err := s.db.QueryRowContext(ctx, `SELECT id, created_at, searching, listen FROM tag_bulk`).Scan(&r.ID, &r.CreatedAt, &r.Searching, &r.Listen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil
 	}

@@ -192,6 +192,25 @@ file at once. Writing and history are the same as for an album.
 - At most three requests a second. Free for non-commercial use.
 - Beacon has to be registered at acoustid.org first, by the maintainer.
 
+**With many albums** (2026-12-25, `tagbulk/listen.go`) it is a switch of the
+search, "Check by sound too", and confirms rather than finds:
+
+- What it hears is compared with the track each file was matched to. Another
+  song, by title and artist and with a score of 0.9 or more, is a doubt. The
+  same song under another recording is none, as AcoustID lists many twice.
+- It decides on a match only for files without a title and ids: a recording is
+  on many releases, and cannot say which one somebody has.
+- By the AcoustIDs the files have, or all heard anew. The first saves reading
+  and decoding the files, not the question to AcoustID. In a sample of 400
+  songs 73 % had one.
+- An AcoustID in a file is a tag like the others and may be as wrong. Where
+  most lengths are others, the songs are heard anew in any case.
+- A song AcoustID does not know is no doubt: rare music is like that. That it
+  knows none of an album's is said beside it.
+- The id is written with the other tags (`ACOUSTID_ID`) where the song is the
+  one the tags say.
+- Without a key the search stops and says so, rather than fail every album.
+
 ### Covers
 
 From the Cover Art Archive, 1200 pixels, with the choice to fill in only
@@ -294,7 +313,12 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   the question before adding has a switch for it. A length MusicBrainz does
   not have says nothing, and another one than the file's is no doubt where the
   file's tags name that very track by id and title: in a library of 15,000
-  albums most doubts were only that. The page still shows both lengths. Such a
+  albums most doubts were only that. Unless it is most of them (2026-12-25):
+  three songs or more, and more than half of those with a known length, are a
+  doubt whatever the tags say. An album of cover versions with every tag and
+  id of the original had been a clear match with 100 points; 8 of its 12
+  lengths were others. It holds for about 1 in 50 albums of three songs or
+  more. The page still shows both lengths. Such a
   change to the rules raises `importing.Judging`, and what was in doubt is
   asked for once more after the update, here and in tagging many albums.
   Answers are

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -470,12 +469,11 @@ func (s *Server) tagsFingerprints(r *http.Request, _ *caller) (any, error) {
 	}
 	out := []TagFingerprint{}
 	for _, song := range songs {
-		cmd := exec.CommandContext(r.Context(), loudness.FFmpeg(), duplicates.LookupFingerprintArgs(song.path)...)
-		fp, err := cmd.Output()
+		value, err := duplicates.LookupFingerprint(r.Context(), loudness.FFmpeg(), song.path)
 		if r.Context().Err() != nil {
 			return nil, r.Context().Err()
 		}
-		if value := strings.TrimSpace(string(fp)); err == nil && value != "" {
+		if err == nil {
 			out = append(out, TagFingerprint{ID: song.id, Fingerprint: value, Duration: song.duration})
 		} else {
 			s.log.Warn("no fingerprint for a song", "path", song.path, "err", err)

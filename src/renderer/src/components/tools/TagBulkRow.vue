@@ -42,6 +42,7 @@ import type { Song } from '@/types/library'
 import {
   bulkGroup,
   describeBulkRefusal,
+  isUnheardOf,
   type BulkAlbum,
   type BulkMode,
 } from '@/services/connect/tagBulk'
@@ -129,10 +130,14 @@ export default {
         songs && songs < this.album.songs
           ? this.$t('tagging.inSongs', { n: this.$n(songs) }, songs)
           : '',
+        this.unheardOf,
         this.locked,
       ]
         .filter(Boolean)
         .join(' · ')
+    },
+    unheardOf(): string {
+      return isUnheardOf(this.album) ? this.$t('tagging.bulk.listen.unknown') : ''
     },
     reasons(): string[] {
       return this.album.doubts.map(({ kind, have, of }) =>
@@ -144,6 +149,7 @@ export default {
         describeAkin(this.album.akin, this.$t),
         ...this.reasons,
         this.album[this.mode].regroups ? this.$t('tagging.bulk.regroups') : '',
+        this.unheardOf,
         this.locked,
       ]
         .filter(Boolean)

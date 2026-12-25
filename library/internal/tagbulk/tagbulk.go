@@ -23,7 +23,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/importing"
+	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 )
@@ -102,6 +104,9 @@ type Album struct {
 	Akin []Ref `json:"akin"`
 	// Beside are albums not in the run that may be parts of it.
 	Beside []Ref `json:"beside"`
+	// Unknown is how many of its songs were listened to and AcoustID does
+	// not know. No doubt: that is common for rare music.
+	Unknown int `json:"unknown"`
 }
 
 // Part is an album of the library that is searched for with others as one.
@@ -137,6 +142,10 @@ type Run struct {
 	Undoable  int      `json:"undoable"`
 	// Unreachable: a library's folder is, and all waits for it.
 	Unreachable bool `json:"unreachable"`
+	// Listen is how it listens to the songs, "" for not at all.
+	Listen string `json:"listen"`
+	// KeyNeeded: it was stopped as AcoustID wants a key first.
+	KeyNeeded bool `json:"keyNeeded"`
 	// Rev names this state. Full is false for only what changed since one.
 	Rev    string  `json:"rev"`
 	Full   bool    `json:"full"`
@@ -192,9 +201,9 @@ func (a *album) busy() bool { return a.State == Queued || a.State == Writing }
 
 func (a *album) unsearched() bool { return a.State == Waiting || a.State == Unavailable }
 
-// outdated: it was in doubt, and may not be by now.
+// outdated: it may be in doubt by now, or no longer.
 func (a *album) outdated() bool {
-	return a.State == Found && !a.Clear && !a.Incomplete && a.Judged < importing.Judging
+	return a.State == Found && importing.JudgedAnew(a.Clear || a.Incomplete, a.Judged)
 }
 
 // anew is an album to be looked for once more.
@@ -275,6 +284,7 @@ type Job struct {
 	pausedTo  time.Time
 	// unreachable: pausedTo is for a library's folder to come back.
 	unreachable bool
+	keyNeeded   bool
 
 	// The worker's alone: albums written since the last regrouping, when the
 	// first of them was, and until when nothing is tried after a refusal.
@@ -286,12 +296,17 @@ type Job struct {
 	now  func() time.Time
 	// How long a change waits for others to be over before it tries again.
 	patience time.Duration
+	// fingerprint is what AcoustID looks a file up by.
+	fingerprint func(ctx context.Context, path string) (string, error)
 }
 
 // New is a job without a run until Load; matcher may be nil without connect.
 func New(s *store.Store, t *tagging.Job, matcher importing.Matcher, log *slog.Logger) *Job {
 	return &Job{store: s, tagging: t, matcher: matcher, log: log, at: map[string]int{},
-		wake: make(chan struct{}, 1), now: time.Now, patience: time.Second}
+		wake: make(chan struct{}, 1), now: time.Now, patience: time.Second,
+		fingerprint: func(ctx context.Context, path string) (string, error) {
+			return duplicates.LookupFingerprint(ctx, loudness.FFmpeg(), path)
+		}}
 }
 
 // WithRules is needed before Run.
@@ -315,7 +330,7 @@ func (j *Job) begin(run *store.BulkRun, albums []*album) {
 	if j.cancelAsk != nil {
 		j.cancelAsk()
 	}
-	j.run, j.late = run, nil
+	j.run, j.late, j.keyNeeded = run, nil, false
 	j.rev, j.progress = 0, Progress{}
 	j.list(albums)
 }
@@ -437,7 +452,7 @@ func (j *Job) Status(ctx context.Context, since string) (*Run, error) {
 		}
 	}
 	out := &Run{ID: j.run.ID, CreatedAt: j.run.CreatedAt, State: j.state(), Total: len(j.albums),
-		Rev: fmt.Sprintf("%s.%d", j.nonce, j.rev), Full: full, Albums: []Album{}}
+		Rev: fmt.Sprintf("%s.%d", j.nonce, j.rev), Full: full, Listen: j.run.Listen, KeyNeeded: j.keyNeeded, Albums: []Album{}}
 	out.Unreachable = j.unreachable && out.State != RunReady && out.State != RunStopped
 	if out.State == RunWriting || out.State == RunUndoing {
 		out.Writing = j.progress
@@ -534,8 +549,9 @@ func (j *Job) followHistory(ctx context.Context) error {
 	return err
 }
 
-// Search starts a run over albums, in place of the one there is.
-func (j *Job) Search(ctx context.Context, chosen []store.AlbumGap) error {
+// Search starts a run over albums, in place of the one there is. listen is
+// "", ListenKnown or ListenAll.
+func (j *Job) Search(ctx context.Context, chosen []store.AlbumGap, listen string) error {
 	j.changing.Lock()
 	defer j.changing.Unlock()
 	if j.Writing() {
@@ -544,7 +560,7 @@ func (j *Job) Search(ctx context.Context, chosen []store.AlbumGap) error {
 	if len(chosen) == 0 {
 		return ErrNothing
 	}
-	run := &store.BulkRun{ID: store.NewID(), CreatedAt: j.now().Unix(), Searching: true}
+	run := &store.BulkRun{ID: store.NewID(), CreatedAt: j.now().Unix(), Searching: true, Listen: listen}
 	albums, err := j.gather(ctx, chosen)
 	if err != nil {
 		return err
@@ -621,7 +637,7 @@ func (j *Job) setSearching(ctx context.Context, on bool) error {
 	run := *j.run
 	run.Searching = on
 	j.run = &run
-	j.pausedTo = time.Time{}
+	j.pausedTo, j.keyNeeded = time.Time{}, false
 	if !on && j.cancelAsk != nil {
 		j.cancelAsk()
 	}
@@ -658,7 +674,7 @@ func (j *Job) Write(ctx context.Context, ids []string, mode string) error {
 
 // again are the failures that only another look at the files or another
 // question gets past.
-var again = []string{tagging.KeyChanged, keyNoAnswer, keyUnreadable, keyCoverLeft, keyTooMany}
+var again = []string{tagging.KeyChanged, keyNoAnswer, keyNoSound, keyUnreadable, keyCoverLeft, keyTooMany}
 
 // retry is what trying a failed album again comes down to. Once anything was
 // written into its files, the values worked out before are for other ones.

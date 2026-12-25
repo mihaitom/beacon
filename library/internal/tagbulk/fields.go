@@ -177,7 +177,7 @@ func comparable(field, value string) string {
 			return strconv.Itoa(n)
 		}
 	}
-	if strings.HasPrefix(field, "mb_") {
+	if strings.HasPrefix(field, "mb_") || field == "acoustid" {
 		return strings.ToLower(value)
 	}
 	return value

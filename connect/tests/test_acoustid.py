@@ -344,3 +344,21 @@ async def test_a_busy_server_in_front_of_it_is_asked_again(linked):
 async def test_a_result_without_a_score_is_left_out(linked):
     linked[1]["lookup"] = results({"score": "high", "recordings": [{"id": "r"}]})
     assert (await acoustid.listen(LIBRARY, [song("a")]))["a"].recordings == []
+
+
+async def test_a_known_id_is_looked_up_without_a_fingerprint(linked):
+    asked, answers, _ = linked
+    recording = {"id": "r1", "title": "Harbour", "artists": [{"id": "a1", "name": "The Piers"}]}
+    answers["lookup"] = results({"id": "t1", "score": 1.0, "recordings": [recording]})
+    heard = await acoustid.listen(LIBRARY, [{"id": "s1", "acoustid": "t1"}])
+    [request] = asked
+    form = parse_qs(request.content.decode())
+    assert form["trackid"] == ["t1"] and "fingerprint" not in form
+    assert (heard["s1"].id, heard["s1"].sure, heard["s1"].songs) == ("t1", True, [recording])
+
+
+async def test_a_sound_that_is_only_much_alike_is_not_sure(linked):
+    linked[1]["lookup"] = results({"id": "t1", "score": 0.85, "recordings": [{"id": "r1"}]})
+    song = {"id": "s1", "fingerprint": "AQ", "duration": 200}
+    heard = (await acoustid.listen(LIBRARY, [song]))["s1"]
+    assert (heard.sure, heard.recordings) == (False, ["r1"])

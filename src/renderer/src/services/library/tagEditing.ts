@@ -216,6 +216,7 @@ export const FIELD_GROUPS: readonly { key: string; fields: readonly string[] }[]
   { key: 'compilation', fields: ['compilation'] },
   { key: 'comment', fields: ['comment'] },
   { key: 'mbids', fields: ['mb_recording', 'mb_releasetrack', 'mb_release', 'mb_releasegroup'] },
+  { key: 'acoustid', fields: ['acoustid'] },
 ]
 
 const GROUP_OF = new Map(FIELD_GROUPS.flatMap(({ key, fields }) => fields.map((f) => [f, key])))

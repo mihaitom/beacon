@@ -49,6 +49,17 @@ class File:
 
 
 @dataclass(frozen=True)
+class Sound:
+    """What AcoustID knows a file's sound as (acoustid.Heard)."""
+
+    # AcoustID's own id, not a recording's.
+    id: str = ""
+    sure: bool = False
+    # {id, title, artists: [{id, name}]}
+    songs: list[dict] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class Track:
     id: str
     disc: int
@@ -1098,6 +1109,95 @@ _CLEAR_SCORE = 90
 _LIKELY_SCORE = 50
 
 
+# So many songs, and more than half of those with a known length, have to be
+# of another one: then it is another album under these tags. Single ones are
+# common on the right album. In a library of 18,800 albums this holds for
+# about 1 in 50 of those with three songs or more.
+_FEWEST_OFF = 3
+
+
+def _other_lengths(files: list[File], pairs: dict[str, Pair]) -> tuple[int, int]:
+    """How many songs are of another length than their track, of how many."""
+    same = [_length_match(f, track) for f in files if (p := pairs.get(f.id)) and (track := p.track)]
+    known = [s for s in same if s is not None]
+    return known.count(False), len(known)
+
+
+def _sounds_like(sound: Sound, track: Track) -> bool | None:
+    """Whether AcoustID hears the track in a file, None where it cannot say."""
+    if track.recording and any(song.get("id") == track.recording for song in sound.songs):
+        return True
+    # The same song is there as several recordings, some without a name.
+    named = [song for song in sound.songs if song.get("title")]
+    if not named or not track.title:
+        return None
+    return any(_same_named(song, track) for song in named)
+
+
+def _same_named(song: dict, track: Track) -> bool:
+    # MusicBrainz often files "Song (Live)" and "Song" under one sound.
+    heard, listed = _title_key(song["title"])[0], _title_key(track.title)[0]
+    longer, shorter = sorted((heard, listed), key=len, reverse=True)
+    if not longer.startswith(shorter) and _ratio(heard, listed) < _SAME_TITLE:
+        return False
+    credit = _credit(track.raw) or _credit(track.raw.get("recording") or {})
+    ids = {(part.get("artist") or {}).get("id") for part in credit}
+    names = [name for part in credit if (name := _credit_name(part))]
+    artists = song.get("artists") or []
+    if not artists or not names:
+        return True
+    return any(
+        (artist.get("id") and artist["id"] in ids)
+        or any(similar(artist.get("name") or "", name) >= _SAME_TITLE for name in names)
+        for artist in artists
+    )
+
+
+def _against(files: list[File], pairs: dict[str, Pair], sounds: dict[str, Sound]) -> list[dict]:
+    """The doubts that hold whatever the tags say: they may all be right for
+    the album, and on the files of another one."""
+    found = []
+    off, of = _other_lengths(files, pairs)
+    if off >= _FEWEST_OFF and off * 2 > of:
+        found.append({"kind": "lengths", "have": off, "of": of})
+    said = [
+        (sound, _sounds_like(sound, track))
+        for f in files
+        if (sound := sounds.get(f.id)) and (p := pairs.get(f.id)) and (track := p.track)
+    ]
+    other = sum(alike is False and sound.sure for sound, alike in said)
+    if other:
+        found.append({"kind": "sound", "have": other, "of": len(files)})
+    return found
+
+
+def _with_sound(
+    shown: dict[str, dict], pairs: dict[str, Pair], sounds: dict[str, Sound]
+) -> dict[str, dict]:
+    """The tags with AcoustID's id, where it hears that very song."""
+    out = {}
+    for id, values in shown.items():
+        sound, track = sounds.get(id), pairs[id].track
+        if values and sound and track and sound.sure and sound.id and _sounds_like(sound, track):
+            values = {**values, "acoustid": [sound.id]}
+        out[id] = values
+    return out
+
+
+def _by_ear(files: list[File], sounds: dict[str, Sound]) -> dict[str, list[str]]:
+    """The recordings of files whose tags say nothing. For all others the
+    sound only confirms: a recording is on many releases, and cannot say
+    which one somebody has."""
+    return {
+        f.id: [song["id"] for song in sound.songs]
+        for f in files
+        if (sound := sounds.get(f.id))
+        and sound.songs
+        and _NO_TITLE.fullmatch(f.title.strip())
+        and not (mbid(f.mb_recording) or mbid(f.mb_releasetrack))
+    }
+
+
 def doubts(release: dict, pairs: dict[str, Pair], points: int) -> list[dict]:
     """Why somebody should look before the files are taken for this release;
     empty for a clear match. Each with how many of how many."""
@@ -1112,24 +1212,33 @@ def doubts(release: dict, pairs: dict[str, Pair], points: int) -> list[dict]:
     return [{"kind": kind, "have": have, "of": of} for kind, have, of, holds in found if holds]
 
 
-def _verdict(release: dict, files: list[File], want: Wanted) -> dict | None:
+def _verdict(
+    release: dict, files: list[File], want: Wanted, sounds: dict[str, Sound] | None = None
+) -> dict | None:
     """A release for files nobody has looked at yet, None for one that is
     more likely another album; one the files name is never that. `incomplete` is an album of which songs are
     missing, but those there are fit it without a doubt."""
-    shown = matched(release, files, want=want)
+    sounds = sounds or {}
+    by_ear = _by_ear(files, sounds)
+    shown = matched(release, files, heard=by_ear, want=want)
     points = shown["release"]["score"]
     # How many songs are there says nothing against the album.
     fitting = score(release, files, replace(want, count=0))
     if not shown["release"]["own"] and max(points, fitting) < _LIKELY_SCORE:
         return None
-    against = doubts(release, pair(release, files), points)
+    pairs = pair(release, files, heard=by_ear)
+    against = doubts(release, pairs, points) + _against(files, pairs, sounds)
     kinds = {doubt["kind"] for doubt in against}
-    incomplete = "missing" in kinds and not kinds & {"extra", "pairs"} and fitting >= _CLEAR_SCORE
+    incomplete = (
+        "missing" in kinds
+        and not kinds & {"extra", "pairs", "lengths", "sound"}
+        and fitting >= _CLEAR_SCORE
+    )
     if incomplete:
         against = [doubt for doubt in against if doubt["kind"] == "missing"]
     return {
         "release": shown["release"],
-        "fields": shown["fields"],
+        "fields": _with_sound(shown["fields"], pairs, sounds),
         "clear": not against,
         "incomplete": incomplete,
         "doubts": against,
@@ -1137,19 +1246,26 @@ def _verdict(release: dict, files: list[File], want: Wanted) -> dict | None:
 
 
 async def best(
-    files: list[File], artist: str = "", album: str = "", preferences: Preferences = Preferences()
+    files: list[File],
+    artist: str = "",
+    album: str = "",
+    preferences: Preferences = Preferences(),
+    sounds: dict[str, Sound] | None = None,
 ) -> dict | None:
     """The likeliest release with the tags that follow, for files nobody has
-    looked at yet. `artist` and `album` are for files that name neither."""
-    found = await candidates(files, artist, album, preferences=preferences)
+    looked at yet. `artist` and `album` are for files that name neither.
+    `sounds` are what AcoustID hears in the files, where it was asked."""
+    by_ear = _by_ear(files, sounds or {})
+    found = await candidates(files, artist, album, heard=by_ear, preferences=preferences)
     likely = None
     release = await _still_there(found[0]["id"]) if found else None
     if release:
-        likely = await asyncio.to_thread(_verdict, release, files, wanted(files, artist, album))
+        want = wanted(files, artist, album)
+        likely = await asyncio.to_thread(_verdict, release, files, want, sounds)
         # The edition the files name is never exchanged for another.
         if found[0]["own"] or (likely and (likely["clear"] or likely["incomplete"])):
             return likely
-    return await _part_of(files, artist, album, preferences) or likely
+    return await _part_of(files, artist, album, preferences, sounds) or likely
 
 
 async def best_of(
@@ -1191,7 +1307,11 @@ _PRIMARY_TYPES = ("Album", "EP", "Single")
 
 
 async def _part_of(
-    files: list[File], artist: str, album: str, preferences: Preferences
+    files: list[File],
+    artist: str,
+    album: str,
+    preferences: Preferences,
+    sounds: dict[str, Sound] | None = None,
 ) -> dict | None:
     """The album the songs are surely from, where the likeliest release is
     not it: a single is often called like its album, and fits a few songs
@@ -1200,23 +1320,27 @@ async def _part_of(
     found = None
     if want.album:
         groups = await _groups_named(files, want, preferences)
-        found = await _surely_on(groups, files, want, preferences)
+        found = await _surely_on(groups, files, want, preferences, sounds)
     if not found and not any(f.album.strip() for f in files):
         # What the folder is called need not be an album.
         groups = await _groups_with(files, want, preferences)
-        found = await _surely_on(groups, files, replace(want, album=""), preferences)
+        found = await _surely_on(groups, files, replace(want, album=""), preferences, sounds)
     return found
 
 
 async def _surely_on(
-    groups: list[str], files: list[File], want: Wanted, preferences: Preferences
+    groups: list[str],
+    files: list[File],
+    want: Wanted,
+    preferences: Preferences,
+    sounds: dict[str, Sound] | None = None,
 ) -> dict | None:
     unnumbered = [replace(f, track="", disc="") for f in files]
     for group in groups:
         async for release, _ in _holding_all(group, files, set(), preferences, by_number=True):
             # Titles and lengths decide: another edition may count differently.
             for listed in (files, unnumbered):
-                verdict = await asyncio.to_thread(_verdict, release, listed, want)
+                verdict = await asyncio.to_thread(_verdict, release, listed, want, sounds)
                 if verdict and (verdict["clear"] or verdict["incomplete"]):
                     return verdict
     return None
@@ -1423,6 +1547,7 @@ async def best_together(
     artist: str = "",
     album: str = "",
     preferences: Preferences = Preferences(),
+    sounds: dict[str, Sound] | None = None,
 ) -> dict | None:
     """As best(), for the files of several albums that may be parts of one:
     the edition that holds all of them, however many songs are missing. None
@@ -1434,11 +1559,13 @@ async def best_together(
     for group in groups:
         async for release, listed in _holding_all(group, files, own, preferences):
             shown = await asyncio.to_thread(matched, release, listed, want=want)
+            pairs = await asyncio.to_thread(pair, release, listed)
+            against = _against(listed, pairs, sounds or {})
             return {
                 "release": shown["release"],
-                "fields": shown["fields"],
-                "clear": True,
-                "doubts": [],
+                "fields": _with_sound(shown["fields"], pairs, sounds or {}),
+                "clear": not against,
+                "doubts": against,
                 "joins": True,
             }
     return None

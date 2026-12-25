@@ -37,6 +37,7 @@ const (
 // The keys of a failure that is not tagging's.
 const (
 	keyNoAnswer = "musicbrainz_unreachable"
+	keyNoSound  = "acoustid_unreachable"
 	keyNoCover  = "cover_unreachable"
 	keyCoverOut = "cover_gone"
 	// The tags are written, the picture could not be had.
@@ -251,10 +252,16 @@ func (j *Job) search(ctx context.Context, a *album) {
 	case errors.Is(err, errNotOne):
 		j.takeApart(ctx, a)
 		return
+	case errors.Is(err, importing.ErrSoundKey):
+		j.awaitKey(ctx)
+		return // it still waits
 	case errors.Is(err, errNoAnswer):
 		j.unanswered(a.Name, err, &next.awayAt, &next.tries)
 		if next.State = Unavailable; next.tries >= maxTries {
 			next.State, next.Error = Failed, keyNoAnswer
+			if errors.Is(err, errNoSound) {
+				next.Error = keyNoSound
+			}
 		}
 	case err != nil:
 		j.fail(next, err)
@@ -358,7 +365,10 @@ func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 	if len(files) > importing.MaxMatched && (!a.joined() || a.ChangeID != "") {
 		return &next, nil, refusal(keyTooMany)
 	}
-	match, err := j.ask(ctx, files, a.joined())
+	match, sounds, err := j.recognise(ctx, files, a.joined())
+	if errors.Is(err, importing.ErrSoundKey) {
+		return &next, nil, err
+	}
 	if err != nil {
 		return &next, nil, errors.Join(errNoAnswer, err)
 	}
@@ -377,7 +387,7 @@ func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 	}
 	next.State, next.Release, next.Clear, next.Doubts = Found, match.ReleaseID(), match.Clear, match.Doubts
 	next.Incomplete, next.Judged = match.Incomplete, importing.Judging
-	next.Joins, next.Group = a.joined(), groupOf(match)
+	next.Joins, next.Group, next.Unknown = a.joined(), groupOf(match), unknown(sounds)
 	f := &found{Release: match.Release}
 	for try := range 3 {
 		if err = j.weigh(ctx, &next, f, files, match); !errors.Is(err, tagwrite.ErrChanged) || try == 2 {
@@ -391,8 +401,8 @@ func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 	return &next, f, err
 }
 
-func (j *Job) ask(ctx context.Context, files []tagging.File, together bool) (*importing.Match, error) {
-	req := importing.MatchRequest{Together: together}
+func (j *Job) ask(ctx context.Context, files []tagging.File, together bool, sounds map[string]importing.Sound) (*importing.Match, error) {
+	req := importing.MatchRequest{Together: together, Sounds: sounds}
 	named := false
 	for _, f := range files {
 		if f.Locked == tagging.LockedUnreadable {

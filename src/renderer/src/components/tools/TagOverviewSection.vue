@@ -107,7 +107,7 @@
                 :variant="run ? 'tonal' : 'flat'"
                 rounded="pill"
                 prepend-icon="mdi-tag-search-outline"
-                :disabled="loading || writing"
+                :disabled="loading || writing || !mayListen"
                 :loading="searching"
                 @click="search"
               >
@@ -116,6 +116,12 @@
             </template>
           </div>
         </div>
+
+        <tag-bulk-listen
+          v-if="bulk && albums.length"
+          v-model="listen"
+          @ready="mayListen = $event"
+        />
 
         <p v-if="searchFailure" class="text-body-medium text-error" role="alert">
           {{ searchFailure }}
@@ -197,7 +203,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import { listLibraries, type OwnLibrary } from '@/services/connect/ownLibrary'
-import { isOpen, type BulkRun } from '@/services/connect/tagBulk'
+import { isOpen, type BulkListen, type BulkRun } from '@/services/connect/tagBulk'
 import {
   ALBUM_LACKS,
   describeTagError,
@@ -209,6 +215,7 @@ import {
 } from '@/services/connect/tagging'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
+import TagBulkListen from './TagBulkListen.vue'
 import TagBulkProgress from './TagBulkProgress.vue'
 import TagHistorySection from './TagHistorySection.vue'
 
@@ -242,6 +249,7 @@ export default {
     CoverArt,
     EmptyState,
     LibraryItemMenu,
+    TagBulkListen,
     TagBulkProgress,
     TagHistorySection,
   },
@@ -266,6 +274,9 @@ export default {
       failure: '',
       ticked: new Set<string>(),
       searching: false,
+      listen: '' as BulkListen,
+      /** False while the songs are to be listened to and nobody can. */
+      mayListen: true,
       every: localStorage.getItem(EVERY_KEY) !== null,
       searchFailure: '',
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -408,7 +419,7 @@ export default {
       this.searching = true
       this.searchFailure = ''
       try {
-        await useTagBulkStore().search(target)
+        await useTagBulkStore().search(target, this.listen)
         this.ticked = new Set()
         this.every = every
         if (every) localStorage.setItem(EVERY_KEY, '1')

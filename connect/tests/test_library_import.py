@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from core import cover_art, media_login, tag_match
+from core import acoustid, cover_art, media_login, tag_match
 from tests.test_tag_match import (  # noqa: F401
     GROUP,
     RELEASE,
@@ -39,9 +39,9 @@ def sent(files):
     ]
 
 
-@pytest.mark.parametrize("path", ["match", "cover"])
+@pytest.mark.parametrize("path", ["match", "listen", "cover"])
 def test_only_for_the_library(client, library, path):
-    body = {"files": [{"id": "s1"}], "release": RELEASE}
+    body = {"files": [{"id": "s1"}], "songs": [{"id": "s1"}], "release": RELEASE}
     assert client.post(f"/library-import/{path}", json=body).status_code == 401
     wrong = {"X-Library-Token": "guessed"}
     assert client.post(f"/library-import/{path}", json=body, headers=wrong).status_code == 401
@@ -70,12 +70,17 @@ async def test_a_length_musicbrainz_does_not_know_is_no_doubt(musicbrainz):
     assert (found["clear"], found["release"]["score"]) == (True, 100)
 
 
-async def test_another_length_is_no_doubt_where_the_tags_name_the_very_track(musicbrainz):
-    def longer(**more):
-        return [replace(f, duration=f.duration + 40, **more) for f in album_files()]
+def tagged(files):
+    return [replace(f, mb_release=RELEASE, mb_releasetrack=uid(int(f.id))) for f in files]
 
-    def tagged(files):
-        return [replace(f, mb_release=RELEASE, mb_releasetrack=uid(int(f.id))) for f in files]
+
+async def test_another_length_is_no_doubt_where_the_tags_name_the_very_track(musicbrainz):
+    # Half of them: that can still be the album.
+    def longer(**more):
+        return [
+            replace(f, duration=f.duration + 40 * (i < 2), **more)
+            for i, f in enumerate(album_files())
+        ]
 
     assert not (await _verdict_on(musicbrainz, longer()))["clear"]
     assert (await _verdict_on(musicbrainz, tagged(longer())))["clear"]
@@ -89,7 +94,136 @@ async def test_another_length_is_no_doubt_where_the_tags_name_the_very_track(mus
     assert not (await _verdict_on(musicbrainz, untitled))["clear"]
     # It is still said to whoever looks.
     pairs = tag_match.pair(release(), tagged(longer()))
-    assert {(p.confidence, *p.notes) for p in pairs.values()} == {("high", "length")}
+    assert {(p.confidence, *p.notes) for p in pairs.values()} == {("high", "length"), ("high",)}
+
+
+@pytest.mark.parametrize(("off", "there", "doubted"), [(3, 4, True), (2, 4, False), (2, 2, False)])
+async def test_most_songs_of_another_length_are_another_album(musicbrainz, off, there, doubted):
+    """Whatever the tags say: they may be the album's, on other files."""
+    files = [
+        replace(f, duration=f.duration + 40 * (i < off))
+        for i, f in enumerate(tagged(album_files())[:there])
+    ]
+    found = await _verdict_on(musicbrainz, files)
+    lengths = [d for d in found["doubts"] if d["kind"] == "lengths"]
+    assert lengths == ([{"kind": "lengths", "have": off, "of": there}] if doubted else [])
+    assert (found["clear"] or found["incomplete"]) is not doubted
+
+
+@pytest.mark.parametrize(("off", "doubted"), [(3, False), (4, True)])
+def test_half_of_the_songs_is_not_most_of_them(off, doubted):
+    songs = [(f"Song {'abcdef'[i]}", 200) for i in range(6)]
+    on = release([medium(1, [track(i, t, s) for i, (t, s) in enumerate(songs, 1)])])
+    files = [file(i, t, i, s + 40 * (i <= off)) for i, (t, s) in enumerate(songs, 1)]
+    against = tag_match._against(files, tag_match.pair(on, files), {})
+    assert bool(against) is doubted
+
+
+# ── by their sound ──────────────────────────────────────────────────────────
+
+
+def sound(id, title, artist="The Piers", artist_id="", sure=True):
+    song = {"id": id, "title": title, "artists": [{"id": artist_id, "name": artist}]}
+    return tag_match.Sound(id=uid(0xF1), sure=sure, songs=[song])
+
+
+async def _heard_as(musicbrainz, heard, files=None, credited=True):
+    _, answers = musicbrainz
+    by = {"artist-credit": credit(("The Piers", "", uid(0xA4)))} if credited else {}
+    tracks = [track(i, t, s, **by) for i, (t, s) in enumerate(SONGS, 1)]
+    answers["release"] = {"releases": [hit(RELEASE)]}
+    answers[f"release/{RELEASE}"] = release([medium(1, tracks)])
+    return await tag_match.best(files or tagged(album_files()), sounds={"1": heard})
+
+
+@pytest.mark.parametrize(
+    ("heard", "agrees"),
+    [
+        (sound(uid(1001), "Anything", "Anybody"), True),  # the very recording
+        (sound(uid(77), "Harbour"), True),  # the same song, filed twice
+        (sound(uid(77), "Harbour (Live)"), True),
+        (sound(uid(77), "Harbour", "Piers, T.", uid(0xA4)), True),
+        (sound(uid(77), "Lover Lover Lover"), False),
+        (sound(uid(77), "Harbour", "A Tribute Band"), False),
+    ],
+)
+async def test_another_song_by_its_sound_is_a_doubt(musicbrainz, heard, agrees):
+    found = await _heard_as(musicbrainz, heard)
+    assert found["clear"] is agrees
+    assert found["doubts"] == ([] if agrees else [{"kind": "sound", "have": 1, "of": 4}])
+    # AcoustID's id is only written beside the song it is of.
+    assert found["fields"]["1"].get("acoustid") == ([uid(0xF1)] if agrees else None)
+    assert "acoustid" not in found["fields"]["2"]
+
+
+@pytest.mark.parametrize(
+    "heard",
+    [
+        tag_match.Sound(),
+        sound(uid(77), "Lover Lover Lover", sure=False),
+        sound(uid(77), ""),
+    ],
+)
+async def test_a_sound_that_says_nothing_certain_is_no_doubt(musicbrainz, heard):
+    found = await _heard_as(musicbrainz, heard)
+    assert found["clear"] and "acoustid" not in found["fields"]["1"]
+
+
+async def test_a_song_missing_does_not_hide_another_one_by_its_sound(musicbrainz):
+    files = tagged(album_files())[:2]
+    found = await _heard_as(musicbrainz, sound(uid(77), "Lover Lover Lover"), files)
+    assert not found["clear"] and not found["incomplete"]
+
+
+async def test_only_files_without_a_title_are_found_by_their_sound(musicbrainz):
+    asked, answers = musicbrainz
+    answers["recording"] = {"recordings": []}
+    heard = {"1": sound(uid(1001), "Harbour")}
+    answers["release"] = {"releases": [hit(RELEASE)]}
+    answers[f"release/{RELEASE}"] = release()
+
+    await tag_match.best(album_files(), sounds=heard)
+    assert "recording" not in [path for path, _ in asked]
+    untitled = [replace(f, title="Track 01") if f.id == "1" else f for f in album_files()]
+    await tag_match.best(untitled, sounds=heard)
+    assert "recording" in [path for path, _ in asked]
+
+
+def test_the_library_has_songs_listened_to(client, library, monkeypatch):
+    asked = []
+
+    async def listen(url, songs):
+        asked.append((url, songs))
+        song = {"id": uid(1001), "title": "Harbour", "artists": []}
+        return {"s1": acoustid.Heard(id=uid(0xF1), sure=True, songs=[song])}
+
+    monkeypatch.setattr(acoustid, "listen", listen)
+    songs = [{"id": "s1", "acoustid": uid(0xF1).upper()}, {"id": "s2", "acoustid": "no id"}]
+    answer = client.post("/library-import/listen", json={"songs": songs}, headers=HEADERS)
+    song = {"id": uid(1001), "title": "Harbour", "artists": []}
+    assert answer.json() == {"sounds": {"s1": {"id": uid(0xF1), "sure": True, "songs": [song]}}}
+    [(url, given)] = asked
+    assert url == "http://127.0.0.1:7072"
+    assert [s["acoustid"] for s in given] == [uid(0xF1), ""]
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "detail"),
+    [
+        (acoustid.KeyNeeded(), 409, "acoustid_key_needed"),
+        (acoustid.Unavailable("away"), 503, "acoustid_unreachable"),
+    ],
+)
+def test_the_library_learns_why_nothing_was_heard(
+    client, library, monkeypatch, error, status, detail
+):
+    async def listen(url, songs):
+        raise error
+
+    monkeypatch.setattr(acoustid, "listen", listen)
+    body = {"songs": [{"id": "s1", "fingerprint": "AQ", "duration": 200}]}
+    answer = client.post("/library-import/listen", json=body, headers=HEADERS)
+    assert (answer.status_code, answer.json()["detail"]) == (status, detail)
 
 
 async def test_songs_missing_are_no_doubt_but_too_many_are(musicbrainz):

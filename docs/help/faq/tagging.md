@@ -52,6 +52,14 @@ Yes. Under Tools > Tags & files, look up the albums at MusicBrainz, all that lac
 
 Every file that changes is written anew, so a backup or snapshot stores all of them again in full. Try it with a few albums first. Everything written that way can be undone in one go from the results, until you start another search.
 
+## Can Beacon tell when a song is not what its tags say?
+
+Often. If most songs of an album are clearly longer or shorter than MusicBrainz says, Beacon puts it under "Needs a look", however well the tags fit.
+
+For more certainty, switch on "Check by sound too" before you look up the albums. AcoustID then says which song each file really is, and an album with another song in it is put under "Needs a look" as well. "Use existing AcoustIDs" is faster, as only songs without one are listened to. "Listen to everything again" also finds files whose AcoustID is wrong. It needs a free AcoustID key, and for thousands of songs it takes hours.
+
+AcoustID does not know every recording. If it knows none of an album's songs, Beacon says so: with rare music that is normal, with a well-known album it is worth a listen.
+
 ## I only have a few songs of many albums. Does Beacon still tag them?
 
 Yes. Missing songs are no reason to doubt a match, as long as every song you have fits the album in title and length and nothing speaks against the artist. Before anything is written, Beacon says how many of the albums are incomplete, and a switch leaves those out.
@@ -114,4 +122,4 @@ Yes. Favourites, ratings, plays and playlists in Beacon stay with their songs, w
 
 ## What does Beacon send out for this?
 
-The search words to MusicBrainz, and to Deezer or the iTunes Store if the Cover Art Archive has no cover. AcoustID gets a fingerprint of the songs, not the songs themselves, and only when you choose "Recognize by sound". Albums in the import folder are looked up at MusicBrainz on their own. Settings > About Beacon > **Privacy** has the full list.
+The search words to MusicBrainz, and to Deezer or the iTunes Store if the Cover Art Archive has no cover. AcoustID gets a fingerprint of the songs, not the songs themselves, or the AcoustID a file already has, and only when you choose "Recognize by sound" or "Check by sound too". Albums in the import folder are looked up at MusicBrainz on their own. Settings > About Beacon > **Privacy** has the full list.

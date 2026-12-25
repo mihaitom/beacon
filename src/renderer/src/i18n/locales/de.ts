@@ -678,6 +678,18 @@ export default {
       undoneMany: 'Ein Album rückgängig gemacht | {n} Alben rückgängig gemacht',
       notWritten: 'Ein Album ist nicht fertig geworden. | {n} Alben sind nicht fertig geworden.',
       notWrittenHint: 'Warum, steht unter Werkzeuge > Tags & Dateien bei den Ergebnissen.',
+      listen: {
+        label: 'Auch am Klang prüfen',
+        way: { known: 'Vorhandene AcoustIDs benutzen', all: 'Alles neu hören' },
+        hint: {
+          known:
+            'Beacon vergleicht die Songs über AcoustID mit ihren Tags. Gehört werden nur Songs ohne AcoustID und Alben, deren Längen nicht passen.',
+          all: 'Beacon vergleicht die Songs über AcoustID mit ihren Tags und hört dafür jeden, auch die mit AcoustID. Das dauert am längsten.',
+        },
+        keyNeeded:
+          'AcoustID muss zuerst verbunden werden (Einstellungen > Tags & Dateien). Danach kannst du fortsetzen.',
+        unknown: 'AcoustID kennt keinen der Songs',
+      },
       undo: {
         button: 'Alles rückgängig machen',
         title: 'Ein Album rückgängig machen? | {n} Alben rückgängig machen?',
@@ -896,6 +908,7 @@ export default {
       mb_releasegroup: 'MusicBrainz-ID der Veröffentlichungsgruppe',
       mb_artist: 'MusicBrainz-IDs der Künstler',
       mb_albumartist: 'MusicBrainz-IDs der Albumkünstler',
+      acoustid: 'AcoustID',
       mbids: 'MusicBrainz-IDs',
     },
   },
@@ -994,6 +1007,8 @@ export default {
       extra: '{have} Songs sind da, die Ausgabe hat aber nur {of}',
       pairs: '{have} von {of} Songs könnten ein anderer sein',
       score: 'Die Namen stimmen nur zu {have} Prozent überein',
+      lengths: '{have} von {of} Songs sind anders lang, das könnte ein anderes Album sein',
+      sound: 'Ein Song klingt nach einem anderen | {have} Songs klingen nach anderen',
     },
     fromFolders: '{songs} aus {n} Ordnern',
     akin: 'Gehört vielleicht zu {name}',
@@ -2796,7 +2811,7 @@ export default {
         purpose:
           'Erkennt Songs aus Beacons eigener Bibliothek an ihrem Klang, wenn ein Administrator das beim Abgleich der Tags verlangt.',
         sends:
-          'Einen akustischen Fingerabdruck und die Länge jedes dieser Songs, mit dem Schlüssel von Beacon und dem AcoustID-Schlüssel, der für diese Installation hinterlegt ist.',
+          'Einen akustischen Fingerabdruck und die Länge jedes dieser Songs oder die AcoustID, die schon in der Datei steht, mit dem Schlüssel von Beacon und dem AcoustID-Schlüssel, der für diese Installation hinterlegt ist.',
       },
       coverartarchive: {
         name: 'Cover Art Archive',

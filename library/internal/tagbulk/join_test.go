@@ -496,7 +496,7 @@ func TestWithoutAProofTheyStayTwoThatMayBelongTogether(t *testing.T) {
 	e.scan()
 	e.mb.match["Low Tide"] = either(never, holds("r1", "", nil, "a", "b", "c"))
 	all, _ := e.store.AlbumGaps(e.ctx)
-	if err := e.job.Search(e.ctx, all); err != nil {
+	if err := e.job.Search(e.ctx, all, ""); err != nil {
 		t.Fatal(err)
 	}
 	r := e.run()
@@ -592,13 +592,13 @@ func TestPartsOfTwoLibrariesStayThere(t *testing.T) {
 	if err != nil || len(gaps) != 2 {
 		t.Fatalf("%+v, %v", gaps, err)
 	}
-	if err := e.job.Search(e.ctx, gaps[:1]); err != nil {
+	if err := e.job.Search(e.ctx, gaps[:1], ""); err != nil {
 		t.Fatal(err)
 	}
 	if a := e.run().Albums[0]; len(a.Beside) != 0 {
 		t.Errorf("one of another library is named: %+v", a.Beside)
 	}
-	if err := e.job.Search(e.ctx, gaps); err != nil {
+	if err := e.job.Search(e.ctx, gaps, ""); err != nil {
 		t.Fatal(err)
 	}
 	if e.run().Total != 2 || e.together() != 0 {
@@ -791,7 +791,7 @@ func TestAThirdAlbumIsNotJoinedInUnasked(t *testing.T) {
 	all, _ := e.store.AlbumGaps(e.ctx)
 	third := e.idOf("Copy")
 	all = slices.DeleteFunc(all, func(a store.AlbumGap) bool { return a.ID == third })
-	if err := e.job.Search(e.ctx, all); err != nil {
+	if err := e.job.Search(e.ctx, all, ""); err != nil {
 		t.Fatal(err)
 	}
 	e.work()
@@ -913,7 +913,7 @@ func TestAPartThatWasNotChosenIsNamed(t *testing.T) {
 	gaps, _ := e.store.AlbumGaps(e.ctx)
 	chosen := []string{e.idOf("A"), e.idOf("B"), e.idOf("Else")}
 	gaps = slices.DeleteFunc(gaps, func(a store.AlbumGap) bool { return !slices.Contains(chosen, a.ID) })
-	if err := e.job.Search(e.ctx, gaps); err != nil {
+	if err := e.job.Search(e.ctx, gaps, ""); err != nil {
 		t.Fatal(err)
 	}
 	check := func(albums int) {
@@ -949,7 +949,7 @@ func TestAJoinedAlbumNamesWhatIsStillBesideIt(t *testing.T) {
 	gaps, _ := e.store.AlbumGaps(e.ctx)
 	chosen := []string{e.idOf("A"), e.idOf("B")}
 	gaps = slices.DeleteFunc(gaps, func(a store.AlbumGap) bool { return !slices.Contains(chosen, a.ID) })
-	if err := e.job.Search(e.ctx, gaps); err != nil {
+	if err := e.job.Search(e.ctx, gaps, ""); err != nil {
 		t.Fatal(err)
 	}
 	if a := e.of("Low Tide"); len(a.Beside) != 2 {
@@ -969,7 +969,7 @@ func TestARunFromBeforeThereWereJoinedAlbumsLoads(t *testing.T) {
 	e.scan()
 	id := e.idOf("One")
 	if err := e.store.ReplaceBulkRun(e.ctx, store.BulkRun{ID: "x", CreatedAt: 1, Searching: true}, []store.BulkAlbum{{AlbumID: id,
-		Shown: []byte(`{"id": "` + id + `", "name": "One", "songs": 1, "state": "found", "release": "r1", "clear": true, "doubts": null,
+		Shown: []byte(`{"id": "` + id + `", "name": "One", "songs": 1, "state": "found", "release": "r1", "clear": true, "doubts": null, "judged": ` + strconv.Itoa(importing.Judging) + `,
 			"missing": {"fields": ["date"], "songs": 1}, "all": {"fields": ["date"], "songs": 1}}`)}}); err != nil {
 		t.Fatal(err)
 	}
@@ -1015,7 +1015,7 @@ func TestThePageKeepsUpWithAlbumsThatComeAndGo(t *testing.T) {
 		return r
 	}
 	all, _ := e.store.AlbumGaps(e.ctx)
-	if err := e.job.Search(e.ctx, all); err != nil {
+	if err := e.job.Search(e.ctx, all, ""); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(e.ctx)
@@ -1077,7 +1077,7 @@ func TestALargeLibraryIsComparedQuickly(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if err := e.job.Search(e.ctx, gaps[:len(gaps)/2]); err != nil {
+	if err := e.job.Search(e.ctx, gaps[:len(gaps)/2], ""); err != nil {
 		t.Fatal(err)
 	}
 	took := time.Since(start)

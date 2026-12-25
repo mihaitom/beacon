@@ -112,6 +112,7 @@ var specs = []spec{
 	{name: "mb_releasegroup", key: "MUSICBRAINZ_RELEASEGROUPID"},
 	{name: "mb_artist", key: "MUSICBRAINZ_ARTISTID"},
 	{name: "mb_albumartist", key: "MUSICBRAINZ_ALBUMARTISTID"},
+	{name: "acoustid", key: "ACOUSTID_ID"},
 }
 
 // numbered is a number and its total: "3/12" in one key where the format

@@ -668,6 +668,18 @@ export default {
       undoneMany: 'Un álbum deshecho | {n} álbumes deshechos',
       notWritten: 'Un álbum quedó sin terminar. | {n} álbumes quedaron sin terminar.',
       notWrittenHint: 'Los resultados en Herramientas > Etiquetas y archivos dicen por qué.',
+      listen: {
+        label: 'Comprobar también por el sonido',
+        way: { known: 'Usar los AcoustID existentes', all: 'Escuchar todo de nuevo' },
+        hint: {
+          known:
+            'Beacon compara las canciones con sus etiquetas mediante AcoustID. Solo se escuchan las canciones sin AcoustID y los álbumes cuyas duraciones no encajan.',
+          all: 'Beacon compara las canciones con sus etiquetas mediante AcoustID y las escucha todas, también las que ya tienen AcoustID. Es lo que más tarda.',
+        },
+        keyNeeded:
+          'Primero hay que conectar AcoustID (Ajustes > Etiquetas y archivos). Después puedes continuar.',
+        unknown: 'AcoustID no conoce ninguna de las canciones',
+      },
       undo: {
         button: 'Deshacer todo',
         title: '¿Deshacer un álbum? | ¿Deshacer {n} álbumes?',
@@ -884,6 +896,7 @@ export default {
       mb_releasegroup: 'ID de MusicBrainz del grupo de ediciones',
       mb_artist: 'IDs de MusicBrainz de los artistas',
       mb_albumartist: 'IDs de MusicBrainz de los artistas del álbum',
+      acoustid: 'AcoustID',
       mbids: 'IDs de MusicBrainz',
     },
   },
@@ -980,6 +993,8 @@ export default {
       extra: 'Hay {have} canciones, pero la edición solo tiene {of}',
       pairs: '{have} de {of} canciones podrían ser otra',
       score: 'Los nombres solo coinciden en un {have} por ciento',
+      lengths: '{have} de {of} canciones tienen otra duración, podría ser otro álbum',
+      sound: 'Una canción suena a otra | {have} canciones suenan a otras',
     },
     fromFolders: '{songs} de {n} carpetas',
     akin: 'Quizá pertenece a {name}',
@@ -2781,7 +2796,7 @@ export default {
         purpose:
           'Reconocer canciones de la biblioteca propia de Beacon por su sonido, cuando un administrador lo pide al comparar etiquetas.',
         sends:
-          'Una huella acústica y la duración de cada una de esas canciones, con la clave de Beacon y la clave de AcoustID guardada para esta instalación.',
+          'Una huella acústica y la duración de cada una de esas canciones, o el AcoustID que ya tiene el archivo, con la clave de Beacon y la clave de AcoustID guardada para esta instalación.',
       },
       coverartarchive: {
         name: 'Cover Art Archive',

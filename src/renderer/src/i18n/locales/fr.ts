@@ -670,6 +670,18 @@ export default {
       undoneMany: 'Un album annulé | {n} albums annulés',
       notWritten: 'Un album est resté inachevé. | {n} albums sont restés inachevés.',
       notWrittenHint: 'Les résultats sous Outils > Tags et fichiers disent pourquoi.',
+      listen: {
+        label: 'Vérifier aussi au son',
+        way: { known: 'Utiliser les AcoustID présents', all: 'Tout réécouter' },
+        hint: {
+          known:
+            'Beacon compare les morceaux à leurs tags grâce à AcoustID. Seuls sont écoutés les morceaux sans AcoustID et les albums dont les durées ne correspondent pas.',
+          all: 'Beacon compare les morceaux à leurs tags grâce à AcoustID et les écoute tous, même ceux qui ont un AcoustID. C’est le plus long.',
+        },
+        keyNeeded:
+          'AcoustID doit d’abord être connecté (Paramètres > Tags et fichiers). Tu pourras ensuite continuer.',
+        unknown: 'AcoustID ne connaît aucun des morceaux',
+      },
       undo: {
         button: 'Tout annuler',
         title: 'Annuler un album ? | Annuler {n} albums ?',
@@ -883,6 +895,7 @@ export default {
       mb_releasegroup: 'ID MusicBrainz du groupe d’éditions',
       mb_artist: 'ID MusicBrainz des artistes',
       mb_albumartist: 'ID MusicBrainz des artistes de l’album',
+      acoustid: 'AcoustID',
       mbids: 'ID MusicBrainz',
     },
   },
@@ -980,6 +993,8 @@ export default {
       extra: "{have} morceaux sont là, mais l'édition n'en a que {of}",
       pairs: '{have} morceaux sur {of} pourraient en être un autre',
       score: 'Les noms ne correspondent qu’à {have} pour cent',
+      lengths: '{have} morceaux sur {of} ont une autre durée, c’est peut-être un autre album',
+      sound: 'Un morceau ressemble à un autre | {have} morceaux ressemblent à d’autres',
     },
     fromFolders: '{songs} de {n} dossiers',
     akin: 'Va peut-être avec {name}',
@@ -2794,7 +2809,7 @@ export default {
         purpose:
           'Reconnaître au son des morceaux de la bibliothèque de Beacon, quand un administrateur le demande en comparant des tags.',
         sends:
-          'Une empreinte acoustique et la durée de chacun de ces morceaux, avec la clé de Beacon et la clé AcoustID enregistrée pour cette installation.',
+          'Une empreinte acoustique et la durée de chacun de ces morceaux, ou l’AcoustID déjà présent dans le fichier, avec la clé de Beacon et la clé AcoustID enregistrée pour cette installation.',
       },
       coverartarchive: {
         name: 'Cover Art Archive',

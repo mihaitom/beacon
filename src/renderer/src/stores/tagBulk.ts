@@ -14,6 +14,7 @@ import {
   undoBulk,
   writeBulk,
   type BulkAlbum,
+  type BulkListen,
   type BulkMode,
   type BulkRun,
   type BulkTarget,
@@ -154,8 +155,8 @@ export const useTagBulkStore = defineStore('tagBulk', {
       }
     },
 
-    search(target: BulkTarget): Promise<void> {
-      return this.change(() => searchBulk(target))
+    search(target: BulkTarget, listen: BulkListen = ''): Promise<void> {
+      return this.change(() => searchBulk(target, listen))
     },
     stop(): Promise<void> {
       return this.change(stopBulk)

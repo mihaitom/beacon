@@ -42,6 +42,8 @@ _USER_KEY_REQUIRED = 21
 
 # Below this it is another song that sounds alike.
 _MIN_SCORE = 0.6
+# From here on it is that very recording, and may speak against a tag.
+_SURE_SCORE = 0.9
 _MAX_RECORDINGS = 20
 _MAX_RELEASES = 50
 
@@ -78,6 +80,12 @@ class Refused(Exception):
 class Heard:
     recordings: list[str] = field(default_factory=list)
     releases: list[str] = field(default_factory=list)
+    # The id AcoustID has the sound under, and whether it is that without a
+    # doubt.
+    id: str = ""
+    sure: bool = False
+    # The recordings once more, {id, title, artists: [{id, name}]}.
+    songs: list[dict] = field(default_factory=list)
 
 
 def client_key() -> str:
@@ -284,6 +292,15 @@ def _ids(entries) -> list[str]:
     return [e["id"] for e in entries or [] if isinstance(e, dict) and isinstance(e.get("id"), str)]
 
 
+def _song(recording: dict) -> dict:
+    artists = [a for a in recording.get("artists") or [] if isinstance(a, dict)]
+    return {
+        "id": recording["id"],
+        "title": recording.get("title") or "",
+        "artists": [{"id": a.get("id") or "", "name": a.get("name") or ""} for a in artists],
+    }
+
+
 def _read(answer: dict) -> Heard:
     results = [r for r in answer.get("results") or [] if isinstance(r, dict)]
     results = [
@@ -292,20 +309,20 @@ def _read(answer: dict) -> Heard:
     heard = Heard()
     for result in sorted(results, key=lambda r: -r["score"]):
         recordings = [r for r in result.get("recordings") or [] if isinstance(r, dict)]
+        if not heard.id and recordings and isinstance(result.get("id"), str):
+            heard.id, heard.sure = result["id"], result["score"] >= _SURE_SCORE
         heard.recordings += _ids(recordings)
+        heard.songs += [_song(r) for r in recordings if isinstance(r.get("id"), str)]
         for holder in (*recordings, result):
             heard.releases += _ids(holder.get("releases"))
     heard.recordings = list(dict.fromkeys(heard.recordings))[:_MAX_RECORDINGS]
     heard.releases = list(dict.fromkeys(heard.releases))
+    heard.songs = heard.songs[:_MAX_RECORDINGS]
     return heard
 
 
-async def _lookup(library: str, key: str, fingerprint: str, duration: float) -> Heard:
-    form = {
-        "duration": str(round(duration)),
-        "fingerprint": fingerprint,
-        "meta": "recordings releases",
-    }
+async def _lookup(library: str, key: str, what: dict[str, str]) -> Heard:
+    form = {**what, "meta": "recordings releases"}
     try:
         return _read(await _ask("lookup", key, form=form))
     except Refused as e:
@@ -322,17 +339,21 @@ async def _lookup(library: str, key: str, fingerprint: str, duration: float) -> 
 
 
 async def listen(library: str, songs: list[dict]) -> dict[str, Heard]:
-    """What AcoustID hears in each of {id, fingerprint, duration}. Nothing
-    for one without a fingerprint."""
+    """What AcoustID hears in each of {id, fingerprint, duration}, or knows
+    under the id a file names, {id, acoustid}. Nothing for one with neither."""
     key = await usable_key(library)
     room = asyncio.Semaphore(_AT_ONCE)
 
     async def one(song: dict) -> Heard:
         fingerprint, duration = song.get("fingerprint"), song.get("duration") or 0
-        if not fingerprint or duration < 1:
+        if known := song.get("acoustid"):
+            what = {"trackid": known}
+        elif fingerprint and duration >= 1:
+            what = {"duration": str(round(duration)), "fingerprint": fingerprint}
+        else:
             return Heard()
         async with room:
-            return await _lookup(library, key, fingerprint, duration)
+            return await _lookup(library, key, what)
 
     tasks = [asyncio.create_task(one(song)) for song in songs]
     try:

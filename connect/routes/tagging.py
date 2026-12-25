@@ -35,6 +35,7 @@ router = APIRouter(prefix="/own-library/tagging", dependencies=[Depends(require_
 
 MUSICBRAINZ_UNREACHABLE = "musicbrainz_unreachable"
 ACOUSTID_UNREACHABLE = "acoustid_unreachable"
+ACOUSTID_KEY_NEEDED = "acoustid_key_needed"
 COVER_UNREACHABLE = "cover_unreachable"
 RELEASE_NOT_FOUND = "release_not_found"
 
@@ -217,7 +218,7 @@ async def listen(req: ListenRequest, session: SessionState = Depends(_administra
             songs += [s for s in answer.get("songs") or [] if isinstance(s, dict) and s.get("id")]
         heard = await acoustid.listen(library, songs)
     except acoustid.KeyNeeded as e:
-        raise HTTPException(status_code=409, detail="acoustid_key_needed") from e
+        raise HTTPException(status_code=409, detail=ACOUSTID_KEY_NEEDED) from e
     except acoustid.Unavailable as e:
         logger.warning(f"[tagging] AcoustID: {e}")
         raise HTTPException(status_code=502, detail=ACOUSTID_UNREACHABLE) from e

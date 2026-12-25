@@ -660,6 +660,18 @@ export default {
       undoneMany: 'One album undone | {n} albums undone',
       notWritten: 'One album was not finished. | {n} albums were not finished.',
       notWrittenHint: 'The results under Tools > Tags & files say why.',
+      listen: {
+        label: 'Check by sound too',
+        way: { known: 'Use existing AcoustIDs', all: 'Listen to everything again' },
+        hint: {
+          known:
+            'Beacon compares the songs with their tags through AcoustID. Only songs without an AcoustID are listened to, and albums whose lengths look wrong.',
+          all: 'Beacon compares the songs with their tags through AcoustID and listens to every one, even those with an AcoustID. This takes the longest.',
+        },
+        keyNeeded:
+          'AcoustID needs to be connected first (Settings > Tags & files). Then you can continue.',
+        unknown: 'AcoustID knows none of the songs',
+      },
       undo: {
         button: 'Undo everything',
         title: 'Undo one album? | Undo {n} albums?',
@@ -868,6 +880,7 @@ export default {
       mb_releasegroup: 'MusicBrainz release group ID',
       mb_artist: 'MusicBrainz artist IDs',
       mb_albumartist: 'MusicBrainz album artist IDs',
+      acoustid: 'AcoustID',
       mbids: 'MusicBrainz IDs',
     },
   },
@@ -963,6 +976,8 @@ export default {
       extra: '{have} songs are here, but the edition has only {of}',
       pairs: '{have} of {of} songs could be another one',
       score: 'The names match only {have} percent',
+      lengths: '{have} of {of} songs have a different length, so this may be another album',
+      sound: 'One song sounds like another one | {have} songs sound like other ones',
     },
     fromFolders: '{songs} from {n} folders',
     akin: 'May belong to {name}',
@@ -2740,7 +2755,7 @@ export default {
         purpose:
           "Recognizing songs of Beacon's own library by their sound, when an administrator asks for it while matching tags.",
         sends:
-          "An acoustic fingerprint and the length of each of those songs, with Beacon's key and the AcoustID key entered for this installation.",
+          "An acoustic fingerprint and the length of each of those songs, or the AcoustID its file already has, with Beacon's key and the AcoustID key entered for this installation.",
       },
       coverartarchive: {
         name: 'Cover Art Archive',

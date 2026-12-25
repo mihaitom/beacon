@@ -9,7 +9,12 @@ import * as directives from 'vuetify/directives'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { listLibraries, type OwnLibrary } from '@/services/connect/ownLibrary'
-import { listAlbumGaps, type AlbumGap, type AlbumGapPage } from '@/services/connect/tagging'
+import {
+  getAcoustId,
+  listAlbumGaps,
+  type AlbumGap,
+  type AlbumGapPage,
+} from '@/services/connect/tagging'
 import { bulkAlbum, bulkRun } from '@/services/connect/__tests__/bulkFixtures'
 import type { BulkRun } from '@/services/connect/tagBulk'
 import { useTagBulkStore } from '@/stores/tagBulk'
@@ -19,6 +24,7 @@ import TagOverviewSection from '../TagOverviewSection.vue'
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
   listAlbumGaps: vi.fn(),
+  getAcoustId: vi.fn().mockResolvedValue({ state: 'linked' }),
 }))
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
@@ -271,7 +277,7 @@ describe('searching for many albums', () => {
     vi.mocked(listAlbumGaps).mockResolvedValue(page([album('1')], { total: 300 }))
     await mountAt('/tools/tags?lacks=year')
     await click(label(300))
-    expect(search).toHaveBeenCalledWith({ lacks: 'year', q: '' })
+    expect(search).toHaveBeenCalledWith({ lacks: 'year', q: '' }, '')
     expect(router.currentRoute.value.name).toBe('tag-bulk')
   })
 
@@ -284,7 +290,7 @@ describe('searching for many albums', () => {
     await flushPromises()
     expect(asked()).toMatchObject({ lacks: 'all', q: '' })
     await click(label(300))
-    expect(search).toHaveBeenCalledWith({ lacks: 'all', q: '' })
+    expect(search).toHaveBeenCalledWith({ lacks: 'all', q: '' }, '')
     expect(router.currentRoute.value.fullPath).toBe('/tools/tags/results?mode=all')
 
     // Also when the results are opened later, until another search.
@@ -294,6 +300,31 @@ describe('searching for many albums', () => {
     expect(wrapper.find('a[href="/tools/tags/results?mode=all"]').exists()).toBe(true)
     await click(label(300))
     expect(router.currentRoute.value.fullPath).toBe('/tools/tags/results')
+  })
+
+  const soundSwitch = () => wrapper.find<HTMLInputElement>('.bulk-listen input')
+
+  it('listens to the songs as it was told to', async () => {
+    known(null)
+    await mountAt()
+    await soundSwitch().setValue(true)
+    await click(t('tagging.bulk.listen.way.all'))
+    await click(label(1))
+    expect(search).toHaveBeenLastCalledWith({ lacks: '', q: '' }, 'all')
+  })
+
+  it('does not start listening before AcoustID is connected', async () => {
+    known(null)
+    vi.mocked(getAcoustId).mockResolvedValueOnce({ state: 'unlinked' })
+    await mountAt()
+    expect(button(label(1))!.disabled).toBe(false)
+    await soundSwitch().setValue(true)
+    await flushPromises()
+    expect(button(label(1))!.disabled).toBe(true)
+    expect(button(t('tagging.acoustid.connect'))).toBeTruthy()
+    await soundSwitch().setValue(false)
+    await flushPromises()
+    expect(button(label(1))!.disabled).toBe(false)
   })
 
   it('is only for the albums ticked, until the filter changes', async () => {
@@ -311,7 +342,7 @@ describe('searching for many albums', () => {
       .find(`input[aria-label="${t('importing.pick', { name: 'Album 2' })}"]`)
       .setValue(true)
     await click(label(1))
-    expect(search).toHaveBeenCalledWith({ albums: ['2'] })
+    expect(search).toHaveBeenCalledWith({ albums: ['2'] }, '')
   })
 
   it('asks before it replaces results nobody has decided about', async () => {

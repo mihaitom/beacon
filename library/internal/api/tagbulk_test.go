@@ -159,7 +159,7 @@ func TestAnAlbumThatIsGoneIsNamedSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	all[0].ID = "gone"
-	if err := e.own.bulk.Search(context.Background(), all); err != nil {
+	if err := e.own.bulk.Search(context.Background(), all, ""); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(context.Background())
