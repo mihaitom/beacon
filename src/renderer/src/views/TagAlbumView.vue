@@ -163,6 +163,7 @@ export default {
         joins: this.albumIds.length > 1,
         save: this.save,
         saved: this.findAlbum,
+        back: this.goBack,
         home: this.openAlbum,
         describe: (error) => describeTagError(error, this.$t),
         refusal: ownLibraryErrorKey,
@@ -244,19 +245,25 @@ export default {
           }
         : { state: 'saved', written: target.songs, say: this.$t('tagging.savedHint') }
     },
-    /** Back to the album's page, if it was opened from there. A save may
-     * have given the album another id: then that page is one of an album
-     * that is gone, and the new one takes its place. */
+    pageOf(id: string) {
+      return { name: 'album-detail', params: { id } }
+    },
+    /** The album's page this one was opened from, if it was. */
+    cameFromAlbum(): boolean {
+      const { fullPath } = this.$router.resolve(this.pageOf(this.openedAs))
+      return window.history.state?.back === fullPath
+    },
     openAlbum(): void {
+      if (this.cameFromAlbum()) this.goBack()
+      else void this.$router.push(this.pageOf(this.albumId))
+    },
+    /** A save may have given the album another id: then the page before is
+     * one of an album that is gone, and the new one takes its place. */
+    goBack(): void {
       const { $router } = this
-      const album = (id: string) => ({ name: 'album-detail', params: { id } })
-      const now = album(this.albumId)
-      const before = $router.resolve(album(this.openedAs)).fullPath
-      if (window.history.state?.back !== before) {
-        void $router.push(now)
-        return
-      }
-      if (this.openedAs !== this.albumId) {
+      if (this.openedAs !== this.albumId && this.cameFromAlbum()) {
+        const now = this.pageOf(this.albumId)
+        const before = $router.resolve(this.pageOf(this.openedAs)).fullPath
         const stop = $router.beforeEach((to) => {
           stop()
           return to.fullPath === before ? { ...now, replace: true } : true

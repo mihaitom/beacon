@@ -40,6 +40,8 @@ export interface BenchSource {
   save: (request: TagSaveRequest, saving: BenchSaving) => Promise<BenchOutcome>
   /** After the page shows that it is saved. */
   saved?: () => Promise<void>
+  /** Goes back, where that takes more than the browser's own step. */
+  back?: () => void
   /** Where back leads when there is nothing to go back to. */
   home: () => void
   /** An error in words, and its key. */

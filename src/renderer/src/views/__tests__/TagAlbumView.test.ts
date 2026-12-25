@@ -236,9 +236,13 @@ describe('typing', () => {
       await click(t('tagging.review'))
       await click(t('common.save'))
     }
+    await router.push('/')
     window.history.replaceState({ back: '/albums/al' }, '')
     await saveOne()
     expect(button(t('tagging.toOverview'))).toBeUndefined()
+    // Back leaves the page, and does not lead to what was typed.
+    await click(t('nav.back'))
+    await vi.waitFor(() => expect(isOpen()).toBe(false))
 
     await router.push('/')
     window.history.replaceState({ back: '/tools?lacks=year' }, '')
@@ -878,31 +882,34 @@ describe('what is shown is what gets written', () => {
 describe('an album whose id the save changed', () => {
   const settled = () => new Promise((resolve) => setTimeout(resolve, 60))
 
-  it('leaves no page of the old one behind', async () => {
-    wrapper.unmount()
-    window.location.hash = '#/'
-    router = createRouter({ history: createWebHashHistory(), routes: router.options.routes })
-    wrapper = mount(RouterView, {
-      attachTo: document.body,
-      global: { plugins: [vuetify, i18n, router], stubs: { CoverArt: true } },
-    })
-    await router.push('/')
-    await router.push('/albums/al')
-    await byHand()
-    await typeTitle('New')
-    await click(t('tagging.review'))
-    vi.mocked(readTags).mockResolvedValue([file('a', {}, { albumId: 'merged' })])
-    await click(t('common.save'))
-    // Still the page that was saved, under the new address.
-    expect(router.currentRoute.value.path).toBe('/tools/albums/merged')
-    expect(document.body.textContent).toContain(t('tagging.savedHint'))
-    await click(t('tagging.openAlbum'))
-    await settled()
-    expect(router.currentRoute.value.path).toBe('/albums/merged')
-    router.back()
-    await settled()
-    expect(router.currentRoute.value.path).toBe('/')
-  })
+  it.each(['tagging.openAlbum', 'nav.back'])(
+    '%s: leaves no page of the old one behind',
+    async (way) => {
+      wrapper.unmount()
+      window.location.hash = '#/'
+      router = createRouter({ history: createWebHashHistory(), routes: router.options.routes })
+      wrapper = mount(RouterView, {
+        attachTo: document.body,
+        global: { plugins: [vuetify, i18n, router], stubs: { CoverArt: true } },
+      })
+      await router.push('/')
+      await router.push('/albums/al')
+      await byHand()
+      await typeTitle('New')
+      await click(t('tagging.review'))
+      vi.mocked(readTags).mockResolvedValue([file('a', {}, { albumId: 'merged' })])
+      await click(t('common.save'))
+      // Still the page that was saved, under the new address.
+      expect(router.currentRoute.value.path).toBe('/tools/albums/merged')
+      expect(document.body.textContent).toContain(t('tagging.savedHint'))
+      await click(t(way))
+      await settled()
+      expect(router.currentRoute.value.path).toBe('/albums/merged')
+      router.back()
+      await settled()
+      expect(router.currentRoute.value.path).toBe('/')
+    },
+  )
 
   it('does not lead on before the new id is known', async () => {
     await byHand()

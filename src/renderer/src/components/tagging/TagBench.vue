@@ -183,11 +183,10 @@
           :aria-label="$t('tagging.preparing')"
         />
         <v-btn
-          v-if="!saved"
           variant="text"
           rounded="pill"
           prepend-icon="mdi-arrow-left"
-          :disabled="asking && !saving && step !== 'match'"
+          :disabled="saved ? saving : asking && !saving && step !== 'match'"
           @click="back"
         >
           {{ $t('nav.back') }}
@@ -577,11 +576,15 @@ export default {
       ;(this.$refs.heading as HTMLElement | undefined)?.focus()
     },
     back(): void {
-      if (this.step === 'review' && !this.saving) void this.go('edit')
-      else if (this.step === 'edit' && !this.saving) void this.go('match')
+      // Nothing can be changed any more, so back leaves the page.
+      const leaves = this.saving || !!this.saved
+      if (this.step === 'review' && !leaves) void this.go('edit')
+      else if (this.step === 'edit' && !leaves) void this.go('match')
       // Opened from a link or a reload there is nothing to go back to.
-      else if (window.history.state?.back) this.$router.back()
-      else this.source.home()
+      else if (window.history.state?.back) {
+        if (this.source.back) this.source.back()
+        else this.$router.back()
+      } else this.source.home()
     },
     dropMatch(): void {
       this.match = null
