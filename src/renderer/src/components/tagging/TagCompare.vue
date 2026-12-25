@@ -258,6 +258,8 @@ export default {
         sound: this.sounds[file.id],
         tagged: pair?.tagged,
         heard: pair?.heard,
+        stray: pair?.stray,
+        filed: pair?.sounds,
         givenTo: this.takenBy.get(pair?.given ?? '') ?? '',
         changes: this.changesOf.get(file.id),
         included: !this.leftOut.includes(file.id),

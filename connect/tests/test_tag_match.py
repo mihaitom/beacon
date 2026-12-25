@@ -1044,6 +1044,52 @@ def test_a_sound_two_songs_are_filed_under_is_named_after_the_track():
     assert "heard" not in pairs["2"] and "heard" not in pairs["3"]
 
 
+def filed(**songs):
+    """A sound with so many recordings of each song."""
+    entries = [
+        {
+            "id": uid(8000 + 100 * i + n),
+            "title": title,
+            "artists": [{"id": "", "name": "The Piers"}],
+        }
+        for i, (title, times) in enumerate(songs.items())
+        for n in range(times)
+    ]
+    return tag_match.Sound("a", True, entries)
+
+
+def test_a_song_hardly_ever_filed_under_the_sound_is_said_to_be_doubtful():
+    def of(sound):
+        return tag_match.compared(release(), album_files(), sounds={"1": sound})["pairs"]["1"]
+
+    doubtful = of(filed(Harbour=1, Bliss=3))
+    assert (doubtful["heard"], doubtful["stray"]) == ("The Piers - Bliss", True)
+    assert doubtful["sounds"] == [
+        {"song": "The Piers - Bliss", "entries": 3},
+        {"song": "The Piers - Harbour", "entries": 1},
+    ]
+    either = of(filed(Harbour=1, Bliss=2))
+    assert (either["heard"], either["stray"]) == ("The Piers - Harbour", False)
+    assert "sounds" not in of(filed(Harbour=3))
+    # Listed by two sounds alike, it is still one recording.
+    twice = filed(Harbour=1, Bliss=1)
+    twice.songs.extend(twice.songs[1:] * 3)
+    assert not of(twice)["stray"]
+
+
+@pytest.mark.parametrize(("seconds", "track"), [(200, uid(1)), (394, None)])
+def test_a_stray_recording_pairs_only_a_file_of_its_length(seconds, track):
+    recording = tag_match.tracks_of(release())[0].recording
+    sound = filed(Bliss=3)
+    sound.songs.append({"id": recording, "title": "Harbour", "artists": []})
+    files = [file("a", "Another Song", "", seconds)]
+    pairs = tag_match.compared(release(), files, sounds={"a": sound})["pairs"]
+    assert pairs["a"]["track"] == track
+    # The administrator knows better.
+    chosen = tag_match.compared(release(), files, {"a": uid(1)}, {"a": sound})["pairs"]
+    assert (chosen["a"]["track"], chosen["a"]["stray"]) == (uid(1), True)
+
+
 def test_a_second_file_surely_heard_as_another_song_is_no_copy():
     tracks = release()
     files = [file("a", "Harbour", 1, 200), file("b", "Harbour", 1, 200)]

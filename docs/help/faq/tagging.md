@@ -110,6 +110,10 @@ What was heard also helps with tagging: Beacon uses it for an album's matches wi
 
 Listen before you change anything. AcoustID is sometimes wrong too, for example with rare songs, medleys or titles in another script. "Tags are right" takes a song off the list. Songs AcoustID does not know are only counted: with rare music that is normal.
 
+## What does "Sounds more like" mean?
+
+AcoustID sometimes files several songs under one sound, mostly because somebody once entered a wrong one. "+4 others" beside the song shows all of them, with how many entries each has. The more entries, the likelier it is that song. If the track on the chosen edition is hardly ever among them, Beacon says "Sounds more like" and names the likelier song. Listen to it, and compare the length.
+
 ## I only have a few songs of many albums. Does Beacon still tag them?
 
 Yes. Missing songs are no reason to doubt a match, as long as every song you have fits the album in title and length and nothing speaks against the artist. Before anything is written, Beacon says how many of the albums are incomplete, and a switch leaves those out.

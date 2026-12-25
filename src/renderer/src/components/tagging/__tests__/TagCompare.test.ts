@@ -178,6 +178,29 @@ describe('TagCompare', () => {
     expect(row).not.toContain('Stray')
   })
 
+  it('doubts a song the sound is hardly ever filed as, and says what else it could be', async () => {
+    const sounds = {
+      a: { id: 'x', sure: true, songs: [{ id: 'q', title: 'Song 1', artists: [] }] },
+    }
+    const match = matchOf(1, { a: ['t1', 'length'] })
+    Object.assign(match.pairs.a!, {
+      heard: 'Band - Likely',
+      stray: true,
+      sounds: [
+        { song: 'Band - Likely', entries: 6 },
+        { song: 'Band - Song 1', entries: 1 },
+      ],
+    })
+    const wrapper = mountIt([fileOf('a')], match, sounds)
+    const says = wrapper.find('.sound-says')
+    expect(says.text()).toContain(t('tagging.fit.soundsRather', { song: 'Band - Likely' }))
+    expect(says.classes()).not.toContain('text-success')
+    await says.find('button').trigger('click')
+    expect(document.body.textContent).toContain('Band - Song 1')
+    expect(document.body.textContent).toContain(t('tagging.fit.soundEntries', { n: 6 }, 6))
+    wrapper.unmount()
+  })
+
   it('does not bury a few files under a box set', async () => {
     const wrapper = mountIt([fileOf('a')], matchOf(100, { a: ['t50', 'fits'] }))
     expect(rowsOf(wrapper)).toHaveLength(1)

@@ -34,6 +34,8 @@
             :sound="sound"
             :verdict="verdict"
             :song="heard"
+            :stray="stray"
+            :filed="filed"
           />
           <p v-if="there" class="text-body-small text-warning" :title="there.path">
             {{ $t('tagging.fit.thereToo', { file: fileName(there.path) }) }}
@@ -155,6 +157,7 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import type {
+  FiledSong,
   HeardSound,
   ReleaseTrack,
   SongThere,
@@ -188,6 +191,10 @@ export default {
     tagged: { type: String as PropType<SoundVerdict>, default: undefined },
     /** The track's name by its sound, where that is heard. */
     heard: { type: String, default: '' },
+    /** That is likely a mistake of AcoustID's. */
+    stray: { type: Boolean, default: false },
+    /** All the songs the sound is filed as, where they are several. */
+    filed: { type: Array as PropType<FiledSong[]>, default: undefined },
     /** The file that has the track this one would be. */
     givenTo: { type: String, default: '' },
     /** How many the release has: with one, its number says nothing. */

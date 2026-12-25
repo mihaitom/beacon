@@ -897,6 +897,12 @@ export default {
       },
       thereToo: 'Ya en el álbum, después estará dos veces: {file}',
       soundsLike: 'Suena a: {song}',
+      soundsRather: 'Suena más bien a: {song}',
+      soundMore: '+{n} más | +{n} más',
+      soundSongs: 'AcoustID asocia a este sonido',
+      soundEntries: '{n} entrada | {n} entradas',
+      soundSongsHint:
+        'Cuantas más entradas, más probable es que sea esa canción. Las sueltas suelen ser errores.',
       soundUnknown: 'AcoustID no conoce el sonido',
       doubles: 'Duplicadas',
       doublesHint: 'Otro archivo ya tiene su pista. Sus etiquetas y portadas se quedan como están.',

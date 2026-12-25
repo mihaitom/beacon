@@ -450,6 +450,13 @@ export type PairNote = 'title' | 'length' | 'number'
  * `double` a second file of a track that is taken. */
 export type TrackFit = 'fits' | 'length' | 'other' | 'unsure' | 'double' | 'none'
 
+export interface FiledSong {
+  /** "Artist - Title". */
+  song: string
+  /** How many of the sound's recordings are that song. */
+  entries: number
+}
+
 export interface TrackPair {
   track: string | null
   confidence: 'high' | 'check' | 'none'
@@ -460,8 +467,12 @@ export interface TrackPair {
   fit: TrackFit
   /** Its sound against its own tags; nothing where that cannot be said. */
   tagged?: SoundVerdict
-  /** The track as AcoustID names it, where it hears that. */
+  /** The track as AcoustID names it, where it hears that; the likelier song
+   * where the track is `stray`: hardly ever filed under the sound. */
   heard?: string
+  stray?: boolean
+  /** The songs filed under the sound, where they are several, likeliest first. */
+  sounds?: FiledSong[]
 }
 
 export interface ReleaseMatch {

@@ -910,6 +910,12 @@ export default {
       },
       thereToo: 'Schon im Album, danach doppelt: {file}',
       soundsLike: 'Klingt nach: {song}',
+      soundsRather: 'Klingt eher nach: {song}',
+      soundMore: '+{n} weiterer | +{n} weitere',
+      soundSongs: 'AcoustID führt unter diesem Klang',
+      soundEntries: '{n} Eintrag | {n} Einträge',
+      soundSongsHint:
+        'Je mehr Einträge, desto wahrscheinlicher ist es dieser Song. Einzelne sind oft Irrtümer.',
       soundUnknown: 'AcoustID kennt den Klang nicht',
       doubles: 'Doppelt vorhanden',
       doublesHint:

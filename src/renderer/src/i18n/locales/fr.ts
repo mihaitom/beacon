@@ -897,6 +897,12 @@ export default {
       },
       thereToo: 'Déjà dans l’album, il y sera ensuite en double : {file}',
       soundsLike: 'Ressemble à : {song}',
+      soundsRather: 'Ressemble plutôt à : {song}',
+      soundMore: '+{n} autre | +{n} autres',
+      soundSongs: 'AcoustID classe sous ce son',
+      soundEntries: '{n} entrée | {n} entrées',
+      soundSongsHint:
+        'Plus il y a d’entrées, plus il est probable que ce soit ce morceau. Les entrées isolées sont souvent des erreurs.',
       soundUnknown: 'AcoustID ne connaît pas ce son',
       doubles: 'En double',
       doublesHint:

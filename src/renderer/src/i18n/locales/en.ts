@@ -883,6 +883,12 @@ export default {
       },
       thereToo: 'Already in the album, there twice afterwards: {file}',
       soundsLike: 'Sounds like: {song}',
+      soundsRather: 'Sounds more like: {song}',
+      soundMore: '+{n} other | +{n} others',
+      soundSongs: 'AcoustID files under this sound',
+      soundEntries: '{n} entry | {n} entries',
+      soundSongsHint:
+        'The more entries, the likelier it is that song. Single ones are often mistakes.',
       soundUnknown: 'AcoustID does not know the sound',
       doubles: 'There twice',
       doublesHint: 'Another file already has their track. Their tags and covers stay as they are.',

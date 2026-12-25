@@ -268,6 +268,11 @@ songs somebody tagged as one album they are not from.
   Chosen song by song, one album ended up as two with different covers.
 - Chosen beforehand only where AcoustID knows the sound as one song. It files
   two under one now and then (Milk Inc.'s Sunrise and Sleepwalker).
+- On an album's page a track filed under the sound at most a third as often as
+  another song is called doubtful, and pairs a file only in its own length
+  (`_is_stray`). One file sounded like "I Wish Everyday Could Be Like Christmas"
+  on a single and like "Bed of Roses" on the album: 1 entry against 6. Of 35,000
+  songs a quarter had several titles, the most frequent mostly the right one.
 - What it does not know stays as it is, unless it is searched for by name, its
   wrong tags are removed or it goes into the trash.
 - A song's old tags all go, but for the comment: also those no field is for,

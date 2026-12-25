@@ -892,6 +892,12 @@ export default {
       },
       thereToo: 'Già nell’album, poi ci sarà due volte: {file}',
       soundsLike: 'Suona come: {song}',
+      soundsRather: 'Suona più come: {song}',
+      soundMore: '+{n} altro | +{n} altri',
+      soundSongs: 'AcoustID associa a questo suono',
+      soundEntries: '{n} voce | {n} voci',
+      soundSongsHint:
+        'Più voci ci sono, più è probabile che sia quel brano. Quelle isolate sono spesso errori.',
       soundUnknown: 'AcoustID non conosce il suono',
       doubles: 'Doppioni',
       doublesHint:

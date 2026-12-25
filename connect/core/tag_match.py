@@ -1237,12 +1237,29 @@ def heard_in(sounds: dict[str, Sound]) -> dict[str, list[str]]:
     return {id: recordings for id, recordings in found.items() if recordings}
 
 
+def _heard_here(release: dict, files: list[File], sounds: dict[str, Sound]) -> dict[str, list[str]]:
+    """heard_in() without what is on this release by mistake: a song hardly
+    ever filed under the sound, and of another length than the file."""
+    heard, tracks = heard_in(sounds), tracks_of(release)
+    for file in files:
+        if file.id not in heard:
+            continue
+        stray = {
+            t.recording
+            for t in tracks
+            if t.recording in heard[file.id]
+            and _length_match(file, t) is False
+            and _is_stray(sounds[file.id], t)
+        }
+        heard[file.id] = [id for id in heard[file.id] if id not in stray]
+    return heard
+
+
 def fitting(release: dict, files: list[File], sounds: dict[str, Sound]) -> dict:
     """How many of the files the release fits, and how many are on one of its
     tracks although they are not it."""
-    said = Counter(
-        fits(release, files, pair(release, files, heard=heard_in(sounds)), sounds).values()
-    )
+    pairs = pair(release, files, heard=_heard_here(release, files, sounds))
+    said = Counter(fits(release, files, pairs, sounds).values())
     return {
         "files": len(files),
         "fits": said["fits"] + said["double"],
@@ -1258,7 +1275,7 @@ def compared(
 ) -> dict:
     """matched() with what each file says about its pair, for the page."""
     sounds = sounds or {}
-    heard = heard_in(sounds)
+    heard = _heard_here(release, files, sounds)
     pairs = pair(release, files, chosen, heard)
     shown = matched(release, files, chosen, heard)
     for id, fit in fits(release, files, pairs, sounds).items():
@@ -1267,8 +1284,15 @@ def compared(
         # Without a track the tags are all there is to hold a sound against.
         if said := heard_against_tags(file, sounds.get(file.id, Sound())):
             shown["pairs"][file.id]["tagged"] = said
-        if name := _heard_as(sounds.get(file.id), pairs[file.id].track):
-            shown["pairs"][file.id]["heard"] = name
+        sound, track = sounds.get(file.id), pairs[file.id].track
+        if sound and len(songs := _filed_under(sound)) > 1:
+            shown["pairs"][file.id]["sounds"] = [
+                {"song": _name_of(entries[0]), "entries": len(entries)} for entries in songs
+            ]
+        if name := _heard_as(sound, track):
+            stray = _is_stray(sound, track)
+            shown["pairs"][file.id]["heard"] = _name_of(songs[0][0]) if stray else name
+            shown["pairs"][file.id]["stray"] = stray
     shown["fields"] = _with_sound(shown["fields"], pairs, sounds)
     return shown
 
@@ -1333,8 +1357,48 @@ def _heard_as(sound: Sound | None, track: Track | None) -> str:
     ours += [s for s in named if track.title and _same_named(s, track)]
     if not ours:
         return ""
-    artists = ", ".join(a["name"] for a in ours[0].get("artists") or [] if a.get("name"))
-    return " - ".join(part for part in (artists, ours[0]["title"]) if part)
+    return _name_of(ours[0])
+
+
+def _name_of(song: dict) -> str:
+    artists = ", ".join(a["name"] for a in song.get("artists") or [] if a.get("name"))
+    return " - ".join(part for part in (artists, song["title"]) if part)
+
+
+def _filed_under(sound: Sound) -> list[list[dict]]:
+    """The songs AcoustID has the sound as, each with its recordings, the one
+    with the most first. Of 35,000 songs a quarter had more than one, mostly
+    a single recording filed wrongly beside many of the right song."""
+    songs: list[list[dict]] = []
+    # Two sounds alike may both list it.
+    for song in {s["id"]: s for s in reversed(sound.songs) if s.get("title")}.values():
+        for others in songs:
+            if _same_title(song["title"], others[0]["title"]):
+                others.insert(0, song)
+                break
+        else:
+            songs.insert(0, [song])
+    return sorted(songs, key=len, reverse=True)
+
+
+# So many times as often another song has to be there.
+_STRAY = 3
+
+
+def _is_stray(sound: Sound, track: Track) -> bool:
+    """Whether the track is among the songs of the sound, but likely filed
+    there by mistake."""
+    songs = _filed_under(sound)
+    ours = [
+        len(entries)
+        for entries in songs
+        if any(
+            (track.recording and s["id"] == track.recording)
+            or (track.title and _same_named(s, track))
+            for s in entries
+        )
+    ]
+    return bool(ours) and len(songs[0]) >= _STRAY * max(ours)
 
 
 _BETWEEN_ARTISTS = re.compile(
@@ -1390,14 +1454,18 @@ def _same_artist(a: str, b: str) -> bool:
     return joined[0] == joined[1] or similar(a, b) >= _SAME_TITLE
 
 
+def _same_title(a: str, b: str) -> bool:
+    """Also "Song (Live)" and "Song", which MusicBrainz often files under one
+    sound."""
+    return (
+        _ratio(_title_key(a)[0], _title_key(b)[0]) >= _SAME_TITLE
+        or _named_within(a, b)
+        or _named_within(b, a)
+    )
+
+
 def _same_named(song: dict, track: Track) -> bool:
-    heard, listed = song["title"], track.title
-    # MusicBrainz often files "Song (Live)" and "Song" under one sound.
-    if (
-        _ratio(_title_key(heard)[0], _title_key(listed)[0]) < _SAME_TITLE
-        and not _named_within(heard, listed)
-        and not _named_within(listed, heard)
-    ):
+    if not _same_title(song["title"], track.title):
         return False
     credit = _credit(track.raw) or _credit(track.raw.get("recording") or {})
     ids = {(part.get("artist") or {}).get("id") for part in credit}
