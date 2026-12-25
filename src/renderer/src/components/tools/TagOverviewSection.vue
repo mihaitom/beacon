@@ -69,6 +69,7 @@
         {{ $t('tagging.bulk.show') }}
       </v-btn>
     </tag-bulk-progress>
+    <sound-check-panel />
 
     <div class="tag-overview__columns">
       <section class="tag-overview__albums">
@@ -200,6 +201,7 @@ import {
 } from '@/services/connect/tagging'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
+import SoundCheckPanel from './SoundCheckPanel.vue'
 import TagBulkProgress from './TagBulkProgress.vue'
 import TagHistorySection from './TagHistorySection.vue'
 import TagSearchDialog from './TagSearchDialog.vue'
@@ -240,6 +242,7 @@ export default {
     CoverArt,
     EmptyState,
     LibraryItemMenu,
+    SoundCheckPanel,
     TagBulkProgress,
     TagHistorySection,
     TagSearchDialog,

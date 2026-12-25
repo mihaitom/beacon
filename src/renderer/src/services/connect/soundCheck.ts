@@ -1,0 +1,61 @@
+import { ConnectApiError, fetchConnect } from './http'
+
+/** Whether the songs of Beacon's own library sound like what their tags say
+ * (library/internal/soundcheck). */
+
+/** The counts are of songs. */
+export interface SoundCheckStatus {
+  running: boolean
+  /** For AcoustID or the music folder to be back. */
+  waiting: boolean
+  /** Stopped, as AcoustID has to be connected first. */
+  keyNeeded: boolean
+  songs: number
+  /** Those whose result still holds: new and retagged ones have none. */
+  checked: number
+  /** Without those whose tags somebody said are right. */
+  other: number
+  unknown: number
+  unreadable: number
+}
+
+/** A song that sounds like another one than its tags say. */
+export interface OtherSong {
+  id: string
+  title: string
+  artist: string
+  albumId: string
+  album: string
+  path: string
+  duration: number
+  heardTitle: string
+  heardArtist: string
+}
+
+const PATH = '/own-library/sound-check'
+
+function post(what: string, body?: object): Promise<SoundCheckStatus> {
+  return fetchConnect(`${PATH}/${what}`, { method: 'POST', ...(body ? { body } : {}) })
+}
+
+/** Undefined for a library from before there was a check. */
+export async function getSoundCheck(): Promise<SoundCheckStatus | undefined> {
+  try {
+    return await fetchConnect<SoundCheckStatus>(PATH)
+  } catch (error) {
+    if (error instanceof ConnectApiError && error.status === 404) return undefined
+    throw error
+  }
+}
+
+/** The first thousand, the songs of an album together. */
+export async function listOtherSongs(): Promise<OtherSong[]> {
+  return (await fetchConnect<{ songs: OtherSong[] }>(`${PATH}/songs`)).songs
+}
+
+/** `again`: also the songs that have a result. */
+export const startSoundCheck = (again = false) => post('start', { again })
+export const stopSoundCheck = () => post('stop')
+/** The tags are right, whatever AcoustID says; or not after all. */
+export const acceptSound = (songs: string[], accepted: boolean) =>
+  post('accept', { songs, accepted })

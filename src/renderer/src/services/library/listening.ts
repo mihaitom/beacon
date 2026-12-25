@@ -28,10 +28,14 @@ function waitingSong(file: TagFile): Song {
 export async function songsToHear(files: TagFile[], waiting: boolean): Promise<Song[]> {
   const heard = files.filter(({ locked }) => locked !== 'unreadable')
   if (waiting) return heard.map(waitingSong)
-  if (heard.length === 1) return [await useLibraryStore().client().getSong(heard[0]!.id)]
+  if (heard.length === 1) return songToHear(heard[0]!.id)
   const songs = await albumSongs([...new Set(heard.map(({ albumId }) => albumId))])
   const wanted = new Set(heard.map(({ id }) => id))
   return songs.filter(({ id }) => wanted.has(id))
+}
+
+export async function songToHear(id: string): Promise<Song[]> {
+  return [await useLibraryStore().client().getSong(id)]
 }
 
 export async function albumSongs(ids: string[]): Promise<Song[]> {

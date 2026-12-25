@@ -2866,7 +2866,7 @@ export default {
       acoustid: {
         name: 'AcoustID',
         purpose:
-          'Erkennt Songs aus Beacons eigener Bibliothek an ihrem Klang, wenn ein Administrator das beim Abgleich der Tags verlangt.',
+          'Erkennt Songs aus Beacons eigener Bibliothek an ihrem Klang, wenn ein Administrator das verlangt: beim Abgleich der Tags oder um alle Tags am Klang zu prüfen.',
         sends:
           'Einen akustischen Fingerabdruck und die Länge jedes dieser Songs oder die AcoustID, die schon in der Datei steht, mit dem Schlüssel von Beacon und dem AcoustID-Schlüssel, der für diese Installation hinterlegt ist.',
       },
@@ -3322,6 +3322,26 @@ export default {
         move_failed:
           'Eine Datei ließ sich nicht zurückverschieben; nichts hat sich geändert. Das Log sagt, warum.',
       },
+    },
+    sound: {
+      title: 'Stimmen die Tags mit dem Klang überein?',
+      intro:
+        'Beacon lässt AcoustID jeden Song anhören und listet die auf, die nach einem anderen klingen. In die Dateien wird nichts geschrieben.',
+      takes: 'Dauert etwa {time}, die Musik spielt dabei weiter.',
+      left: 'Noch etwa {time}',
+      check: '{n} Song prüfen | {n} Songs prüfen',
+      running: 'Prüfung am Klang: {done} von einem Song | Prüfung am Klang: {done} von {n} Songs',
+      other: '{n} Song klingt nach einem anderen | {n} Songs klingen nach einem anderen',
+      noneOther: 'Kein Song klingt nach einem anderen',
+      checked: '{done} von einem Song geprüft | {done} von {n} Songs geprüft',
+      unknown: '{n} kennt AcoustID nicht | {n} kennt AcoustID nicht',
+      unreadable: '{n} nicht lesbar | {n} nicht lesbar',
+      waiting: 'Wartet auf AcoustID oder den Musikordner. Es geht von selbst weiter.',
+      again: 'Alles neu prüfen',
+      againHint: 'Jeder Song wird noch einmal angehört, auch die schon geprüften.',
+      hint: 'Hör rein, bevor du etwas änderst: Auch AcoustID irrt sich manchmal, etwa bei seltenen Songs oder Medleys. Ein Klick auf das Album führt zu seinen Tags.',
+      accept: 'Tags stimmen',
+      refresh: 'Liste aktualisieren',
     },
     overview: {
       tidy: '{tidy} von einem Album ist vollständig | {tidy} von {albums} Alben sind vollständig',

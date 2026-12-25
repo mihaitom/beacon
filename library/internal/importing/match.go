@@ -129,6 +129,9 @@ type Sound struct {
 	ID    string          `json:"id"`
 	Sure  bool            `json:"sure"`
 	Songs json.RawMessage `json:"songs"` // passed on as it came
+	// Tagged: "same" or "other" than the title it was asked with, "" where
+	// that cannot be said.
+	Tagged string `json:"tagged,omitempty"`
 }
 
 // SongSound is a song to be recognised: by the AcoustID its file names, or
@@ -138,6 +141,10 @@ type SongSound struct {
 	AcoustID    string  `json:"acoustid,omitempty"`
 	Fingerprint string  `json:"fingerprint,omitempty"`
 	Duration    float64 `json:"duration"`
+	// What the tags say, to have the sound held against them.
+	Title     string `json:"title,omitempty"`
+	Artist    string `json:"artist,omitempty"`
+	Recording string `json:"recording,omitempty"`
 }
 
 // MaxSounds is how many songs a Listener takes at once.

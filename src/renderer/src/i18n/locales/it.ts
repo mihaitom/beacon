@@ -2845,7 +2845,7 @@ export default {
       acoustid: {
         name: 'AcoustID',
         purpose:
-          'Riconoscere dal suono brani della libreria di Beacon, quando un amministratore lo chiede confrontando i tag.',
+          'Riconoscere dal suono brani della libreria di Beacon, quando un amministratore lo chiede: confrontando i tag, o per controllare tutti i tag dal suono.',
         sends:
           'Un’impronta acustica e la durata di ciascuno di quei brani, o l’AcoustID già presente nel file, con la chiave di Beacon e la chiave AcoustID salvata per questa installazione.',
       },
@@ -3304,6 +3304,26 @@ export default {
         move_failed:
           'Non è stato possibile rimettere a posto un file; non è cambiato nulla. Il log dice perché.',
       },
+    },
+    sound: {
+      title: 'I tag corrispondono al suono?',
+      intro:
+        'Beacon fa ascoltare ogni brano ad AcoustID ed elenca quelli che sembrano un altro. Nei file non viene scritto nulla.',
+      takes: 'Richiede circa {time}, e la musica continua.',
+      left: 'Ancora circa {time}',
+      check: 'Controlla {n} brano | Controlla {n} brani',
+      running: 'Controllo dal suono: {done} di un brano | Controllo dal suono: {done} di {n} brani',
+      other: '{n} brano sembra un altro | {n} brani sembrano un altro',
+      noneOther: 'Nessun brano sembra un altro',
+      checked: '{done} di un brano controllato | {done} di {n} brani controllati',
+      unknown: 'AcoustID non ne conosce {n} | AcoustID non ne conosce {n}',
+      unreadable: '{n} non leggibile | {n} non leggibili',
+      waiting: 'In attesa di AcoustID o della cartella musicale. Riprende da solo.',
+      again: 'Ricontrolla tutto',
+      againHint: 'Ogni brano viene riascoltato, anche quelli già controllati.',
+      hint: 'Ascolta prima di cambiare qualcosa: a volte anche AcoustID sbaglia, per esempio con brani rari o medley. Un clic sull’album porta ai suoi tag.',
+      accept: 'I tag sono giusti',
+      refresh: 'Aggiorna l’elenco',
     },
     overview: {
       tidy: '{tidy} di un album è completo | {tidy} di {albums} album sono completi',

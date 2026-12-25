@@ -24,6 +24,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/soundcheck"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
 	"github.com/mihaitom/beacon/library/internal/tagbulk"
@@ -113,7 +114,7 @@ func newEnv(t *testing.T) *env {
 	inbox := t.TempDir()
 	imports := importing.New(inbox, st, tagJob, nil, func() {}, func() time.Time { return sc.Status().LastScan }, log)
 	bulk := tagbulk.New(st, tagJob, musicbrainz{}, log)
-	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(bulk).WithImport(imports).WithScrobbling(fakeTokens{}).WithSetup(Setup{
+	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(bulk).WithSoundCheck(soundcheck.New(st, importing.NewConnect("http://127.0.0.1:1", ""), log)).WithImport(imports).WithScrobbling(fakeTokens{}).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
@@ -355,6 +356,11 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /tagging/bulk/done":       {adminOnly, fixed("/tagging/bulk/done", `{"albums": []}`)},
 		"POST /tagging/bulk/split":      {adminOnly, func(e *env) (string, string) { return "/tagging/bulk/split", `{"album": "` + e.partsChosen() + `"}` }},
 		"GET /tagging/bulk/albums/{id}": {adminOnly, fixed("/tagging/bulk/albums/x", "")},
+		"GET /sound-check":              {adminOnly, fixed("/sound-check", "")},
+		"GET /sound-check/songs":        {adminOnly, fixed("/sound-check/songs", "")},
+		"POST /sound-check/start":       {adminOnly, fixed("/sound-check/start", `{"again": false}`)},
+		"POST /sound-check/stop":        {adminOnly, fixed("/sound-check/stop", "")},
+		"POST /sound-check/accept":      {adminOnly, fixed("/sound-check/accept", `{"songs": ["x"], "accepted": true}`)},
 
 		"GET /import":                  {adminOnly, fixed("/import", "")},
 		"GET /import/albums/{id}":      {adminOnly, func(e *env) (string, string) { return "/import/albums/" + e.arriving(), "" }},

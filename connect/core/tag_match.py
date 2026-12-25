@@ -1222,20 +1222,33 @@ def _sounds_like(sound: Sound, track: Track) -> bool | None:
     return any(_same_named(song, track) for song in named)
 
 
+_BETWEEN_ARTISTS = re.compile(
+    r"[;,&/+•]|\s(?:presents?|pres\.?|with|mit|vs\.?|versus|and|und|et|y|e|x|meets)\s",
+    re.IGNORECASE,
+)
+
+
 def heard_against_tags(file: File, sound: Sound) -> str:
     """Whether AcoustID surely hears the song a file's tags name: "same",
     "other", or "" where one of them does not say."""
     if not sound.sure or _NO_TITLE.fullmatch(file.title.strip()):
         return ""
     # Several are one text by now, and may each be the one it knows.
-    names = [file.artist, *re.split(r"[;,&/]", _FEATURING.sub("", file.artist))]
+    names = [file.artist, *_BETWEEN_ARTISTS.split(_FEATURING.sub("", file.artist))]
     credit = [{"name": name.strip()} for name in names if name.strip()]
     recording = mbid(file.mb_recording)
-    tagged = Track(
-        "", 0, 0, "", file.title, file.artist, 0, recording, {}, {"artist-credit": credit}
-    )
-    alike = _sounds_like(sound, tagged)
-    return "" if alike is None else "same" if alike else "other"
+    # A medley is known by one of its songs.
+    alike = [
+        _sounds_like(
+            sound,
+            Track("", 0, 0, "", title, file.artist, 0, recording, {}, {"artist-credit": credit}),
+        )
+        for title in _once([file.title, *file.title.split(" / ")])
+        if title.strip()
+    ]
+    if any(alike):
+        return "same"
+    return "other" if False in alike else ""
 
 
 def _same_named(song: dict, track: Track) -> bool:

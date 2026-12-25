@@ -26,6 +26,10 @@ vi.mock('@/services/connect/tagging', async (importActual) => ({
   listAlbumGaps: vi.fn(),
   getAcoustId: vi.fn().mockResolvedValue({ state: 'linked' }),
 }))
+// The check by sound has its own test (SoundCheckPanel.test.ts).
+vi.mock('@/services/connect/soundCheck', () => ({
+  getSoundCheck: vi.fn().mockResolvedValue(undefined),
+}))
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
   listLibraries: vi.fn(),

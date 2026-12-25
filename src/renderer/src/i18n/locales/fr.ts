@@ -675,7 +675,7 @@ export default {
           all: 'De même, mais écoute tous les morceaux, même ceux qui ont un AcoustID. Trouve aussi les fichiers dont l’AcoustID est faux. C’est le plus long.',
         },
         keyNeeded:
-          'AcoustID doit d’abord être connecté (Paramètres > Tags et fichiers). Tu pourras ensuite continuer.',
+          'AcoustID doit d’abord être connecté (Paramètres > Tags et fichiers). Vous pourrez ensuite continuer.',
         unknown: 'AcoustID ne connaît aucun des morceaux',
       },
       undo: {
@@ -2865,7 +2865,7 @@ export default {
       acoustid: {
         name: 'AcoustID',
         purpose:
-          'Reconnaître au son des morceaux de la bibliothèque de Beacon, quand un administrateur le demande en comparant des tags.',
+          'Reconnaître au son des morceaux de la bibliothèque de Beacon, quand un administrateur le demande : en comparant des tags, ou pour vérifier tous les tags au son.',
         sends:
           'Une empreinte acoustique et la durée de chacun de ces morceaux, ou l’AcoustID déjà présent dans le fichier, avec la clé de Beacon et la clé AcoustID enregistrée pour cette installation.',
       },
@@ -3324,6 +3324,27 @@ export default {
         move_failed:
           'Un fichier n’a pas pu être remis en place ; rien n’a changé. Le journal dit pourquoi.',
       },
+    },
+    sound: {
+      title: 'Les tags correspondent-ils au son ?',
+      intro:
+        'Beacon fait écouter chaque morceau à AcoustID et liste ceux qui ressemblent à un autre. Rien n’est écrit dans les fichiers.',
+      takes: 'Cela prend environ {time}, et la musique continue.',
+      left: 'Encore environ {time}',
+      check: 'Vérifier {n} morceau | Vérifier {n} morceaux',
+      running:
+        'Vérification au son : {done} morceau sur un | Vérification au son : {done} morceaux sur {n}',
+      other: '{n} morceau ressemble à un autre | {n} morceaux ressemblent à un autre',
+      noneOther: 'Aucun morceau ne ressemble à un autre',
+      checked: '{done} morceau sur un vérifié | {done} morceaux sur {n} vérifiés',
+      unknown: 'AcoustID n’en connaît pas {n} | AcoustID n’en connaît pas {n}',
+      unreadable: '{n} illisible | {n} illisibles',
+      waiting: 'En attente d’AcoustID ou du dossier de musique. Cela reprend tout seul.',
+      again: 'Tout revérifier',
+      againHint: 'Chaque morceau est réécouté, même ceux déjà vérifiés.',
+      hint: 'Écoutez avant de modifier quoi que ce soit : AcoustID se trompe parfois aussi, par exemple pour des morceaux rares ou des medleys. Un clic sur l’album mène à ses tags.',
+      accept: 'Les tags sont justes',
+      refresh: 'Actualiser la liste',
     },
     overview: {
       tidy: '{tidy} album sur un est complet | {tidy} albums sur {albums} sont complets',

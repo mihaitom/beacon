@@ -983,6 +983,10 @@ def test_a_second_file_of_a_song_can_be_tagged_as_another():
         ("Harbour", "The Piers", heard_as("Harbour"), "same"),
         ("Harbor", "Somebody; The Piers", heard_as("Harbour"), "same"),
         ("Harbour", "", heard_as("Harbour"), "same"),
+        ("Harbour", "Somebody presents The Piers", heard_as("Harbour"), "same"),
+        ("Harbour", "The Piers vs. Somebody", heard_as("Harbour"), "same"),
+        ("Low Tide / Harbour / Sails", "The Piers", heard_as("Harbour"), "same"),
+        ("Low Tide / Sails", "The Piers", heard_as("Harbour"), "other"),
         ("Harbour", "The Piers", heard_as("Somewhere"), "other"),
         # The same title is not the same song.
         ("Harbour", "Somebody", heard_as("Harbour"), "other"),

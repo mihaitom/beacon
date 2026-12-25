@@ -141,6 +141,11 @@ const router = createRouter({
       component: () => import('../views/TagBulkView.vue'),
     },
     {
+      path: '/tools/tags/sound',
+      name: 'sound-check',
+      component: () => import('../views/SoundCheckView.vue'),
+    },
+    {
       path: '/tools/albums/:id',
       name: 'tag-album',
       component: () => import('../views/TagAlbumView.vue'),

@@ -2813,7 +2813,7 @@ export default {
       acoustid: {
         name: 'AcoustID',
         purpose:
-          "Recognizing songs of Beacon's own library by their sound, when an administrator asks for it while matching tags.",
+          "Recognizing songs of Beacon's own library by their sound, when an administrator asks for it: while matching tags, or to check all tags by sound.",
         sends:
           "An acoustic fingerprint and the length of each of those songs, or the AcoustID its file already has, with Beacon's key and the AcoustID key entered for this installation.",
       },
@@ -3266,6 +3266,26 @@ export default {
         read_only: 'The library is mounted read-only.',
         move_failed: 'A file could not be moved back; nothing changed. The log says why.',
       },
+    },
+    sound: {
+      title: 'Do the tags match the sound?',
+      intro:
+        'Beacon has AcoustID listen to every song and lists those that sound like another one. Nothing is written into the files.',
+      takes: 'Takes about {time}, and the music plays on.',
+      left: 'About {time} left',
+      check: 'Check {n} song | Check {n} songs',
+      running: 'Checking by sound: {done} of one song | Checking by sound: {done} of {n} songs',
+      other: '{n} song sounds like another one | {n} songs sound like another one',
+      noneOther: 'No song sounds like another one',
+      checked: '{done} of one song checked | {done} of {n} songs checked',
+      unknown: 'AcoustID does not know {n} | AcoustID does not know {n}',
+      unreadable: '{n} could not be read | {n} could not be read',
+      waiting: 'Waiting for AcoustID or the music folder. It goes on by itself.',
+      again: 'Check all again',
+      againHint: 'Every song is listened to again, also those that were checked already.',
+      hint: 'Listen before you change anything: AcoustID is sometimes wrong too, for example with rare songs or medleys. A click on the album leads to its tags.',
+      accept: 'Tags are right',
+      refresh: 'Update the list',
     },
     overview: {
       tidy: '{tidy} of one album is complete | {tidy} of {albums} albums are complete',

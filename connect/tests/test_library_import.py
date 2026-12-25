@@ -207,6 +207,24 @@ def test_the_library_has_songs_listened_to(client, library, monkeypatch):
     assert [s["acoustid"] for s in given] == [uid(0xF1), ""]
 
 
+def test_the_library_has_a_sound_held_against_the_tags(client, library, monkeypatch):
+    async def listen(url, songs):
+        song = {"id": uid(1001), "title": "Harbour", "artists": [{"id": "", "name": "The Piers"}]}
+        return {s["id"]: acoustid.Heard(id="x", sure=True, songs=[song]) for s in songs}
+
+    monkeypatch.setattr(acoustid, "listen", listen)
+    tags = {
+        "right": {"title": "Harbour", "artist": "The Piers"},
+        "wrong": {"title": "Low Tide", "artist": "The Piers"},
+        "by its id": {"title": "Hafen", "artist": "Die Stege", "recording": uid(1001)},
+        "untitled": {"artist": "The Piers"},
+    }
+    songs = [{"id": id, "fingerprint": "AQ", "duration": 200, **said} for id, said in tags.items()]
+    answer = client.post("/library-import/listen", json={"songs": songs}, headers=HEADERS)
+    said = {id: sound.get("tagged") for id, sound in answer.json()["sounds"].items()}
+    assert said == {"right": "same", "wrong": "other", "by its id": "same", "untitled": None}
+
+
 @pytest.mark.parametrize(
     ("error", "status", "detail"),
     [

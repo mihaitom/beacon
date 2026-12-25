@@ -488,6 +488,29 @@ all: with two libraries joined, album by album takes too long.
   yet, and before a name is taken that another album or artist has just left:
   its favourites would go to the newcomer.
 
+## Checking the tags by sound
+
+Built 2026-12-25 (`library/internal/soundcheck`, `SoundCheckView.vue`): is each
+song of the library what its tags say? It writes into no file and needs no
+MusicBrainz, so it is not part of measuring and nothing has to wait for it.
+
+- Every song is heard anew by its fingerprint. The AcoustID in a file is not
+  used: a wrong one would hide the very mistake that is looked for.
+- connect judges (`tag_match.heard_against_tags`), as on the page of an album.
+  Only a sound AcoustID is sure of speaks against the tags.
+- 24 songs are asked about at a time, three files read at once. AcoustID's limit
+  of three a second is what takes the time, not the network share.
+- The result is kept per song with the title, the artist and the length it was
+  judged with, not with the file's time: measuring the loudness writes into
+  every file and would have made all of them due again.
+- Stopping holds it, and starting goes on with the songs that are left. A
+  restart goes on by itself. Away AcoustID or an away music folder is waited for.
+- "Tags are right" takes a song off the list, for as long as it is tagged the
+  same and AcoustID says the same.
+- Of 150 random songs of a real library, 9 were listed at first, 5 of them
+  with right tags written differently ("A presents B", "A vs. B", medleys).
+  Those are told apart since; of 150 others, 2 were listed.
+
 ## Scattered albums
 
 Built 2026-12-23. Songs of one album in several folders, or tagged as several

@@ -1,0 +1,355 @@
+package soundcheck
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/importing"
+	"github.com/mihaitom/beacon/library/internal/store"
+)
+
+// acoustid stands in for connect: it hears "Yesterday" in every song and says
+// what `tagged` has for its title.
+type acoustid struct {
+	importing.Matcher
+	mu     sync.Mutex
+	tagged map[string]string
+	asked  []importing.SongSound
+	// answer is called before each answer, and may refuse it.
+	answer func(n int) error
+	calls  int
+}
+
+func (a *acoustid) Listen(_ context.Context, songs []importing.SongSound) (map[string]importing.Sound, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.calls++
+	if a.answer != nil {
+		if err := a.answer(a.calls); err != nil {
+			return nil, err
+		}
+	}
+	out := map[string]importing.Sound{}
+	for _, s := range songs {
+		a.asked = append(a.asked, s)
+		sound := importing.Sound{ID: "x", Sure: true, Tagged: a.tagged[s.Title], Songs: json.RawMessage(
+			`[{"title": "Yesterday (live)", "artists": []}, {"title": ""}, {"title": "Yesterday", "artists": [{"name": "A"}, {"name": "B"}]}]`)}
+		if s.Title == "Rare" {
+			sound = importing.Sound{Songs: json.RawMessage(`[]`)}
+		}
+		out[s.ID] = sound
+	}
+	return out, nil
+}
+
+func (a *acoustid) titles() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []string
+	for _, s := range a.asked {
+		out = append(out, s.Title)
+	}
+	slices.Sort(out)
+	a.asked = nil
+	return out
+}
+
+type env struct {
+	*testing.T
+	store *store.Store
+	root  string
+	ears  *acoustid
+	job   *Job
+}
+
+func newEnv(t *testing.T) *env {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	e := &env{T: t, store: st, root: t.TempDir(), ears: &acoustid{tagged: map[string]string{}}}
+	if _, err := st.EnsureLibrary(ctx, "Music", e.root); err != nil {
+		t.Fatal(err)
+	}
+	e.job = e.newJob()
+	return e
+}
+
+func (e *env) newJob() *Job {
+	j := New(e.store, e.ears, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	j.patience = time.Millisecond
+	j.fingerprint = func(_ context.Context, path string) (string, error) {
+		body, err := os.ReadFile(path)
+		if err == nil && len(body) == 0 {
+			err = errors.New("nothing to be heard")
+		}
+		return string(body), err
+	}
+	return j
+}
+
+// song is one tagged so, whose file holds sound; "" for a broken one.
+func (e *env) song(title, verdict, sound string) string {
+	e.Helper()
+	e.ears.tagged[title] = verdict
+	if err := os.WriteFile(filepath.Join(e.root, title), []byte(sound), 0o600); err != nil {
+		e.Fatal(err)
+	}
+	e.exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title, artist, artists, created_at, updated_at, duration)
+		VALUES (?, 1, ?, 1, 1, ?, '', 'A & B', '[{"name": "A"}, {"name": "B"}]', 0, 0, 100)`, title, title, title)
+	return title
+}
+
+func (e *env) exec(query string, args ...any) {
+	e.Helper()
+	if _, err := e.store.DB().Exec(query, args...); err != nil {
+		e.Fatal(err)
+	}
+}
+
+// run lets a job work until it rests.
+func (e *env) run(j *Job) Status {
+	e.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); j.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	return e.until(j, func(s Status) bool { return !s.Running })
+}
+
+func (e *env) until(j *Job, is func(Status) bool) Status {
+	e.Helper()
+	for range 5000 {
+		st, err := j.Status(context.Background())
+		if err != nil {
+			e.Fatal(err)
+		}
+		if is(st) {
+			return st
+		}
+		time.Sleep(time.Millisecond)
+	}
+	e.Fatal("it did not come to that")
+	return Status{}
+}
+
+func (e *env) check(again bool) Status {
+	e.Helper()
+	if err := e.job.Start(context.Background(), again); err != nil {
+		e.Fatal(err)
+	}
+	return e.run(e.job)
+}
+
+func (e *env) others() []string {
+	e.Helper()
+	songs, err := e.store.OtherSongs(context.Background(), 100)
+	if err != nil {
+		e.Fatal(err)
+	}
+	var out []string
+	for _, s := range songs {
+		out = append(out, s.Title+" is "+s.HeardTitle+" by "+s.HeardArtist)
+	}
+	return out
+}
+
+func TestEverySongIsHeldAgainstItsTags(t *testing.T) {
+	e := newEnv(t)
+	e.song("Right", "same", "a")
+	e.song("Wrong", "other", "b")
+	e.song("Rare", "", "c")
+	e.song("Doubtful", "", "d")
+	e.song("Broken", "same", "")
+	st := e.check(false)
+	if want := (store.SoundCounts{Songs: 5, Checked: 5, Other: 1, Unknown: 1, Unreadable: 1}); st.SoundCounts != want {
+		t.Errorf("%+v", st)
+	}
+	// By the plainest of the names it is known under.
+	if got := e.others(); !slices.Equal(got, []string{"Wrong is Yesterday by A, B"}) {
+		t.Error(got)
+	}
+	for _, s := range e.ears.asked {
+		if s.AcoustID != "" || s.Fingerprint == "" || s.Artist != "A; B" || s.Duration != 100 {
+			t.Errorf("asked with %+v", s)
+		}
+	}
+}
+
+func TestOnlyNewAndChangedSongsAreHeardTheNextTime(t *testing.T) {
+	e := newEnv(t)
+	for _, title := range []string{"One", "Two", "Three", "Four"} {
+		e.song(title, "same", title)
+	}
+	e.check(false)
+	e.ears.titles()
+	e.song("New", "same", "new")
+	// Measured: written, and still the same song.
+	e.exec(`UPDATE song SET mtime = 9, size = 9 WHERE id = 'One'`)
+	e.exec(`UPDATE song SET title = 'Two B' WHERE id = 'Two'`)
+	e.exec(`UPDATE song SET duration = 300 WHERE id = 'Three'`)
+	e.exec(`UPDATE song SET artist = 'C' WHERE id = 'Four'`)
+	if st, _ := e.job.Status(t.Context()); st.Checked != 1 {
+		t.Errorf("%d still hold", st.Checked)
+	}
+	e.check(false)
+	if got := e.ears.titles(); !slices.Equal(got, []string{"Four", "New", "Three", "Two B"}) {
+		t.Error(got)
+	}
+	e.check(true)
+	if got := e.ears.titles(); len(got) != 5 {
+		t.Errorf("not all anew: %v", got)
+	}
+}
+
+func TestAnAcceptedSongStaysOffTheListUntilItIsAnother(t *testing.T) {
+	e := newEnv(t)
+	e.song("Wrong", "other", "a")
+	e.check(false)
+	if err := e.store.AcceptSound(t.Context(), []string{"Wrong"}, true); err != nil {
+		t.Fatal(err)
+	}
+	e.check(true)
+	if got := e.others(); got != nil {
+		t.Errorf("listed again: %v", got)
+	}
+	e.ears.tagged["Wrong too"] = "other"
+	e.exec(`UPDATE song SET title = 'Wrong too'`)
+	e.check(false)
+	if got := e.others(); len(got) != 1 {
+		t.Errorf("with other tags: %v", got)
+	}
+}
+
+func TestACheckGoesOnAfterARestart(t *testing.T) {
+	e := newEnv(t)
+	for i := range atOnce + 1 {
+		e.song(fmt.Sprintf("S%02d", i), "same", "x")
+	}
+	// The service stops while the second batch is asked about.
+	ctx, stop := context.WithCancel(t.Context())
+	e.ears.answer = func(n int) error {
+		if n == 2 {
+			stop()
+			return errors.New("cut off")
+		}
+		return nil
+	}
+	if err := e.job.Start(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	e.job.Run(ctx)
+	if got := e.ears.titles(); len(got) != atOnce {
+		t.Fatalf("%d before the restart", len(got))
+	}
+	again, cancel := context.WithCancel(t.Context())
+	done, j := make(chan struct{}), e.newJob()
+	go func() { defer close(done); j.Run(again) }()
+	e.until(j, func(s Status) bool { return !s.Running && s.Checked == atOnce+1 })
+	cancel()
+	<-done
+	if got := e.ears.titles(); len(got) != 1 {
+		t.Errorf("heard again: %v", got)
+	}
+	// Through, so the next restart begins nothing.
+	if on, _ := e.store.SoundCheckRunning(t.Context()); on {
+		t.Error("still to go on")
+	}
+}
+
+func TestStopHoldsItAndStartGoesOn(t *testing.T) {
+	e := newEnv(t)
+	for i := range atOnce + 1 {
+		e.song(fmt.Sprintf("S%02d", i), "same", "x")
+	}
+	e.ears.answer = func(n int) error {
+		if n > 1 {
+			return errors.New("away")
+		}
+		return nil
+	}
+	if err := e.job.Start(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); e.job.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	e.until(e.job, func(s Status) bool { return s.Checked == atOnce && s.Waiting })
+	if err := e.job.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := e.job.Status(t.Context()); st.Running || st.Waiting {
+		t.Errorf("%+v", st)
+	}
+	if on, _ := e.store.SoundCheckRunning(t.Context()); on {
+		t.Error("a restart would go on")
+	}
+	e.ears.mu.Lock()
+	e.ears.answer = nil
+	e.ears.mu.Unlock()
+	if err := e.job.Start(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	e.until(e.job, func(s Status) bool { return !s.Running && s.Checked == atOnce+1 })
+}
+
+func TestWithoutAKeyItStopsAndSaysWhy(t *testing.T) {
+	e := newEnv(t)
+	e.song("One", "same", "a")
+	e.ears.answer = func(int) error { return importing.ErrSoundKey }
+	if st := e.check(false); !st.KeyNeeded || st.Checked != 0 {
+		t.Errorf("%+v", st)
+	}
+	e.ears.answer = nil
+	if st := e.check(false); st.KeyNeeded || st.Checked != 1 {
+		t.Errorf("%+v", st)
+	}
+}
+
+func TestAMissingFolderIsWaitedForAndAMissingFileLeftOut(t *testing.T) {
+	e := newEnv(t)
+	e.song("Here", "same", "a")
+	e.song("Gone", "same", "b")
+	if err := os.Remove(filepath.Join(e.root, "Gone")); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.check(false); st.Checked != 1 || st.Unreadable != 0 {
+		t.Errorf("%+v", st)
+	}
+	var away atomic.Int32
+	away.Store(3)
+	read := e.job.fingerprint
+	e.job.fingerprint = func(ctx context.Context, path string) (string, error) {
+		if away.Load() > 0 && strings.HasSuffix(path, "Here") {
+			return "", os.ErrNotExist
+		}
+		return read(ctx, path)
+	}
+	e.job.reachable = func(string) bool { return away.Add(-1) < 0 }
+	if st := e.check(true); st.Checked != 1 || st.Unreadable != 0 || away.Load() > 0 {
+		t.Errorf("%+v, away %d", st, away.Load())
+	}
+}
+
+func TestWithoutConnectThereIsNothingToStart(t *testing.T) {
+	e := newEnv(t)
+	j := New(e.store, nil, e.job.log)
+	if err := j.Start(t.Context(), false); !errors.Is(err, ErrUnavailable) {
+		t.Error(err)
+	}
+}

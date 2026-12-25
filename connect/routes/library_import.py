@@ -48,6 +48,10 @@ class SongSound(BaseModel):
     acoustid: Text = ""
     fingerprint: str = Field(default="", max_length=_MAX_FINGERPRINT)
     duration: float = Field(default=0, ge=0, allow_inf_nan=False)
+    # What its tags say, where the sound is to be held against them.
+    title: Text = ""
+    artist: Text = ""
+    recording: Text = ""
 
 
 class SoundRequest(BaseModel):
@@ -101,7 +105,12 @@ async def listen(req: SoundRequest, x_library_token: str | None = Header(default
     except acoustid.Unavailable as e:
         logger.info(f"[import] AcoustID: {e}")
         raise HTTPException(status_code=503, detail=ACOUSTID_UNREACHABLE) from e
-    return {"sounds": _told(heard)}
+    told = _told(heard)
+    for song in req.songs:
+        if song.title and (sound := told.get(song.id)):
+            tags = tag_match.File(song.id, song.title, song.artist, mb_recording=song.recording)
+            sound["tagged"] = tag_match.heard_against_tags(tags, tag_match.Sound(**sound))
+    return {"sounds": told}
 
 
 @router.post("/cover")

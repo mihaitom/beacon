@@ -20,6 +20,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/loginlimit"
 	"github.com/mihaitom/beacon/library/internal/measure"
+	"github.com/mihaitom/beacon/library/internal/soundcheck"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagbulk"
 	"github.com/mihaitom/beacon/library/internal/tagging"
@@ -62,6 +63,7 @@ type Server struct {
 	takeIn  *takein.Job
 	imports *importing.Job
 	bulk    *tagbulk.Job
+	sounds  *soundcheck.Job
 	version string
 	log     *slog.Logger
 	setup   Setup
@@ -259,6 +261,12 @@ func (s *Server) routes() map[string]route {
 		"POST /import/join":            {adminOnly, s.importJoin},
 		"POST /import/apart":           {adminOnly, s.importApart},
 		"POST /import/split":           {adminOnly, s.importSplit},
+
+		"GET /sound-check":         {adminOnly, s.soundStatus},
+		"GET /sound-check/songs":   {adminOnly, s.soundOthers},
+		"POST /sound-check/start":  {adminOnly, s.soundStart},
+		"POST /sound-check/stop":   {adminOnly, s.soundStop},
+		"POST /sound-check/accept": {adminOnly, s.soundAccept},
 
 		"POST /take-in":     {adminOnly, s.takeInStart},
 		"GET /take-in/{id}": {adminOnly, s.takeInDownload},

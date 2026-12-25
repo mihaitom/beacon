@@ -36,6 +36,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/scrobbling"
 	"github.com/mihaitom/beacon/library/internal/similar"
+	"github.com/mihaitom/beacon/library/internal/soundcheck"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
 	"github.com/mihaitom/beacon/library/internal/tagbulk"
@@ -334,7 +335,9 @@ func run() error {
 		log.Error("the albums being tagged are not taken up again", "err", err)
 	}
 	bulk.Store(many)
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(many).WithImport(imports).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
+	// Writes into no file, so nothing has to wait for it.
+	sounds := soundcheck.New(st, matcher, logfmt.Named(log, "lib.sound"))
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(many).WithSoundCheck(sounds).WithImport(imports).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)
@@ -371,6 +374,7 @@ func run() error {
 	rewatch()
 	// After the first scan has started, which it would keep out for hours.
 	go many.Run(ctx)
+	go sounds.Run(ctx)
 	// After the first scan has started: emptying first would have it
 	// refused, and the scan would wait for the next hour. Refused now
 	// by the scan, emptying tries again later.

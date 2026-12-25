@@ -1,0 +1,202 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+)
+
+// The verdicts of a SoundCheck.
+const (
+	SoundSame       = "same"
+	SoundOther      = "other"
+	SoundUnknown    = "unknown" // AcoustID does not know it
+	SoundUnsure     = "unsure"  // or the tags name no song to compare it with
+	SoundUnreadable = "unreadable"
+)
+
+// SoundSong is a song to be heard.
+type SoundSong struct {
+	ID          string
+	LibraryPath string
+	Path        string
+	Title       string // "" without a title tag
+	Artist      string
+	Artists     []string
+	Recording   string // its id at MusicBrainz
+	Duration    float64
+
+	shownTitle string
+}
+
+// SoundCheck is what was heard in a song.
+type SoundCheck struct {
+	Song        SoundSong
+	Verdict     string
+	HeardTitle  string
+	HeardArtist string
+}
+
+// judged: the verdict c is about the song s as it is now.
+const judged = `(c.title = s.title AND c.artist = s.artist AND abs(c.duration - s.duration) < 1)`
+
+// SongsToHear are the songs without a verdict on what they are now, those of
+// a folder together.
+func (s *Store) SongsToHear(ctx context.Context) ([]SoundSong, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, l.path, s.path, s.title, s.untitled, s.artist, s.artists,
+		s.mbz_recording_id, s.duration
+		FROM song s JOIN library l ON l.id = s.library_id LEFT JOIN sound_check c ON c.song_id = s.id
+		WHERE s.missing = 0 AND (c.song_id IS NULL OR c.again OR NOT `+judged+`)
+		ORDER BY s.library_id, s.path`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SoundSong
+	for rows.Next() {
+		var song SoundSong
+		var untitled bool
+		var artists string
+		if err := rows.Scan(&song.ID, &song.LibraryPath, &song.Path, &song.shownTitle, &untitled, &song.Artist, &artists,
+			&song.Recording, &song.Duration); err != nil {
+			return nil, err
+		}
+		if !untitled {
+			song.Title = song.shownTitle
+		}
+		var credits []storedCredit
+		if err := json.Unmarshal([]byte(artists), &credits); err != nil {
+			return nil, err
+		}
+		for _, c := range credits {
+			song.Artists = append(song.Artists, c.Name)
+		}
+		out = append(out, song)
+	}
+	return out, rows.Err()
+}
+
+// SaveSoundChecks keeps verdicts. What was accepted stays so while the same
+// is heard in the same song.
+func (s *Store) SaveSoundChecks(ctx context.Context, checks []SoundCheck) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, c := range checks {
+		// From the song, which may have been deleted meanwhile.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sound_check
+			(song_id, title, artist, duration, verdict, heard_title, heard_artist, checked_at)
+			SELECT id, ?, ?, ?, ?, ?, ?, ? FROM song WHERE id = ?
+			ON CONFLICT (song_id) DO UPDATE SET
+				accepted = accepted AND title = excluded.title AND artist = excluded.artist
+					AND heard_title = excluded.heard_title AND heard_artist = excluded.heard_artist,
+				title = excluded.title, artist = excluded.artist, duration = excluded.duration,
+				verdict = excluded.verdict, heard_title = excluded.heard_title,
+				heard_artist = excluded.heard_artist, checked_at = excluded.checked_at, again = 0`,
+			c.Song.shownTitle, c.Song.Artist, c.Song.Duration, c.Verdict, c.HeardTitle, c.HeardArtist,
+			time.Now().Unix(), c.Song.ID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// HearAgain has every song heard anew. Until then the old verdicts hold.
+func (s *Store) HearAgain(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET again = 1`)
+	return err
+}
+
+// SoundCheckRunning says whether a check was under way.
+func (s *Store) SoundCheckRunning(ctx context.Context) (bool, error) {
+	var on bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sound_check_run)`).Scan(&on)
+	return on, err
+}
+
+// SetSoundCheckRunning records it.
+func (s *Store) SetSoundCheckRunning(ctx context.Context, on bool) error {
+	query := `DELETE FROM sound_check_run`
+	if on {
+		query = `INSERT OR IGNORE INTO sound_check_run (id) VALUES (1)`
+	}
+	_, err := s.db.ExecContext(ctx, query)
+	return err
+}
+
+// SoundCounts are the present songs by what was heard in them.
+type SoundCounts struct {
+	Songs   int
+	Checked int
+	// Other are those not accepted.
+	Other      int
+	Unknown    int
+	Unreadable int
+}
+
+// SoundCounts counts them.
+func (s *Store) SoundCounts(ctx context.Context) (SoundCounts, error) {
+	var n SoundCounts
+	err := s.db.QueryRowContext(ctx, `SELECT count(*),
+		count(*) FILTER (WHERE `+judged+` AND NOT c.again),
+		count(*) FILTER (WHERE `+judged+` AND c.verdict = 'other' AND NOT c.accepted),
+		count(*) FILTER (WHERE `+judged+` AND c.verdict = 'unknown'),
+		count(*) FILTER (WHERE `+judged+` AND c.verdict = 'unreadable')
+		FROM song s LEFT JOIN sound_check c ON c.song_id = s.id WHERE s.missing = 0`).
+		Scan(&n.Songs, &n.Checked, &n.Other, &n.Unknown, &n.Unreadable)
+	return n, err
+}
+
+// OtherSong is a song that sounds like another one than its tags say.
+type OtherSong struct {
+	ID          string
+	Title       string
+	Artist      string
+	AlbumID     string
+	Album       string
+	Path        string
+	Duration    float64
+	HeardTitle  string
+	HeardArtist string
+}
+
+// OtherSongs lists those not accepted, the songs of an album together, up to
+// limit.
+func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album_id, s.album, s.path, s.duration,
+		c.heard_title, c.heard_artist
+		FROM sound_check c JOIN song s ON s.id = c.song_id
+		WHERE s.missing = 0 AND c.verdict = 'other' AND NOT c.accepted AND `+judged+`
+		ORDER BY s.album_artist COLLATE NOCASE, s.album COLLATE NOCASE, s.album_id, s.disc, s.track, s.path LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OtherSong{}
+	for rows.Next() {
+		var o OtherSong
+		if err := rows.Scan(&o.ID, &o.Title, &o.Artist, &o.AlbumID, &o.Album, &o.Path, &o.Duration,
+			&o.HeardTitle, &o.HeardArtist); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// AcceptSound says that the tags of songs are right, or takes that back.
+func (s *Store) AcceptSound(ctx context.Context, songs []string, accepted bool) error {
+	if len(songs) == 0 {
+		return nil
+	}
+	args := []any{accepted}
+	for _, id := range songs {
+		args = append(args, id)
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET accepted = ? WHERE song_id IN (`+
+		strings.TrimSuffix(strings.Repeat("?,", len(songs)), ",")+`)`, args...)
+	return err
+}

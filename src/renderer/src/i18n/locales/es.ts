@@ -2853,7 +2853,7 @@ export default {
       acoustid: {
         name: 'AcoustID',
         purpose:
-          'Reconocer canciones de la biblioteca propia de Beacon por su sonido, cuando un administrador lo pide al comparar etiquetas.',
+          'Reconocer canciones de la biblioteca propia de Beacon por su sonido, cuando un administrador lo pide: al comparar etiquetas o para comprobar todas por el sonido.',
         sends:
           'Una huella acústica y la duración de cada una de esas canciones, o el AcoustID que ya tiene el archivo, con la clave de Beacon y la clave de AcoustID guardada para esta instalación.',
       },
@@ -3315,6 +3315,27 @@ export default {
         read_only: 'La biblioteca está montada solo lectura.',
         move_failed: 'No se pudo devolver un archivo; no cambió nada. El registro dice por qué.',
       },
+    },
+    sound: {
+      title: '¿Coinciden las etiquetas con el sonido?',
+      intro:
+        'Beacon hace que AcoustID escuche cada canción y muestra las que suenan a otra. No se escribe nada en los archivos.',
+      takes: 'Tarda aproximadamente {time}; la música sigue sonando.',
+      left: 'Quedan unos {time}',
+      check: 'Comprobar {n} canción | Comprobar {n} canciones',
+      running:
+        'Comprobando por el sonido: {done} de una canción | Comprobando por el sonido: {done} de {n} canciones',
+      other: '{n} canción suena a otra | {n} canciones suenan a otra',
+      noneOther: 'Ninguna canción suena a otra',
+      checked: '{done} de una canción comprobada | {done} de {n} canciones comprobadas',
+      unknown: 'AcoustID no conoce {n} | AcoustID no conoce {n}',
+      unreadable: '{n} no se pudo leer | {n} no se pudieron leer',
+      waiting: 'Esperando a AcoustID o a la carpeta de música. Continúa por sí solo.',
+      again: 'Comprobar todo de nuevo',
+      againHint: 'Se vuelve a escuchar cada canción, también las ya comprobadas.',
+      hint: 'Escucha antes de cambiar nada: AcoustID también se equivoca a veces, por ejemplo con canciones raras o popurrís. Un clic en el álbum lleva a sus etiquetas.',
+      accept: 'Las etiquetas son correctas',
+      refresh: 'Actualizar la lista',
     },
     overview: {
       tidy: '{tidy} de un álbum está completo | {tidy} de {albums} álbumes están completos',

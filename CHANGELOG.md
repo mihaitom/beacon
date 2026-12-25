@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Every edition is listed with how many of your songs it fits, and your files are shown beside its songs, with their lengths and what is missing
   - Songs wrongly tagged as one album can be matched one by one: Beacon recognises them by their sound and suggests the albums they came out on
   - Files that carry another album's tags are noticed by their lengths and, if you like, by their sound through AcoustID. AcoustIDs your files already have can be used for that, or every song is listened to again
+  - Beacon can check your whole library for songs that are not what their tags say. It listens to every song through AcoustID and lists those that sound like another one, without changing any file
   - Tools > Tags & files shows how complete your tags are and which albums lack a year, a cover, a genre or something else
   - Files can be renamed to match their tags, by a path of your choice such as `artist/album/number - title`. Covers and lyrics move along, and downloads from linked servers follow the same path
   - Preferred countries and types of release come first in the matches (Settings > Tags & files)

@@ -23,6 +23,7 @@ import { clearPersistedPlayback, usePlaybackStore } from './playback'
 import { useLibraryStore } from './library'
 import { useConnectStore } from './connect'
 import { useTaggingStore } from './tagging'
+import { useSoundCheckStore } from './soundCheck'
 import { useTagBulkStore } from './tagBulk'
 import { useImportingStore } from './importing'
 import { useTakeInStore } from './takeIn'
@@ -657,6 +658,7 @@ export const useAuthStore = defineStore('auth', {
       useTaggingStore().resetForLogout()
       useImportingStore().resetForLogout()
       useTagBulkStore().resetForLogout()
+      useSoundCheckStore().resetForLogout()
       this.authenticated = false
       this.password = ''
       this.userId = ''
