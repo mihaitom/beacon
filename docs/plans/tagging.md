@@ -63,6 +63,10 @@ before anything can be written.
   type costs 15 (`tag_match.py`). Measured with searches for nine real albums:
   4 points put editions with the wrong number of songs first, and more than a
   tie-break brought up the preferred country hardly more often.
+- A best-of of the artist's own is a compilation too, so avoiding those costs it
+  the same 15. Where songs of one artist say "Various Artists" and compilations
+  are avoided, the list is ordered by the song's artist instead
+  (`_ranked_as`). The score shown stays as it is.
 - Requests go through connect's `mb_get` (`core/recommendations.py`), which
   keeps to MusicBrainz' one request a second already. The privacy dialog
   gets an entry.

@@ -417,6 +417,19 @@ def wanted(files: list[File], artist: str = "", album: str = "") -> Wanted:
     return Wanted("" if various else artist, _album_name(album), various, len(files))
 
 
+def _ranked_as(want: Wanted, files: list[File], preferences: "Preferences") -> Wanted:
+    """What the list is ordered by. Songs of one artist that were taken from a
+    compilation say "Various Artists", which would put other compilations
+    before the artist's own albums, against what was asked for."""
+    if not want.various or "Compilation" not in preferences.avoid_types:
+        return want
+    names = {deezer.plain(_FEATURING.sub("", f.artist)): f.artist for f in files}
+    if len(names) != 1 or not next(iter(names)):
+        return want
+    [artist] = names.values()
+    return replace(want, artist=_FEATURING.sub("", artist).strip(), various=False)
+
+
 def _base(album: str) -> str:
     return deezer.plain(deezer.without_edition(album))
 
@@ -759,13 +772,16 @@ async def candidates(
             if entry.get("id"):
                 found.setdefault(entry["id"], (entry, None))
 
+    ordered_by = _ranked_as(want, files, preferences)
+
     def ranked() -> list[dict]:
         listed = []
         for id, (entry, share) in found.items():
             points = score(entry, files, want, share)
             official = entry.get("status") in (None, "Official")
             date = entry.get("date") or "9999"
-            rank = points + preferences.bonus(entry)
+            fits = points if ordered_by is want else score(entry, files, ordered_by, share)
+            rank = fits + preferences.bonus(entry)
             order = (id not in own, -rank, not official, not _ripped_from(entry), date)
             shape = candidate(entry, points, id in own)
             # The app shows only the first of many countries.

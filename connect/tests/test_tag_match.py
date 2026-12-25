@@ -832,6 +832,28 @@ async def test_no_preference_beats_a_clearly_better_match(musicbrainz):
     assert await listed(musicbrainz, editions, avoid_types=["Soundtrack"]) == [2, 1]
 
 
+async def test_with_compilations_avoided_the_artists_own_comes_before_various(musicbrainz):
+    def by(n, artist, id, title):
+        credit = [{"name": artist, "artist": {"id": id, "name": artist}}]
+        types = ["Album", "Compilation"]
+        return edition(n, types=types, title=title, **{"artist-credit": credit})
+
+    various = by(1, "Various Artists", tag_match.VARIOUS_ARTISTS, "Harbour Hits")
+    own = by(2, "The Piers", uid(77), "The Very Best of The Piers")
+    editions = [various, own]
+    # The album's name is of no help.
+    taken = {"album": "0123456789", "albumartist": "[Various Artists]"}
+    one = [file("1", artist="The Piers feat. Somebody", **taken)]
+    assert await listed(musicbrainz, editions, one) == [1, 2]
+    assert await listed(musicbrainz, editions, one, avoid_types=["Compilation"]) == [2, 1]
+    # A compilation that is there with its songs stays one, and so does the
+    # one a song names.
+    many = [*one, file("2", artist="Somebody Else", **taken)]
+    assert await listed(musicbrainz, editions, many, avoid_types=["Compilation"]) == [1, 2]
+    named = [file("1", artist="The Piers", **{**taken, "album": "Harbour Hits"})]
+    assert await listed(musicbrainz, editions, named, avoid_types=["Compilation"]) == [1, 2]
+
+
 async def test_preferences_come_before_the_list_is_cut(musicbrainz):
     editions = [edition(n, countries=["US"]) for n in range(1, 40)]
     editions.append(edition(40, countries=["DE"]))
