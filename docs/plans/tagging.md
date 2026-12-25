@@ -86,6 +86,8 @@ used at all. `/tools/albums/:id` (`TagAlbumView.vue`):
   missing and what is none of it. What a file says about its track (`_fit()` in
   `connect/core/tag_match.py`) goes by length, title and sound, never by the
   ids and numbers it was paired with: those are the tags in question.
+- A file without a track on the edition keeps its tags and its cover, and has
+  no tick, but for an import, which takes it in with the album.
 - Fewer than half fitting, and three or more that do not: "very likely not
   this album". Then only the songs that fit are written at first. Otherwise
   every paired one is, but for those AcoustID surely hears as another song. A
@@ -252,7 +254,10 @@ songs somebody tagged as one album they are not from.
 ### Covers
 
 From the Cover Art Archive, 1200 pixels, with the choice to fill in only
-where one is missing, replace, or leave them.
+where one is missing, replace, or leave them. Replacing is set at first
+(2026-12-25): an album tagged as the wrong one has the wrong cover as well.
+Only an album from the results of a run that fills in what is missing starts
+with that.
 
 ## B: Renaming
 

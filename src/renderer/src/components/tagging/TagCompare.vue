@@ -48,6 +48,9 @@
 
     <section v-if="outside.length">
       <h2 class="eyebrow-label tag-compare__head">{{ $t('tagging.fit.outside') }}</h2>
+      <p v-if="outsideStays" class="text-body-small text-medium-emphasis tag-compare__hint">
+        {{ $t('tagging.fit.outsideHint') }}
+      </p>
       <div role="list" class="beacon-panel beacon-panel--flush">
         <v-virtual-scroll renderless :items="outside" :item-height="ROW_ESTIMATE">
           <template #default="{ item: file, itemRef }">
@@ -189,6 +192,11 @@ export default {
     },
     outside(): TagFile[] {
       return this.files.filter(({ id }) => !this.match.pairs[id]?.track)
+    },
+    /** Nothing is written into them. Typed values are, and an import takes
+     * them in with the album. */
+    outsideStays(): boolean {
+      return !this.waiting && !this.outside.some(({ id }) => this.changesOf.get(id)?.length)
     },
     discs(): number {
       return Math.max(1, ...this.match.tracks.map(({ disc }) => disc))

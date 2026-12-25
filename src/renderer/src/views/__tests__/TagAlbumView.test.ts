@@ -512,6 +512,17 @@ describe('matching', () => {
 })
 
 describe('the cover', () => {
+  it('does not go to a song that is none of the edition', async () => {
+    const found = match({ fields: { a: { title: ['One'] }, b: {} } })
+    Object.assign(found.pairs.b!, { track: null, fit: 'none' })
+    vi.mocked(loadRelease).mockResolvedValue(found)
+    await open()
+    await pick()
+    await click(t('common.save'))
+    expect(sent()).toMatchObject({ cover: 'cov', coverMode: 'replace' })
+    expect(sent().changes.map(({ id }: { id: string }) => id)).toEqual(['a'])
+  })
+
   const COVER = { id: 'cov', thumbnail: 'data:image/jpeg;base64,x', source: 'archive' as const }
 
   beforeEach(() => {
@@ -521,21 +532,20 @@ describe('the cover', () => {
     vi.mocked(fetchReleaseCover).mockResolvedValue(COVER)
   })
 
-  it('fills only what is missing, and is reason enough to save', async () => {
+  it('replaces the old ones, and is reason enough to save', async () => {
+    await open()
+    await pick()
+    await click(t('common.save'))
+    expect(sent()).toMatchObject({ cover: 'cov', coverMode: 'replace' })
+  })
+
+  it('fills only what is missing when told to', async () => {
     vi.mocked(readTags).mockResolvedValue([file('a', {}), file('b', {}, { hasCover: false })])
     await open()
     await pick()
+    await click(t('tagging.cover.missing'))
     await click(t('common.save'))
     expect(sent()).toMatchObject({ cover: 'cov', coverMode: 'missing' })
-  })
-
-  it('replaces only when told to', async () => {
-    await open()
-    await pick()
-    expect(button(t('common.save'))!.disabled).toBe(true)
-    await click(t('tagging.cover.replace'))
-    await click(t('common.save'))
-    expect(sent()).toMatchObject({ cover: 'cov', coverMode: 'replace' })
   })
 
   it("is asked for where the archive has none, and a shop's is said to be one", async () => {
@@ -554,17 +564,13 @@ describe('the cover', () => {
     expect(whatChanges().text()).not.toContain(t('tagging.cover.otherEdition'))
   })
 
-  // "Replace" was meant for the picture it was chosen for.
-  it("never replaces with a shop's picture unasked", async () => {
+  it('stays as it was chosen when another edition is opened', async () => {
     await open()
     await pick()
-    await click(t('tagging.cover.replace'))
-    expect(whatChanges().props('coverMode')).toBe('replace')
-    vi.mocked(fetchReleaseCover).mockResolvedValue({ ...COVER, source: 'deezer' })
+    await click(t('tagging.cover.leave'))
     wrapper.findComponent(TagMatchSearch).vm.$emit('pick', { id: 'r2' } as ReleaseCandidate, {})
     await flushPromises()
-    expect(whatChanges().text()).toContain('Deezer')
-    expect(whatChanges().props('coverMode')).toBe('missing')
+    expect(whatChanges().props('coverMode')).toBe('leave')
   })
 
   it('does not stand in the way when it cannot be had', async () => {
@@ -875,6 +881,7 @@ describe('opened from the results for many albums', () => {
     expect(loadRelease).toHaveBeenCalledWith(expect.objectContaining({ release: 'r1' }))
     // One of the songs has a genre and both have a title.
     expect(whatChanges().props('unticked')).toEqual(['title', 'genre'])
+    expect(whatChanges().props('coverMode')).toBe('missing')
   })
 
   it('replaces nothing in a song that is only ticked afterwards', async () => {

@@ -71,6 +71,18 @@ describe('TagCompare', () => {
     expect(third).toContain(t('tagging.fit.say.fits'))
   })
 
+  it('offers no tick for a song nothing would be written into', async () => {
+    const files = [fileOf('a.mp3'), fileOf('b.mp3')]
+    const wrapper = mountIt(files, matchOf(1, { 'a.mp3': ['t1', 'fits'], 'b.mp3': [null, 'none'] }))
+    const ticks = () => wrapper.findAll('input[type="checkbox"]').length
+    expect(ticks()).toBe(1)
+    expect(wrapper.text()).toContain(t('tagging.fit.outsideHint'))
+    // An import takes it in with the others.
+    await wrapper.setProps({ waiting: true })
+    expect(ticks()).toBe(2)
+    expect(wrapper.text()).not.toContain(t('tagging.fit.outsideHint'))
+  })
+
   it('sets apart what is no song of it: another file has the track, or none fits', () => {
     const files = ['a.wav', 'a.mp3', 'b.mp3'].map((id) => fileOf(id))
     const match = matchOf(1, {

@@ -872,6 +872,8 @@ export default {
       soundsLike: 'Sounds like: {song}',
       soundUnknown: 'AcoustID does not know the sound',
       outside: 'Not part of this edition',
+      outsideHint:
+        'Their tags and covers stay as they are. You can choose a track for a song, or match the songs one by one.',
       write: 'Change {title}',
       showMissing: 'Show the missing song | Show the {n} missing songs',
     },

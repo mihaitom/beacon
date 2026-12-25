@@ -886,6 +886,8 @@ export default {
       soundsLike: 'Suena a: {song}',
       soundUnknown: 'AcoustID no conoce el sonido',
       outside: 'No son de esta edición',
+      outsideHint:
+        'Sus etiquetas y portadas se quedan como están. Puedes elegir una pista para una canción o identificar las canciones una a una.',
       write: 'Cambiar {title}',
       showMissing: 'Mostrar la canción que falta | Mostrar las {n} canciones que faltan',
     },

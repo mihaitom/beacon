@@ -883,6 +883,8 @@ export default {
       soundsLike: 'Ressemble à : {song}',
       soundUnknown: 'AcoustID ne connaît pas ce son',
       outside: 'Ne font pas partie de cette édition',
+      outsideHint:
+        'Leurs tags et leurs pochettes restent tels quels. Vous pouvez choisir une piste pour un morceau ou associer les morceaux un par un.',
       write: 'Modifier {title}',
       showMissing: 'Afficher le morceau manquant | Afficher les {n} morceaux manquants',
     },

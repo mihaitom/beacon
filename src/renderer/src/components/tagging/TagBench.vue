@@ -363,7 +363,8 @@ export default {
       unticked: [] as string[],
       cover: null as ReleaseCover | null,
       coverState: '' as '' | 'loading' | 'failed',
-      coverMode: 'missing' as CoverMode,
+      // An album tagged as the wrong one has the wrong cover as well.
+      coverMode: (this.source.onlyMissing ? 'missing' : 'replace') as CoverMode,
       hardlinks: false,
       /** A folder's image has a second name, which only a save finds out. */
       imageHardlinked: false,
@@ -572,7 +573,6 @@ export default {
       this.unticked = []
       this.cover = null
       this.coverState = ''
-      this.coverMode = 'missing'
     },
     leaveOut(ids: string[]): void {
       const before = replacingGroups(this.changes)
@@ -718,9 +718,18 @@ export default {
     ask(question: Question): Promise<boolean> {
       return (this.$refs.ask as InstanceType<typeof AskDialog>).ask(question)
     },
+    /** A song that is none of the edition keeps its own cover too. What is
+     * imported goes into the album's folder all the same. */
+    isOfEdition(file: TagFile): boolean {
+      const { shownMatch: match, optional } = this
+      if (!match || optional || match.pairs[file.id]?.track) return true
+      // Typed values are written, and a save has one cover for all of it.
+      return this.changes.some((change) => change.file.id === file.id)
+    },
     getsCover(file: TagFile): boolean {
       return (
         !!this.coverChoice &&
+        this.isOfEdition(file) &&
         isWritable(file, this.hardlinks) &&
         (this.coverChoice.mode === 'replace' || !file.hasCover)
       )
@@ -741,7 +750,7 @@ export default {
       if (!this.canSave || this.asking) return
       this.asking = true
       this.failure = ''
-      const request = saveRequest(this.name, this.taking, this.changes, {
+      const request = saveRequest(this.name, this.taking.filter(this.isOfEdition), this.changes, {
         hardlinks: this.hardlinks,
         cover: this.coverWanted ? this.coverChoice : null,
       })

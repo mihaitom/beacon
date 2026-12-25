@@ -878,6 +878,8 @@ export default {
       soundsLike: 'Suona come: {song}',
       soundUnknown: 'AcoustID non conosce il suono',
       outside: 'Non fanno parte di questa edizione',
+      outsideHint:
+        'I loro tag e le loro copertine restano come sono. Puoi scegliere una traccia per un brano o abbinare i brani uno a uno.',
       write: 'Modifica {title}',
       showMissing: 'Mostra il brano mancante | Mostra i {n} brani mancanti',
     },

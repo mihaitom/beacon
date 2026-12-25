@@ -895,6 +895,8 @@ export default {
       soundsLike: 'Klingt nach: {song}',
       soundUnknown: 'AcoustID kennt den Klang nicht',
       outside: 'Gehören nicht zu dieser Ausgabe',
+      outsideHint:
+        'Ihre Tags und Cover bleiben, wie sie sind. Du kannst einem Song einen Track zuweisen oder die Songs einzeln zuordnen.',
       write: '{title} ändern',
       showMissing: 'Den fehlenden Song zeigen | Die {n} fehlenden Songs zeigen',
     },

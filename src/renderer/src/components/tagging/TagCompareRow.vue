@@ -7,6 +7,7 @@
     <div class="tag-compare-row__main">
       <div v-if="file" class="tag-compare-row__file">
         <v-checkbox-btn
+          v-if="writes"
           :model-value="included"
           :disabled="file.locked === 'unreadable'"
           :aria-label="$t('tagging.fit.write', { title })"
@@ -15,6 +16,7 @@
           class="tag-compare-row__tick"
           @update:model-value="$emit('take', !!$event)"
         />
+        <span v-else class="tag-compare-row__tick" />
         <listen-button
           :song-id="listeningId(file, waiting)"
           :name="title"
@@ -177,6 +179,10 @@ export default {
         time: formatDuration(Math.abs(off)),
       })
     },
+    /** There is something a tick would decide. */
+    writes(): boolean {
+      return this.waiting || !!this.track || this.changes.length > 0
+    },
     /** Against the track; a file without one has none it could be. */
     verdict(): SoundVerdict | undefined {
       if (!this.sound?.sure || this.fit === 'unsure') return undefined
@@ -228,6 +234,11 @@ export default {
 
 .tag-compare-row__tick {
   flex: none;
+}
+
+/* Where the box would be. */
+span.tag-compare-row__tick {
+  width: 28px;
 }
 
 .tag-compare-row__names {
