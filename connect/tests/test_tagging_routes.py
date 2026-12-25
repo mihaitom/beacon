@@ -24,13 +24,20 @@ PNG = b"\x89PNG\r\n\x1a\n a picture"
 ROUTES = [
     ("POST", "/match", {"files": FILES}),
     ("POST", "/release", {"files": FILES, "release": RELEASE}),
+    ("POST", "/fit", {"files": FILES, "release": RELEASE}),
     ("POST", "/listen", {"songs": ["s1"]}),
+    ("POST", "/songs", {"files": FILES, "sounds": {}}),
+    ("POST", "/songs/search", {"title": "Harbour"}),
     ("POST", "/cover", {"release": RELEASE}),
     ("GET", "/acoustid", None),
     ("POST", "/edition-cover", {"release": RELEASE}),
     ("POST", "/acoustid", {}),
     ("DELETE", "/acoustid", None),
 ]
+
+
+def sound(*recordings):
+    return {"id": uid(5), "sure": True, "songs": [{"id": id} for id in recordings]}
 
 
 @pytest.fixture
@@ -86,15 +93,19 @@ def test_match_and_release(client, own_library, library_api, musicbrainz):
     r = client.post(f"{URL}/match", json={"files": FILES, "release": link})
     assert [c["id"] for c in r.json()["candidates"]] == [RELEASE]
 
-    body = {"files": FILES, "release": link, "recordings": {"s1": ["junk", uid(1002)]}}
+    body = {"files": FILES, "release": link, "sounds": {"s1": sound("junk", uid(1002))}}
     r = client.post(f"{URL}/release", json=body).json()
     assert set(r) == {"release", "tracks", "pairs", "fields"}
     assert r["pairs"]["s1"]["track"] == uid(2)
     assert r["fields"]["s1"]["title"] == ["Lanterns"]
+    assert r["pairs"]["s1"]["fit"] == "length"
+
+    fits = client.post(f"{URL}/fit", json=body).json()
+    assert fits == {"files": 1, "fits": 0, "off": 1}
 
     r = client.post(f"{URL}/release", json={**body, "chosen": {"s1": None}}).json()
     assert (r["pairs"]["s1"]["track"], r["fields"]["s1"]) == (None, {})
-    # Asked for once, for all three.
+    # Asked for once, for all of them.
     assert len(asked) == 1
 
 
@@ -114,7 +125,7 @@ def test_the_librarys_preferences_order_the_matches(client, own_library, library
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("path", ["/match", "/release"])
+@pytest.mark.parametrize("path", ["/match", "/release", "/fit"])
 def test_how_musicbrainz_refuses(client, own_library, library_api, musicbrainz, path):
     asked, answers = musicbrainz
     body = {"files": FILES, "release": "../artist/x"}
@@ -138,7 +149,7 @@ def test_how_musicbrainz_refuses(client, own_library, library_api, musicbrainz, 
         {"files": FILES * 501},
         {"files": [{"id": "x" * 201}]},
         {"files": [{"id": "s1", "duration": -1}]},
-        {"files": FILES, "recordings": {"s1": [RELEASE] * 101}},
+        {"files": FILES, "sounds": {"s1": {"songs": [{"id": RELEASE}] * 101}}},
     ],
 )
 def test_too_much_is_refused(client, own_library, library_api, outside, body):
@@ -151,6 +162,23 @@ def test_an_endless_title_is_cut_not_refused(client, own_library, library_api, m
     files = [{"id": "s1", "title": "x" * 9000, "album": "y" * 9000, "track": None}]
     assert client.post(f"{URL}/match", json={"files": files}).json() == {"candidates": []}
     assert all(len(params["query"]) < 1200 for _, params in asked)
+
+
+def test_songs_that_belong_to_no_album_together(client, own_library, library_api, musicbrainz):
+    _, answers = musicbrainz
+    on = {"position": 1, "track": [{"id": uid(1), "title": "Harbour", "length": 200_000}]}
+    listed = {"id": RELEASE, "title": "Low Tide", "media": [on]}
+    answers["recording"] = {"recordings": [{"id": uid(1001), "releases": [listed]}]}
+    body = {"files": FILES, "sounds": {"s1": sound(uid(1001))}}
+    [option] = client.post(f"{URL}/songs", json=body).json()["songs"]["s1"]["options"]
+    assert (option["release"], option["track"]) == (RELEASE, uid(1))
+    r = client.post(f"{URL}/songs/search", json={"title": "Harbour", "duration": 200})
+    assert r.json()["options"] == [option]
+
+    answers["recording"] = None
+    for path, sent in (("/songs", body), ("/songs/search", {"title": "Harbour"})):
+        r = client.post(URL + path, json=sent)
+        assert (r.status_code, r.json()["detail"]) == (502, "musicbrainz_unreachable")
 
 
 # ── AcoustID ────────────────────────────────────────────────────────────────
@@ -182,11 +210,15 @@ def test_listening(client, own_library, library_api, heard):
     ]
     answers += [httpx.Response(200, json={}), httpx.Response(200, json={"songs": songs})]
     recording = {"id": uid(1001), "releases": [{"id": RELEASE}]}
-    heard[1]["lookup"] = {"results": [{"score": 1.0, "recordings": [recording]}]}
+    heard[1]["lookup"] = {"results": [{"id": uid(5), "score": 1.0, "recordings": [recording]}]}
 
     r = client.post(f"{URL}/listen", json={"songs": ["s1", "s2"]})
 
-    assert r.json() == {"recordings": {"s1": [uid(1001)], "s2": []}, "releases": [RELEASE]}
+    songs = [{"id": uid(1001), "title": "", "artists": []}]
+    assert r.json()["sounds"] == {
+        "s1": {"id": uid(5), "sure": True, "songs": songs},
+        "s2": {"id": "", "sure": False, "songs": []},
+    }
     assert calls[1]["url"].endswith("/library/v1/tagging/fingerprints")
     assert json.loads(calls[1]["content"]) == {"songs": ["s1", "s2"]}
 
@@ -203,7 +235,7 @@ def test_listening_to_more_songs_than_the_library_takes_at_once(
 
     r = client.post(f"{URL}/listen", json={"songs": ids})
 
-    assert list(r.json()["recordings"]) == ids
+    assert list(r.json()["sounds"]) == ids
     asked = [json.loads(call["content"])["songs"] for call in calls[1:]]
     assert [len(some) for some in asked] == [200, 200, 50]
     assert [id for some in asked for id in some] == ids

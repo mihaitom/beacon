@@ -23,8 +23,11 @@ from routes.tagging import (
     CoverRequest,
     Files,
     SongId,
+    Sounds,
     Text,
     _files,
+    _sounds,
+    _told,
 )
 
 logger = logging.getLogger("connect.library_import")
@@ -36,25 +39,6 @@ router = APIRouter(prefix="/library-import")
 # songs a second.
 _MAX_SOUNDS = 50
 _MAX_FINGERPRINT = 20_000
-
-
-class HeardArtist(BaseModel):
-    id: Text = ""
-    name: Text = ""
-
-
-class HeardSong(BaseModel):
-    id: Text
-    title: Text = ""
-    artists: list[HeardArtist] = Field(default_factory=list, max_length=100)
-
-
-class HeardSound(BaseModel):
-    """An answer of /listen, handed back with /match."""
-
-    id: Text = ""
-    sure: bool = False
-    songs: list[HeardSong] = Field(default_factory=list, max_length=100)
 
 
 class SongSound(BaseModel):
@@ -84,7 +68,7 @@ class ImportedAlbum(BaseModel):
     # The library's setting of that name.
     tagPreferences: dict = Field(default_factory=dict)
     # By file, where the songs were listened to.
-    sounds: dict[SongId, HeardSound] = Field(default_factory=dict, max_length=500)
+    sounds: Sounds = Field(default_factory=dict)
 
 
 @router.post("/match")
@@ -98,8 +82,7 @@ async def match(req: ImportedAlbum, x_library_token: str | None = Header(default
             found = await tag_match.best_of(editions, files, req.artist, req.album, req.complete)
         else:
             look = tag_match.best_together if req.together else tag_match.best
-            sounds = {id: tag_match.Sound(**s.model_dump()) for id, s in req.sounds.items()}
-            found = await look(files, req.artist, req.album, preferences, sounds)
+            found = await look(files, req.artist, req.album, preferences, _sounds(req.sounds))
     except tag_match.ReleaseNotFound:
         found = None  # merged or removed since the search listed it
     except tag_match.Unavailable as e:
@@ -118,12 +101,7 @@ async def listen(req: SoundRequest, x_library_token: str | None = Header(default
     except acoustid.Unavailable as e:
         logger.info(f"[import] AcoustID: {e}")
         raise HTTPException(status_code=503, detail=ACOUSTID_UNREACHABLE) from e
-    return {
-        "sounds": {
-            id: {"id": found.id, "sure": found.sure, "songs": found.songs}
-            for id, found in heard.items()
-        }
-    }
+    return {"sounds": _told(heard)}
 
 
 @router.post("/cover")

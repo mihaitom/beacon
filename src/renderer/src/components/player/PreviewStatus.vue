@@ -1,7 +1,7 @@
 <template>
   <!-- Says that what plays is a preview rather than the queue, and offers
-   - to play the album or playlist from the song it has reached - one the
-   - library holds. A preview from the iTunes Store comes with the credit
+   - to play the album or playlist from the song it has reached, or just
+   - that song where there is neither - one the library holds. A preview from the iTunes Store comes with the credit
    - and the link to the song Apple asks for. -->
   <div v-if="preview" class="preview-status">
     <span class="eyebrow-label preview-status__label">{{
@@ -21,14 +21,14 @@
       <v-icon icon="mdi-open-in-new" size="12" />
     </a>
     <v-btn
-      v-if="preview.whole && playbackStore.currentSongInLibrary"
+      v-if="playbackStore.currentSongInLibrary"
       size="x-small"
       variant="tonal"
       rounded="pill"
       color="primary"
       @click.stop="playbackStore.playFromPreview()"
     >
-      {{ $t('player.playFromHere') }}
+      {{ $t(preview.whole ? 'player.playFromHere' : 'player.playWholeSong') }}
     </v-btn>
   </div>
 </template>

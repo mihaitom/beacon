@@ -48,14 +48,14 @@ describe('listening', () => {
   it('asks for a long album in parts, and has all of it in the end', async () => {
     fetchMock.mockImplementation(async (_: string, init: RequestInit) => {
       const { songs } = JSON.parse(init.body as string) as { songs: string[] }
-      return answer({ recordings: Object.fromEntries(songs.map((id) => [id, [id]])) })
+      return answer({ sounds: Object.fromEntries(songs.map((id) => [id, { id }])) })
     })
     expect(Object.keys(await listenToSongs(songs))).toEqual(songs)
     expect(fetchMock.mock.calls.length).toBeGreaterThan(1)
   })
 
   it('does not go on once nobody waits for it', async () => {
-    fetchMock.mockImplementation(async () => answer({ recordings: {} }))
+    fetchMock.mockImplementation(async () => answer({ sounds: {} }))
     await listenToSongs(songs, () => !fetchMock.mock.calls.length)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })

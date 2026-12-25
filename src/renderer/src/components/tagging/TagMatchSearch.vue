@@ -50,47 +50,6 @@
       </v-btn>
     </form>
 
-    <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
-    <div v-else-if="searching" role="status">
-      <p class="visually-hidden">{{ $t('tagging.match.searching') }}</p>
-      <div v-for="n in SHOWN" :key="n" class="tag-search__blank" aria-hidden="true" />
-    </div>
-    <p v-else-if="candidates && !candidates.length" class="text-body-medium text-medium-emphasis">
-      {{ $t('tagging.match.none') }}
-    </p>
-
-    <template v-if="candidates?.length && !searching">
-      <ul class="tag-search__list">
-        <li v-for="(candidate, index) in shown" :key="candidate.id">
-          <tag-edition
-            :edition="candidate"
-            :songs="files.length"
-            :album="album"
-            :best="index === 0 && isSure(candidate)"
-            :picked="candidate.id === (picking || picked)"
-            :loading="candidate.id === picking"
-            @pick="$emit('pick', candidate, recordings)"
-          />
-        </li>
-      </ul>
-      <v-btn
-        v-if="shown.length < candidates.length"
-        variant="text"
-        rounded="pill"
-        append-icon="mdi-chevron-down"
-        class="tag-search__more"
-        @click="all = true"
-      >
-        {{
-          $t(
-            'tagging.match.moreEditions',
-            { n: $n(candidates.length - shown.length) },
-            candidates.length - shown.length,
-          )
-        }}
-      </v-btn>
-    </template>
-
     <div v-if="acoustid && acoustid.state !== 'unavailable'" class="tag-search__listen">
       <v-btn
         variant="tonal"
@@ -113,6 +72,28 @@
       <h3 class="eyebrow-label panel-title">AcoustID</h3>
       <tag-acoust-id :link="acoustid" @update:link="onLink" />
     </div>
+
+    <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
+    <div v-else-if="searching" role="status">
+      <p class="visually-hidden">{{ $t('tagging.match.searching') }}</p>
+      <div v-for="n in BLANKS" :key="n" class="tag-search__blank" aria-hidden="true" />
+    </div>
+    <p v-else-if="candidates && !candidates.length" class="text-body-medium text-medium-emphasis">
+      {{ $t('tagging.match.none') }}
+    </p>
+
+    <ul v-if="candidates?.length && !searching" class="tag-search__list">
+      <li v-for="candidate in candidates" :key="candidate.id">
+        <tag-edition
+          :edition="candidate"
+          :fit="fits[candidate.id]"
+          :comparing="comparing"
+          :picked="candidate.id === (picking || picked)"
+          :loading="candidate.id === picking"
+          @pick="$emit('pick', candidate, sounds)"
+        />
+      </li>
+    </ul>
   </div>
 </template>
 
@@ -121,28 +102,33 @@ import type { PropType } from 'vue'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import {
   describeTagError,
+  fitRelease,
   getAcoustId,
-  listenToSongs,
   matchReleases,
   type AcoustIdLink,
-  type HeardRecordings,
+  type EditionFit,
+  type HeardSounds,
   type MatchFile,
   type MatchRequest,
   type ReleaseCandidate,
 } from '@/services/connect/tagging'
+import { hearSongs, soundsKept } from '@/services/library/heardSounds'
 import { releaseIdIn } from '@/services/library/tagEditing'
 import TagAcoustId from './TagAcoustId.vue'
 import TagEdition from './TagEdition.vue'
 
-/** Editions listed at first. The best ones come first, and each one more
- * is another cover to fetch. */
-const SHOWN = 5
+/** As many as fit on a screen, while the search runs. */
+const BLANKS = 5
+/** After so many in a row that could not be compared, MusicBrainz is left
+ * alone. */
+const FAILURES_ALLOWED = 2
 /** From this score on, with the right number of songs, the first one is
  * opened without being asked for: nothing is written by that. */
 const SURE = 90
 
 /** Finding the album on MusicBrainz: by what its files say, by words, by a
- * pasted link, or by how the songs sound. */
+ * pasted link, or by how the songs sound. Every edition found is listed,
+ * with how many of the files it fits. */
 export default {
   name: 'TagMatchSearch',
   components: { TagAcoustId, TagEdition },
@@ -155,19 +141,21 @@ export default {
     /** The one that is open. */
     picked: { type: String, default: '' },
   },
-  emits: ['pick'],
+  emits: ['pick', 'heard'],
   data() {
     return {
-      SHOWN,
+      BLANKS,
       termsOpen: false,
-      /** The whole list, not only its first few. */
-      all: false,
       artist: this.initialArtist,
       album: this.initialAlbum,
       link: '',
       linkWrong: false,
       candidates: null as ReleaseCandidate[] | null,
-      recordings: {} as HeardRecordings,
+      sounds: soundsKept(this.files) as HeardSounds,
+      /** How many files each edition fits, as far as they were compared. */
+      fits: {} as Record<string, EditionFit>,
+      comparing: false,
+      comparison: null as AbortController | null,
       searching: false,
       listening: false,
       heardNote: '',
@@ -178,12 +166,6 @@ export default {
       // Which search is the last: an earlier one answers for nobody.
       asked: 0,
     }
-  },
-  computed: {
-    shown(): ReleaseCandidate[] {
-      const candidates = this.candidates ?? []
-      return this.all ? candidates : candidates.slice(0, SHOWN)
-    },
   },
   watch: {
     link() {
@@ -199,6 +181,7 @@ export default {
   },
   beforeUnmount() {
     this.asked += 1
+    this.comparison?.abort()
   },
   methods: {
     isSure(candidate: ReleaseCandidate): boolean {
@@ -211,12 +194,37 @@ export default {
      * while, and pairs may have been put right meanwhile. */
     found(candidates: ReleaseCandidate[], named: boolean): void {
       this.candidates = candidates
-      this.all = false
       const [first] = candidates
       const open = this.picking || this.picked
       if (!first) this.termsOpen = true
-      else if (named || (this.isSure(first) && (!open || open === first.id)))
-        this.$emit('pick', first, this.recordings)
+      else if (named || (this.isSure(first) && !open)) this.$emit('pick', first, this.sounds)
+      void this.compare(candidates)
+    },
+    /** One after another, as MusicBrainz answers once a second: the list is
+     * there at once, and the numbers follow. */
+    async compare(candidates: ReleaseCandidate[]): Promise<void> {
+      this.comparison?.abort()
+      const { signal } = (this.comparison = new AbortController())
+      const heard = this.heard()
+      this.fits = {}
+      this.comparing = true
+      let failures = 0
+      for (const { id } of candidates) {
+        try {
+          const fit = await fitRelease({ release: id, files: this.files, ...heard }, signal)
+          if (signal.aborted) return
+          this.fits[id] = fit
+          failures = 0
+        } catch (error) {
+          if (signal.aborted) return
+          console.warn('[tagging] an edition was not compared:', error)
+          if (++failures > FAILURES_ALLOWED) break
+        }
+      }
+      this.comparing = false
+    },
+    heard(): { sounds?: HeardSounds } {
+      return Object.keys(this.sounds).length ? { sounds: this.sounds } : {}
     },
     searchTerms(): Promise<void> {
       if (!this.link.trim()) return this.search({ artist: this.artist, album: this.album })
@@ -229,8 +237,7 @@ export default {
       this.searching = true
       this.failure = ''
       try {
-        const heard = Object.keys(this.recordings).length ? { recordings: this.recordings } : {}
-        const candidates = await matchReleases({ files: this.files, ...terms, ...heard })
+        const candidates = await matchReleases({ files: this.files, ...terms, ...this.heard() })
         if (mine === this.asked) this.found(candidates, !!terms.release)
       } catch (error) {
         if (mine === this.asked) this.failure = describeTagError(error, this.$t)
@@ -249,13 +256,11 @@ export default {
       this.failure = ''
       this.heardNote = ''
       try {
-        const recordings = await listenToSongs(
-          this.files.map((file) => file.id),
-          () => mine === this.asked,
-        )
+        const sounds = await hearSongs(this.files, () => mine === this.asked)
         if (mine !== this.asked) return
-        this.recordings = recordings
-        const heard = Object.values(recordings).filter((ids) => ids.length).length
+        this.sounds = sounds
+        this.$emit('heard', sounds)
+        const heard = Object.values(sounds).filter(({ songs }) => songs.length).length
         this.heardNote = this.$t('tagging.match.heard', { n: heard, total: this.files.length })
         if (heard) await this.search({})
       } catch (error) {
@@ -310,7 +315,7 @@ export default {
 .tag-search__list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -318,14 +323,10 @@ export default {
 
 /* As high as an edition, so the list does not jump when it comes. */
 .tag-search__blank {
-  height: 74px;
-  margin-bottom: 4px;
+  height: 140px;
+  margin-bottom: 8px;
   border-radius: 12px;
   background: rgba(var(--v-theme-on-surface), 0.04);
-}
-
-.tag-search__more {
-  align-self: flex-start;
 }
 
 .tag-search__listen {
@@ -333,5 +334,25 @@ export default {
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+}
+
+/* Above the comparison instead of beside it: a strip, or that would start
+ * below twenty editions. */
+@container (max-width: 879px) {
+  .tag-search__list {
+    flex-direction: row;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 8px;
+  }
+
+  .tag-search__list > li {
+    flex: 0 0 min(380px, 88%);
+    scroll-snap-align: start;
+  }
+
+  .tag-search__blank:nth-of-type(n + 2) {
+    display: none;
+  }
 }
 </style>

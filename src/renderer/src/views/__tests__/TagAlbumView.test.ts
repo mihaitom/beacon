@@ -32,8 +32,10 @@ import { useTaggingStore } from '@/stores/tagging'
 import appRouter from '@/router'
 import { useAuthStore } from '@/stores/auth'
 import TagAlbumForm from '@/components/tagging/TagAlbumForm.vue'
+import TagCompare from '@/components/tagging/TagCompare.vue'
 import TagMatchSearch from '@/components/tagging/TagMatchSearch.vue'
 import TagReview from '@/components/tagging/TagReview.vue'
+import TagWhatChanges from '@/components/tagging/TagWhatChanges.vue'
 import TagAlbumView from '../TagAlbumView.vue'
 
 vi.mock('@/services/connect/tagBulk', async (importActual) => ({
@@ -48,6 +50,7 @@ vi.mock('@/services/connect/tagging', async (importActual) => ({
   fetchReleaseCover: vi.fn(),
   fetchEditionCover: vi.fn().mockResolvedValue(''),
   matchReleases: vi.fn().mockResolvedValue([]),
+  fitRelease: vi.fn(),
   getAcoustId: vi.fn().mockResolvedValue({ state: 'unavailable' }),
 }))
 
@@ -78,8 +81,8 @@ function match(change: Partial<ReleaseMatch> = {}): ReleaseMatch {
       { id: 't2', disc: 1, position: 2, number: '2', title: 'Two', length: 200 },
     ],
     pairs: {
-      a: { track: 't1', confidence: 'high', notes: [] },
-      b: { track: 't2', confidence: 'check', notes: ['length'] },
+      a: { track: 't1', confidence: 'high', notes: [], fit: 'fits' },
+      b: { track: 't2', confidence: 'check', notes: ['length'], fit: 'length' },
     },
     fields: {
       a: { title: ['One'], genre: ['Rock'] },
@@ -88,6 +91,10 @@ function match(change: Partial<ReleaseMatch> = {}): ReleaseMatch {
     ...change,
   } as unknown as ReleaseMatch
 }
+
+const soundOf = (recording: string) => ({
+  a: { id: 'x', sure: true, songs: [{ id: recording, title: '', artists: [] }] },
+})
 
 const DONE = { id: 'c', state: 'done' } as TagChange
 let wrapper: VueWrapper
@@ -137,11 +144,15 @@ async function byHand(): Promise<void> {
 async function pick(): Promise<void> {
   wrapper
     .findComponent(TagMatchSearch)
-    .vm.$emit('pick', { id: 'r1' } as ReleaseCandidate, { a: ['rec'] })
+    .vm.$emit('pick', { id: 'r1' } as ReleaseCandidate, soundOf('rec'))
   await flushPromises()
 }
 
 const review = () => wrapper.findComponent(TagReview)
+const compare = () => wrapper.findComponent(TagCompare)
+const whatChanges = () => wrapper.findComponent(TagWhatChanges)
+/** The fields are folded beside an edition. */
+const unfold = () => whatChanges().find('button[aria-expanded]').trigger('click')
 const isOpen = () => router.currentRoute.value.name === 'tag-album'
 const sent = () => save.mock.calls[0]![0]
 
@@ -164,7 +175,7 @@ beforeEach(() => {
       // As the app has them: a name it does not know leads nowhere.
       ...appRouter
         .getRoutes()
-        .filter(({ name }) => name === 'album-detail' || name === 'tag-album')
+        .filter(({ name }) => ['album-detail', 'tag-album', 'tag-songs'].includes(String(name)))
         .map(({ path, name }) => ({
           path,
           name,
@@ -294,7 +305,7 @@ describe('matching', () => {
     await open()
     await pick()
     expect(loadRelease).toHaveBeenCalledWith(
-      expect.objectContaining({ release: 'r1', recordings: { a: ['rec'] } }),
+      expect.objectContaining({ release: 'r1', sounds: soundOf('rec') }),
     )
     await click(t('common.save'))
     expect(sent().changes).toEqual([
@@ -320,15 +331,17 @@ describe('matching', () => {
     )
     await open()
     await pick()
-    expect(review().find('label').text()).toContain(t('tagging.fields.tracktotal'))
+    await unfold()
+    expect(whatChanges().find('label').text()).toContain(t('tagging.fields.tracktotal'))
   })
 
   it('leaves an unticked field alone, whose line stays to be ticked again', async () => {
     await open()
     await pick()
-    const boxes = () => review().findAll('input[type="checkbox"]')
+    await unfold()
+    const boxes = () => whatChanges().findAll('input[type="checkbox"]')
     const before = boxes().length
-    const genre = review()
+    const genre = whatChanges()
       .findAll('label')
       .find((l) => l.text().includes(t('tagging.fields.genre')))!
     await genre.find('input').setValue(false)
@@ -348,8 +361,8 @@ describe('matching', () => {
       fields: { b: { title: ['One'] } },
     })
     vi.mocked(loadRelease).mockResolvedValue(swapped)
-    // Only the doubtful one is there until all are asked for.
-    await review().findAll('.tag-review-row__track')[0]!.trigger('click')
+    const label = t('tagging.pair.choose', { title: '2' })
+    await compare().find(`button[aria-label="${label}"]`).trigger('click')
     await flushPromises()
     const tracks = [...document.querySelectorAll<HTMLElement>('[role="listbox"] .v-list-item')]
     tracks.find((item) => item.textContent!.includes('One'))!.click()
@@ -361,27 +374,73 @@ describe('matching', () => {
     ])
   })
 
-  it('shows the doubtful pairs with the reason, and all when asked', async () => {
+  it('offers to match song by song what does not fit, and only that', async () => {
+    const offered = () =>
+      [...document.querySelectorAll('a')].some((a) =>
+        a.textContent!.includes(t('tagging.single.title')),
+      )
     await open()
     await pick()
-    expect(review().text()).toContain(t('tagging.pair.notes.length'))
-    expect(review().text()).toContain('b.flac')
-    expect(review().text()).not.toContain('a.flac')
-    await click(t('tagging.allSongs', { n: '2' }, 2))
-    expect(review().text()).toContain('a.flac')
+    expect(offered()).toBe(true)
+    const found = match()
+    found.pairs.b!.fit = 'fits'
+    vi.mocked(loadRelease).mockResolvedValue(found)
+    wrapper.findComponent(TagMatchSearch).vm.$emit('heard', soundOf('other'))
+    await flushPromises()
+    expect(offered()).toBe(false)
   })
 
-  it('puts the other editions away once one is open, and brings them back', async () => {
+  it('keeps the other editions beside the open one', async () => {
     await open()
-    const editions = () => wrapper.findComponent(TagMatchSearch)
-    expect(editions().isVisible()).toBe(true)
     await pick()
-    expect(editions().isVisible()).toBe(false)
-    const search = editions().vm
-    await click(t('tagging.otherEdition'))
-    expect(editions().isVisible()).toBe(true)
-    // The same list, not another search.
-    expect(editions().vm).toBe(search)
+    expect(wrapper.findComponent(TagMatchSearch).isVisible()).toBe(true)
+  })
+
+  it('writes nothing into a song heard to be another one, until it is ticked', async () => {
+    const found = match()
+    found.pairs.b!.fit = 'other'
+    vi.mocked(loadRelease).mockResolvedValue(found)
+    await open()
+    await pick()
+    const ticks = () => compare().findAll<HTMLInputElement>('input[type="checkbox"]')
+    expect(ticks().map((tick) => tick.element.checked)).toEqual([true, false])
+    await ticks()[1]!.setValue(true)
+    // Listening says nothing new about it, and leaves the tick alone.
+    wrapper.findComponent(TagMatchSearch).vm.$emit('heard', soundOf('other'))
+    await flushPromises()
+    await click(t('common.save'))
+    expect(sent().changes.map(({ id }: { id: string }) => id)).toEqual(['a', 'b'])
+  })
+
+  it('writes into a song once somebody says which track it is', async () => {
+    const found = match()
+    found.pairs.b!.fit = 'other'
+    vi.mocked(loadRelease).mockResolvedValue(found)
+    await open()
+    await pick()
+    compare().vm.$emit('pair', 'b', 't2')
+    await flushPromises()
+    await click(t('common.save'))
+    expect(sent().changes.map(({ id }: { id: string }) => id)).toEqual(['a', 'b'])
+  })
+
+  it('takes out what is only then heard to be another song, whatever was ticked', async () => {
+    await open()
+    await pick()
+    const ticks = () => compare().findAll<HTMLInputElement>('input[type="checkbox"]')
+    await ticks()[0]!.setValue(false)
+    const found = match()
+    found.pairs.b!.fit = 'other'
+    vi.mocked(loadRelease).mockResolvedValue(found)
+    wrapper.findComponent(TagMatchSearch).vm.$emit('heard', soundOf('other'))
+    await flushPromises()
+    expect(ticks().map((tick) => tick.element.checked)).toEqual([false, false])
+    // All of them can still be typed by hand.
+    await click(t('tagging.byHand'))
+    await type(`${t('tagging.fields.title')}: b.flac`, 'Typed')
+    await click(t('tagging.review'))
+    await click(t('common.save'))
+    expect(sent().changes).toMatchObject([{ id: 'b', fields: { title: ['Typed'] } }])
   })
 
   it('leaves the match out of what is typed by hand, and keeps it for coming back', async () => {
@@ -400,9 +459,9 @@ describe('matching', () => {
     await open()
     await pick()
     await click(t('tagging.byHand'))
-    expect(review().exists()).toBe(false)
+    expect(compare().exists()).toBe(false)
     await click(t('nav.back'))
-    expect(review().props('match')).toEqual(match())
+    expect(compare().props('match')).toEqual(match())
   })
 
   it('ignores a release that answers after another album was opened', async () => {
@@ -413,7 +472,7 @@ describe('matching', () => {
     await open('other')
     answer(match())
     await flushPromises()
-    expect(review().exists()).toBe(false)
+    expect(compare().exists()).toBe(false)
   })
 })
 
@@ -449,15 +508,15 @@ describe('the cover', () => {
     vi.mocked(fetchReleaseCover).mockResolvedValue({ ...COVER, source: 'itunes' })
     await open()
     await pick()
-    expect(review().text()).toContain('iTunes Store')
-    expect(review().text()).toContain(t('tagging.cover.otherEdition'))
+    expect(whatChanges().text()).toContain('iTunes Store')
+    expect(whatChanges().text()).toContain(t('tagging.cover.otherEdition'))
   })
 
   it("carries no such doubt when it is the release's own", async () => {
     await open()
     await pick()
-    expect(review().text()).toContain('Cover Art Archive')
-    expect(review().text()).not.toContain(t('tagging.cover.otherEdition'))
+    expect(whatChanges().text()).toContain('Cover Art Archive')
+    expect(whatChanges().text()).not.toContain(t('tagging.cover.otherEdition'))
   })
 
   // "Replace" was meant for the picture it was chosen for.
@@ -465,12 +524,12 @@ describe('the cover', () => {
     await open()
     await pick()
     await click(t('tagging.cover.replace'))
-    expect(review().props('coverMode')).toBe('replace')
+    expect(whatChanges().props('coverMode')).toBe('replace')
     vi.mocked(fetchReleaseCover).mockResolvedValue({ ...COVER, source: 'deezer' })
     wrapper.findComponent(TagMatchSearch).vm.$emit('pick', { id: 'r2' } as ReleaseCandidate, {})
     await flushPromises()
-    expect(review().text()).toContain('Deezer')
-    expect(review().props('coverMode')).toBe('missing')
+    expect(whatChanges().text()).toContain('Deezer')
+    expect(whatChanges().props('coverMode')).toBe('missing')
   })
 
   it('does not stand in the way when it cannot be had', async () => {
@@ -646,8 +705,8 @@ describe('what is shown is what gets written', () => {
   it('keeps ticks and pairs when the open edition is clicked again', async () => {
     await open()
     await pick()
-    review().vm.$emit('update:unticked', ['genre'])
-    review().vm.$emit('pair', 'a', 't2')
+    whatChanges().vm.$emit('update:unticked', ['genre'])
+    compare().vm.$emit('pair', 'a', 't2')
     await flushPromises()
     vi.mocked(loadRelease).mockClear()
     await pick()
@@ -655,12 +714,12 @@ describe('what is shown is what gets written', () => {
     // Paired anew once the songs were listened to, around the same pairs.
     wrapper
       .findComponent(TagMatchSearch)
-      .vm.$emit('pick', { id: 'r1' } as ReleaseCandidate, { a: ['other'] })
+      .vm.$emit('pick', { id: 'r1' } as ReleaseCandidate, soundOf('other'))
     await flushPromises()
     expect(loadRelease).toHaveBeenCalledWith(
       expect.objectContaining({ chosen: expect.objectContaining({ a: 't2' }) }),
     )
-    expect(review().props('unticked')).toEqual(['genre'])
+    expect(whatChanges().props('unticked')).toEqual(['genre'])
   })
 
   it('reads the open edition again on a second click when the first one failed', async () => {
@@ -669,23 +728,13 @@ describe('what is shown is what gets written', () => {
     const listened = () =>
       wrapper
         .findComponent(TagMatchSearch)
-        .vm.$emit('pick', { id: 'r1' } as ReleaseCandidate, { a: ['other'] })
+        .vm.$emit('pick', { id: 'r1' } as ReleaseCandidate, soundOf('other'))
     vi.mocked(loadRelease).mockClear().mockRejectedValueOnce(new Error('away'))
     listened()
     await flushPromises()
     listened()
     await flushPromises()
     expect(loadRelease).toHaveBeenCalledTimes(2)
-  })
-
-  it('names the track a file is taken for when its title is left alone', async () => {
-    const track = t('tagging.pair.track', { title: 'Two' })
-    await open()
-    await pick()
-    expect(review().text()).not.toContain(track)
-    review().vm.$emit('update:unticked', ['title'])
-    await flushPromises()
-    expect(review().text()).toContain(track)
   })
 
   it('has a name for an album without one', async () => {
@@ -790,12 +839,12 @@ describe('opened from the results for many albums', () => {
     await openResult()
     expect(loadRelease).toHaveBeenCalledWith(expect.objectContaining({ release: 'r1' }))
     // One of the songs has a genre and both have a title.
-    expect(review().props('unticked')).toEqual(['title', 'genre'])
+    expect(whatChanges().props('unticked')).toEqual(['title', 'genre'])
   })
 
   it('takes everything where that was chosen there', async () => {
     await openResult('?mode=all')
-    expect(review().props('unticked')).toEqual([])
+    expect(whatChanges().props('unticked')).toEqual([])
   })
 
   it('opens parts together, and takes what makes them one album', async () => {
@@ -804,7 +853,7 @@ describe('opened from the results for many albums', () => {
     )
     await openResult('?with=al2&with=al3')
     expect(readTags).toHaveBeenCalledWith({ albums: ['al', 'al2', 'al3'] })
-    expect(review().props('unticked')).toEqual(['genre'])
+    expect(whatChanges().props('unticked')).toEqual(['genre'])
     await click(t('common.save'))
     expect(save.mock.calls[0]![1].albums).toEqual(['al', 'al2', 'al3'])
     expect(settle).toHaveBeenCalledWith(['al'])

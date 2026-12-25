@@ -33,16 +33,6 @@
           :load="() => songsToHear(files, !!source.waiting)"
           :song-count="files.length"
         />
-        <v-btn
-          v-if="step === 'match' && match && !closed"
-          variant="text"
-          rounded="pill"
-          prepend-icon="mdi-swap-horizontal"
-          :aria-expanded="editionsShown"
-          @click="choosing = !choosing"
-        >
-          {{ $t('tagging.otherEdition') }}
-        </v-btn>
       </header>
 
       <main class="tag-bench__body" :inert="closed || undefined">
@@ -56,8 +46,8 @@
           <!-- Kept while it is typed by hand: back means back to the same
              - list. Other words typed make it another search. -->
           <tag-match-search
-            v-if="searched || searchWanted"
-            v-show="editionsShown"
+            v-if="searchFiles.length"
+            v-show="step === 'match'"
             :key="searchKey"
             :files="searchFiles"
             :initial-artist="searchFiles[0]?.albumartist || searchFiles[0]?.artist"
@@ -66,8 +56,9 @@
             :picked="match?.release.id"
             class="tag-bench__editions"
             @pick="pick"
+            @heard="onHeard"
           />
-          <div class="tag-bench__main" :class="{ 'tag-bench__main--wide': !editionsShown }">
+          <div class="tag-bench__main" :class="{ 'tag-bench__main--wide': step !== 'match' }">
             <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
             <v-btn
               v-if="stale"
@@ -95,32 +86,63 @@
               @menu="openMenu"
             />
             <tag-review
-              v-else-if="step === 'review' || match"
-              v-model:unticked="unticked"
+              v-else-if="step === 'review'"
               :files="files"
               :changes="changes"
               :groups="groups"
-              :match="shownMatch"
               :hardlinks="hardlinks"
-              :busy="pairing || !!picking"
-              :cover="cover"
-              :cover-state="coverState"
-              :cover-mode="coverMode"
               :written="written"
-              :left-out="leftOut"
+              :left-out="without"
               :optional="optional"
-              :notable="notable"
               :waiting="source.waiting"
               @menu="openMenu"
-              :class="{ 'tag-bench__review--old': !!picking }"
-              @update:cover-mode="coverMode = $event as CoverMode"
-              @pair="choose"
-              @update:left-out="$emit('update:leftOut', $event)"
+              @update:left-out="leaveOut"
             >
               <template v-if="$slots.about" #about="{ file }">
                 <slot name="about" :file="file" />
               </template>
             </tag-review>
+            <!-- Another edition is on its way: this one's values are not
+               - its. -->
+            <div
+              v-else-if="match"
+              class="tag-bench__match"
+              :class="{ 'tag-bench__match--old': !!picking }"
+            >
+              <tag-verdict v-slot="{ verdict }" :files="files" :match="match">
+                <slot name="verdict" :verdict="verdict" />
+              </tag-verdict>
+              <tag-what-changes
+                v-if="taking.length"
+                v-model:unticked="unticked"
+                ticks
+                folds
+                :files="taking"
+                :groups="groups"
+                :cover="cover"
+                :cover-state="coverState"
+                :cover-mode="coverMode"
+                @update:cover-mode="coverMode = $event as CoverMode"
+              />
+              <tag-compare
+                :files="files"
+                :match="match"
+                :changes="changes"
+                :sounds="sounds"
+                :hardlinks="hardlinks"
+                :busy="pairing || !!picking"
+                :written="written"
+                :left-out="without"
+                :waiting="source.waiting"
+                @menu="openMenu"
+                @pair="choose"
+                @update:left-out="leaveOut"
+              >
+                <template v-if="$slots.about" #about="{ file }">
+                  <slot name="about" :file="file" />
+                </template>
+              </tag-compare>
+            </div>
             <div v-else-if="picking" class="tag-bench__waiting" role="status">
               <v-progress-circular
                 indeterminate
@@ -133,7 +155,9 @@
               icon="mdi-music-box-multiple-outline"
               :title="$t('tagging.pickTitle')"
               :text="$t('tagging.pickText')"
-            />
+            >
+              <slot name="unmatched" />
+            </empty-state>
           </div>
         </template>
       </main>
@@ -227,13 +251,16 @@ import ImportItemMenu from '@/components/importing/ImportItemMenu.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
 import TagAlbumForm from './TagAlbumForm.vue'
+import TagCompare from './TagCompare.vue'
 import TagHardlinks from './TagHardlinks.vue'
 import TagMatchSearch from './TagMatchSearch.vue'
-import TagReview, { type CoverMode } from './TagReview.vue'
+import TagReview from './TagReview.vue'
+import TagVerdict from './TagVerdict.vue'
+import TagWhatChanges, { type CoverMode } from './TagWhatChanges.vue'
 import {
   fetchReleaseCover,
   loadRelease,
-  type HeardRecordings,
+  type HeardSounds,
   type MatchFile,
   type ReleaseCandidate,
   type ReleaseCover,
@@ -241,6 +268,7 @@ import {
   type TagFields,
   type TagFile,
 } from '@/services/connect/tagging'
+import { soundsKept } from '@/services/library/heardSounds'
 import { songsToHear } from '@/services/library/listening'
 import { countryName } from '@/services/library/releaseCountries'
 import {
@@ -261,6 +289,7 @@ import {
   type GroupSummary,
   type TagEdits,
 } from '@/services/library/tagEditing'
+import { fitOf, leftOutAtFirst } from '@/services/library/tagFit'
 import { useLibraryStore } from '@/stores/library'
 import type { BenchSource } from './benchSource'
 
@@ -268,8 +297,8 @@ type Step = 'match' | 'edit' | 'review'
 
 /**
  * The page an album's tags are put right on: the editions MusicBrainz knows
- * on the left, what the open one changes on the right, or everything typed
- * by hand (docs/plans/tagging.md, A1). Nothing is written before it was
+ * on the left, the files beside the songs of the open one on the right, or
+ * everything typed by hand (docs/plans/tagging.md, A1). Nothing is written before it was
  * shown old against new. Where the files are, and what saving means, is the
  * source's: an album of the library, or one waiting in the import folder.
  *
@@ -286,9 +315,12 @@ export default {
     LibraryItemMenu,
     PreviewButton,
     TagAlbumForm,
+    TagCompare,
     TagHardlinks,
     TagMatchSearch,
     TagReview,
+    TagVerdict,
+    TagWhatChanges,
   },
   props: {
     source: { type: Object as PropType<BenchSource>, required: true },
@@ -296,11 +328,9 @@ export default {
     fallbackName: { type: String, default: '' },
     /** How far a save is, in percent. */
     progress: { type: Number, default: 0 },
-    /** Songs that are shown but nothing is done to, by id. */
+    /** Songs that are shown but nothing is done to, by id: the page around
+     * this one says which, where they are `optional`. */
     leftOut: { type: Array as PropType<string[]>, default: () => [] },
-    /** Songs shown at once although nothing speaks against their match. */
-    notable: { type: Array as PropType<string[]>, default: () => [] },
-    /** Songs can be left out by a tick at each. */
     optional: { type: Boolean, default: false },
   },
   emits: ['update:leftOut'],
@@ -315,13 +345,15 @@ export default {
       /** What was searched with: typing alone must not search anew. */
       searchFiles: [] as MatchFile[],
       match: null as ReleaseMatch | null,
-      recordings: {} as HeardRecordings,
-      /** The other editions are wanted beside the one that is open. */
-      choosing: false,
-      /** They were looked for: that asks MusicBrainz, which is slow. */
-      searched: false,
+      sounds: {} as HeardSounds,
+      /** The songs the open edition is not written into. */
+      skipped: [] as string[],
+      /** They were chosen by hand. */
+      ticked: false,
       /** The candidate being opened. */
       picking: '',
+      /** Which opening is the last: with other sounds it is another one. */
+      asked: 0,
       /** The administrator's own pairs, which every pairing keeps to. */
       chosen: {} as Record<string, string | null>,
       pairing: false,
@@ -351,9 +383,14 @@ export default {
       if (!file) return ''
       return valueText(file.fields.album) || this.fallbackName || this.$t('tagging.unnamed')
     },
+    /** What fits no edition can still be typed by hand. */
+    without(): string[] {
+      if (this.optional) return this.leftOut
+      return this.step === 'match' ? this.skipped : []
+    },
     /** The songs something is done to. */
     taking(): TagFile[] {
-      return this.files.filter(({ id }) => !this.leftOut.includes(id))
+      return this.files.filter(({ id }) => !this.without.includes(id))
     },
     /** From the press on Save on, what is shown is what gets written. */
     closed(): boolean {
@@ -374,13 +411,6 @@ export default {
       const { artist, date, country, formats, label, catalogNumber } = this.match.release
       const from = country && countryName(country, this.$i18n.locale, this.$t)
       return [artist, date, from, formats, label, catalogNumber].filter(Boolean).join(' · ')
-    },
-    /** Until one is open, then only when asked for. */
-    editionsShown(): boolean {
-      return this.step === 'match' && (this.choosing || (!this.match && !this.picking))
-    },
-    searchWanted(): boolean {
-      return this.files.length > 0 && this.editionsShown
     },
     searchKey(): string {
       return JSON.stringify(this.searchFiles)
@@ -467,11 +497,6 @@ export default {
       return this.taking.filter((file) => changed.has(file.id) || this.getsCover(file)).length
     },
   },
-  watch: {
-    searchWanted(wanted: boolean) {
-      this.searched ||= wanted
-    },
-  },
   created() {
     void this.read()
   },
@@ -505,7 +530,7 @@ export default {
         this.files = inTrackOrder(files)
         if (!this.searchFiles.length) this.searchFiles = this.matchFiles
         const found = first && this.source.found?.()
-        if (found) void this.pick(found, {})
+        if (found) void this.pick(found, soundsKept(this.searchFiles))
         this.stale = false
         this.failure = ''
       } catch (error) {
@@ -520,7 +545,7 @@ export default {
       this.failure = ''
       if (step === 'match' && JSON.stringify(this.matchFiles) !== this.searchKey) {
         this.dropMatch()
-        this.recordings = {}
+        this.sounds = {}
         this.picking = ''
         this.searchFiles = this.matchFiles
       }
@@ -537,36 +562,67 @@ export default {
     },
     dropMatch(): void {
       this.match = null
-      this.choosing = false
       this.chosen = {}
+      this.skipped = []
+      this.ticked = false
       this.unticked = []
       this.cover = null
       this.coverState = ''
       this.coverMode = 'missing'
     },
-    async pick(candidate: ReleaseCandidate, recordings: HeardRecordings): Promise<void> {
-      if (this.closed) return
-      const same = this.match?.release.id === candidate.id
-      // What the songs sound like can pair them better; without that there
-      // is nothing new to load, and a click must not undo anything.
-      if (same && JSON.stringify(recordings) === JSON.stringify(this.recordings)) {
-        this.picking = ''
-        this.choosing = false
+    leaveOut(ids: string[]): void {
+      if (this.optional) {
+        this.$emit('update:leftOut', ids)
         return
       }
-      const before = this.recordings
-      this.recordings = recordings
-      this.picking = candidate.id
+      this.skipped = ids
+      this.ticked = true
+    },
+    /** Ticks set by hand stay; only what is now heard to be another song
+     * is taken out of them. */
+    leaveOutMisfits(match: ReleaseMatch, before: ReleaseMatch | null): void {
+      if (this.optional) return
+      const other = (of: ReleaseMatch | null, id: string) => !!of && fitOf(of, id) === 'other'
+      const now = this.files
+        .map(({ id }) => id)
+        .filter((id) => other(match, id) && !other(before, id))
+      this.skipped = this.ticked
+        ? [...new Set([...this.skipped, ...now])]
+        : leftOutAtFirst(match, this.files)
+    },
+    /** What the songs sound like can pair them better, and says which are
+     * none of the album. */
+    onHeard(sounds: HeardSounds): void {
+      const id = this.picking || this.match?.release.id
+      if (id) void this.pick({ id }, sounds)
+    },
+    async pick({ id }: Pick<ReleaseCandidate, 'id'>, sounds: HeardSounds): Promise<void> {
+      if (this.closed) return
+      const same = this.match?.release.id === id
+      const heardAlready = JSON.stringify(sounds) === JSON.stringify(this.sounds)
+      // Nothing new to load, and a click must not undo anything.
+      if (same && heardAlready) {
+        this.picking = ''
+        return
+      }
+      if (this.picking === id && heardAlready) return
+      const before = this.sounds
+      this.sounds = sounds
+      this.picking = id
       this.failure = ''
+      const mine = ++this.asked
+      const still = () => !this.left && this.picking === id && mine === this.asked
       try {
-        const match = await this.loadMatch(candidate.id, same ? this.chosen : {})
+        const match = await this.loadMatch(id, sounds, same ? this.chosen : {})
         // Another one was picked, or another album opened meanwhile.
-        if (this.left || this.picking !== candidate.id) return
+        if (!still()) return
         if (same) {
+          this.leaveOutMisfits(match, this.match)
           this.match = match
           return
         }
         this.dropMatch()
+        this.leaveOutMisfits(match, null)
         this.match = match
         if (this.source.onlyMissing) {
           this.unticked = replacingGroups(this.changes).filter(
@@ -575,20 +631,23 @@ export default {
         }
         void this.loadCover(match)
       } catch (error) {
-        if (!this.left && this.picking === candidate.id) {
-          this.recordings = before // so that another click tries again
-          this.failure = this.source.describe(error)
-        }
+        if (!still()) return
+        this.sounds = before // so that another click tries again
+        this.failure = this.source.describe(error)
       } finally {
-        if (!this.left && this.picking === candidate.id) this.picking = ''
+        if (still()) this.picking = ''
       }
     },
-    loadMatch(release: string, chosen: Record<string, string | null> = {}): Promise<ReleaseMatch> {
+    loadMatch(
+      release: string,
+      sounds: HeardSounds,
+      chosen: Record<string, string | null> = {},
+    ): Promise<ReleaseMatch> {
       return loadRelease({
         release,
         files: this.matchFiles,
         ...(Object.keys(chosen).length ? { chosen } : {}),
-        ...(Object.keys(this.recordings).length ? { recordings: this.recordings } : {}),
+        ...(Object.keys(sounds).length ? { sounds } : {}),
       })
     },
     /** Also when the archive has none: a shop may. */
@@ -613,10 +672,12 @@ export default {
       this.pairing = true
       this.failure = ''
       try {
-        const paired = await this.loadMatch(match.release.id, chosen)
+        const paired = await this.loadMatch(match.release.id, this.sounds, chosen)
         if (this.left || this.match !== match) return
         this.match = paired
         this.chosen = chosen
+        // Whoever says which track it is wants it written.
+        if (track && !this.optional) this.leaveOut(this.skipped.filter((id) => id !== file))
       } catch (error) {
         if (!this.left) this.failure = this.source.describe(error)
       } finally {
@@ -766,7 +827,7 @@ export default {
 
 .tag-bench__body {
   display: grid;
-  grid-template-columns: clamp(320px, 27cqi, 420px) minmax(0, 1fr);
+  grid-template-columns: clamp(340px, 30cqi, 440px) minmax(0, 1fr);
   gap: 24px;
   min-height: 0;
   padding: 0 24px;
@@ -801,8 +862,13 @@ export default {
   margin-inline: auto;
 }
 
-/* Another edition is on its way: this one's values are not its. */
-.tag-bench__review--old {
+.tag-bench__match {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tag-bench__match--old {
   opacity: 0.45;
 }
 

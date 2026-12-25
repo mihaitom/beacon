@@ -203,6 +203,15 @@ describe('previewing an album or playlist', () => {
     expect(playback.currentSong?.id).toBe('s1')
   })
 
+  it('plays on only the song itself where songs were previewed on their own', async () => {
+    const playback = await playingQueue()
+    await playback.startTracksPreview([album[0]!, album[1]!])
+    playback.preview!.index = 1
+    await playback.playFromPreview()
+    expect(playback.preview).toBeNull()
+    expect(playback.queue.map((s) => s.id)).toEqual(['s1'])
+  })
+
   it('has nothing to play from while a missing track is previewed', async () => {
     const playback = await playingQueue()
     const missing = previewSong('deezer:7', { title: 'Bonus', artist: 'Artist' })

@@ -218,7 +218,11 @@ type Request struct {
 	// is touched.
 	Cover        string
 	CoverMissing bool
-	Hardlinks    bool
+	// CoverRemove takes the pictures out instead: those of another album, in
+	// songs whose own is not known. A folder's image stays, as it may be
+	// the album's of the songs beside them.
+	CoverRemove bool
+	Hardlinks   bool
 	// Confirm are the kinds of Warning agreed to.
 	Confirm []string
 	// Together are songs that become one album, with no other song in it:
@@ -300,6 +304,10 @@ func (j *Job) plan(ctx context.Context, req Request) ([]step, error) {
 				s.edit.Cover = &tagedit.Cover{Data: cover}
 				s.changes = true
 			}
+		}
+		if req.CoverRemove && read.HasFront() {
+			s.edit.Cover = &tagedit.Cover{}
+			s.changes = true
 		}
 		if s.changes || len(s.fitted) > 0 {
 			s.idle = !s.changes

@@ -52,7 +52,7 @@ describe('PreviewStatus', () => {
     expect(mountStatus().find('button').exists()).toBe(false)
   })
 
-  it('has nothing to play from for a preview another client started', () => {
+  it('plays on just the song where there is no album or playlist', async () => {
     usePlaybackStore().preview = {
       songs: [makeSong('a')],
       picks: [0],
@@ -60,9 +60,12 @@ describe('PreviewStatus', () => {
       resumeAt: 0,
       whole: false,
     }
+    const play = vi.spyOn(usePlaybackStore(), 'playFromPreview').mockResolvedValue()
     const wrapper = mountStatus()
     expect(wrapper.text()).toContain('1/1')
-    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.find('button').text()).toContain(i18n.global.t('player.playWholeSong'))
+    await wrapper.find('button').trigger('click')
+    expect(play).toHaveBeenCalled()
   })
 
   it('credits the iTunes Store for its previews and links to the song', () => {

@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Edit tags in Beacon's own library.** Administrators can edit songs and whole albums, by hand or from MusicBrainz, written straight into the files. You see every change before it is made, and can undo it for 30 days
   - Many albums can be tagged at once: you take over all clear matches together, and albums that need a look are listed separately. Only missing tags are filled in, unless you choose to replace the others too
   - Albums that are incomplete or fell apart are recognised, and the parts can be joined into one
+  - Every edition is listed with how many of your songs it fits, and your files are shown beside its songs, with their lengths and what is missing
+  - Songs wrongly tagged as one album can be matched one by one: Beacon recognises them by their sound and suggests the albums they came out on
   - Files that carry another album's tags are noticed by their lengths and, if you like, by their sound through AcoustID. AcoustIDs your files already have can be used for that, or every song is listened to again
   - Tools > Tags & files shows how complete your tags are and which albums lack a year, a cover, a genre or something else
   - Files can be renamed to match their tags, by a path of your choice such as `artist/album/number - title`. Covers and lyrics move along, and downloads from linked servers follow the same path
@@ -19,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Works for thousands of albums at once, for example to join two libraries, with the tags from MusicBrainz or their own. They are sorted into new ones, better ones, ones that need a look and ones you already have
   - A better file can replace the one you have: favourites, playlists and plays stay, and the old file is kept for 30 days
   - Songs of one album in several folders are put together
-- While tagging and importing, you can listen to a song or an album to hear whether the match is right
+- While tagging and importing, you can listen to a song or an album to hear whether the match is right. A song of your library can then be played whole
 - Tools > Duplicates marks WAV and AIFF files another program damaged while tagging, so that they end in noise, and suggests another copy
 
 ### Changed

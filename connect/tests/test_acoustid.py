@@ -214,21 +214,20 @@ def song(id, fingerprint="AQAB", duration=200.4):
 async def test_what_a_song_is_heard_as(linked):
     asked, answers, _ = linked
     answers["lookup"] = results(
-        {"score": 0.7, "id": "t2", "recordings": [{"id": "r3", "releases": [{"id": "l1"}]}]},
+        {"score": 0.7, "id": "t2", "recordings": [{"id": "r3"}]},
         {
             "score": 0.98,
             "id": "t1",
             "recordings": [
-                {"id": "r1", "releases": [{"id": "l1"}, {"id": "l2"}]},
+                {"id": "r1"},
                 {"id": "r2"},
             ],
         },
-        {"score": 0.3, "id": "t3", "recordings": [{"id": "r9", "releases": [{"id": "l9"}]}]},
+        {"score": 0.3, "id": "t3", "recordings": [{"id": "r9"}]},
         {"score": 0.99, "id": "t4"},
     )
     heard = await acoustid.listen(LIBRARY, [song("a")])
     assert heard["a"].recordings == ["r1", "r2", "r3"]
-    assert heard["a"].releases == ["l1", "l2"]
 
     [request] = asked
     assert request.method == "POST"
@@ -236,7 +235,7 @@ async def test_what_a_song_is_heard_as(linked):
     assert parse_qs(request.content.decode()) == {
         "duration": ["200"],
         "fingerprint": ["AQAB"],
-        "meta": ["recordings releases"],
+        "meta": ["recordings"],
     }
 
 
@@ -246,14 +245,6 @@ async def test_a_song_without_a_fingerprint_is_not_looked_up(linked):
     heard = await acoustid.listen(LIBRARY, [song("a", ""), song("b", duration=0), song("c")])
     assert {id: h.recordings for id, h in heard.items()} == {"a": [], "b": [], "c": []}
     assert len(asked) == 1
-
-
-def test_the_release_with_most_of_the_songs_comes_first():
-    heard = {
-        "a": acoustid.Heard(["r"], ["l1", "l2"]),
-        "b": acoustid.Heard(["r"], ["l2", "l3"]),
-    }
-    assert acoustid.releases_of(heard) == ["l2", "l1", "l3"]
 
 
 async def test_three_requests_a_second_for_all_together(linked, monkeypatch):

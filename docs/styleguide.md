@@ -356,9 +356,11 @@ always on touch.
 
 The page an album's tags are edited on (`components/tagging/TagBench.vue`, for
 an album of the library and for one in the import folder alike) is a
-workbench. The editions stand on the left only until one is open; then the page
-is what it would change, and "Other edition" brings them back. Of the songs it
-shows those that need a look, the rest behind "Show all". Each side scrolls on
+workbench. The editions stay on the left, as cards of one height with the cover
+filling it; what does not fit on a line is cut and said on hover. On the right
+comes first whether it is the album at all, in a sentence and in numbers, then
+the files beside the edition's songs; what would change is folded to a line.
+Where it is narrow the editions are a strip above. Each side scrolls on
 its own, and there is one bar of buttons at the foot that stays in reach. The new
 cover lights the top of the page, blurred and faint enough for text to stay on
 the theme's colours. Old against new looks the same everywhere (`TagChange.vue`):

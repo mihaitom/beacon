@@ -76,9 +76,21 @@ used at all. `/tools/albums/:id` (`TagAlbumView.vue`):
   that writes nothing.
   Never in place of one that is open, though: pairs put right by hand would
   be lost.
+- **All editions stay on the left** (2026-12-25), each with artist, title and
+  how many of the files it fits, also where the files name one: that id may be
+  wrong with the rest. The numbers come one after another
+  (`/fit`), as MusicBrainz answers once a second, and do not reorder the list.
+- **On the right the files lie beside the edition's songs**, with what is
+  missing and what is none of it. What a file says about its track (`_fit()` in
+  `connect/core/tag_match.py`) goes by length, title and sound, never by the
+  ids and numbers it was paired with: those are the tags in question.
+- Fewer than half fitting, and three or more that do not: "very likely not
+  this album". Then only the songs that fit are written at first. Otherwise
+  every paired one is, but for those AcoustID surely hears as another song. A
+  single other length is left in, or a radio edit would split an album in two.
 - From the press on Save on, the page is closed: what is shown is what gets
   written.
-- Editions are told apart by year, country and their own small cover
+- Editions are told apart by artist, year, country and their own small cover
   (`/edition-cover`, the archive only: another edition's picture would mislead,
   two at a time, so a slow archive leaves connections to everything else).
 - Title, artist, album, album artist, date and genres are shown, the rest is
@@ -210,6 +222,24 @@ search, "Check by sound too", and confirms rather than finds:
 - The id is written with the other tags (`ACOUSTID_ID`) where the song is the
   one the tags say.
 - Without a key the search stops and says so, rather than fail every album.
+
+### Songs of no album together
+
+Built 2026-12-25 (`/tools/albums/:id/songs`, `TagSongsView.vue`): a folder of
+songs somebody tagged as one album they are not from.
+
+- AcoustID hears each song, and one search at MusicBrainz names the releases
+  all of them are on (`connect/core/song_match.py`): one edition of each, those
+  with a track as long as the file first, the artist's own album before a
+  single and a compilation.
+- Chosen beforehand only where AcoustID knows the sound as one song. It files
+  two under one now and then (Milk Inc.'s Sunrise and Sleepwalker).
+- What it does not know stays as it is, unless it is searched for by name, its
+  wrong tags are removed or it goes into the trash.
+- A song's old tags all go, but for the comment, and so does the picture:
+  they are another album's. One change in the history for each album.
+- The files still lie together afterwards, so the page leads on to renaming.
+  Until then the folder's image is shown for them.
 
 ### Covers
 
@@ -453,6 +483,8 @@ Built 2026-12-23. Excerpts of the preview player beside songs and albums while
 importing and tagging. A song in the import folder has the id `import:<id>`
 and is fetched from `/library/v1/import/songs/{id}/audio`, for administrators;
 connect casts it from there too, without a loudness measurement.
+A song of the library can be played whole from its excerpt. One that waits in
+the import folder cannot: no server knows it.
 
 ## Left out
 

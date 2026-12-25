@@ -7,17 +7,21 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { ConnectApiError } from '@/services/connect/http'
 import {
+  fitRelease,
   getAcoustId,
   listenToSongs,
   matchReleases,
+  type EditionFit,
   type MatchFile,
   type ReleaseCandidate,
 } from '@/services/connect/tagging'
+import { forgetSounds } from '@/services/library/heardSounds'
 import TagAcoustId from '../TagAcoustId.vue'
 import TagMatchSearch from '../TagMatchSearch.vue'
 
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
+  fitRelease: vi.fn(),
   getAcoustId: vi.fn(),
   listenToSongs: vi.fn(),
   matchReleases: vi.fn(),
@@ -27,7 +31,14 @@ vi.mock('@/services/connect/tagging', async (importActual) => ({
 const vuetify = createVuetify({ components, directives })
 const t = i18n.global.t
 const ID = '0b7a9f2e-1c4d-4e5f-8a6b-7c8d9e0f1a2b'
-const files = [{ id: 'a' }, { id: 'b' }] as MatchFile[]
+const files = [
+  { id: 'a', duration: 200 },
+  { id: 'b', duration: 200 },
+] as MatchFile[]
+const sounds = {
+  a: { id: 'x', sure: true, songs: [{ id: 'rec', title: 'Song', artists: [] }] },
+  b: { id: '', sure: false, songs: [] },
+}
 
 function candidate(id: string): ReleaseCandidate {
   return {
@@ -60,9 +71,9 @@ const link = (wrapper: Wrapper) => wrapper.find('input[placeholder*="musicbrainz
 
 beforeEach(() => {
   vi.mocked(getAcoustId).mockReset().mockResolvedValue({ state: 'linked' })
-  vi.mocked(listenToSongs)
-    .mockReset()
-    .mockResolvedValue({ a: ['rec'], b: [] })
+  forgetSounds()
+  vi.mocked(fitRelease).mockReset().mockResolvedValue({ files: 2, fits: 2, off: 0 })
+  vi.mocked(listenToSongs).mockReset().mockResolvedValue(sounds)
   vi.mocked(matchReleases)
     .mockReset()
     .mockResolvedValue([candidate('r1')])
@@ -77,6 +88,16 @@ describe('TagMatchSearch', () => {
     const text = (await mountIt()).find('li').text()
     expect(text).toContain(`Album + ${t('library.releaseTypes.audiodrama')} + Unheard of`)
     expect(text).toContain(`Germany, ${t('tagging.regions.XE')}, Switzerland +2`)
+  })
+
+  it('says whose album it is where another artist has one of that name', async () => {
+    vi.mocked(matchReleases).mockResolvedValue([
+      { ...candidate('own'), title: 'Album' },
+      { ...candidate('other'), title: 'Album', artist: 'Somebody Else' },
+    ])
+    const [own, other] = (await mountIt()).findAll('li')
+    expect(own!.text()).toContain('Band')
+    expect(other!.text()).toContain('Somebody Else')
   })
 
   it('starts by itself with what the files say, and hands on the pick', async () => {
@@ -114,11 +135,8 @@ describe('TagMatchSearch', () => {
     await listen(wrapper)!.trigger('click')
     await flushPromises()
     expect(picks()).toBe(before)
-    // The open one is only paired better by it.
-    await wrapper.setProps({ picked: 'r1' })
-    await listen(wrapper)!.trigger('click')
-    await flushPromises()
-    expect(picks()).toBe(before + 1)
+    // It is only compared better by it.
+    expect(wrapper.emitted('heard')).toEqual([[sounds]])
   })
 
   it('searches with changed words', async () => {
@@ -170,10 +188,57 @@ describe('TagMatchSearch', () => {
     await listen(wrapper)!.trigger('click')
     await flushPromises()
     expect(listenToSongs).toHaveBeenCalledWith(['a', 'b'], expect.any(Function))
-    const recordings = { a: ['rec'], b: [] }
-    expect(matchReleases).toHaveBeenLastCalledWith({ files, recordings })
+    expect(matchReleases).toHaveBeenLastCalledWith({ files, sounds })
     await wrapper.find('li button').trigger('click')
-    expect(wrapper.emitted('pick')!.at(-1)![1]).toEqual(recordings)
+    expect(wrapper.emitted('pick')!.at(-1)![1]).toEqual(sounds)
+  })
+
+  it('hears nothing twice', async () => {
+    await listen(await mountIt())!.trigger('click')
+    await flushPromises()
+    const again = await mountIt()
+    expect(matchReleases).toHaveBeenLastCalledWith({ files, sounds })
+    await listen(again)!.trigger('click')
+    await flushPromises()
+    expect(listenToSongs).toHaveBeenCalledOnce()
+  })
+
+  it('says of every edition how many files it fits, one after another', async () => {
+    const ids = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7']
+    vi.mocked(matchReleases).mockResolvedValue(ids.map(candidate))
+    let answer!: (fit: EditionFit) => void
+    vi.mocked(fitRelease)
+      .mockResolvedValueOnce({ files: 2, fits: 1, off: 1 })
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const wrapper = await mountIt()
+    const cards = () => wrapper.findAll('li').map((card) => card.text())
+    expect(cards()).toHaveLength(ids.length)
+    expect(cards()[0]).toContain(t('tagging.fit.files', { n: 1, total: 2 }))
+    expect(cards()[1]).toContain(t('tagging.fit.comparing'))
+    expect(fitRelease).toHaveBeenCalledTimes(2)
+    answer({ files: 2, fits: 0, off: 2 })
+    await flushPromises()
+    expect(cards()[1]).toContain(t('tagging.fit.files', { n: 0, total: 2 }))
+    expect(fitRelease).toHaveBeenCalledTimes(ids.length)
+  })
+
+  it('stops comparing once it is left, or MusicBrainz stays away', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(matchReleases).mockResolvedValue(['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map(candidate))
+    vi.mocked(fitRelease).mockRejectedValue(new Error('away'))
+    const wrapper = await mountIt()
+    expect(vi.mocked(fitRelease).mock.calls.length).toBeLessThan(6)
+    expect(wrapper.text()).toContain(t('tagging.fit.notCompared'))
+
+    let answer!: (fit: EditionFit) => void
+    vi.mocked(fitRelease)
+      .mockReset()
+      .mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const left = await mountIt()
+    left.unmount()
+    answer({ files: 2, fits: 2, off: 0 })
+    await flushPromises()
+    expect(fitRelease).toHaveBeenCalledOnce()
   })
 
   it('does not offer to listen where it cannot', async () => {

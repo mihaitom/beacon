@@ -75,7 +75,8 @@ export interface TagSaveRequest {
   changes: TagChangeRequest[]
   /** A cover's id from fetchReleaseCover(), '' to leave the covers. */
   cover: string
-  coverMode: 'missing' | 'replace'
+  /** `remove` takes out the pictures there are, without a new one. */
+  coverMode: 'missing' | 'replace' | 'remove'
   /** Write files that exist under a second name too. */
   hardlinks: boolean
   /** The warnings the administrator accepted. */
@@ -367,8 +368,18 @@ export interface MatchFile {
   mb_releasetrack: string
 }
 
-/** The recordings AcoustID heard, by song id. */
-export type HeardRecordings = Record<string, string[]>
+/** What AcoustID knows a song's sound as. */
+export interface HeardSound {
+  /** AcoustID's own id, '' when it does not know the sound. */
+  id: string
+  /** Without a doubt, so it may speak against the tags. */
+  sure: boolean
+  /** The recordings filed under it, some without a name. */
+  songs: { id: string; title: string; artists: { id: string; name: string }[] }[]
+}
+
+/** By song id. */
+export type HeardSounds = Record<string, HeardSound>
 
 export interface ReleaseCandidate {
   id: string
@@ -397,7 +408,7 @@ export interface MatchRequest {
   album?: string
   /** A release's MBID or its page on musicbrainz.org. */
   release?: string
-  recordings?: HeardRecordings
+  sounds?: HeardSounds
 }
 
 export async function matchReleases(request: MatchRequest): Promise<ReleaseCandidate[]> {
@@ -422,6 +433,11 @@ export interface ReleaseTrack {
 
 export type PairNote = 'title' | 'length' | 'number'
 
+/** What the file itself says about its track, whatever its tags do (_fit()
+ * in connect/core/tag_match.py): `other` is another song by its sound,
+ * `double` a second file of a track that is taken. */
+export type TrackFit = 'fits' | 'length' | 'other' | 'unsure' | 'double' | 'none'
+
 export interface TrackPair {
   track: string | null
   confidence: 'high' | 'check' | 'none'
@@ -429,6 +445,7 @@ export interface TrackPair {
   notes: PairNote[]
   /** Without a track: the one it would be, had another file not got it. */
   given?: string | null
+  fit: TrackFit
 }
 
 export interface ReleaseMatch {
@@ -444,7 +461,7 @@ export function loadRelease(request: {
   files: MatchFile[]
   /** The administrator's own choices: a track's id, or null for none. */
   chosen?: Record<string, string | null>
-  recordings?: HeardRecordings
+  sounds?: HeardSounds
 }): Promise<ReleaseMatch> {
   return fetchConnect<ReleaseMatch>('/own-library/tagging/release', {
     method: 'POST',
@@ -452,7 +469,71 @@ export function loadRelease(request: {
   })
 }
 
-/** Has AcoustID recognise the songs by their sound. */
+/** How many of the files an edition fits. `off` are on one of its tracks
+ * and are not that song. */
+export interface EditionFit {
+  files: number
+  fits: number
+  off: number
+}
+
+export function fitRelease(
+  request: { release: string; files: MatchFile[]; sounds?: HeardSounds },
+  signal?: AbortSignal,
+): Promise<EditionFit> {
+  return fetchConnect<EditionFit>('/own-library/tagging/fit', {
+    method: 'POST',
+    body: request,
+    signal,
+  })
+}
+
+/** An album or a single a song came out on. */
+export interface SongOption {
+  title: string
+  artist: string
+  /** Seconds, 0 when MusicBrainz does not know it. */
+  length: number
+  track: string
+  release: string
+  album: string
+  albumArtist: string
+  date: string
+  types: string[]
+}
+
+export interface FoundSong {
+  /** There is no doubt which song it is. */
+  clear: boolean
+  options: SongOption[]
+}
+
+/** The songs heard, each with where it came out; nothing for a file nobody
+ * knows. */
+export async function findSongs(
+  files: MatchFile[],
+  sounds: HeardSounds,
+): Promise<Record<string, FoundSong>> {
+  const { songs } = await fetchConnect<{ songs: Record<string, FoundSong> }>(
+    '/own-library/tagging/songs',
+    { method: 'POST', body: { files, sounds } },
+  )
+  return songs
+}
+
+/** The same for a song by its name. */
+export async function searchSong(song: {
+  title: string
+  artist: string
+  duration: number
+}): Promise<SongOption[]> {
+  const { options } = await fetchConnect<{ options: SongOption[] }>(
+    '/own-library/tagging/songs/search',
+    { method: 'POST', body: song },
+  )
+  return options
+}
+
 /** So many at once: a long album on a slow share would take longer than a
  * proxy waits for an answer. */
 const LISTENED_AT_ONCE = 40
@@ -461,15 +542,15 @@ const LISTENED_AT_ONCE = 40
 export async function listenToSongs(
   songs: string[],
   wanted: () => boolean = () => true,
-): Promise<HeardRecordings> {
-  const heard: HeardRecordings = {}
+): Promise<HeardSounds> {
+  const heard: HeardSounds = {}
   for (let start = 0; start < songs.length && wanted(); start += LISTENED_AT_ONCE) {
     const some = songs.slice(start, start + LISTENED_AT_ONCE)
-    const { recordings } = await fetchConnect<{ recordings: HeardRecordings }>(
-      '/own-library/tagging/listen',
-      { method: 'POST', body: { songs: some } },
-    )
-    Object.assign(heard, recordings)
+    const { sounds } = await fetchConnect<{ sounds: HeardSounds }>('/own-library/tagging/listen', {
+      method: 'POST',
+      body: { songs: some },
+    })
+    Object.assign(heard, sounds)
   }
   return heard
 }

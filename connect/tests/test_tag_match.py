@@ -530,6 +530,20 @@ async def test_the_files_own_release_needs_no_search(musicbrainz):
     assert len(asked) == 1
 
 
+async def test_beside_the_files_own_release_the_others_are_listed(musicbrainz):
+    _, answers = musicbrainz
+    answers[f"release/{RELEASE}"] = release()
+    answers["release"] = {"releases": [hit(OTHER)]}
+    files = album_files(mb_release=RELEASE)
+    found = await tag_match.candidates(files, beside=True)
+    assert [c["id"] for c in found] == [RELEASE, OTHER]
+    # The search failing is no reason to show nothing.
+    tag_match._searches.clear()
+    answers["release"] = None
+    found = await tag_match.candidates(files, beside=True)
+    assert [c["id"] for c in found] == [RELEASE]
+
+
 async def test_a_typed_name_is_searched_for_beside_the_files_own_release(musicbrainz):
     asked, answers = musicbrainz
     answers[f"release/{RELEASE}"] = release(title="Wrong Album")
@@ -658,8 +672,9 @@ async def test_files_that_say_nothing_are_not_searched_for(musicbrainz):
 async def test_a_release_is_asked_for_once_in_a_while(musicbrainz, monkeypatch):
     asked, answers = musicbrainz
     now = [1000.0]
+    many = tag_match._KEPT_RELEASES + 4
     monkeypatch.setattr(tag_match.time, "monotonic", lambda: now[0])
-    for n in range(12):
+    for n in range(many):
         answers[f"release/{uid(n)}"] = {**release(), "id": uid(n)}
     await tag_match.fetch_release(uid(0))
     await tag_match.fetch_release(uid(0))
@@ -672,10 +687,10 @@ async def test_a_release_is_asked_for_once_in_a_while(musicbrainz, monkeypatch):
     await tag_match.fetch_release(uid(0))
     assert len(asked) == 2
 
-    for n in range(1, 12):
+    for n in range(1, many):
         await tag_match.fetch_release(uid(n))
     assert len(tag_match._releases) == tag_match._KEPT_RELEASES
-    assert uid(11) in tag_match._releases and uid(0) not in tag_match._releases
+    assert uid(many - 1) in tag_match._releases and uid(0) not in tag_match._releases
 
 
 async def test_a_release_that_did_not_come_is_not_kept(musicbrainz):
@@ -895,3 +910,52 @@ def test_songs_of_one_title_that_differ_otherwise_are_two(change):
     one = file("a", "Harbour", "1", 200, disc="1")
     assert len(tag_match._songs([one, replace(one, id="b", **change)])) == 2
     assert len(tag_match._songs([one, replace(one, id="b")])) == 1
+
+
+# ── what a file itself says ─────────────────────────────────────────────────
+
+
+def heard_as(title, artist="The Piers", recording=9999, sure=True):
+    song = {"id": uid(recording), "title": title, "artists": [{"id": "", "name": artist}]}
+    return tag_match.Sound("a", sure, [song])
+
+
+@pytest.mark.parametrize(
+    ("title", "seconds", "sound", "fit"),
+    [
+        ("Harbour", 204, None, "fits"),
+        # The tags may be all right, and on another song.
+        ("Harbour", 260, None, "length"),
+        ("Harbour", 200, heard_as("Somewhere"), "other"),
+        ("Harbour", 200, heard_as("Somewhere", sure=False), "fits"),
+        ("Harbour", 0, None, "fits"),
+        ("Something", 0, None, "unsure"),
+        ("Track 1", 0, None, "unsure"),
+        ("Track 1", 0, heard_as("Harbour"), "fits"),
+        # A misspelt title is no other song.
+        ("Something", 200, None, "fits"),
+    ],
+)
+def test_what_a_file_says_about_its_track(title, seconds, sound, fit):
+    files = [file("a", title, 1, seconds, mb_releasetrack=uid(1))]
+    shown = tag_match.compared(release(), files, sounds={"a": sound} if sound else {})
+    assert shown["pairs"]["a"]["track"] == uid(1)
+    assert shown["pairs"]["a"]["fit"] == fit
+
+
+def test_a_second_file_of_a_song_is_no_other_song():
+    files = [
+        file("a", "Harbour", 1, 200),
+        file("b", "Harbour", 1, 201),
+        file("c", "Harbour", 1, 90),
+    ]
+    pairs = tag_match.compared(release(), files)["pairs"]
+    assert [pairs[id]["fit"] for id in "abc"] == ["fits", "double", "none"]
+    assert tag_match.fitting(release(), files, {}) == {"files": 3, "fits": 2, "off": 0}
+
+
+def test_the_id_acoustid_has_goes_with_the_tags_it_confirms():
+    sounds = {"1": heard_as("Harbour"), "2": heard_as("Somewhere")}
+    fields = tag_match.compared(release(), album_files(), sounds=sounds)["fields"]
+    assert fields["1"]["acoustid"] == ["a"]
+    assert "acoustid" not in fields["2"]

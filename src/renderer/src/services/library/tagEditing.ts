@@ -235,6 +235,25 @@ export function inFieldOrder(fields: readonly string[]): string[] {
   return [...fields].sort((a, b) => at(a) - at(b))
 }
 
+/** What makes a file another song than its tags say: the new values, and
+ * nothing left of the old song. Without new ones the tags are emptied. A
+ * comment is somebody's own. */
+export function replacingChange(file: TagFile, fields: TagFields = {}): FileChange {
+  const old = Object.keys(file.fields).filter((field) => field !== 'comment')
+  const wanted = { ...Object.fromEntries(old.map((field) => [field, []])), ...fields }
+  const changed = changedFields(file.fields, wanted)
+  const names = inFieldOrder(Object.keys(changed))
+  return {
+    file,
+    loose: names,
+    fields: names.map((name) => ({
+      name,
+      before: file.fields[name] ?? [],
+      after: changed[name]!,
+    })),
+  }
+}
+
 /** A field's values as one text, for the fields that are one. */
 export function valueText(values: readonly string[] = []): string {
   return values.join('; ')

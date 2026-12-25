@@ -5,6 +5,29 @@
     <template #cover="{ size }">
       <cover-art :cover-art-id="albumId" :size="size" class="cover-shadow" />
     </template>
+    <!-- Not for parts of an album that are to become one. -->
+    <template v-if="albumIds.length === 1" #verdict="{ verdict }">
+      <v-btn
+        v-if="verdict !== 'all'"
+        :color="verdict === 'wrong' ? 'primary' : undefined"
+        :variant="verdict === 'wrong' ? 'flat' : 'tonal'"
+        rounded="pill"
+        prepend-icon="mdi-music-note-plus"
+        :to="{ name: 'tag-songs', params: { id: albumId } }"
+      >
+        {{ $t('tagging.single.title') }}
+      </v-btn>
+    </template>
+    <template v-if="albumIds.length === 1" #unmatched>
+      <v-btn
+        variant="tonal"
+        rounded="pill"
+        prepend-icon="mdi-music-note-plus"
+        :to="{ name: 'tag-songs', params: { id: albumId } }"
+      >
+        {{ $t('tagging.single.title') }}
+      </v-btn>
+    </template>
     <template #actions="{ albumName, saved, saving, dirty, editing }">
       <!-- By the tags as they are saved: with changes open it would name
            - them after the old ones. -->

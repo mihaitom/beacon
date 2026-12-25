@@ -37,6 +37,7 @@ vi.mock('@/services/connect/tagging', async (importActual) => ({
   fetchReleaseCover: vi.fn(),
   fetchEditionCover: vi.fn().mockResolvedValue(''),
   matchReleases: vi.fn().mockResolvedValue([]),
+  fitRelease: vi.fn(),
   getAcoustId: vi.fn().mockResolvedValue({ state: 'unavailable' }),
 }))
 
@@ -194,7 +195,7 @@ describe('adding an album', () => {
     vi.mocked(loadRelease).mockResolvedValue({
       release,
       tracks: [{ id: 't1', disc: 1, position: 1, number: '1', title: 'One', length: 200 }],
-      pairs: { a: { track: 't1', confidence: 'high', notes: [] } },
+      pairs: { a: { track: 't1', confidence: 'high', notes: [], fit: 'fits' } },
       fields: { a: { title: ['One'] } },
     } as unknown as ReleaseMatch)
     await open()

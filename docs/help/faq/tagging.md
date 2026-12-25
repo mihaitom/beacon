@@ -40,11 +40,19 @@ Because it lacks an album name, a title, an artist, a year, a genre or a cover, 
 
 ## Beacon opens the wrong edition, or finds none. What can I do?
 
-Pick another one from the list, change the search words, or paste the link to the release on musicbrainz.org. If the names in the files are no help, "Recognize by sound" asks AcoustID, which needs a free key once per Beacon.
+Pick another one from the list on the left, which says how many of your songs each one fits. Or change the search words, or paste the link to the release on musicbrainz.org. If the names in the files are no help, "Recognize by sound" asks AcoustID, which needs a free key once per Beacon.
 
 If you often get editions from the wrong country, name the ones you prefer under Settings > Tags & files. Add Europe and Worldwide there too, since many releases are filed under those. A preference only decides between editions that fit equally well.
 
 If MusicBrainz does not know the album, use "Edit by hand".
+
+## All songs of an album are tagged wrong. How do I get them right?
+
+Open the album under "Edit tags". Beside the edition you see each of your files with its length, and at the top whether it is this album at all. If it is not, choose "Match songs one by one".
+
+Beacon then has AcoustID recognise each song by its sound and suggests the albums it came out on. Where there is any doubt, you choose. For a song AcoustID does not know, you can search by name, remove the wrong tags or move it to the trash. Listen to it first: "Play the whole song" in the player goes on past the excerpt, so you can skip through it.
+
+Afterwards, choose "Rename files" so that the songs move into folders of their own. Until then they may still show the picture of the old folder. You can undo all of it for 30 days.
 
 ## Can I tag my whole library at once?
 

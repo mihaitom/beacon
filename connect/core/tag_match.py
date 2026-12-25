@@ -315,7 +315,9 @@ def _is_various(release: dict) -> bool:
 _RELEASE_INC = "artist-credits+recordings+labels+release-groups+isrcs+media+genres"
 # The dialog asks for the same release at every changed pairing.
 _KEPT_SECONDS = 10 * 60
-_KEPT_RELEASES = 8
+# All a page lists (_MAX_CANDIDATES), which are looked at one after another
+# and then opened, and a few more.
+_KEPT_RELEASES = 32
 _releases: dict[str, tuple[float, dict]] = {}
 _fetching: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
@@ -713,13 +715,15 @@ async def candidates(
     release: str = "",
     heard: dict[str, list[str]] | None = None,
     preferences: Preferences = Preferences(),
+    beside: bool = False,
 ) -> list[dict]:
     """The releases the files could be, the likeliest first, or a preferred
     edition of those that fit about as well. One that is
     named is the only one. Otherwise the one the files name themselves, then
     those with the recordings heard, and a search by name where that brought
     nothing. Listening, or typing a name, always adds to the files' own
-    release, or there would be no way past a wrong id."""
+    release, or there would be no way past a wrong id; with `beside` the
+    search by name does as well."""
     want = wanted(files, artist, album)
     own = _own_releases(files)
     if release:
@@ -744,8 +748,14 @@ async def candidates(
         for id, entry in (await _by_recordings(heard)).items():
             # The one known in full stays, with what was heard on it.
             found[id] = (found[id][0] if id in found else entry[0], entry[1])
-    if typed or not found:
-        for entry in await _by_name(want):
+    if typed or beside or not found:
+        try:
+            named_alike = await _by_name(want)
+        except Unavailable:
+            if typed or not found:
+                raise
+            named_alike = []  # the files' own is better than nothing
+        for entry in named_alike:
             if entry.get("id"):
                 found.setdefault(entry["id"], (entry, None))
 
@@ -1096,6 +1106,77 @@ def matched(
         },
         "fields": {id: fields(release, p.track) if p.track else {} for id, p in pairs.items()},
     }
+
+
+# ── how well it fits, for whoever looks ─────────────────────────────────────
+
+
+def _fit(file: File, paired: Pair, given: Track | None, sound: Sound | None) -> str:
+    """What the file itself says about its pair, whatever its tags do:
+
+    fits    as long as the track, or heard to be it
+    length  another length
+    other   AcoustID surely hears another song
+    unsure  neither length nor title to go by
+    double  a second file of a track another one has
+    none    no track of this release
+    """
+    track = paired.track
+    if track is None:
+        return "double" if given and _length_match(file, given) is not False else "none"
+    alike = _sounds_like(sound, track) if sound else None
+    if alike is False and sound and sound.sure:
+        return "other"
+    length = _length_match(file, track)
+    if length is not None:
+        return "fits" if length else "length"
+    title = _title_match(file, track)
+    return "fits" if alike or (title is not None and title >= _SAME_TITLE) else "unsure"
+
+
+def fits(
+    release: dict, files: list[File], pairs: dict[str, Pair], sounds: dict[str, Sound]
+) -> dict[str, str]:
+    tracks = {t.id: t for t in tracks_of(release)}
+    return {
+        f.id: _fit(f, pairs[f.id], tracks.get(pairs[f.id].given), sounds.get(f.id)) for f in files
+    }
+
+
+def heard_in(sounds: dict[str, Sound]) -> dict[str, list[str]]:
+    """The recordings of each file's sound, as pair() wants them."""
+    found = {id: [i for s in sound.songs if (i := mbid(s["id"]))] for id, sound in sounds.items()}
+    return {id: recordings for id, recordings in found.items() if recordings}
+
+
+def fitting(release: dict, files: list[File], sounds: dict[str, Sound]) -> dict:
+    """How many of the files the release fits, and how many are on one of its
+    tracks although they are not it."""
+    said = Counter(
+        fits(release, files, pair(release, files, heard=heard_in(sounds)), sounds).values()
+    )
+    return {
+        "files": len(files),
+        "fits": said["fits"] + said["double"],
+        "off": said["length"] + said["other"],
+    }
+
+
+def compared(
+    release: dict,
+    files: list[File],
+    chosen: dict[str, str | None] | None = None,
+    sounds: dict[str, Sound] | None = None,
+) -> dict:
+    """matched() with what each file says about its pair, for the page."""
+    sounds = sounds or {}
+    heard = heard_in(sounds)
+    pairs = pair(release, files, chosen, heard)
+    shown = matched(release, files, chosen, heard)
+    for id, fit in fits(release, files, pairs, sounds).items():
+        shown["pairs"][id]["fit"] = fit
+    shown["fields"] = _with_sound(shown["fields"], pairs, sounds)
+    return shown
 
 
 # ── the best match, without anybody looking ─────────────────────────────────

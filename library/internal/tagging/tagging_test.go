@@ -351,6 +351,34 @@ func TestACoverReplacesTheFoldersImageAndComesBack(t *testing.T) {
 	e.noLeftovers()
 }
 
+// The picture of another album, in a song whose own nobody knows.
+func TestAWrongCoverIsTakenOutAndComesBack(t *testing.T) {
+	e := newEnv(t)
+	old := jpegOf(t, 10)
+	os.WriteFile(e.path("One/folder.jpg"), old, 0o644)
+	if err := taglib.WriteImage(e.path("One/b.mp3"), old); err != nil {
+		t.Fatal(err)
+	}
+	e.scan()
+	f := e.files()
+	c := e.save(Request{CoverRemove: true, Confirm: []string{WarnSplit, WarnMerge}, Changes: []Change{
+		change(f["a"], map[string][]string{"album": {}}), change(f["b"], map[string][]string{"album": {}, "title": {}})}})
+	if c.Written != 2 {
+		t.Errorf("written: %+v", c)
+	}
+	if now, _ := tagedit.FrontCover(e.path("One/b.mp3")); len(now) != 0 {
+		t.Error("b kept the picture")
+	}
+	if now, _ := os.ReadFile(e.path("One/folder.jpg")); !bytes.Equal(now, old) {
+		t.Error("the folder's image is the other songs' too")
+	}
+	e.undo(c.ID)
+	if now, _ := tagedit.FrontCover(e.path("One/b.mp3")); !bytes.Equal(now, old) {
+		t.Error("b's picture did not come back")
+	}
+	e.noLeftovers()
+}
+
 // A folder of singles: its image is the other albums' too.
 func TestAnImageOtherAlbumsShareStays(t *testing.T) {
 	e := newEnv(t)

@@ -146,6 +146,11 @@ const router = createRouter({
       component: () => import('../views/TagAlbumView.vue'),
     },
     {
+      path: '/tools/albums/:id/songs',
+      name: 'tag-songs',
+      component: () => import('../views/TagSongsView.vue'),
+    },
+    {
       path: '/tools/import/:id',
       name: 'import-album',
       component: () => import('../views/ImportAlbumView.vue'),

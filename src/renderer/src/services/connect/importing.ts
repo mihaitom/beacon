@@ -4,6 +4,7 @@ import {
   type ReleaseCandidate,
   type TagChangeRequest,
   type TagFile,
+  type TagSaveRequest,
 } from './tagging'
 import { ownLibraryErrorKey } from './ownLibrary'
 
@@ -172,7 +173,7 @@ export interface ImportTake {
   changes: TagChangeRequest[]
   /** A cover's id from fetchReleaseCover(), '' to leave the covers. */
   cover: string
-  coverMode: 'missing' | 'replace'
+  coverMode: TagSaveRequest['coverMode']
 }
 
 export interface ImportRefusal {

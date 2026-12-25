@@ -45,7 +45,6 @@ _MIN_SCORE = 0.6
 # From here on it is that very recording, and may speak against a tag.
 _SURE_SCORE = 0.9
 _MAX_RECORDINGS = 20
-_MAX_RELEASES = 50
 
 _KEY = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _CODE = re.compile(r"[A-Za-z0-9-]{1,32}")
@@ -79,7 +78,6 @@ class Refused(Exception):
 @dataclass
 class Heard:
     recordings: list[str] = field(default_factory=list)
-    releases: list[str] = field(default_factory=list)
     # The id AcoustID has the sound under, and whether it is that without a
     # doubt.
     id: str = ""
@@ -313,16 +311,13 @@ def _read(answer: dict) -> Heard:
             heard.id, heard.sure = result["id"], result["score"] >= _SURE_SCORE
         heard.recordings += _ids(recordings)
         heard.songs += [_song(r) for r in recordings if isinstance(r.get("id"), str)]
-        for holder in (*recordings, result):
-            heard.releases += _ids(holder.get("releases"))
     heard.recordings = list(dict.fromkeys(heard.recordings))[:_MAX_RECORDINGS]
-    heard.releases = list(dict.fromkeys(heard.releases))
     heard.songs = heard.songs[:_MAX_RECORDINGS]
     return heard
 
 
 async def _lookup(library: str, key: str, what: dict[str, str]) -> Heard:
-    form = {**what, "meta": "recordings releases"}
+    form = {**what, "meta": "recordings"}
     try:
         return _read(await _ask("lookup", key, form=form))
     except Refused as e:
@@ -364,12 +359,3 @@ async def listen(library: str, songs: list[dict]) -> dict[str, Heard]:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
     return {song["id"]: found for song, found in zip(songs, heard, strict=True)}
-
-
-def releases_of(heard: dict[str, Heard]) -> list[str]:
-    """The releases heard, the one with the most of the songs first."""
-    counts: dict[str, int] = {}
-    for found in heard.values():
-        for release in found.releases:
-            counts[release] = counts.get(release, 0) + 1
-    return sorted(counts, key=lambda id: -counts[id])[:_MAX_RELEASES]

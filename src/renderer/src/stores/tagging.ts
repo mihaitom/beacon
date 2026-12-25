@@ -56,10 +56,15 @@ export const useTaggingStore = defineStore('tagging', {
 
   actions: {
     /** Starts a save and follows it. Rejects when it is refused, before
-     * anything was written; null when it is no longer followed. */
-    async save(request: TagSaveRequest, target: TagTarget): Promise<TagChange | null> {
+     * anything was written; null when it is no longer followed. `quiet`:
+     * one of several, and who starts them tells the rest of the app. */
+    async save(
+      request: TagSaveRequest,
+      target: TagTarget,
+      { quiet = false } = {},
+    ): Promise<TagChange | null> {
       const { id } = await saveTags(request)
-      return this.follow(id, request.name, target)
+      return this.follow(id, request.name, target, quiet)
     },
 
     /** Starts moving files to where the library's pattern puts them, and
@@ -110,7 +115,12 @@ export const useTaggingStore = defineStore('tagging', {
       }
     },
 
-    async follow(id: string, name: string, target: TagTarget): Promise<TagChange | null> {
+    async follow(
+      id: string,
+      name: string,
+      target: TagTarget,
+      quiet = false,
+    ): Promise<TagChange | null> {
       const mine = new AbortController()
       following.add(mine)
       this.running = { id, name, done: 0, total: 0 }
@@ -130,6 +140,7 @@ export const useTaggingStore = defineStore('tagging', {
         if (this.running?.id === id) this.running = null
       }
       if (mine.signal.aborted) return null
+      if (quiet) return change
       // Also when it failed or was lost: files may have been written by then.
       this.refresh(target)
       if (change) this.report(change, target)

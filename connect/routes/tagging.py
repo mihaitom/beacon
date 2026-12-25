@@ -3,7 +3,11 @@ know about files of Beacon's own library, for the page tags are edited on.
 
   POST   /own-library/tagging/match      the releases they could be
   POST   /own-library/tagging/release    one of them beside the files
-  POST   /own-library/tagging/listen     their recordings, by their sound
+  POST   /own-library/tagging/fit        how many of the files one fits
+  POST   /own-library/tagging/listen     what AcoustID hears in them
+  POST   /own-library/tagging/songs      the songs heard, each with its albums
+  POST   /own-library/tagging/songs/search
+                                         the same for a song by its name
   POST   /own-library/tagging/edition-cover
                                          a small one, to tell editions apart
   POST   /own-library/tagging/cover      a release's cover, handed to the library
@@ -23,7 +27,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 
-from core import acoustid, cover_art, tag_match
+from core import acoustid, cover_art, song_match, tag_match
 from core.auth import require_token
 from core.session import SessionState, require_authenticated_session
 
@@ -56,9 +60,29 @@ def _text(value) -> str:
 
 Text = Annotated[str, BeforeValidator(_text)]
 SongId = Annotated[str, StringConstraints(min_length=1, max_length=200)]
-Recordings = Annotated[
-    dict[SongId, Annotated[list[Text], Field(max_length=100)]], Field(max_length=_MAX_FILES)
-]
+
+
+class HeardArtist(BaseModel):
+    id: Text = ""
+    name: Text = ""
+
+
+class HeardSong(BaseModel):
+    id: Text
+    title: Text = ""
+    artists: list[HeardArtist] = Field(default_factory=list, max_length=100)
+
+
+class HeardSound(BaseModel):
+    """An answer of /listen, handed back with what is asked next."""
+
+    id: Text = ""
+    sure: bool = False
+    songs: list[HeardSong] = Field(default_factory=list, max_length=100)
+
+
+# By file.
+Sounds = Annotated[dict[SongId, HeardSound], Field(max_length=_MAX_FILES)]
 
 
 class TaggedFile(BaseModel):
@@ -83,14 +107,25 @@ class MatchRequest(BaseModel):
     artist: Text = ""
     album: Text = ""
     release: Text = ""
-    recordings: Recordings = Field(default_factory=dict)
+    sounds: Sounds = Field(default_factory=dict)
 
 
 class ReleaseRequest(BaseModel):
     release: Text
     files: Files
     chosen: dict[SongId, Text | None] = Field(default_factory=dict, max_length=_MAX_FILES)
-    recordings: Recordings = Field(default_factory=dict)
+    sounds: Sounds = Field(default_factory=dict)
+
+
+class SongsRequest(BaseModel):
+    files: Files
+    sounds: Sounds
+
+
+class SongSearch(BaseModel):
+    title: Text
+    artist: Text = ""
+    duration: float = Field(default=0, ge=0, allow_inf_nan=False)
 
 
 class ListenRequest(BaseModel):
@@ -159,11 +194,15 @@ def _files(files: list[TaggedFile]) -> list[tag_match.File]:
     return [tag_match.File(**file.model_dump()) for file in files]
 
 
-def _heard(recordings: dict[str, list[str]]) -> dict[str, list[str]]:
-    valid = {
-        file: [id for r in ids if (id := tag_match.mbid(r))] for file, ids in recordings.items()
+def _sounds(sounds: dict[str, HeardSound]) -> dict[str, tag_match.Sound]:
+    return {id: tag_match.Sound(**sound.model_dump()) for id, sound in sounds.items()}
+
+
+def _told(heard: dict[str, acoustid.Heard]) -> dict[str, dict]:
+    return {
+        id: {"id": found.id, "sure": found.sure, "songs": found.songs}
+        for id, found in heard.items()
     }
-    return {file: ids for file, ids in valid.items() if ids}
 
 
 def _musicbrainz_refusal(e: Exception) -> HTTPException:
@@ -180,8 +219,9 @@ async def match(req: MatchRequest, settings: dict = Depends(_settings)):
             req.artist,
             req.album,
             req.release.strip(),
-            _heard(req.recordings),
+            tag_match.heard_in(_sounds(req.sounds)),
             tag_match.Preferences.of(settings),
+            beside=True,
         )
     except (tag_match.ReleaseNotFound, tag_match.Unavailable) as e:
         raise _musicbrainz_refusal(e) from e
@@ -195,8 +235,37 @@ async def release(req: ReleaseRequest, session: SessionState = Depends(_administ
     except (tag_match.ReleaseNotFound, tag_match.Unavailable) as e:
         raise _musicbrainz_refusal(e) from e
     return await asyncio.to_thread(
-        tag_match.matched, found, _files(req.files), req.chosen, _heard(req.recordings)
+        tag_match.compared, found, _files(req.files), req.chosen, _sounds(req.sounds)
     )
+
+
+@router.post("/fit")
+async def fit(req: ReleaseRequest, session: SessionState = Depends(_administrator)):
+    try:
+        found = await tag_match.fetch_release(tag_match.release_id(req.release))
+    except (tag_match.ReleaseNotFound, tag_match.Unavailable) as e:
+        raise _musicbrainz_refusal(e) from e
+    return await asyncio.to_thread(tag_match.fitting, found, _files(req.files), _sounds(req.sounds))
+
+
+@router.post("/songs")
+async def songs(req: SongsRequest, settings: dict = Depends(_settings)):
+    preferences = tag_match.Preferences.of(settings)
+    try:
+        found = await song_match.heard(_files(req.files), _sounds(req.sounds), preferences)
+    except tag_match.Unavailable as e:
+        raise _musicbrainz_refusal(e) from e
+    return {"songs": found}
+
+
+@router.post("/songs/search")
+async def search_song(req: SongSearch, settings: dict = Depends(_settings)):
+    preferences = tag_match.Preferences.of(settings)
+    try:
+        found = await song_match.called(req.title, req.artist, req.duration, preferences)
+    except tag_match.Unavailable as e:
+        raise _musicbrainz_refusal(e) from e
+    return {"options": found}
 
 
 @router.post("/listen")
@@ -222,10 +291,7 @@ async def listen(req: ListenRequest, session: SessionState = Depends(_administra
     except acoustid.Unavailable as e:
         logger.warning(f"[tagging] AcoustID: {e}")
         raise HTTPException(status_code=502, detail=ACOUSTID_UNREACHABLE) from e
-    return {
-        "recordings": {id: found.recordings for id, found in heard.items()},
-        "releases": acoustid.releases_of(heard),
-    }
+    return {"sounds": _told(heard)}
 
 
 @router.post("/cover")

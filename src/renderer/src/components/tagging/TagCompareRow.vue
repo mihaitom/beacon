@@ -1,0 +1,368 @@
+<template>
+  <div
+    class="tag-compare-row"
+    :class="{ 'tag-compare-row--out': file && !included }"
+    @contextmenu="onMenu"
+  >
+    <div class="tag-compare-row__main">
+      <div v-if="file" class="tag-compare-row__file">
+        <v-checkbox-btn
+          :model-value="included"
+          :disabled="file.locked === 'unreadable'"
+          :aria-label="$t('tagging.fit.write', { title })"
+          color="primary"
+          density="compact"
+          class="tag-compare-row__tick"
+          @update:model-value="$emit('take', !!$event)"
+        />
+        <listen-button
+          :song-id="listeningId(file, waiting)"
+          :name="title"
+          :load="() => songsToHear([file!], waiting)"
+          :disabled="file.locked === 'unreadable'"
+        />
+        <div class="tag-compare-row__names">
+          <p class="text-body-medium tag-compare-row__cut" :title="title">{{ title }}</p>
+          <p class="text-body-small text-medium-emphasis tag-compare-row__cut" :title="file.path">
+            {{ name }}
+          </p>
+          <p
+            v-if="heard"
+            class="text-body-small tag-compare-row__heard"
+            :class="sound?.songs.length ? 'text-warning' : 'text-medium-emphasis'"
+          >
+            {{ heard }}
+          </p>
+        </div>
+        <span class="text-body-small text-medium-emphasis tag-compare-row__time">
+          {{ formatDuration(file.duration || null) }}
+        </span>
+      </div>
+      <span v-else class="text-body-medium text-medium-emphasis tag-compare-row__missing">
+        {{ $t('tagging.fit.say.missing') }}
+      </span>
+
+      <component
+        :is="file ? 'button' : 'div'"
+        v-bind="
+          file
+            ? {
+                type: 'button',
+                disabled: busy,
+                'aria-haspopup': 'listbox',
+                'aria-label': $t('tagging.pair.choose', { title }),
+              }
+            : {}
+        "
+        class="tag-compare-row__track"
+        @click="file && $emit('choose', file.id, $event.currentTarget as HTMLElement)"
+      >
+        <template v-if="track">
+          <span class="text-body-small text-medium-emphasis tag-compare-row__number">
+            {{ number }}
+          </span>
+          <span class="text-body-medium tag-compare-row__title">{{ track.title }}</span>
+          <span class="text-body-small text-medium-emphasis tag-compare-row__time">
+            {{ formatDuration(track.length || null) }}
+          </span>
+        </template>
+        <span v-else class="text-body-small text-medium-emphasis tag-compare-row__title">
+          {{ givenTo ? $t('tagging.pair.given', { file: givenTo }) : $t('tagging.pair.none') }}
+        </span>
+        <v-icon
+          v-if="file"
+          icon="mdi-unfold-more-horizontal"
+          size="16"
+          class="tag-compare-row__hint"
+        />
+      </component>
+
+      <div v-if="file" class="tag-compare-row__end">
+        <span v-if="said" class="text-body-small" :class="`tag-compare-row__say--${fit}`">
+          {{ said }}
+        </span>
+        <v-icon
+          v-if="written"
+          icon="mdi-check-circle"
+          size="20"
+          color="success"
+          :aria-label="$t('tagging.written')"
+        />
+        <button
+          v-else-if="!locked && included && changes.length"
+          type="button"
+          class="text-body-small text-medium-emphasis tag-compare-row__toggle"
+          :aria-expanded="open"
+          :aria-label="`${$t('tagging.whatChanges')}: ${title}`"
+          @click="open = !open"
+        >
+          {{ $t('tagging.fieldCount', { n: $n(changes.length) }, changes.length) }}
+          <v-icon :icon="open ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="16" />
+        </button>
+      </div>
+    </div>
+    <slot name="about" />
+    <p v-if="file && locked" class="text-body-small text-error">
+      {{ $t(`tagging.locked.${file.locked}`) }}
+    </p>
+    <tag-change-rows
+      v-else-if="open && included && changes.length"
+      :changes="changes"
+      class="tag-compare-row__changes"
+    />
+  </div>
+</template>
+
+<script lang="ts">
+import type { PropType } from 'vue'
+import type {
+  HeardSound,
+  ReleaseTrack,
+  TagFile,
+  TagValueChange,
+  TrackFit,
+} from '@/services/connect/tagging'
+import { listeningId, songsToHear } from '@/services/library/listening'
+import { formatDuration } from '@/services/library/songFormat'
+import { fileName, valueText } from '@/services/library/tagEditing'
+import { heardAs } from '@/services/library/tagFit'
+import ListenButton from './ListenButton.vue'
+import TagChangeRows from './TagChangeRows.vue'
+
+const NO_CHANGES: TagValueChange[] = []
+
+/** A file beside the track it was taken for, and whether it is that song;
+ * or a track there is no file for. */
+export default {
+  name: 'TagCompareRow',
+  components: { ListenButton, TagChangeRows },
+  props: {
+    file: { type: Object as PropType<TagFile>, default: undefined },
+    track: { type: Object as PropType<ReleaseTrack>, default: undefined },
+    fit: { type: String as PropType<TrackFit>, default: 'none' },
+    sound: { type: Object as PropType<HeardSound>, default: undefined },
+    /** The file that has the track this one would be. */
+    givenTo: { type: String, default: '' },
+    /** How many the release has: with one, its number says nothing. */
+    discs: { type: Number, default: 1 },
+    changes: { type: Array as PropType<TagValueChange[]>, default: () => NO_CHANGES },
+    /** It is written. */
+    included: { type: Boolean, default: true },
+    locked: { type: Boolean, default: false },
+    busy: { type: Boolean, default: false },
+    /** Its new values are in the file. */
+    written: { type: Boolean, default: false },
+    /** It waits in the import folder. */
+    waiting: { type: Boolean, default: false },
+  },
+  emits: ['choose', 'take', 'menu'],
+  data() {
+    return { open: false }
+  },
+  computed: {
+    name(): string {
+      return this.file ? fileName(this.file.path) : ''
+    },
+    title(): string {
+      return valueText(this.file?.fields.title) || this.name
+    },
+    number(): string {
+      const { track } = this
+      if (!track) return ''
+      const number = track.number || String(track.position)
+      return this.discs > 1 ? `${track.disc}-${number}` : number
+    },
+    said(): string {
+      const { file, track, fit } = this
+      if (fit === 'none') return ''
+      if (fit !== 'length' || !file || !track) return this.$t(`tagging.fit.say.${fit}`)
+      const off = file.duration - track.length
+      return this.$t(`tagging.fit.say.${off < 0 ? 'shorter' : 'longer'}`, {
+        time: formatDuration(Math.abs(off)),
+      })
+    },
+    /** Only where it says more than the pair does. */
+    heard(): string {
+      if (!this.sound || this.fit === 'fits') return ''
+      const song = heardAs(this.sound)
+      if (song) return this.$t('tagging.fit.soundsLike', { song })
+      return this.sound.songs.length ? '' : this.$t('tagging.fit.soundUnknown')
+    },
+  },
+  methods: {
+    formatDuration,
+    listeningId,
+    songsToHear,
+    onMenu(event: MouseEvent): void {
+      if (!this.file) return
+      event.preventDefault()
+      this.$emit('menu', event, this.file)
+    },
+  },
+}
+</script>
+
+<style scoped>
+.tag-compare-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--beacon-hairline);
+}
+
+.tag-compare-row__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(8.5rem, auto);
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+}
+
+/* Its tick and what was heard stay as clear as the others. */
+.tag-compare-row--out .tag-compare-row__track,
+.tag-compare-row--out .tag-compare-row__names > :not(.tag-compare-row__heard) {
+  opacity: 0.55;
+}
+
+.tag-compare-row__file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tag-compare-row__tick {
+  flex: none;
+}
+
+.tag-compare-row__names {
+  flex: 1;
+  min-width: 0;
+}
+
+.tag-compare-row__cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-compare-row__heard {
+  overflow-wrap: anywhere;
+}
+
+.tag-compare-row__time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-compare-row__missing {
+  padding-inline-start: 8px;
+  font-style: italic;
+}
+
+.tag-compare-row__track {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+/* As far in as the button's icon keeps the others. */
+div.tag-compare-row__track {
+  padding-inline-end: 36px;
+}
+
+button.tag-compare-row__track {
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+button.tag-compare-row__track:hover:not(:disabled) {
+  background: var(--beacon-hover);
+}
+
+.tag-compare-row__track:focus-visible,
+.tag-compare-row__toggle:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 1px;
+}
+
+.tag-compare-row__number {
+  flex: none;
+  min-width: 1.8em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-compare-row__title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Says that the song can be another one; loud only when pointed at. */
+.tag-compare-row__hint {
+  opacity: 0.35;
+}
+
+button.tag-compare-row__track:hover .tag-compare-row__hint {
+  opacity: 1;
+}
+
+.tag-compare-row__end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: end;
+}
+
+.tag-compare-row__say--fits {
+  color: rgb(var(--v-theme-success));
+}
+
+.tag-compare-row__say--length,
+.tag-compare-row__say--unsure {
+  color: rgb(var(--v-theme-warning));
+}
+
+.tag-compare-row__say--other {
+  color: rgb(var(--v-theme-error));
+}
+
+.tag-compare-row__toggle {
+  appearance: none;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tag-compare-row__changes {
+  padding: 4px 0 10px;
+}
+
+@container (max-width: 700px) {
+  .tag-compare-row__main {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 14px;
+  }
+
+  .tag-compare-row__file,
+  .tag-compare-row__missing {
+    grid-column: 1 / -1;
+  }
+}
+</style>

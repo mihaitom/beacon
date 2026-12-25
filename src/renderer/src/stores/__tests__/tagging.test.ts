@@ -185,4 +185,14 @@ describe('renaming', () => {
     })
     expect(toasts[0]!.action?.label).toBe(i18n.global.t('common.undo'))
   })
+
+  it('leaves the word to whoever saves several, one after another', async () => {
+    vi.mocked(saveTags).mockResolvedValue({ id: 'c' } as never)
+    vi.mocked(followTagChange).mockResolvedValue(ended())
+    const change = await useTaggingStore().save(request, target, { quiet: true })
+    await flushPromises()
+    expect(change?.state).toBe('done')
+    expect(toasts).toEqual([])
+    expect(library.reloadAfterScan).not.toHaveBeenCalled()
+  })
 })

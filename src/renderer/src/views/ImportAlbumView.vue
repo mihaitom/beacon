@@ -5,7 +5,6 @@
     :key="opening"
     v-model:left-out="leftOut"
     :source="source"
-    :notable="notable"
     :fallback-name="album?.name || album?.folder"
     optional
   >
@@ -147,15 +146,6 @@ export default {
           return locked !== 'unreadable' && !!there && isUpgrade(there)
         })
         .map(({ id }) => id)
-    },
-    /** Songs to decide about. The others the library has just stay out. */
-    notable(): string[] {
-      return Object.entries(this.thereOf)
-        .filter(
-          ([id, there]) =>
-            isUpgrade(there) || there.unheard || there.otherCut || !this.leftOut.includes(id),
-        )
-        .map(([id]) => id)
     },
     listening(): boolean {
       return this.files.some(({ there }) => there.some(({ checking }) => checking))

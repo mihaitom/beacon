@@ -1,0 +1,140 @@
+"""Tests for core/song_match.py: files that belong to no album together, each
+found by its sound or its name."""
+
+# ruff: noqa: F811 - the shared fixture is named as a parameter
+
+import pytest
+
+from core import song_match, tag_match
+from core.tag_match import VARIOUS_ARTISTS, Preferences, Sound
+from tests.test_tag_match import credit, file, musicbrainz, uid  # noqa: F401
+
+
+def on(n, title="Album", seconds=200, kind="Album", more=(), group=None, **release):
+    track = {"id": uid(100 + n), "title": "Harbour", "length": seconds * 1000}
+    return {
+        "id": uid(n),
+        "title": title,
+        "status": "Official",
+        "release-group": {
+            "id": uid(group or 500 + n),
+            "primary-type": kind,
+            "secondary-types": list(more),
+        },
+        "media": [{"position": 1, "track": [track]}],
+        **release,
+    }
+
+
+def recording(n, *releases, title="Harbour", artist="The Piers"):
+    by = credit((artist, ""))
+    return {"id": uid(n), "title": title, "artist-credit": by, "releases": list(releases)}
+
+
+def sound(*songs, sure=True):
+    listed = [
+        {"id": uid(n), "title": title, "artists": [{"id": "", "name": artist}]}
+        for n, title, artist in songs
+    ]
+    return Sound("x", sure, listed)
+
+
+def listed(*releases, seconds=200, **preferences):
+    found = song_match.options([recording(1, *releases)], seconds, Preferences(**preferences))
+    return [option["release"] for option in found]
+
+
+def test_the_artists_own_album_comes_before_a_compilation():
+    various = {"artist-credit": credit(("Various Artists", "", VARIOUS_ARTISTS))}
+    releases = [
+        on(1, more=["Compilation"], date="1990"),
+        on(2, date="1991", **various),
+        on(3, kind="Single", date="1992"),
+        on(4, date="1999"),
+        on(5, date="1995"),
+        on(6, date="1980", status="Bootleg"),
+    ]
+    assert listed(*releases) == [uid(n) for n in (5, 4, 3, 1, 2, 6)]
+
+
+def test_a_track_as_long_as_the_file_comes_before_all_others():
+    assert listed(on(1, seconds=300), on(2, kind="Single"), seconds=203) == [uid(2), uid(1)]
+
+
+def test_the_cut_nearest_to_the_file_comes_first():
+    recordings = [
+        recording(n, on(n, seconds=seconds, kind="Single", date=date), title="Harbour")
+        for n, seconds, date in ((1, 195, "1990"), (2, 200, "1999"), (3, 200, "1998"))
+    ]
+    found = song_match.options(recordings, 200, Preferences())
+    assert [option["release"] for option in found] == [uid(3), uid(2), uid(1)]
+
+
+def test_of_an_albums_editions_one_is_enough():
+    assert listed(on(1, group=9, date="2001"), on(2, group=9, date="1999")) == [uid(2)]
+
+
+def test_what_is_avoided_comes_last():
+    releases = [on(1, kind="Single"), on(2, kind="Album")]
+    assert listed(*releases, avoid_types=("Album",)) == [uid(1), uid(2)]
+
+
+@pytest.mark.parametrize(
+    ("heard", "clear"),
+    [
+        (sound((1, "Harbour", "The Piers"), (2, "Harbour (club mix)", "The Piers")), True),
+        (sound((1, "Harbour", "The Piers"), (2, "Lanterns", "The Piers")), False),
+        (sound((1, "Harbour", "The Piers"), (2, "Harbour", "Somebody")), False),
+        (sound((1, "Harbour", "The Piers"), sure=False), False),
+        # One without a name says nothing against it.
+        (sound((1, "Harbour", "The Piers"), (2, "", "")), True),
+    ],
+)
+async def test_two_songs_under_one_sound_are_for_a_listener(musicbrainz, heard, clear):
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1))]}
+    found = await song_match.heard([file("a", seconds=200)], {"a": heard}, Preferences())
+    assert found["a"]["clear"] is clear
+
+
+async def test_a_single_stray_is_neither_a_doubt_nor_an_option(musicbrainz):
+    asked, answers = musicbrainz
+    # The stray's album would come first.
+    stray = recording(1, on(1, date="1970"), artist="Somebody")
+    answers["recording"] = {"recordings": [stray, recording(2, on(2, date="1999"))]}
+    songs = [(n, "Harbour", "The Piers") for n in range(2, 21)]
+    heard = {"a": sound((1, "Harbour", "Somebody"), *songs)}
+    found = await song_match.heard([file("a", seconds=200)], heard, Preferences())
+    assert found["a"]["clear"] is True
+    assert uid(1) not in asked[0][1]["query"]
+
+
+async def test_all_files_are_asked_about_at_once(musicbrainz):
+    asked, answers = musicbrainz
+    answers["recording"] = {"recordings": [recording(1, on(1)), recording(2, on(2))]}
+    sounds = {
+        "a": sound((1, "Harbour", "The Piers")),
+        "b": sound((2, "Harbour", "The Piers")),
+        "c": Sound(),
+    }
+    files = [file(id, seconds=200) for id in "abc"]
+    found = await song_match.heard(files, sounds, Preferences())
+    assert {id: s["options"][0]["release"] for id, s in found.items()} == {"a": uid(1), "b": uid(2)}
+    [(_, params)] = asked
+    assert params["query"] == f"rid:({uid(1)} OR {uid(2)})"
+
+
+async def test_a_song_by_its_name_and_then_by_its_words(musicbrainz):
+    asked, answers = musicbrainz
+    wanted = {"recordings": [recording(1, on(1))]}
+    answers["recording"] = lambda query: wanted if "~1" in query else {"recordings": []}
+    [found] = await song_match.called("Harbuor", "Piers", 200, Preferences())
+    assert (found["title"], found["artist"], found["track"]) == ("Harbour", "The Piers", uid(101))
+    assert asked[0][1]["query"] == 'recording:"Harbuor" AND artist:"Piers"'
+    assert await song_match.called(" ", "Piers", 200, Preferences()) == []
+    assert len(asked) == 2
+
+
+async def test_no_answer_is_not_no_song(musicbrainz):
+    musicbrainz[1]["recording"] = None
+    with pytest.raises(tag_match.Unavailable):
+        await song_match.called("Harbour", "", 0, Preferences())

@@ -104,7 +104,8 @@ func tagRequest(r *http.Request) (tagging.Request, error) {
 		return tagging.Request{}, badBody("no songs, or too many")
 	}
 	out := tagging.Request{Name: req.Name, Cover: req.Cover, CoverMissing: req.CoverMode == "missing",
-		Hardlinks: req.Hardlinks, Confirm: req.Confirm}
+		CoverRemove: req.Cover == "" && req.CoverMode == "remove",
+		Hardlinks:   req.Hardlinks, Confirm: req.Confirm}
 	seen := map[string]bool{}
 	for _, c := range req.Changes {
 		if seen[c.ID] {
