@@ -77,7 +77,10 @@
     <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
     <div v-else-if="searching" role="status">
       <p class="visually-hidden">{{ $t('tagging.match.searching') }}</p>
-      <div v-for="n in BLANKS" :key="n" class="tag-search__blank" aria-hidden="true" />
+      <div v-for="n in BLANKS" :key="n" class="tag-search__blank" aria-hidden="true">
+        <v-skeleton-loader type="image" class="tag-search__blank-cover" />
+        <v-skeleton-loader type="text@4" color="transparent" class="tag-search__blank-text" />
+      </div>
     </div>
     <p v-else-if="candidates && !candidates.length" class="text-body-medium text-medium-emphasis">
       {{ $t('tagging.match.none') }}
@@ -389,25 +392,36 @@ export default {
   }
 }
 
-/* As high as an edition, so the list does not jump when it comes. */
+/* Shaped like an edition (TagEdition.vue), so the list does not jump when it
+ * comes. */
 .tag-search__blank {
+  display: flex;
+  align-items: center;
   height: 140px;
   margin-bottom: 8px;
+  overflow: hidden;
   border-radius: 12px;
-  background: rgba(var(--v-theme-on-surface), 0.08);
-  animation: tag-search-wait 1.4s ease-in-out infinite alternate;
+  background: rgba(var(--v-theme-on-surface), 0.03);
 }
 
-@keyframes tag-search-wait {
-  to {
-    opacity: 0.4;
-  }
+.tag-search__blank-cover {
+  flex: none;
+  width: 140px;
+  height: 100%;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tag-search__blank {
-    animation: none;
-  }
+.tag-search__blank-cover :deep(.v-skeleton-loader__bone) {
+  height: 100%;
+  border-radius: 0;
+}
+
+.tag-search__blank-text {
+  flex: 1;
+  padding-inline: 14px;
+}
+
+.tag-search__blank-text :deep(.v-skeleton-loader__bone) {
+  margin: 8px 0;
 }
 
 .tag-search__listen {
