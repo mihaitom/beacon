@@ -11,7 +11,15 @@ from typing import Any, Literal, NamedTuple
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from core import cast_permissions, equalizer, loudness, mix_cast, replay_gain, server_away
+from core import (
+    cast_permissions,
+    equalizer,
+    loudness,
+    mix_cast,
+    replay_gain,
+    server_away,
+    song_ahead,
+)
 from core.auth import require_token
 from core.cast_position import start_position_sync
 from core.claims import claims
@@ -450,7 +458,9 @@ async def _find_track(
         # socket included — for the length of the request. Measured at
         # 4.75s on beacon-dev 2026-08-22 during a media-server DNS
         # hiccup.
-        track = await asyncio.to_thread(session.media.get_track, track_id)
+        track = song_ahead.held_track(session, track_id) or await asyncio.to_thread(
+            session.media.get_track, track_id
+        )
     except Exception as e:
         logger.warning(f"[play] Track {track_id} not found: {e}")
         found = None
@@ -480,15 +490,12 @@ async def _output_format_for(
 ) -> OutputFormat:
     """Resolved once here and cached on session.state — /stream reads it
     for its own Content-Type header instead of probing again (see
-    core/streamer.py's resolve_output_format()). to_thread: get_stream_url()
-    is instant for Subsonic/Jellyfin but Plex's needs a real network
-    lookup first (see media/plex.py's docstring); resolve_output_format()
-    itself shells out to ffmpeg, also blocking."""
+    core/streamer.py's resolve_output_format())."""
     if target is not None:
         # Before anything is resolved for it: a DLNA renderer's codecs
         # are its own answer, asked here (delivery/dlna.py).
         await target.prepare()
-    track_url = await asyncio.to_thread(session.media.get_stream_url, track.id)
+    track_url = await song_ahead.source_url(session, track.id)
     max_rate, max_depth, max_channels = audio_capability_limits(target)
     _remember_sound_settings(session.state, req)
     formats = session.state.device_formats

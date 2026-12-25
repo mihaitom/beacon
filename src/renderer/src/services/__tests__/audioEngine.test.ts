@@ -635,9 +635,9 @@ describe('AudioEngine', () => {
       engine.onError = onError
       engine.play('song.mp3')
 
-      // Five attempts, each covered by its own (growing, capped) backoff —
+      // Six attempts, each covered by its own (growing, capped) backoff —
       // none of them a real reconnect, since the fake never fires 'playing'.
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 6; i++) {
         dropConnection()
         await vi.advanceTimersByTimeAsync(8000)
       }
@@ -647,9 +647,25 @@ describe('AudioEngine', () => {
       expect(onError).toHaveBeenCalledWith('Playback error: connection lost')
     })
 
+    it('takes a retry the server answers with an error for the same outage', async () => {
+      const onUnplayable = vi.fn()
+      engine.onUnplayable = onUnplayable
+      engine.play('song.mp3')
+      dropConnection()
+      await vi.advanceTimersByTimeAsync(1000)
+      audio.play.mockClear()
+
+      audio.error = { code: 4, message: '' } as MediaError
+      audio.dispatchEvent(new Event('error'))
+      await vi.advanceTimersByTimeAsync(2000)
+
+      expect(onUnplayable).not.toHaveBeenCalled()
+      expect(audio.play).toHaveBeenCalledOnce()
+    })
+
     it('counts as failed once it gives up, until something new is loaded', async () => {
       engine.play('song.mp3')
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 6; i++) {
         dropConnection()
         await vi.advanceTimersByTimeAsync(8000)
       }
@@ -684,7 +700,7 @@ describe('AudioEngine', () => {
       // A fresh set of five attempts, not one more on top of the first —
       // still no error, where four extra attempts on the same budget would
       // have exhausted it.
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 6; i++) {
         dropConnection()
         await vi.advanceTimersByTimeAsync(8000)
       }
@@ -937,7 +953,7 @@ describe('AudioEngine', () => {
         engine.onReconnectStateChange = onReconnectStateChange
         engine.play('song.mp3')
 
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 6; i++) {
           dropConnection()
           await vi.advanceTimersByTimeAsync(8000)
         }

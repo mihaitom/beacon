@@ -104,10 +104,16 @@ _READRATE_ARGS = [
 #
 # -reconnect_delay_max 5 rather than ffmpeg's own default of 120: the
 # backoff doubles and gives up once the next step would exceed this, so 5
-# means roughly seven seconds of trying. Past that, the caller's own
+# means about four seconds of trying (at 0, 1 and 4s). Past that, the caller's own
 # recovery is the better answer — the frontend's ladder is already retrying
 # by then (MAX_RECONNECT_ATTEMPTS in services/audioEngine.ts), and a cast
-# device's is too.
+# device's is too. A cast song that is playing gets _PATIENT_DELAY_MAX: its
+# lead covers part of a media server's restart, and giving up would end the
+# song early with exit code 0. Tries at 0, 1, 4 and 11s, then once more from
+# the start. Measured with FLAC, MP3 and AAC and the server gone for 22s: 5 cut
+# the song off, 8 played it to its end, 30 did too but came back 3s later, as
+# its steps grow to 15s.
+_PATIENT_DELAY_MAX = "8"
 _HTTP_RECONNECT_ARGS = [
     "-reconnect",
     "1",
@@ -119,6 +125,10 @@ _HTTP_RECONNECT_ARGS = [
     # audio.
     "-reconnect_on_network_error",
     "1",
+    # What a reverse proxy answers while the media server behind it restarts.
+    # Not 404: that is also a song that is gone.
+    "-reconnect_on_http_error",
+    "502,503,504",
     "-reconnect_delay_max",
     "5",
 ]
@@ -225,14 +235,17 @@ def failure_reason(stderr: str, returncode: int) -> str:
     return reason[:200] if reason else f"ffmpeg exited with code {returncode}"
 
 
-def http_input_args(url: str) -> list[str]:
+def http_input_args(url: str, patient: bool = False) -> list[str]:
     """Input options for an ffmpeg fetching `url` itself: _HTTP_RECONNECT_ARGS
     and the media server's client certificate (core/client_cert.py) for an
     http(s) `url`, nothing for anything else — see _HTTP_RECONNECT_ARGS for
     why the distinction is load-bearing."""
     if not url.lower().startswith(("http://", "https://")):
         return []
-    return [*_HTTP_RECONNECT_ARGS, *client_cert.ffmpeg_args(url)]
+    reconnect = [*_HTTP_RECONNECT_ARGS]
+    if patient:
+        reconnect[reconnect.index("-reconnect_delay_max") + 1] = _PATIENT_DELAY_MAX
+    return [*reconnect, *client_cert.ffmpeg_args(url)]
 
 
 _FFMPEG_BASE_CMD = [
@@ -1358,6 +1371,7 @@ async def stream_tracks(
     on_track_end: Callable[[int, float], None] | None = None,
     on_progress: Callable[[float, int], None] | None = None,
     equalizer: list[dict[str, float]] | None = None,
+    patient: bool = False,
 ) -> AsyncGenerator[bytes]:
     """Yield continuous audio bytes for all tracks in sequence, encoded per
     `output_format` (defaults to the MP3 192k fallback — see resolve_output_format()).
@@ -1372,6 +1386,7 @@ async def stream_tracks(
     `volume` filter — 1.0 (the default) leaves the audio unchanged.
     equalizer is this connection's speaker's curve (core/equalizer.py),
     applied in the same filter chain.
+    patient waits longer for a source that is gone, see _HTTP_RECONNECT_ARGS.
 
     Paced to at most LOOKAHEAD_SECONDS ahead of real playback by ffmpeg
     itself — see _READRATE_ARGS, which every tier's command carries.
@@ -1408,7 +1423,7 @@ async def stream_tracks(
         cmd = [arg if arg != "{url}" else url for arg in _FFMPEG_BASE_CMD]
         # Input options, so before -i — same insertion the -ss below does.
         i_pos = cmd.index("-i")
-        cmd = cmd[:i_pos] + _PROGRESS_ARGS + http_input_args(url) + cmd[i_pos:]
+        cmd = cmd[:i_pos] + _PROGRESS_ARGS + http_input_args(url, patient) + cmd[i_pos:]
         cmd = cmd + fmt_args + ["pipe:1"]
         seek = start_offset if i == 0 and start_offset > 0.5 else 0.0
         if seek:

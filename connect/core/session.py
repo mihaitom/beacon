@@ -27,6 +27,7 @@ from .loop_health import peak_lag
 from .play_history import Account
 from .radio_position import RadioPositionTracker
 from .radio_relay import RadioRelay
+from .song_ahead import SongsAhead
 from .state import (
     AppState,
     EventBus,
@@ -102,6 +103,7 @@ class SessionState:
         # password it was issued for is never kept.
         self.navidrome_token: str = ""
         self.state = AppState()
+        self.songs_ahead = SongsAhead()
         # Serializes /play, /play-url, /pause, /resume, /seek, /stop for this
         # session — without it, two concurrent dispatches (e.g. rapid
         # next/next, or a click while a previous switch is still in flight)

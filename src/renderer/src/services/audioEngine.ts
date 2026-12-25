@@ -52,9 +52,10 @@ const MEDIA_ERR_SRC_NOT_SUPPORTED = 4
 // and ffmpeg play past (seen 0.2s before the end).
 const DECODE_END_TOLERANCE_SECONDS = 1
 
-// A song's reconnect ladder: 1s, 2s, 4s, 8s, 8s - rides out a short dead
-// spot without hammering a server that isn't coming back.
-const MAX_RECONNECT_ATTEMPTS = 5
+// A song's reconnect ladder: 1s, 2s, 4s, 8s, 8s, 8s - rides out a short dead
+// spot or a media server's restart without hammering a server that isn't
+// coming back.
+const MAX_RECONNECT_ATTEMPTS = 6
 const MAX_RECONNECT_DELAY_SECONDS = 8
 
 // A station's ladder does not end with these steps: its outages (a VPN
@@ -345,7 +346,10 @@ export class AudioEngine {
     })
     this.audio.addEventListener('error', () => {
       const code = (this.audio.error as { code?: number } | null)?.code
-      if (code === MEDIA_ERR_NETWORK && this.reconnectUrl !== null) {
+      // A retry answered with a 502 is reported as NOT_SUPPORTED, but the
+      // song played before: the server is still away, not the song broken.
+      const stillAway = code === MEDIA_ERR_SRC_NOT_SUPPORTED && this.reconnectAttempts > 0
+      if ((code === MEDIA_ERR_NETWORK || stillAway) && this.reconnectUrl !== null) {
         console.warn(`[audio-engine] ${this.reconnectUrl} reported a network error — reconnecting`)
         this.reconnectOnDrop('network-error')
         return

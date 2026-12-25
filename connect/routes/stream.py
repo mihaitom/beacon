@@ -11,7 +11,7 @@ from collections.abc import AsyncGenerator
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
 
-from core import equalizer, mix_cast, queue_advance, server_away
+from core import equalizer, mix_cast, queue_advance, server_away, song_ahead
 from core.auth import require_token
 from core.cast_position import POSITION_RESYNC_INTERVAL
 from core.icy_metadata import (
@@ -661,11 +661,7 @@ async def _source_url(session: SessionState, track, mix) -> str | None:
     # real library track, so there's nothing for session.media to resolve.
     if track.id == TEST_TONE_TRACK_ID:
         return test_tone_url()
-    # to_thread: get_stream_url() is a pure, instant string builder for
-    # Subsonic/Jellyfin, but Plex's needs a real network lookup first (see
-    # media/plex.py's docstring) — without this, that lookup would block
-    # the whole event loop, not just this one request/session.
-    return await asyncio.to_thread(session.media.get_stream_url, track.id)
+    return await song_ahead.source_url(session, track.id)
 
 
 def _is_device_reconnect(st) -> bool:
@@ -985,6 +981,7 @@ async def audio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
                         on_track_end=on_track_end,
                         on_progress=conn.on_progress,
                         equalizer=curve(),
+                        patient=True,
                     )
                 )
                 async for chunk in audio:

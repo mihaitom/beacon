@@ -22,7 +22,7 @@ on a device, what is decided and what is not.
 
 ## Playback
 
-- [Keep playing while the media server restarts](playback/keep-playing-while-the-media-server-restarts.md) - ffmpeg's part measured, the fix is known; a song is cut off after a few seconds of 502
+- [Keep playing while the media server restarts: what is left](playback/keep-playing-while-the-media-server-restarts.md) - built for casts 2026-12-25; the app's own next song and a look at a real update are open
 
 ## Radio
 

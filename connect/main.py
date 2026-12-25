@@ -59,6 +59,7 @@ from core.log_redaction import redact
 from core.loop_health import monitor_loop_lag
 from core.party import party, reap_stale_party
 from core.paths import log_file
+from core.queue_advance import keep_songs_ahead
 from core.remote import reap_stale_remote, remote
 from core.session import reap_stale_sessions, registry
 from core.state import PORT, get_local_ip
@@ -416,6 +417,7 @@ async def lifespan(_: FastAPI):
     party_reaper_task = asyncio.create_task(reap_stale_party())
     pairing_reaper_task = asyncio.create_task(reap_stale_pairings())
     loop_lag_task = asyncio.create_task(monitor_loop_lag())
+    songs_ahead_task = asyncio.create_task(keep_songs_ahead())
     upnp_renewal_task = asyncio.create_task(_renew_upnp_subscriptions())
     mdns_task = asyncio.create_task(mdns.keep_announced())
     server_link_task = asyncio.create_task(server_link.run())
@@ -428,6 +430,7 @@ async def lifespan(_: FastAPI):
         party_reaper_task,
         pairing_reaper_task,
         loop_lag_task,
+        songs_ahead_task,
         upnp_renewal_task,
         mdns_task,
         server_link_task,

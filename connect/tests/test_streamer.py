@@ -34,6 +34,7 @@ from core.streamer import (
     SourceUnavailableError,
     _probe_source,
     failure_reason,
+    http_input_args,
     lossless_encode_args,
     lossy_encode_args,
     resolve_output_format,
@@ -1489,6 +1490,14 @@ def test_stream_tracks_reconnects_to_an_http_source_rather_than_ending_the_encod
     assert captured[captured.index("-reconnect_delay_max") + 1] == "5"
     assert captured.index("-reconnect") < captured.index("-i")
     assert "-reconnect_streamed" not in captured
+
+
+def test_a_media_server_restarting_behind_a_proxy_is_waited_for():
+    args = http_input_args("http://nav/stream", patient=True)
+    assert "502" in args[args.index("-reconnect_on_http_error") + 1].split(",")
+    assert int(args[args.index("-reconnect_delay_max") + 1]) >= 7
+    short = http_input_args("http://nav/stream")
+    assert short[short.index("-reconnect_delay_max") + 1] == "5"
 
 
 def test_stream_tracks_leaves_a_non_http_source_without_them():

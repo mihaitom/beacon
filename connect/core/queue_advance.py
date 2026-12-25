@@ -12,9 +12,9 @@ import logging
 
 from media.base import Track
 
-from . import equalizer, loudness, replay_gain, server_away
+from . import equalizer, loudness, replay_gain, server_away, song_ahead
 from .cast_position import start_position_sync
-from .session import SessionState, build_status_dict
+from .session import SessionState, build_status_dict, registry
 from .state import (
     AppState,
     audio_capability_limits,
@@ -65,7 +65,7 @@ async def dispatch_queued_track(session: SessionState, target, track) -> bool:
     if replay_gain.needs_measuring(st, track):
         await _measure_loudness(track)
     gain = replay_gain.gain_for(st, track)
-    track_url = await asyncio.to_thread(session.media.get_stream_url, track.id)
+    track_url = await song_ahead.source_url(session, track.id)
     max_rate, max_depth, max_channels = audio_capability_limits(target)
     output_format = await resolve_output_format(
         track_url,
@@ -217,8 +217,10 @@ async def resolve_track(session: SessionState, track_id: str, context: str):
 
 async def next_queued(session: SessionState, index: int, context: str) -> tuple[int, Track] | None:
     """The queue's song at `index`, or the next one after it whose server is
-    there (core/server_away.py)."""
+    there (core/server_away.py). One fetched ahead needs no server."""
     st = session.state
+    if index < len(st.queue) and (track := song_ahead.held_track(session, st.queue[index])):
+        return index, track
     return await server_away.next_track(
         session,
         st.queue,
@@ -279,6 +281,35 @@ async def advance_or_end(session: SessionState, my_generation: int) -> None:
     st.is_streaming = False
     st.track_ended = True
     await session.event_bus.broadcast(build_status_dict(session))
+
+
+# How often the songs held ahead are compared with the queue. Polled rather than
+# hooked into every place that changes a queue: a few seconds do not matter.
+_AHEAD_INTERVAL_SECONDS = 5.0
+
+
+def keep_next_song_ahead(session: SessionState) -> None:
+    """Has the next song of a running cast fetched, and lets go of everything
+    once nothing is cast any more."""
+    st = session.state
+    current = following = None
+    if st.is_streaming and st.active_delivery and st.current_track and st.radio_info is None:
+        current = st.current_track.id
+        index = _following_index(st)
+        if index < len(st.queue):
+            following = st.queue[index]
+    song_ahead.keep(session, current, following)
+
+
+async def keep_songs_ahead() -> None:
+    """Background task (main.py's lifespan)."""
+    while True:
+        await asyncio.sleep(_AHEAD_INTERVAL_SECONDS)
+        for session in registry.all():
+            try:
+                keep_next_song_ahead(session)
+            except Exception:
+                logger.exception("[ahead] Looking for the next song failed")
 
 
 def _following_index(st: AppState) -> int:

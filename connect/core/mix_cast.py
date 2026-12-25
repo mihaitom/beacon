@@ -45,7 +45,7 @@ from delivery.errors import delivery_error_response
 from lyrics.lookup import first_sung_line
 from media.base import Track
 
-from . import import_songs, preview, previews, replay_gain
+from . import import_songs, preview, previews, replay_gain, song_ahead
 from .cast_position import start_position_sync
 from .equalizer import Band
 from .local_mixes import SongEntry
@@ -170,7 +170,7 @@ async def _source_url(session: SessionState, item: MixItem) -> str | None:
         return await previews.stream_url(item.song_id)
     if import_songs.is_import_id(item.song_id):
         return import_songs.stream_url(session.media, item.song_id)
-    return await asyncio.to_thread(session.media.get_stream_url, item.song_id)
+    return await song_ahead.source_url(session, item.song_id)
 
 
 def source_url_fn(session: SessionState) -> Callable[[MixItem], Awaitable[str | None]]:
