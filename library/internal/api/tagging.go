@@ -88,6 +88,7 @@ type TagRequest struct {
 		Revision string              `json:"revision"`
 		Fields   map[string][]string `json:"fields"`
 		Loose    []string            `json:"loose"`
+		Whole    bool                `json:"whole"`
 	} `json:"changes"`
 	Cover     string   `json:"cover"`
 	CoverMode string   `json:"coverMode"`
@@ -112,7 +113,7 @@ func tagRequest(r *http.Request) (tagging.Request, error) {
 			return tagging.Request{}, badBody("a song twice")
 		}
 		seen[c.ID] = true
-		out.Changes = append(out.Changes, tagging.Change{ID: c.ID, Revision: c.Revision, Fields: c.Fields, Loose: c.Loose})
+		out.Changes = append(out.Changes, tagging.Change{ID: c.ID, Revision: c.Revision, Fields: c.Fields, Loose: c.Loose, Whole: c.Whole})
 	}
 	return out, nil
 }

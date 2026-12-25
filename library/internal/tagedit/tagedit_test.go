@@ -850,3 +850,65 @@ func TestReplaceImage(t *testing.T) {
 		t.Error("the picture changed")
 	}
 }
+
+// Pictures that do not say what they are each count as the front cover once
+// the one before is gone. APE tags have a place for one front cover only.
+func TestAllFrontCoversGoAndComeBack(t *testing.T) {
+	first, second, back := picJPEG(t, 20), picPNG(t, 24), picJPEG(t, 28)
+	for _, name := range []string{"a.mp3", "a.flac", "a.opus", "a.m4a", "a.aiff", "a.wav", "a.wma"} {
+		t.Run(name, func(t *testing.T) {
+			path := encode(t, name)
+			taglib.WriteImageOptions(path, first, 0, "Front Cover", "", "")
+			taglib.WriteImageOptions(path, second, 1, "Other", "some", "")
+			mp4 := strings.HasSuffix(name, ".m4a")
+			if !mp4 { // where a back cover is none but any picture
+				taglib.WriteImageOptions(path, back, 2, "Back Cover", "", "")
+			}
+			before := pictureSums(t, path)
+			front, _ := FrontCover(path)
+
+			p := write(t, path, Edit{Cover: &Cover{All: true}})
+			if !bytes.Equal(p.CoverBefore, front) || len(p.CoverMore) != 1 {
+				t.Fatalf("handed back %d bytes and %d more", len(p.CoverBefore), len(p.CoverMore))
+			}
+			if c, _ := FrontCover(path); c != nil {
+				t.Error("one is still there")
+			}
+			if left := pictureSums(t, path); mp4 != (len(left) == 0) {
+				t.Errorf("left: %d", len(left))
+			}
+			write(t, path, Edit{Cover: &Cover{Data: p.CoverBefore, Undo: true, More: p.CoverMore}})
+			if got := pictureSums(t, path); !maps.Equal(got, before) {
+				t.Errorf("came back as %d of %d", len(got), len(before))
+			}
+			if c, _ := FrontCover(path); !bytes.Equal(c, front) {
+				t.Error("another one is the cover now")
+			}
+		})
+	}
+}
+
+func TestAWMAFilesFrontCoversComeBack(t *testing.T) {
+	path := encode(t, "a.wma")
+	taglib.WriteImageOptions(path, picJPEG(t, 20), 0, "Front Cover", "", "")
+	taglib.WriteImageOptions(path, picPNG(t, 24), 1, "Other", "", "")
+	before := pictureSums(t, path)
+	p := write(t, path, Edit{Cover: &Cover{All: true}})
+	write(t, path, Edit{Fields: map[string][]string{"title": {"X"}}, Cover: &Cover{Data: p.CoverBefore, Undo: true, More: p.CoverMore}})
+	if got := pictureSums(t, path); len(before) != 2 || !maps.Equal(got, before) {
+		t.Errorf("came back as %v, want %v", got, before)
+	}
+}
+
+func pictureSums(t *testing.T, path string) map[[32]byte]bool {
+	t.Helper()
+	pictures, err := readPictures(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[[32]byte]bool{}
+	for _, p := range pictures {
+		out[p.sum] = true
+	}
+	return out
+}

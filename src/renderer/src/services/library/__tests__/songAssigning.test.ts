@@ -14,7 +14,7 @@ import {
   type TagSaveRequest,
 } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
-import { assignSongs, NotWritten, type SongChoice } from '../songAssigning'
+import { assignSongs, NotWritten, TrackGone, type SongChoice } from '../songAssigning'
 
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
@@ -68,10 +68,23 @@ beforeEach(() => {
   vi.mocked(fetchReleaseCover).mockReset().mockResolvedValue(COVER)
   vi.mocked(loadRelease)
     .mockReset()
-    .mockImplementation(async ({ release, files }) => {
-      const fields = Object.fromEntries(files.map(({ id }) => [id, { title: [`Right ${id}`] }]))
+    .mockImplementation(async ({ release, files, chosen = {} }) => {
+      // As connect pairs: each track once, and only one the release has.
+      const given = new Set<string>()
+      const pairs = Object.fromEntries(
+        files.map(({ id }) => {
+          const { [id]: track } = chosen
+          const free = !!track && track !== 'gone' && !given.has(track)
+          if (free) given.add(track)
+          return [id, { track: free ? track : null }]
+        }),
+      )
+      const fields = Object.fromEntries(
+        files.map(({ id }) => [id, pairs[id]!.track ? { title: [`Right ${id}`] } : {}]),
+      )
       return {
         release: { id: release, title: `Album ${release}` },
+        pairs,
         fields,
       } as unknown as ReleaseMatch
     })
@@ -109,6 +122,32 @@ describe('assignSongs', () => {
     expect(progress.mock.calls).toEqual([[2], [3]])
     // The rest of the app hears of it once.
     expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('gives two copies of a song the same tags', async () => {
+    const { written } = await assign({ a: song('r1', 't1'), b: song('r1', 't1') })
+    expect(requests().flatMap(({ changes }) => changes.map(({ fields }) => fields.title))).toEqual([
+      ['Right a'],
+      ['Right b'],
+    ])
+    expect(written).toEqual(['a', 'b'])
+  })
+
+  it('leaves a song alone whose track the release has no more', async () => {
+    const { written, failed } = await assign({ a: song('r1', 'gone'), b: song('r1', 't1') })
+    expect(requests().flatMap(({ changes }) => changes.map(({ id }) => id))).toEqual(['b'])
+    expect(written).toEqual(['b'])
+    expect(failed).toEqual({ a: expect.any(TrackGone) })
+  })
+
+  it('has what no field is about removed too', async () => {
+    await assign({ a: song('r1', 't1') })
+    expect(requests()[0]!.changes[0]!.whole).toBe(true)
+  })
+
+  it('takes a song that is right already for done', async () => {
+    save.mockRejectedValue(new ConnectApiError('x', { detail: 'nothing' }))
+    expect(await assign({ a: song('r1', 't1') })).toEqual({ written: ['a'], failed: {} })
   })
 
   it('empties the tags of a song nobody knows, with the wrong cover', async () => {

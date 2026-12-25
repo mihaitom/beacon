@@ -843,6 +843,8 @@ export default {
       toTrash: 'Mettre à la corbeille',
       none: 'Rien trouvé. Essayez une autre orthographe.',
       notChanged: 'Non modifié : {why}',
+      trackGone:
+        'ce morceau ne figure plus sur l’album choisi chez MusicBrainz. Choisissez-en un autre.',
       save: 'Modifier un morceau | Modifier {n} morceaux',
       saving: '{done} morceaux sur {total} écrits',
       saved:

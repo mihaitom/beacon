@@ -157,6 +157,33 @@ func fieldName(key string) string {
 	return key
 }
 
+// ofTheSong are tags about the song that no field is for. Those about the
+// file or its sound, such as its loudness, are none.
+var ofTheSong = func() map[string]bool {
+	m := map[string]bool{}
+	for _, k := range strings.Fields(`ARRANGER ARTISTWEBPAGE ASIN COMPOSER COMPOSERSORT CONDUCTOR COPYRIGHT DJMIXER
+		ENGINEER GROUPING LANGUAGE LYRICIST LYRICS MIXER MOOD MOVEMENTCOUNT MOVEMENTNAME MOVEMENTNUMBER
+		ORIGINALALBUM ORIGINALARTIST ORIGINALLYRICIST PERFORMER PRODUCER REMIXER SCRIPT SUBTITLE
+		SYNCEDLYRICS UNSYNCEDLYRICS WORK WRITER`) {
+		m[k] = true
+	}
+	return m
+}()
+
+// OfTheSong are the keys in raw that say something of the song and belong to
+// no field: what an edit of all fields would leave of another song.
+func OfTheSong(raw map[string][]string) []string {
+	var out []string
+	for key := range raw {
+		// "PERFORMER:GUITAR", "LYRICS:ENG"
+		name, _, _ := strings.Cut(key, ":")
+		if fieldOfKey[key] == "" && (ofTheSong[name] || strings.HasPrefix(key, "MUSICBRAINZ_")) {
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
 // FieldsOf names the fields a TagLib map holds. path only says the format.
 func FieldsOf(path string, raw map[string][]string) map[string][]string {
 	fam, _ := familyOf(path)

@@ -856,6 +856,8 @@ export default {
       toTrash: 'In den Papierkorb',
       none: 'Nichts gefunden. Versuch es mit einer anderen Schreibweise.',
       notChanged: 'Nicht geändert: {why}',
+      trackGone:
+        'diesen Song gibt es auf dem gewählten Album bei MusicBrainz nicht mehr. Wähl einen anderen.',
       save: 'Einen Song ändern | {n} Songs ändern',
       saving: '{done} von {total} Songs geschrieben',
       saved:

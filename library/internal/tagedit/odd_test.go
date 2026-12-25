@@ -434,7 +434,7 @@ func TestTheCheckSeesOtherTagsAndPictures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := check(path, good, pictures, before, good); err != nil {
+	if err := check(path, good, coverPlan{want: pictures}, before, good); err != nil {
 		t.Fatal(err)
 	}
 	other := pictures[0]
@@ -451,7 +451,7 @@ func TestTheCheckSeesOtherTagsAndPictures(t *testing.T) {
 		"other data":    {good, []picture{other}},
 		"other caption": {good, []picture{described}},
 	} {
-		if err := check(path, c.tags, c.pictures, before, good); !errors.Is(err, ErrCheck) {
+		if err := check(path, c.tags, coverPlan{want: c.pictures}, before, good); !errors.Is(err, ErrCheck) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

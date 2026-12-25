@@ -959,3 +959,11 @@ def test_the_id_acoustid_has_goes_with_the_tags_it_confirms():
     fields = tag_match.compared(release(), album_files(), sounds=sounds)["fields"]
     assert fields["1"]["acoustid"] == ["a"]
     assert "acoustid" not in fields["2"]
+
+
+def test_a_second_file_surely_heard_as_another_song_is_no_copy():
+    tracks = release()
+    files = [file("a", "Harbour", 1, 200), file("b", "Harbour", 1, 200)]
+    other = heard_as("Somewhere")
+    for sounds, fits in (({}, 2), ({"b": other}, 1)):
+        assert tag_match.fitting(tracks, files, sounds)["fits"] == fits

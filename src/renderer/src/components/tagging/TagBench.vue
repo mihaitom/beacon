@@ -346,6 +346,8 @@ export default {
       searchFiles: [] as MatchFile[],
       match: null as ReleaseMatch | null,
       sounds: {} as HeardSounds,
+      /** Those the open edition was paired with. */
+      pairedWith: {} as HeardSounds,
       /** The songs the open edition is not written into. */
       skipped: [] as string[],
       /** They were chosen by hand. */
@@ -357,6 +359,7 @@ export default {
       /** The administrator's own pairs, which every pairing keeps to. */
       chosen: {} as Record<string, string | null>,
       pairing: false,
+      choosing: null as Promise<void> | null,
       unticked: [] as string[],
       cover: null as ReleaseCover | null,
       coverState: '' as '' | 'loading' | 'failed',
@@ -546,6 +549,7 @@ export default {
       if (step === 'match' && JSON.stringify(this.matchFiles) !== this.searchKey) {
         this.dropMatch()
         this.sounds = {}
+        this.pairedWith = {}
         this.picking = ''
         this.searchFiles = this.matchFiles
       }
@@ -571,12 +575,26 @@ export default {
       this.coverMode = 'missing'
     },
     leaveOut(ids: string[]): void {
+      const before = replacingGroups(this.changes)
       if (this.optional) {
         this.$emit('update:leftOut', ids)
+        void this.$nextTick(() => this.keepWhatIsThere(before))
         return
       }
       this.skipped = ids
       this.ticked = true
+      this.keepWhatIsThere(before)
+    },
+    /** Where only what is missing is filled in: songs taken in, or paired
+     * anew, may have values the others lacked. What was replaced before is
+     * so on purpose. */
+    keepWhatIsThere(before: readonly string[] = []): void {
+      if (!this.source.onlyMissing) return
+      const now = replacingGroups(this.changes).filter(
+        (group) =>
+          !before.includes(group) && !(this.source.joins && JOINING_GROUPS.includes(group)),
+      )
+      if (now.length) this.unticked = [...this.unticked, ...now]
     },
     /** Ticks set by hand stay; only what is now heard to be another song
      * is taken out of them. */
@@ -597,7 +615,9 @@ export default {
       if (id) void this.pick({ id }, sounds)
     },
     async pick({ id }: Pick<ReleaseCandidate, 'id'>, sounds: HeardSounds): Promise<void> {
-      if (this.closed) return
+      // A pair being put right by hand is part of what is loaded here.
+      if (this.choosing && this.match?.release.id === id) await this.choosing
+      if (this.closed || this.left) return
       const same = this.match?.release.id === id
       const heardAlready = JSON.stringify(sounds) === JSON.stringify(this.sounds)
       // Nothing new to load, and a click must not undo anything.
@@ -606,7 +626,6 @@ export default {
         return
       }
       if (this.picking === id && heardAlready) return
-      const before = this.sounds
       this.sounds = sounds
       this.picking = id
       this.failure = ''
@@ -616,23 +635,22 @@ export default {
         const match = await this.loadMatch(id, sounds, same ? this.chosen : {})
         // Another one was picked, or another album opened meanwhile.
         if (!still()) return
+        this.pairedWith = sounds
         if (same) {
+          const replaced = replacingGroups(this.changes)
           this.leaveOutMisfits(match, this.match)
           this.match = match
+          this.keepWhatIsThere(replaced)
           return
         }
         this.dropMatch()
         this.leaveOutMisfits(match, null)
         this.match = match
-        if (this.source.onlyMissing) {
-          this.unticked = replacingGroups(this.changes).filter(
-            (group) => !this.source.joins || !JOINING_GROUPS.includes(group),
-          )
-        }
+        this.keepWhatIsThere()
         void this.loadCover(match)
       } catch (error) {
         if (!still()) return
-        this.sounds = before // so that another click tries again
+        this.sounds = this.pairedWith // so that another click tries again
         this.failure = this.source.describe(error)
       } finally {
         if (still()) this.picking = ''
@@ -665,21 +683,34 @@ export default {
       }
     },
     /** One file is another track: the rest is paired anew around it. */
-    async choose(file: string, track: string | null): Promise<void> {
+    choose(file: string, track: string | null): void {
       if (!this.match || this.pairing) return
-      const { match } = this
+      this.choosing = this.pairAnew(this.match, file, track).finally(() => (this.choosing = null))
+    },
+    async pairAnew(match: ReleaseMatch, file: string, track: string | null): Promise<void> {
+      // Whatever is being opened knows nothing of this pair. It is made with
+      // the same sounds, so nothing of that is lost.
+      const meanwhile = !!this.picking
+      this.asked += 1
+      this.picking = ''
       const chosen = choosePair(this.chosen, file, track)
       this.pairing = true
       this.failure = ''
       try {
         const paired = await this.loadMatch(match.release.id, this.sounds, chosen)
         if (this.left || this.match !== match) return
+        const replaced = replacingGroups(this.changes)
+        if (meanwhile) this.leaveOutMisfits(paired, match)
         this.match = paired
+        this.pairedWith = this.sounds
         this.chosen = chosen
+        this.keepWhatIsThere(replaced)
         // Whoever says which track it is wants it written.
         if (track && !this.optional) this.leaveOut(this.skipped.filter((id) => id !== file))
       } catch (error) {
-        if (!this.left) this.failure = this.source.describe(error)
+        if (this.left) return
+        this.sounds = this.pairedWith
+        this.failure = this.source.describe(error)
       } finally {
         if (!this.left) this.pairing = false
       }

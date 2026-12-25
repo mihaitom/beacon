@@ -844,6 +844,7 @@ export default {
       toTrash: 'Mover a la papelera',
       none: 'No se encontró nada. Prueba con otra grafía.',
       notChanged: 'Sin cambios: {why}',
+      trackGone: 'esta canción ya no está en el álbum elegido en MusicBrainz. Elige otra.',
       save: 'Cambiar una canción | Cambiar {n} canciones',
       saving: '{done} de {total} canciones escritas',
       saved:

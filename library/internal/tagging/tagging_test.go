@@ -379,6 +379,50 @@ func TestAWrongCoverIsTakenOutAndComesBack(t *testing.T) {
 	e.noLeftovers()
 }
 
+// Two pictures that both count as the cover, and an undo taken back.
+func TestAllOfAWrongSongGoesAndComesBack(t *testing.T) {
+	e := newEnv(t)
+	first, second := jpegOf(t, 10), jpegOf(t, 20)
+	b := e.path("One/b.mp3")
+	taglib.WriteImageOptions(b, first, 0, "Front Cover", "", "")
+	taglib.WriteImageOptions(b, second, 1, "Other", "", "")
+	own := map[string][]string{"LYRICS": {"Wrong words"}, "COMPOSER": {"Somebody"}, "REPLAYGAIN_TRACK_GAIN": {"-3.00 dB"}}
+	if err := taglib.WriteTags(b, own, 0); err != nil {
+		t.Fatal(err)
+	}
+	e.scan()
+	whole := change(e.files()["b"], map[string][]string{"title": {}})
+	whole.Whole = true
+	c := e.save(Request{CoverRemove: true, Changes: []Change{whole}})
+	gone := func(when string) {
+		t.Helper()
+		read, _ := tagedit.Read(b)
+		if len(read.Images) > 0 || read.Tags["LYRICS"] != nil || read.Tags["COMPOSER"] != nil || read.Tags["REPLAYGAIN_TRACK_GAIN"] == nil {
+			t.Errorf("%s: %v %v", when, read.Images, read.Tags)
+		}
+	}
+	there := func(when string) {
+		t.Helper()
+		read, _ := tagedit.Read(b)
+		cover, _ := tagedit.FrontCover(b)
+		if len(read.Images) != 2 || !bytes.Equal(cover, first) || !slices.Equal(read.Tags["LYRICS"], own["LYRICS"]) {
+			t.Errorf("%s: %v %v", when, read.Images, read.Tags)
+		}
+	}
+	gone("removed")
+	// Kept pictures outlive the clearing up as long as the change does.
+	if err := e.job.forget(t.Context(), time.Now().Add(48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	undo := e.undo(c.ID)
+	there("undone")
+	redo := e.undo(undo.ID)
+	gone("undone again")
+	e.undo(redo.ID)
+	there("and back")
+	e.noLeftovers()
+}
+
 // A folder of singles: its image is the other albums' too.
 func TestAnImageOtherAlbumsShareStays(t *testing.T) {
 	e := newEnv(t)

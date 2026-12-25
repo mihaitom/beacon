@@ -6,6 +6,7 @@ import {
   type ReleaseCover,
   type ReleaseMatch,
   type SongOption,
+  type TagFields,
   type TagFile,
   type TagSaveRequest,
 } from '@/services/connect/tagging'
@@ -49,6 +50,9 @@ export class NotWritten extends Error {
   }
 }
 
+/** Thrown for a song whose track the release has no more. */
+export class TrackGone extends Error {}
+
 const BUSY_TRIES = 5
 const BUSY_WAIT_MS = 1000
 
@@ -73,6 +77,43 @@ async function coverOf(release: ReleaseMatch['release']): Promise<ReleaseCover |
     console.warn('[tagging] no cover for', release.id, error)
     return null
   }
+}
+
+/** The new tags of each file. A track goes to one file of a question, so two
+ * copies of a song are asked about one after the other. */
+async function fieldsFor(
+  release: string,
+  some: readonly TagFile[],
+  { choices, sounds }: Pick<Assigning, 'choices' | 'sounds'>,
+) {
+  const rounds: Map<string, TagFile>[] = []
+  for (const file of some) {
+    const choice = choices[file.id]
+    if (choice?.kind !== 'song') continue
+    const { track } = choice.option
+    let round = rounds.find((tracks) => !tracks.has(track))
+    if (!round) rounds.push((round = new Map()))
+    round.set(track, file)
+  }
+  const fields: Record<string, TagFields> = {}
+  let about: ReleaseMatch['release'] | null = null
+  for (const round of rounds) {
+    const files = [...round.values()]
+    const match = await loadRelease({
+      release,
+      files: files.map((file) => matchFile(file, { album: {}, songs: {} })),
+      chosen: Object.fromEntries([...round].map(([track, { id }]) => [id, track])),
+      sounds: Object.fromEntries(files.flatMap(({ id }) => (sounds[id] ? [[id, sounds[id]]] : []))),
+    })
+    about = match.release
+    // One that is not there any more would leave the file to a guess, or
+    // to nothing at all.
+    for (const [track, { id }] of round) {
+      const { [id]: found } = match.fields
+      if (match.pairs[id]?.track === track && found) fields[id] = found
+    }
+  }
+  return { about, fields }
 }
 
 /** One save for each album, as each has a cover of its own. One that fails
@@ -105,7 +146,14 @@ export async function assignSongs(
       confirm: ['split', 'merge'],
     })
     if (!cover) request.coverMode = 'remove'
-    const change = await saveOnceFree(request, songs)
+    let change: Awaited<ReturnType<typeof saveOnceFree>>
+    try {
+      change = await saveOnceFree(request, songs)
+    } catch (error) {
+      if (ownLibraryErrorKey(error) !== 'nothing') throw error
+      written.push(...songs) // all of it is in the files already
+      return
+    }
     // Of one that got only part of the way it is not known which files.
     if (change?.state !== 'done') throw new NotWritten(change?.error ?? '', change?.detail ?? '')
     written.push(...songs)
@@ -115,19 +163,13 @@ export async function assignSongs(
   for (const [release, some] of albums) {
     try {
       if (release) {
-        const chosen = Object.fromEntries(
-          some.map(({ id }) => {
-            const choice = choices[id]
-            return [id, choice?.kind === 'song' ? choice.option.track : null]
-          }),
-        )
-        const heard = Object.fromEntries(
-          some.flatMap(({ id }) => (sounds[id] ? [[id, sounds[id]]] : [])),
-        )
-        const asked = some.map((file) => matchFile(file, { album: {}, songs: {} }))
-        const match = await loadRelease({ release, files: asked, chosen, sounds: heard })
-        const changes = some.map((file) => replacingChange(file, match.fields[file.id]))
-        await write(some, match.release.title, changes, await coverOf(match.release))
+        const { about, fields } = await fieldsFor(release, some, { choices, sounds })
+        const known = some.filter(({ id }) => fields[id])
+        for (const { id } of some) if (!fields[id]) failed[id] = new TrackGone()
+        if (about && known.length) {
+          const changes = known.map((file) => replacingChange(file, fields[file.id]))
+          await write(known, about.title, changes, await coverOf(about))
+        }
       } else {
         await write(
           some,

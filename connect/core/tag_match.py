@@ -1122,10 +1122,13 @@ def _fit(file: File, paired: Pair, given: Track | None, sound: Sound | None) -> 
     none    no track of this release
     """
     track = paired.track
+    beside = track or given
+    alike = _sounds_like(sound, beside) if sound and beside else None
+    another = alike is False and sound is not None and sound.sure
     if track is None:
-        return "double" if given and _length_match(file, given) is not False else "none"
-    alike = _sounds_like(sound, track) if sound else None
-    if alike is False and sound and sound.sure:
+        same = given and not another and _length_match(file, given) is not False
+        return "double" if same else "none"
+    if another:
         return "other"
     length = _length_match(file, track)
     if length is not None:

@@ -52,6 +52,9 @@ export interface TagChangeRequest {
   /** Those of them nobody typed: written as far as the format goes, where
    * a typed value it cannot hold is refused. */
   loose: string[]
+  /** It is another song than its tags say: what no field is about goes too,
+   * such as lyrics and composer. */
+  whole?: boolean
 }
 
 export type TagWarningKind = 'split' | 'merge'

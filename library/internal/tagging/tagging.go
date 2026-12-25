@@ -207,6 +207,9 @@ type Change struct {
 	// a typed one: written as far as the file's format holds them, where a
 	// typed one it cannot hold is refused.
 	Loose []string
+	// Whole: it is another song than its tags say, so what no field is
+	// about goes as well (tagedit.OfTheSong).
+	Whole bool
 }
 
 // Request is one saving.
@@ -291,6 +294,12 @@ func (j *Job) plan(ctx context.Context, req Request) ([]step, error) {
 			return nil, &FileError{song.Path, err}
 		}
 		s.edit.Fields, s.fitted = tagedit.Fit(s.abs, read.Tags, c.Fields, c.Loose)
+		if c.Whole {
+			s.edit.Raw = map[string][]string{}
+			for _, key := range tagedit.OfTheSong(read.Tags) {
+				s.edit.Raw[key] = nil
+			}
+		}
 		if s.after, err = tagedit.Result(s.abs, read.Tags, s.edit); err != nil {
 			return nil, &FileError{song.Path, err}
 		}
@@ -306,7 +315,7 @@ func (j *Job) plan(ctx context.Context, req Request) ([]step, error) {
 			}
 		}
 		if req.CoverRemove && read.HasFront() {
-			s.edit.Cover = &tagedit.Cover{}
+			s.edit.Cover = &tagedit.Cover{All: true}
 			s.changes = true
 		}
 		if s.changes || len(s.fitted) > 0 {
@@ -543,6 +552,14 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 				if file.CoverBefore, err = j.covers.keep(p.CoverBefore); err != nil {
 					end(store.TagFailed, err)
 					return
+				}
+				for _, m := range append(p.CoverMore, s.edit.Cover.More...) {
+					kept := store.CoverPicture{Type: m.Type, Description: m.Description}
+					if kept.ID, err = j.covers.keep(m.Data); err != nil {
+						end(store.TagFailed, err)
+						return
+					}
+					file.CoverMore = append(file.CoverMore, kept)
 				}
 			}
 			// The copies are most of the work, the swaps the rest.

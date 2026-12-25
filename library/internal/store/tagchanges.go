@@ -152,8 +152,17 @@ type TagChangeFile struct {
 	Before, After           map[string][]string
 	Cover                   bool
 	CoverBefore, CoverAfter string
-	Skipped                 []string
-	Written                 bool
+	// CoverMore are the pictures that went, or came back, with the cover.
+	CoverMore []CoverPicture
+	Skipped   []string
+	Written   bool
+}
+
+// CoverPicture is a kept picture and what it is called in its file.
+type CoverPicture struct {
+	ID          string `json:"id"`
+	Type        string `json:"type"`
+	Description string `json:"description"`
 }
 
 // BeginTagChange records that a change has started; its files follow with
@@ -174,11 +183,14 @@ func (s *Store) PlanTagChange(ctx context.Context, id string, files []TagChangeF
 	}
 	defer tx.Rollback()
 	for i, f := range files {
+		if f.CoverMore == nil {
+			f.CoverMore = []CoverPicture{}
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO tag_change_file (change_id, position, song_id, library_id, path,
-				title, before, after, cover, cover_before, cover_after, skipped, to_path)
-			VALUES (?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				title, before, after, cover, cover_before, cover_after, cover_more, skipped, to_path)
+			VALUES (?, ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, i, f.SongID, f.LibraryID, f.Path, f.Title, tagsJSON(f.Before), tagsJSON(f.After),
-			f.Cover, f.CoverBefore, f.CoverAfter, jsonList(f.Skipped), f.ToPath); err != nil {
+			f.Cover, f.CoverBefore, f.CoverAfter, mustJSON(f.CoverMore), jsonList(f.Skipped), f.ToPath); err != nil {
 			return err
 		}
 	}
@@ -259,7 +271,7 @@ func (s *Store) TagChangeSkipped(ctx context.Context, id string) (int, error) {
 // there with -1.
 func (s *Store) TagChangeFilePage(ctx context.Context, id string, offset, limit int) ([]TagChangeFile, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT position, coalesce(song_id, ''), library_id, path, title, before, after,
-			cover, cover_before, cover_after, skipped, written, to_path
+			cover, cover_before, cover_after, cover_more, skipped, written, to_path
 		FROM tag_change_file WHERE change_id = ? ORDER BY position LIMIT ? OFFSET ?`, id, limit, offset)
 	if err != nil {
 		return nil, err
@@ -268,13 +280,13 @@ func (s *Store) TagChangeFilePage(ctx context.Context, id string, offset, limit 
 	var out []TagChangeFile
 	for rows.Next() {
 		var f TagChangeFile
-		var before, after, skipped string
+		var before, after, more, skipped string
 		if err := rows.Scan(&f.Position, &f.SongID, &f.LibraryID, &f.Path, &f.Title, &before, &after,
-			&f.Cover, &f.CoverBefore, &f.CoverAfter, &skipped, &f.Written, &f.ToPath); err != nil {
+			&f.Cover, &f.CoverBefore, &f.CoverAfter, &more, &skipped, &f.Written, &f.ToPath); err != nil {
 			return nil, err
 		}
 		if err := errors.Join(json.Unmarshal([]byte(before), &f.Before), json.Unmarshal([]byte(after), &f.After),
-			json.Unmarshal([]byte(skipped), &f.Skipped)); err != nil {
+			json.Unmarshal([]byte(more), &f.CoverMore), json.Unmarshal([]byte(skipped), &f.Skipped)); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -413,7 +425,8 @@ func (s *Store) ForgetTagChanges(ctx context.Context, before time.Time) (map[str
 		return nil, err
 	}
 	kept, err := s.strings(ctx, `SELECT cover_before FROM tag_change_file WHERE cover_before != ''
-		UNION SELECT cover_after FROM tag_change_file WHERE cover_after != ''`)
+		UNION SELECT cover_after FROM tag_change_file WHERE cover_after != ''
+		UNION SELECT m.value ->> 'id' FROM tag_change_file, json_each(cover_more) m`)
 	if err != nil {
 		return nil, err
 	}

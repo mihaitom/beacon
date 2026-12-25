@@ -245,6 +245,7 @@ export function replacingChange(file: TagFile, fields: TagFields = {}): FileChan
   const names = inFieldOrder(Object.keys(changed))
   return {
     file,
+    whole: true,
     loose: names,
     fields: names.map((name) => ({
       name,
@@ -316,6 +317,8 @@ export interface FileChange {
   fields: TagValueChange[]
   /** The fields nobody typed, see TagChangeRequest. */
   loose: string[]
+  /** It becomes another song, see TagChangeRequest. */
+  whole?: boolean
 }
 
 /** The files that would change, with old and new values. */
@@ -455,6 +458,7 @@ export function saveRequest(
     ]),
   )
   const looseOf = new Map(changes.map(({ file, loose }) => [file.id, loose]))
+  const whole = new Set(changes.filter((change) => change.whole).map(({ file }) => file.id))
   // A cover is for every song, the ones whose tags stay as they are too.
   const written = files.filter(
     (file) => fieldsOf.has(file.id) || (!!cover && isWritable(file, hardlinks)),
@@ -466,6 +470,7 @@ export function saveRequest(
       revision: file.revision,
       fields: fieldsOf.get(file.id) ?? {},
       loose: looseOf.get(file.id) ?? [],
+      ...(whole.has(file.id) ? { whole: true } : {}),
     })),
     cover: cover?.id ?? '',
     coverMode: cover?.mode ?? 'missing',

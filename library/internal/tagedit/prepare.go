@@ -36,6 +36,18 @@ type Cover struct {
 	// Undo allows any kind of picture, as what is put back may have been
 	// neither JPEG nor PNG.
 	Undo bool
+	// All removes every picture that would count as the front cover, not only
+	// the first: of several that do not say what they are, the next would
+	// take its place.
+	All bool
+	// More are put in after it: what a removal of all took out.
+	More []Picture
+}
+
+// Picture is an embedded picture beside the front cover.
+type Picture struct {
+	Data              []byte
+	Type, Description string
 }
 
 // Options for a write.
@@ -56,7 +68,8 @@ type Prepared struct {
 	// the write.
 	Before, After map[string][]string
 	CoverChanged  bool
-	CoverBefore   []byte // nil without one
+	CoverBefore   []byte    // nil without one
+	CoverMore     []Picture // removed with it, see Cover.All
 
 	path   string
 	expect tagwrite.Expect
@@ -116,6 +129,13 @@ func Prepare(ctx context.Context, j tagwrite.Journal, path string, expect tagwri
 			return nil, err
 		}
 	}
+	for _, i := range cover.with {
+		data, err := readImage(path, i)
+		if err != nil {
+			return nil, err
+		}
+		p.CoverMore = append(p.CoverMore, Picture{data, pictures[i].Type, pictures[i].Description})
+	}
 	p.Changed = len(keys) > 0 || cover.changed
 	if !p.Changed {
 		return p, nil
@@ -162,7 +182,7 @@ func Prepare(ctx context.Context, j tagwrite.Journal, path string, expect tagwri
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := check(copied.Name(), after, cover.want, before, shown); err != nil {
+	if err := check(copied.Name(), after, cover, before, shown); err != nil {
 		return nil, err
 	}
 	if err := finish(copied, fi); err != nil {
@@ -288,7 +308,7 @@ func writeASF(path string, set, after map[string][]string, pictures int, cover c
 	return writeTags(path, set)
 }
 
-func check(path string, want map[string][]string, pictures []picture, before *content, shown map[string][]string) error {
+func check(path string, want map[string][]string, cover coverPlan, before *content, shown map[string][]string) error {
 	got, err := readTags(path)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrCheck, err)
@@ -311,6 +331,11 @@ func check(path string, want map[string][]string, pictures []picture, before *co
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrCheck, err)
 	}
+	pictures := cover.want
+	if cover.several && strings.EqualFold(filepath.Ext(path), ".wma") {
+		// Every save turns their order, see writeASF.
+		gotPictures, pictures = inAnyOrder(gotPictures), inAnyOrder(pictures)
+	}
 	if !slices.Equal(gotPictures, pictures) {
 		return fmt.Errorf("%w: the pictures are not the ones expected", ErrCheck)
 	}
@@ -325,6 +350,10 @@ func check(path string, want map[string][]string, pictures []picture, before *co
 type picture struct {
 	taglib.ImageDesc
 	sum [sha256.Size]byte
+}
+
+func inAnyOrder(pictures []picture) []picture {
+	return slices.SortedFunc(slices.Values(pictures), func(a, b picture) int { return bytes.Compare(a.sum[:], b.sum[:]) })
 }
 
 func readPictures(path string) ([]picture, error) {
@@ -353,13 +382,52 @@ type coverPlan struct {
 	kind        string
 	description string
 	want        []picture // after the write
+	with        []int     // the others removed, for Cover.All
+	more        []Picture // put in behind
+	several     bool      // more than one is removed or put in
 }
 
 func (p coverPlan) write(path string) error {
 	if !p.changed {
 		return nil
 	}
-	return writeImage(path, p.data, p.index, p.kind, p.description)
+	if len(p.with) > 0 {
+		// Looked for each time, as a save may turn their order.
+		for range len(p.with) + 1 {
+			images, err := readImageDescs(path)
+			if err != nil {
+				return err
+			}
+			if err := writeImage(path, nil, frontIndex(images), "", ""); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := writeImage(path, p.data, p.index, p.kind, p.description); err != nil {
+		return err
+	}
+	for i, m := range p.more {
+		if err := writeImage(path, m.Data, len(p.want)-len(p.more)+i, m.Type, m.Description); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// asKept is a picture as the format gives it back.
+func asKept(fam family, data []byte, kind, description string) picture {
+	mime := imageType(data)
+	switch fam {
+	case mp4: // knows neither
+		kind, description = "", ""
+		if mime == "" {
+			mime = "image/" // how a kind it does not know reads back
+		}
+	case ape:
+		mime = ""
+	}
+	return picture{taglib.ImageDesc{Type: kind, Description: description, MIMEType: mime}, sha256.Sum256(data)}
 }
 
 // maxFLACPicture is what a FLAC block holds; TagLib would write a longer one
@@ -376,6 +444,20 @@ func planCover(path string, fam family, pictures []picture, c Cover) (coverPlan,
 	p := coverPlan{old: at >= 0, index: at, want: pictures}
 	if len(c.Data) == 0 {
 		if at < 0 {
+			return p, nil
+		}
+		if c.All {
+			for i, d := range descs {
+				if i != at && frontIndex([]taglib.ImageDesc{d}) >= 0 {
+					p.with = append(p.with, i)
+				}
+			}
+			p.changed, p.several, p.want = true, len(p.with) > 0, nil
+			for i, picture := range pictures {
+				if i != at && !slices.Contains(p.with, i) {
+					p.want = append(p.want, picture)
+				}
+			}
 			return p, nil
 		}
 		// It would be the front cover from then on, and an undo would put
@@ -404,28 +486,25 @@ func planCover(path string, fam family, pictures []picture, c Cover) (coverPlan,
 	} else {
 		p.index = len(pictures)
 	}
-	if fam == asf && (len(pictures) > 1 || len(pictures) == 1 && at < 0) {
+	// Put behind the others by an undo, it does not matter which is where.
+	behind := c.Undo && at < 0
+	if fam == asf && !behind && (len(pictures) > 1 || len(pictures) == 1 && at < 0) {
 		return refuse("WMA files keep several pictures in no order")
 	}
 	if strings.EqualFold(filepath.Ext(path), ".flac") && 32+len(mime)+len(p.description)+len(c.Data) > maxFLACPicture {
 		return refuse("larger than the 16 MiB a FLAC file holds")
 	}
 	p.changed = true
-	written := picture{taglib.ImageDesc{Type: p.kind, Description: p.description, MIMEType: mime}, sha256.Sum256(c.Data)}
-	switch fam {
-	case mp4: // knows neither
-		written.Type, written.Description = "", ""
-		if mime == "" {
-			written.MIMEType = "image/" // how a kind it does not know reads back
-		}
-	case ape:
-		written.MIMEType = ""
-	}
+	written := asKept(fam, c.Data, p.kind, p.description)
 	p.want = slices.Clone(pictures)
 	if p.index < len(pictures) {
 		p.want[p.index] = written
 	} else {
 		p.want = append(p.want, written)
+	}
+	p.more, p.several = c.More, len(c.More) > 0 || behind && len(pictures) > 0
+	for _, m := range c.More {
+		p.want = append(p.want, asKept(fam, m.Data, m.Type, m.Description))
 	}
 	return p, nil
 }

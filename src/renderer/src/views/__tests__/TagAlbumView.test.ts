@@ -424,6 +424,41 @@ describe('matching', () => {
     expect(sent().changes.map(({ id }: { id: string }) => id)).toEqual(['a', 'b'])
   })
 
+  it('keeps a pair made by hand while the songs are being listened to', async () => {
+    await open()
+    await pick()
+    // Each answer pairs as it was asked, and comes when it is let through.
+    const answers: (() => void)[] = []
+    vi.mocked(loadRelease).mockImplementation(
+      ({ chosen }) =>
+        new Promise((resolve) => {
+          const found = match()
+          for (const [id, track] of Object.entries(chosen ?? {})) found.pairs[id]!.track = track
+          answers.push(() => resolve(found))
+        }),
+    )
+    const heard = () =>
+      wrapper.findComponent(TagMatchSearch).vm.$emit('heard', soundOf(`rec${answers.length}`))
+    const paired = () => (compare().props('match') as ReleaseMatch).pairs.b!.track
+    const settle = async () => {
+      await flushPromises()
+      for (const answer of answers.splice(0).reverse()) answer()
+      await flushPromises()
+    }
+    heard()
+    await flushPromises()
+    compare().vm.$emit('pair', 'b', 't1')
+    await settle()
+    expect(paired()).toBe('t1')
+
+    compare().vm.$emit('pair', 'b', 't2')
+    await flushPromises()
+    heard()
+    await settle()
+    await settle()
+    expect(paired()).toBe('t2')
+  })
+
   it('takes out what is only then heard to be another song, whatever was ticked', async () => {
     await open()
     await pick()
@@ -839,6 +874,17 @@ describe('opened from the results for many albums', () => {
     await openResult()
     expect(loadRelease).toHaveBeenCalledWith(expect.objectContaining({ release: 'r1' }))
     // One of the songs has a genre and both have a title.
+    expect(whatChanges().props('unticked')).toEqual(['title', 'genre'])
+  })
+
+  it('replaces nothing in a song that is only ticked afterwards', async () => {
+    const found = match()
+    found.pairs.a!.fit = 'other'
+    vi.mocked(loadRelease).mockResolvedValue(found)
+    await openResult()
+    expect(whatChanges().props('unticked')).toEqual(['title'])
+    // It has a genre, the other song has none.
+    await compare().findAll<HTMLInputElement>('input[type="checkbox"]')[0]!.setValue(true)
     expect(whatChanges().props('unticked')).toEqual(['title', 'genre'])
   })
 

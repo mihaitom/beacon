@@ -118,7 +118,12 @@ import {
   type TagFile,
 } from '@/services/connect/tagging'
 import { hearSongs, soundsKept } from '@/services/library/heardSounds'
-import { assignSongs, NotWritten, type SongChoice } from '@/services/library/songAssigning'
+import {
+  assignSongs,
+  NotWritten,
+  TrackGone,
+  type SongChoice,
+} from '@/services/library/songAssigning'
 import { inTrackOrder, isWritable, matchFile, valueText } from '@/services/library/tagEditing'
 import { useAuthStore } from '@/stores/auth'
 
@@ -261,6 +266,7 @@ export default {
       emitter.emit('deleteSongs', { songs: [file.id], name: valueText(file.fields.title) })
     },
     why(error: unknown): string {
+      if (error instanceof TrackGone) return this.$t('tagging.single.trackGone')
       if (!(error instanceof NotWritten)) return describeTagError(error, this.$t)
       return error.key
         ? describeTagRefusal(error.key, error.detail, this.$t)

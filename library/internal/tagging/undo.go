@@ -140,6 +140,17 @@ func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error
 					return nil, nil, err
 				}
 				s.edit.Cover = &tagedit.Cover{Data: old, Undo: true}
+				if old == nil {
+					s.edit.Cover.All = len(f.CoverMore) > 0 // an undo had put them back
+					break
+				}
+				for _, m := range f.CoverMore {
+					data, err := j.covers.load(m.ID)
+					if err != nil {
+						return nil, nil, err
+					}
+					s.edit.Cover.More = append(s.edit.Cover.More, tagedit.Picture{Data: data, Type: m.Type, Description: m.Description})
+				}
 			default:
 				s.skipped = append(s.skipped, "cover")
 			}

@@ -829,6 +829,8 @@ export default {
       toTrash: 'Move to trash',
       none: 'Nothing found. Try another spelling.',
       notChanged: 'Not changed: {why}',
+      trackGone:
+        'this song is not on the chosen album at MusicBrainz any more. Choose another one.',
       save: 'Change one song | Change {n} songs',
       saving: '{done} of {total} songs written',
       saved:

@@ -236,8 +236,13 @@ songs somebody tagged as one album they are not from.
   two under one now and then (Milk Inc.'s Sunrise and Sleepwalker).
 - What it does not know stays as it is, unless it is searched for by name, its
   wrong tags are removed or it goes into the trash.
-- A song's old tags all go, but for the comment, and so does the picture:
-  they are another album's. One change in the history for each album.
+- A song's old tags all go, but for the comment: also those no field is for,
+  such as lyrics and composer (`tagedit.OfTheSong`), and every picture that
+  would count as the cover. They are another song's. Measured loudness and
+  tempo stay, as they are about the sound.
+- Two copies of a song get the same track, asked about one after the other. A
+  file whose track the release has no more is left alone and named.
+- One change in the history for each album.
 - The files still lie together afterwards, so the page leads on to renaming.
   Until then the folder's image is shown for them.
 
@@ -406,6 +411,27 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   is refused: its files would be songs already.
 - An import cannot be undone: the original is gone, and a song can be edited or
   deleted like any other.
+
+### Planned: importing clear albums by itself
+
+Agreed 2026-12-25, not built. The one exception to "nothing goes into the
+library before an administrator confirms it", and off unless switched on: an
+import cannot be undone, and 100 points alone are not proof (see the album of
+cover versions above).
+
+- A switch, "Import clear albums automatically", with the library they go to.
+- Only where all of this holds: the match is clear and complete, every length
+  is known and fits, none of the songs is in the library yet, and AcoustID,
+  where it is connected, surely hears no song as another one. A song it does
+  not know is no obstacle, or rare music would never go in.
+- Everything else waits as before: incomplete albums, better versions, and
+  whatever would replace something.
+- It waits about ten minutes after the last file arrived instead of one, so
+  that an album is not taken in while a disc is still missing.
+- The import page lists what went in by itself, each with a link to its album,
+  where the tags can be corrected or the album deleted.
+- First a trial: Beacon only marks what it would have imported. The switch is
+  turned on for good once that has proved right for a week or two.
 
 ## Many albums at once
 

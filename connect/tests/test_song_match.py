@@ -86,6 +86,10 @@ def test_what_is_avoided_comes_last():
         (sound((1, "Harbour", "The Piers"), (2, "Lanterns", "The Piers")), False),
         (sound((1, "Harbour", "The Piers"), (2, "Harbour", "Somebody")), False),
         (sound((1, "Harbour", "The Piers"), sure=False), False),
+        # Whichever is named first.
+        (sound((1, "Harbour (club mix)", "The Piers"), (2, "Harbour", "The Piers")), True),
+        (sound((1, "One", "The Piers"), (2, "One More Time", "The Piers")), False),
+        (sound((1, "One More Time", "The Piers"), (2, "One", "The Piers")), False),
         # One without a name says nothing against it.
         (sound((1, "Harbour", "The Piers"), (2, "", "")), True),
     ],
@@ -129,9 +133,34 @@ async def test_a_song_by_its_name_and_then_by_its_words(musicbrainz):
     answers["recording"] = lambda query: wanted if "~1" in query else {"recordings": []}
     [found] = await song_match.called("Harbuor", "Piers", 200, Preferences())
     assert (found["title"], found["artist"], found["track"]) == ("Harbour", "The Piers", uid(101))
-    assert asked[0][1]["query"] == 'recording:"Harbuor" AND artist:"Piers"'
+    assert [params["query"] for _, params in asked[:2]] == [
+        'recording:"Harbuor" AND artist:"Piers" AND dur:[193000 TO 207000]',
+        'recording:"Harbuor" AND artist:"Piers"',
+    ]
+    before = len(asked)
     assert await song_match.called(" ", "Piers", 200, Preferences()) == []
-    assert len(asked) == 2
+    assert len(asked) == before
+
+
+async def test_one_as_long_as_the_file_is_found_among_hundreds(musicbrainz):
+    live = {"recordings": [recording(1, on(1, seconds=400))]}
+    studio = {"recordings": [recording(2, on(2))]}
+    musicbrainz[1]["recording"] = lambda query: studio if "dur:" in query else live
+    found = await song_match.called("Harbour", "The Piers", 200, Preferences())
+    assert [option["release"] for option in found] == [uid(2), uid(1)]
+
+
+@pytest.mark.parametrize(("seconds", "clear"), [(200, True), (400, False), (0, True)])
+async def test_another_cut_is_not_chosen_beforehand(musicbrainz, seconds, clear):
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1, seconds=seconds))]}
+    heard = {"a": sound((1, "Harbour", "The Piers"))}
+    found = await song_match.heard([file("a", seconds=200)], heard, Preferences())
+    assert found["a"]["clear"] is clear
+
+
+def test_a_video_is_no_song_to_choose():
+    video = recording(1, on(1)) | {"video": True}
+    assert song_match.options([video], 200, Preferences()) == []
 
 
 async def test_no_answer_is_not_no_song(musicbrainz):

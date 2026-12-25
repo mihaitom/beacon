@@ -19,13 +19,18 @@ _AT_ONCE = 60
 _MAX_OPTIONS = 12
 # Of the recordings filed under a sound, those that have to be one song.
 _CLEAR_SHARE = 0.9
+# What makes a longer title a version of the song, not another one.
+_VERSIONS = tag_match._VERSION_WORDS | {"version", "radio", "remaster", "remastered"}
 # Seconds between two cuts of a song, less than between two editions.
 _SAME_CUT = 3
 _LIMIT = {"limit": "100"}
 
 
 def _tracks(recording: dict) -> list[tuple[dict, dict]]:
-    """(release, track) for every one the recording is on."""
+    """(release, track) for every one the recording is on. A video is no
+    track a file could be, see tag_match.tracks_of."""
+    if recording.get("video"):
+        return []
     return [
         (release, track)
         for release in recording.get("releases") or []
@@ -49,6 +54,11 @@ def _option(recording: dict, release: dict, track: dict) -> dict:
         "date": release.get("date") or "",
         "types": tag_match._types(release),
     }
+
+
+def _off(length: float, duration: float) -> bool:
+    known = length > 0 and duration > 0
+    return known and abs(length - duration) > tag_match._LENGTH_TOLERANCE
 
 
 def options(recordings: list[dict], duration: float, preferences: Preferences) -> list[dict]:
@@ -88,25 +98,35 @@ def _song_key(option: dict) -> str:
     return tag_match._title_key(option["title"])[0]
 
 
+def _same_song(title: str, other: str) -> bool:
+    """Whether the other title is the song's, or a version of it: "One More
+    Time" is none of "One"."""
+    song, key = tag_match._title_key(title)[0], tag_match._title_key(other)[0]
+    if key == song:
+        return True
+    return key.startswith(f"{song} ") and not _VERSIONS.isdisjoint(key[len(song) :].split())
+
+
 def _one_song(sound: Sound) -> set[str]:
     """The recordings of the song a sound is without a doubt, or none. Now and
     then two songs are filed under one, and which of them it is only a
     listener can tell; a single stray among many says nothing."""
     named = [
         # By id: Puff Daddy is Diddy.
-        (
-            s["id"],
-            tag_match._title_key(s["title"])[0],
-            {a.get("id") or a.get("name") for a in s.get("artists") or [{}]},
-        )
+        (s["id"], s["title"], {a.get("id") or a.get("name") for a in s.get("artists") or [{}]})
         for s in sound.songs
         if s.get("title")
     ]
     if not named or not sound.sure:
         return set()
     [(artist, _)] = Counter(one for _, _, artists in named for one in artists).most_common(1)
-    [(title, _)] = Counter(key for _, key, _ in named).most_common(1)
-    same = {id for id, key, artists in named if artist in artists and key.startswith(title)}
+    same = max(
+        (
+            {id for id, other, artists in named if artist in artists and _same_song(title, other)}
+            for title in {title for _, title, _ in named}
+        ),
+        key=len,
+    )
     return same if len(same) >= _CLEAR_SHARE * len(named) else set()
 
 
@@ -130,8 +150,15 @@ async def heard(
     for file in files:
         recordings = [found[id] for id in ids.get(file.id, []) if id in found]
         if listed := options(recordings, file.duration, preferences):
-            songs[file.id] = {"clear": bool(one[file.id]), "options": listed}
+            # The right song in another cut is for the user to pick.
+            clear = bool(one[file.id]) and not _off(listed[0]["length"], file.duration)
+            songs[file.id] = {"clear": clear, "options": listed}
     return songs
+
+
+def _as_long(duration: float) -> str:
+    shortest = max(0, round((duration - tag_match._LENGTH_TOLERANCE) * 1000))
+    return f"dur:[{shortest} TO {round((duration + tag_match._LENGTH_TOLERANCE) * 1000)}]"
 
 
 async def called(title: str, artist: str, duration: float, preferences: Preferences) -> list[dict]:
@@ -145,7 +172,12 @@ async def called(title: str, artist: str, duration: float, preferences: Preferen
         queries[0] += f" AND artist:{phrase(artist)}"
         queries[1] += f" AND artist:({words(artist)})"
     for query in queries:
-        answer = await tag_match._ask("recording", {"query": query, **_LIMIT}) or {}
-        if listed := options(answer.get("recordings") or [], duration, preferences):
+        found: dict[str, dict] = {}
+        # Those as long as the file by themselves: a well-known song has more
+        # recordings than one answer holds.
+        for asked in ([f"{query} AND {_as_long(duration)}"] if duration > 0 else []) + [query]:
+            answer = await tag_match._ask("recording", {"query": asked, **_LIMIT}) or {}
+            found |= {r["id"]: r for r in answer.get("recordings") or [] if r.get("id")}
+        if listed := options(list(found.values()), duration, preferences):
             return listed
     return []

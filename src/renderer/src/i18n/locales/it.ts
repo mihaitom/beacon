@@ -840,6 +840,7 @@ export default {
       toTrash: 'Sposta nel cestino',
       none: 'Nessun risultato. Prova con un’altra grafia.',
       notChanged: 'Non modificato: {why}',
+      trackGone: 'questo brano non è più nell’album scelto su MusicBrainz. Scegline un altro.',
       save: 'Modifica un brano | Modifica {n} brani',
       saving: '{done} brani su {total} scritti',
       saved:
