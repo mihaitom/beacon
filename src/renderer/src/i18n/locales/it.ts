@@ -828,6 +828,7 @@ export default {
     },
     single: {
       title: 'Abbina i brani uno a uno',
+      rest: 'Abbina il brano rimanente | Abbina {n} brani rimanenti',
       intro:
         'Beacon cerca ogni brano separatamente: qual è e su quale album è uscito. Non viene scritto nulla finché non salvi.',
       empty: 'In questo album non ci sono più brani.',

@@ -844,6 +844,7 @@ export default {
     },
     single: {
       title: 'Songs einzeln zuordnen',
+      rest: 'Den übrigen Song zuordnen | {n} übrige Songs zuordnen',
       intro:
         'Beacon sucht für jeden Song einzeln, was er ist und auf welchem Album er erschienen ist. Geschrieben wird erst, wenn du speicherst.',
       empty: 'In diesem Album sind keine Songs mehr.',

@@ -73,7 +73,7 @@ const sounds = Object.fromEntries(
 
 let wrapper: VueWrapper
 
-async function open(): Promise<void> {
+async function open(query = ''): Promise<void> {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -81,7 +81,7 @@ async function open(): Promise<void> {
       { path: '/tools/albums/:id/songs', name: 'tag-songs', component: TagSongsView },
     ],
   })
-  await router.push('/tools/albums/al/songs')
+  await router.push(`/tools/albums/al/songs${query}`)
   wrapper = mount(TagSongsView, {
     global: {
       plugins: [createVuetify({ components, directives }), i18n, router],
@@ -141,6 +141,14 @@ describe('TagSongsView', () => {
     await saveButton(1)!.trigger('click')
     expect(assigned().files.map(({ id }) => id)).toEqual(['a'])
     expect(assigned().choices.a).toMatchObject({ kind: 'song', option: { release: 'r1' } })
+  })
+
+  it('is about the songs named in the address, else about the whole album', async () => {
+    await open()
+    expect(readTags).toHaveBeenLastCalledWith({ albums: ['al'] })
+    wrapper.unmount()
+    await open('?song=a&song=b')
+    expect(readTags).toHaveBeenLastCalledWith({ songs: ['a', 'b'] })
   })
 
   it('takes another album, or no tags at all, when told to', async () => {

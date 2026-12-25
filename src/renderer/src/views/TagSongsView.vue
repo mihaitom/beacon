@@ -209,7 +209,11 @@ export default {
     async read(): Promise<void> {
       this.loading = true
       try {
-        const files = await readTags({ albums: [String(this.$route.params.id)] })
+        // Songs left over from an album may be in another one by now.
+        const songs = [this.$route.query.song ?? []].flat().filter((id): id is string => !!id)
+        const files = await readTags(
+          songs.length ? { songs } : { albums: [String(this.$route.params.id)] },
+        )
         if (this.left) return
         rememberSounds(files)
         this.files = inTrackOrder(files)

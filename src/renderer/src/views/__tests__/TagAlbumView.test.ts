@@ -422,6 +422,28 @@ describe('matching', () => {
     expect(sent().changes.map(({ id }: { id: string }) => id)).toEqual(['a', 'b'])
   })
 
+  it('leads on to the songs left out once the others are saved, and only to them', async () => {
+    const links = () => wrapper.findAll('a').map((a) => [a.text(), a.attributes('href')])
+    const rest = t('tagging.single.rest', { n: 1 }, 1)
+    const pairs = { ...match().pairs, b: { ...match().pairs.b!, fit: 'other' as const } }
+    vi.mocked(loadRelease).mockResolvedValue(match({ pairs }))
+    await open()
+    await pick()
+    expect(links().map(([text]) => text)).not.toContain(rest)
+    vi.mocked(readTags).mockResolvedValue([file('a', {}, { albumId: 'new' })])
+    await click(t('common.save'))
+    expect(links()).toContainEqual([rest, '/tools/albums/new/songs?song=b'])
+    // The one for all of them, beside the edition, could not be clicked now.
+    expect(links().map(([text]) => text)).not.toContain(t('tagging.single.title'))
+  })
+
+  it('has nothing left to lead to when every song was saved', async () => {
+    await open()
+    await pick()
+    await click(t('common.save'))
+    expect(wrapper.html()).not.toContain('songs?song=')
+  })
+
   it('writes into a song once somebody says which track it is', async () => {
     const found = match()
     found.pairs.b!.fit = 'other'

@@ -30,7 +30,7 @@ Three habits save trouble later:
 Listen to it first. If it really is another song:
 
 1. Open the album under "Edit tags" and pick the right edition. Untick the wrong song and save, so that the others stay together.
-2. Open the album again and choose "Match songs one by one". Pick the right album for that song and "Leave as it is" for all others, then save.
+2. Choose "Match the remaining song", pick the right album for it and save.
 3. Choose "Rename files", and the song moves to the folder of its own album.
 
 If the button is not there because all songs seem to fit, the song is probably right where it is.

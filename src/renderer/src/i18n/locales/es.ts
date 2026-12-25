@@ -836,6 +836,7 @@ export default {
     },
     single: {
       title: 'Identificar canciones una a una',
+      rest: 'Asignar la canción restante | Asignar {n} canciones restantes',
       intro:
         'Beacon busca cada canción por separado: cuál es y en qué álbum salió. No se escribe nada hasta que guardes.',
       empty: 'Ya no quedan canciones en este álbum.',

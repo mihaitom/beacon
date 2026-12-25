@@ -831,6 +831,7 @@ export default {
     },
     single: {
       title: 'Associer les morceaux un par un',
+      rest: 'Associer le morceau restant | Associer les {n} morceaux restants',
       intro:
         'Beacon recherche chaque morceau séparément : lequel c’est et sur quel album il est sorti. Rien n’est écrit avant l’enregistrement.',
       empty: 'Il n’y a plus de morceaux dans cet album.',

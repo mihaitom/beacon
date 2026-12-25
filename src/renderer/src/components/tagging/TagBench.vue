@@ -116,7 +116,8 @@
                 :class="{ 'tag-bench__match--old': !!picking }"
               >
                 <tag-verdict v-slot="{ verdict }" :files="files" :match="match">
-                  <slot name="verdict" :verdict="verdict" />
+                  <!-- In here it could no longer be clicked. -->
+                  <slot v-if="!saved" name="verdict" :verdict="verdict" />
                 </tag-verdict>
                 <tag-what-changes
                   v-if="taking.length"
@@ -216,6 +217,7 @@
           name="actions"
           :album-name="name"
           :saved="!!saved"
+          :left-out="without"
           :saving="saving"
           :dirty="dirty"
           :editing="step === 'edit' && files.length > 0"

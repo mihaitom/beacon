@@ -28,7 +28,7 @@
         {{ $t('tagging.single.title') }}
       </v-btn>
     </template>
-    <template #actions="{ albumName, saved, saving, dirty, editing }">
+    <template #actions="{ albumName, saved, saving, dirty, editing, leftOut }">
       <!-- By the tags as they are saved: with changes open it would name
            - them after the old ones. -->
       <v-btn
@@ -40,6 +40,17 @@
         @click="renameFiles(albumName)"
       >
         {{ $t('tagging.rename.menu') }}
+      </v-btn>
+      <!-- Only them: the others have just been put right. -->
+      <v-btn
+        v-if="saved && leftOut.length"
+        variant="tonal"
+        rounded="pill"
+        prepend-icon="mdi-music-note-plus"
+        :disabled="saving"
+        :to="{ name: 'tag-songs', params: { id: albumId }, query: { song: leftOut } }"
+      >
+        {{ $t('tagging.single.rest', { n: $n(leftOut.length) }, leftOut.length) }}
       </v-btn>
       <v-btn
         v-if="saved"

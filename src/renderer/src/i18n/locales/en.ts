@@ -821,6 +821,7 @@ export default {
     },
     single: {
       title: 'Match songs one by one',
+      rest: 'Match the remaining song | Match {n} remaining songs',
       intro:
         'Beacon looks up each song by itself: what it is and which album it came out on. Nothing is written until you save.',
       empty: 'There are no songs left in this album.',
