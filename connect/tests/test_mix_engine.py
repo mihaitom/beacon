@@ -396,6 +396,11 @@ def test_an_excerpt_is_cut_by_its_decoder_and_nothing_else():
     assert "-af" not in excerpt
 
 
+def test_a_deck_waits_for_a_restarting_media_server_as_a_single_song_does():
+    cmd = me.decode_cmd("http://nav/stream", 0.0)
+    assert cmd[cmd.index("-reconnect_delay_max") + 1] == streamer._PATIENT_DELAY_MAX
+
+
 def test_an_excerpt_is_analysed_within_its_bounds_only():
     out = MixItem("a", 0, duration=300.0, start=100.0, end=120.0)
     inn = MixItem("b", 1, duration=300.0, start=60.0, end=80.0)

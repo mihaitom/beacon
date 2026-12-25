@@ -47,6 +47,12 @@ class SongsAhead:
     task: asyncio.Task | None = None
     # The last fetch that failed: which song, and when.
     failed: tuple[str, float] | None = None
+    # Never tried again, or a long mix would be fetched in part over and over.
+    too_large: set[str] = field(default_factory=set)
+
+
+class _TooLargeError(Exception):
+    pass
 
 
 def held_track(session, song_id: str) -> Track | None:
@@ -72,7 +78,9 @@ def keep(session, current: str | None, following: str | None) -> None:
     if ahead.task is not None and ahead.fetching != following:
         ahead.task.cancel()
         ahead.task = None
-    if following is None or following in ahead.held or ahead.task is not None:
+    if following is None or following in ahead.held or following in ahead.too_large:
+        return
+    if ahead.task is not None:
         return
     failed_id, failed_at = ahead.failed or (None, 0.0)
     if failed_id == following and time.monotonic() - failed_at < _RETRY_SECONDS:
@@ -93,6 +101,9 @@ async def _fetch(session, song_id: str) -> None:
         url = await asyncio.to_thread(session.media.get_stream_url, song_id)
         ahead.held[song_id] = HeldSong(track, await _download(url))
         logger.debug(f"[ahead] {track.artist} — {track.title} is here")
+    except _TooLargeError:
+        logger.info(f"[ahead] {song_id} is too large to fetch ahead")
+        ahead.too_large.add(song_id)
     except Exception as e:
         # Its type alone: httpx puts the address, login included, in the text.
         logger.info(f"[ahead] Fetching {song_id} ahead failed: {type(e).__name__}")
@@ -117,11 +128,13 @@ async def _download(url: str) -> Any:
             kind = response.headers.get("content-type", "")
             if kind.startswith("text/") or "json" in kind or "xml" in kind:
                 raise ValueError("not audio")
+            if int(response.headers.get("content-length", 0)) > _MAX_BYTES:
+                raise _TooLargeError
             size = 0
             async for chunk in response.aiter_bytes():
                 size += len(chunk)
                 if size > _MAX_BYTES:
-                    raise ValueError("too large")
+                    raise _TooLargeError
                 file.write(chunk)
         if not size:
             raise ValueError("empty")

@@ -169,7 +169,7 @@ def decode_cmd(url: str, start: float, end: float | None = None) -> list[str]:
     An excerpt's fades are the mixer's (_take_float()), not an ffmpeg
     filter's - see pcm_decode_cmd()."""
     duration = None if end is None else end - start
-    return pcm_decode_cmd(url, start, duration, channels=2, rate=SAMPLE_RATE)
+    return pcm_decode_cmd(url, start, duration, channels=2, rate=SAMPLE_RATE, patient=True)
 
 
 class DeckLike(Protocol):

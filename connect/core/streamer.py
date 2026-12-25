@@ -135,13 +135,18 @@ _HTTP_RECONNECT_ARGS = [
 
 
 def pcm_decode_cmd(
-    url: str, start: float, duration: float | None, channels: int, rate: int
+    url: str,
+    start: float,
+    duration: float | None,
+    channels: int,
+    rate: int,
+    patient: bool = False,
 ) -> list[str]:
     """`url` decoded to raw s16le PCM on stdout, from `start` for
     `duration` seconds (to the end if None). Filter-free: the bundled ffmpeg
     has only the components its contract names, and a missing one fails
-    the whole decode."""
-    http = http_input_args(url)
+    the whole decode. patient: see _HTTP_RECONNECT_ARGS."""
+    http = http_input_args(url, patient)
     seek = ["-ss", f"{start:.3f}"] if start > 0 else []
     length = ["-t", f"{max(duration, 0.0):.3f}"] if duration is not None else []
     return [

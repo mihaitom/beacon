@@ -697,7 +697,7 @@ describe('AudioEngine', () => {
       await vi.advanceTimersByTimeAsync(1000)
       audio.dispatchEvent(new Event('playing'))
 
-      // A fresh set of five attempts, not one more on top of the first —
+      // A fresh set of six attempts, not one more on top of the first —
       // still no error, where four extra attempts on the same budget would
       // have exhausted it.
       for (let i = 0; i < 6; i++) {
@@ -2236,7 +2236,7 @@ describe('AudioEngine', () => {
       })
 
       it('keeps trying for a track that plays on between drops', async () => {
-        // The same five attempts, reset by playback actually getting
+        // The same six attempts, reset by playback actually getting
         // somewhere — a long track on a flaky connection is not a broken
         // one.
         const onEnded = vi.fn()

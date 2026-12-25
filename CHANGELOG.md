@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - A better file can replace the one you have: favourites, playlists and plays stay, and the old file is kept for 30 days
   - Songs of one album in several folders are put together
 - While tagging and importing, you can listen to a song or an album to hear whether the match is right. A song of your library can then be played whole
-- **Casts play on while the media server restarts**, for example for an update. Beacon fetches the next song ahead, so even a song change in that time is not heard. The app's own player waits longer for the server too, instead of skipping the song
+- **Music on your speakers keeps playing while the media server restarts**, for example for an update. Beacon waits for the server and has the next song loaded already, so the change to it works too. Only during a song you started yourself can a longer outage be heard as a pause. Playback in the app itself now waits about half a minute for the server instead of skipping the song that is playing
 - Tools > Duplicates marks WAV and AIFF files another program damaged while tagging, so that they end in noise, and suggests another copy
 
 ### Changed

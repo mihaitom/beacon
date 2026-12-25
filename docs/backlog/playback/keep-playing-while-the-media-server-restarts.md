@@ -5,14 +5,19 @@ watched on a real speaker during a real update.
 
 Built: a cast fetches its next song ahead as a whole file
 (`connect/core/song_ahead.py`), ffmpeg waits out a 502, 503 or 504 while a
-cast song plays (22 s measured, for FLAC, MP3 and AAC), and the app's own player no longer skips a song
-because a retry was answered with an error.
+song is cast, with transitions too (22 s measured, for FLAC, MP3 and AAC), and
+the app's own player no longer skips a song because a retry was answered with
+an error.
 
 ## Not covered, on purpose
 
 - The first song after pressing play is read from the server directly. Its
   lead is 15 s, so a longer outage is heard as silence before it plays on.
 - Jumping to a song that is not the next one while the server is away.
+- Songs above 300 MB are not fetched ahead.
+- A server that is gone right when a cast song starts is reported, or its songs
+  skipped on a linked server, after about 11 s instead of 4. Left that way: a
+  start during an update works more often.
 - Beacon's own library in the same container: it restarts together with
   connect.
 

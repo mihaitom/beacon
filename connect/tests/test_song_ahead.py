@@ -17,18 +17,16 @@ AUDIO = b"fLaC" + bytes(200_000)
 @pytest.fixture
 async def server():
     """A media server that answers every request with `answer`."""
-    state = MagicMock(answer=(200, "audio/flac", AUDIO), requests=0)
+    state = MagicMock(answer=(200, "audio/flac", AUDIO), requests=0, announced=True)
 
     async def handle(reader, writer):
         await reader.readuntil(b"\r\n\r\n")
         state.requests += 1
         status, kind, body = state.answer
-        writer.write(
-            f"HTTP/1.1 {status} X\r\nContent-Type: {kind}\r\n"
-            f"Content-Length: {len(AUDIO) if kind == 'audio/flac' else len(body)}\r\n"
-            "Connection: close\r\n\r\n".encode()
-            + body
-        )
+        size = len(AUDIO) if kind == "audio/flac" else len(body)
+        length = f"Content-Length: {size}\r\n" if state.announced else ""
+        head = f"HTTP/1.1 {status} X\r\nContent-Type: {kind}\r\n{length}Connection: close\r\n\r\n"
+        writer.write(head.encode() + body)
         await writer.drain()
         writer.close()
 
@@ -134,3 +132,14 @@ async def test_beacons_own_library_is_not_copied(session, server, monkeypatch):
     monkeypatch.setattr(song_ahead.media_login, "is_own_library_url", lambda url: True)
     await look(session)
     assert server.requests == 0
+
+
+@pytest.mark.parametrize("announced", [True, False])
+async def test_a_song_too_large_is_tried_only_once(session, server, announced, monkeypatch):
+    monkeypatch.setattr(song_ahead, "_MAX_BYTES", 1000)
+    monkeypatch.setattr(song_ahead, "_RETRY_SECONDS", 0)
+    server.announced = announced
+    await look(session)
+    await look(session)
+    assert not session.songs_ahead.held
+    assert server.requests == 1
