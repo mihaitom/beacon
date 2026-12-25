@@ -28,6 +28,10 @@ const (
 	// Each is two minutes of a song read and decoded. More than AcoustID
 	// takes, from a network share too.
 	fingerprintsAtOnce = 3
+	// What did not answer is asked again after this part of Job.patience, then
+	// after twice as long each time: at a start of Beacon connect is only a few
+	// seconds behind the library.
+	soonest = 32
 	// After so many failures the songs are asked about one by one, in case it
 	// is one of them AcoustID stumbles over.
 	togetherFor = 3
@@ -244,7 +248,7 @@ func (j *Job) check(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if saved == 0 && (!away || !j.wait(ctx, "files")) {
+		if saved == 0 && (!away || !j.wait(ctx, "files", j.patience)) {
 			return ctx.Err()
 		}
 	}
@@ -360,13 +364,13 @@ func (j *Job) take(ctx context.Context, song store.SoundSong, gone *folders) *ta
 }
 
 // wait is false once the check is stopped.
-func (j *Job) wait(ctx context.Context, what string) bool {
+func (j *Job) wait(ctx context.Context, what string, pause time.Duration) bool {
 	j.setWaiting(what, true)
 	defer j.setWaiting(what, false)
 	select {
 	case <-ctx.Done():
 		return false
-	case <-time.After(j.patience):
+	case <-time.After(pause):
 		return true
 	}
 }
@@ -412,9 +416,10 @@ func (j *Job) judge(ctx context.Context, b []taken) ([]store.SoundCheck, error) 
 // it fails over while it answers otherwise is left out.
 func (j *Job) listen(ctx context.Context, asked []importing.SongSound) (map[string]importing.Sound, error) {
 	sounds := map[string]importing.Sound{}
-	for try := 1; len(asked) > 0; try++ {
+	pause := j.patience / soonest
+	for failures := 0; len(asked) > 0; {
 		some := asked
-		if try > togetherFor {
+		if failures >= togetherFor {
 			some = asked[:1]
 		}
 		heard, err := j.listener.Listen(ctx, some)
@@ -428,7 +433,7 @@ func (j *Job) listen(ctx context.Context, asked []importing.SongSound) (map[stri
 		if errors.Is(err, importing.ErrSoundKey) {
 			return nil, err
 		}
-		if len(some) == 1 && try > togetherFor && j.probe(ctx) == nil {
+		if failures >= togetherFor && j.probe(ctx) == nil {
 			j.log.Warn("AcoustID cannot be asked about a song", "id", some[0].ID, "err", err)
 			asked = asked[1:]
 			continue
@@ -436,8 +441,12 @@ func (j *Job) listen(ctx context.Context, asked []importing.SongSound) (map[stri
 		if ctx.Err() == nil {
 			j.log.Warn("AcoustID did not answer, asked again later", "err", err)
 		}
-		if !j.wait(ctx, "answers") {
+		if !j.wait(ctx, "answers", pause) {
 			return nil, ctx.Err()
+		}
+		// A short outage says nothing about the songs.
+		if pause = min(2*pause, j.patience); pause == j.patience {
+			failures++
 		}
 	}
 	return sounds, nil

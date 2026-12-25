@@ -518,6 +518,9 @@ MusicBrainz, so it is not part of measuring and nothing has to wait for it.
   whole, and not by measuring, which writes measured values and nothing else.
 - Stopping holds it, and starting goes on with the songs that are left. A
   restart goes on by itself. Away AcoustID or an away music folder is waited for.
+  AcoustID is asked again after two seconds, then after twice as long each time
+  up to a minute: at a start of Beacon the library is up before connect, and a
+  full minute without progress looked as if the check had stopped.
 - "Tags are right" takes a song off the list, for as long as it has the same
   title, artist and length.
 - One song never holds the others. AcoustID refuses the empty fingerprint of a

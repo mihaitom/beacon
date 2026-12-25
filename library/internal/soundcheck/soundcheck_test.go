@@ -506,3 +506,23 @@ func TestWhatWasHeardIsKeptForAsLongAsItIsTheSameSound(t *testing.T) {
 		t.Error("kept for another file")
 	}
 }
+
+// At a start of Beacon connect is not there yet when the first songs are heard.
+func TestAShortOutageIsNotWaitedOutForLong(t *testing.T) {
+	e := newEnv(t)
+	e.song("Song", store.SoundSame, "1")
+	e.ears.answer = func(n int) error {
+		if n <= 2 {
+			return errors.New("connection refused")
+		}
+		return nil
+	}
+	e.job.patience = 640 * time.Millisecond // so 20 and 40 before it answers
+	began := time.Now()
+	if st := e.check(false); st.Checked != 1 || st.Unreadable != 0 {
+		t.Errorf("%+v", st)
+	}
+	if took := time.Since(began); took >= e.job.patience {
+		t.Errorf("only after %v", took)
+	}
+}
