@@ -577,8 +577,8 @@ export default {
       untick: 'Clear selection',
       show: 'Show results',
       back: 'Back to the results',
+      start: 'Search',
       replace: {
-        title: 'Start a new search?',
         text: 'One album from the last search is still open. The new search replaces it. | {n} albums from the last search are still open. The new search replaces them.',
         confirm: 'Search again',
       },
@@ -656,12 +656,17 @@ export default {
       notWritten: 'One album was not finished. | {n} albums were not finished.',
       notWrittenHint: 'The results under Tools > Tags & files say why.',
       listen: {
-        label: 'Check by sound too',
-        way: { known: 'Use existing AcoustIDs', all: 'Listen to everything again' },
+        label: 'How closely Beacon looks',
+        way: {
+          none: 'Tags and lengths',
+          known: 'Check by sound too',
+          all: 'Listen to everything again',
+        },
         hint: {
+          none: 'Compares what the files say, and how long the songs are, with MusicBrainz. This is the fastest.',
           known:
-            'Beacon compares the songs with their tags through AcoustID. Only songs without an AcoustID are listened to, and albums whose lengths look wrong.',
-          all: 'Beacon compares the songs with their tags through AcoustID and listens to every one, even those with an AcoustID. This takes the longest.',
+            'AcoustID also says which song each file really is. Only songs without an AcoustID are listened to, and albums whose lengths look wrong.',
+          all: 'Like that, but every song is listened to, even those with an AcoustID. Also finds files whose AcoustID is wrong. This takes the longest.',
         },
         keyNeeded:
           'AcoustID needs to be connected first (Settings > Tags & files). Then you can continue.',
@@ -3257,6 +3262,7 @@ export default {
     overview: {
       tidy: '{tidy} of one album is complete | {tidy} of {albums} albums are complete',
       all: 'All albums',
+      incomplete: 'Incomplete',
       title: 'Something is missing here',
       found: 'Albums found',
       search: 'Find an album to edit',

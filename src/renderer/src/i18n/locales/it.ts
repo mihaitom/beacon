@@ -583,8 +583,8 @@ export default {
       untick: 'Annulla selezione',
       show: 'Mostra risultati',
       back: 'Torna ai risultati',
+      start: 'Cerca',
       replace: {
-        title: 'Avviare una nuova ricerca?',
         text: 'Un album dell’ultima ricerca è ancora in sospeso. La nuova la sostituisce. | {n} album dell’ultima ricerca sono ancora in sospeso. La nuova la sostituisce.',
         confirm: 'Cerca di nuovo',
       },
@@ -664,12 +664,13 @@ export default {
       notWritten: 'Un album non è stato completato. | {n} album non sono stati completati.',
       notWrittenHint: 'I risultati in Strumenti > Tag e file dicono perché.',
       listen: {
-        label: 'Controlla anche dal suono',
-        way: { known: 'Usa gli AcoustID presenti', all: 'Riascolta tutto' },
+        label: 'Quanto a fondo controlla Beacon',
+        way: { none: 'Tag e durate', known: 'Controlla anche dal suono', all: 'Riascolta tutto' },
         hint: {
+          none: 'Confronta ciò che dicono i file e la durata dei brani con MusicBrainz. È il modo più veloce.',
           known:
-            'Beacon confronta i brani con i loro tag tramite AcoustID. Vengono ascoltati solo i brani senza AcoustID e gli album le cui durate non tornano.',
-          all: 'Beacon confronta i brani con i loro tag tramite AcoustID e li ascolta tutti, anche quelli che hanno già un AcoustID. È il modo più lungo.',
+            'AcoustID dice inoltre quale brano è davvero ogni file. Vengono ascoltati solo i brani senza AcoustID e gli album le cui durate non tornano.',
+          all: 'Allo stesso modo, ma ascolta ogni brano, anche quelli che hanno già un AcoustID. Trova anche i file con un AcoustID sbagliato. È il modo più lungo.',
         },
         keyNeeded:
           'Prima bisogna collegare AcoustID (Impostazioni > Tag e file). Poi puoi continuare.',
@@ -3298,6 +3299,7 @@ export default {
     overview: {
       tidy: '{tidy} di un album è completo | {tidy} di {albums} album sono completi',
       all: 'Tutti gli album',
+      incomplete: 'Incompleti',
       title: 'Qui manca qualcosa',
       found: 'Album trovati',
       search: 'Cerca un album da modificare',

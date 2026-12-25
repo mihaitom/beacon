@@ -587,8 +587,8 @@ export default {
       untick: 'Effacer la sélection',
       show: 'Voir les résultats',
       back: 'Retour aux résultats',
+      start: 'Rechercher',
       replace: {
-        title: 'Lancer une nouvelle recherche ?',
         text: 'Un album de la dernière recherche est encore en attente. La nouvelle la remplace. | {n} albums de la dernière recherche sont encore en attente. La nouvelle la remplace.',
         confirm: 'Rechercher',
       },
@@ -666,12 +666,13 @@ export default {
       notWritten: 'Un album est resté inachevé. | {n} albums sont restés inachevés.',
       notWrittenHint: 'Les résultats sous Outils > Tags et fichiers disent pourquoi.',
       listen: {
-        label: 'Vérifier aussi au son',
-        way: { known: 'Utiliser les AcoustID présents', all: 'Tout réécouter' },
+        label: 'Précision de la vérification',
+        way: { none: 'Tags et durées', known: 'Vérifier aussi au son', all: 'Tout réécouter' },
         hint: {
+          none: 'Compare le contenu des fichiers et la durée des morceaux avec MusicBrainz. C’est le plus rapide.',
           known:
-            'Beacon compare les morceaux à leurs tags grâce à AcoustID. Seuls sont écoutés les morceaux sans AcoustID et les albums dont les durées ne correspondent pas.',
-          all: 'Beacon compare les morceaux à leurs tags grâce à AcoustID et les écoute tous, même ceux qui ont un AcoustID. C’est le plus long.',
+            'AcoustID indique en plus quel morceau est réellement chaque fichier. Seuls sont écoutés les morceaux sans AcoustID et les albums dont les durées ne correspondent pas.',
+          all: 'De même, mais écoute tous les morceaux, même ceux qui ont un AcoustID. Trouve aussi les fichiers dont l’AcoustID est faux. C’est le plus long.',
         },
         keyNeeded:
           'AcoustID doit d’abord être connecté (Paramètres > Tags et fichiers). Tu pourras ensuite continuer.',
@@ -3318,6 +3319,7 @@ export default {
     overview: {
       tidy: '{tidy} album sur un est complet | {tidy} albums sur {albums} sont complets',
       all: 'Tous les albums',
+      incomplete: 'Incomplets',
       title: 'Il manque quelque chose ici',
       found: 'Albums trouvés',
       search: 'Chercher un album à modifier',

@@ -64,7 +64,7 @@ Every file that changes is written anew, so a backup or snapshot stores all of t
 
 Often. If most songs of an album are clearly longer or shorter than MusicBrainz says, Beacon puts it under "Needs a look", however well the tags fit.
 
-For more certainty, switch on "Check by sound too" before you look up the albums. AcoustID then says which song each file really is, and an album with another song in it is put under "Needs a look" as well. "Use existing AcoustIDs" is faster, as only songs without one are listened to. "Listen to everything again" also finds files whose AcoustID is wrong. It needs a free AcoustID key, and for thousands of songs it takes hours.
+For more certainty, choose "Check by sound too" when Beacon asks how closely to look, before the search starts. AcoustID then says which song each file really is, and an album with another song in it is put under "Needs a look" as well. Only songs without an AcoustID are listened to for that. "Listen to everything again" also finds files whose AcoustID is wrong. It needs a free AcoustID key, and for thousands of songs it takes hours.
 
 AcoustID does not know every recording. If it knows none of an album's songs, Beacon says so: with rare music that is normal, with a well-known album it is worth a listen.
 

@@ -3,6 +3,7 @@
     :model-value="modelValue"
     mandatory
     class="choice-tiles"
+    :class="{ 'choice-tiles--stacked': stacked }"
     :aria-label="label"
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -33,6 +34,8 @@ export default {
     modelValue: { type: String, required: true },
     options: { type: Array as PropType<ChoiceTile[]>, required: true },
     label: { type: String, required: true },
+    /** Below each other, for hints of a sentence or two. */
+    stacked: { type: Boolean, default: false },
   },
   emits: ['update:modelValue'],
 }
@@ -46,6 +49,10 @@ export default {
   height: auto;
   overflow: visible;
   border-radius: 0;
+}
+
+.choice-tiles--stacked.v-btn-toggle {
+  grid-template-columns: 1fr;
 }
 
 .choice-tiles .v-btn {

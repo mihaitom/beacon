@@ -204,8 +204,9 @@ file at once. Writing and history are the same as for an album.
 - At most three requests a second. Free for non-commercial use.
 - Beacon has to be registered at acoustid.org first, by the maintainer.
 
-**With many albums** (2026-12-25, `tagbulk/listen.go`) it is a switch of the
-search, "Check by sound too", and confirms rather than finds:
+**With many albums** (2026-12-25, `tagbulk/listen.go`) it is a choice
+asked before the search starts (`TagSearchDialog.vue`), and confirms rather
+than finds:
 
 - What it hears is compared with the track each file was matched to. Another
   song, by title and artist and with a score of 0.9 or more, is a doubt. The

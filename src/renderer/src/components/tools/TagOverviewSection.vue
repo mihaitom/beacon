@@ -14,28 +14,20 @@
       </v-progress-circular>
       <div class="tag-overview__text">
         <h2 class="text-title-medium" role="status">{{ headline }}</h2>
-        <div v-if="page?.albums" class="tag-overview__kinds">
-          <v-chip
-            v-if="bulk"
-            :variant="lacks === 'all' ? 'flat' : 'tonal'"
-            :color="lacks === 'all' ? 'primary' : undefined"
-            :aria-pressed="lacks === 'all'"
-            @click="filter('all')"
-          >
-            {{ $t('tools.overview.all') }}
-            <strong class="tag-overview__count">{{ $n(page.albums) }}</strong>
-          </v-chip>
-          <v-chip
-            v-for="kind in kinds"
-            :key="kind.key"
-            :variant="kind.key === lacks ? 'flat' : 'tonal'"
-            :color="kind.key === lacks ? 'primary' : undefined"
-            :aria-pressed="kind.key === lacks"
-            @click="filter(kind.key)"
-          >
-            {{ $t(`tools.overview.lacks.${kind.key}`) }}
-            <strong class="tag-overview__count">{{ $n(kind.count) }}</strong>
-          </v-chip>
+        <div v-if="page?.albums" class="tag-overview__filters">
+          <div v-for="(group, index) in filters" :key="index" class="tag-overview__kinds">
+            <v-chip
+              v-for="{ key, label, count, on } in group"
+              :key="key"
+              :variant="on ? 'flat' : 'tonal'"
+              :color="on ? 'primary' : undefined"
+              :aria-pressed="on"
+              @click="filter(key)"
+            >
+              {{ label }}
+              <strong class="tag-overview__count">{{ $n(count) }}</strong>
+            </v-chip>
+          </div>
         </div>
       </div>
       <p v-if="librariesFailure" class="text-body-small text-error" role="alert">
@@ -107,7 +99,7 @@
                 :variant="run ? 'tonal' : 'flat'"
                 rounded="pill"
                 prepend-icon="mdi-tag-search-outline"
-                :disabled="loading || writing || !mayListen"
+                :disabled="loading || writing"
                 :loading="searching"
                 @click="search"
               >
@@ -116,12 +108,6 @@
             </template>
           </div>
         </div>
-
-        <tag-bulk-listen
-          v-if="bulk && albums.length"
-          v-model="listen"
-          @ready="mayListen = $event"
-        />
 
         <p v-if="searchFailure" class="text-body-medium text-error" role="alert">
           {{ searchFailure }}
@@ -191,19 +177,18 @@
       </section>
       <tag-history-section class="tag-overview__history" />
     </div>
-    <ask-dialog ref="ask" />
+    <tag-search-dialog ref="ask" />
     <library-item-menu ref="menu" />
   </div>
 </template>
 
 <script lang="ts">
 import type { RouteLocationRaw } from 'vue-router'
-import AskDialog from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import { listLibraries, type OwnLibrary } from '@/services/connect/ownLibrary'
-import { isOpen, type BulkListen, type BulkRun } from '@/services/connect/tagBulk'
+import { isOpen, type BulkRun } from '@/services/connect/tagBulk'
 import {
   ALBUM_LACKS,
   describeTagError,
@@ -215,9 +200,9 @@ import {
 } from '@/services/connect/tagging'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
-import TagBulkListen from './TagBulkListen.vue'
 import TagBulkProgress from './TagBulkProgress.vue'
 import TagHistorySection from './TagHistorySection.vue'
+import TagSearchDialog from './TagSearchDialog.vue'
 
 const PAGE = 60
 const TYPING_MS = 250
@@ -234,6 +219,13 @@ interface Place {
   opened?: number
 }
 
+interface Filter {
+  key: AlbumFilter
+  label: string
+  count: number
+  on: boolean
+}
+
 /**
  * Tags & files at a glance (docs/plans/tagging.md): how much of the library
  * is complete, the albums that lack something, each a click from the page it
@@ -245,13 +237,12 @@ interface Place {
 export default {
   name: 'TagOverviewSection',
   components: {
-    AskDialog,
     CoverArt,
     EmptyState,
     LibraryItemMenu,
-    TagBulkListen,
     TagBulkProgress,
     TagHistorySection,
+    TagSearchDialog,
   },
   props: {
     /** Whether it is the tool shown: the address is another's otherwise. */
@@ -274,9 +265,6 @@ export default {
       failure: '',
       ticked: new Set<string>(),
       searching: false,
-      listen: '' as BulkListen,
-      /** False while the songs are to be listened to and nobody can. */
-      mayListen: true,
       every: localStorage.getItem(EVERY_KEY) !== null,
       searchFailure: '',
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -312,6 +300,30 @@ export default {
       return ALBUM_LACKS.map((key) => ({ key, count: counts[key] ?? 0 })).filter(
         ({ key, count }) => count > 0 || key === this.lacks,
       )
+    },
+    /** Which albums at all, then what one of them lacks. */
+    filters(): Filter[][] {
+      if (!this.page) return []
+      const { albums, tidy } = this.page
+      const every = {
+        key: 'all' as const,
+        label: this.$t('tools.overview.all'),
+        count: albums,
+        on: this.lacks === 'all',
+      }
+      const incomplete = {
+        key: '' as const,
+        label: this.$t('tools.overview.incomplete'),
+        count: albums - tidy,
+        on: !this.lacks && !this.words,
+      }
+      const single = this.kinds.map(({ key, count }) => ({
+        key,
+        label: this.$t(`tools.overview.lacks.${key}`),
+        count,
+        on: key === this.lacks,
+      }))
+      return [this.bulk ? [every, incomplete] : [incomplete], single].filter(({ length }) => length)
     },
     /** Whether the library can search for many albums at once. */
     bulk(): boolean {
@@ -382,11 +394,12 @@ export default {
     openMenu(event: MouseEvent, album: string): void {
       void (this.$refs.menu as InstanceType<typeof LibraryItemMenu>).openAlbum(event, album)
     },
-    filter(kind: AlbumLack | 'all'): void {
+    filter(kind: AlbumFilter): void {
       clearTimeout(this.timer)
-      if (kind === 'all') this.typed = ''
+      const single = kind !== '' && kind !== 'all'
+      if (!single) this.typed = ''
       this.words = (this.typed ?? '').trim()
-      this.lacks = this.lacks === kind ? '' : kind
+      this.lacks = single && this.lacks === kind ? '' : kind
       this.show()
     },
     tick(id: string, on: boolean): void {
@@ -396,30 +409,27 @@ export default {
       this.ticked = ticked
     },
     /** Another search takes the place of what the last one found. */
-    async mayReplace(): Promise<boolean> {
+    whatIsLost(): string[] {
       const { run } = this
       const open = run?.albums.filter(isOpen).length ?? 0
-      if (!run || (!open && !run.undoable)) return true
-      return (this.$refs.ask as InstanceType<typeof AskDialog>).ask({
-        title: this.$t('tagging.bulk.replace.title'),
-        lines: [
-          open ? this.$t('tagging.bulk.replace.text', { n: this.$n(open) }, open) : '',
-          run.undoable ? this.$t('tagging.bulk.onlySingly') : '',
-        ].filter(Boolean),
-        confirm: this.$t('tagging.bulk.replace.confirm'),
-        cancel: this.$t('common.cancel'),
-      })
+      return [
+        open ? this.$t('tagging.bulk.replace.text', { n: this.$n(open) }, open) : '',
+        run?.undoable ? this.$t('tagging.bulk.onlySingly') : '',
+      ].filter(Boolean)
     },
     async search(): Promise<void> {
       // What was on the button, whatever is typed or ticked meanwhile.
       const albums = this.picked.map(({ id }) => id)
       const every = this.lacks === 'all'
       const target = albums.length ? { albums } : { lacks: this.lacks, q: this.words }
-      if (this.searching || !(await this.mayReplace())) return
+      if (this.searching) return
+      const ask = this.$refs.ask as InstanceType<typeof TagSearchDialog>
+      const listen = await ask.ask(this.searchCount, this.whatIsLost())
+      if (listen === null) return
       this.searching = true
       this.searchFailure = ''
       try {
-        await useTagBulkStore().search(target, this.listen)
+        await useTagBulkStore().search(target, listen)
         this.ticked = new Set()
         this.every = every
         if (every) localStorage.setItem(EVERY_KEY, '1')
@@ -526,6 +536,22 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.tag-overview__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.tag-overview__kinds + .tag-overview__kinds {
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid rgba(var(--v-theme-on-surface), 0.2);
+}
+
+.tag-overview__filters > :last-child {
+  flex: 1 1 0;
+  min-width: 260px;
 }
 
 .tag-overview__count {
@@ -645,6 +671,16 @@ export default {
 
 /* Measured on the tools page. */
 @container (max-width: 999px) {
+  .tag-overview__filters {
+    flex-direction: column;
+  }
+
+  .tag-overview__kinds + .tag-overview__kinds {
+    padding: 10px 0 0;
+    border-block-start: 1px solid rgba(var(--v-theme-on-surface), 0.2);
+    border-inline-start: 0;
+  }
+
   .tag-overview__columns {
     grid-template-columns: minmax(0, 1fr);
   }

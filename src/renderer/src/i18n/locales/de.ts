@@ -589,8 +589,8 @@ export default {
       untick: 'Auswahl aufheben',
       show: 'Ergebnisse ansehen',
       back: 'Zurück zum Abgleich',
+      start: 'Suchen',
       replace: {
-        title: 'Neue Suche starten?',
         text: 'Im letzten Abgleich ist noch ein Album offen. Die neue Suche ersetzt ihn. | Im letzten Abgleich sind noch {n} Alben offen. Die neue Suche ersetzt ihn.',
         confirm: 'Neu suchen',
       },
@@ -674,12 +674,13 @@ export default {
       notWritten: 'Ein Album ist nicht fertig geworden. | {n} Alben sind nicht fertig geworden.',
       notWrittenHint: 'Warum, steht unter Werkzeuge > Tags & Dateien bei den Ergebnissen.',
       listen: {
-        label: 'Auch am Klang prüfen',
-        way: { known: 'Vorhandene AcoustIDs benutzen', all: 'Alles neu hören' },
+        label: 'Wie genau Beacon prüft',
+        way: { none: 'Tags und Längen', known: 'Auch am Klang prüfen', all: 'Alles neu hören' },
         hint: {
+          none: 'Vergleicht, was in den Dateien steht und wie lang die Songs sind, mit MusicBrainz. Das geht am schnellsten.',
           known:
-            'Beacon vergleicht die Songs über AcoustID mit ihren Tags. Gehört werden nur Songs ohne AcoustID und Alben, deren Längen nicht passen.',
-          all: 'Beacon vergleicht die Songs über AcoustID mit ihren Tags und hört dafür jeden, auch die mit AcoustID. Das dauert am längsten.',
+            'AcoustID sagt dazu, welcher Song eine Datei wirklich ist. Gehört werden nur Songs ohne AcoustID und Alben, deren Längen nicht passen.',
+          all: 'Genauso, hört aber jeden Song, auch die mit AcoustID. Findet auch Dateien, deren AcoustID falsch ist. Das dauert am längsten.',
         },
         keyNeeded:
           'AcoustID muss zuerst verbunden werden (Einstellungen > Tags & Dateien). Danach kannst du fortsetzen.',
@@ -3316,6 +3317,7 @@ export default {
     overview: {
       tidy: '{tidy} von einem Album ist vollständig | {tidy} von {albums} Alben sind vollständig',
       all: 'Alle Alben',
+      incomplete: 'Unvollständig',
       title: 'Hier fehlt etwas',
       found: 'Gefundene Alben',
       search: 'Album zum Bearbeiten suchen',

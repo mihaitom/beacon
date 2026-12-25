@@ -1,115 +1,119 @@
 <template>
-  <!-- Nothing where Beacon has no key of its own at AcoustID. -->
-  <div v-if="link && link.state !== 'unavailable'" class="bulk-listen">
-    <div class="bulk-listen__row">
-      <v-switch
-        :model-value="on"
-        :label="$t('tagging.bulk.listen.label')"
-        color="primary"
-        density="compact"
-        hide-details
-        class="bulk-listen__switch"
-        @update:model-value="choose($event ? 'known' : '')"
-      />
-      <segmented-control
-        v-if="on"
-        :model-value="modelValue"
-        :options="ways"
-        :label="$t('tagging.bulk.listen.label')"
-        dense
-        @update:model-value="choose($event === 'all' ? 'all' : 'known')"
-      />
-    </div>
-    <template v-if="on">
-      <p class="text-body-small text-medium-emphasis">
-        {{ $t(`tagging.bulk.listen.hint.${modelValue}`) }}
-      </p>
-      <div v-if="link.state !== 'linked'" class="beacon-panel bulk-listen__link">
-        <h3 class="eyebrow-label panel-title">AcoustID</h3>
-        <tag-acoust-id :link="link" @update:link="link = $event" />
-      </div>
-    </template>
-  </div>
+  <v-dialog :model-value="open" max-width="480" scrollable @update:model-value="answer(null)">
+    <v-card class="beacon-dialog">
+      <v-card-title class="tag-search__title">
+        {{ $t('tagging.bulk.search', { n: $n(count) }, count) }}
+      </v-card-title>
+      <v-card-text class="tag-search__body">
+        <template v-if="mayListen">
+          <choice-tiles
+            v-model="listen"
+            :options="ways"
+            :label="$t('tagging.bulk.listen.label')"
+            stacked
+          />
+          <div v-if="listen && link?.state !== 'linked'" class="beacon-panel">
+            <h3 class="eyebrow-label panel-title">AcoustID</h3>
+            <tag-acoust-id :link="link" @update:link="link = $event" />
+          </div>
+        </template>
+        <p v-for="line in warnings" :key="line" class="text-body-medium text-warning">{{ line }}</p>
+      </v-card-text>
+      <v-card-actions>
+        <v-spacer />
+        <v-btn variant="text" @click="answer(null)">{{ $t('common.cancel') }}</v-btn>
+        <v-btn variant="text" color="primary" :disabled="!ready" @click="answer(choice)">
+          {{ $t(`tagging.bulk.${warnings.length ? 'replace.confirm' : 'start'}`) }}
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <script lang="ts">
-import type { PropType } from 'vue'
-import SegmentedControl from '@/components/SegmentedControl.vue'
+import ChoiceTiles, { type ChoiceTile } from '@/components/ChoiceTiles.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
 import type { BulkListen } from '@/services/connect/tagBulk'
 import { getAcoustId, type AcoustIdLink } from '@/services/connect/tagging'
 
-/** Whether the search for many albums compares the songs' sound with their
- * tags too, and what it goes by. `ready` says whether it can start so. */
+const WAYS: readonly { value: BulkListen; key: string; icon: string }[] = [
+  { value: '', key: 'none', icon: 'mdi-tag-text-outline' },
+  { value: 'known', key: 'known', icon: 'mdi-waveform' },
+  { value: 'all', key: 'all', icon: 'mdi-headphones' },
+]
+
+/** Asked before many albums are searched for: how closely to look, and
+ * whether what the last search found may go. */
 export default {
-  name: 'TagBulkListen',
-  components: { SegmentedControl, TagAcoustId },
-  props: {
-    modelValue: { type: String as PropType<BulkListen>, required: true },
-  },
-  emits: {
-    'update:modelValue': (listen: BulkListen) => typeof listen === 'string',
-    ready: (ready: boolean) => typeof ready === 'boolean',
-  },
+  name: 'TagSearchDialog',
+  components: { ChoiceTiles, TagAcoustId },
   data() {
-    return { link: null as AcoustIdLink | null }
+    return {
+      open: false,
+      count: 0,
+      warnings: [] as string[],
+      /** As it was chosen last, while the page is open. */
+      listen: '' as BulkListen,
+      link: null as AcoustIdLink | null,
+      resolve: null as ((listen: BulkListen | null) => void) | null,
+    }
   },
   computed: {
-    on(): boolean {
-      return this.modelValue !== ''
+    /** Not where Beacon has no key of its own at AcoustID. */
+    mayListen(): boolean {
+      return !!this.link && this.link.state !== 'unavailable'
+    },
+    choice(): BulkListen {
+      return this.mayListen ? this.listen : ''
     },
     ready(): boolean {
-      return !this.on || this.link?.state === 'linked'
+      return !this.choice || this.link?.state === 'linked'
     },
-    ways() {
-      return (['known', 'all'] as const).map((value) => ({
+    ways(): ChoiceTile[] {
+      return WAYS.map(({ value, key, icon }) => ({
         value,
-        title: this.$t(`tagging.bulk.listen.way.${value}`),
+        icon,
+        name: this.$t(`tagging.bulk.listen.way.${key}`),
+        hint: this.$t(`tagging.bulk.listen.hint.${key}`),
       }))
     },
   },
-  watch: {
-    ready: {
-      immediate: true,
-      handler(ready: boolean) {
-        this.$emit('ready', ready)
-      },
-    },
-  },
-  async created() {
-    try {
-      this.link = await getAcoustId()
-    } catch (error) {
-      console.warn('[tagging] AcoustID not asked:', error)
-    }
+  beforeUnmount() {
+    this.resolve?.(null)
   },
   methods: {
-    choose(listen: BulkListen): void {
-      this.$emit('update:modelValue', listen)
+    /** What to listen to, null when it was called off. With nothing to
+     * choose and nothing to lose it is not asked. */
+    async ask(count: number, warnings: string[]): Promise<BulkListen | null> {
+      try {
+        this.link = await getAcoustId()
+      } catch (error) {
+        console.warn('[tagging] AcoustID not asked:', error)
+      }
+      if (!this.mayListen && !warnings.length) return ''
+      this.resolve?.(null)
+      this.count = count
+      this.warnings = warnings
+      this.open = true
+      return new Promise((resolve) => (this.resolve = resolve))
+    },
+    answer(listen: BulkListen | null): void {
+      this.open = false
+      this.resolve?.(listen)
+      this.resolve = null
     },
   },
 }
 </script>
 
 <style scoped>
-.bulk-listen {
+.tag-search__title {
+  white-space: normal;
+}
+
+.tag-search__body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.bulk-listen__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 20px;
-}
-
-.bulk-listen__switch {
-  flex: none;
-}
-
-.bulk-listen__link {
-  max-width: 560px;
+  gap: 16px;
 }
 </style>

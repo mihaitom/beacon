@@ -130,6 +130,17 @@ it('filters by what is lacking, and keeps that in the address', async () => {
   expect(asked()).toMatchObject({ lacks: 'year' })
 })
 
+it('goes back from any filter to all that lack something', async () => {
+  await mountAt('/tools/tags?lacks=year&q=tidy')
+  const incomplete = wrapper
+    .findAll('.v-chip')
+    .find((c) => c.text().includes(t('tools.overview.incomplete')))!
+  await incomplete.trigger('click')
+  await flushPromises()
+  expect(asked()).toMatchObject({ lacks: '', q: '' })
+  expect(incomplete.attributes('aria-pressed')).toBe('true')
+})
+
 it('finds any album by words, whatever was filtered before', async () => {
   await mountAt('/tools/tags?lacks=year')
   vi.useFakeTimers()
@@ -270,13 +281,18 @@ describe('searching for many albums', () => {
     button(text)!.click()
     await flushPromises()
   }
+  /** The button on the page, and then the one in the dialog. */
+  const start = async (n: number, then = t('tagging.bulk.start')) => {
+    await click(label(n))
+    await click(then)
+  }
   const label = (n: number) => t('tagging.bulk.search', { n: String(n) }, n)
 
   it('is for all the filter finds, not only those listed', async () => {
     known(null)
     vi.mocked(listAlbumGaps).mockResolvedValue(page([album('1')], { total: 300 }))
     await mountAt('/tools/tags?lacks=year')
-    await click(label(300))
+    await start(300)
     expect(search).toHaveBeenCalledWith({ lacks: 'year', q: '' }, '')
     expect(router.currentRoute.value.name).toBe('tag-bulk')
   })
@@ -289,7 +305,7 @@ describe('searching for many albums', () => {
     await all.trigger('click')
     await flushPromises()
     expect(asked()).toMatchObject({ lacks: 'all', q: '' })
-    await click(label(300))
+    await start(300)
     expect(search).toHaveBeenCalledWith({ lacks: 'all', q: '' }, '')
     expect(router.currentRoute.value.fullPath).toBe('/tools/tags/results?mode=all')
 
@@ -298,18 +314,21 @@ describe('searching for many albums', () => {
     known(bulkRun([bulkAlbum('x', { state: 'done' })]))
     await mountAt()
     expect(wrapper.find('a[href="/tools/tags/results?mode=all"]').exists()).toBe(true)
-    await click(label(300))
+    await start(300)
     expect(router.currentRoute.value.fullPath).toBe('/tools/tags/results')
   })
 
-  const soundSwitch = () => wrapper.find<HTMLInputElement>('.bulk-listen input')
+  const way = (kind: string) =>
+    [...document.querySelectorAll<HTMLElement>('.choice-tiles .v-btn')].find((b) =>
+      b.textContent!.includes(t(`tagging.bulk.listen.way.${kind}`)),
+    )!
 
   it('listens to the songs as it was told to', async () => {
     known(null)
     await mountAt()
-    await soundSwitch().setValue(true)
-    await click(t('tagging.bulk.listen.way.all'))
     await click(label(1))
+    way('all').click()
+    await click(t('tagging.bulk.start'))
     expect(search).toHaveBeenLastCalledWith({ lacks: '', q: '' }, 'all')
   })
 
@@ -317,14 +336,24 @@ describe('searching for many albums', () => {
     known(null)
     vi.mocked(getAcoustId).mockResolvedValueOnce({ state: 'unlinked' })
     await mountAt()
-    expect(button(label(1))!.disabled).toBe(false)
-    await soundSwitch().setValue(true)
+    await click(label(1))
+    const blocked = () => button(t('tagging.bulk.start'))!.disabled
+    expect(blocked()).toBe(false)
+    way('known').click()
     await flushPromises()
-    expect(button(label(1))!.disabled).toBe(true)
+    expect(blocked()).toBe(true)
     expect(button(t('tagging.acoustid.connect'))).toBeTruthy()
-    await soundSwitch().setValue(false)
+    way('none').click()
     await flushPromises()
-    expect(button(label(1))!.disabled).toBe(false)
+    expect(blocked()).toBe(false)
+  })
+
+  it('starts at once where there is nothing to choose', async () => {
+    known(null)
+    vi.mocked(getAcoustId).mockResolvedValueOnce({ state: 'unavailable' })
+    await mountAt()
+    await click(label(1))
+    expect(search).toHaveBeenCalledWith({ lacks: '', q: '' }, '')
   })
 
   it('is only for the albums ticked, until the filter changes', async () => {
@@ -341,7 +370,7 @@ describe('searching for many albums', () => {
     await wrapper
       .find(`input[aria-label="${t('importing.pick', { name: 'Album 2' })}"]`)
       .setValue(true)
-    await click(label(1))
+    await start(1)
     expect(search).toHaveBeenCalledWith({ albums: ['2'] }, '')
   })
 
@@ -357,10 +386,10 @@ describe('searching for many albums', () => {
     expect(search).toHaveBeenCalled()
   })
 
-  it('does not ask when everything was decided', async () => {
+  it('has nothing to replace when everything was decided', async () => {
     known(bulkRun([bulkAlbum('x', { state: 'done' })]))
     await mountAt()
-    await click(label(1))
+    await start(1)
     expect(search).toHaveBeenCalled()
   })
 
@@ -368,7 +397,7 @@ describe('searching for many albums', () => {
     known(null)
     search.mockRejectedValue(new Error('gone'))
     await mountAt()
-    await click(label(1))
+    await start(1)
     expect(wrapper.text()).toContain('gone')
     expect(router.currentRoute.value.name).toBe('tools')
   })

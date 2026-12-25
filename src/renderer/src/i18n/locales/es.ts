@@ -586,8 +586,8 @@ export default {
       untick: 'Quitar selección',
       show: 'Ver resultados',
       back: 'Volver a los resultados',
+      start: 'Buscar',
       replace: {
-        title: '¿Iniciar otra búsqueda?',
         text: 'Queda un álbum pendiente de la última búsqueda. La nueva la sustituye. | Quedan {n} álbumes pendientes de la última búsqueda. La nueva la sustituye.',
         confirm: 'Buscar de nuevo',
       },
@@ -664,12 +664,17 @@ export default {
       notWritten: 'Un álbum quedó sin terminar. | {n} álbumes quedaron sin terminar.',
       notWrittenHint: 'Los resultados en Herramientas > Etiquetas y archivos dicen por qué.',
       listen: {
-        label: 'Comprobar también por el sonido',
-        way: { known: 'Usar los AcoustID existentes', all: 'Escuchar todo de nuevo' },
+        label: 'Con qué detalle comprueba Beacon',
+        way: {
+          none: 'Etiquetas y duraciones',
+          known: 'Comprobar también por el sonido',
+          all: 'Escuchar todo de nuevo',
+        },
         hint: {
+          none: 'Compara lo que dicen los archivos y la duración de las canciones con MusicBrainz. Es lo más rápido.',
           known:
-            'Beacon compara las canciones con sus etiquetas mediante AcoustID. Solo se escuchan las canciones sin AcoustID y los álbumes cuyas duraciones no encajan.',
-          all: 'Beacon compara las canciones con sus etiquetas mediante AcoustID y las escucha todas, también las que ya tienen AcoustID. Es lo que más tarda.',
+            'AcoustID dice además qué canción es realmente cada archivo. Solo se escuchan las canciones sin AcoustID y los álbumes cuyas duraciones no encajan.',
+          all: 'Igual, pero escucha todas las canciones, también las que ya tienen AcoustID. Encuentra además archivos con un AcoustID equivocado. Es lo que más tarda.',
         },
         keyNeeded:
           'Primero hay que conectar AcoustID (Ajustes > Etiquetas y archivos). Después puedes continuar.',
@@ -3306,6 +3311,7 @@ export default {
     overview: {
       tidy: '{tidy} de un álbum está completo | {tidy} de {albums} álbumes están completos',
       all: 'Todos los álbumes',
+      incomplete: 'Incompletos',
       title: 'Aquí falta algo',
       found: 'Álbumes encontrados',
       search: 'Buscar un álbum para editar',

@@ -329,7 +329,8 @@ first.
 
 Tags & files, the first tab, is an overview instead
 (`components/tools/TagOverviewSection.vue`): a ring for how much is complete
-with a chip and a count per thing that is lacking, below it the albums
+with chips that carry a count - first all albums and all incomplete ones, then
+after a hairline each thing that can be lacking - below it the albums
 concerned as covers, each a link to the page it is put right on, and beside
 them the history by day. A tool with something to work through starts from
 what is there to do, in pictures, not from a column of buttons.
@@ -1088,7 +1089,10 @@ inputs.
   wash behind it: the head is one flat surface. Private or public is two tiles
   saying who sees it (`PlaylistVisibility.vue`), not a switch; the chosen one
   is marked by its outline and icon, not a fill. `ChoiceTiles.vue` is that
-  control for any choice between a few things that need a line of explanation.
+  control for any choice between a few things that need a line of explanation,
+  `stacked` where that is a sentence or two.
+- What only holds for one long job is asked in the dialog that starts it
+  (`TagSearchDialog.vue`), not set on the page beside its button.
 - Signing in to a media server looks the same on the login page and in the
   dialog that adds another one: `components/auth/` has the tiles with the
   servers' logos (`ServerTypeTiles.vue`), the Quick Connect code with its copy
