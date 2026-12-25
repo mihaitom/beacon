@@ -3459,9 +3459,9 @@ export default {
       damaged: 'Danneggiato: la fine è probabilmente rumore',
       misnamed: 'Suona come un brano diverso da quello nei tag',
       soundHint:
-        'Probabilmente una delle copie ha il nome sbagliato. Ascoltale e correggi i tag prima di decidere: la copia che resta mantiene i suoi.',
+        'Probabilmente una delle copie ha il nome sbagliato. La copia che resta mantiene i suoi tag; puoi correggerli prima o dopo.',
       acceptAllSound:
-        'I brani che suonano soltanto uguali ma hanno un altro nome restano da decidere, a meno che tu non abbia già scelto una copia.',
+        'Quando i brani suonano uguali ma hanno un altro nome, resta il file migliore, con i suoi tag. Se sembra un altro brano, lo trovi poi in Tag e file > Suona diverso.',
       suggested: 'Suggerita',
       keep: 'Tieni solo la selezionata',
       listen: 'Ascolta: {what}',

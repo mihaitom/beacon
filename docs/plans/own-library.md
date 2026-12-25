@@ -1478,8 +1478,11 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   nothing is grouped. Another version in the title keeps songs apart as
   everywhere. The copy kept keeps its tags, and the better file may be the
   one with the wrong name: so the card shows each copy's name, marks the
-  one the sound check heard as another song and leads to its tags, and
-  "Accept all suggestions" leaves these groups out unless a copy was picked.
+  one the sound check heard as another song and leads to its tags.
+  "Accept all suggestions" takes these groups too (first left out, changed
+  2026-12-25): a misnamed copy that stays is still on the sound check's list,
+  so its tags can be corrected afterwards. The question before it lists the
+  kinds with their number, and each can be left out.
 - **Not duplicates:** a group can be kept apart instead (`POST
   /duplicates/{id}/apart`). Its copies that are there are stored as pairs
   (`duplicate_apart`, migration 0010), and a search leaves out a group whose

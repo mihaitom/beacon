@@ -319,7 +319,8 @@ tab already names the tool, so nothing repeats the name, and what needs more
 words is in the help behind the "?". What it is about follows as a list or as
 cards. Lists are 1200px wide at most; covers and cards fill the page. While
 something runs, `ToolProgress.vue` says what and how far, with the ways to stop
-it. What came of an action is a toast, a question before one `AskDialog.vue`.
+it. What came of an action is a toast, a question before one `AskDialog.vue`, with a row to tick
+for each part of it that can be left out.
 A row is `WorkRow.vue` for an album and a song alike, with its actions at the
 end: an icon alone only where it is as plain as the bin. The tool is part of
 the address

@@ -3468,9 +3468,9 @@ export default {
       damaged: 'Dañado: el final probablemente es ruido',
       misnamed: 'Suena a otra canción que la que dicen sus etiquetas',
       soundHint:
-        'Seguramente una de las copias tiene el nombre equivocado. Escúchalas y corrige las etiquetas antes de decidir: la copia que se queda conserva las suyas.',
+        'Seguramente una de las copias tiene el nombre equivocado. La copia que se queda conserva sus etiquetas; puedes corregirlas antes o después.',
       acceptAllSound:
-        'Las canciones que solo suenan igual pero se llaman distinto quedan para que decidas tú, salvo que ya hayas elegido una copia.',
+        'Cuando las canciones suenan igual pero se llaman distinto, se queda el mejor archivo, con sus etiquetas. Si suena a otra canción, lo encontrarás después en Etiquetas y archivos > Suena distinto.',
       suggested: 'Sugerida',
       keep: 'Conservar solo la seleccionada',
       listen: 'Escuchar: {what}',

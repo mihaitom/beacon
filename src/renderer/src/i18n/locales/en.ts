@@ -3416,9 +3416,9 @@ export default {
       damaged: 'Damaged: the end is probably noise',
       misnamed: 'Sounds like another song than its tags say',
       soundHint:
-        'One of the copies probably has the wrong name. Listen to them and correct the tags before you decide: the copy that stays keeps its tags.',
+        'One of the copies probably has the wrong name. The copy that stays keeps its tags, and you can correct them before or after.',
       acceptAllSound:
-        'Songs that only sound the same but have other names stay for you to decide, unless you have picked a copy there.',
+        'Where songs sound the same but have other names, the better file stays, with its tags. If it was heard as another song, you find it under Tags & files > Sounds different afterwards.',
       suggested: 'Suggested',
       keep: 'Keep only the selected one',
       listen: 'Listen: {what}',

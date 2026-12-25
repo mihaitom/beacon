@@ -62,6 +62,29 @@ it('calls the open question off for another one, which has no switch left', asyn
   expect(await second).toBe(true)
 })
 
+it('answers what is left ticked, and not without any', async () => {
+  const answer = wrapper.vm.pick({
+    options: [
+      { value: 'a', label: 'A' },
+      { value: 'b', label: 'B' },
+    ],
+    ask: (picked) => question(`${picked.length} picked`),
+  })
+  await flushPromises()
+  const [a, b] = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+  const go = () =>
+    [...document.querySelectorAll('button')].find((x) => x.textContent?.trim() === 'Go')!
+  a!.click()
+  await flushPromises()
+  expect(document.body.textContent).toContain('1 picked')
+  b!.click()
+  await flushPromises()
+  expect(go().disabled).toBe(true)
+  b!.click()
+  await click('Go')
+  expect(await answer).toEqual(['b'])
+})
+
 it('answers when it goes away', async () => {
   const answer = wrapper.vm.ask(question('Sure?'))
   wrapper.unmount()

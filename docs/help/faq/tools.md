@@ -35,7 +35,7 @@ The list after the run says why. A file with a second name (a hardlink, often fr
 
 The same file, the same recording, or the same artist and title with the same sound. A radio edit or a longer intro counts too, and so does a remaster. Live, remix, extended, acoustic and instrumental versions are songs of their own.
 
-Songs that sound the same but have other names are found once "Do the tags match the sound?" under Tools > Tags & files has listened to them. One of the copies often has the wrong name then, so listen to them and correct the tags before you decide. "Accept all suggestions" leaves these groups to you unless you have picked another copy there.
+Songs that sound the same but have other names are found once "Do the tags match the sound?" under Tools > Tags & files has listened to them. One of the copies often has the wrong name then, and the copy that stays keeps its tags. "Accept all suggestions" asks which kinds of duplicates to take, and keeps the better file here too. If the sound check heard another song in it, it is listed afterwards under Tools > Tags & files > "Sounds different", where you can correct it. To keep the other copy, pick it before.
 
 Songs that are on an album and on a best-of are found as well, since they are the same recording. If you want to keep both, choose "Keep both", and the group does not come back.
 

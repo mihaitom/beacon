@@ -3483,9 +3483,9 @@ export default {
       damaged: 'Beschädigt: am Ende ist wahrscheinlich Rauschen',
       misnamed: 'Klingt nach einem anderen Song, als in den Tags steht',
       soundHint:
-        'Wahrscheinlich ist eine Kopie falsch benannt. Hör sie an und berichtige die Tags, bevor du dich entscheidest: Die Kopie, die bleibt, behält ihre Tags.',
+        'Wahrscheinlich ist eine Kopie falsch benannt. Die Kopie, die bleibt, behält ihre Tags. Berichtigen kannst du sie vorher oder nachher.',
       acceptAllSound:
-        'Songs, die nur gleich klingen, aber anders heißen, bleiben für dich zu entscheiden, außer du hast dort schon eine Kopie gewählt.',
+        'Wo Songs gleich klingen, aber anders heißen, bleibt die bessere Datei mit ihren Tags. Klingt sie nach einem anderen Song, findest du sie danach unter Tags & Dateien > Klingt anders.',
       suggested: 'Vorschlag',
       keep: 'Nur die Auswahl behalten',
       listen: 'Probehören: {what}',

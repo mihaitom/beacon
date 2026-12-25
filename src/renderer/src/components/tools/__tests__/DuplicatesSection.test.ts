@@ -110,6 +110,14 @@ function listing(groups: DuplicateGroup[], total = groups.length, apart = false)
   }
 }
 
+/** Answers as the API does, by kind and a page at a time. */
+function serve(groups: DuplicateGroup[], size = 50) {
+  vi.mocked(listDuplicates).mockImplementation(async ({ kind, offset = 0 }) => {
+    const found = groups.filter((g) => !kind || g.kind === kind)
+    return listing(found.slice(offset, offset + size), found.length)
+  })
+}
+
 function ownLibrary(id: number, name: string): OwnLibrary {
   return { id, name, folder: name, songs: 1, read: true, unavailable: false, users: [] }
 }
@@ -501,9 +509,7 @@ describe('DuplicatesSection', () => {
   })
 
   it('accepts every group the filter shows, the pick made or the suggestion, after asking', async () => {
-    vi.mocked(listDuplicates).mockImplementation(async (f) =>
-      f.offset ? listing([group('g3')], 3) : listing([group('g1'), group('g2')], 3),
-    )
+    serve([group('g1'), group('g2'), group('g3')], 2)
     vi.mocked(resolveDuplicates)
       .mockResolvedValueOnce({ kept: copy('x', 'x'), moved: [] })
       .mockRejectedValueOnce(new ConnectApiError('changed', { detail: 'changed' }))
@@ -534,15 +540,18 @@ describe('DuplicatesSection', () => {
     )
   })
 
-  it('leaves songs that only sound alike to the admin unless a copy was picked', async () => {
+  it('accepts songs that only sound alike too, and says that they keep their tags', async () => {
     const alike = (id: string): DuplicateGroup => ({ ...group(id), kind: 'sound' })
-    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g1'), alike('g2'), alike('g3')]))
+    serve([group('g1'), alike('g2'), alike('g3')])
     const { wrapper } = mountIt()
     await flushPromises()
     const radios = wrapper.findAll('input[type="radio"]')
     await radios.find((r) => (r.element as HTMLInputElement).value === 'g3-b')!.setValue(true)
     await button(wrapper, 'Accept all suggestions').trigger('click')
     await flushPromises()
+    expect(document.body.textContent + wrapper.text()).toContain(
+      i18n.global.t('tools.duplicates.acceptAllSound'),
+    )
     await wrapper
       .findAllComponents({ name: 'VBtn' })
       .filter((b) => b.text() === 'Accept all suggestions')
@@ -551,7 +560,35 @@ describe('DuplicatesSection', () => {
     await flushPromises()
     expect(vi.mocked(resolveDuplicates).mock.calls).toEqual([
       ['g1', 'g1-a'],
+      ['g2', 'g2-a'],
       ['g3', 'g3-b'],
+    ])
+  })
+
+  it('accepts only the kinds left ticked', async () => {
+    serve([{ ...group('g1'), kind: 'sound' }, group('g2'), { ...group('g3'), kind: 'exact' }])
+    const { wrapper } = mountIt()
+    await flushPromises()
+    await button(wrapper, 'Accept all suggestions').trigger('click')
+    await flushPromises()
+    const rows = [...document.body.querySelectorAll<HTMLElement>('.ask-dialog__option')]
+    const label = (kind: string) => i18n.global.t(`tools.duplicates.kindShort.${kind}`)
+    // None for a kind there is nothing of.
+    expect(rows.some((r) => r.textContent!.includes(label('audio')))).toBe(false)
+    rows
+      .find((r) => r.textContent!.includes(label('sound')))!
+      .querySelector('input')!
+      .click()
+    await flushPromises()
+    await wrapper
+      .findAllComponents({ name: 'VBtn' })
+      .filter((b) => b.text() === 'Accept all suggestions')
+      .at(-1)!
+      .trigger('click')
+    await flushPromises()
+    expect(vi.mocked(resolveDuplicates).mock.calls).toEqual([
+      ['g3', 'g3-a'],
+      ['g2', 'g2-a'],
     ])
   })
 
@@ -576,6 +613,7 @@ describe('DuplicatesSection', () => {
   })
 
   it('stops accepting when a scan starts', async () => {
+    serve([group('g1'), group('g2')])
     vi.mocked(resolveDuplicates).mockRejectedValue(new ConnectApiError('busy', { detail: 'busy' }))
     const { wrapper } = mountIt()
     await flushPromises()
@@ -632,7 +670,7 @@ describe('DuplicatesSection', () => {
     it('says whose reach the copy kept is out of, and leaves it out of accepting all', async () => {
       const far = group('g1')
       far.songs[1]!.losingIfKept = ['ann']
-      vi.mocked(listDuplicates).mockResolvedValue(listing([far, group('g2')]))
+      serve([far, group('g2')])
       const { wrapper, emit } = mountIt()
       await flushPromises()
       expect(wrapper.text()).toContain('Not visible to ann')
@@ -693,7 +731,7 @@ describe('DuplicatesSection', () => {
       const far = group('g1')
       // The suggested copy is in reach; the other one is not.
       far.songs[0]!.losingIfKept = ['ann']
-      vi.mocked(listDuplicates).mockResolvedValue(listing([far]))
+      serve([far])
       const { wrapper, emit } = mountIt()
       await flushPromises()
       expect(wrapper.text()).not.toContain('Not visible to ann')
@@ -717,9 +755,7 @@ describe('DuplicatesSection', () => {
     it('leaves out groups out of reach on every page when accepting all', async () => {
       const far = group('g1')
       far.songs[1]!.losingIfKept = ['ann']
-      vi.mocked(listDuplicates).mockImplementation(async ({ offset }) =>
-        offset ? listing([group('g2')], 2) : listing([far], 2),
-      )
+      serve([far, group('g2')], 1)
       const { wrapper } = mountIt()
       await flushPromises()
       await button(wrapper, 'Accept all suggestions').trigger('click')

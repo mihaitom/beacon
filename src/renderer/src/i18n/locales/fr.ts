@@ -3483,9 +3483,9 @@ export default {
       damaged: 'Endommagé : la fin est sans doute du bruit',
       misnamed: 'Ressemble à un autre morceau que celui de ses tags',
       soundHint:
-        'Une des copies a sans doute un mauvais nom. Écoutez-les et corrigez les tags avant de décider : la copie qui reste garde les siens.',
+        'Une des copies a sans doute un mauvais nom. La copie qui reste garde ses tags ; vous pouvez les corriger avant ou après.',
       acceptAllSound:
-        'Les morceaux qui ont seulement le même son mais un autre nom restent à décider, sauf si vous y avez déjà choisi une copie.',
+        'Quand des morceaux ont le même son mais un autre nom, le meilleur fichier reste, avec ses tags. S’il ressemble à un autre morceau, vous le trouverez ensuite sous Tags et fichiers > Son différent.',
       suggested: 'Suggérée',
       keep: 'Garder seulement la sélection',
       listen: 'Écouter : {what}',

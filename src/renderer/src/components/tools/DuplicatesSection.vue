@@ -107,12 +107,13 @@
             {{ $t('tools.duplicates.groups', { n: number(list.total) }, list.total) }}
           </span>
           <v-btn
-            v-if="list.total && !accepting && kind !== 'sound'"
+            v-if="list.total && !accepting"
             color="primary"
             variant="flat"
             rounded="pill"
             prepend-icon="mdi-check-all"
             :disabled="acting"
+            :loading="counting"
             @click="acceptAll"
           >
             {{ $t('tools.duplicates.acceptAll') }}
@@ -242,6 +243,8 @@ const FILTER_DELAY_MS = 300
 // A card's least width; as many as fit sit side by side.
 const CARD_MIN_WIDTH = 620
 const CARD_GAP = 12
+// The surest first.
+const KINDS: readonly DuplicateKind[] = ['exact', 'audio', 'tags', 'sound']
 // Rows the scroller mounts before it has measured them: a card of two copies.
 const ROW_ESTIMATE = 230
 // Groups loaded before only the rows in view are mounted (see the template).
@@ -295,8 +298,8 @@ export default {
       ROW_ESTIMATE,
       /** The copy chosen per group, the suggested one until changed. */
       keep: {} as Record<string, string>,
-      /** The groups whose copy the admin chose: keep has the suggestions too. */
-      chosen: {} as Record<string, true>,
+      /** Before asking which kinds to accept. */
+      counting: false,
       busy: false,
       resolving: null as string | null,
       parting: null as string | null,
@@ -332,10 +335,10 @@ export default {
     kinds(): SegmentedOption[] {
       return [
         { value: '', title: this.$t('tools.duplicates.all') },
-        { value: 'exact', title: this.$t('tools.duplicates.kindShort.exact') },
-        { value: 'audio', title: this.$t('tools.duplicates.kindShort.audio') },
-        { value: 'tags', title: this.$t('tools.duplicates.kindShort.tags') },
-        { value: 'sound', title: this.$t('tools.duplicates.kindShort.sound') },
+        ...KINDS.map((value) => ({
+          value,
+          title: this.$t(`tools.duplicates.kindShort.${value}`),
+        })),
       ]
     },
     hasMore(): boolean {
@@ -573,10 +576,8 @@ export default {
       for (const group of groups) {
         if (known.has(group.id)) continue
         this.groups.push(group)
-        if (!group.songs.some((s) => s.id === this.keep[group.id])) {
+        if (!group.songs.some((s) => s.id === this.keep[group.id]))
           this.keep[group.id] = group.suggested
-          delete this.chosen[group.id]
-        }
       }
     },
     /** A group decided on leaves the list where it is, without reloading
@@ -585,7 +586,6 @@ export default {
       this.groups = this.groups.filter((g) => g.id !== group.id)
       if (this.list) this.list = { ...this.list, total: Math.max(0, this.list.total - 1) }
       delete this.keep[group.id]
-      delete this.chosen[group.id]
     },
     observeWidth() {
       const el = this.$refs.groups as HTMLElement | undefined
@@ -617,7 +617,6 @@ export default {
       return {
         'update:kept': (id: string) => {
           this.keep[group.id] = id
-          this.chosen[group.id] = true
         },
         resolve: () => void this.resolve(group),
         apart: () => void this.keepApart(group),
@@ -724,47 +723,85 @@ export default {
         this.resolving = null
       }
     },
-    /** Every group the filter shows, each with its suggested copy or
+    /** Which kinds to accept, of those the filter shows, null when called off
+     * or when they could not be counted. */
+    async askKinds(): Promise<DuplicateKind[] | null> {
+      const filter = { library: this.library, words: this.words ?? '' }
+      this.counting = true
+      let found: { kind: DuplicateKind; count: number }[]
+      try {
+        found = (
+          await Promise.all(
+            (this.kind ? [this.kind] : KINDS).map(async (kind) => ({
+              kind,
+              count: (await listDuplicates({ ...filter, kind })).total,
+            })),
+          )
+        ).filter(({ count }) => count > 0)
+      } catch (error) {
+        this.failed(error)
+        return null
+      } finally {
+        this.counting = false
+      }
+      if (this.closed) return null
+      if (!found.length) {
+        await this.loadList()
+        return null
+      }
+      const picked = await (this.$refs.ask as InstanceType<typeof AskDialog>).pick({
+        options: found.map(({ kind, count }) => ({
+          value: kind,
+          label: this.$t(`tools.duplicates.kindShort.${kind}`),
+          count: this.$t('tools.duplicates.groups', { n: this.number(count) }, count),
+        })),
+        ask: (kinds) => {
+          const n = found.reduce((sum, f) => sum + (kinds.includes(f.kind) ? f.count : 0), 0)
+          return {
+            title: this.$t('tools.duplicates.acceptAllTitle'),
+            lines: [
+              n ? this.$t('tools.duplicates.acceptAllText', { n: this.number(n) }, n) : '',
+              this.libraries.length > 1 ? this.$t('tools.duplicates.acceptAllReach') : '',
+              kinds.includes('sound') ? this.$t('tools.duplicates.acceptAllSound') : '',
+            ].filter(Boolean),
+            confirm: this.$t('tools.duplicates.acceptAll'),
+            cancel: this.$t('common.cancel'),
+          }
+        },
+      })
+      return picked && KINDS.filter((kind) => picked.includes(kind))
+    },
+    /** Every group the filter shows, of the kinds agreed to, each with its suggested copy or
      * the one picked instead: first the whole list, so the pages do not
      * shift under the decisions; then one decision after another. A group
      * changed since the scan, or whose copies cannot be moved, is skipped,
-     * and so is one whose kept copy some account cannot see, or whose copies
-     * only sound alike and nobody picked one: those are the admin's to
-     * decide. A scan or measuring starting stops it all. */
+     * and so is one whose kept copy some account cannot see: that is
+     * the admin's to decide. A scan or measuring starting stops it all. */
     async acceptAll() {
-      const n = this.list?.total ?? 0
-      const sure = await (this.$refs.ask as InstanceType<typeof AskDialog>).ask({
-        title: this.$t('tools.duplicates.acceptAllTitle'),
-        lines: [
-          this.$t('tools.duplicates.acceptAllText', { n: this.number(n) }, n),
-          this.libraries.length > 1 ? this.$t('tools.duplicates.acceptAllReach') : '',
-          this.kind ? '' : this.$t('tools.duplicates.acceptAllSound'),
-        ].filter(Boolean),
-        confirm: this.$t('tools.duplicates.acceptAll'),
-        cancel: this.$t('common.cancel'),
-      })
-      if (!sure) return
+      const kinds = await this.askKinds()
+      if (!kinds?.length || this.closed) return
       // Through the component, so the progress shows as it moves.
       this.accepting = { done: 0, total: 0, stopping: false }
       const run = this.accepting
       let skipped = 0
       let outOfReach = 0
+      // As it was when asked, whatever is typed meanwhile.
+      const filter = { library: this.library, words: this.words ?? '' }
       try {
         const picks: [string, string][] = []
-        const filter = { kind: this.kind, library: this.library, words: this.words ?? '' }
-        let seen = 0
-        for (;;) {
-          const page = await listDuplicates({ ...filter, offset: seen })
-          seen += page.groups.length
-          for (const group of page.groups) {
-            const keep = this.keep[group.id] ?? group.suggested
-            const kept = group.songs.find((copy) => copy.id === keep)
-            if (kept?.losingIfKept?.length) outOfReach++
-            // The better file may be the one with the wrong name.
-            else if (group.kind === 'sound' && !this.chosen[group.id]) continue
-            else picks.push([group.id, keep])
+        for (const kind of kinds) {
+          let seen = 0
+          for (;;) {
+            const page = await listDuplicates({ ...filter, kind, offset: seen })
+            seen += page.groups.length
+            for (const group of page.groups) {
+              const keep = this.keep[group.id] ?? group.suggested
+              const kept = group.songs.find((copy) => copy.id === keep)
+              if (kept?.losingIfKept?.length) outOfReach++
+              else picks.push([group.id, keep])
+            }
+            if (!page.groups.length || seen >= page.total || this.closed) break
           }
-          if (!page.groups.length || seen >= page.total || this.closed) break
         }
         run.total = picks.length
         for (const [id, keep] of picks) {
