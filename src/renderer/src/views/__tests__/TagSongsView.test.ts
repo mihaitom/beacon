@@ -117,8 +117,11 @@ beforeEach(() => {
   vi.mocked(findSongs)
     .mockReset()
     .mockResolvedValue({
-      a: { clear: true, options: [optionOf('r1'), optionOf('r2')] },
-      b: { clear: false, options: [optionOf('r3')] },
+      songs: {
+        a: { clear: true, options: [optionOf('r1'), optionOf('r2')] },
+        b: { clear: false, options: [optionOf('r3')] },
+      },
+      verdicts: { a: 'other' },
     })
   vi.mocked(searchSong).mockReset()
   vi.mocked(assignSongs)

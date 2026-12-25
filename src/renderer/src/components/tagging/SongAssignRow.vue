@@ -12,7 +12,7 @@
         <p class="text-body-small text-medium-emphasis song-assign__cut" :title="file.path">
           {{ [formatDuration(file.duration || null), name].filter(Boolean).join(' · ') }}
         </p>
-        <p v-if="heard" class="text-body-small text-medium-emphasis">{{ heard }}</p>
+        <sound-says :sound="sound" :verdict="verdict" :song="likeliest" />
       </div>
     </div>
 
@@ -109,26 +109,28 @@ import {
   type FoundSong,
   type HeardSound,
   type SongOption,
+  type SoundVerdict,
   type TagFile,
 } from '@/services/connect/tagging'
 import { songsToHear } from '@/services/library/listening'
 import type { SongChoice } from '@/services/library/songAssigning'
 import { formatDuration } from '@/services/library/songFormat'
 import { fileName, valueText } from '@/services/library/tagEditing'
-import { heardAs } from '@/services/library/tagFit'
 import ListenButton from './ListenButton.vue'
 import SongOptionCard from './SongOptionCard.vue'
+import SoundSays from './SoundSays.vue'
 
 /** One file that belongs to no album with the others, and what is to
  * become of it. */
 export default {
   name: 'SongAssignRow',
-  components: { ListenButton, SongOptionCard },
+  components: { ListenButton, SongOptionCard, SoundSays },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     choice: { type: Object as PropType<SongChoice>, required: true },
     found: { type: Object as PropType<FoundSong>, default: undefined },
     sound: { type: Object as PropType<HeardSound>, default: undefined },
+    verdict: { type: String as PropType<SoundVerdict>, default: undefined },
     locked: { type: Boolean, default: false },
     busy: { type: Boolean, default: false },
     written: { type: Boolean, default: false },
@@ -153,13 +155,10 @@ export default {
     title(): string {
       return valueText(this.file.fields.title) || this.name
     },
-    heard(): string {
-      if (!this.sound) return ''
-      // The likeliest of them, which is then the first to choose.
-      const [likeliest] = this.found?.options ?? []
-      const song = likeliest ? `${likeliest.artist} - ${likeliest.title}` : heardAs(this.sound)
-      if (song) return this.$t('tagging.fit.soundsLike', { song })
-      return this.sound.songs.length ? '' : this.$t('tagging.fit.soundUnknown')
+    /** The first to choose, by the name it has there. */
+    likeliest(): string {
+      const [first] = this.found?.options ?? []
+      return first ? `${first.artist} - ${first.title}` : ''
     },
     options(): SongOption[] {
       return this.named ?? this.found?.options ?? []

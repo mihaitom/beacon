@@ -39,6 +39,7 @@
           :choice="choiceOf(file.id)"
           :found="found[file.id]"
           :sound="sounds[file.id]"
+          :verdict="verdicts[file.id]"
           :locked="!isWritable(file, hardlinks)"
           :busy="saving"
           :written="written.includes(file.id)"
@@ -115,6 +116,7 @@ import {
   type FoundSong,
   type HeardSounds,
   type MatchFile,
+  type SoundVerdict,
   type TagFile,
 } from '@/services/connect/tagging'
 import { hearSongs, soundsKept } from '@/services/library/heardSounds'
@@ -148,6 +150,7 @@ export default {
       linking: false,
       sounds: {} as HeardSounds,
       found: {} as Record<string, FoundSong>,
+      verdicts: {} as Record<string, SoundVerdict>,
       choices: {} as Record<string, SongChoice>,
       hardlinks: false,
       saving: false,
@@ -241,8 +244,10 @@ export default {
         if (this.left) return
         this.sounds = sounds
         this.stage = 'looking'
-        const found = await findSongs(files, sounds)
-        if (!this.left) this.found = found
+        const { songs, verdicts } = await findSongs(files, sounds)
+        if (this.left) return
+        this.found = songs
+        this.verdicts = verdicts
       } catch (error) {
         if (this.left) return
         if (ownLibraryErrorKey(error) === 'acoustid_key_needed') {

@@ -252,10 +252,12 @@ async def fit(req: ReleaseRequest, session: SessionState = Depends(_administrato
 async def songs(req: SongsRequest, settings: dict = Depends(_settings)):
     preferences = tag_match.Preferences.of(settings)
     try:
-        found = await song_match.heard(_files(req.files), _sounds(req.sounds), preferences)
+        files, sounds = _files(req.files), _sounds(req.sounds)
+        found = await song_match.heard(files, sounds, preferences)
     except tag_match.Unavailable as e:
         raise _musicbrainz_refusal(e) from e
-    return {"songs": found}
+    said = {f.id: tag_match.heard_against_tags(f, sounds[f.id]) for f in files if f.id in sounds}
+    return {"songs": found, "verdicts": {id: verdict for id, verdict in said.items() if verdict}}
 
 
 @router.post("/songs/search")

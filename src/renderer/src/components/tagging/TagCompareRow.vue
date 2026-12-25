@@ -26,13 +26,8 @@
           <p class="text-body-small text-medium-emphasis tag-compare-row__cut" :title="file.path">
             {{ name }}
           </p>
-          <p
-            v-if="heard"
-            class="text-body-small tag-compare-row__heard"
-            :class="sound?.songs.length ? 'text-warning' : 'text-medium-emphasis'"
-          >
-            {{ heard }}
-          </p>
+          <!-- Only where it says more than the pair does. -->
+          <sound-says v-if="fit !== 'fits'" :sound="sound" :verdict="verdict" />
         </div>
         <span class="text-body-small text-medium-emphasis tag-compare-row__time">
           {{ formatDuration(file.duration || null) }}
@@ -118,6 +113,7 @@ import type { PropType } from 'vue'
 import type {
   HeardSound,
   ReleaseTrack,
+  SoundVerdict,
   TagFile,
   TagValueChange,
   TrackFit,
@@ -125,8 +121,8 @@ import type {
 import { listeningId, songsToHear } from '@/services/library/listening'
 import { formatDuration } from '@/services/library/songFormat'
 import { fileName, valueText } from '@/services/library/tagEditing'
-import { heardAs } from '@/services/library/tagFit'
 import ListenButton from './ListenButton.vue'
+import SoundSays from './SoundSays.vue'
 import TagChangeRows from './TagChangeRows.vue'
 
 const NO_CHANGES: TagValueChange[] = []
@@ -135,7 +131,7 @@ const NO_CHANGES: TagValueChange[] = []
  * or a track there is no file for. */
 export default {
   name: 'TagCompareRow',
-  components: { ListenButton, TagChangeRows },
+  components: { ListenButton, SoundSays, TagChangeRows },
   props: {
     file: { type: Object as PropType<TagFile>, default: undefined },
     track: { type: Object as PropType<ReleaseTrack>, default: undefined },
@@ -181,12 +177,10 @@ export default {
         time: formatDuration(Math.abs(off)),
       })
     },
-    /** Only where it says more than the pair does. */
-    heard(): string {
-      if (!this.sound || this.fit === 'fits') return ''
-      const song = heardAs(this.sound)
-      if (song) return this.$t('tagging.fit.soundsLike', { song })
-      return this.sound.songs.length ? '' : this.$t('tagging.fit.soundUnknown')
+    /** Against the track; a file without one has none it could be. */
+    verdict(): SoundVerdict | undefined {
+      if (!this.sound?.sure || this.fit === 'unsure') return undefined
+      return this.fit === 'other' || this.fit === 'none' ? 'other' : 'same'
     },
   },
   methods: {
@@ -245,10 +239,6 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.tag-compare-row__heard {
-  overflow-wrap: anywhere;
 }
 
 .tag-compare-row__time {

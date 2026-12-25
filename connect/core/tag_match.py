@@ -1218,6 +1218,22 @@ def _sounds_like(sound: Sound, track: Track) -> bool | None:
     return any(_same_named(song, track) for song in named)
 
 
+def heard_against_tags(file: File, sound: Sound) -> str:
+    """Whether AcoustID surely hears the song a file's tags name: "same",
+    "other", or "" where one of them does not say."""
+    if not sound.sure or _NO_TITLE.fullmatch(file.title.strip()):
+        return ""
+    # Several are one text by now, and may each be the one it knows.
+    names = [file.artist, *re.split(r"[;,&/]", _FEATURING.sub("", file.artist))]
+    credit = [{"name": name.strip()} for name in names if name.strip()]
+    recording = mbid(file.mb_recording)
+    tagged = Track(
+        "", 0, 0, "", file.title, file.artist, 0, recording, {}, {"artist-credit": credit}
+    )
+    alike = _sounds_like(sound, tagged)
+    return "" if alike is None else "same" if alike else "other"
+
+
 def _same_named(song: dict, track: Track) -> bool:
     # MusicBrainz often files "Song (Live)" and "Song" under one sound.
     heard, listed = _title_key(song["title"])[0], _title_key(track.title)[0]

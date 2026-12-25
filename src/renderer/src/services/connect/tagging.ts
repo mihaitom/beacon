@@ -511,17 +511,21 @@ export interface FoundSong {
   options: SongOption[]
 }
 
-/** The songs heard, each with where it came out; nothing for a file nobody
- * knows. */
-export async function findSongs(
-  files: MatchFile[],
-  sounds: HeardSounds,
-): Promise<Record<string, FoundSong>> {
-  const { songs } = await fetchConnect<{ songs: Record<string, FoundSong> }>(
-    '/own-library/tagging/songs',
-    { method: 'POST', body: { files, sounds } },
-  )
-  return songs
+/** Whether AcoustID surely hears the song a file should be. */
+export type SoundVerdict = 'same' | 'other'
+
+export interface FoundSongs {
+  /** Each with where it came out; nothing for a file nobody knows. */
+  songs: Record<string, FoundSong>
+  /** Against the files' own tags; nothing where that cannot be said. */
+  verdicts: Record<string, SoundVerdict>
+}
+
+export function findSongs(files: MatchFile[], sounds: HeardSounds): Promise<FoundSongs> {
+  return fetchConnect<FoundSongs>('/own-library/tagging/songs', {
+    method: 'POST',
+    body: { files, sounds },
+  })
 }
 
 /** The same for a song by its name. */

@@ -967,3 +967,22 @@ def test_a_second_file_surely_heard_as_another_song_is_no_copy():
     other = heard_as("Somewhere")
     for sounds, fits in (({}, 2), ({"b": other}, 1)):
         assert tag_match.fitting(tracks, files, sounds)["fits"] == fits
+
+
+@pytest.mark.parametrize(
+    ("title", "artist", "sound", "verdict"),
+    [
+        ("Harbour", "The Piers", heard_as("Harbour"), "same"),
+        ("Harbor", "Somebody; The Piers", heard_as("Harbour"), "same"),
+        ("Harbour", "", heard_as("Harbour"), "same"),
+        ("Harbour", "The Piers", heard_as("Somewhere"), "other"),
+        # The same title is not the same song.
+        ("Harbour", "Somebody", heard_as("Harbour"), "other"),
+        ("Harbour", "The Piers", heard_as("Somewhere", sure=False), ""),
+        ("Track 1", "The Piers", heard_as("Harbour"), ""),
+        ("", "", heard_as("Harbour"), ""),
+        ("Harbour", "The Piers", tag_match.Sound(), ""),
+    ],
+)
+def test_a_sound_against_what_the_tags_say(title, artist, sound, verdict):
+    assert tag_match.heard_against_tags(file("a", title, artist=artist), sound) == verdict
