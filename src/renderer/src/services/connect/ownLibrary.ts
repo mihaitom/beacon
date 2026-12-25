@@ -463,7 +463,7 @@ export interface DuplicateScope {
   all?: boolean
 }
 
-export type DuplicateKind = 'exact' | 'audio' | 'tags'
+export type DuplicateKind = 'exact' | 'audio' | 'tags' | 'sound'
 
 /** A copy with what the accounts keep about it. */
 export interface DuplicateCopy {
@@ -490,6 +490,8 @@ export interface DuplicateCopy {
   losingIfKept?: string[]
   /** In a group listing: another program damaged it. */
   damaged?: boolean
+  /** The sound check heard another song than the tags name. */
+  misnamed?: boolean
 }
 
 export interface DuplicateGroup {

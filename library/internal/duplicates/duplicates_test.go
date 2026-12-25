@@ -151,6 +151,101 @@ func TestTheSameRecordingIsFoundUnderOtherTags(t *testing.T) {
 	}
 }
 
+func TestTheSameSoundIsFoundUnderOtherNames(t *testing.T) {
+	mp3 := song("mp3", "a.mp3", "mp3", "Artist", "Wrong Name", 200)
+	flac := song("flac", "b.flac", "flac", "Other", "Right Name", 200)
+	bare := song("bare", "c.mp3", "mp3", "", "", 200)
+	mp3.Sound, flac.Sound, bare.Sound = "x", "x", "x"
+	mp3.Bitrate = 128
+	all := []store.DuplicateCandidate{mp3, flac, bare}
+	groups := found(t, all, matchAll(true))
+	if len(groups) != 1 || groups[0].Kind != KindSound || len(groups[0].Songs) != 3 || groups[0].Songs[0].ID != "flac" {
+		t.Fatalf("groups %v", groups)
+	}
+	// AcoustID alone does not say so, at the same length either.
+	for name, fp := range map[string]Fingerprints{"unlike": matchAll(false), "not compared": nil} {
+		if groups := found(t, all, fp); len(groups) != 0 {
+			t.Errorf("%s: %v", name, groups)
+		}
+	}
+	flac.Title = "Right Name (Live)"
+	if groups := found(t, []store.DuplicateCandidate{mp3, flac}, matchAll(true)); len(groups) != 0 {
+		t.Errorf("another version: %v", groups)
+	}
+	flac.Title, flac.Sound = "Right Name", "y"
+	if groups := found(t, []store.DuplicateCandidate{mp3, flac}, matchAll(true)); len(groups) != 0 {
+		t.Errorf("another sound: %v", groups)
+	}
+}
+
+// The copies that share their tags are one group, and the one kept of them
+// goes on to be compared.
+func TestASongUnderAnotherNameIsFoundBesideCopiesByTheirTags(t *testing.T) {
+	songs := []store.DuplicateCandidate{
+		song("a", "a.mp3", "mp3", "Artist", "Song", 200),
+		song("b", "b.flac", "flac", "Artist", "Song", 200),
+		song("c", "c.mp3", "mp3", "Artist", "Wrong Name", 200),
+	}
+	for i := range songs {
+		songs[i].Sound = "x"
+	}
+	groups := found(t, songs, matchAll(true))
+	if len(groups) != 2 || groups[0].Kind != KindTags || groups[1].Kind != KindSound || !slices.Equal(ids(groups[1]), []string{"b", "c"}) {
+		t.Fatalf("groups %v", groups)
+	}
+}
+
+func TestWhatWasHeardInASongGoesIntoTheSearch(t *testing.T) {
+	e := newResolveEnv(t)
+	e.job.fp = matchAll(true)
+	a, b := e.add("a.mp3", ""), e.add("b.mp3", "")
+	e.exec(`UPDATE song SET title = 'One', artist = 'A', duration = 200 WHERE id = ?`, a)
+	e.exec(`UPDATE song SET title = 'Two', artist = 'B', duration = 200 WHERE id = ?`, b)
+	heard := func(sure bool, length float64) {
+		t.Helper()
+		var songs []store.HeardSong
+		for _, id := range []string{a, b} {
+			songs = append(songs, store.HeardSong{ID: id, Duration: length, Sound: store.Sound{ID: "x", Sure: sure}})
+		}
+		if err := e.st.SaveSounds(e.ctx, songs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	heard(false, 200)
+	if got := e.groupsFound(store.DuplicateScope{}); len(got) != 0 {
+		t.Errorf("not sure: %v", got)
+	}
+	heard(true, 100) // another file by now
+	if got := e.groupsFound(store.DuplicateScope{}); len(got) != 0 {
+		t.Errorf("heard in another length: %v", got)
+	}
+	heard(true, 200)
+	if got := e.groupsFound(store.DuplicateScope{}); len(got) != 1 {
+		t.Fatalf("found %v", got)
+	}
+	e.exec(`INSERT INTO sound_check (song_id, verdict, title, artist, artists, recording, duration, mtime, size, checked_at)
+		SELECT id, 'other', title, artist, artists, mbz_recording_id, duration, mtime, size, 0 FROM song WHERE id = ?`, a)
+	misnamed := func() (out []string) {
+		list, err := e.st.Duplicates(e.ctx, store.DuplicateFilter{Kind: KindSound, Limit: 10})
+		if err != nil || len(list.Groups) != 1 {
+			t.Fatal(list, err)
+		}
+		for _, s := range list.Groups[0].Songs {
+			if s.Misnamed {
+				out = append(out, s.ID)
+			}
+		}
+		return out
+	}
+	if got := misnamed(); !slices.Equal(got, []string{a}) {
+		t.Errorf("misnamed %v", got)
+	}
+	e.exec(`UPDATE song SET title = 'Two' WHERE id = ?`, a)
+	if got := misnamed(); len(got) != 0 {
+		t.Errorf("still misnamed under its new name: %v", got)
+	}
+}
+
 // Real files: the same bytes are one group, a hardlink is no copy at all.
 func TestTheSameFileIsFoundAndAHardlinkIsNot(t *testing.T) {
 	dir := t.TempDir()

@@ -43,8 +43,9 @@ func (s *Store) SongsAddedSince(ctx context.Context, since int64) ([]DuplicateCa
 
 func (s *Store) candidates(ctx context.Context, where string, args ...any) ([]DuplicateCandidate, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.library_id, l.path, s.path, s.suffix, s.bitrate,
-		s.size, s.mtime, s.duration, s.artist, s.title, s.mbz_recording_id
-		FROM song s JOIN library l ON l.id = s.library_id WHERE `+where+` ORDER BY s.library_id, s.path`, args...)
+		s.size, s.mtime, s.duration, s.artist, s.title, s.mbz_recording_id, COALESCE(h.acoustid, '')
+		FROM song s JOIN library l ON l.id = s.library_id
+		LEFT JOIN song_sound h ON h.song_id = s.id AND h.sure AND abs(h.duration - s.duration) < 1 WHERE `+where+` ORDER BY s.library_id, s.path`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +54,7 @@ func (s *Store) candidates(ctx context.Context, where string, args ...any) ([]Du
 	for rows.Next() {
 		var c DuplicateCandidate
 		if err := rows.Scan(&c.ID, &c.LibraryID, &c.LibraryPath, &c.Path, &c.Suffix, &c.Bitrate,
-			&c.Size, &c.Mtime, &c.Duration, &c.Artist, &c.Title, &c.Recording); err != nil {
+			&c.Size, &c.Mtime, &c.Duration, &c.Artist, &c.Title, &c.Recording, &c.Sound); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

@@ -534,6 +534,47 @@ describe('DuplicatesSection', () => {
     )
   })
 
+  it('leaves songs that only sound alike to the admin unless a copy was picked', async () => {
+    const alike = (id: string): DuplicateGroup => ({ ...group(id), kind: 'sound' })
+    vi.mocked(listDuplicates).mockResolvedValue(listing([group('g1'), alike('g2'), alike('g3')]))
+    const { wrapper } = mountIt()
+    await flushPromises()
+    const radios = wrapper.findAll('input[type="radio"]')
+    await radios.find((r) => (r.element as HTMLInputElement).value === 'g3-b')!.setValue(true)
+    await button(wrapper, 'Accept all suggestions').trigger('click')
+    await flushPromises()
+    await wrapper
+      .findAllComponents({ name: 'VBtn' })
+      .filter((b) => b.text() === 'Accept all suggestions')
+      .at(-1)!
+      .trigger('click')
+    await flushPromises()
+    expect(vi.mocked(resolveDuplicates).mock.calls).toEqual([
+      ['g1', 'g1-a'],
+      ['g3', 'g3-b'],
+    ])
+  })
+
+  it('names each copy that only sounds alike, and leads to its tags', async () => {
+    const alike: DuplicateGroup = { ...group('g1'), kind: 'sound' }
+    alike.songs[0] = { ...alike.songs[0]!, title: 'Wrong Name', albumId: 'al-b', misnamed: true }
+    vi.mocked(listDuplicates).mockResolvedValue(listing([alike, group('g2')]))
+    const { wrapper } = mountIt()
+    await flushPromises()
+    const copies = wrapper.findAll('.dupes__copy')
+    expect(copies[0]!.text()).toContain('Artist – Wrong Name')
+    expect(copies[0]!.text()).toContain(i18n.global.t('tools.duplicates.misnamed'))
+    expect(copies[1]!.text()).not.toContain(i18n.global.t('tools.duplicates.misnamed'))
+    const links = wrapper
+      .findAllComponents({ name: 'VBtn' })
+      .map((b) => b.props('to') as unknown)
+      .filter(Boolean)
+    expect(links).toEqual([
+      { name: 'tag-album', params: { id: 'al-b' } },
+      { name: 'tag-album', params: { id: 'al' } },
+    ])
+  })
+
   it('stops accepting when a scan starts', async () => {
     vi.mocked(resolveDuplicates).mockRejectedValue(new ConnectApiError('busy', { detail: 'busy' }))
     const { wrapper } = mountIt()

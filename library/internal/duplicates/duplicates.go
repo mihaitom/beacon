@@ -29,6 +29,7 @@ const (
 	KindExact = "exact" // the same file
 	KindAudio = "audio" // the same recording, by its MusicBrainz id
 	KindTags  = "tags"  // the same artist, title and length
+	KindSound = "sound" // the same audio under other names
 )
 
 // Fingerprints compares two songs' audio, for lengths too far apart to
@@ -83,13 +84,14 @@ func (g Group) stored() store.DuplicateGroup {
 // progress is told how far a search is: its phase, and done of total in it.
 type progress func(phase string, done, total int)
 
-// search runs the three passes, each over what the one before left:
+// search runs the four passes, each over what the one before left:
 //
 //  1. exact: the same content (size, then a hash of the whole file),
 //     anywhere in the libraries. Hardlinks of one file are one file.
 //  2. audio: songs sharing a MusicBrainz recording id, of the same length
 //     as the copy kept.
 //  3. tags: the same primary artist and title, of the same length.
+//  4. sound: AcoustID knows them as one, and the fingerprints agree.
 //
 // "The same length" is within 2 s, or any length when the fingerprints
 // show the same recording, or an edit of it (a radio edit, a longer
@@ -142,10 +144,12 @@ func search(ctx context.Context, songs []store.DuplicateCandidate, fp Fingerprin
 
 	// 3. The same tags.
 	var byTags [][]*candidate
+	var unlike []*candidate
 	index = map[string]int{}
 	for _, c := range remaining {
 		key := tagKey(c)
 		if key == "" {
+			unlike = append(unlike, c)
 			continue
 		}
 		i, ok := index[key]
@@ -162,8 +166,46 @@ func search(ctx context.Context, songs []store.DuplicateCandidate, fp Fingerprin
 		}
 		report("compare", i+1, len(byTags))
 		for _, set := range splitByLength(ctx, g, false, fp) {
+			unlike = append(unlike, set[0])
 			if len(set) > 1 {
 				groups = append(groups, Group{Kind: KindTags, Songs: set})
+			}
+		}
+	}
+
+	// 4. The same sound, whatever the tags say.
+	if fp == nil {
+		return groups, nil
+	}
+	var bySound [][]*candidate
+	index = map[string]int{}
+	for _, c := range unlike {
+		if c.Sound == "" {
+			continue
+		}
+		i, ok := index[c.Sound]
+		if !ok {
+			i = len(bySound)
+			index[c.Sound] = i
+			bySound = append(bySound, nil)
+		}
+		bySound[i] = append(bySound[i], c)
+	}
+	bySound = slices.DeleteFunc(bySound, func(g []*candidate) bool { return len(g) < 2 })
+	// AcoustID files two songs under one id now and then, so both are always
+	// compared here, also at the same length. What calls itself another
+	// version stays apart as everywhere.
+	alike := func(c, top *candidate) bool {
+		return c.version == top.version && fp.Match(ctx, c.DuplicateCandidate, top.DuplicateCandidate)
+	}
+	for i, g := range bySound {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		report("compare", i+1, len(bySound))
+		for _, set := range split(g, alike) {
+			if len(set) > 1 {
+				groups = append(groups, Group{Kind: KindSound, Songs: set})
 			}
 		}
 	}
@@ -272,11 +314,17 @@ func keepFirst(top *candidate, cs []*candidate) []*candidate {
 }
 
 // splitByLength splits songs taken for one into sets of the same song and
-// length as each set's best copy, first in it. It goes on over the rest,
-// so with the best copy an outlier (another edit) the duplicates among
-// the others are still found. allowMissing lets a song of no known length
-// join.
+// length. allowMissing lets a song of no known length join.
 func splitByLength(ctx context.Context, songs []*candidate, allowMissing bool, fp Fingerprints) [][]*candidate {
+	return split(songs, func(c, top *candidate) bool {
+		return sameSong(c, top) && sameLength(ctx, c, top, allowMissing, fp)
+	})
+}
+
+// split makes sets of songs that are the same as each set's best copy, first
+// in it. It goes on over the rest, so with the best copy an outlier (another
+// edit) the duplicates among the others are still found.
+func split(songs []*candidate, same func(c, top *candidate) bool) [][]*candidate {
 	pool := slices.Clone(songs)
 	var out [][]*candidate
 	for len(pool) > 0 {
@@ -287,7 +335,7 @@ func splitByLength(ctx context.Context, songs []*candidate, allowMissing bool, f
 			if c == top {
 				continue
 			}
-			if sameSong(c, top) && sameLength(ctx, c, top, allowMissing, fp) {
+			if same(c, top) {
 				set = append(set, c)
 			} else {
 				rest = append(rest, c)

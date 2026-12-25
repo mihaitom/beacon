@@ -3428,11 +3428,13 @@ export default {
         exact: 'Mismo archivo',
         audio: 'Misma grabación',
         tags: 'Mismas etiquetas',
+        sound: 'Mismo sonido',
       },
       kinds: {
         exact: 'El mismo archivo',
         audio: 'La misma grabación',
         tags: 'Mismo artista y título',
+        sound: 'Suena igual, pero se llama distinto',
       },
       filter: 'Título, artista, álbum o ruta',
       groups: '{n} grupo | {n} grupos',
@@ -3450,6 +3452,11 @@ export default {
         '{done} grupos resueltos. | {done} grupos resueltos, {skipped} omitidos (cambiados desde el último escaneo o imposibles de mover).',
       keepWhich: 'Qué copia de {title} conservar',
       damaged: 'Dañado: el final probablemente es ruido',
+      misnamed: 'Suena a otra canción que la que dicen sus etiquetas',
+      soundHint:
+        'Seguramente una de las copias tiene el nombre equivocado. Escúchalas y corrige las etiquetas antes de decidir: la copia que se queda conserva las suyas.',
+      acceptAllSound:
+        'Las canciones que solo suenan igual pero se llaman distinto quedan para que decidas tú, salvo que ya hayas elegido una copia.',
       suggested: 'Sugerida',
       keep: 'Conservar solo la seleccionada',
       listen: 'Escuchar: {what}',

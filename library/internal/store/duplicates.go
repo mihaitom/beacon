@@ -27,6 +27,8 @@ type DuplicateCandidate struct {
 	Title       string
 	// MusicBrainz recording id, "" when the tags have none.
 	Recording string
+	// AcoustID's id of what was heard in it, "" where that is not sure.
+	Sound string
 }
 
 // DuplicateCandidates lists the present songs of these libraries, of all
@@ -276,6 +278,8 @@ type DuplicateSong struct {
 	Ratings    int
 	Plays      int
 	Playlists  int
+	// The sound check heard another song than the tags name.
+	Misnamed bool
 }
 
 // DuplicateListing is a page of groups.
@@ -414,7 +418,8 @@ const (
 // duplicateSongColumns are a DuplicateSong of song s in library l.
 const duplicateSongColumns = `s.id, s.library_id, l.name, l.path, s.path, s.suffix,
 	s.bitrate, s.sample_rate, s.bit_depth, s.size, s.mtime, s.duration, s.title, s.artist, s.album, s.album_id,
-	` + songFavourites + `, ` + songRatings + `, ` + songPlays + `, ` + songPlaylists
+	` + songFavourites + `, ` + songRatings + `, ` + songPlays + `, ` + songPlaylists + `,
+	EXISTS (SELECT 1 FROM sound_check c WHERE c.song_id = s.id AND c.verdict = 'other' AND NOT c.accepted AND ` + judged + `)`
 
 func scanDuplicateSongs(rows *sql.Rows, err error) ([]DuplicateSong, error) {
 	if err != nil {
@@ -426,7 +431,7 @@ func scanDuplicateSongs(rows *sql.Rows, err error) ([]DuplicateSong, error) {
 		var d DuplicateSong
 		if err := rows.Scan(&d.ID, &d.LibraryID, &d.LibraryName, &d.LibraryPath, &d.Path, &d.Suffix,
 			&d.Bitrate, &d.SampleRate, &d.BitDepth, &d.Size, &d.Mtime, &d.Duration, &d.Title, &d.Artist, &d.Album, &d.AlbumID,
-			&d.Favourites, &d.Ratings, &d.Plays, &d.Playlists); err != nil {
+			&d.Favourites, &d.Ratings, &d.Plays, &d.Playlists, &d.Misnamed); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

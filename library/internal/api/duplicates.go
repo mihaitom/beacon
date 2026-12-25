@@ -165,13 +165,15 @@ type DuplicateCopy struct {
 	// Damaged (tagwrite.ErrBroken), so not the one to keep. In a group
 	// listing only.
 	Damaged bool `json:"damaged"`
+	// It sounds like another song than its tags name.
+	Misnamed bool `json:"misnamed"`
 }
 
 func copyOf(d store.DuplicateSong) DuplicateCopy {
 	return DuplicateCopy{LosingIfKept: []string{}, ID: d.ID, LibraryID: d.LibraryID, Library: d.LibraryName, Path: d.Path, Suffix: d.Suffix,
 		Bitrate: d.Bitrate, SampleRate: d.SampleRate, BitDepth: d.BitDepth, Size: d.Size,
 		Duration: d.Duration, Title: d.Title, Artist: d.Artist, Album: d.Album, AlbumID: d.AlbumID,
-		Favourites: d.Favourites, Ratings: d.Ratings, Plays: d.Plays, Playlists: d.Playlists}
+		Favourites: d.Favourites, Ratings: d.Ratings, Plays: d.Plays, Playlists: d.Playlists, Misnamed: d.Misnamed}
 }
 
 func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
@@ -185,7 +187,7 @@ func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
 		f.Library = id
 	}
 	switch f.Kind {
-	case "", duplicates.KindExact, duplicates.KindAudio, duplicates.KindTags:
+	case "", duplicates.KindExact, duplicates.KindAudio, duplicates.KindTags, duplicates.KindSound:
 	default:
 		return nil, badBody("unknown kind")
 	}

@@ -107,7 +107,7 @@
             {{ $t('tools.duplicates.groups', { n: number(list.total) }, list.total) }}
           </span>
           <v-btn
-            v-if="list.total && !accepting"
+            v-if="list.total && !accepting && kind !== 'sound'"
             color="primary"
             variant="flat"
             rounded="pill"
@@ -295,6 +295,8 @@ export default {
       ROW_ESTIMATE,
       /** The copy chosen per group, the suggested one until changed. */
       keep: {} as Record<string, string>,
+      /** The groups whose copy the admin chose: keep has the suggestions too. */
+      chosen: {} as Record<string, true>,
       busy: false,
       resolving: null as string | null,
       parting: null as string | null,
@@ -333,6 +335,7 @@ export default {
         { value: 'exact', title: this.$t('tools.duplicates.kindShort.exact') },
         { value: 'audio', title: this.$t('tools.duplicates.kindShort.audio') },
         { value: 'tags', title: this.$t('tools.duplicates.kindShort.tags') },
+        { value: 'sound', title: this.$t('tools.duplicates.kindShort.sound') },
       ]
     },
     hasMore(): boolean {
@@ -572,6 +575,7 @@ export default {
         this.groups.push(group)
         if (!group.songs.some((s) => s.id === this.keep[group.id])) {
           this.keep[group.id] = group.suggested
+          delete this.chosen[group.id]
         }
       }
     },
@@ -581,6 +585,7 @@ export default {
       this.groups = this.groups.filter((g) => g.id !== group.id)
       if (this.list) this.list = { ...this.list, total: Math.max(0, this.list.total - 1) }
       delete this.keep[group.id]
+      delete this.chosen[group.id]
     },
     observeWidth() {
       const el = this.$refs.groups as HTMLElement | undefined
@@ -610,7 +615,10 @@ export default {
     },
     cardEvents(group: DuplicateGroup) {
       return {
-        'update:kept': (id: string) => (this.keep[group.id] = id),
+        'update:kept': (id: string) => {
+          this.keep[group.id] = id
+          this.chosen[group.id] = true
+        },
         resolve: () => void this.resolve(group),
         apart: () => void this.keepApart(group),
         listen: (copy: DuplicateCopy) => void this.listen(copy),
@@ -720,8 +728,9 @@ export default {
      * the one picked instead: first the whole list, so the pages do not
      * shift under the decisions; then one decision after another. A group
      * changed since the scan, or whose copies cannot be moved, is skipped,
-     * and so is one whose kept copy some account cannot see: that one is
-     * the admin's to decide. A scan or measuring starting stops it all. */
+     * and so is one whose kept copy some account cannot see, or whose copies
+     * only sound alike and nobody picked one: those are the admin's to
+     * decide. A scan or measuring starting stops it all. */
     async acceptAll() {
       const n = this.list?.total ?? 0
       const sure = await (this.$refs.ask as InstanceType<typeof AskDialog>).ask({
@@ -729,6 +738,7 @@ export default {
         lines: [
           this.$t('tools.duplicates.acceptAllText', { n: this.number(n) }, n),
           this.libraries.length > 1 ? this.$t('tools.duplicates.acceptAllReach') : '',
+          this.kind ? '' : this.$t('tools.duplicates.acceptAllSound'),
         ].filter(Boolean),
         confirm: this.$t('tools.duplicates.acceptAll'),
         cancel: this.$t('common.cancel'),
@@ -750,6 +760,8 @@ export default {
             const keep = this.keep[group.id] ?? group.suggested
             const kept = group.songs.find((copy) => copy.id === keep)
             if (kept?.losingIfKept?.length) outOfReach++
+            // The better file may be the one with the wrong name.
+            else if (group.kind === 'sound' && !this.chosen[group.id]) continue
             else picks.push([group.id, keep])
           }
           if (!page.groups.length || seen >= page.total || this.closed) break
@@ -842,6 +854,10 @@ export default {
 
 .dupes__libraries {
   flex: 0 1 420px;
+}
+
+.dupes__kinds {
+  flex-wrap: wrap;
 }
 
 .dupes__kinds :deep(.segmented__option) {

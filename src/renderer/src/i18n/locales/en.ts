@@ -3376,11 +3376,13 @@ export default {
         exact: 'Same file',
         audio: 'Same recording',
         tags: 'Same tags',
+        sound: 'Same sound',
       },
       kinds: {
         exact: 'The same file',
         audio: 'The same recording',
         tags: 'The same artist and title',
+        sound: 'Sounds the same under another name',
       },
       filter: 'Title, artist, album or path',
       groups: '{n} group | {n} groups',
@@ -3398,6 +3400,11 @@ export default {
         '{done} groups resolved. | {done} groups resolved, {skipped} skipped (changed since the last scan, or could not be moved).',
       keepWhich: 'Which copy of {title} to keep',
       damaged: 'Damaged: the end is probably noise',
+      misnamed: 'Sounds like another song than its tags say',
+      soundHint:
+        'One of the copies probably has the wrong name. Listen to them and correct the tags before you decide: the copy that stays keeps its tags.',
+      acceptAllSound:
+        'Songs that only sound the same but have other names stay for you to decide, unless you have picked a copy there.',
       suggested: 'Suggested',
       keep: 'Keep only the selected one',
       listen: 'Listen: {what}',

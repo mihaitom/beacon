@@ -13,6 +13,7 @@ import 'vuetify/styles'
 import '@/stores/auth'
 import { i18n } from '@/i18n'
 import type { TagFile } from '@/services/connect/tagging'
+import TagAlbumForm from '../TagAlbumForm.vue'
 import TagBench from '../TagBench.vue'
 
 let wrapper: VueWrapper
@@ -62,10 +63,11 @@ it('scrolls on after it was saved, and lets nothing be changed', async () => {
   const box = main.getBoundingClientRect()
   const under = () =>
     document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) as Element
-  expect(under().closest('.tag-bench__content')).toBeTruthy()
+  const form = wrapper.findComponent(TagAlbumForm).element
+  expect(form.contains(under())).toBe(true)
 
   bench.saved = 'Saved'
   await flushPromises()
-  expect(under().closest('.tag-bench__content')).toBeNull()
+  expect(form.contains(under())).toBe(false)
   expect(main.contains(under())).toBe(true)
 })

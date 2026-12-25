@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - The next song is loaded ahead, so the change to it works too. Only during a song you started yourself can a longer outage be heard as a pause
   - Restarting the Beacon that plays to the speakers still stops the music, also when it plays from its own library
   - Without a speaker, Beacon now waits about half a minute for the server instead of skipping the song that is playing
+- Tools > Duplicates also finds copies that sound the same but have other names, once Beacon has listened to your songs, and leads you to their tags, since one of the names is often wrong
 - Tools > Duplicates marks WAV and AIFF files another program damaged while tagging, so that they end in noise, and suggests another copy
 
 ### Changed

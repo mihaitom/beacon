@@ -3439,11 +3439,13 @@ export default {
         exact: 'Gleiche Datei',
         audio: 'Gleiche Aufnahme',
         tags: 'Gleiche Tags',
+        sound: 'Gleicher Klang',
       },
       kinds: {
         exact: 'Dieselbe Datei',
         audio: 'Dieselbe Aufnahme',
         tags: 'Gleicher Künstler und Titel',
+        sound: 'Klingt gleich, heißt aber anders',
       },
       filter: 'Titel, Künstler, Album oder Pfad',
       groups: '{n} Gruppe | {n} Gruppen',
@@ -3461,6 +3463,11 @@ export default {
         '{done} Gruppen aufgelöst. | {done} Gruppen aufgelöst, {skipped} übersprungen (seit dem letzten Scan geändert oder nicht verschiebbar).',
       keepWhich: 'Welche Kopie von {title} behalten',
       damaged: 'Beschädigt: am Ende ist wahrscheinlich Rauschen',
+      misnamed: 'Klingt nach einem anderen Song, als in den Tags steht',
+      soundHint:
+        'Wahrscheinlich ist eine Kopie falsch benannt. Hör sie an und berichtige die Tags, bevor du dich entscheidest: Die Kopie, die bleibt, behält ihre Tags.',
+      acceptAllSound:
+        'Songs, die nur gleich klingen, aber anders heißen, bleiben für dich zu entscheiden, außer du hast dort schon eine Kopie gewählt.',
       suggested: 'Vorschlag',
       keep: 'Nur die Auswahl behalten',
       listen: 'Probehören: {what}',

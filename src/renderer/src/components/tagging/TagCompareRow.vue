@@ -9,7 +9,7 @@
         <v-checkbox-btn
           v-if="writes"
           :model-value="included"
-          :disabled="file.locked === 'unreadable'"
+          :disabled="closed || file.locked === 'unreadable'"
           :aria-label="$t('tagging.fit.write', { title })"
           color="primary"
           density="compact"
@@ -167,6 +167,7 @@ export default {
     included: { type: Boolean, default: true },
     locked: { type: Boolean, default: false },
     busy: { type: Boolean, default: false },
+    closed: { type: Boolean, default: false },
     /** Its new values are in the file. */
     written: { type: Boolean, default: false },
     /** It waits in the import folder. */

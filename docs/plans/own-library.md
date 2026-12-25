@@ -577,9 +577,10 @@ them. The library makes the hard part easier: it holds every account's
 listening itself, so nothing has to be looked up through the Subsonic API
 or guessed from a path.
 
-- **Three kinds**: the same file (hash), the same recording (audio
+- **Four kinds**: the same file (hash), the same recording (audio
   fingerprint), the same song by its tags (artist and title, with the
-  same length or audio, an edit included).
+  same length or audio, an edit included), and the same sound under other
+  names (below).
   Fingerprints come from chromaprint: the bundled ffmpeg's `chromaprint`
   muxer. An AcoustID key is optional and only adds the
   AcoustID ids.
@@ -1364,7 +1365,7 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
 
 - **The search** (`library/internal/duplicates`, migration
   `0007_duplicates.sql`), started by the admin, in the background, one
-  at a time: the three passes of "Duplicates" above, taken over from
+  at a time: the passes of "Duplicates" above, the first three taken over from
   beacon-tools with its thresholds. The same file is the same bytes:
   only files of a size another one has too are read and hashed, so a
   library without such copies is barely touched, and a hardlink of a file
@@ -1468,6 +1469,17 @@ start in `start.sh` and the image, `test-library.yml`, Dependabot for Go.
   meanwhile drops out without a word, a refusal (changed, busy, running,
   move failed) says why. Functional only; the polish comes once the
   feature stands.
+- **The same sound under other names** (kind `sound`, migration 0050): a
+  fourth pass over the best copy of each set so far and the songs without
+  tags. It groups by the AcoustID the sound check or the tagging stored
+  (`song_sound`, only the sure ones) and asks AcoustID nothing. AcoustID
+  files two songs under one id now and then, so the fingerprints of the
+  files themselves always decide, also at the same length; without them
+  nothing is grouped. Another version in the title keeps songs apart as
+  everywhere. The copy kept keeps its tags, and the better file may be the
+  one with the wrong name: so the card shows each copy's name, marks the
+  one the sound check heard as another song and leads to its tags, and
+  "Accept all suggestions" leaves these groups out unless a copy was picked.
 - **Not duplicates:** a group can be kept apart instead (`POST
   /duplicates/{id}/apart`). Its copies that are there are stored as pairs
   (`duplicate_apart`, migration 0010), and a search leaves out a group whose

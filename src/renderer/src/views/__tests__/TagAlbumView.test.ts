@@ -30,9 +30,12 @@ import { getBulkRelease } from '@/services/connect/tagBulk'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { emitter } from '@/emitter'
 import { assignSongs, NotWritten } from '@/services/library/songAssigning'
+import { useLibraryStore } from '@/stores/library'
+import { usePlaybackStore } from '@/stores/playback'
 import { useTaggingStore } from '@/stores/tagging'
 import appRouter from '@/router'
 import { useAuthStore } from '@/stores/auth'
+import ListenButton from '@/components/tagging/ListenButton.vue'
 import TagAlbumForm from '@/components/tagging/TagAlbumForm.vue'
 import TagCompare from '@/components/tagging/TagCompare.vue'
 import TagMatchSearch from '@/components/tagging/TagMatchSearch.vue'
@@ -853,6 +856,36 @@ describe('what is shown is what gets written', () => {
     await flushPromises()
     await click(t('common.cancel'))
     expect(body()).toBe(false)
+  })
+
+  it('can still be listened to once it is saved, but not changed', async () => {
+    const getSong = vi.fn(async (id: string) => ({ id }))
+    vi.spyOn(useLibraryStore(), 'client').mockReturnValue({ getSong } as never)
+    const album = vi.spyOn(usePlaybackStore(), 'startPreview').mockResolvedValue(undefined as never)
+    const song = vi
+      .spyOn(usePlaybackStore(), 'startTracksPreview')
+      .mockResolvedValue(undefined as never)
+    await open()
+    await pick()
+    await click(t('common.save'))
+    expect(document.body.textContent).toContain(t('tagging.savedHint'))
+    // They may be of another album by now, so not by the one they were read as.
+    await click(t('library.preview'))
+    expect(album).toHaveBeenCalledWith([{ id: 'a' }, { id: 'b' }])
+
+    const listen = compare().findComponent(ListenButton)
+    expect(listen.element.closest('[inert]')).toBeNull()
+    await listen.trigger('click')
+    await flushPromises()
+    expect(song).toHaveBeenCalledWith([{ id: 'a' }])
+
+    const open_ = (part: { element: Element }) =>
+      [...part.element.querySelectorAll('input, button[aria-haspopup]')].filter(
+        (el) => !el.closest('[inert]') && !(el as HTMLInputElement).disabled,
+      )
+    expect(open_(compare())).toEqual([])
+    expect(open_(whatChanges())).toEqual([])
+    expect(open_(wrapper.findComponent(TagMatchSearch))).toEqual([])
   })
 
   it('keeps ticks and pairs when the open edition is clicked again', async () => {

@@ -157,6 +157,8 @@ export default {
     hardlinks: { type: Boolean, default: false },
     /** The pairs are being worked out anew. */
     busy: { type: Boolean, default: false },
+    /** Saved: only to be looked at and listened to. */
+    closed: { type: Boolean, default: false },
     /** The songs whose files have their new values by now. */
     written: { type: Array as PropType<string[]>, default: () => [] },
     /** Songs nothing is done to, by id. */
@@ -255,7 +257,8 @@ export default {
         changes: this.changesOf.get(file.id),
         included: !this.leftOut.includes(file.id),
         locked: !isWritable(file, this.hardlinks),
-        busy: this.busy,
+        busy: this.busy || this.closed,
+        closed: this.closed,
         written: this.written.includes(file.id),
         waiting: this.waiting,
       }

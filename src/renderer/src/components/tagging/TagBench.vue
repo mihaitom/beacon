@@ -28,11 +28,7 @@
           <h1 ref="heading" tabindex="-1" class="detail-title tag-bench__title">{{ name }}</h1>
           <p class="text-body-medium text-medium-emphasis">{{ subtitle }}</p>
         </div>
-        <preview-button
-          v-if="files.length && !closed"
-          :load="() => songsToHear(files, !!source.waiting)"
-          :song-count="files.length"
-        />
+        <preview-button v-if="files.length && !shut" :load="hear" :song-count="files.length" />
       </header>
 
       <main class="tag-bench__body">
@@ -45,7 +41,7 @@
         <template v-else>
           <!-- Kept while it is typed by hand: back means back to the same
              - list. Other words typed make it another search.
-             - Once saved nothing can be changed. Not the scrolling elements
+             - Once saved nothing can be changed, only listened to. Not the scrolling elements
              - themselves are inert: those would not take the wheel. -->
           <div v-if="searchFiles.length" v-show="step === 'match'" class="tag-bench__editions">
             <tag-match-search
@@ -61,7 +57,7 @@
             />
           </div>
           <div class="tag-bench__main" :class="{ 'tag-bench__main--wide': step !== 'match' }">
-            <div class="tag-bench__content" :inert="closed || undefined">
+            <div class="tag-bench__content" :inert="shut || undefined">
               <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
               <p v-if="note" class="text-body-medium text-medium-emphasis" role="status">
                 {{ note }}
@@ -80,7 +76,12 @@
                   {{ $t('tagging.unwritable', { n: $n(unwritable) }, unwritable) }}
                 </p>
               </slot>
-              <tag-hardlinks v-if="hardlinked" v-model="hardlinks" :count="hardlinked" />
+              <tag-hardlinks
+                v-if="hardlinked"
+                v-model="hardlinks"
+                :count="hardlinked"
+                :inert="closed || undefined"
+              />
               <tag-album-form
                 v-if="step === 'edit'"
                 v-model:album="albumEdits"
@@ -89,6 +90,7 @@
                 :hardlinks="hardlinks"
                 :known-artists="knownArtists"
                 :waiting="source.waiting"
+                :inert="closed || undefined"
                 @menu="openMenu"
               />
               <tag-review
@@ -129,6 +131,7 @@
                   :cover="cover"
                   :cover-state="coverState"
                   :cover-mode="coverMode"
+                  :inert="closed || undefined"
                   @update:cover-mode="coverMode = $event as CoverMode"
                 />
                 <tag-compare
@@ -138,6 +141,7 @@
                   :sounds="sounds"
                   :hardlinks="hardlinks"
                   :busy="pairing || !!picking"
+                  :closed="closed"
                   :written="written"
                   :left-out="without"
                   :waiting="source.waiting"
@@ -280,8 +284,9 @@ import {
   type TagFile,
 } from '@/services/connect/tagging'
 import { soundsKept } from '@/services/library/heardSounds'
-import { songsToHear } from '@/services/library/listening'
+import { songsToHear, songToHear } from '@/services/library/listening'
 import { assignSongs, describeNotAssigned } from '@/services/library/songAssigning'
+import type { Song } from '@/types/library'
 import { countryName } from '@/services/library/releaseCountries'
 import {
   albumChanges,
@@ -414,6 +419,11 @@ export default {
     closed(): boolean {
       return this.asking || this.saving || !!this.saved
     },
+    /** Not even listened to: while the files are written, and what was
+     * imported is no longer where it waited. */
+    shut(): boolean {
+      return this.closed && (!this.saved || this.saving || !!this.source.waiting)
+    },
     subtitle(): string {
       if (this.step === 'match' && this.match) return this.releaseLine
       const [file] = this.files
@@ -528,7 +538,6 @@ export default {
     if (this.onDeleted) emitter.off('songsDeleted', this.onDeleted)
   },
   methods: {
-    songsToHear,
     openMenu(event: MouseEvent, file: TagFile): void {
       if (!this.source.waiting) {
         void (this.$refs.libraryMenu as InstanceType<typeof LibraryItemMenu>).openSong(
@@ -561,6 +570,12 @@ export default {
       } finally {
         if (!this.left) this.loading = false
       }
+    },
+    /** Once saved each by itself: they may be of another album by now. */
+    async hear(): Promise<Song[]> {
+      if (!this.saved) return songsToHear(this.files, !!this.source.waiting)
+      const songs = this.files.filter(({ locked }) => locked !== 'unreadable')
+      return (await Promise.all(songs.map(({ id }) => songToHear(id)))).flat()
     },
     async go(step: Step): Promise<void> {
       if (this.closed) return
