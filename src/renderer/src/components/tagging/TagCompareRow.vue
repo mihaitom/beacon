@@ -28,8 +28,12 @@
           <p class="text-body-small text-medium-emphasis tag-compare-row__cut" :title="file.path">
             {{ name }}
           </p>
-          <!-- Only where it says more than the pair does. -->
-          <sound-says v-if="fit !== 'fits'" :sound="sound" :verdict="verdict" />
+          <!-- On a song that fits, a sound AcoustID does not know is no doubt. -->
+          <sound-says
+            v-if="fit !== 'fits' || sound?.songs.length"
+            :sound="sound"
+            :verdict="verdict"
+          />
         </div>
         <span class="text-body-small text-medium-emphasis tag-compare-row__time">
           {{ formatDuration(file.duration || null) }}

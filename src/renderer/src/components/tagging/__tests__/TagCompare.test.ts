@@ -115,24 +115,32 @@ describe('TagCompare', () => {
     expect(none).toContain(t('tagging.pair.none'))
   })
 
-  it('says what a song sounds like where that is not the track', () => {
+  it('says what a song sounds like, and that nobody knows it only where it does not fit', () => {
     const song = { id: 'r', title: 'Satisfy You', artists: [{ id: '', name: 'Puff Daddy' }] }
     const sounds = {
       a: { id: 'x', sure: true, songs: [{ id: 'q', title: '', artists: [] }, song] },
       b: { id: '', sure: false, songs: [] },
       c: { id: 'x', sure: true, songs: [song] },
+      d: { id: '', sure: false, songs: [] },
     }
-    const match = matchOf(3, { a: ['t1', 'other'], b: ['t2', 'length'], c: ['t3', 'fits'] })
-    const [other, unknown, fits] = rowsOf(
+    const match = matchOf(4, {
+      a: ['t1', 'other'],
+      b: ['t2', 'length'],
+      c: ['t3', 'fits'],
+      d: ['t4', 'fits'],
+    })
+    const [other, unknown, fits, rare] = rowsOf(
       mountIt(
-        ['a', 'b', 'c'].map((id) => fileOf(id)),
+        ['a', 'b', 'c', 'd'].map((id) => fileOf(id)),
         match,
         sounds,
       ),
     )
     expect(other).toContain(t('tagging.fit.soundsLike', { song: 'Puff Daddy - Satisfy You' }))
     expect(unknown).toContain(t('tagging.fit.soundUnknown'))
-    expect(fits).not.toContain('Puff Daddy')
+    // Not gone once the right release is picked.
+    expect(fits).toContain(t('tagging.fit.soundsLike', { song: 'Puff Daddy - Satisfy You' }))
+    expect(rare).not.toContain(t('tagging.fit.soundUnknown'))
   })
 
   it('does not bury a few files under a box set', async () => {
