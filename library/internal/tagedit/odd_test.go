@@ -150,25 +150,64 @@ func TestID3TagsLeftAlone(t *testing.T) {
 
 // An MP3's APE tag (what mp3gain writes) is not the one read, and stays.
 func TestAnAPETagInAnMP3Stays(t *testing.T) {
-	item := func(key, value string) string {
-		b := binary.LittleEndian.AppendUint32(nil, uint32(len(value)))
-		return string(b) + "\x00\x00\x00\x00" + key + "\x00" + value
-	}
-	items := item("MP3GAIN_MINMAX", "012,210") + item("REPLAYGAIN_TRACK_GAIN", "-3.0 dB")
-	footer := binary.LittleEndian.AppendUint32([]byte("APETAGEX"), 2000)
-	footer = binary.LittleEndian.AppendUint32(footer, uint32(len(items)+32))
-	footer = binary.LittleEndian.AppendUint32(footer, 2)
-	footer = append(footer, make([]byte, 12)...)
-	path := mp3With(t, id3Tag(4, frame4("TIT2", "\x03Tone")), items+string(footer))
+	gain, loud := apeText("MP3GAIN_MINMAX", "012,210"), apeText("REPLAYGAIN_TRACK_GAIN", "-3.0 dB")
+	path := mp3With(t, id3Tag(4, frame4("TIT2", "\x03Tone")), apeTag(gain, loud))
 	write(t, path, otherTitle)
 	b, _ := os.ReadFile(path)
-	for _, want := range []string{item("MP3GAIN_MINMAX", "012,210"), item("REPLAYGAIN_TRACK_GAIN", "-3.0 dB")} {
+	for _, want := range []string{gain, loud} {
 		if !bytes.Contains(b, []byte(want)) {
 			t.Errorf("%q went", want)
 		}
 	}
 	if got := read(t, path).Fields["title"]; !slices.Equal(got, []string{"Other"}) {
 		t.Errorf("title = %q", got)
+	}
+}
+
+// Its cover goes with the one shown, and all else in it stays.
+func TestAnMP3sCoverInAnAPETagIsReplacedToo(t *testing.T) {
+	old, other, new := picJPEG(t, 20), picPNG(t, 24), picJPEG(t, 28)
+	gain := apeText("MP3GAIN_MINMAX", "012,210")
+	for name, inID3 := range map[string][]byte{"only there": nil, "the same in ID3": old, "another in ID3": other} {
+		t.Run(name, func(t *testing.T) {
+			tag := []string{frame4("TIT2", "\x03Tone")}
+			shown := old
+			if inID3 != nil {
+				shown = inID3
+				tag = append(tag, frame4("APIC", "\x00"+imageType(inID3)+"\x00\x03\x00"+string(inID3)))
+			}
+			path := mp3With(t, id3Tag(4, tag...), apeTag(gain, apeItem("Cover Art (Front)", "cover.jpg\x00"+string(old), 2)))
+			has := func(part []byte) bool {
+				b, _ := os.ReadFile(path)
+				return bytes.Contains(b, part)
+			}
+			front := func() []byte {
+				b, err := FrontCover(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return b
+			}
+			if !bytes.Equal(front(), shown) {
+				t.Fatal("made with another cover")
+			}
+			write(t, path, otherTitle)
+			if !has(old) {
+				t.Error("a new title took the cover")
+			}
+			p := write(t, path, Edit{Cover: &Cover{Data: new}})
+			if !bytes.Equal(front(), new) || has(old) || !has([]byte(gain)) {
+				t.Errorf("new cover: %v, old one left: %v, gain left: %v", bytes.Equal(front(), new), has(old), has([]byte(gain)))
+			}
+			write(t, path, Edit{Cover: &Cover{Data: p.CoverBefore, Undo: true}})
+			if !bytes.Equal(front(), shown) {
+				t.Error("an undo did not bring it back")
+			}
+			write(t, path, Edit{Cover: &Cover{All: true}})
+			if front() != nil || !has([]byte(gain)) {
+				t.Error("removed, there is still one, or the rest went too")
+			}
+		})
 	}
 }
 

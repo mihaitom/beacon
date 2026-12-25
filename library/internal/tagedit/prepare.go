@@ -343,6 +343,11 @@ func check(path string, want map[string][]string, cover coverPlan, before *conte
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrCheck, err)
 	}
+	if cover.changed {
+		// An MP3 can have a second front cover in an APE tag. TagLib replaces or
+		// removes it with the one shown, or the old one would still turn up.
+		maps.DeleteFunc(before.kept, func(name string, _ int) bool { return strings.HasPrefix(name, "APE "+apeFront+" ") })
+	}
 	return before.compare(after)
 }
 

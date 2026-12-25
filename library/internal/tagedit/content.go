@@ -308,6 +308,8 @@ func (c *content) trailingTags(r *io.SectionReader, start int64, ext string) (in
 	return from, nil
 }
 
+const apeFront = "COVER ART (FRONT)"
+
 func (c *content) apeItems(b []byte, count int, all bool) error {
 	for range count {
 		if len(b) < 9 {
@@ -323,7 +325,7 @@ func (c *content) apeItems(b []byte, count int, all bool) error {
 		value := b[9+k : int64(9+k)+n]
 		text := flags&6 == 0
 		// The front and back covers are what TagLib shows as pictures.
-		if all || !text && key != "COVER ART (FRONT)" && key != "COVER ART (BACK)" {
+		if all || !text && key != apeFront && key != "COVER ART (BACK)" {
 			c.keep("APE "+key, value)
 		}
 		b = b[int64(9+k)+n:]

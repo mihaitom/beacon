@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mihaitom/beacon/library/internal/testmusic"
@@ -39,6 +40,21 @@ func dsfFile(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return p
+}
+
+func apeItem(key, value string, flags uint32) string {
+	b := binary.LittleEndian.AppendUint32(nil, uint32(len(value)))
+	return string(binary.LittleEndian.AppendUint32(b, flags)) + key + "\x00" + value
+}
+
+func apeText(key, value string) string { return apeItem(key, value, 0) }
+
+func apeTag(items ...string) string {
+	all := strings.Join(items, "")
+	footer := binary.LittleEndian.AppendUint32([]byte("APETAGEX"), 2000)
+	footer = binary.LittleEndian.AppendUint32(footer, uint32(len(all)+32))
+	footer = binary.LittleEndian.AppendUint32(footer, uint32(len(items)))
+	return all + string(append(footer, make([]byte, 12)...))
 }
 
 func syncsafeBytes(n int) []byte {
