@@ -28,6 +28,8 @@ export interface TagFile {
   fields: TagFields
   hasCover: boolean
   locked: TagLock
+  /** What AcoustID heard in it before, kept by the library. */
+  sound?: HeardSound
 }
 
 export interface TagTarget {

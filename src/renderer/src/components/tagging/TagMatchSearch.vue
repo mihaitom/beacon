@@ -52,6 +52,7 @@
 
     <div v-if="acoustid && acoustid.state !== 'unavailable'" class="tag-search__listen">
       <v-btn
+        v-if="!allHeard"
         variant="tonal"
         rounded="pill"
         prepend-icon="mdi-ear-hearing"
@@ -179,12 +180,19 @@ export default {
       asked: 0,
     }
   },
+  computed: {
+    /** AcoustID knows every one: nothing is left to listen to. */
+    allHeard(): boolean {
+      return this.files.every(({ id }) => this.sounds[id]?.id)
+    },
+  },
   watch: {
     link() {
       this.linkWrong = false
     },
   },
   created() {
+    if (Object.keys(this.sounds).length) this.sayHeard()
     // Without words of ours: the ids in the files go first.
     void this.search({})
     getAcoustId()
@@ -269,6 +277,11 @@ export default {
         if (mine === this.asked) this.searching = false
       }
     },
+    sayHeard(): number {
+      const n = Object.values(this.sounds).filter(({ songs }) => songs.length).length
+      this.heardNote = this.$t('tagging.match.heard', { n, total: this.files.length })
+      return n
+    },
     async listen(): Promise<void> {
       if (this.acoustid?.state !== 'linked') {
         this.linking = true
@@ -284,9 +297,7 @@ export default {
         if (mine !== this.asked) return
         this.sounds = sounds
         this.$emit('heard', sounds)
-        const heard = Object.values(sounds).filter(({ songs }) => songs.length).length
-        this.heardNote = this.$t('tagging.match.heard', { n: heard, total: this.files.length })
-        if (heard) await this.search({})
+        if (this.sayHeard()) await this.search({})
       } catch (error) {
         if (mine !== this.asked) return
         if (ownLibraryErrorKey(error) === 'acoustid_key_needed') {

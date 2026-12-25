@@ -451,7 +451,8 @@ func artistOf(song store.SoundSong) string {
 }
 
 func verdict(song store.SoundSong, sound importing.Sound) store.SoundCheck {
-	check := store.SoundCheck{Song: song, Verdict: store.SoundUnsure}
+	check := store.SoundCheck{Song: song, Verdict: store.SoundUnsure,
+		Sound: store.Sound{ID: sound.ID, Sure: sound.Sure, Songs: sound.Songs}}
 	var heard []struct {
 		Title   string `json:"title"`
 		Artists []struct {

@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"strconv"
@@ -182,5 +183,36 @@ func TestARunIsListedAsOneAndItsChangesWhenAsked(t *testing.T) {
 	_, out = e.do("GET", "/tagging/changes?batch=run&kind=save", login, "")
 	if changes := out["changes"].([]any); out["total"] != 2.0 || len(changes) != 2 || changes[0].(map[string]any)["batch"] != nil {
 		t.Errorf("%v", out)
+	}
+}
+
+func TestSoundsAreKeptAndToldWithTheTags(t *testing.T) {
+	e := newEnv(t)
+	login := credentials(admin, adminPw)
+	id := e.presentSong()
+	read := func() map[string]any {
+		_, out := e.do("POST", "/tagging/read", login, `{"songs": ["`+id+`"]}`)
+		return out["files"].([]any)[0].(map[string]any)
+	}
+	file := read()
+	if _, there := file["sound"]; there {
+		t.Errorf("heard already: %v", file)
+	}
+	keep := func(sound string) {
+		t.Helper()
+		body := fmt.Sprintf(`{"songs": [{"id": "gone", "duration": 1, "sound": %s}, {"id": "%s", "duration": %v, "sound": %s}]}`,
+			sound, id, file["duration"], sound)
+		if code, out := e.do("POST", "/tagging/sounds", login, body); code != http.StatusOK {
+			t.Fatalf("%d %v", code, out)
+		}
+	}
+	keep(`{"id": "x", "sure": true, "songs": [{"id": "rec", "title": "Song", "artists": []}]}`)
+	sound, _ := read()["sound"].(map[string]any)
+	if sound["id"] != "x" || sound["sure"] != true || sound["songs"].([]any)[0].(map[string]any)["title"] != "Song" {
+		t.Errorf("%v", sound)
+	}
+	keep(`{"id": "", "sure": false, "songs": []}`)
+	if _, there := read()["sound"]; there {
+		t.Error("kept though it is not known any more")
 	}
 }

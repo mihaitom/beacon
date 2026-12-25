@@ -92,6 +92,7 @@ import {
   type TagFile,
   type TagSaveRequest,
 } from '@/services/connect/tagging'
+import { rememberSounds } from '@/services/library/heardSounds'
 import { useAuthStore } from '@/stores/auth'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
@@ -192,6 +193,7 @@ export default {
         readTags({ albums: this.albumIds }),
         this.from === 'results' ? this.findRelease(albumId) : null,
       ])
+      rememberSounds(files)
       if (opening === this.opening) this.release = release
       return files
     },

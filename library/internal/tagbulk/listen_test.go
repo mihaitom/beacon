@@ -188,3 +188,31 @@ func TestTheAcoustIDIsWrittenAndFillsInOnlyWhereMissing(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// What was heard once is used by every run, but the one that hears all anew.
+func TestSongsHeardBeforeAreNotHeardAgain(t *testing.T) {
+	for how, fresh := range map[string]int{"": 0, ListenKnown: 0, ListenAll: 2} {
+		e, l := newEnv(t), &listening{knows: true}
+		e.listen(l, ListenAll)
+		l.heard, e.mb.asked = nil, nil
+		all, err := e.store.AlbumGaps(e.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.job.Search(e.ctx, all, how); err != nil {
+			t.Fatal(err)
+		}
+		e.work()
+		if known, n := l.count(); known != 0 || n != fresh {
+			t.Errorf("%q: %d known, %d fresh", how, known, n)
+		}
+		if len(e.mb.asked) != 1 || len(e.mb.asked[0].Sounds) != 2 {
+			t.Fatalf("%q: %+v", how, e.mb.asked)
+		}
+		for _, s := range e.mb.asked[0].Sounds {
+			if s.ID != newSound || !s.Sure {
+				t.Errorf("%q: %+v", how, s)
+			}
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
+	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 )
 
@@ -33,19 +34,23 @@ const fingerprintsAtOnce = 3
 
 var acoustID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
-// recognise asks for a match, with what the songs sound like where the run
-// listens.
+// recognise asks for a match, with what the songs sound like: as they were
+// heard before, and the others where the run listens.
 func (j *Job) recognise(ctx context.Context, files []tagging.File, together bool) (*importing.Match, map[string]importing.Sound, error) {
 	listener, able := j.matcher.(importing.Listener)
 	listen := j.listens()
-	if !able || listen == "" || len(files) > importing.MaxMatched {
-		match, err := j.ask(ctx, files, together, nil)
-		return match, nil, err
-	}
 	sounds := map[string]importing.Sound{}
+	if listen != ListenAll {
+		sounds = heardBefore(files)
+	}
+	if !able || listen == "" || len(files) > importing.MaxMatched {
+		match, err := j.ask(ctx, files, together, sounds)
+		return match, sounds, err
+	}
 	known := map[string]string{}
 	if listen == ListenKnown {
 		known = knownSounds(files)
+		maps.DeleteFunc(known, func(id, _ string) bool { return sounds[id].ID != "" })
 		if err := lookUp(ctx, listener, bySoundID(files, known), sounds); err != nil {
 			return nil, nil, err
 		}
@@ -75,6 +80,17 @@ func (j *Job) recognise(ctx context.Context, files []tagging.File, together bool
 	}
 	match, err = j.ask(ctx, files, together, sounds)
 	return match, sounds, err
+}
+
+// heardBefore are the sounds kept of the files.
+func heardBefore(files []tagging.File) map[string]importing.Sound {
+	out := map[string]importing.Sound{}
+	for _, f := range files {
+		if s := f.Sound; s.ID != "" {
+			out[f.ID] = importing.Sound{ID: s.ID, Sure: s.Sure, Songs: s.Songs}
+		}
+	}
+	return out
 }
 
 // unknown is how many songs AcoustID has nothing about.
@@ -121,7 +137,7 @@ func bySoundID(files []tagging.File, known map[string]string) []importing.SongSo
 }
 
 // hear has songs recognised by their fingerprints. One that cannot be
-// decoded says nothing.
+// decoded says nothing. What is heard is kept.
 func (j *Job) hear(ctx context.Context, listener importing.Listener, files []tagging.File, into map[string]importing.Sound) error {
 	prints := make([]importing.SongSound, len(files))
 	var wg sync.WaitGroup
@@ -146,7 +162,20 @@ func (j *Job) hear(ctx context.Context, listener importing.Listener, files []tag
 		return ctx.Err()
 	}
 	prints = slices.DeleteFunc(prints, func(p importing.SongSound) bool { return p.ID == "" })
-	return lookUp(ctx, listener, prints, into)
+	heard := map[string]importing.Sound{}
+	if err := lookUp(ctx, listener, prints, heard); err != nil {
+		return err
+	}
+	maps.Copy(into, heard)
+	keep := make([]store.HeardSong, len(prints))
+	for i, p := range prints {
+		s := heard[p.ID]
+		keep[i] = store.HeardSong{ID: p.ID, Duration: p.Duration, Sound: store.Sound{ID: s.ID, Sure: s.Sure, Songs: s.Songs}}
+	}
+	if err := j.store.SaveSounds(ctx, keep); err != nil {
+		j.log.Warn("what songs sound like was not kept", "err", err)
+	}
+	return ctx.Err()
 }
 
 func lookUp(ctx context.Context, listener importing.Listener, songs []importing.SongSound, into map[string]importing.Sound) error {

@@ -480,3 +480,29 @@ func TestWithoutConnectThereIsNothingToStart(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestWhatWasHeardIsKeptForAsLongAsItIsTheSameSound(t *testing.T) {
+	e := newEnv(t)
+	e.song("Same", store.SoundSame, "1")
+	e.song("Rare", "", "2")
+	e.check(false)
+	kept := func() map[string]store.Sound {
+		sounds, err := e.store.Sounds(context.Background(), []string{"Same", "Rare"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sounds
+	}
+	got := kept()
+	if len(got) != 1 || got["Same"].ID != "x" || !got["Same"].Sure || !strings.Contains(string(got["Same"].Songs), "Yesterday") {
+		t.Fatalf("%+v", got)
+	}
+	e.exec(`UPDATE song SET title = 'Other', mtime = 2 WHERE id = 'Same'`)
+	if len(kept()) != 1 {
+		t.Error("gone with the old title")
+	}
+	e.exec(`UPDATE song SET duration = 200 WHERE id = 'Same'`)
+	if len(kept()) != 0 {
+		t.Error("kept for another file")
+	}
+}

@@ -64,7 +64,7 @@ Every file that changes is written anew, so a backup or snapshot stores all of t
 
 Often. If most songs of an album are clearly longer or shorter than MusicBrainz says, Beacon puts it under "Needs a look", however well the tags fit.
 
-For more certainty, choose "Check by sound too" when Beacon asks how closely to look, before the search starts. AcoustID then says which song each file really is, and an album with another song in it is put under "Needs a look" as well. Only songs without an AcoustID are listened to for that. "Listen to everything again" also finds files whose AcoustID is wrong. It needs a free AcoustID key, and for thousands of songs it takes hours.
+For more certainty, choose "Check by sound too" when Beacon asks how closely to look, before the search starts. AcoustID then says which song each file really is, and an album with another song in it is put under "Needs a look" as well. Only songs without an AcoustID that Beacon has never heard before are listened to for that. "Listen to everything again" also finds files whose AcoustID is wrong. It needs a free AcoustID key, and for thousands of songs it takes hours.
 
 AcoustID does not know every recording. If it knows none of an album's songs, Beacon says so: with rare music that is normal, with a well-known album it is worth a listen.
 
@@ -73,6 +73,8 @@ AcoustID does not know every recording. If it knows none of an album's songs, Be
 Yes, without changing anything: Tools > Tags & files > **Do the tags match the sound?** AcoustID listens to every song, and Beacon lists those that sound like another one than their tags say. A click on the album leads to its tags.
 
 AcoustID takes a little under three songs a second, so 10,000 songs take about an hour. You can stop at any time and go on later, also after a restart, and the music plays on meanwhile. The results are kept: the next time, only new songs and those with a changed title or artist are listened to.
+
+What was heard also helps with tagging: Beacon uses it for an album's matches without listening again, also with "Tags and lengths". The check itself writes nothing, but when you save a song's tags anyway, its AcoustID goes into the file too, if it has none and the check found that the tags are right.
 
 Listen before you change anything. AcoustID is sometimes wrong too, for example with rare songs, medleys or titles in another script. "Tags are right" takes a song off the list. Songs AcoustID does not know are only counted: with rare music that is normal.
 

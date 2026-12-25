@@ -669,7 +669,7 @@ export default {
         hint: {
           none: 'Confronta ciò che dicono i file e la durata dei brani con MusicBrainz. È il modo più veloce.',
           known:
-            'AcoustID dice inoltre quale brano è davvero ogni file. Vengono ascoltati solo i brani senza AcoustID e gli album le cui durate non tornano.',
+            'AcoustID dice inoltre quale brano è davvero ogni file. Vengono ascoltati solo i brani senza AcoustID mai ascoltati prima e gli album le cui durate non tornano.',
           all: 'Allo stesso modo, ma ascolta ogni brano, anche quelli che hanno già un AcoustID. Trova anche i file con un AcoustID sbagliato. È il modo più lungo.',
         },
         keyNeeded:

@@ -221,6 +221,11 @@ def test_listening(client, own_library, library_api, heard):
     }
     assert calls[1]["url"].endswith("/library/v1/tagging/fingerprints")
     assert json.loads(calls[1]["content"]) == {"songs": ["s1", "s2"]}
+    # Kept by the library. That it has no answer here takes nothing away.
+    assert calls[2]["url"].endswith("/library/v1/tagging/sounds")
+    kept = json.loads(calls[2]["content"])["songs"]
+    assert kept[0] == {"id": "s1", "duration": 200, "sound": r.json()["sounds"]["s1"]}
+    assert [song["id"] for song in kept] == ["s1", "s2"]
 
 
 def test_listening_to_more_songs_than_the_library_takes_at_once(
@@ -236,7 +241,7 @@ def test_listening_to_more_songs_than_the_library_takes_at_once(
     r = client.post(f"{URL}/listen", json={"songs": ids})
 
     assert list(r.json()["sounds"]) == ids
-    asked = [json.loads(call["content"])["songs"] for call in calls[1:]]
+    asked = [json.loads(call["content"])["songs"] for call in calls[1:4]]
     assert [len(some) for some in asked] == [200, 200, 50]
     assert [id for some in asked for id in some] == ids
 

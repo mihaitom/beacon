@@ -808,3 +808,59 @@ func TestADamagedFileIsLocked(t *testing.T) {
 		t.Error("it was written to")
 	}
 }
+
+// heard has the sound check find a song to be what its tags say, or not.
+func (e *env) heard(f File, verdict, acoustid string) {
+	e.t.Helper()
+	songs, err := e.store.SongsToHear(e.ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for _, s := range songs {
+		if s.ID != f.ID {
+			continue
+		}
+		check := store.SoundCheck{Song: s, Verdict: verdict, Sound: store.Sound{ID: acoustid, Sure: true}}
+		if err := e.store.SaveSoundChecks(e.ctx, []store.SoundCheck{check}); err != nil {
+			e.t.Fatal(err)
+		}
+		return
+	}
+	e.t.Fatal("not to be heard")
+}
+
+func TestTheAcoustIDHeardIsWrittenWithOtherTags(t *testing.T) {
+	const own, heard = "191a993d-fa2b-4bab-b6ac-008e7272f4f3", "5246588e-2a56-4e3b-b407-2c8553eb83a3"
+	id := map[string][]string{"acoustid": {own}}
+	e := newEnv(t)
+	e.save(Request{Changes: []Change{change(e.files()["b"], id)}})
+	f := e.files()
+	e.heard(f["a"], store.SoundSame, heard)
+	e.heard(f["b"], store.SoundSame, heard)
+	e.heard(f["c"], store.SoundOther, heard)
+	e.heard(f["d"], store.SoundSame, heard)
+	f = e.files()
+	if f["a"].Sound.ID != heard {
+		t.Errorf("not told to the editor: %+v", f["a"].Sound)
+	}
+
+	// Alone it is no reason to write.
+	same := Request{Changes: []Change{change(f["a"], map[string][]string{"title": {"a"}})}}
+	if _, err := e.job.Save(e.ctx, e.guarded, same); !errors.Is(err, ErrNothing) {
+		t.Errorf("written for the id alone: %v", err)
+	}
+
+	whole := change(f["d"], both)
+	whole.Whole = true
+	c := e.save(Request{Confirm: []string{WarnSplit, WarnMerge}, Changes: []Change{
+		change(f["a"], both), change(f["b"], both), change(f["c"], both), whole}})
+	for rel, want := range map[string][]string{"One/a.flac": {heard}, "One/b.mp3": {own}, "One/c.m4a": nil, "Two/d.opus": nil} {
+		if got := e.value(rel, "ACOUSTID_ID"); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, not %v", rel, got, want)
+		}
+	}
+	e.undo(c.ID)
+	if got := e.value("One/a.flac", "ACOUSTID_ID"); len(got) > 0 {
+		t.Errorf("still there after the undo: %v", got)
+	}
+}

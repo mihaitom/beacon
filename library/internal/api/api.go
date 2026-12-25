@@ -231,6 +231,7 @@ func (s *Server) routes() map[string]route {
 		"POST /tagging/save":              {adminOnly, s.tagsSave},
 		"POST /tagging/covers":            {adminOnly, s.tagsCover},
 		"POST /tagging/fingerprints":      {adminOnly, s.tagsFingerprints},
+		"POST /tagging/sounds":            {adminOnly, s.tagsSounds},
 		"POST /tagging/paths/example":     {adminOnly, s.pathsExample},
 		"POST /tagging/paths/preview":     {adminOnly, s.pathsPreview},
 		"POST /tagging/paths/rename":      {adminOnly, s.pathsRename},

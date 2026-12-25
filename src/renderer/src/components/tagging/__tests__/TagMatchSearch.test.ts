@@ -14,8 +14,9 @@ import {
   type EditionFit,
   type MatchFile,
   type ReleaseCandidate,
+  type TagFile,
 } from '@/services/connect/tagging'
-import { forgetSounds } from '@/services/library/heardSounds'
+import { forgetSounds, rememberSounds } from '@/services/library/heardSounds'
 import TagAcoustId from '../TagAcoustId.vue'
 import TagMatchSearch from '../TagMatchSearch.vue'
 
@@ -201,6 +202,19 @@ describe('TagMatchSearch', () => {
     await listen(again)!.trigger('click')
     await flushPromises()
     expect(listenToSongs).toHaveBeenCalledOnce()
+  })
+
+  it('starts with what the library kept, and listens only for the rest', async () => {
+    const read = (id: string) => ({ id, duration: 200, sound: sounds.a }) as unknown as TagFile
+    rememberSounds([read('a')])
+    const wrapper = await mountIt()
+    expect(matchReleases).toHaveBeenLastCalledWith({ files, sounds: { a: sounds.a } })
+    await listen(wrapper)!.trigger('click')
+    await flushPromises()
+    expect(listenToSongs).toHaveBeenCalledWith(['b'], expect.any(Function))
+
+    rememberSounds([read('b')])
+    expect(listen(await mountIt())).toBeUndefined()
   })
 
   it('says of every edition how many files it fits, one after another', async () => {

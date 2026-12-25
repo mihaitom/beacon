@@ -1,14 +1,26 @@
-import { listenToSongs, type HeardSounds, type MatchFile } from '@/services/connect/tagging'
+import {
+  listenToSongs,
+  type HeardSounds,
+  type MatchFile,
+  type TagFile,
+} from '@/services/connect/tagging'
 
 /** What AcoustID heard, kept while the app runs: decoding an album takes a
- * while, and tags change nothing about its sound. */
+ * while, and tags change nothing about its sound. The library keeps it for
+ * good, but for the songs of the import folder and those AcoustID does not
+ * know. */
 
 const KEPT = 2000
 const kept = new Map<string, HeardSounds[string]>()
 
 /** With the length, as a file replaced by a better one keeps its id. */
-function keyOf({ id, duration }: MatchFile): string {
+function keyOf({ id, duration }: Pick<MatchFile, 'id' | 'duration'>): string {
   return `${id}:${Math.round(duration)}`
+}
+
+/** Takes over what the library kept of files it read. */
+export function rememberSounds(files: readonly TagFile[]): void {
+  for (const file of files) if (file.sound) kept.set(keyOf(file), file.sound)
 }
 
 /** Of these files, what was heard before. */

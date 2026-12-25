@@ -118,7 +118,7 @@ import {
   type SoundVerdict,
   type TagFile,
 } from '@/services/connect/tagging'
-import { hearSongs, soundsKept } from '@/services/library/heardSounds'
+import { hearSongs, rememberSounds, soundsKept } from '@/services/library/heardSounds'
 import { assignSongs, describeNotAssigned, type SongChoice } from '@/services/library/songAssigning'
 import { inTrackOrder, isWritable, matchFile, valueText } from '@/services/library/tagEditing'
 import { useAuthStore } from '@/stores/auth'
@@ -211,6 +211,7 @@ export default {
       try {
         const files = await readTags({ albums: [String(this.$route.params.id)] })
         if (this.left) return
+        rememberSounds(files)
         this.files = inTrackOrder(files)
         this.name = valueText(files[0]?.fields.album) || this.$t('tagging.unnamed')
       } catch (error) {

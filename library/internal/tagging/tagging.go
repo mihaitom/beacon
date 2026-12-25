@@ -136,6 +136,8 @@ type File struct {
 	Fields   map[string][]string
 	HasCover bool
 	Locked   string
+	// Sound is what was heard in it before, if anything.
+	Sound store.Sound
 }
 
 // revision is a file's state: another one means somebody else wrote it.
@@ -144,6 +146,10 @@ func revision(fi os.FileInfo) string { return fmt.Sprintf("%d-%d", fi.ModTime().
 // Read reads the files of songs, and of albums, as they are on disk.
 func (j *Job) Read(ctx context.Context, songs, albums []string) ([]File, error) {
 	rows, err := j.store.TagSongs(ctx, songs, albums)
+	if err != nil {
+		return nil, err
+	}
+	sounds, err := j.store.Sounds(ctx, idsOf(rows))
 	if err != nil {
 		return nil, err
 	}
@@ -165,10 +171,19 @@ func (j *Job) Read(ctx context.Context, songs, albums []string) ([]File, error) 
 				return
 			}
 			out[i] = j.readOne(r, readOnly[r.LibraryPath])
+			out[i].Sound = sounds[r.ID]
 		})
 	}
 	wg.Wait()
 	return out, ctx.Err()
+}
+
+func idsOf(songs []store.TagSong) []string {
+	out := make([]string, len(songs))
+	for i, s := range songs {
+		out[i] = s.ID
+	}
+	return out
 }
 
 func (j *Job) readOne(r store.TagSong, readOnly bool) File {
@@ -277,6 +292,10 @@ func (j *Job) plan(ctx context.Context, req Request) ([]step, error) {
 	if len(songs) != len(wanted) {
 		return nil, tagwrite.ErrChanged // one is gone since the editor opened
 	}
+	sounds, err := j.store.SoundsAsTagged(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	var steps []step
 	for _, song := range songs {
 		c := wanted[song.ID]
@@ -318,12 +337,31 @@ func (j *Job) plan(ctx context.Context, req Request) ([]step, error) {
 			s.edit.Cover = &tagedit.Cover{All: true}
 			s.changes = true
 		}
+		if s.changes && !c.Whole {
+			s.addSound(read, sounds[song.ID].ID)
+		}
 		if s.changes || len(s.fitted) > 0 {
 			s.idle = !s.changes
 			steps = append(steps, s)
 		}
 	}
 	return steps, nil
+}
+
+// addSound has a file that is written anyway get the AcoustID its song was
+// heard under. One it names, or that was edited, stays, and a format that does
+// not hold it goes without.
+func (s *step) addSound(read tagedit.File, id string) {
+	_, edited := s.edit.Fields["acoustid"]
+	if id == "" || edited || len(read.Fields["acoustid"]) > 0 {
+		return
+	}
+	edit := s.edit
+	edit.Fields = map[string][]string{"acoustid": {id}}
+	maps.Copy(edit.Fields, s.edit.Fields)
+	if after, err := tagedit.Result(s.abs, read.Tags, edit); err == nil {
+		s.edit, s.after = edit, after
+	}
 }
 
 // planSave is plan with the folders' images.

@@ -503,6 +503,15 @@ MusicBrainz, so it is not part of measuring and nothing has to wait for it.
 - The result is kept per song with the title, the artists, the recording's id
   and the length it was judged with, not with the file's time: measuring the
   loudness writes into every file and would have made all of them due again.
+- What was heard is kept too (`song_sound`, with the length it was heard with),
+  also from "Recognize by sound" and from many albums at once. The pages that
+  match an album or single songs start with it, and so does a run over many
+  albums, however it listens; only "listen to everything again" hears anew. A
+  sound AcoustID does not know is not kept, as it may learn it.
+- No file is written for the AcoustID alone. A save that writes a song anyway
+  adds it where the file has none and the check found the tags to name that song
+  (`tagging.addSound`). Not when the song is given another one's tags as a
+  whole, and not by measuring, which writes measured values and nothing else.
 - Stopping holds it, and starting goes on with the songs that are left. A
   restart goes on by itself. Away AcoustID or an away music folder is waited for.
 - "Tags are right" takes a song off the list, for as long as it has the same

@@ -51,6 +51,8 @@ type TagFile struct {
 	Fields    map[string][]string `json:"fields"`
 	HasCover  bool                `json:"hasCover"`
 	Locked    string              `json:"locked"`
+	// What was heard in it before, absent for nothing.
+	Sound *store.Sound `json:"sound,omitempty"`
 }
 
 func (s *Server) tagsRead(r *http.Request, _ *caller) (any, error) {
@@ -76,6 +78,9 @@ func (s *Server) tagsRead(r *http.Request, _ *caller) (any, error) {
 	for i, f := range files {
 		out[i] = TagFile{ID: f.ID, AlbumID: f.AlbumID, Path: f.Path, Library: f.LibraryName, LibraryID: f.LibraryID,
 			Revision: f.Revision, Duration: f.Duration, Fields: f.Fields, HasCover: f.HasCover, Locked: f.Locked}
+		if f.Sound.ID != "" {
+			out[i].Sound = &f.Sound
+		}
 	}
 	return map[string]any{"files": out}, nil
 }
@@ -482,6 +487,26 @@ func (s *Server) tagsFingerprints(r *http.Request, _ *caller) (any, error) {
 		}
 	}
 	return map[string]any{"songs": out}, nil
+}
+
+// tagsSounds keeps what connect heard in songs. Those of the import folder,
+// and any that are gone, are passed over.
+func (s *Server) tagsSounds(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Songs []struct {
+			ID       string      `json:"id"`
+			Duration float64     `json:"duration"`
+			Sound    store.Sound `json:"sound"`
+		} `json:"songs"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	songs := make([]store.HeardSong, len(req.Songs))
+	for i, song := range req.Songs {
+		songs[i] = store.HeardSong{ID: song.ID, Duration: song.Duration, Sound: song.Sound}
+	}
+	return map[string]any{}, s.store.SaveSounds(r.Context(), songs)
 }
 
 type soundFile struct {

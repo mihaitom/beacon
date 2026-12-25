@@ -22,6 +22,7 @@ the library only, which it is asked before anything else happens.
 import asyncio
 import json
 import logging
+from itertools import batched
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -49,6 +50,8 @@ _MAX_TEXT = 500
 _FINGERPRINT_SECONDS = 300
 # As many as the library takes at once (api/tagging.go).
 _FINGERPRINTS_AT_ONCE = 200
+# The library takes a megabyte, and a sound can have twenty recordings.
+_SOUNDS_AT_ONCE = 50
 _COVER_SECONDS = 60
 
 
@@ -293,7 +296,23 @@ async def listen(req: ListenRequest, session: SessionState = Depends(_administra
     except acoustid.Unavailable as e:
         logger.warning(f"[tagging] AcoustID: {e}")
         raise HTTPException(status_code=502, detail=ACOUSTID_UNREACHABLE) from e
-    return {"sounds": _told(heard)}
+    sounds = _told(heard)
+    await _keep_sounds(session, songs, sounds)
+    return {"sounds": sounds}
+
+
+async def _keep_sounds(session: SessionState, songs: list[dict], sounds: dict[str, dict]) -> None:
+    """In the library, so that no song has to be heard twice. Without that
+    the answer is as good."""
+    heard = [
+        {"id": s["id"], "duration": s.get("duration") or 0, "sound": sounds[s["id"]]} for s in songs
+    ]
+    try:
+        for some in batched(heard, _SOUNDS_AT_ONCE):
+            body = json.dumps({"songs": some}).encode()
+            await _ask_library(session, "POST", "tagging/sounds", body)
+    except HTTPException as e:
+        logger.warning(f"[tagging] sounds not kept: {e.detail}")
 
 
 @router.post("/cover")

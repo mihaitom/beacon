@@ -671,7 +671,7 @@ export default {
         hint: {
           none: 'Compare le contenu des fichiers et la durée des morceaux avec MusicBrainz. C’est le plus rapide.',
           known:
-            'AcoustID indique en plus quel morceau est réellement chaque fichier. Seuls sont écoutés les morceaux sans AcoustID et les albums dont les durées ne correspondent pas.',
+            'AcoustID indique en plus quel morceau est réellement chaque fichier. Seuls sont écoutés les morceaux sans AcoustID jamais écoutés auparavant et les albums dont les durées ne correspondent pas.',
           all: 'De même, mais écoute tous les morceaux, même ceux qui ont un AcoustID. Trouve aussi les fichiers dont l’AcoustID est faux. C’est le plus long.',
         },
         keyNeeded:

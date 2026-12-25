@@ -665,7 +665,7 @@ export default {
         hint: {
           none: 'Compares what the files say, and how long the songs are, with MusicBrainz. This is the fastest.',
           known:
-            'AcoustID also says which song each file really is. Only songs without an AcoustID are listened to, and albums whose lengths look wrong.',
+            'AcoustID also says which song each file really is. Only songs without an AcoustID that Beacon has never heard before are listened to, and albums whose lengths look wrong.',
           all: 'Like that, but every song is listened to, even those with an AcoustID. Also finds files whose AcoustID is wrong. This takes the longest.',
         },
         keyNeeded:

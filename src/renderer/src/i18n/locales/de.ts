@@ -679,7 +679,7 @@ export default {
         hint: {
           none: 'Vergleicht, was in den Dateien steht und wie lang die Songs sind, mit MusicBrainz. Das geht am schnellsten.',
           known:
-            'AcoustID sagt dazu, welcher Song eine Datei wirklich ist. Gehört werden nur Songs ohne AcoustID und Alben, deren Längen nicht passen.',
+            'AcoustID sagt dazu, welcher Song eine Datei wirklich ist. Gehört werden nur Songs ohne AcoustID, die noch nie gehört wurden, und Alben, deren Längen nicht passen.',
           all: 'Genauso, hört aber jeden Song, auch die mit AcoustID. Findet auch Dateien, deren AcoustID falsch ist. Das dauert am längsten.',
         },
         keyNeeded:

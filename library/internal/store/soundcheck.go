@@ -38,6 +38,7 @@ type SoundCheck struct {
 	Verdict     string
 	HeardTitle  string
 	HeardArtist string
+	Sound       Sound
 }
 
 // judged: the verdict c is about the song s as it is now. Only for a file that
@@ -82,7 +83,7 @@ func (s *Store) SongsToHear(ctx context.Context) ([]SoundSong, error) {
 	return out, rows.Err()
 }
 
-// SaveSoundChecks keeps verdicts. What was accepted stays so for the same song
+// SaveSoundChecks keeps verdicts and sounds. What was accepted stays so for the same song
 // under the same name, whatever AcoustID calls it by now.
 func (s *Store) SaveSoundChecks(ctx context.Context, checks []SoundCheck) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -106,6 +107,9 @@ func (s *Store) SaveSoundChecks(ctx context.Context, checks []SoundCheck) error 
 				heard_artist = excluded.heard_artist, checked_at = excluded.checked_at, again = 0`,
 			c.Song.shownTitle, c.Song.Artist, c.Song.credits, c.Song.Recording, c.Song.Duration,
 			c.Song.mtime, c.Song.size, c.Verdict, c.HeardTitle, c.HeardArtist, time.Now().Unix(), c.Song.ID); err != nil {
+			return err
+		}
+		if err := saveSound(ctx, tx, HeardSong{c.Song.ID, c.Song.Duration, c.Sound}); err != nil {
 			return err
 		}
 	}
