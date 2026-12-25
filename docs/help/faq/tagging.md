@@ -7,6 +7,34 @@ order: 10
 
 All of this is about [Beacon's own library](../guides/own-library.md#editing-tags). The guide describes each step.
 
+## What is the best way to tag a whole library?
+
+In this order, each step makes the next one easier:
+
+1. **Have a backup.** Everything can be undone for 30 days, but a backup also helps after that.
+2. **Set your preferences first**, under Settings > Tags & files: the countries you prefer, unwanted types such as compilations, and the path for renaming.
+3. **Let AcoustID listen to everything**, with "Do the tags match the sound?" under Tools > Tags & files. It writes nothing, and the searches afterwards use what it heard. Correct the songs that really are other ones.
+4. **Look the albums up together, a few first.** Stay with "Only fill in what is missing" if your tags are mostly fine. "Match everything" also replaces what you have, so use it where the tags are a mess.
+5. **Go through "Needs a look" by hand.** Compare lengths and listen where you are not sure.
+6. **Tidy up under Tools > Duplicates.** Songs that are there twice get in the way of renaming.
+7. **Rename the files last.** The folders are named after the tags, so doing it earlier means doing it twice.
+
+Three habits save trouble later:
+
+- **Edit whole albums, not single songs.** Songs of one album should all name the same edition, or the album splits in two.
+- **Trust your ears over any database.** AcoustID and MusicBrainz are both wrong now and then. A song that sounds like another one but has exactly the right length is worth a listen.
+- **Tag new music before it joins the library**, in the [import folder](importing.md).
+
+## One song on an album belongs somewhere else. What do I do?
+
+Listen to it first. If it really is another song:
+
+1. Open the album under "Edit tags" and pick the right edition. Untick the wrong song and save, so that the others stay together.
+2. Open the album again and choose "Match songs one by one". Pick the right album for that song and "Leave as it is" for all others, then save.
+3. Choose "Rename files", and the song moves to the folder of its own album.
+
+If the button is not there because all songs seem to fit, the song is probably right where it is.
+
 ## Why can I not edit tags?
 
 Editing needs Beacon's own library, an administrator and the desktop layout in the browser. Music on Navidrome, Jellyfin or Plex belongs to that server, and Beacon cannot change its files. The library must not be mounted read-only (`:ro`) either.
