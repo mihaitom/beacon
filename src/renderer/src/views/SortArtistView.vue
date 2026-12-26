@@ -27,46 +27,62 @@
     <template v-else>
       <section v-if="!(run && writing)" class="beacon-panel sort-artist__options">
         <h2 class="eyebrow-label panel-title">{{ $t('tools.sort.options') }}</h2>
-        <div class="sort-artist__option">
-          <span class="text-body-medium">{{ $t('tools.sort.compilations') }}</span>
-          <segmented-control
-            :model-value="options.compilations || 'settings'"
-            :options="ways"
-            :label="$t('tools.sort.compilations')"
-            @update:model-value="pickWay"
+        <p class="text-body-medium text-medium-emphasis sort-artist__intro">{{ rules }}</p>
+        <v-btn
+          variant="tonal"
+          rounded="pill"
+          size="small"
+          prepend-icon="mdi-tune-variant"
+          :append-icon="adjusting ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          :aria-expanded="adjusting"
+          @click="adjusting = !adjusting"
+        >
+          {{ $t('tools.sort.adjust') }}
+        </v-btn>
+        <template v-if="adjusting">
+          <v-switch
+            :model-value="options.whole"
+            :label="$t('tools.sort.whole')"
+            :messages="$t('tools.sort.wholeHint')"
+            color="primary"
+            density="compact"
+            @update:model-value="setOption({ whole: Boolean($event) })"
           />
-          <p class="text-body-small text-medium-emphasis">
-            {{ $t(`tools.sort.ways.${way || 'settings'}Hint`) }}
-          </p>
-        </div>
-        <v-switch
-          v-if="way === 'dissolve' || !way"
-          :model-value="Boolean(options.alone)"
-          :label="$t('tools.sort.alone')"
-          :messages="$t('tools.sort.aloneHint')"
-          color="primary"
-          density="compact"
-          @update:model-value="setOption({ alone: $event ? $t('tools.sort.aloneName') : '' })"
-        />
-        <v-text-field
-          v-if="options.alone"
-          :model-value="options.alone"
-          :label="$t('tools.sort.aloneLabel')"
-          maxlength="60"
-          variant="outlined"
-          density="compact"
-          hide-details
-          class="sort-artist__name"
-          @change="rename($event)"
-        />
-        <v-switch
-          :model-value="options.whole"
-          :label="$t('tools.sort.whole')"
-          :messages="$t('tools.sort.wholeHint')"
-          color="primary"
-          density="compact"
-          @update:model-value="setOption({ whole: Boolean($event) })"
-        />
+          <div class="sort-artist__option">
+            <span class="text-body-large">{{ $t('tools.sort.compilations') }}</span>
+            <segmented-control
+              :model-value="way"
+              :options="ways"
+              :label="$t('tools.sort.compilations')"
+              @update:model-value="
+                setOption({ compilations: $event as SortOptions['compilations'] })
+              "
+            />
+            <p v-if="way" class="text-body-small text-medium-emphasis">
+              {{ $t(`tools.sort.ways.${way}Hint`) }}
+            </p>
+          </div>
+          <v-switch
+            v-if="way === 'dissolve' || !way"
+            :model-value="Boolean(options.alone)"
+            :label="$t('tools.sort.alone')"
+            :messages="$t('tools.sort.aloneHint')"
+            color="primary"
+            density="compact"
+            @update:model-value="setOption({ alone: $event ? $t('tools.sort.aloneName') : '' })"
+          />
+          <v-text-field
+            v-if="options.alone"
+            :model-value="options.alone"
+            :label="$t('tools.sort.aloneLabel')"
+            maxlength="60"
+            variant="outlined"
+            density="compact"
+            hide-details
+            class="sort-artist__name"
+            @change="rename($event)"
+          />
+        </template>
       </section>
 
       <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
@@ -164,7 +180,7 @@
                 :line="lineOf(song)"
                 :state="stateOf(song)"
                 :refusal="refusalOf(song)"
-                :to="{ name: 'album-detail', params: { id: song.albumId } }"
+                :to="pageOf(song)"
               >
                 <template v-if="group === 'maybe'" #action>
                   <v-btn
@@ -213,8 +229,24 @@
               : $t('tools.sort.nothing')
           }}
         </p>
-        <v-btn variant="text" rounded="pill" :disabled="writing || sending" @click="discard">
+        <v-btn
+          v-if="open"
+          variant="text"
+          rounded="pill"
+          :disabled="writing || sending"
+          @click="discard"
+        >
           {{ $t('tools.sort.discard') }}
+        </v-btn>
+        <v-btn
+          v-if="stale && run.state === 'ready'"
+          variant="tonal"
+          rounded="pill"
+          prepend-icon="mdi-magnify"
+          :disabled="sending"
+          @click="act(() => store.resume())"
+        >
+          {{ $t('tools.sort.again', { n: $n(stale) }, stale) }}
         </v-btn>
         <v-btn
           v-if="undoable"
@@ -226,6 +258,17 @@
           {{ $t('tools.sort.undo') }}
         </v-btn>
         <v-btn
+          v-if="!open"
+          color="primary"
+          rounded="pill"
+          prepend-icon="mdi-check"
+          :disabled="sending"
+          @click="finish"
+        >
+          {{ $t('tools.sort.finish') }}
+        </v-btn>
+        <v-btn
+          v-else
           color="primary"
           rounded="pill"
           prepend-icon="mdi-content-save-outline"
@@ -242,6 +285,7 @@
 </template>
 
 <script lang="ts">
+import type { RouteLocationRaw } from 'vue-router'
 import AskDialog from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
@@ -249,10 +293,13 @@ import SortAlbumRow from '@/components/tools/SortAlbumRow.vue'
 import ToolProgress from '@/components/tools/ToolProgress.vue'
 import WorkRow from '@/components/tools/WorkRow.vue'
 import type { SortOptions, SortRun, SortSong } from '@/services/connect/artistSort'
+import { getOwnLibrarySettings } from '@/services/connect/ownLibrary'
 import { describeTagError, describeTagRefusal } from '@/services/connect/tagging'
 import {
   SORT_GROUPS,
   isMoving,
+  isSortOpen,
+  isSortStale,
   sortAlbums,
   sortGroupOf,
   type SortAlbum,
@@ -287,6 +334,9 @@ export default {
   data() {
     return {
       draft: { ...DEFAULTS },
+      adjusting: false,
+      /** What the settings say about compilations, '' until that is known. */
+      usual: '' as SortRun['compilations'],
       picked: null as SortGroup | null,
       limit: STEP,
       step: STEP,
@@ -310,9 +360,17 @@ export default {
       const run = this.store.run as SortRun | null
       return run && (!this.artistId || run.artistId === this.artistId) ? run : null
     },
-    /** Whose songs are being sorted instead. */
+    /** Whose songs are being sorted instead. A result with nothing left to do
+     * is in nobody's way. */
     other(): string {
-      return this.run ? '' : (this.store.run?.artist ?? '')
+      const run = this.store.run as SortRun | null
+      return !this.run && run && isSortOpen(run) ? run.artist : ''
+    },
+    open(): boolean {
+      return !!this.run && isSortOpen(this.run)
+    },
+    stale(): number {
+      return (this.run?.songs ?? []).filter(isSortStale).length
     },
     shownName(): string {
       const { name } = this.$route.query
@@ -321,12 +379,26 @@ export default {
     options(): SortOptions {
       return this.run?.options ?? this.draft
     },
-    /** What becomes of compilations, '' while only the settings know. */
     way(): SortRun['compilations'] {
-      return this.options.compilations || (this.run?.compilations ?? '')
+      return this.options.compilations || this.run?.compilations || this.usual
+    },
+    /** How it is sorted, for who does not want to adjust anything. */
+    rules(): string {
+      const { way } = this
+      const { whole, alone } = this.options
+      return [
+        this.$t('tools.sort.rule'),
+        whole ? '' : this.$t('tools.sort.ruleWhole'),
+        way ? this.$t(`tools.sort.ways.${way}Hint`) : '',
+        alone && (way === 'dissolve' || !way)
+          ? this.$t('tools.sort.ruleAlone', { name: alone })
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
     },
     ways(): SegmentedOption[] {
-      return ['settings', 'dissolve', 'equal', 'gather'].map((value) => ({
+      return ['dissolve', 'equal', 'gather'].map((value) => ({
         value,
         title: this.$t(`tools.sort.ways.${value}`),
       }))
@@ -407,8 +479,12 @@ export default {
     },
   },
   created() {
-    if (this.allowed) this.store.watch()
-    else void this.$router.replace({ name: 'home' })
+    if (!this.allowed) {
+      void this.$router.replace({ name: 'home' })
+      return
+    }
+    this.store.watch()
+    void this.readUsual()
   },
   unmounted() {
     if (this.allowed) this.store.unwatch()
@@ -432,9 +508,15 @@ export default {
       if (this.run) void this.act(() => this.store.setOptions(options))
       else this.draft = options
     },
-    pickWay(way: string): void {
-      const compilations = way === 'settings' ? '' : (way as SortOptions['compilations'])
-      this.setOption({ compilations })
+    async readUsual(): Promise<void> {
+      try {
+        const { types = [], avoidTypes = [] } = (await getOwnLibrarySettings()).tagPreferences ?? {}
+        // As connect reads them (Compilations.of in core/song_sort.py).
+        if (avoidTypes.includes('Compilation')) this.usual = 'dissolve'
+        else this.usual = types.includes('Compilation') ? 'gather' : 'equal'
+      } catch (error) {
+        console.warn('[sorting] the settings were not read:', error)
+      }
     },
     rename(event: Event): void {
       const name = (event.target as HTMLInputElement).value.trim()
@@ -470,6 +552,17 @@ export default {
     },
     async discard(): Promise<void> {
       if (await this.asked('discard', 1)) await this.act(() => this.store.discard())
+    },
+    /** Nothing is left to do, so nothing is lost with the result. */
+    async finish(): Promise<void> {
+      const { artistId } = this.run!
+      await this.act(() => this.store.discard())
+      if (!this.failure) void this.$router.push({ name: 'artist-detail', params: { id: artistId } })
+    },
+    pageOf({ why, albumId }: SortSong): RouteLocationRaw | null {
+      if (why === 'gone') return null
+      if (why === 'strange') return { name: 'sound-check' }
+      return { name: 'album-detail', params: { id: albumId } }
     },
     /** Where it is, and where it goes unless something else is chosen. */
     lineOf({ album, why, choice }: SortSong): string {

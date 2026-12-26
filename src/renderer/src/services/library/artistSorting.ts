@@ -1,4 +1,4 @@
-import type { SortSong, SortTarget } from '@/services/connect/artistSort'
+import type { SortRun, SortSong, SortTarget } from '@/services/connect/artistSort'
 
 /** The songs of a sorting that go to one album. */
 export interface SortAlbum {
@@ -26,6 +26,16 @@ export function isMoving(song: SortSong): boolean {
   return (
     song.why === 'moves' || song.why === 'alone' || (song.choice === 'take' && Boolean(song.maybe))
   )
+}
+
+/** Whether a run has anything left to decide or to do. */
+export function isSortOpen({ state, songs }: SortRun): boolean {
+  return state !== 'ready' || songs.some(isMoving)
+}
+
+/** Whether it has to be looked up again, as others changed it. */
+export function isSortStale({ why, state, error }: SortSong): boolean {
+  return state !== 'written' && (why === 'changed' || error === 'changed_since')
 }
 
 export function sortGroupOf(song: SortSong): SortGroup | null {

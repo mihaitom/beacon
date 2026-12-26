@@ -629,7 +629,8 @@ sorted apart.
 
 - `connect/core/song_sort.py` decides, by the library's settings: compilations
   avoided are dissolved, preferred ones gather songs, otherwise they count as
-  albums do. The page can say otherwise for a run.
+  albums do. The page says in words how it sorts; what can be set otherwise for
+  a run is behind "Adjust", as most artists need none of it.
 - An album at least half there stays, unless "whole" is switched on. Singles
   give their songs to an album that is there and lacks them.
 - A song on a compilation goes to an album of its artist's that is there, else
@@ -653,6 +654,10 @@ sorted apart.
 - Written album by album through `internal/tagging`, as one entry of the
   history. Only what is about the album changes in a file; a song whose
   release changed since it was sorted is left alone.
+- A result follows the library (`followLibrary`): songs others retagged count
+  as changed and are only looked up again when asked, and every row leads to
+  the album a song is on now. With nothing left to move it is done, and no
+  longer in the way of another artist.
 - Not done: ratings of albums that vanish do not move with their songs.
 
 ## Scattered albums

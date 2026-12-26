@@ -51,6 +51,7 @@ const (
 	Strange = "strange" // it sounds like another song than its tags say
 	Gone    = "gone"
 	Unknown = "unknown" // also connect's
+	Changed = "changed" // by somebody else, since it was looked up
 )
 
 // What the administrator can say about a song.
@@ -115,14 +116,17 @@ type Song struct {
 	looked bool
 	// unknowable: connect fails on this one, so it is not asked about again.
 	unknowable bool
-	rev        uint64
+	// recording is the one it was looked up as.
+	recording string
+	rev       uint64
 }
 
 // kept is a Song in the database.
 type kept struct {
 	Song
-	Looked     bool `json:"looked"`
-	Unknowable bool `json:"unknowable,omitempty"`
+	Looked     bool   `json:"looked"`
+	Unknowable bool   `json:"unknowable,omitempty"`
+	Recording  string `json:"recording,omitempty"`
 }
 
 // goal is where a song goes, "" for nowhere, and the track there, nil for the
@@ -228,7 +232,7 @@ func (j *Job) Load(ctx context.Context) error {
 		if err := json.Unmarshal(row.Shown, &k); err != nil {
 			return err
 		}
-		k.Song.looked, k.Song.unknowable = k.Looked, k.Unknowable
+		k.Song.looked, k.Song.unknowable, k.Song.recording = k.Looked, k.Unknowable, k.Recording
 		run.Songs = append(run.Songs, &k.Song)
 	}
 	j.mu.Lock()
@@ -257,7 +261,7 @@ func (j *Job) outdate() {
 }
 
 func rowOf(s *Song) (store.SortRunSong, error) {
-	shown, err := json.Marshal(kept{*s, s.looked, s.unknowable})
+	shown, err := json.Marshal(kept{*s, s.looked, s.unknowable, s.recording})
 	return store.SortRunSong{ID: s.ID, Shown: shown}, err
 }
 
@@ -347,8 +351,18 @@ func (j *Job) Start(ctx context.Context, artistID, artist string, o Options) err
 }
 
 func (s *Song) describe(now store.SortSong) {
-	s.Title, s.Artist, s.AlbumID, s.Album, s.CoverArt = now.Title, now.Artist, now.AlbumID, now.Album, now.CoverArt
-	s.Duration, s.Release = now.Duration, now.Release
+	s.Title, s.Artist, s.Duration, s.Release, s.recording = now.Title, now.Artist, now.Duration, now.Release, now.Recording
+	s.isOn(now)
+}
+
+func (s *Song) isOn(now store.SortSong) {
+	s.AlbumID, s.Album, s.CoverArt = now.AlbumID, now.Album, now.CoverArt
+}
+
+// outdated: its tags are not those it was sorted by.
+func (s *Song) outdated(now store.SortSong) bool {
+	return s.Title != now.Title || s.Release != now.Release || (s.recording != "" && s.recording != now.Recording) ||
+		(s.Why == Strange) != now.Other
 }
 
 // Discard forgets the run. What it wrote stays, and is in the history.
@@ -391,18 +405,31 @@ func (j *Job) SetOptions(ctx context.Context, o Options) error {
 		if r.State == Ready {
 			r.State = Looking
 		}
-		return nil, nil
+		return r.lookAgain(), nil
 	}, ctx)
 }
 
-// Resume goes on after Stop.
+// Resume goes on after Stop, or with the songs changed since.
 func (j *Job) Resume(ctx context.Context) error {
 	return j.change(func(r *Run) ([]*Song, error) {
-		if r.State == Stopped {
+		again := r.lookAgain()
+		if r.State == Stopped || len(again) > 0 {
 			r.State = Looking
 		}
-		return nil, nil
+		return again, nil
 	}, ctx)
+}
+
+// lookAgain has the songs looked up anew that others changed.
+func (r *Run) lookAgain() []*Song {
+	var out []*Song
+	for _, s := range r.Songs {
+		if s.open() && s.looked && (s.Why == Changed || s.Error == KeyChanged) {
+			s.looked, s.unknowable, s.State, s.Error, s.Detail = false, false, "", "", ""
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // Choose says something about songs, "" to take it back. Of two that would
@@ -506,6 +533,9 @@ func (j *Job) Status(ctx context.Context, since string) (*Run, error) {
 	if err := j.followHistory(ctx); err != nil {
 		return nil, err
 	}
+	if err := j.followLibrary(ctx); err != nil {
+		return nil, err
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.run == nil {
@@ -560,6 +590,61 @@ func (j *Job) followHistory(ctx context.Context) error {
 	for _, s := range j.run.Songs {
 		if s.State == Written && undone[s.ChangeID] {
 			s.State, s.ChangeID = Undone, ""
+			changed = append(changed, s)
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	return j.save(ctx, changed...)
+}
+
+// followLibrary takes note of songs others changed, moved or removed. A
+// result can lie there for days, and would lead to albums long gone.
+func (j *Job) followLibrary(ctx context.Context) error {
+	j.mu.Lock()
+	if j.run == nil || j.run.State != Ready || j.active {
+		j.mu.Unlock()
+		return nil
+	}
+	nonce, rev := j.nonce, j.rev
+	ids := make([]string, len(j.run.Songs))
+	for i, s := range j.run.Songs {
+		ids[i] = s.ID
+	}
+	j.mu.Unlock()
+	songs, err := j.store.SortSongs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	now := make(map[string]store.SortSong, len(songs))
+	for _, n := range songs {
+		now[n.ID] = n
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.nonce != nonce || j.rev != rev {
+		return nil // the next question sees to it
+	}
+	var changed []*Song
+	for _, s := range j.run.Songs {
+		n, there := now[s.ID]
+		was := *s
+		switch {
+		case !there:
+			if s.State == "" || s.State == Undone {
+				s.Place, s.Choice = Place{Why: Gone}, ""
+			}
+		case s.State == Written || s.Error == KeyChanged || s.Why == Changed || !s.outdated(n):
+			s.isOn(n)
+		default:
+			s.describe(n)
+			s.Place, s.Choice, s.State, s.Error, s.Detail = Place{Why: Changed}, "", "", "", ""
+			if n.Other {
+				s.Why = Strange
+			}
+		}
+		if *s != was {
 			changed = append(changed, s)
 		}
 	}

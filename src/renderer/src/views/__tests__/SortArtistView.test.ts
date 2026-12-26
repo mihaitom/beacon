@@ -8,10 +8,16 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+import { getOwnLibrarySettings } from '@/services/connect/ownLibrary'
 import type { SortRun, SortSong, SortTarget } from '@/services/connect/artistSort'
 import { useAuthStore } from '@/stores/auth'
 import { useArtistSortStore } from '@/stores/artistSort'
 import SortArtistView from '../SortArtistView.vue'
+
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
+  getOwnLibrarySettings: vi.fn(),
+}))
 
 const vuetify = createVuetify({ components, directives })
 const t = i18n.global.t
@@ -106,6 +112,10 @@ const open = async (group: string) => {
 beforeEach(() => {
   setActivePinia(createPinia())
   useAuthStore().$patch({ isAdmin: true, health: { session_library_beside: true } as never })
+  vi.mocked(getOwnLibrarySettings).mockResolvedValue({
+    externalInfo: false,
+    tagPreferences: { types: [], avoidTypes: ['Compilation'], countries: [] },
+  })
   const store = useArtistSortStore()
   store.watch = vi.fn()
   store.unwatch = vi.fn()
@@ -117,6 +127,8 @@ beforeEach(() => {
     routes: [
       { path: '/', name: 'home', component: page },
       { path: '/albums/:id', name: 'album-detail', component: page },
+      { path: '/artists/:id', name: 'artist-detail', component: page },
+      { path: '/tools/tags/sound', name: 'sound-check', component: page },
       { path: '/tools/tags/sort', name: 'sort-artist', component: page },
       { path: '/tools/:tool?', name: 'tools', component: page },
     ],
@@ -131,7 +143,8 @@ describe('SortArtistView', () => {
   it('starts with the options picked for the artist it was opened for', async () => {
     await show(null)
     expect(wrapper.text()).toContain('Various Artists')
-    await wrapper.find('input[type="checkbox"]').setValue(true)
+    await click(t('tools.sort.adjust'))
+    await wrapper.find(`input[aria-label="${t('tools.sort.alone')}"]`).setValue(true)
     await click(t('tools.sort.start'))
     expect(calls.start).toHaveBeenCalledWith('va', {
       compilations: '',
@@ -145,6 +158,40 @@ describe('SortArtistView', () => {
     expect(wrapper.text()).toContain(t('tools.sort.other', { name: 'Madonna' }))
     expect(wrapper.text()).not.toContain('Showcase')
     expect(calls.start).not.toHaveBeenCalled()
+  })
+
+  it('is not held up by a result with nothing left to do', async () => {
+    const songs = [song('Crazy', { state: 'written' }), song('Fake', { why: 'best' })]
+    await show(sortRun(songs, { artistId: 'x', artist: 'Madonna' }))
+    expect(wrapper.text()).not.toContain('Madonna')
+    await click(t('tools.sort.start'))
+    expect(calls.start).toHaveBeenCalledOnce()
+  })
+
+  it('is done when nothing is left, without a question', async () => {
+    await show(sortRun([song('Crazy', { state: 'written', changeId: 'c' })]))
+    expect(wrapper.text()).toContain(t('tools.sort.undo'))
+    await click(t('tools.sort.finish'))
+    expect(calls.discard).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.name).toBe('artist-detail')
+    expect(router.currentRoute.value.params.id).toBe('va')
+  })
+
+  it('says how compilations are treated by the settings', async () => {
+    await show(null)
+    expect(wrapper.text()).toContain(t('tools.sort.ways.dissolveHint'))
+  })
+
+  it('leads from a song that sounds like another to the sound check', async () => {
+    await show(sortRun([song('Home', { why: 'strange', to: undefined })]))
+    expect(wrapper.find('.work-row a').attributes('href')).toBe('/tools/tags/sound')
+  })
+
+  it('looks up again what was changed since', async () => {
+    await show(sortRun([song('Sunrise', { why: 'changed', to: undefined })]))
+    expect(wrapper.text()).toContain(t('tools.sort.why.changed'))
+    await click(many('again', 1))
+    expect(calls.resume).toHaveBeenCalledOnce()
   })
 
   it('shows by album what would move, and leaves out what is unticked', async () => {

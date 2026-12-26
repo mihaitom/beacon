@@ -40,6 +40,8 @@ export type SortWhy =
   | 'unknown'
   | 'strange'
   | 'gone'
+  /** Its tags are others since it was looked up. */
+  | 'changed'
 
 export interface SortSong {
   id: string

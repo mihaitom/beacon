@@ -3394,22 +3394,25 @@ export default {
         'Beacon busca para cada canción el álbum al que pertenece según tus ajustes. No se escribe nada hasta que lo confirmes.',
       title: 'Reordenar álbumes',
       options: 'Cómo se ordena',
-      compilations: 'Recopilaciones',
-      alone:
-        'Reunir las canciones que solo salieron en recopilaciones en un álbum propio por artista',
+      compilations: 'Canciones en recopilaciones',
+      rule: 'Cada canción va al álbum en el que salió, preferiblemente a uno del que ya tienes canciones.',
+      ruleWhole: 'Los álbumes que están al menos a la mitad se quedan juntos.',
+      ruleAlone: 'Las canciones que solo salieron en recopilaciones van a "{name}".',
+      adjust: 'Ajustar',
+      alone: 'Reunir las canciones restantes en un álbum propio',
       aloneHint:
-        'Si no, van a la menor cantidad posible de recopilaciones. Este álbum no existe de verdad y el nombre de la recopilación se pierde.',
+        'Algunas canciones solo salieron en recopilaciones. Si no, van a la menor cantidad posible de ellas. El álbum propio no existe de verdad y el nombre de la recopilación se pierde.',
       aloneName: 'Canciones sueltas',
       aloneLabel: 'Nombre del álbum',
       aloneAlbum: 'Álbum propio, no publicado',
-      whole: 'Deshacer también los álbumes que están al menos a la mitad',
+      whole: 'Reordenar también los álbumes que están al menos a la mitad',
       wholeHint:
         'Si no, se quedan juntos. Las canciones de los sencillos siempre pasan al álbum si allí faltan.',
       takes:
         'Primero se busca cada canción en MusicBrainz. Suele tardar de uno a dos segundos por canción, así que con miles son horas. Continúa en el servidor aunque cierres Beacon.',
       start: 'Buscar canciones',
       other:
-        'Todavía está el resultado de {name}. Se descarta si empiezas aquí. Lo que ya está escrito se queda.',
+        'El resultado de {name} sigue pendiente. Se descarta si empiezas aquí. Lo que ya está escrito se queda.',
       otherWrites: 'Se están escribiendo las canciones de {name}. Después podrás empezar aquí.',
       showOther: 'Ver {name}',
       none: 'Abre un artista y elige allí "Reordenar álbumes".',
@@ -3439,6 +3442,8 @@ export default {
       sum: 'Se mueve una canción de {of} | Se mueven {n} canciones de {of}',
       nothing: 'No se mueve ninguna canción',
       discard: 'Descartar',
+      finish: 'Listo',
+      again: 'Volver a buscar una canción modificada | Volver a buscar {n} canciones modificadas',
       undo: 'Deshacer todo',
       write: 'Mover una canción | Mover {n} canciones',
       written: 'Una canción está ahora en su álbum | {n} canciones están ahora en sus álbumes',
@@ -3466,6 +3471,7 @@ export default {
         unknown: 'MusicBrainz no conoce la canción o el álbum',
         strange: 'Suena como otra canción, consulta la comprobación por sonido',
         gone: 'Ya no está en la biblioteca',
+        changed: 'Modificada desde entonces',
       },
       errors: {
         changed_since: 'Las etiquetas se cambiaron mientras tanto',
@@ -3477,11 +3483,9 @@ export default {
         gone: 'Ya no está en la biblioteca',
       },
       ways: {
-        settings: 'Según ajustes',
-        dissolve: 'Deshacer',
-        equal: 'Iguales',
-        gather: 'Reunir',
-        settingsHint: 'Se aplica lo que dice Ajustes > Etiquetas y archivos.',
+        dissolve: 'Repartir en álbumes',
+        equal: 'Solo completar álbumes',
+        gather: 'Reunir en recopilaciones',
         dissolveHint:
           'Las canciones pasan de las recopilaciones a los álbumes, EP y sencillos de sus artistas.',
         equalHint: 'Las canciones solo se mueven si completan un álbum del que ya hay canciones.',

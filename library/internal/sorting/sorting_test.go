@@ -758,3 +758,70 @@ func TestATrackIsFreeWhenItsSongLeavesInTheSameRun(t *testing.T) {
 		t.Fatalf("%+v %+v", run.song("Crazy"), run.song("Holder"))
 	}
 }
+
+// retag is somebody writing other tags into a file while a result lies there.
+func (e *env) retag(path string, tags map[string][]string) {
+	e.t.Helper()
+	abs, later := filepath.Join(e.root, path), time.Now().Add(time.Minute)
+	e.ok(taglib.WriteTags(abs, tags, 0))
+	e.ok(os.Chtimes(abs, later, later)) // or the scan sees no change
+	e.scan()
+}
+
+func TestAResultFollowsWhatOthersChange(t *testing.T) {
+	e := hits(t)
+	e.start("Various Artists", Options{})
+	e.retag("Hits/1.flac", map[string][]string{"TITLE": {"Sunrise"}, "ALBUM": {"Home"}, "MUSICBRAINZ_TRACKID": {"rec-Sunrise"},
+		"MUSICBRAINZ_ALBUMID": {"home"}})
+	run := e.status()
+	s := run.song("Sunrise")
+	if s.Why != Changed || s.Album != "Home" || s.To != nil {
+		t.Fatalf("%+v", s)
+	}
+	songs, err := e.store.SortSongs(e.ctx, []string{s.ID})
+	if err != nil || s.AlbumID != songs[0].AlbumID {
+		t.Fatalf("it leads to album %q, not %q (%v)", s.AlbumID, songs[0].AlbumID, err)
+	}
+	if again := e.status(); again.Rev != run.Rev || again.song("Sunrise").Why != Changed {
+		t.Fatalf("%+v", again.song("Sunrise"))
+	}
+
+	e.mb.places["Sunrise"] = Place{Why: "best"}
+	e.mb.looked = nil
+	e.ok(e.job.Resume(e.ctx))
+	if run = e.work(); run.State != Ready || run.song("Sunrise").Why != "best" || !slices.Equal(e.mb.looked, []string{"Sunrise"}) {
+		t.Fatalf("%+v, looked up %q", run.song("Sunrise"), e.mb.looked)
+	}
+}
+
+func TestASongPutRightIsNoLongerStrange(t *testing.T) {
+	e := hits(t)
+	songs, err := e.store.SongsToHear(e.ctx)
+	e.ok(err)
+	songs = slices.DeleteFunc(songs, func(s store.SoundSong) bool { return s.Title != "Crazy" })
+	e.start("Various Artists", Options{})
+	e.ok(e.store.SaveSoundChecks(e.ctx, []store.SoundCheck{{Song: songs[0], Verdict: store.SoundOther, HeardTitle: "Another"}}))
+	if got := e.status().song("Crazy"); got.Why != Strange {
+		t.Fatalf("%+v", got)
+	}
+	e.ok(e.store.SaveSoundChecks(e.ctx, []store.SoundCheck{{Song: songs[0], Verdict: store.SoundSame}}))
+	if got := e.status().song("Crazy"); got.Why != Changed {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestSongsWrittenLeadToTheirNewAlbum(t *testing.T) {
+	e := hits(t)
+	e.start("Various Artists", Options{})
+	e.ok(e.job.Write(e.ctx))
+	s := e.work().song("Crazy")
+	now, err := e.store.SortSongs(e.ctx, []string{s.ID})
+	e.ok(err)
+	if s.State != Written || s.Album != "Showcase" || s.AlbumID != now[0].AlbumID {
+		t.Fatalf("%+v", s)
+	}
+	e.ok(e.job.Undo(e.ctx))
+	if s = e.work().song("Crazy"); s.State != Undone || s.Why != moves || s.Album != "Hits" {
+		t.Fatalf("%+v", s)
+	}
+}

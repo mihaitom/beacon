@@ -3406,22 +3406,25 @@ export default {
         "Beacon cherche pour chaque titre l'album auquel il appartient selon vos réglages. Rien n'est écrit avant votre confirmation.",
       title: 'Réorganiser les albums',
       options: 'Comment trier',
-      compilations: 'Compilations',
-      alone:
-        'Réunir les titres sortis uniquement sur des compilations dans un album à part pour chaque artiste',
+      compilations: 'Titres sur des compilations',
+      rule: "Chaque titre va sur l'album sur lequel il est sorti, de préférence un album dont des titres sont déjà là.",
+      ruleWhole: 'Les albums présents au moins à moitié restent ensemble.',
+      ruleAlone: 'Les titres sortis uniquement sur des compilations vont dans « {name} ».',
+      adjust: 'Ajuster',
+      alone: 'Réunir les titres restants dans un album à part',
       aloneHint:
-        "Sinon, ils vont sur le moins de compilations possible. Cet album n'existe pas vraiment, et le nom de la compilation est perdu.",
+        "Certains titres ne sont sortis que sur des compilations. Sinon, ils vont sur le moins de compilations possible. L'album à part n'existe pas vraiment, et le nom de la compilation est perdu.",
       aloneName: 'Titres isolés',
       aloneLabel: "Nom de l'album",
       aloneAlbum: 'Album personnel, non publié',
-      whole: 'Défaire aussi les albums présents au moins à moitié',
+      whole: 'Trier aussi les albums présents au moins à moitié',
       wholeHint:
         "Sinon, ils restent ensemble. Les titres des singles rejoignent toujours l'album s'ils y manquent.",
       takes:
         "Chaque titre est d'abord recherché sur MusicBrainz. Il faut en général une à deux secondes par titre, donc des heures pour des milliers. La recherche continue sur le serveur si vous fermez Beacon.",
       start: 'Rechercher les titres',
       other:
-        'Le résultat pour {name} est encore là. Il sera abandonné si vous commencez ici. Ce qui est déjà écrit reste.',
+        'Le résultat pour {name} est encore en attente. Il sera abandonné si vous commencez ici. Ce qui est déjà écrit reste.',
       otherWrites:
         "Les titres de {name} sont en cours d'écriture. Vous pourrez commencer ici ensuite.",
       showOther: 'Voir {name}',
@@ -3452,6 +3455,8 @@ export default {
       sum: 'Un titre sur {of} change de place | {n} titres sur {of} changent de place',
       nothing: 'Aucun titre ne change de place',
       discard: 'Abandonner',
+      finish: 'Terminé',
+      again: 'Rechercher à nouveau un titre modifié | Rechercher à nouveau {n} titres modifiés',
       undo: 'Tout annuler',
       write: 'Déplacer un titre | Déplacer {n} titres',
       written:
@@ -3480,6 +3485,7 @@ export default {
         unknown: "MusicBrainz ne connaît pas le titre ou l'album",
         strange: 'Ressemble à un autre titre, voir la vérification par le son',
         gone: "N'est plus dans la bibliothèque",
+        changed: 'Modifié depuis',
       },
       errors: {
         changed_since: 'Les tags ont été modifiés entre-temps',
@@ -3491,11 +3497,9 @@ export default {
         gone: "N'est plus dans la bibliothèque",
       },
       ways: {
-        settings: 'Selon les réglages',
-        dissolve: 'Défaire',
-        equal: 'Équivalentes',
-        gather: 'Réunir',
-        settingsHint: "Ce qui est indiqué dans Paramètres > Tags et fichiers s'applique.",
+        dissolve: 'Répartir sur les albums',
+        equal: 'Seulement compléter',
+        gather: 'Réunir sur des compilations',
         dissolveHint:
           'Les titres passent des compilations aux albums, EP et singles de leurs artistes.',
         equalHint:
