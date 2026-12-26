@@ -159,6 +159,10 @@ func (j *Job) Stop(ctx context.Context) error {
 
 // Status counts too.
 func (j *Job) Status(ctx context.Context) (Status, error) {
+	// Whoever changed the tags meanwhile: saving, a scan, another program.
+	if err := j.store.SettleSounds(ctx); err != nil {
+		j.log.Warn("songs tagged anew keep waiting for the sound check", "err", err)
+	}
 	counts, err := j.store.SoundCounts(ctx)
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -239,6 +243,9 @@ func (j *Job) check(ctx context.Context) error {
 		return errNoFingerprints
 	}
 	for {
+		if err := j.store.SettleSounds(ctx); err != nil {
+			return err
+		}
 		songs, err := j.store.SongsToHear(ctx)
 		if err != nil || len(songs) == 0 {
 			return err

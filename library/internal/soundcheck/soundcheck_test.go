@@ -261,6 +261,42 @@ func TestOnlyNewAndChangedSongsAreHeardTheNextTime(t *testing.T) {
 	}
 }
 
+func TestASongTaggedAsWhatWasHeardIsNotHeardAgain(t *testing.T) {
+	e := newEnv(t)
+	for _, title := range []string{"Right now", "Another one", "Unsure", "Longer", "Nameless"} {
+		e.song(title, store.SoundOther, "x")
+	}
+	e.check(false)
+	e.ears.titles()
+	e.exec(`UPDATE song_sound SET songs = '[{"id": "rec-1", "title": "Yesterday"}]'`)
+	e.exec(`UPDATE song_sound SET sure = 0 WHERE song_id = 'Unsure'`)
+	e.exec(`UPDATE sound_check SET choice = '{}', accepted = 1 WHERE song_id = 'Right now'`)
+	e.exec(`UPDATE song SET title = 'New ' || title, mbz_recording_id = 'REC-1'`)
+	e.exec(`UPDATE song SET mbz_recording_id = 'rec-2' WHERE id = 'Another one'`)
+	e.exec(`UPDATE song SET duration = 160 WHERE id = 'Longer'`)
+	e.exec(`UPDATE song SET untitled = 1 WHERE id = 'Nameless'`)
+
+	status, err := e.job.Status(t.Context())
+	if err != nil || status.Checked != 1 || status.Other != 0 {
+		t.Fatalf("%+v %v", status, err)
+	}
+	var verdict, choice string
+	var accepted bool
+	if err := e.store.DB().QueryRow(`SELECT verdict, choice, accepted FROM sound_check WHERE song_id = 'Right now'`).
+		Scan(&verdict, &choice, &accepted); err != nil || verdict != store.SoundSame || choice != "" || accepted {
+		t.Errorf("%s %q %v %v", verdict, choice, accepted, err)
+	}
+	e.check(false)
+	if got := e.ears.titles(); slices.Contains(got, "New Right now") || len(got) != 4 {
+		t.Errorf("heard again: %v", got)
+	}
+	// Asked for everything, it is heard like the others.
+	e.check(true)
+	if got := e.ears.titles(); len(got) != 5 {
+		t.Errorf("heard: %v", got)
+	}
+}
+
 func TestAnAcceptedSongStaysOffTheListUntilItIsAnother(t *testing.T) {
 	e := newEnv(t)
 	e.song("Wrong", "other", "a")

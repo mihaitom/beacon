@@ -122,6 +122,32 @@ func (s *Store) SaveSoundChecks(ctx context.Context, checks []SoundCheck) error 
 	return tx.Commit()
 }
 
+// SettleSounds gives songs tagged anew their verdict without hearing them
+// again, where the tags name a recording that was surely heard in the file.
+// That is "same" to connect too (heard_against_tags in tag_match.py).
+func (s *Store) SettleSounds(ctx context.Context) error {
+	const settled = `s.missing = 0 AND s.untitled = 0 AND s.mbz_recording_id != '' AND NOT c.again AND NOT ` + judged + `
+		AND h.sure AND abs(h.duration - s.duration) < 1 AND json_valid(h.songs)
+		AND EXISTS (SELECT 1 FROM json_each(h.songs) heard
+			WHERE lower(heard.value ->> 'id') = lower(s.mbz_recording_id))`
+	const from = ` FROM sound_check c JOIN song s ON s.id = c.song_id JOIN song_sound h ON h.song_id = s.id WHERE ` + settled
+	// Mostly there is none, and then nothing is written.
+	var any bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1`+from+`)`).Scan(&any); err != nil || !any {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sound_check (song_id, title, artist, artists, recording, duration,
+			mtime, size, verdict, heard_title, heard_artist, checked_at)
+		SELECT s.id, s.title, s.artist, s.artists, s.mbz_recording_id, s.duration,
+			s.mtime, s.size, 'same', s.title, s.artist, h.heard_at`+from+`
+		ON CONFLICT (song_id) DO UPDATE SET title = excluded.title, artist = excluded.artist,
+			artists = excluded.artists, recording = excluded.recording, duration = excluded.duration,
+			mtime = excluded.mtime, size = excluded.size, verdict = excluded.verdict,
+			heard_title = excluded.heard_title, heard_artist = excluded.heard_artist,
+			accepted = 0, choice = ''`)
+	return err
+}
+
 // HearAgain has every song heard anew, or only those that could not be read.
 // Until then the old verdicts hold.
 func (s *Store) HearAgain(ctx context.Context, all bool) error {
