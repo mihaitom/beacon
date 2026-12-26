@@ -566,6 +566,8 @@ export interface SongAlbums {
 export interface FoundSong {
   /** There is no doubt which song it is, and nothing against the first album. */
   clear: boolean
+  /** Only the first of these. */
+  one?: boolean
   songs: SongAlbums[]
   /** The other files of it, if there are any. */
   elsewhere?: SongElsewhere
@@ -587,6 +589,8 @@ export interface SongFile extends FileQuality {
   path: string
   /** `right`: it was heard to be what they say. `unsure`: nobody can say. */
   tags: 'right' | 'unsure' | 'wrong'
+  /** In seconds. */
+  duration: number
   /** Than the best of them. */
   worse: boolean
   /** The accounts that see another one of the files but not this one. */

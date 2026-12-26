@@ -244,6 +244,7 @@ describe('TagSongsView', () => {
     found({
       a: {
         clear: true,
+        one: true,
         songs: [
           songOf([optionOf('r1')]),
           songOf([optionOf('r5', 'Other')], { song: 'Artist - Other' }),
@@ -397,6 +398,7 @@ describe('TagSongsView', () => {
       path: `B/${id}.mp3`,
       format: 'MP3',
       bitrate: 128,
+      duration: 200,
       tags: 'right',
       worse: false,
       losing: [],
@@ -659,7 +661,7 @@ describe('TagSongsView', () => {
     it('offers other songs only where there is a doubt, or when asked to', async () => {
       const other = songOf([optionOf('r5')], { song: 'Artist - Other' })
       const songs = [songOf([optionOf('r3')]), other]
-      found({ a: { clear: true, songs }, b: { clear: false, songs } })
+      found({ a: { clear: true, one: true, songs }, b: { clear: false, songs } })
       await openAll(['a', 'b'])
       await group('open')
       expect(detail().text()).toContain('Artist - Other')
@@ -670,6 +672,18 @@ describe('TagSongsView', () => {
       await click('Artist - Other', detail())
       await click('Album r5', detail())
       expect(row(0).props('choice')).toMatchObject({ option: { release: 'r5' } })
+    })
+
+    it('leaves files of another length to the user, and shows the lengths', async () => {
+      found({
+        a: twice('a', [copy('x', { duration: 204 })]),
+        b: twice('b', [copy('y', { duration: 202 })], 'y'),
+      })
+      await openAll(['a', 'b'])
+      expect(detail().text()).toContain('3:24')
+      await click(t('tagging.single.keepBetter', { n: 1 }, 1))
+      expect(row(0).props('choice').kind).toBe('there')
+      expect(row(1).props('choice')).toMatchObject({ kind: 'one', keep: 'y' })
     })
 
     it('tells files of the same name apart by their whole path', async () => {

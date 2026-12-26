@@ -596,7 +596,7 @@ func heardThere(ctx context.Context, files []store.SongThere, byID map[string]st
 	var good, right []store.SongThere
 	for _, f := range files {
 		song := byID[f.ID]
-		shown := HeardFile{SongThere: f, FileQuality: qualityOf(song), Losing: []string{},
+		shown := HeardFile{SongThere: f, FileQuality: qualityOf(song), Losing: []string{}, Duration: song.Duration,
 			Worse: f.ID != top.ID && duplicates.Quality(top, song) > 0}
 		if !shown.Worse {
 			good = append(good, f)
@@ -636,7 +636,8 @@ type HeardThere struct {
 type HeardFile struct {
 	store.SongThere
 	FileQuality
-	Worse bool `json:"worse"` // than the best
+	Duration float64 `json:"duration"`
+	Worse    bool    `json:"worse"` // than the best
 	// The accounts that see another one of the files but not this one.
 	Losing []string `json:"losing"`
 }

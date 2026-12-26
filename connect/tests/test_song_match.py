@@ -384,6 +384,20 @@ async def test_a_song_the_library_has_already_is_not_chosen_beforehand(musicbrai
     assert (clear, albums[0]) == (True, (uid(2), ""))
 
 
+async def test_which_song_it_is_can_be_clear_where_its_album_is_not(musicbrainz):
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1))]}
+    there = shelves(r1=[song_there(1)])
+    doubt = sound((1, "Harbour", "The Piers"), (2, "Lanterns", "The Piers"))
+    for heard, seconds, one in (
+        (sound((1, "Harbour", "The Piers")), 200, True),
+        (sound((1, "Harbour", "The Piers")), 400, False),
+        (doubt, 200, False),
+    ):
+        files = [file("a", seconds=seconds)]
+        found = await song_match.heard(files, {"a": heard}, Preferences(), there)
+        assert (found["a"]["one"], found["a"]["clear"]) == (one, False)
+
+
 async def test_a_song_there_under_its_right_name_is_told(musicbrainz):
     musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1)), recording(2, on(2))]}
     there = {"id": "x", "path": "Album/1.mp3"}

@@ -313,7 +313,7 @@ export default {
     settled(): boolean {
       const { songs, shown } = this
       if (this.searchOpen || !shown) return false
-      return songs.length === 1 || (!!this.found?.clear && !this.song && shown === songs[0])
+      return songs.length === 1 || (!!this.found?.one && !this.song && shown === songs[0])
     },
     /** Whether there is anything above to choose from. */
     offers(): boolean {

@@ -8,8 +8,11 @@ import (
 	"strings"
 )
 
-// sameLength is how many seconds two copies of a recording may be apart.
-const sameLength = 3
+// sameLength is how many seconds two copies of a recording may be apart: as
+// many as a file and its track (_LENGTH_TOLERANCE in connect/core/tag_match.py),
+// or a song would be there twice on its album and not here. MP3s of one
+// recording were 4 to 6 apart by the silence around it.
+const sameLength = 7
 
 // HeardAs is what a song sounds like, whatever its tags say.
 type HeardAs struct {

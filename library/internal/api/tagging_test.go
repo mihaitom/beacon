@@ -274,7 +274,7 @@ func TestWhichOtherFilesOfASongThereAre(t *testing.T) {
 		sound, verdict       string
 	}{
 		{"wrong", "Wrong", "", 200, "snd", "other"},
-		{"named", "Harbour", "REC", 201, "", ""},
+		{"named", "Harbour", "REC", 206, "", ""},
 		{"longer", "Harbour", "rec-2", 210, "", ""},
 		{"liar", "Harbour", "rec-3", 200, "else", "other"},
 		{"sounding", "Lanterns", "", 199, "snd-4", "same"},
@@ -335,6 +335,9 @@ func TestWhichOtherFilesOfASongThereAre(t *testing.T) {
 				t.Errorf("%s: the one asked about is not first: %v", song, files)
 			}
 			for _, f := range files[1:] {
+				if f.(map[string]any)["duration"] == 0.0 {
+					t.Errorf("%s: no length: %v", song, f)
+				}
 				got += fmt.Sprint(f.(map[string]any)["id"], " ", f.(map[string]any)["tags"])
 			}
 		}

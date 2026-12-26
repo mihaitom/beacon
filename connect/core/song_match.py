@@ -346,7 +346,8 @@ async def heard(
     library: Shelves | None = None,
 ) -> dict[str, dict]:
     """For each file AcoustID knows: the songs it may be with the albums each
-    is on, and whether there is no doubt which song it is."""
+    is on, whether there is no doubt which song it is (`one`), and whether the
+    first album can be taken unseen too (`clear`)."""
     maybe = {id: _songs_of(sound) for id, sound in sounds.items()}
     wanted = tag_match._once([id for songs in maybe.values() for *_, ids in songs for id in ids])
     found = await _recordings(wanted)
@@ -368,8 +369,10 @@ async def heard(
                 first = first or at == 0
         if songs:
             # The right song in another cut is for the user to pick.
-            clear = first and songs[0]["fits"] and bool(_one_song(sounds[file.id]))
-            out[file.id] = {"clear": clear, "songs": songs}
+            length = songs[0]["options"][0]["length"]
+            one = first and not _off(length, file.duration) and bool(_one_song(sounds[file.id]))
+            clear = one and songs[0]["fits"]
+            out[file.id] = {"clear": clear, "one": one, "songs": songs}
             if file.id in elsewhere:
                 out[file.id]["elsewhere"] = elsewhere[file.id]
     return out

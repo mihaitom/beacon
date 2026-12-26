@@ -94,12 +94,23 @@ export function staysPut(id: string, choice: SongChoice | undefined): boolean {
   return !!choice && choice.kind !== 'there'
 }
 
+// Two rips of a song are closer, and further apart one may be another cut.
+const SAME_CUT = 3
+
+/** Whether the files are so far apart in length that somebody should look. */
+export function differInLength(files: readonly SongFile[]): boolean {
+  const lengths = files.map(({ duration }) => duration).filter((length) => length > 0)
+  return Math.max(...lengths) - Math.min(...lengths) > SAME_CUT
+}
+
 /** The best file to be kept; null where somebody has to look: accounts would
- * lose the song with it, or it is not clear which album it is from. */
+ * lose the song with it, the files differ in length, or it is not clear which
+ * album it is from. */
 export function keepingBest({ clear, songs, elsewhere }: FoundSong): OneChoice | null {
   const best = elsewhere?.files.find(({ id }) => id === elsewhere.best)
   if (!elsewhere || !best || best.losing.length) return null
   const { files } = elsewhere
+  if (differInLength(files)) return null
   if (withRightTags(files)) return { kind: 'one', keep: best.id, files }
   const option = clear ? songs[0]?.options[0] : undefined
   return option ? { kind: 'one', keep: best.id, files, option } : null

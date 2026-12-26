@@ -57,7 +57,8 @@
 import type { PropType } from 'vue'
 import type { SongElsewhere, SongFile, TagFile } from '@/services/connect/tagging'
 import { songToHear } from '@/services/library/listening'
-import { withRightTags } from '@/services/library/songAssigning'
+import { differInLength, withRightTags } from '@/services/library/songAssigning'
+import { formatDuration } from '@/services/library/songFormat'
 import ListenButton from './ListenButton.vue'
 
 /** All files of a song with wrong tags: which are better, and a click on the
@@ -111,8 +112,15 @@ export default {
         .filter(Boolean)
         .join(' · ')
     },
-    soundsLike({ format, bitrate }: SongFile): string {
-      return bitrate ? `${format} · ${this.$n(bitrate)} kbit/s` : format
+    /** With its length only where that tells the files apart. */
+    soundsLike({ format, bitrate, duration }: SongFile): string {
+      return [
+        differInLength(this.there.files) ? formatDuration(duration || null) : '',
+        format,
+        bitrate ? `${this.$n(bitrate)} kbit/s` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
     },
     isKept({ id }: SongFile): boolean {
       return this.keeps === 'all' || this.keeps === id
