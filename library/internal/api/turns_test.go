@@ -259,12 +259,12 @@ func TestACallSaysSoonThatItDoesNotWaitAnyMore(t *testing.T) {
 func (e *env) whileMeasuring(f func()) {
 	e.t.Helper()
 	dir := e.t.TempDir()
-	hold := filepath.Join(dir, "hold")
+	hold, begun := filepath.Join(dir, "hold"), filepath.Join(dir, "begun")
 	real, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	script := "#!/bin/sh\nwhile [ -e '" + hold + "' ]; do sleep 0.02; done\nexec '" + real + "' \"$@\"\n"
+	script := "#!/bin/sh\n: > '" + begun + "'\nwhile [ -e '" + hold + "' ]; do sleep 0.02; done\nexec '" + real + "' \"$@\"\n"
 	if err := errors.Join(os.WriteFile(hold, nil, 0o644), os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte(script), 0o755)); err != nil {
 		e.t.Fatal(err)
 	}
@@ -272,7 +272,15 @@ func (e *env) whileMeasuring(f func()) {
 	if code, out := e.do("POST", "/measure", credentials(admin, adminPw), `{"loudness": true, "overwrite": true}`); code != http.StatusOK {
 		e.t.Fatalf("%d %v", code, out)
 	}
-	for !e.own.measure.Status().AtFiles {
+	// Not AtFiles: that is also set for a moment before the first song, while
+	// the run clears up what a crash left.
+	for {
+		if _, err := os.Stat(begun); err == nil {
+			break
+		}
+		if !e.own.measure.Status().Running {
+			e.t.Fatal("the measuring ended before its first song")
+		}
 		time.Sleep(time.Millisecond)
 	}
 	f()

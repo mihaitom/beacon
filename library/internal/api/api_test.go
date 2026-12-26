@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -69,13 +71,44 @@ type env struct {
 	imports *importing.Job
 }
 
+// preparedDB is a database with its tables and the two accounts, made once
+// per test run: the migrations and the password hashes took more than half of
+// every test, and each new migration made that longer.
+var preparedDB = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "apitest-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	ctx, path := context.Background(), filepath.Join(dir, "library.db")
+	st, err := store.Open(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	_, adminErr := st.EnsureUser(ctx, admin, adminAccountPw, true)
+	_, memberErr := st.EnsureUser(ctx, member, memberAccountPw, false)
+	// Closed before it is read: that brings everything into the one file.
+	if err := errors.Join(adminErr, memberErr, st.Close()); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+})
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	testmusic.Require(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	root := t.TempDir()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	db, err := preparedDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(t.TempDir(), "library.db")
+	if err := os.WriteFile(dbPath, db, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,6 +119,7 @@ func newEnv(t *testing.T) *env {
 	if _, err := st.EnsureLibrary(ctx, "Music", root); err != nil {
 		t.Fatal(err)
 	}
+	// Both are there already; this gives them the library.
 	a, err := st.EnsureUser(ctx, admin, adminAccountPw, true)
 	if err != nil {
 		t.Fatal(err)

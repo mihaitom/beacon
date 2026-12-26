@@ -438,9 +438,14 @@ async def _finish(account: Account) -> None:
     await play_history_import._runs[account].task
 
 
+# Read once: a test compares two calls of recent(), which a second passing in
+# between must not tell apart.
+YESTERDAY = int(time.time()) - DAY
+
+
 def recent(seconds: int) -> int:
     """A moment within the year a ListenBrainz name import reaches back."""
-    return int(time.time()) - DAY + seconds
+    return YESTERDAY + seconds
 
 
 async def test_a_finished_import_is_stored_and_not_run_again():

@@ -42,11 +42,13 @@ jobs:
             # skips its scanner tests checks nothing.
             # -coverpkg counts what any package's tests run, not only their
             # own: the API tests are most of what covers the store.
+            # -timeout is per package, and Go's own 10 minutes are close for the
+            # slowest ones on a runner with -race.
             - name: Run tests
               working-directory: library
               env:
                   LIBRARY_TESTS_NEED_FFMPEG: "1"
-              run: go test -race -coverpkg=./... -coverprofile=coverage.out ./...
+              run: go test -timeout 20m -race -coverpkg=./... -coverprofile=coverage.out ./...
 
             # Same as the other two suites: a token for our own branches,
             # and Codecov being down is not a reason to fail a test run.
