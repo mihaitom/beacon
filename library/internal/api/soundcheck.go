@@ -38,6 +38,7 @@ type OtherSong struct {
 	Duration    float64 `json:"duration"`
 	HeardTitle  string  `json:"heardTitle"`
 	HeardArtist string  `json:"heardArtist"`
+	CoverArt    string  `json:"coverArt"` // its album's
 }
 
 // WithSoundCheck gives the API the job.

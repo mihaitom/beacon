@@ -33,6 +33,8 @@ export interface OtherSong {
   duration: number
   heardTitle: string
   heardArtist: string
+  /** Its album's. */
+  coverArt?: string
 }
 
 const PATH = '/own-library/sound-check'

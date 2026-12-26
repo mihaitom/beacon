@@ -178,14 +178,15 @@ type OtherSong struct {
 	Duration    float64
 	HeardTitle  string
 	HeardArtist string
+	CoverArt    string // its album's
 }
 
 // OtherSongs lists those not accepted, the songs of an album together, up to
 // limit.
 func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album_id, s.album, s.path, s.duration,
-		c.heard_title, c.heard_artist
-		FROM sound_check c JOIN song s ON s.id = c.song_id
+		c.heard_title, c.heard_artist, coalesce(al.cover_version, '')
+		FROM sound_check c JOIN song s ON s.id = c.song_id LEFT JOIN album al ON al.id = s.album_id
 		WHERE s.missing = 0 AND `+soundsOther+`
 		ORDER BY s.album_artist COLLATE NOCASE, s.album COLLATE NOCASE, s.album_id, s.disc, s.track, s.path LIMIT ?`, limit)
 	if err != nil {
@@ -195,10 +196,12 @@ func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) 
 	out := []OtherSong{}
 	for rows.Next() {
 		var o OtherSong
+		var version string
 		if err := rows.Scan(&o.ID, &o.Title, &o.Artist, &o.AlbumID, &o.Album, &o.Path, &o.Duration,
-			&o.HeardTitle, &o.HeardArtist); err != nil {
+			&o.HeardTitle, &o.HeardArtist, &version); err != nil {
 			return nil, err
 		}
+		o.CoverArt = albumCoverID(o.AlbumID, version)
 		out = append(out, o)
 	}
 	return out, rows.Err()

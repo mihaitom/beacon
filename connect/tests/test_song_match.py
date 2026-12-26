@@ -217,8 +217,9 @@ async def test_each_song_a_sound_may_be_has_albums_of_its_own(musicbrainz):
     ]
 
 
-def shelves(**songs):
-    """The library with songs of releases, by their number: r1=[...]."""
+def shelves(heard=None, **songs):
+    """The library with songs of releases, by their number: r1=[...], and
+    with files of what was heard, by the id of the song asked about."""
     there = {uid(int(name[1:])): listed for name, listed in songs.items()}
 
     async def editions(releases, _groups):
@@ -227,7 +228,10 @@ def shelves(**songs):
     async def songs_of(release):
         return there[release]
 
-    return song_match.Shelves(editions, songs_of)
+    async def there_as(asked):
+        return {song["id"]: heard[song["id"]] for song in asked if song["id"] in (heard or {})}
+
+    return song_match.Shelves(editions, songs_of, there_as)
 
 
 def song_there(n=0, track=9):
@@ -284,3 +288,16 @@ async def test_a_song_the_library_has_already_is_not_chosen_beforehand(musicbrai
     # Where another album of it lacks the song, that one is taken.
     clear, albums = await heard_beside(shelves(r1=[song_there(1)], r2=[song_there(7)]))
     assert (clear, albums[0]) == (True, (uid(2), ""))
+
+
+async def test_a_song_there_under_its_right_name_is_told(musicbrainz):
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1)), recording(2, on(2))]}
+    there = {"id": "x", "path": "Album/1.mp3"}
+    one, two = (1, "Harbour", "The Piers"), (2, "Lanterns", "Somebody")
+    files = [file("a", seconds=200), file("b", seconds=200)]
+    # Which song "b" is nobody knows, so nothing is said to be it.
+    sounds = {"a": sound(one), "b": sound(one, two)}
+    library = shelves(heard={"a": there, "b": there})
+    found = await song_match.heard(files, sounds, Preferences(), library)
+    assert found["a"]["elsewhere"] == there
+    assert "elsewhere" not in found["b"]

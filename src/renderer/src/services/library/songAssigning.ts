@@ -7,6 +7,8 @@ import {
   type HeardSounds,
   type ReleaseCover,
   type ReleaseMatch,
+  type FoundSong,
+  type SongElsewhere,
   type SongOption,
   type TagFields,
   type TagFile,
@@ -22,9 +24,20 @@ export type SongChoice =
   /** Nobody has said yet, so nothing is done to it. */
   | { kind: 'open' }
   | { kind: 'keep' }
+  /** It is there under its right name, so this file is one too many. */
+  | { kind: 'there'; file: SongElsewhere }
   /** What it says is wrong and what is right is not known. */
   | { kind: 'clear' }
   | { kind: 'song'; option: SongOption }
+
+/** What to do with a song while nobody has said. */
+export function suggestionFor(found: FoundSong | undefined): SongChoice {
+  if (!found) return { kind: 'keep' }
+  const option = found.clear ? found.songs[0]?.options[0] : undefined
+  // An album that lacks it is worth more than a second copy less.
+  if (found.elsewhere && !option?.there) return { kind: 'there', file: found.elsewhere }
+  return option ? { kind: 'song', option } : { kind: 'open' }
+}
 
 export interface Assigning {
   files: readonly TagFile[]
@@ -129,10 +142,12 @@ async function fieldsFor(
 }
 
 /** One save for each album, as each has a cover of its own. One that fails
- * leaves the others alone. It goes on when nobody watches any more. */
+ * leaves the others alone. It goes on when nobody watches any more, until
+ * `goOn`, asked before each album, says no. */
 export async function assignSongs(
   { files, choices, sounds, name, hardlinks }: Assigning,
-  onProgress: (done: number) => void = () => {},
+  onProgress: (done: number, so: Assigned) => void = () => {},
+  goOn: () => boolean = () => true,
 ): Promise<Assigned> {
   const written: string[] = []
   const failed: Record<string, unknown> = {}
@@ -173,6 +188,7 @@ export async function assignSongs(
 
   let done = 0
   for (const [release, some] of albums) {
+    if (!goOn()) break
     try {
       if (release) {
         const { about, fields } = await fieldsFor(release, some, { choices, sounds })
@@ -195,7 +211,7 @@ export async function assignSongs(
       for (const { id } of some) failed[id] = error
     }
     done += some.length
-    onProgress(done)
+    onProgress(done, { written, failed })
   }
   if (albums.size) useTaggingStore().refresh({})
   return { written, failed }

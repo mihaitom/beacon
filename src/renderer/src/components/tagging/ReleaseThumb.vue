@@ -1,5 +1,5 @@
 <template>
-  <span class="release-thumb">
+  <span v-intersect.once="onSight" class="release-thumb">
     <img v-if="cover" :src="cover" alt="" class="release-thumb__image" />
     <v-icon v-else :icon="release ? 'mdi-album' : 'mdi-help'" size="22" />
   </span>
@@ -16,10 +16,20 @@ export default {
     release: { type: String, default: '' },
   },
   data() {
-    return { cover: '', left: null as AbortController | null }
+    return {
+      cover: '',
+      left: null as AbortController | null,
+      /** A list can have hundreds, and the archive is slow. */
+      seen: typeof IntersectionObserver === 'undefined',
+    }
+  },
+  computed: {
+    wanted(): string {
+      return this.seen ? this.release : ''
+    },
   },
   watch: {
-    release: {
+    wanted: {
       immediate: true,
       async handler(release: string) {
         this.left?.abort()
@@ -37,6 +47,11 @@ export default {
   },
   beforeUnmount() {
     this.left?.abort()
+  },
+  methods: {
+    onSight(seen: boolean): void {
+      if (seen) this.seen = true
+    },
   },
 }
 </script>

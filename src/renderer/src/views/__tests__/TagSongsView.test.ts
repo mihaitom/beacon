@@ -22,6 +22,7 @@ import {
   type SongOption,
   type TagFile,
 } from '@/services/connect/tagging'
+import { acceptSound, listOtherSongs, type OtherSong } from '@/services/connect/soundCheck'
 import { forgetSounds } from '@/services/library/heardSounds'
 import { assignSongs } from '@/services/library/songAssigning'
 import { useAuthStore } from '@/stores/auth'
@@ -38,6 +39,11 @@ vi.mock('@/services/connect/tagging', async (importActual) => ({
   findSongs: vi.fn(),
   searchSong: vi.fn(),
   fetchEditionCover: vi.fn().mockResolvedValue(''),
+}))
+vi.mock('@/services/connect/soundCheck', () => ({
+  acceptSound: vi.fn(),
+  getSoundCheck: vi.fn(),
+  listOtherSongs: vi.fn(),
 }))
 vi.mock('@/services/library/songAssigning', async (importActual) => ({
   ...(await importActual<typeof import('@/services/library/songAssigning')>()),
@@ -86,7 +92,7 @@ const sounds = Object.fromEntries(
 
 let wrapper: VueWrapper
 
-async function open(query = ''): Promise<void> {
+async function open(query = '', all = false): Promise<void> {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -96,6 +102,7 @@ async function open(query = ''): Promise<void> {
   })
   await router.push(`/tools/albums/al/songs${query}`)
   wrapper = mount(TagSongsView, {
+    props: { all },
     global: {
       plugins: [createVuetify({ components, directives }), i18n, router],
       stubs: { ListenButton: true },
@@ -136,6 +143,7 @@ beforeEach(() => {
     b: { clear: false, songs: [songOf([optionOf('r3')])] },
   })
   vi.mocked(searchSong).mockReset()
+  vi.mocked(acceptSound).mockReset()
   vi.mocked(assignSongs)
     .mockReset()
     .mockResolvedValue({ written: ['a'], failed: {} })
@@ -303,5 +311,126 @@ describe('TagSongsView', () => {
     expect(wrapper.findAllComponents(SongAssignRow)).toHaveLength(3)
     await click(t('common.retry'))
     expect(row(0).text()).toContain('Album r1')
+  })
+
+  describe('about every song that sounds like another one', () => {
+    const elsewhere = { id: 'x', title: 'Song', artist: 'Artist', album: 'Best', path: 'B/x.mp3' }
+    const group = (key: string) =>
+      wrapper
+        .findAllComponents({ name: 'VChip' })
+        .find((chip) => chip.text().includes(t(`tagging.single.groups.${key}`)))!
+        .trigger('click')
+    const rows = () => wrapper.findAllComponents(SongAssignRow).map((r) => r.props('file').id)
+    const openAll = async (ids: string[]) => {
+      vi.mocked(listOtherSongs).mockResolvedValue(ids.map((id) => ({ id }) as OtherSong))
+      vi.mocked(readTags).mockImplementation(async ({ songs }) => songs!.map((id) => fileOf(id)))
+      vi.mocked(listenToSongs).mockImplementation(async (songs) =>
+        Object.fromEntries(songs.map((id) => [id, { id, sure: true, songs: [] }])),
+      )
+      await open('', true)
+    }
+    const doubtful: FoundSong = { clear: false, songs: [songOf([optionOf('r3')])] }
+
+    it('parts them into what is clear, what is there already and what is to be chosen', async () => {
+      found({
+        a: { clear: true, songs: [songOf([optionOf('r1')])] },
+        b: { clear: true, songs: [songOf([optionOf('r2')])], elsewhere },
+        c: doubtful,
+      })
+      await openAll(['a', 'b', 'c', 'd'])
+      expect(rows()).toEqual(['a'])
+      expect(saveButton(1)).toBeDefined()
+      await group('there')
+      expect(rows()).toEqual(['b'])
+      expect(detail().text()).toContain('B/x.mp3')
+      await group('open')
+      expect(rows()).toEqual(['c', 'd'])
+    })
+
+    it('completes an album rather than calling the song one too many', async () => {
+      const there = { songs: 3, of: 12, double: '' }
+      const songs = [songOf([{ ...optionOf('r1'), there }])]
+      found({ a: { clear: true, songs, elsewhere } })
+      await openAll(['a'])
+      expect(row(0).props('choice')).toMatchObject({ kind: 'song', option: { release: 'r1' } })
+    })
+
+    it('puts those there already into the trash together, without one kept', async () => {
+      const asked = vi.fn()
+      emitter.on('deleteSongs', asked)
+      const twice = { clear: true, songs: [songOf([optionOf('r1')])], elsewhere }
+      found({ a: twice, b: twice, c: twice })
+      await openAll(['a', 'b', 'c'])
+      await show(1)
+      await click('Album r1', detail())
+      await click(t('tagging.single.trashAll', { n: 2 }, 2))
+      expect(asked).toHaveBeenCalledWith({ songs: ['a', 'c'] })
+      emitter.off('deleteSongs', asked)
+    })
+
+    it('goes on to the next song once one is settled, not when only the song is', async () => {
+      const other = songOf([optionOf('r5')], { song: 'Artist - Other' })
+      const two = { clear: false, songs: [songOf([optionOf('r3')]), other] }
+      found({ a: two, b: two, c: two })
+      await openAll(['a', 'b', 'c'])
+      await show(1)
+      await click('Artist - Other', detail())
+      expect(detail().props('file').id).toBe('b')
+      await show(2)
+      await click('Album r3', detail())
+      expect(detail().props('file').id).toBe('a')
+    })
+
+    it('takes a song whose tags are right off the list for good, and back', async () => {
+      found({ a: doubtful, b: doubtful })
+      await openAll(['a', 'b'])
+      await click(t('tools.sound.accept'), detail())
+      expect(acceptSound).toHaveBeenLastCalledWith(['a'], true)
+      await show(0)
+      await click('Album r3', detail())
+      expect(acceptSound).toHaveBeenLastCalledWith(['a'], false)
+    })
+
+    it('looks them up part by part, and goes on after a failure where it was', async () => {
+      const ids = Array.from({ length: 60 }, (_, i) => `s${i}`)
+      const away = new ConnectApiError('x', { detail: 'musicbrainz_unreachable' })
+      vi.mocked(findSongs)
+        .mockResolvedValueOnce({ songs: {} })
+        .mockRejectedValueOnce(away)
+        .mockResolvedValue({ songs: {} })
+      await openAll(ids)
+      expect(rows()).toEqual(ids.slice(0, 50))
+      await click(t('common.retry'))
+      expect(rows()).toEqual(ids)
+      const [files, , beside] = vi.mocked(findSongs).mock.lastCall!
+      expect(files.map(({ id }) => id)).toEqual(ids.slice(50))
+      expect(beside).toEqual(ids)
+    })
+
+    it('shows what is written as it goes, lets others be chosen and can be stopped', async () => {
+      const clear = { clear: true, songs: [songOf([optionOf('r1')])] }
+      found({ a: clear, b: clear, c: doubtful })
+      let end = () => {}
+      vi.mocked(assignSongs).mockImplementation(async (_, onProgress) => {
+        onProgress!(1, { written: ['a'], failed: {} })
+        await new Promise<void>((resolve) => (end = resolve))
+        return { written: ['a'], failed: {} }
+      })
+      await openAll(['a', 'b', 'c'])
+      await saveButton(2)!.trigger('click')
+      await flushPromises()
+      expect(row(0).text()).toContain(t('tagging.written'))
+      await group('open')
+      await click('Album r3', detail())
+      expect(row(0).props('choice')).toMatchObject({ kind: 'song' })
+      const goOn = vi.mocked(assignSongs).mock.lastCall![2]!
+      expect(goOn()).toBe(true)
+      await click(t('importing.stop'))
+      expect(goOn()).toBe(false)
+      end()
+      await flushPromises()
+      // The one stopped before, and the one chosen meanwhile.
+      expect(saveButton(2)).toBeDefined()
+    })
   })
 })

@@ -45,6 +45,8 @@ COVER_UNREACHABLE = "cover_unreachable"
 RELEASE_NOT_FOUND = "release_not_found"
 
 _MAX_FILES = 500
+# As many as the library lists of those that sound like another song.
+_MAX_BESIDE = 1000
 _MAX_TEXT = 500
 # The library decodes two minutes of every song for them.
 _FINGERPRINT_SECONDS = 300
@@ -120,9 +122,14 @@ class ReleaseRequest(BaseModel):
     sounds: Sounds = Field(default_factory=dict)
 
 
+# Other songs known to have wrong tags, which say nothing about what is there.
+Beside = Annotated[list[SongId], Field(default_factory=list, max_length=_MAX_BESIDE)]
+
+
 class SongsRequest(BaseModel):
     files: Files
     sounds: Sounds
+    beside: Beside
 
 
 class SongSearch(BaseModel):
@@ -131,6 +138,7 @@ class SongSearch(BaseModel):
     duration: float = Field(default=0, ge=0, allow_inf_nan=False)
     # The song it is for, which says nothing about what else is there.
     file: Text = ""
+    beside: Beside
 
 
 class ListenRequest(BaseModel):
@@ -251,7 +259,16 @@ def _shelves(session: SessionState, files: list[str]) -> song_match.Shelves:
     async def songs(release: str) -> list[dict]:
         return await _songs_there(session, release, files)
 
-    return song_match.Shelves(_library_of(session, files), songs)
+    async def heard(asked: list[dict]) -> dict[str, dict]:
+        body = json.dumps({"songs": asked}).encode()
+        try:
+            answer = await _ask_library(session, "POST", "tagging/heard", body)
+        except HTTPException as e:
+            logger.warning(f"[tagging] the songs are listed without those there: {e.detail}")
+            return {}
+        return answer.get("there") or {}
+
+    return song_match.Shelves(_library_of(session, files), songs, heard)
 
 
 @router.post("/match")
@@ -307,7 +324,7 @@ async def songs(
     preferences = tag_match.Preferences.of(settings)
     try:
         files, sounds = _files(req.files), _sounds(req.sounds)
-        shelves = _shelves(session, [f.id for f in files])
+        shelves = _shelves(session, tag_match._once([f.id for f in files] + req.beside))
         found = await song_match.heard(files, sounds, preferences, shelves)
     except tag_match.Unavailable as e:
         raise _musicbrainz_refusal(e) from e
@@ -322,7 +339,7 @@ async def search_song(
 ):
     preferences = tag_match.Preferences.of(settings)
     try:
-        shelves = _shelves(session, [req.file] if req.file else [])
+        shelves = _shelves(session, tag_match._once([req.file, *req.beside]))
         found = await song_match.called(req.title, req.artist, req.duration, preferences, shelves)
     except tag_match.Unavailable as e:
         raise _musicbrainz_refusal(e) from e

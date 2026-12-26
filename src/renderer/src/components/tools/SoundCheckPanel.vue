@@ -145,8 +145,13 @@ export default {
           ? this.$t('tools.sound.left', { time: this.time(this.open) })
           : this.$t('tools.sound.checked', { done: this.$n(checked), n: this.$n(songs) }, songs),
         running && other ? this.$t('tools.sound.other', { n: this.$n(other) }, other) : '',
-        unknown ? this.$t('tools.sound.unknown', { n: this.$n(unknown) }, unknown) : '',
-        unreadable ? this.$t('tools.sound.unreadable', { n: this.$n(unreadable) }, unreadable) : '',
+        // In detail the bar below says these (SoundCheckSummary.vue).
+        unknown && !this.detailed
+          ? this.$t('tools.sound.unknown', { n: this.$n(unknown) }, unknown)
+          : '',
+        unreadable && !this.detailed
+          ? this.$t('tools.sound.unreadable', { n: this.$n(unreadable) }, unreadable)
+          : '',
       ]
         .filter(Boolean)
         .join(' · ')

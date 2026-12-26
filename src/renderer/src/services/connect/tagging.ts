@@ -563,6 +563,16 @@ export interface FoundSong {
   /** There is no doubt which song it is, and nothing against the first album. */
   clear: boolean
   songs: SongAlbums[]
+  /** Another file of it, which has the right tags. */
+  elsewhere?: SongElsewhere
+}
+
+export interface SongElsewhere {
+  id: string
+  title: string
+  artist: string
+  album: string
+  path: string
 }
 
 /** Whether AcoustID surely hears the song a file should be. */
@@ -573,10 +583,16 @@ export interface FoundSongs {
   songs: Record<string, FoundSong>
 }
 
-export function findSongs(files: MatchFile[], sounds: HeardSounds): Promise<FoundSongs> {
+/** `beside` are other songs with wrong tags: they say nothing about what the
+ * library has. */
+export function findSongs(
+  files: MatchFile[],
+  sounds: HeardSounds,
+  beside: string[] = [],
+): Promise<FoundSongs> {
   return fetchConnect<FoundSongs>('/own-library/tagging/songs', {
     method: 'POST',
-    body: { files, sounds },
+    body: { files, sounds, beside },
   })
 }
 
@@ -587,6 +603,7 @@ export async function searchSong(song: {
   duration: number
   /** The song of the library it is for. */
   file: string
+  beside?: string[]
 }): Promise<SongAlbums[]> {
   const { songs } = await fetchConnect<{ songs: SongAlbums[] }>(
     '/own-library/tagging/songs/search',

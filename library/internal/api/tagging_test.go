@@ -265,3 +265,54 @@ func TestWhichEditionsTheLibraryHasBesideTheSongsTagged(t *testing.T) {
 		t.Errorf("songs %v, not %s", got, want)
 	}
 }
+
+func TestWhichSongsAreThereUnderTheirRightName(t *testing.T) {
+	e := newEnv(t)
+	for _, one := range []struct {
+		id, title, recording string
+		duration             float64
+		sound, verdict       string
+	}{
+		{"wrong", "Wrong", "", 200, "snd", "other"},
+		{"named", "Harbour", "REC", 201, "", ""},
+		{"longer", "Harbour", "rec-2", 210, "", ""},
+		{"liar", "Harbour", "rec-3", 200, "else", "other"},
+		{"sounding", "Lanterns", "", 199, "snd-4", "same"},
+	} {
+		_, err := e.store.DB().Exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title,
+			created_at, updated_at, suffix, album_id, mbz_recording_id, duration)
+			SELECT ?1, library_id, ?1 || '.mp3', 0, 0, ?2, 'song', 0, 0, 'mp3', album_id, ?3, ?4 FROM song WHERE id = ?5`,
+			one.id, one.title, one.recording, one.duration, e.presentSong())
+		if err == nil && one.sound != "" {
+			_, err = e.store.DB().Exec(`INSERT INTO song_sound (song_id, duration, acoustid, sure, songs, heard_at) VALUES (?, ?, ?, 1, '[]', 0)`,
+				one.id, one.duration, one.sound)
+			if err == nil {
+				_, err = e.store.DB().Exec(`INSERT INTO sound_check (song_id, title, artist, artists, recording, duration, verdict, checked_at)
+					SELECT id, title, artist, artists, mbz_recording_id, duration, ?, 0 FROM song WHERE id = ?`, one.verdict, one.id)
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for song, want := range map[string]string{
+		`"acoustid": "", "recordings": ["rec"]`:        "named",
+		`"acoustid": "", "recordings": ["rec-2"]`:      "", // another cut
+		`"acoustid": "", "recordings": ["rec-3"]`:      "", // it is another song itself
+		`"acoustid": "snd-4", "recordings": []`:        "sounding",
+		`"acoustid": "snd", "recordings": ["nothing"]`: "", // only itself
+		`"acoustid": "", "recordings": [""]`:           "",
+	} {
+		code, out := e.do("POST", "/tagging/heard", credentials(admin, adminPw), `{"songs": [{"id": "wrong", "duration": 200, `+song+`}]}`)
+		if code != http.StatusOK {
+			t.Fatalf("%d %v", code, out)
+		}
+		got := ""
+		if there, ok := out["there"].(map[string]any)["wrong"].(map[string]any); ok {
+			got = there["id"].(string)
+		}
+		if got != want {
+			t.Errorf("%s: %q, not %q", song, got, want)
+		}
+	}
+}

@@ -104,6 +104,16 @@ AcoustID does not know every recording. If it knows none of an album's songs, Be
 
 Yes, without changing anything: Tools > Tags & files > **Do the tags match the sound?** AcoustID listens to every song, and Beacon lists those that sound like another one than their tags say. A click on the album leads to its tags. "Sounds different" at the top of the page counts the albums concerned and leads to the same list.
 
+## Hundreds of songs sound like another one. Do I have to go through them all?
+
+No. "Match songs" above that list looks all of them up at once and sorts them into three groups:
+
+- **Clear:** song and album are chosen already. Look over the list and save them together.
+- **Already there:** you have the song under its right name too, so the file with the wrong tags is one too many. You can move all of these to the trash with one click, after a question. A song that would complete an album you have is under "Clear" instead.
+- **Please choose:** these need you. Once you have picked an album, Beacon goes on to the next song. "Tags are right" takes a song off the list for good.
+
+Saving takes a few seconds for each album, so many songs can take an hour. Keep Beacon open meanwhile. You can go on choosing, and stop at any time: what is written stays, and the rest is still on the list the next time. Changed tags can be undone for 30 days.
+
 AcoustID takes a little under three songs a second, so 10,000 songs take about an hour. You can stop at any time and go on later, also after a restart, and the music plays on meanwhile. The results are kept: the next time, only new songs and those with a changed title or artist are listened to.
 
 What was heard also helps with tagging: Beacon uses it for an album's matches without listening again, also with "Tags and lengths". The check itself writes nothing, but when you save a song's tags anyway, its AcoustID goes into the file too, if it has none and the check found that the tags are right.

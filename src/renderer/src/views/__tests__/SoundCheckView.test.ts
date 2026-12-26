@@ -61,12 +61,13 @@ async function show(songs: OtherSong[], other = songs.length, stubs = {}) {
     routes: [
       { path: '/tools/:tool?', name: 'tools', component: page },
       { path: '/tools/albums/:id', name: 'tag-album', component: page },
+      { path: '/tools/tags/sound/songs', name: 'sound-songs', component: page },
     ],
   })
   wrapper = mount(SoundCheckView, {
     global: {
       plugins: [vuetify, i18n, router],
-      stubs: { SoundCheckPanel: true, ListenButton: true, ...stubs },
+      stubs: { SoundCheckPanel: true, ListenButton: true, CoverArt: true, ...stubs },
     },
   })
   await flushPromises()
@@ -91,7 +92,8 @@ describe('SoundCheckView', () => {
       '/tools/albums/a',
       '/tools/albums/b',
     ])
-    expect(wrapper.text()).toContain('Other - Heard 2')
+    expect(wrapper.text()).toContain('Heard 2')
+    expect(links).toContain('/tools/tags/sound/songs')
   })
 
   it('takes a song off the list and back', async () => {

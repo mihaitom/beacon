@@ -538,6 +538,19 @@ func (s *Server) tagsEditionSongs(r *http.Request, _ *caller) (any, error) {
 	return map[string]any{"songs": songs}, err
 }
 
+// tagsHeardThere tells connect which songs the library has a second file of,
+// by what they sound like.
+func (s *Server) tagsHeardThere(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Songs []store.HeardAs `json:"songs"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	there, err := s.store.HeardThere(r.Context(), req.Songs)
+	return map[string]any{"there": there}, err
+}
+
 type soundFile struct {
 	id, path string
 	duration float64

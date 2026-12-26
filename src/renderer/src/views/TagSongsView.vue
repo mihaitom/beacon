@@ -2,7 +2,7 @@
   <div v-if="allowed" class="tag-songs">
     <header class="tag-songs__head">
       <p class="eyebrow-label">{{ $t('tagging.single.title') }}</p>
-      <h1 class="page-title">{{ name }}</h1>
+      <h1 class="page-title">{{ all ? $t('tools.sound.assign') : name }}</h1>
       <p class="text-body-medium text-medium-emphasis">{{ $t('tagging.single.intro') }}</p>
     </header>
 
@@ -11,14 +11,21 @@
     </div>
     <p v-else-if="loadError" class="text-body-medium text-error" role="alert">{{ loadError }}</p>
     <empty-state
-      v-else-if="!files.length"
+      v-else-if="!files.length && !unread.length"
       icon="mdi-music-note-off-outline"
-      :title="$t('tagging.single.empty')"
+      :title="$t(all ? 'tools.sound.noneOther' : 'tagging.single.empty')"
     />
     <template v-else>
       <div v-if="stage" class="tag-songs__stage" role="status">
         <v-progress-circular indeterminate color="primary" size="20" width="2" />
-        <span class="text-body-medium">{{ $t(`tagging.single.${stage}`) }}</span>
+        <span class="text-body-medium">
+          {{ $t(`tagging.single.${stage}`) }}
+          <template v-if="all">
+            {{
+              $t('tagging.single.gathered', { done: $n(total - unread.length), total: $n(total) })
+            }}
+          </template>
+        </span>
       </div>
       <div v-else-if="linking" class="beacon-panel">
         <h2 class="eyebrow-label panel-title">AcoustID</h2>
@@ -31,9 +38,39 @@
         </v-btn>
       </div>
       <tag-hardlinks v-if="hardlinked" v-model="hardlinks" :count="hardlinked" />
+      <div v-if="all && files.length" class="tag-songs__groups">
+        <v-chip
+          v-for="{ key, count } in groups"
+          :key="key"
+          :variant="key === shownGroup ? 'flat' : 'tonal'"
+          :color="key === shownGroup ? 'primary' : undefined"
+          :aria-pressed="key === shownGroup"
+          @click="openGroup(key)"
+        >
+          {{ $t(`tagging.single.groups.${key}`) }}
+          <strong class="tag-songs__count">{{ $n(count) }}</strong>
+        </v-chip>
+      </div>
+      <div v-if="shownGroup === 'there'" class="tag-songs__stage">
+        <p class="text-body-medium text-medium-emphasis">{{ $t('tagging.single.thereHint') }}</p>
+        <v-btn
+          v-if="spare.length"
+          variant="tonal"
+          rounded="pill"
+          prepend-icon="mdi-delete-outline"
+          :disabled="saving"
+          @click="trashSpare"
+        >
+          {{ $t('tagging.single.trashAll', { n: $n(spare.length) }, spare.length) }}
+        </v-btn>
+      </div>
       <div class="tag-songs__body">
-        <ul class="beacon-panel beacon-panel--flush tag-songs__list">
-          <li v-for="file in files" :key="file.id">
+        <ul
+          v-if="listed.length"
+          ref="list"
+          class="beacon-panel beacon-panel--flush tag-songs__list"
+        >
+          <li v-for="file in listed" :key="file.id">
             <song-assign-row
               :file="file"
               :choice="choiceOf(file.id)"
@@ -46,7 +83,13 @@
           </li>
         </ul>
         <!-- Whoever is at it is not to be taken to another song. -->
-        <div v-if="current" ref="detail" class="tag-songs__detail" @focusin="shownId = current.id">
+        <div
+          v-if="current"
+          ref="detail"
+          class="tag-songs__detail"
+          tabindex="-1"
+          @focusin="shownId = current.id"
+        >
           <song-assign-detail
             :key="current.id"
             :file="current"
@@ -55,10 +98,11 @@
             :named="named[current.id]"
             :sound="sounds[current.id]"
             :locked="!isWritable(current, hardlinks)"
-            :busy="saving"
+            :busy="writing.includes(current.id)"
             :written="written.includes(current.id)"
             :failure="failed[current.id]"
-            @choose="choose(current.id, $event)"
+            :beside="all ? beside : undefined"
+            @choose="(choice, settled) => choose(current!.id, choice, settled)"
             @update:named="named[current.id] = $event"
             @trash="trash(current)"
           />
@@ -69,7 +113,7 @@
     <footer class="tag-songs__foot">
       <v-progress-linear
         v-if="saving"
-        :model-value="(done / changing.length) * 100"
+        :model-value="(done / writing.length) * 100"
         :indeterminate="!done"
         color="primary"
         height="3"
@@ -93,7 +137,17 @@
         {{ $t('tagging.rename.menu') }}
       </v-btn>
       <v-btn
-        v-if="changing.length || !written.length"
+        v-if="saving && all"
+        variant="tonal"
+        rounded="pill"
+        prepend-icon="mdi-stop"
+        :loading="stopping"
+        @click="stopping = true"
+      >
+        {{ $t('importing.stop') }}
+      </v-btn>
+      <v-btn
+        v-else-if="changing.length || !written.length"
         color="primary"
         variant="flat"
         rounded="pill"
@@ -136,15 +190,34 @@ import {
   type TagFile,
 } from '@/services/connect/tagging'
 import { hearSongs, rememberSounds, soundsKept } from '@/services/library/heardSounds'
-import { assignSongs, describeNotAssigned, type SongChoice } from '@/services/library/songAssigning'
+import {
+  assignSongs,
+  describeNotAssigned,
+  suggestionFor,
+  type Assigned,
+  type SongChoice,
+} from '@/services/library/songAssigning'
+import { listOtherSongs } from '@/services/connect/soundCheck'
 import { inTrackOrder, isWritable, matchFile, valueText } from '@/services/library/tagEditing'
 import { useAuthStore } from '@/stores/auth'
+import { useSoundCheckStore } from '@/stores/soundCheck'
 
-/** Songs that were tagged as one album and are not from it: each is
- * recognised by its sound and given an album of its own. */
+/** So many are looked up or read at once, to show them as they come. */
+const AT_ONCE = 50
+
+/** In the order they are gone through: what needs no more than a look first. */
+const GROUPS = ['clear', 'there', 'open'] as const
+type Group = (typeof GROUPS)[number]
+
+/** Songs that were tagged as one album and are not from it, or with `all`
+ * every song of the library that sounds like another one: each is recognised
+ * by its sound and given an album of its own. */
 export default {
   name: 'TagSongsView',
   components: { EmptyState, SongAssignDetail, SongAssignRow, TagAcoustId, TagHardlinks },
+  props: {
+    all: { type: Boolean, default: false },
+  },
   beforeRouteUpdate() {
     // The page of another album would carry this one's songs over.
     return false
@@ -167,7 +240,15 @@ export default {
       shownId: '',
       choices: {} as Record<string, SongChoice>,
       hardlinks: false,
+      /** Of all: every song it is about, how many, and those to come. */
+      beside: [] as string[],
+      total: 0,
+      unread: [] as string[],
+      group: '' as Group | '',
       saving: false,
+      stopping: false,
+      /** The songs of the save under way. The others can be chosen meanwhile. */
+      writing: [] as string[],
       done: 0,
       written: [] as string[],
       failed: {} as Record<string, string>,
@@ -191,16 +272,48 @@ export default {
       return this.files.filter(
         (file) =>
           !this.written.includes(file.id) &&
+          !this.writing.includes(file.id) &&
           isWritable(file, this.hardlinks) &&
           ['song', 'clear'].includes(this.choiceOf(file.id).kind),
       )
     },
+    /** By what was suggested: a song stays where it is when decided. */
+    grouped(): Record<Group, TagFile[]> {
+      const groups: Record<Group, TagFile[]> = { clear: [], there: [], open: [] }
+      for (const file of this.files) {
+        const { kind } = suggestionFor(this.found[file.id])
+        groups[kind === 'song' ? 'clear' : kind === 'there' ? 'there' : 'open'].push(file)
+      }
+      return groups
+    },
+    /** Each with how many are still to be dealt with. */
+    groups(): { key: Group; count: number }[] {
+      const kinds = { clear: 'song', there: 'there', open: 'open' }
+      return GROUPS.map((key) => ({
+        key,
+        count: this.grouped[key].filter(
+          ({ id }) => !this.written.includes(id) && this.choiceOf(id).kind === kinds[key],
+        ).length,
+      }))
+    },
+    shownGroup(): Group | '' {
+      if (!this.all) return ''
+      return this.group || (GROUPS.find((key) => this.grouped[key].length) ?? 'clear')
+    },
+    listed(): TagFile[] {
+      return this.shownGroup ? this.grouped[this.shownGroup] : this.files
+    },
+    /** Those there under their right name, unless somebody said otherwise. */
+    spare(): string[] {
+      const { there } = this.grouped
+      return there.map(({ id }) => id).filter((id) => this.choiceOf(id).kind === 'there')
+    },
     /** Until one is chosen, the first there is something to say about. */
     current(): TagFile | undefined {
       return (
-        this.files.find(({ id }) => id === this.shownId) ??
-        this.files.find(({ id }) => this.choiceOf(id).kind === 'open') ??
-        this.files[0]
+        this.listed.find(({ id }) => id === this.shownId) ??
+        this.listed.find(({ id }) => this.choiceOf(id).kind === 'open') ??
+        this.listed[0]
       )
     },
     /** What a save would do, and what is still to be decided. */
@@ -222,8 +335,14 @@ export default {
     },
     say(): string {
       if (this.saving) {
-        const total = this.changing.length
-        return this.$t('tagging.single.saving', { done: this.$n(this.done), total: this.$n(total) })
+        const total = this.writing.length
+        const saving = { done: this.$n(this.done), total: this.$n(total) }
+        return [
+          this.$t('tagging.single.saving', saving),
+          this.all ? this.$t('tagging.single.staysOpen') : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
       }
       const n = this.written.length
       return n ? this.$t('tagging.single.saved', { n: this.$n(n) }, n) : this.summary
@@ -235,7 +354,9 @@ export default {
       this.files = this.files.filter(({ id }) => !songs.includes(id))
     }
     emitter.on('songsDeleted', this.onDeleted)
-    void this.read()
+    void this.read().then(() => {
+      if (this.files.length || this.unread.length) void this.recognise()
+    })
   },
   beforeUnmount() {
     // What is being written goes on.
@@ -247,14 +368,47 @@ export default {
     choiceOf(id: string): SongChoice {
       const { [id]: chosen } = this.choices
       if (chosen) return chosen
-      const { [id]: song } = this.found
-      const option = song?.clear && song.songs[0]?.options[0]
-      if (option) return { kind: 'song', option }
-      return { kind: song ? 'open' : 'keep' }
+      const suggestion = suggestionFor(this.found[id])
+      // Among all, one nobody knows is still known to have wrong tags.
+      return this.all && suggestion.kind === 'keep' ? { kind: 'open' } : suggestion
     },
-    choose(id: string, choice: SongChoice): void {
+    async choose(id: string, choice: SongChoice, settled: boolean): Promise<void> {
+      const before = this.choiceOf(id)
       this.shownId = id
       this.choices[id] = choice
+      if (!this.all) return
+      if (settled && before.kind === 'open') void this.showNext(id)
+      if ((choice.kind === 'keep') === (before.kind === 'keep')) return
+      try {
+        await useSoundCheckStore().accept([id], choice.kind === 'keep')
+      } catch (error) {
+        this.choices[id] = before
+        emitter.emit('toast', {
+          level: 'error',
+          title: this.$t('tools.sound.accept'),
+          message: describeTagError(error, this.$t),
+        })
+      }
+    },
+    /** The next to be decided, after this one or else from the top. */
+    async showNext(id: string): Promise<void> {
+      const at = this.listed.findIndex((file) => file.id === id)
+      const next = [...this.listed.slice(at + 1), ...this.listed.slice(0, at)].find(
+        (file) => this.choiceOf(file.id).kind === 'open',
+      )
+      if (!next) return
+      this.shownId = next.id
+      await this.$nextTick()
+      const detail = this.$refs.detail as HTMLElement | undefined
+      // What had the focus is gone with the other song.
+      detail?.focus({ preventScroll: true })
+      if (detail) detail.scrollTop = 0
+      const row = (this.$refs.list as HTMLElement | undefined)?.querySelector('[aria-current]')
+      row?.scrollIntoView?.({ block: 'nearest' })
+    },
+    openGroup(group: Group): void {
+      this.group = group
+      this.shownId = ''
     },
     async show(id: string): Promise<void> {
       this.shownId = id
@@ -266,6 +420,12 @@ export default {
     async read(): Promise<void> {
       this.loading = true
       try {
+        if (this.all) {
+          this.beside = (await listOtherSongs()).map(({ id }) => id)
+          this.unread = [...this.beside]
+          this.total = this.unread.length
+          return
+        }
         // Songs left over from an album may be in another one by now.
         const songs = [this.$route.query.song ?? []].flat().filter((id): id is string => !!id)
         const files = await readTags(
@@ -277,17 +437,33 @@ export default {
         this.name = valueText(files[0]?.fields.album) || this.$t('tagging.unnamed')
       } catch (error) {
         if (!this.left) this.loadError = describeTagError(error, this.$t)
-        return
       } finally {
         if (!this.left) this.loading = false
       }
-      if (this.files.length) await this.recognise()
+    },
+    /** All of them part by part, each shown once it is known what it is.
+     * After a failure it goes on where it was. */
+    async gather(): Promise<void> {
+      while (this.unread.length && !this.left) {
+        const read = await readTags({ songs: this.unread.slice(0, AT_ONCE) })
+        rememberSounds(read)
+        const files = read.map((file) => matchFile(file, { album: {}, songs: {} }))
+        const sounds = await hearSongs(files, () => !this.left)
+        if (this.left) return
+        const { songs } = await findSongs(files, sounds, this.beside)
+        if (this.left) return
+        Object.assign(this.sounds, sounds)
+        Object.assign(this.found, songs)
+        this.files.push(...read)
+        this.unread = this.unread.slice(AT_ONCE)
+      }
     },
     /** Without AcoustID each song can still be searched for by its name. */
     async recognise(): Promise<void> {
       this.failure = ''
-      this.stage = 'listening'
+      this.stage = this.all ? 'looking' : 'listening'
       try {
+        if (this.all) return await this.gather()
         const { matchFiles: files } = this
         const known = Object.keys(soundsKept(files)).length === files.length
         if (!known) {
@@ -325,37 +501,57 @@ export default {
     trash(file: TagFile): void {
       emitter.emit('deleteSongs', { songs: [file.id], name: valueText(file.fields.title) })
     },
+    trashSpare(): void {
+      emitter.emit('deleteSongs', { songs: this.spare })
+    },
     async save(): Promise<void> {
       if (this.saving || !this.changing.length) return
       this.saving = true
       this.done = 0
       this.failed = {}
+      this.stopping = false
       const files = this.changing
-      const choices = Object.fromEntries(files.map(({ id }) => [id, this.choiceOf(id)]))
-      try {
-        const { written, failed } = await assignSongs(
-          { files, choices, sounds: this.sounds, name: this.name, hardlinks: this.hardlinks },
-          (done) => (this.done = done),
-        )
-        if (this.left) return
-        this.choices = { ...this.choices, ...choices }
-        this.written = [...this.written, ...written]
+      this.writing = files.map(({ id }) => id)
+      const before = this.written
+      const show = ({ written, failed }: Assigned): void => {
+        this.written = [...before, ...written]
         this.failed = Object.fromEntries(
           Object.entries(failed).map(([id, error]) => [id, describeNotAssigned(error, this.$t)]),
         )
-        await this.findAlbums()
+      }
+      const choices = Object.fromEntries(files.map(({ id }) => [id, this.choiceOf(id)]))
+      try {
+        const { sounds, hardlinks } = this
+        const name = this.all ? this.$t('tagging.single.title') : this.name
+        const assigned = await assignSongs(
+          { files, choices, sounds, name, hardlinks },
+          (done, so) => {
+            this.done = done
+            show(so)
+          },
+          () => !this.stopping,
+        )
+        if (this.left) return
+        this.choices = { ...this.choices, ...choices }
+        show(assigned)
+        await this.findAlbums([...assigned.written, ...Object.keys(assigned.failed)])
       } finally {
         this.saving = false
+        this.writing = []
       }
     },
     /** With the files as they are now: a second try needs their revision. */
-    async findAlbums(): Promise<void> {
+    async findAlbums(songs: string[]): Promise<void> {
       try {
-        const files = await readTags({ songs: this.files.map(({ id }) => id) })
-        if (this.left) return
-        this.files = this.files.map((old) => files.find(({ id }) => id === old.id) ?? old)
+        const now = new Map<string, TagFile>()
+        for (let start = 0; start < songs.length; start += AT_ONCE) {
+          const some = await readTags({ songs: songs.slice(start, start + AT_ONCE) })
+          if (this.left) return
+          for (const file of some) now.set(file.id, file)
+        }
+        this.files = this.files.map((old) => now.get(old.id) ?? old)
         // Without an album there is no folder to move to.
-        const moved = files.filter(
+        const moved = this.files.filter(
           ({ id, fields }) => this.written.includes(id) && fields.album?.length,
         )
         this.albumsNow = [...new Set(moved.map(({ albumId }) => albumId))]
@@ -364,7 +560,10 @@ export default {
       }
     },
     rename(): void {
-      emitter.emit('renameFiles', { albums: this.albumsNow, name: this.name })
+      emitter.emit('renameFiles', {
+        albums: this.albumsNow,
+        name: this.all ? this.$t('tagging.single.title') : this.name,
+      })
     },
     back(): void {
       // Opened from a link or a reload there is nothing to go back to.
@@ -399,6 +598,7 @@ export default {
 
 /* Stays beside a long list; one longer than the window scrolls by itself. */
 .tag-songs__detail {
+  outline: none;
   position: sticky;
   top: calc(var(--v-layout-top, 0px) + 12px);
   max-height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px) - 96px);
@@ -425,10 +625,32 @@ export default {
   gap: 12px;
 }
 
+.tag-songs__groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag-songs__count {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
 .tag-songs__list {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Hundreds of them, most far out of sight. The scroll margin keeps the one
+ * gone on to clear of the bar at the bottom. */
+.tag-songs__list > li {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 64px;
+}
+
+.tag-songs__list :deep([aria-current]) {
+  scroll-margin: 80px 0 96px;
 }
 
 .tag-songs__list > li:not(:last-child) {

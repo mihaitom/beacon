@@ -575,6 +575,28 @@ MusicBrainz, so it is not part of measuring and nothing has to wait for it.
   with right tags written differently ("A presents B", "A vs. B", medleys).
   Those are told apart since; of 150 others, 2 were listed.
 
+### All of them at once
+
+Built 2026-12-26: `TagSongsView.vue` with `all` (`/tools/tags/sound/songs`), as
+832 songs in 577 albums were too many to open one by one.
+
+- Looked up 50 at a time, as every sound is known already: each part is one
+  question for the tags and a few to MusicBrainz, and shows once it is there.
+- Three groups by what is suggested (`suggestionFor`). A song stays in its group
+  when decided, so nothing jumps.
+- **Already there** is another file that names one of the recordings heard, or
+  was found to be the same sound, in the same length (3 s) and not itself
+  sounding like another song (`store.HeardThere`). By name was not good enough
+  for something that suggests the trash. It is asked only for a sound that is
+  one song without a doubt, and an album that lacks the song goes first.
+- The other songs with wrong tags do not count as being on the albums they
+  name (`beside`): the place of the real one would seem taken.
+- Written from the page, album by album, as before. In the background of the
+  library it would survive a closed window, but needs a run of its own like
+  `tagbulk`. What is left is on the list again anyway, as only it still sounds
+  different from its tags.
+- No keys for choosing: digits and arrows are the player's everywhere.
+
 ## Scattered albums
 
 Built 2026-12-23. Songs of one album in several folders, or tagged as several

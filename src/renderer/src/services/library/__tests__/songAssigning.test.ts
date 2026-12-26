@@ -119,7 +119,7 @@ describe('assignSongs', () => {
     )
     const songs = requests().map(({ changes }) => changes.map(({ id }) => id))
     expect(songs).toEqual([['a', 'd'], ['c']])
-    expect(progress.mock.calls).toEqual([[2], [3]])
+    expect(progress.mock.calls.map(([done]) => done)).toEqual([2, 3])
     // The rest of the app hears of it once.
     expect(refresh).toHaveBeenCalledOnce()
   })
@@ -189,5 +189,17 @@ describe('assignSongs', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('writes no further album once it is told to stop', async () => {
+    const files = ['a', 'b'].map(fileOf)
+    const choices = { a: song('r1', 't1'), b: song('r2', 't2') }
+    let more = true
+    await assignSongs(
+      { files, choices, sounds: {}, name: '', hardlinks: false },
+      () => (more = false),
+      () => more,
+    )
+    expect(vi.mocked(loadRelease).mock.calls.map(([{ release }]) => release)).toEqual(['r1'])
   })
 })

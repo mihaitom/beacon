@@ -214,10 +214,9 @@ def test_songs_that_belong_to_no_album_together(client, own_library, library_api
     body = {"files": FILES, "sounds": {"s1": sound(uid(1001))}}
     editions = {"editions": [{"release": RELEASE, "album": "al", "songs": 3}]}
     there = {"path": "A/1.mp3", "disc": 1, "track": 1, "releaseTrack": uid(1)}
-    for path, sent in (
-        ("/songs", body),
-        ("/songs/search", {"title": "Harbour", "duration": 200, "file": "s1"}),
-    ):
+    body["beside"] = ["s1", "s2"]
+    search = {"title": "Harbour", "duration": 200, "file": "s1", "beside": ["s2"]}
+    for path, sent in (("/songs", body), ("/songs/search", search)):
         library += [
             httpx.Response(200, json=answer) for answer in ({}, editions, {"songs": [there]})
         ]
@@ -226,7 +225,10 @@ def test_songs_that_belong_to_no_album_together(client, own_library, library_api
         [option] = song["options"]
         assert (option["release"], option["track"]) == (RELEASE, uid(1))
         assert option["there"] == {"songs": 3, "of": 0, "double": "A/1.mp3"}
-        assert [json.loads(c["content"])["without"] for c in calls[-2:]] == [["s1"], ["s1"]]
+        assert [json.loads(c["content"])["without"] for c in calls[-2:]] == [
+            ["s1", "s2"],
+            ["s1", "s2"],
+        ]
 
     answers["recording"] = None
     for path, sent in (("/songs", body), ("/songs/search", {"title": "Harbour"})):

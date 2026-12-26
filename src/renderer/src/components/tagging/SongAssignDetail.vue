@@ -26,6 +26,17 @@
       <p v-if="failure" class="text-body-medium text-error" role="alert">
         {{ $t('tagging.single.notChanged', { why: failure }) }}
       </p>
+      <div v-if="found?.elsewhere" class="song-detail__there">
+        <listen-button
+          :song-id="found.elsewhere.id"
+          :name="found.elsewhere.title"
+          :load="() => songToHear(found!.elsewhere!.id)"
+        />
+        <div class="song-detail__names">
+          <p class="text-body-medium song-detail__title">{{ $t('tagging.single.elsewhere') }}</p>
+          <p class="text-body-small text-medium-emphasis">{{ found.elsewhere.path }}</p>
+        </div>
+      </div>
       <template v-if="shown">
         <div>
           <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichSong') }}</h3>
@@ -64,7 +75,7 @@
                 :song="shown.song"
                 :picked="keyOf(option) === chosenKey"
                 :disabled="busy"
-                @click="$emit('choose', { kind: 'song', option })"
+                @click="$emit('choose', { kind: 'song', option }, true)"
               />
             </li>
           </ul>
@@ -119,9 +130,9 @@
           :variant="choice.kind === kind ? 'tonal' : 'text'"
           :aria-pressed="choice.kind === kind"
           :disabled="busy"
-          @click="$emit('choose', { kind })"
+          @click="$emit('choose', { kind }, true)"
         >
-          {{ $t(kind === 'keep' ? 'tagging.single.toKeep' : 'tagging.single.toClear') }}
+          {{ $t(labelOf(kind)) }}
         </v-btn>
         <v-btn variant="text" size="small" rounded="pill" :disabled="busy" @click="$emit('trash')">
           {{ $t('tagging.single.toTrash') }}
@@ -142,7 +153,7 @@ import {
   type SongOption,
   type TagFile,
 } from '@/services/connect/tagging'
-import { songsToHear } from '@/services/library/listening'
+import { songsToHear, songToHear } from '@/services/library/listening'
 import type { SongChoice } from '@/services/library/songAssigning'
 import { formatDuration } from '@/services/library/songFormat'
 import { fileName, valueText } from '@/services/library/tagEditing'
@@ -168,7 +179,12 @@ export default {
     busy: { type: Boolean, default: false },
     written: { type: Boolean, default: false },
     failure: { type: String, default: '' },
+    /** The other songs with wrong tags, where it is about all of them.
+     * Leaving one alone then says that its tags are right. */
+    beside: { type: Array as PropType<string[]>, default: undefined },
   },
+  /** `choose` says too whether the song is settled with it: not when only
+   * the song was picked, whose album may still be another. */
   emits: ['choose', 'trash', 'update:named'],
   data() {
     return {
@@ -222,6 +238,11 @@ export default {
   },
   methods: {
     songsToHear,
+    songToHear,
+    labelOf(kind: (typeof OTHERS)[number]): string {
+      if (kind === 'clear') return 'tagging.single.toClear'
+      return this.beside ? 'tools.sound.accept' : 'tagging.single.toKeep'
+    },
     keyOf({ release, track }: SongOption): string {
       return `${release}/${track}`
     },
@@ -229,7 +250,7 @@ export default {
     pickSong(song: SongAlbums): void {
       this.song = song.song
       const [option] = song.options
-      this.$emit('choose', song.fits && option ? { kind: 'song', option } : { kind: 'open' })
+      this.$emit('choose', song.fits && option ? { kind: 'song', option } : { kind: 'open' }, false)
     },
     async search(): Promise<void> {
       if (this.searching || !this.searched.trim()) return
@@ -241,6 +262,7 @@ export default {
           artist: this.artist,
           duration: this.file.duration,
           file: this.file.id,
+          beside: this.beside,
         })
         if (songs[0]) {
           this.$emit('update:named', songs)
@@ -272,6 +294,15 @@ export default {
 .song-detail__names {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.song-detail__there {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-warning), 0.12);
 }
 
 .song-detail__title {

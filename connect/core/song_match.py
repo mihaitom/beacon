@@ -37,6 +37,9 @@ class Shelves(NamedTuple):
     editions: tag_match.Library
     # Of one release.
     songs: Callable[[str], Awaitable[list[dict]]]
+    # Files with the right tags already, by the id of the one heard: asked
+    # with its AcoustID, its recordings and its length.
+    heard: Callable[[list[dict]], Awaitable[dict[str, dict]]]
 
 
 def _tracks(recording: dict) -> list[tuple[dict, dict]]:
@@ -292,6 +295,7 @@ async def heard(
     }
     shared = _shared(known, {file.id: file.duration for file in files})
     there = await _editions_there(list(found.values()), library)
+    elsewhere = await _elsewhere(files, sounds, library)
     out = {}
     for file in files:
         songs = []
@@ -304,7 +308,27 @@ async def heard(
             # The right song in another cut is for the user to pick.
             clear = bool(_one_song(sounds[file.id])) and songs[0]["fits"]
             out[file.id] = {"clear": clear, "songs": songs}
+            if file.id in elsewhere:
+                out[file.id]["elsewhere"] = elsewhere[file.id]
     return out
+
+
+async def _elsewhere(
+    files: list[File], sounds: dict[str, Sound], library: Shelves | None
+) -> dict[str, dict]:
+    """Which of the songs the library has under their right name already. Only
+    of those that are one song without a doubt."""
+    asked = [
+        {
+            "id": file.id,
+            "acoustid": sounds[file.id].id,
+            "recordings": sorted(one),
+            "duration": file.duration,
+        }
+        for file in files
+        if file.id in sounds and (one := _one_song(sounds[file.id]))
+    ]
+    return await library.heard(asked) if library and asked else {}
 
 
 def _as_long(duration: float) -> str:

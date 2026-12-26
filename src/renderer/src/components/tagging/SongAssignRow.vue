@@ -59,6 +59,10 @@ export default {
     becomes(): string {
       const { option, choice } = this
       if (option) return `${option.artist} - ${option.title} · ${option.album}`
+      if (choice.kind === 'there') {
+        const { artist, title, album } = choice.file
+        return `${artist} - ${title} · ${album}`
+      }
       return choice.kind === 'open'
         ? fileName(this.file.path)
         : this.$t(`tagging.single.${choice.kind}`)
@@ -73,6 +77,7 @@ export default {
       if (this.failed) return say('tagging.single.failed', 'text-error', 'mdi-alert-circle-outline')
       if (this.locked) return say('tagging.single.locked', 'text-error', 'mdi-lock-outline')
       if (this.choice.kind === 'open') return say('tagging.single.open', 'text-warning')
+      if (this.choice.kind === 'there') return say('tagging.single.double', 'text-warning')
       if (this.option?.there?.double) return say('tagging.single.double', 'text-warning')
       if (this.option?.there) return say('tagging.single.completes', 'text-primary')
       return null

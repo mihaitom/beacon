@@ -12,6 +12,7 @@
       <h1 class="page-title">{{ $t('tools.sound.title') }}</h1>
     </header>
     <sound-check-panel detailed />
+    <sound-check-summary v-if="status?.checked" :status="status" />
 
     <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
     <p v-if="songs.length" class="text-body-medium text-medium-emphasis sound-view__hint">
@@ -32,43 +33,74 @@
     >
       {{ $t('tools.sound.refresh') }}
     </v-btn>
-    <section
-      v-for="album in albums"
-      :key="album.id"
-      class="beacon-panel beacon-panel--flush sound-view__album"
-    >
-      <router-link :to="{ name: 'tag-album', params: { id: album.id } }" class="sound-view__name">
-        <span class="text-title-medium">{{ album.name || $t('tagging.unnamed') }}</span>
-        <v-icon icon="mdi-chevron-right" size="20" />
-      </router-link>
-      <ul class="sound-view__songs">
-        <li v-for="song in album.songs" :key="song.id" class="sound-view__song">
-          <listen-button :song-id="song.id" :name="song.title" :load="() => songToHear(song.id)" />
-          <div class="sound-view__text" :title="song.path">
-            <p class="text-body-medium">{{ song.artist }} - {{ song.title }}</p>
-            <p
-              class="text-body-small sound-view__heard"
-              :class="accepted.has(song.id) ? 'text-medium-emphasis' : 'text-error'"
-            >
-              <v-icon
-                :icon="accepted.has(song.id) ? 'mdi-check' : 'mdi-alert-circle-outline'"
-                size="14"
-              />
-              <span>{{ heard(song) }}</span>
-            </p>
-          </div>
-          <v-btn
-            variant="text"
-            rounded="pill"
-            size="small"
-            :disabled="sending.has(song.id)"
-            @click="accept(song.id, !accepted.has(song.id))"
+    <div v-if="albums.length" class="sound-view__albums">
+      <section
+        v-for="album in albums"
+        :key="album.id"
+        class="beacon-panel beacon-panel--flush sound-view__album"
+      >
+        <router-link :to="{ name: 'tag-album', params: { id: album.id } }" class="sound-view__name">
+          <cover-art :cover-art-id="album.coverArt" :size="56" />
+          <span class="sound-view__text">
+            <span class="text-body-large sound-view__strong">
+              {{ album.name || $t('tagging.unnamed') }}
+            </span>
+            <span class="text-body-small text-medium-emphasis">{{ album.artist }}</span>
+          </span>
+          <v-icon icon="mdi-chevron-right" size="20" />
+        </router-link>
+        <ul class="sound-view__songs">
+          <li
+            v-for="song in album.songs"
+            :key="song.id"
+            class="sound-view__song"
+            :class="{ 'sound-view__song--accepted': accepted.has(song.id) }"
           >
-            {{ accepted.has(song.id) ? $t('common.undo') : $t('tools.sound.accept') }}
-          </v-btn>
-        </li>
-      </ul>
-    </section>
+            <div class="sound-view__sides" :title="song.path">
+              <div class="sound-view__text">
+                <span class="text-body-small text-medium-emphasis">{{
+                  $t('tools.sound.says')
+                }}</span>
+                <span class="text-body-medium sound-view__tagged">{{ song.title }}</span>
+                <span class="text-body-small text-medium-emphasis">{{ song.artist }}</span>
+              </div>
+              <v-icon
+                :icon="accepted.has(song.id) ? 'mdi-check' : 'mdi-arrow-right'"
+                size="18"
+                class="sound-view__arrow"
+              />
+              <div class="sound-view__text">
+                <span class="text-body-small sound-view__sounds">{{
+                  $t('tools.sound.sounds')
+                }}</span>
+                <span class="text-body-medium sound-view__strong">
+                  {{ song.heardTitle || song.heardArtist }}
+                </span>
+                <span v-if="song.heardTitle" class="text-body-small text-medium-emphasis">
+                  {{ song.heardArtist }}
+                </span>
+              </div>
+            </div>
+            <div class="sound-view__acts">
+              <listen-button
+                :song-id="song.id"
+                :name="song.title"
+                :load="() => songToHear(song.id)"
+              />
+              <v-btn
+                variant="text"
+                rounded="pill"
+                size="small"
+                :disabled="sending.has(song.id)"
+                @click="accept(song.id, !accepted.has(song.id))"
+              >
+                {{ accepted.has(song.id) ? $t('common.undo') : $t('tools.sound.accept') }}
+              </v-btn>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
     <empty-state
       v-if="loaded && !songs.length && !behind && status?.checked"
       icon="mdi-check-circle-outline"
@@ -86,8 +118,10 @@
 
 <script lang="ts">
 import EmptyState from '@/components/EmptyState.vue'
+import CoverArt from '@/components/library/CoverArt.vue'
 import ListenButton from '@/components/tagging/ListenButton.vue'
 import SoundCheckPanel from '@/components/tools/SoundCheckPanel.vue'
+import SoundCheckSummary from '@/components/tools/SoundCheckSummary.vue'
 import {
   listOtherSongs,
   type OtherSong,
@@ -104,6 +138,9 @@ const MOST = 1000
 interface Album {
   id: string
   name: string
+  /** Of its songs, where they agree. */
+  artist: string
+  coverArt: string
   songs: OtherSong[]
 }
 
@@ -112,7 +149,7 @@ interface Album {
  * better takes a song off the list. */
 export default {
   name: 'SoundCheckView',
-  components: { EmptyState, ListenButton, SoundCheckPanel },
+  components: { CoverArt, EmptyState, ListenButton, SoundCheckPanel, SoundCheckSummary },
   data() {
     return {
       songs: [] as OtherSong[],
@@ -138,7 +175,14 @@ export default {
       for (const song of this.songs) {
         const album = albums.get(song.albumId)
         if (album) album.songs.push(song)
-        else albums.set(song.albumId, { id: song.albumId, name: song.album, songs: [song] })
+        else {
+          const { albumId: id, album: name, coverArt = '' } = song
+          albums.set(id, { id, name, artist: '', coverArt, songs: [song] })
+        }
+      }
+      for (const album of albums.values()) {
+        const artists = new Set(album.songs.map(({ artist }) => artist))
+        if (artists.size === 1) album.artist = album.songs[0]!.artist
       }
       return [...albums.values()]
     },
@@ -163,10 +207,6 @@ export default {
   },
   methods: {
     songToHear,
-    heard({ heardArtist, heardTitle }: OtherSong): string {
-      const song = [heardArtist, heardTitle].filter(Boolean).join(' - ')
-      return this.$t('tagging.fit.soundsLike', { song })
-    },
     async load(): Promise<void> {
       this.loading = true
       this.failure = ''
@@ -214,7 +254,7 @@ export default {
 .sound-view > * {
   flex: none;
   width: 100%;
-  max-width: 1200px;
+  max-width: 1400px;
 }
 
 .sound-view__head {
@@ -233,24 +273,49 @@ export default {
   align-self: flex-start;
 }
 
+/* Most albums have one such song: beside each other they take half the way. */
+.sound-view__albums {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+/* There can be hundreds. */
+.sound-view__album {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 210px;
+}
+
 .sound-view__name {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 20px;
+  gap: 14px;
+  padding: 12px 16px 12px 12px;
   color: inherit;
   text-decoration: none;
-  overflow-wrap: anywhere;
+  transition: background 0.15s ease;
 }
 
 .sound-view__name:hover {
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  background: var(--beacon-hover);
 }
 
 .sound-view__name:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: -2px;
+}
+
+.sound-view__text {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sound-view__strong {
+  font-weight: 600;
 }
 
 .sound-view__songs {
@@ -260,22 +325,38 @@ export default {
 }
 
 .sound-view__song {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 20px 10px 12px;
+  padding: 12px 16px 8px;
   border-top: 1px solid var(--beacon-hairline);
 }
 
-.sound-view__text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
+.sound-view__song--accepted .sound-view__sides {
+  opacity: 0.55;
 }
 
-.sound-view__heard {
+.sound-view__sides {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sound-view__tagged {
+  text-decoration: line-through;
+  text-decoration-color: rgba(var(--v-theme-error), 0.7);
+}
+
+.sound-view__song--accepted .sound-view__tagged {
+  text-decoration: none;
+}
+
+.sound-view__arrow,
+.sound-view__sounds {
+  color: rgb(var(--v-theme-primary));
+}
+
+.sound-view__acts {
   display: flex;
   align-items: center;
   gap: 4px;
+  margin: 4px 0 0 -8px;
 }
 </style>
