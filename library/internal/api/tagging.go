@@ -171,11 +171,10 @@ func (s *Server) tagsSave(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := s.tagging.Save(s.ctx, s.tagGuard, req)
-	if err != nil {
-		return nil, tagRefusal(err)
-	}
-	return TagStarted{ID: id, State: store.TagRunning}, nil
+	return s.inTurn(r, func(asked context.Context, guard tagging.Guard) (any, error) {
+		id, err := s.tagging.Save(s.ctx, asked, guard, req)
+		return TagStarted{ID: id, State: store.TagRunning}, err
+	})
 }
 
 // tagGuard is decide with no measuring beside it, and none starting: that
@@ -206,12 +205,9 @@ func (s *Server) tagUndo(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	target := r.PathValue("id")
-	return s.patiently(r, func(asked context.Context) (any, error) {
-		id, err := s.tagging.Undo(s.ctx, asked, s.tagGuard, target, req.Confirm, "", false)
-		if err != nil {
-			return nil, tagRefusal(err)
-		}
-		return TagStarted{ID: id, State: store.TagRunning}, nil
+	return s.inTurn(r, func(asked context.Context, guard tagging.Guard) (any, error) {
+		id, err := s.tagging.Undo(s.ctx, asked, guard, target, req.Confirm, "", false)
+		return TagStarted{ID: id, State: store.TagRunning}, err
 	})
 }
 

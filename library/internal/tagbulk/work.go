@@ -658,7 +658,7 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 		var req tagging.Request
 		if req, noCover, err = j.request(ctx, a); err == nil {
 			req.Later, req.Batch = later, j.runID()
-			id, err = j.patiently(ctx, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, guard, req) })
+			id, err = j.patiently(ctx, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, ctx, guard, req) })
 		}
 	}
 	if errors.Is(err, errHalted) {

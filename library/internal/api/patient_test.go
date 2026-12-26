@@ -68,7 +68,7 @@ func TestACallThatTakesLongIsAskedAgain(t *testing.T) {
 			if got == "done" {
 				break
 			}
-			if got != (Pending{"a"}) {
+			if got != (Pending{Pending: "a"}) {
 				t.Fatalf("%v", got)
 			}
 		}

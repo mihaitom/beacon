@@ -513,6 +513,22 @@ export default {
     error: 'Could not load the details for this track.',
     empty: 'Your server holds nothing about this track beyond what the list already shows.',
   },
+  turns: {
+    title: 'Waiting to begin',
+    for: {
+      scan: 'Waiting for the scan',
+      measure: 'Waiting for the loudness and tempo measuring',
+      duplicates: 'Waiting for the duplicate search',
+      change: 'Waiting for another change to finish',
+    },
+    progress: '{done} of {total}',
+    ahead: 'one change goes first | {n} changes go first',
+    hint: 'You can close this window; it begins by itself. Keep Beacon open until then.',
+    see: {
+      measure: 'See measuring',
+      duplicates: 'See search',
+    },
+  },
   tagging: {
     regions: {
       XE: 'Europe',

@@ -9,7 +9,7 @@
           <v-progress-linear indeterminate color="primary" height="6" rounded />
           <p class="text-body-medium">{{ $t('tagging.rename.checking') }}</p>
         </div>
-        <tag-save-progress v-else-if="saving" />
+        <tag-save-progress v-else-if="saving || waits" :name="request.name" />
         <template v-else>
           <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
           <v-btn
@@ -127,10 +127,10 @@
       <v-card-actions>
         <v-spacer />
         <v-btn variant="text" :loading="cancelling" @click="close">
-          {{ $t(saving || !plan?.moveCount ? 'common.close' : 'common.cancel') }}
+          {{ $t(saving || waits || !plan?.moveCount ? 'common.close' : 'common.cancel') }}
         </v-btn>
         <v-btn
-          v-if="!saving && plan?.moveCount && !stale"
+          v-if="!saving && !waits && plan?.moveCount && !stale"
           variant="text"
           color="primary"
           :loading="starting"
@@ -145,6 +145,7 @@
 
 <script lang="ts">
 import type { VBtn, VCardText } from 'vuetify/components'
+import { waitingFor } from '@/components/waitingWords'
 import { emitter } from '@/emitter'
 import {
   plannedMoves,
@@ -157,6 +158,7 @@ import {
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import { describeTagError, isLostAnswer } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
+import { isCalledOff } from '@/stores/turns'
 import type { AppEvents } from '@/types/events'
 import PathList, { type PathRow } from './PathList.vue'
 import PathTrees from './PathTrees.vue'
@@ -204,6 +206,10 @@ export default {
     }
   },
   computed: {
+    /** What the renaming waits for before it can begin, '' when it does not. */
+    waits(): string {
+      return this.starting && this.request ? waitingFor(this.request.name, this) : ''
+    },
     /** Too many to list right away: the moves shown are examples. */
     long(): boolean {
       return !!this.plan && this.plan.moves.length < this.plan.moveCount
@@ -317,18 +323,39 @@ export default {
      * is certain: it can be too late. Files already moving go on, with a
      * notice at the end. A second try closes it whatever comes. */
     close(): void {
-      if (this.starting && !this.saving && !this.cancelling) {
+      // One that waits for its turn goes on: WaitingNotice.vue has it.
+      const waits = !!this.waits
+      if (this.starting && !this.saving && !this.cancelling && !waits) {
         this.cancelling = true
         this.asking?.abort()
         return
       }
       this.opening += 1
-      this.asking?.abort()
+      if (!waits) this.asking?.abort()
+      this.asking = null
       this.open = false
+    },
+    /** The renaming did not begin, and the dialog is closed or about something
+     * else by now. */
+    reportMissed(request: AppEvents['renameFiles'], error: unknown): void {
+      if (isCalledOff(error)) return
+      emitter.emit('toast', {
+        level: 'error',
+        title: this.$t('tagging.rename.notSaved', { name: request.name }),
+        message: describeTagError(error, this.$t),
+        sticky: true,
+        action: {
+          label: this.$t('tagging.rename.checkAgain'),
+          onClick: () => emitter.emit('renameFiles', request),
+        },
+      })
     },
     async rename(): Promise<void> {
       if (!this.request || !this.plan || this.starting) return
       const { opening, request, plan } = this
+      // Not the pattern: it is only shown, and the library refuses what it
+      // does not know.
+      const { library, albums, name } = request
       const still = (): boolean => opening === this.opening
       const asking = (this.asking = new AbortController())
       this.starting = true
@@ -340,7 +367,7 @@ export default {
           this.cancelling = false
         }
         const change = await useTaggingStore().rename(
-          { ...request, token: plan.token },
+          { library, albums, name, token: plan.token },
           started,
           asking.signal,
         )
@@ -352,8 +379,11 @@ export default {
         }
         this.open = false
       } catch (error) {
-        if (!still()) return
-        if (ownLibraryErrorKey(error) === 'cancelled') {
+        if (!still()) {
+          this.reportMissed(request, error)
+          return
+        }
+        if (isCalledOff(error)) {
           this.open = false
           return
         }

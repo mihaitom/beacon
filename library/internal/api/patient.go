@@ -25,6 +25,10 @@ const (
 	// How long nobody has to ask for one before it is given up, and how
 	// long its answer is kept.
 	abandoned = time.Minute
+	// A call that waits for its turn says so soon, and is asked how it
+	// stands this often.
+	firstWord = 400 * time.Millisecond
+	nextWord  = time.Second
 )
 
 type patient struct {
@@ -40,11 +44,35 @@ type patientJob struct {
 	answer any
 	err    error
 	until  time.Time
+	// Its place in line once it had to get into one; told says that the
+	// caller knows. Both under patient.mu.
+	turn *turn
+	told bool
+}
+
+type patientKey struct{}
+
+// patientJobOf is the call do runs for.
+func patientJobOf(ctx context.Context) *placed { return ctx.Value(patientKey{}).(*placed) }
+
+type placed struct {
+	p   *patient
+	job *patientJob
+}
+
+// line gives the call a place for the line.
+func (c *placed) line() *turn {
+	c.p.mu.Lock()
+	defer c.p.mu.Unlock()
+	c.job.turn = &turn{}
+	return c.job.turn
 }
 
 // Pending answers a call that is still at it.
 type Pending struct {
 	Pending string `json:"pending"`
+	// Waiting is nil while it works.
+	Waiting *Waiting `json:"waiting,omitempty"`
 }
 
 var errCancelled = &Error{Status: http.StatusConflict, Key: KeyCancelled}
@@ -67,18 +95,46 @@ func (s *Server) patiently(r *http.Request, do func(context.Context) (any, error
 		ctx, cancel := context.WithCancel(s.ctx)
 		job = &patientJob{cancel: cancel, done: make(chan struct{})}
 		p.add(id, job)
-		go s.run(ctx, job, do)
+		go s.run(context.WithValue(ctx, patientKey{}, &placed{p, job}), job, do)
 	}
 	p.asked(job)
-	p.mu.Unlock()
-	select {
-	case <-job.done:
-		return job.answer, job.err
-	case <-time.After(wait):
-		return Pending{id}, nil
-	case <-r.Context().Done():
-		return nil, r.Context().Err()
+	soon := firstWord
+	if job.told {
+		soon = nextWord
 	}
+	p.mu.Unlock()
+	word, late := time.After(min(soon, wait)), time.After(wait)
+	for {
+		select {
+		case <-job.done:
+			return job.answer, job.err
+		case <-word:
+			// One that waited says as soon when it is at it now.
+			if waiting, told := s.word(job); waiting != nil || told {
+				return Pending{Pending: id, Waiting: waiting}, nil
+			}
+		case <-late:
+			return Pending{Pending: id}, nil
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	}
+}
+
+// word is what the call waits for, and whether its caller was told before
+// that it waits.
+func (s *Server) word(job *patientJob) (*Waiting, bool) {
+	s.patient.mu.Lock()
+	me, told := job.turn, job.told
+	s.patient.mu.Unlock()
+	if me == nil {
+		return nil, told
+	}
+	waiting := s.waiting(me)
+	s.patient.mu.Lock()
+	job.told = waiting != nil
+	s.patient.mu.Unlock()
+	return waiting, told
 }
 
 func (s *Server) run(ctx context.Context, job *patientJob, do func(context.Context) (any, error)) {

@@ -23,7 +23,7 @@
         size="small"
         prepend-icon="mdi-undo-variant"
         :loading="undoing"
-        :disabled="busy !== '' || running"
+        :disabled="busy.length > 0 || running"
         @click="undoAll"
       >
         {{ $t('tagging.bulk.undo.button') }}
@@ -53,7 +53,6 @@
           <tag-history-change
             :change="one"
             :busy="busy"
-            :running="running"
             @undo="$emit('undo', $event)"
             @menu="(event, of) => $emit('menu', event, of)"
           />
@@ -91,8 +90,9 @@ export default {
   components: { AskDialog, SegmentedControl, TagHistoryChange },
   props: {
     change: { type: Object as PropType<TagChangeSummary>, required: true },
-    /** The change being undone, by id. */
-    busy: { type: String, default: '' },
+    /** The changes being undone, by id. */
+    busy: { type: Array as PropType<string[]>, default: () => [] },
+    /** Tags are being written: the run cannot be taken back beside that. */
     running: { type: Boolean, default: false },
   },
   emits: ['undo', 'menu'],

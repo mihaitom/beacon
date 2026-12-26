@@ -520,6 +520,22 @@ export default {
     error: 'Die Details zu diesem Titel konnten nicht geladen werden.',
     empty: 'Dein Server hat zu diesem Titel nichts über das hinaus, was die Liste schon zeigt.',
   },
+  turns: {
+    title: 'Wartet auf den Start',
+    for: {
+      scan: 'Wartet auf den Scan',
+      measure: 'Wartet auf die Messung von Lautheit und Tempo',
+      duplicates: 'Wartet auf die Duplikatsuche',
+      change: 'Wartet auf eine andere Änderung',
+    },
+    progress: '{done} von {total}',
+    ahead: 'eine Änderung ist vorher dran | {n} Änderungen sind vorher dran',
+    hint: 'Du kannst das Fenster schließen, es beginnt von selbst. Lass Beacon bis dahin offen.',
+    see: {
+      measure: 'Zur Messung',
+      duplicates: 'Zur Suche',
+    },
+  },
   tagging: {
     regions: {
       XE: 'Europa',

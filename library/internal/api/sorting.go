@@ -18,7 +18,7 @@ const maxAlbumName = 200
 // WithSorting gives the API the run, and the run the API's rules for writing
 // into files.
 func (s *Server) WithSorting(j *sorting.Job) *Server {
-	s.sorting = j.WithRules(sorting.Rules{Guard: s.tagGuard, Busy: isBusy, Name: tagRefusalName})
+	s.sorting = j.WithRules(sorting.Rules{Guard: s.runGuard, Busy: isBusy, Name: tagRefusalName})
 	return s
 }
 

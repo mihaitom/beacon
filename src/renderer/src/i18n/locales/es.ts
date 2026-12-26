@@ -519,6 +519,22 @@ export default {
     error: 'No se han podido cargar los detalles de esta pista.',
     empty: 'Tu servidor no tiene nada sobre esta pista más allá de lo que ya muestra la lista.',
   },
+  turns: {
+    title: 'Esperando para empezar',
+    for: {
+      scan: 'Esperando a que termine el escaneo',
+      measure: 'Esperando a que termine la medición de volumen y tempo',
+      duplicates: 'Esperando a que termine la búsqueda de duplicados',
+      change: 'Esperando a que termine otro cambio',
+    },
+    progress: '{done} de {total}',
+    ahead: 'un cambio va antes | {n} cambios van antes',
+    hint: 'Puedes cerrar esta ventana; empezará por sí solo. Deja Beacon abierto hasta entonces.',
+    see: {
+      measure: 'Ver la medición',
+      duplicates: 'Ver la búsqueda',
+    },
+  },
   tagging: {
     regions: {
       XE: 'Europa',

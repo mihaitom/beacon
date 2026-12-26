@@ -136,6 +136,21 @@ describe('TagHistorySection', () => {
     expect(undo).toHaveBeenCalledWith(expect.objectContaining({ id: 'u' }), { confirmed: false })
   })
 
+  it('takes another undo while one is on its way', async () => {
+    vi.mocked(listTagChanges).mockResolvedValue(list([change('a'), change('b')]))
+    undo.mockReturnValue(new Promise(() => {}))
+    await mountIt()
+    const [first, second] = buttons(t('common.undo'))
+    first!.click()
+    await flushPromises()
+    second!.click()
+    await flushPromises()
+    expect(undo.mock.calls.map(([{ id }]) => id)).toEqual(['a', 'b'])
+    // Both stay on their way, and cannot be pressed twice.
+    for (const one of [first!, second!]) one.click()
+    expect(undo).toHaveBeenCalledTimes(2)
+  })
+
   it('asks before an undo regroups albums', async () => {
     undo.mockRejectedValueOnce(new ConnectApiError('x', { detail: 'confirm' }))
     await mountIt()

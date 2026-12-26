@@ -136,13 +136,28 @@ describe('saving', () => {
   })
 })
 
+describe('waiting for its turn', () => {
+  it('leaves a quiet save to whoever tries it again', async () => {
+    await useTaggingStore().save(request, target, { quiet: true })
+    expect(vi.mocked(saveTags).mock.calls[0]).toHaveLength(1)
+    await useTaggingStore().save(request, target)
+    expect(vi.mocked(saveTags).mock.calls[1]![1]).toBeDefined()
+  })
+
+  it('says nothing when an undo was called off', async () => {
+    vi.mocked(undoTagChange).mockRejectedValue(new ConnectApiError('x', { detail: 'cancelled' }))
+    await useTaggingStore().undoFromToast(ended(), target)
+    expect(toasts).toEqual([])
+  })
+})
+
 describe('undoing', () => {
   it('is offered in the notice, and followed like a save', async () => {
     await useTaggingStore().save(request, target)
     vi.mocked(followTagChange).mockResolvedValue(ended({ id: 'u', kind: 'undo' }))
     toasts.pop()!.action!.onClick()
     await flushPromises()
-    expect(undoTagChange).toHaveBeenCalledWith('c', [])
+    expect(undoTagChange).toHaveBeenCalledWith('c', [], expect.anything())
     expect(onChanged).toHaveBeenCalledTimes(2)
     // An undo is redone from the tools page, not from here.
     expect(toasts).toHaveLength(1)
@@ -156,7 +171,7 @@ describe('undoing', () => {
     expect(onChanged).not.toHaveBeenCalled()
     toasts[0]!.action!.onClick()
     await flushPromises()
-    expect(undoTagChange).toHaveBeenLastCalledWith('c', ['split', 'merge'])
+    expect(undoTagChange).toHaveBeenLastCalledWith('c', ['split', 'merge'], expect.anything())
     expect(onChanged).toHaveBeenCalledOnce()
   })
 

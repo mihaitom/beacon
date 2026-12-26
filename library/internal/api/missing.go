@@ -229,9 +229,14 @@ func (s *Server) missingTakeOver(r *http.Request, _ *caller) (any, error) {
 // decide runs a change to songs and their files alone: as a decision of
 // the duplicates job (none beside it, no search), with no scan going.
 func (s *Server) decide(f func() error) error {
-	whileIdle := f
+	change := func() error {
+		s.changing.Add(1)
+		defer s.changing.Add(-1)
+		return f()
+	}
+	whileIdle := change
 	if s.setup.WhileIdle != nil {
-		whileIdle = func() error { return s.setup.WhileIdle(f) }
+		whileIdle = func() error { return s.setup.WhileIdle(change) }
 	}
 	if s.duplicates != nil {
 		return s.duplicates.Decide(whileIdle)

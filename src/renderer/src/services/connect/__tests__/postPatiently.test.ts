@@ -68,6 +68,14 @@ it('takes a refusal for the answer', async () => {
   expect(asked).toHaveLength(1)
 })
 
+it('passes on what it waits for, and that it does not any more', async () => {
+  const waiting = { for: 'scan', done: 0, total: 0, ahead: 1 } as const
+  posts = [() => json({ pending: 'x', waiting }), pending, () => json({ id: 'c' })]
+  const told: unknown[] = []
+  await postPatiently('/x', {}, undefined, (what) => told.push(what))
+  expect(told).toEqual([waiting, null])
+})
+
 it('has the library stop, and still waits for what came of it', async () => {
   const stop = new AbortController()
   posts = [

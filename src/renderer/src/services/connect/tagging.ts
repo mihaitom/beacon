@@ -101,7 +101,10 @@ export interface TagChangeStarted {
 
 /** Refused with `confirm` while a warning is not confirmed, `changed`,
  * `busy`, `read_only` or `hardlinked`. */
-export function saveTags(request: TagSaveRequest): Promise<TagChangeStarted> {
+/** Refused as `busy` while something else is at the files, unless `turn` is
+ * given: then it waits. */
+export function saveTags(request: TagSaveRequest, turn?: Turn): Promise<TagChangeStarted> {
+  if (turn) return postPatiently('/own-library/tagging/save', request, turn.signal, turn.onWaiting)
   return fetchConnect('/own-library/tagging/save', { method: 'POST', body: request })
 }
 
@@ -266,6 +269,23 @@ export function isLostAnswer(error: unknown): boolean {
   )
 }
 
+/** What a call waits for before it can begin (the library's Waiting). */
+export interface Waiting {
+  for: 'scan' | 'measure' | 'duplicates' | 'change'
+  /** How far that is; total 0 where it is not known. */
+  done: number
+  total: number
+  /** Others that go first. */
+  ahead: number
+}
+
+/** For a call that may have to wait for its turn. */
+export interface Turn {
+  signal: AbortSignal
+  /** Null once it does not wait any more. */
+  onWaiting: (waiting: Waiting | null) => void
+}
+
 const LOST_PAUSE_MS = 3000
 const LOST_ALLOWED = 10
 
@@ -279,6 +299,7 @@ export async function postPatiently<T extends object>(
   path: string,
   body: unknown,
   signal?: AbortSignal,
+  onWaiting?: Turn['onWaiting'],
 ): Promise<T> {
   signal?.throwIfAborted()
   const call = randomId()
@@ -291,11 +312,15 @@ export async function postPatiently<T extends object>(
   try {
     for (;;) {
       try {
-        const answer = await fetchConnect<T | { pending: string }>(`${path}?call=${call}`, {
-          method: 'POST',
-          body,
-        })
+        const answer = await fetchConnect<T | { pending: string; waiting?: Waiting }>(
+          `${path}?call=${call}`,
+          {
+            method: 'POST',
+            body,
+          },
+        )
         if (!('pending' in answer)) return answer
+        onWaiting?.(answer.waiting ?? null)
         lost = 0
       } catch (error) {
         if (!isLostAnswer(error) || isBackingOff() || ++lost > LOST_ALLOWED) throw error
@@ -313,8 +338,14 @@ export async function postPatiently<T extends object>(
 export function undoTagChange(
   id: string,
   confirm: TagWarningKind[] = [],
+  turn?: Turn,
 ): Promise<TagChangeStarted> {
-  return postPatiently(`/own-library/tagging/changes/${encodeURIComponent(id)}/undo`, { confirm })
+  return postPatiently(
+    `/own-library/tagging/changes/${encodeURIComponent(id)}/undo`,
+    { confirm },
+    turn?.signal,
+    turn?.onWaiting,
+  )
 }
 
 /** How often a running change is asked how far it got. */

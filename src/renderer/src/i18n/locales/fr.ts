@@ -520,6 +520,22 @@ export default {
     empty:
       'Votre serveur ne fournit rien de plus sur cette piste que ce que la liste affiche déjà.',
   },
+  turns: {
+    title: 'En attente de démarrage',
+    for: {
+      scan: 'En attente de la fin de l’analyse',
+      measure: 'En attente de la fin de la mesure du volume et du tempo',
+      duplicates: 'En attente de la fin de la recherche de doublons',
+      change: 'En attente de la fin d’une autre modification',
+    },
+    progress: '{done} sur {total}',
+    ahead: 'une modification passe avant | {n} modifications passent avant',
+    hint: 'Vous pouvez fermer cette fenêtre, cela commencera tout seul. Gardez Beacon ouvert jusque-là.',
+    see: {
+      measure: 'Voir la mesure',
+      duplicates: 'Voir la recherche',
+    },
+  },
   tagging: {
     regions: {
       XE: 'Europe',

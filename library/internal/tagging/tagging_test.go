@@ -115,7 +115,7 @@ func (e *env) settled() {
 
 func (e *env) save(req Request) store.TagChange {
 	e.t.Helper()
-	id, err := e.job.Save(e.ctx, e.guarded, req)
+	id, err := e.job.Save(e.ctx, e.ctx, e.guarded, req)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestAFileSomebodyElseWroteIsNotTouched(t *testing.T) {
 	if err := taglib.WriteTags(e.path("One/a.flac"), map[string][]string{"COMMENT": {"theirs"}}, 0); err != nil {
 		t.Fatal(err)
 	}
-	_, err := e.job.Save(e.ctx, e.guarded, Request{Changes: []Change{change(f, both)}})
+	_, err := e.job.Save(e.ctx, e.ctx, e.guarded, Request{Changes: []Change{change(f, both)}})
 	if !errors.Is(err, tagwrite.ErrChanged) {
 		t.Errorf("saved over it: %v", err)
 	}
@@ -255,7 +255,7 @@ func TestTearingAnAlbumApartOrJoiningTwoAsksFirst(t *testing.T) {
 	asks := func(kind string, req Request) {
 		t.Helper()
 		var confirm *ConfirmError
-		_, err := e.job.Save(e.ctx, e.guarded, req)
+		_, err := e.job.Save(e.ctx, e.ctx, e.guarded, req)
 		if !errors.As(err, &confirm) || confirm.Warnings[0].Kind != kind {
 			t.Fatalf("%s: %v", kind, err)
 		}
@@ -588,7 +588,7 @@ func TestASongGoneSinceTheEditorOpenedStopsTheSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.scan()
-	_, err := e.job.Save(e.ctx, e.guarded, Request{Changes: []Change{change(f["a"], both), change(f["b"], both)}})
+	_, err := e.job.Save(e.ctx, e.ctx, e.guarded, Request{Changes: []Change{change(f["a"], both), change(f["b"], both)}})
 	if !errors.Is(err, tagwrite.ErrChanged) {
 		t.Errorf("saved without it: %v", err)
 	}
@@ -640,7 +640,7 @@ func TestAFoldersImageIsCheckedBeforeAnySongIsWritten(t *testing.T) {
 	f := e.files()
 	req := Request{Cover: id, Changes: []Change{change(f["a"], both), change(f["b"], both), change(f["c"], both)}}
 	var file *FileError
-	if _, err := e.job.Save(e.ctx, e.guarded, req); !errors.Is(err, tagwrite.ErrHardlinked) || !errors.As(err, &file) || file.Path != "One/cover.jpg" {
+	if _, err := e.job.Save(e.ctx, e.ctx, e.guarded, req); !errors.Is(err, tagwrite.ErrHardlinked) || !errors.As(err, &file) || file.Path != "One/cover.jpg" {
 		t.Fatalf("not refused: %v", err)
 	}
 
@@ -846,7 +846,7 @@ func TestTheAcoustIDHeardIsWrittenWithOtherTags(t *testing.T) {
 
 	// Alone it is no reason to write.
 	same := Request{Changes: []Change{change(f["a"], map[string][]string{"title": {"a"}})}}
-	if _, err := e.job.Save(e.ctx, e.guarded, same); !errors.Is(err, ErrNothing) {
+	if _, err := e.job.Save(e.ctx, e.ctx, e.guarded, same); !errors.Is(err, ErrNothing) {
 		t.Errorf("written for the id alone: %v", err)
 	}
 

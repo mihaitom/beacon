@@ -1,30 +1,39 @@
 <template>
   <div class="tag-progress" role="status">
     <v-progress-linear
-      :model-value="running?.total ? (running.done / running.total) * 100 : 0"
-      :indeterminate="!running?.total"
+      :model-value="!waits && running?.total ? (running.done / running.total) * 100 : 0"
+      :indeterminate="!!waits || !running?.total"
       color="primary"
       height="6"
       rounded
     />
     <p class="text-body-medium">
       {{
-        running?.total
-          ? $t('tagging.writing', { done: $n(running.done), total: $n(running.total) })
-          : $t('tagging.preparing')
+        waits
+          ? waits
+          : running?.total
+            ? $t('tagging.writing', { done: $n(running.done), total: $n(running.total) })
+            : $t('tagging.preparing')
       }}
     </p>
-    <p class="text-body-small text-medium-emphasis">{{ $t('tagging.writingHint') }}</p>
+    <p class="text-body-small text-medium-emphasis">
+      {{ $t(waits ? 'turns.hint' : 'tagging.writingHint') }}
+    </p>
   </div>
 </template>
 
 <script lang="ts">
+import { waitingFor } from '@/components/waitingWords'
 import { useTaggingStore, type RunningTagChange } from '@/stores/tagging'
 
-/** How far the change being written is. */
+/** How far the change being written is, or what `name` waits for. */
 export default {
   name: 'TagSaveProgress',
+  props: { name: { type: String, required: true } },
   computed: {
+    waits(): string {
+      return waitingFor(this.name, this)
+    },
     running(): RunningTagChange | null {
       return useTaggingStore().running
     },

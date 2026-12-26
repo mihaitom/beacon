@@ -466,10 +466,10 @@ type Guard func(func() error) error
 
 // Save starts writing a request and answers its change's id as soon as it
 // is accepted. ctx is the service's: the writing outlives the request.
-func (j *Job) Save(ctx context.Context, guard Guard, req Request) (string, error) {
-	return j.start(ctx, ctx, guard, store.TagChange{Kind: store.TagSave, Name: req.Name, Batch: req.Batch}, req.Confirm, req.Together, req.Hardlinks, req.Later,
+func (j *Job) Save(ctx, asked context.Context, guard Guard, req Request) (string, error) {
+	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagSave, Name: req.Name, Batch: req.Batch}, req.Confirm, req.Together, req.Hardlinks, req.Later,
 		func() ([]step, []picture, error) {
-			steps, images, err := j.planSave(ctx, req)
+			steps, images, err := j.planSave(asked, req)
 			// Only an undo lists the files it leaves alone.
 			return slices.DeleteFunc(steps, func(s step) bool { return s.idle }), images, err
 		})

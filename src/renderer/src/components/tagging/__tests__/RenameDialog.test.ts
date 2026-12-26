@@ -16,6 +16,8 @@ import {
 } from '@/services/connect/filePaths'
 import { ConnectApiError } from '@/services/connect/http'
 import { useTaggingStore } from '@/stores/tagging'
+import { useTurnsStore } from '@/stores/turns'
+import type Toast from '@/types/toast'
 import RenameDialog from '../RenameDialog.vue'
 
 vi.mock('@/services/connect/filePaths', async (importActual) => ({
@@ -91,6 +93,14 @@ describe('RenameDialog', () => {
     await click(confirmText())
     expect(rename.mock.calls[0]![0]).toEqual({ albums: ['al'], name: 'Album', token: 'p1' })
     expect((wrapper.vm as unknown as { open: boolean }).open).toBe(false)
+  })
+
+  it('shows the pattern it was opened with, and keeps it to itself', async () => {
+    emitter.emit('renameFiles', { library: 1, name: 'Music', pattern: '{album}/{title}' })
+    await flushPromises()
+    expect(text()).toContain('{album}/{title}')
+    await click(confirmText())
+    expect(rename.mock.calls[0]![0]).not.toHaveProperty('pattern')
   })
 
   it('leaves out most of a folder until asked, in both trees at once', async () => {
@@ -239,6 +249,49 @@ describe('RenameDialog', () => {
       expect(isOpen()).toBe(true)
       expect(button(t('common.close'))).toBeDefined()
       expect(button(t('common.cancel'))).toBeUndefined()
+    })
+  })
+
+  describe('closed while the renaming waits for its turn', () => {
+    let signal: AbortSignal
+    let refuse: (error: unknown) => void
+    let toasts: Toast[]
+
+    beforeEach(async () => {
+      toasts = []
+      emitter.on('toast', (toast) => toasts.push(toast as Toast))
+      rename.mockImplementation(
+        (_request: unknown, _started: () => void, stop: AbortSignal) =>
+          new Promise((_resolve, reject) => {
+            signal = stop
+            refuse = reject
+          }),
+      )
+      await open()
+      await click(confirmText())
+      const waiting = { for: 'scan', done: 0, total: 0, ahead: 0 } as const
+      useTurnsStore().actions = [{ key: 1, name: 'Album', waiting, stopping: false }]
+      await flushPromises()
+      expect(text()).toContain(t('turns.for.scan'))
+      await click(t('common.close'))
+    })
+
+    it('lets it go on, and offers another look when it could not', async () => {
+      expect((wrapper.vm as unknown as { open: boolean }).open).toBe(false)
+      expect(signal.aborted).toBe(false)
+      refuse(new ConnectApiError('x', { detail: 'changed' }))
+      await flushPromises()
+      expect(toasts).toHaveLength(1)
+      toasts[0]!.action!.onClick()
+      await flushPromises()
+      expect((wrapper.vm as unknown as { open: boolean }).open).toBe(true)
+      expect(previewRename).toHaveBeenCalledTimes(2)
+    })
+
+    it('says nothing when it was called off', async () => {
+      refuse(new ConnectApiError('x', { detail: 'cancelled' }))
+      await flushPromises()
+      expect(toasts).toEqual([])
     })
   })
 

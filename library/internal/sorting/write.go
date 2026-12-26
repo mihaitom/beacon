@@ -259,7 +259,7 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 			req.CoverRemove = req.Cover == ""
 		}
 	}
-	id, err := j.patiently(ctx, asking, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, guard, req) })
+	id, err := j.patiently(ctx, asking, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, ctx, guard, req) })
 	switch {
 	case errors.Is(err, errHalted) || ctx.Err() != nil:
 		return nil, errHalted

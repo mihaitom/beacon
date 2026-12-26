@@ -405,7 +405,7 @@ func TestAJoinedAlbumWrittenInPartIsTakenBackOrGoneOnWith(t *testing.T) {
 			t.Fatal(err)
 		}
 		over := make(chan struct{})
-		if _, err := e.tags.Save(e.ctx, func(f func() error) error { defer close(over); return e.guard(f) },
+		if _, err := e.tags.Save(e.ctx, e.ctx, func(f func() error) error { defer close(over); return e.guard(f) },
 			tagging.Request{Changes: f.Missing[1:3], Confirm: []string{tagging.WarnMerge, tagging.WarnSplit}}); err != nil {
 			t.Fatal(err)
 		}
@@ -470,7 +470,7 @@ func TestAWriteThatToreAnAlbumApartIsTakenBack(t *testing.T) {
 	e.job.replace(e.ctx, a, &started, nil)
 	f, _ := e.job.found(e.ctx, a.ID)
 	over := make(chan struct{})
-	if _, err := e.tags.Save(e.ctx, func(f func() error) error { defer close(over); return e.guard(f) },
+	if _, err := e.tags.Save(e.ctx, e.ctx, func(f func() error) error { defer close(over); return e.guard(f) },
 		tagging.Request{Changes: f.Missing[:1], Confirm: []string{tagging.WarnSplit}}); err != nil {
 		t.Fatal(err)
 	}

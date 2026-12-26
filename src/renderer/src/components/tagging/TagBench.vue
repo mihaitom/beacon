@@ -257,6 +257,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ImportItemMenu from '@/components/importing/ImportItemMenu.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
+import { waitingFor } from '@/components/waitingWords'
 import { emitter } from '@/emitter'
 import TagAlbumForm from './TagAlbumForm.vue'
 import TagCompare from './TagCompare.vue'
@@ -540,7 +541,7 @@ export default {
     /** The line beside the buttons. */
     say(): string {
       if (this.isSaved) return this.saved
-      if (this.saving) return this.$t('tagging.leaveHint')
+      if (this.saving) return waitingFor(this.name, this) || this.$t('tagging.leaveHint')
       if (this.step === 'edit' || (this.step === 'match' && !this.match)) return ''
       const n = this.source.unchangedToo ? this.taking.length : this.sending
       return n ? this.source.willDo(n) : ''

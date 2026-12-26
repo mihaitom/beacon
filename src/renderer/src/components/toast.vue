@@ -27,6 +27,7 @@
         </button>
       </div>
     </transition-group>
+    <waiting-notice />
     <update-notice />
   </div>
 </template>
@@ -37,6 +38,7 @@ import type { ToastTuple } from '@/types/events'
 import type Toast from '@/types/toast'
 import { defineComponent } from 'vue'
 import UpdateNotice from './UpdateNotice.vue'
+import WaitingNotice from './WaitingNotice.vue'
 
 type ToastInternal = Toast & {
   id: number
@@ -50,7 +52,7 @@ const DEFAULT_TIMEOUT_MS = 12000
 
 export default defineComponent({
   name: 'ToastSnackbar',
-  components: { UpdateNotice },
+  components: { UpdateNotice, WaitingNotice },
   data() {
     return {
       toasts: [] as ToastInternal[],

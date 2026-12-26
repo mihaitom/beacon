@@ -30,8 +30,7 @@
         rounded="pill"
         size="small"
         :prepend-icon="change.kind === 'undo' ? 'mdi-redo-variant' : 'mdi-undo-variant'"
-        :loading="busy === change.id"
-        :disabled="busy !== '' || running"
+        :loading="busy.includes(change.id)"
         @click="$emit('undo', change)"
       >
         {{ $t(change.kind === 'undo' ? 'tools.tags.redo' : 'common.undo') }}
@@ -109,10 +108,8 @@ export default {
   components: { CoverArt, PathList, TagChangeRows },
   props: {
     change: { type: Object as PropType<TagChangeSummary>, required: true },
-    /** The change being undone, by id. */
-    busy: { type: String, default: '' },
-    /** Tags are being written, so nothing can be undone now. */
-    running: { type: Boolean, default: false },
+    /** The changes being undone, by id. More than one: they wait in line. */
+    busy: { type: Array as PropType<string[]>, default: () => [] },
   },
   emits: ['undo', 'menu'],
   data() {

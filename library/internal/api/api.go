@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/duplicates"
@@ -55,6 +56,10 @@ type Server struct {
 	tagging *tagging.Job
 	// patient are the calls that take longer than one answer may.
 	patient patient
+	// turns are the calls that wait for the files to be free.
+	turns turns
+	// changing counts what runs in decide.
+	changing atomic.Int32
 	// plans are the last renamings shown, for their full lists.
 	plans plans
 	// writing guards who writes tags: measuring or tagging, never both.

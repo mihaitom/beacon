@@ -28,7 +28,6 @@
               v-else
               :change="change"
               :busy="busy"
-              :running="running"
               @undo="undo"
               @menu="openMenu"
             />
@@ -64,6 +63,7 @@ import {
   type TagChangeSummary,
 } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
+import { isCalledOff } from '@/stores/turns'
 import TagHistoryBatch from './TagHistoryBatch.vue'
 import TagHistoryChange from './TagHistoryChange.vue'
 
@@ -87,7 +87,8 @@ export default {
       changes: [] as TagChangeSummary[],
       loadError: '',
       loadingMore: false,
-      busy: '',
+      /** The changes being undone, by id. */
+      busy: [] as string[],
       failure: '',
       // Follows a change found running that nobody here started.
       following: null as AbortController | null,
@@ -172,11 +173,14 @@ export default {
       }
     },
     async undo(change: TagChangeSummary, confirmed = false): Promise<void> {
-      this.busy = change.id
+      // The keyboard still reaches a button that is loading.
+      if (!confirmed && this.busy.includes(change.id)) return
+      this.busy = [...this.busy, change.id]
       this.failure = ''
       try {
         await useTaggingStore().undo(change, { confirmed })
       } catch (error) {
+        if (isCalledOff(error)) return
         if (!confirmed && ownLibraryErrorKey(error) === 'confirm') {
           const ask = this.$refs.ask as InstanceType<typeof AskDialog>
           const yes = await ask.ask({
@@ -192,7 +196,7 @@ export default {
         // It was taken back meanwhile, or is not kept any more.
         await this.load()
       } finally {
-        this.busy = ''
+        this.busy = this.busy.filter((id) => id !== change.id)
       }
     },
   },

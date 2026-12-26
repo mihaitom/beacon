@@ -517,6 +517,22 @@ export default {
     error: 'Impossibile caricare i dettagli di questa traccia.',
     empty: 'Il tuo server non offre nulla su questa traccia oltre a quanto la lista mostra già.',
   },
+  turns: {
+    title: 'In attesa di iniziare',
+    for: {
+      scan: 'In attesa della fine della scansione',
+      measure: 'In attesa della fine della misurazione di volume e tempo',
+      duplicates: 'In attesa della fine della ricerca dei duplicati',
+      change: 'In attesa della fine di un’altra modifica',
+    },
+    progress: '{done} di {total}',
+    ahead: 'prima tocca a una modifica | prima tocca a {n} modifiche',
+    hint: 'Puoi chiudere questa finestra, inizierà da sola. Tieni aperto Beacon fino ad allora.',
+    see: {
+      measure: 'Vai alla misurazione',
+      duplicates: 'Vai alla ricerca',
+    },
+  },
   tagging: {
     regions: {
       XE: 'Europa',

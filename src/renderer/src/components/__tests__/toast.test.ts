@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -14,6 +15,7 @@ function mountToasts() {
 
 describe('ToastSnackbar', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.useFakeTimers()
   })
 

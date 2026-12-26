@@ -15,7 +15,7 @@
   </v-card-text>
   <!-- Outside of what scrolls: seen from wherever Save was pressed. -->
   <div v-if="saving || loadError || failure || stale" class="tag-song__state">
-    <tag-save-progress v-if="saving" />
+    <tag-save-progress v-if="saving" :name="song.title" />
     <p v-if="loadError || failure" class="text-body-medium text-error" role="alert">
       {{ loadError || failure }}
     </p>

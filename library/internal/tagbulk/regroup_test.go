@@ -157,7 +157,7 @@ func TestAnotherChangeRegroupsWhatIsLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	over := make(chan struct{})
-	if _, err := e.tags.Save(e.ctx, func(f func() error) error { defer close(over); return e.guard(f) }, tagging.Request{
+	if _, err := e.tags.Save(e.ctx, e.ctx, func(f func() error) error { defer close(over); return e.guard(f) }, tagging.Request{
 		Changes: []tagging.Change{{ID: files[0].ID, Revision: files[0].Revision, Fields: fields{"title": {"By hand"}}}}}); err != nil {
 		t.Fatal(err)
 	}

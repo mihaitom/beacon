@@ -11,6 +11,7 @@ import {
   type TagWarningKind,
 } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
+import { isCalledOff } from '@/stores/turns'
 
 type Translate = (key: string, named?: Record<string, unknown>) => string
 
@@ -53,7 +54,8 @@ export async function saveTagsAsking(
   target: TagTarget,
   options: {
     ask: (question: Question) => Promise<boolean>
-    /** False once the dialog was closed: nothing starts after that. */
+    /** False once the dialog was closed: nothing starts after that, but what
+     * waits for its turn goes on, and asks in a notice. */
     wanted: () => boolean
     started: () => void
     /** The album's songs nothing is written into, by name. */
@@ -65,8 +67,21 @@ export async function saveTagsAsking(
   // Again when the library finds more to ask than the preview did: another
   // change may have come in between.
   for (let attempt = 1; ; attempt += 1) {
-    const { warnings, fitted } = await previewTags(request)
-    if (!options.wanted()) return false
+    let found: Awaited<ReturnType<typeof previewTags>>
+    try {
+      found = await previewTags(request)
+    } catch (error) {
+      if (attempt > 1 && !options.wanted()) useTaggingStore().reportRefused(request.name, error)
+      throw error
+    }
+    const { warnings, fitted } = found
+    if (!options.wanted()) {
+      if (attempt > 1) {
+        const { lines } = question(warnings, fitted, options.staying ?? [], options.t)
+        useTaggingStore().saveAfterAsking(request, target, lines)
+      }
+      return false
+    }
     if (warnings.length || fitted.length) {
       const asked = question(warnings, fitted, options.staying ?? [], options.t)
       if (!(await options.ask(asked))) return false
@@ -76,7 +91,10 @@ export async function saveTagsAsking(
     try {
       return await useTaggingStore().save({ ...request, confirm: [...confirmed] }, target)
     } catch (error) {
-      if (ownLibraryErrorKey(error) !== 'confirm' || attempt > 1) throw error
+      if (isCalledOff(error)) return false
+      if (ownLibraryErrorKey(error) === 'confirm' && attempt === 1) continue
+      if (!options.wanted()) useTaggingStore().reportRefused(request.name, error)
+      throw error
     }
   }
 }

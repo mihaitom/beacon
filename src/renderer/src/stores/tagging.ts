@@ -15,6 +15,7 @@ import {
   type TagWarningKind,
 } from '@/services/connect/tagging'
 import { useLibraryStore } from './library'
+import { isCalledOff, useTurnsStore } from './turns'
 
 const ALL_WARNINGS: TagWarningKind[] = ['split', 'merge']
 
@@ -57,13 +58,16 @@ export const useTaggingStore = defineStore('tagging', {
   actions: {
     /** Starts a save and follows it. Rejects when it is refused, before
      * anything was written; null when it is no longer followed. `quiet`:
-     * one of several, and who starts them tells the rest of the app. */
+     * one of several, and who starts them tells the rest of the app, and
+     * tries again itself when it is refused as busy. */
     async save(
       request: TagSaveRequest,
       target: TagTarget,
       { quiet = false } = {},
     ): Promise<TagChange | null> {
-      const { id } = await saveTags(request)
+      const { id } = quiet
+        ? await saveTags(request)
+        : await useTurnsStore().take(request.name, (turn) => saveTags(request, turn))
       return this.follow(id, request.name, target, quiet)
     },
 
@@ -74,7 +78,11 @@ export const useTaggingStore = defineStore('tagging', {
       started: () => void = () => {},
       signal?: AbortSignal,
     ): Promise<TagChange | null> {
-      const { id } = await startRename(request, signal)
+      const { id } = await useTurnsStore().take(
+        request.name,
+        (turn) => startRename(request, turn),
+        signal,
+      )
       started()
       return this.follow(id, request.name, { albums: request.albums })
     },
@@ -85,7 +93,9 @@ export const useTaggingStore = defineStore('tagging', {
       change: { id: string; name: string },
       options: { confirmed?: boolean; target?: TagTarget } = {},
     ): Promise<TagChange | null> {
-      const { id } = await undoTagChange(change.id, options.confirmed ? ALL_WARNINGS : [])
+      const { id } = await useTurnsStore().take(change.name, (turn) =>
+        undoTagChange(change.id, options.confirmed ? ALL_WARNINGS : [], turn),
+      )
       return this.follow(id, change.name, options.target ?? {})
     },
 
@@ -98,6 +108,7 @@ export const useTaggingStore = defineStore('tagging', {
       try {
         await this.undo(change, { confirmed, target })
       } catch (error) {
+        if (isCalledOff(error)) return
         if (!confirmed && ownLibraryErrorKey(error) === 'confirm') {
           emitter.emit('toast', {
             level: 'information',
@@ -113,6 +124,30 @@ export const useTaggingStore = defineStore('tagging', {
         }
         emitter.emit('toast', ['error', change.name, describeTagError(error, t)])
       }
+    },
+
+    /** A save nobody looks at any more that needs a yes after all. */
+    saveAfterAsking(request: TagSaveRequest, target: TagTarget, question: string[]): void {
+      emitter.emit('toast', {
+        level: 'information',
+        title: t('tagging.warning.title'),
+        message: [request.name, ...question].join(' · '),
+        sticky: true,
+        action: {
+          label: t('tagging.warning.confirm'),
+          onClick: () => {
+            this.save({ ...request, confirm: ALL_WARNINGS }, target).catch((error: unknown) =>
+              this.reportRefused(request.name, error),
+            )
+          },
+        },
+      })
+    },
+
+    /** For whoever closed what they asked in. */
+    reportRefused(name: string, error: unknown): void {
+      if (isCalledOff(error)) return
+      emitter.emit('toast', ['error', t('tagging.notSaved', { name }), describeTagError(error, t)])
     },
 
     async follow(
