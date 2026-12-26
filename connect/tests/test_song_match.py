@@ -273,6 +273,14 @@ async def test_an_album_the_library_has_part_of_comes_first(musicbrainz):
     assert albums[0] == (uid(1), None)
 
 
+async def test_an_album_there_in_another_length_does_not_push_others_off(musicbrainz):
+    more = [on(n, date=str(1950 + n)) for n in range(2, 2 + song_match._MAX_OPTIONS)]
+    releases = [on(1, seconds=300), *more]
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, *releases)]}
+    _, albums = await heard_beside(shelves(r1=[song_there(7)]))
+    assert uid(1) not in [release for release, _ in albums]
+
+
 @pytest.mark.parametrize(("songs", "first"), [(1, 2), (6, 1)])
 async def test_a_song_of_a_sampler_is_not_the_album(musicbrainz, songs, first):
     various = {"artist-credit": credit(("Various Artists", "", VARIOUS_ARTISTS))}

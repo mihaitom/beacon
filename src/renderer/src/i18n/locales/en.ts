@@ -851,6 +851,7 @@ export default {
       quality: { better: 'Better', worse: 'Worse', same: 'Just as good' },
       thereBetter: 'Better one there',
       thereSame: 'Just as good there',
+      held: '{done} of {total} songs written. The library is busy, with a scan for example. It goes on by itself.',
       whichSong: 'Which song is it?',
       whichAlbum: 'From which album?',
       entries: '{n} of {total} entry at AcoustID | {n} of {total} entries at AcoustID',

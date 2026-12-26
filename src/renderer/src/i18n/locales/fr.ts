@@ -864,6 +864,7 @@ export default {
       quality: { better: 'Meilleur', worse: 'Moins bon', same: 'Équivalent' },
       thereBetter: 'Meilleur déjà présent',
       thereSame: 'Équivalent déjà présent',
+      held: '{done} morceaux écrits sur {total}. La bibliothèque est occupée, par exemple par une analyse. Cela reprend tout seul.',
       whichSong: 'Quel morceau est-ce ?',
       whichAlbum: 'De quel album ?',
       entries: '{n} entrée sur {total} chez AcoustID | {n} entrées sur {total} chez AcoustID',

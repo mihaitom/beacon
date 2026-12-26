@@ -14,7 +14,7 @@ import {
   type TagSaveRequest,
 } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
-import { assignSongs, NotWritten, TrackGone, type SongChoice } from '../songAssigning'
+import { assignSongs, choiceKept, NotWritten, TrackGone, type SongChoice } from '../songAssigning'
 
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
@@ -191,6 +191,44 @@ describe('assignSongs', () => {
     }
   })
 
+  it('waits out a long scan, says so, and can be stopped meanwhile', async () => {
+    vi.useFakeTimers()
+    try {
+      const busy = new ConnectApiError('x', { detail: 'busy' })
+      const until = Date.now() + 10 * 60_000
+      const whileScanning = async () => {
+        if (Date.now() < until) throw busy
+        return DONE
+      }
+      save.mockImplementation(whileScanning)
+      const held = vi.fn()
+      const choices = { a: song('r1', 't'), b: song('r2', 't') }
+      const request = { files: ['a', 'b'].map(fileOf), choices, sounds: {}, name: '' }
+      const go = (goOn: () => boolean) =>
+        assignSongs({ ...request, hardlinks: false }, () => {}, goOn, held)
+      const through = go(() => true)
+      await vi.runAllTimersAsync()
+      expect(await through).toEqual({ written: ['a', 'b'], failed: {} })
+      expect(held).toHaveBeenCalledWith(true)
+      expect(held).toHaveBeenLastCalledWith(false)
+
+      save.mockReset().mockRejectedValue(busy)
+      let more = true
+      const stopped = go(() => more)
+      await vi.advanceTimersByTimeAsync(60_000)
+      more = false
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await stopped).toEqual({ written: [], failed: {} })
+
+      // One that never ends costs one album its try, not each of them.
+      const never = go(() => true)
+      await vi.runAllTimersAsync()
+      expect(await never).toEqual({ written: [], failed: { a: busy } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('writes no further album once it is told to stop', async () => {
     const files = ['a', 'b'].map(fileOf)
     const choices = { a: song('r1', 't1'), b: song('r2', 't2') }
@@ -201,5 +239,17 @@ describe('assignSongs', () => {
       () => more,
     )
     expect(vi.mocked(loadRelease).mock.calls.map(([{ release }]) => release)).toEqual(['r1'])
+  })
+})
+
+describe('choiceKept', () => {
+  it('puts an album no longer found beside the others of its song', () => {
+    const of = (release: string) =>
+      ({ release, track: 't', artist: 'A', title: 'Song', album: release }) as SongOption
+    const heard = { song: 'A - Song', entries: 7, fits: true, options: [of('r1'), of('r2')] }
+    const kept = choiceKept({ kind: 'song', option: of('r9') }, { clear: true, songs: [heard] })!
+    expect(kept.choice).toMatchObject({ kind: 'song', option: { release: 'r9' } })
+    expect(kept.named).toMatchObject({ song: 'A - Song', entries: 7 })
+    expect(kept.named!.options.map(({ release }) => release)).toEqual(['r1', 'r2', 'r9'])
   })
 })

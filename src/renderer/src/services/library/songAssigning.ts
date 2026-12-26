@@ -63,7 +63,12 @@ export function choiceKept(
     .find((option) => option.release === release && option.track === track)
   if (now) return { choice: { kind: 'song', option: now } }
   const option: SongOption = { ...choice.option, there: undefined }
-  const named = { song: `${artist} - ${title}`, entries: 0, fits: true, options: [option] }
+  const song = `${artist} - ${title}`
+  // One found under that name keeps its albums: a named one stands in for it.
+  const same = found?.songs.find((one) => one.song === song)
+  const named = same
+    ? { ...same, options: [...same.options, option] }
+    : { song, entries: 0, fits: true, options: [option] }
   return { choice: { kind: 'song', option }, named }
 }
 
@@ -106,19 +111,40 @@ export function describeNotAssigned(
   return error.key ? describeTagRefusal(error.key, error.detail, t) : t('tagging.lostTrack')
 }
 
-const BUSY_TRIES = 5
 const BUSY_WAIT_MS = 1000
+/** After so many tries in a row it is no longer the change before. */
+const BUSY_SOON = 5
+const BUSY_LATER_S = 5
+/** A scan of a large library on a network share takes this long. */
+const BUSY_LONGEST_MS = 30 * 60_000
+
+/** Thrown when it was told to stop while it waited: nothing was written. */
+class Stopped extends Error {}
 
 /** The library regroups its albums after each change, and refuses the next
- * one until it is through. */
-async function saveOnceFree(request: TagSaveRequest, songs: string[]) {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await useTaggingStore().save(request, { songs }, { quiet: true })
-    } catch (error) {
-      if (ownLibraryErrorKey(error) !== 'busy' || attempt === BUSY_TRIES) throw error
-      await new Promise((resolve) => setTimeout(resolve, BUSY_WAIT_MS))
+ * one until it is through; so does a scan, which a change can bring about. */
+async function saveOnceFree(
+  request: TagSaveRequest,
+  songs: string[],
+  goOn: () => boolean,
+  onHeld: (held: boolean) => void,
+) {
+  const until = Date.now() + BUSY_LONGEST_MS
+  try {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await useTaggingStore().save(request, { songs }, { quiet: true })
+      } catch (error) {
+        if (ownLibraryErrorKey(error) !== 'busy' || Date.now() >= until) throw error
+      }
+      if (attempt === BUSY_SOON) onHeld(true)
+      for (let s = 0; s < (attempt < BUSY_SOON ? 1 : BUSY_LATER_S); s += 1) {
+        if (!goOn()) throw new Stopped()
+        await new Promise((resolve) => setTimeout(resolve, BUSY_WAIT_MS))
+      }
     }
+  } finally {
+    onHeld(false)
   }
 }
 
@@ -171,11 +197,13 @@ async function fieldsFor(
 
 /** One save for each album, as each has a cover of its own. One that fails
  * leaves the others alone. It goes on when nobody watches any more, until
- * `goOn`, asked before each album, says no. */
+ * `goOn`, asked before each album, says no. `onHeld` hears when the library is
+ * busy with something else for longer, and when that is over. */
 export async function assignSongs(
   { files, choices, sounds, name, hardlinks }: Assigning,
   onProgress: (done: number, so: Assigned) => void = () => {},
   goOn: () => boolean = () => true,
+  onHeld: (held: boolean) => void = () => {},
 ): Promise<Assigned> {
   const written: string[] = []
   const failed: Record<string, unknown> = {}
@@ -203,7 +231,7 @@ export async function assignSongs(
     if (!cover) request.coverMode = 'remove'
     let change: Awaited<ReturnType<typeof saveOnceFree>>
     try {
-      change = await saveOnceFree(request, songs)
+      change = await saveOnceFree(request, songs, goOn, onHeld)
     } catch (error) {
       if (ownLibraryErrorKey(error) !== 'nothing') throw error
       written.push(...songs) // all of it is in the files already
@@ -235,8 +263,11 @@ export async function assignSongs(
         )
       }
     } catch (error) {
+      if (error instanceof Stopped) break
       console.error('[tagging] songs not assigned:', error)
       for (const { id } of some) failed[id] = error
+      // Still busy after all that time: the others would wait as long each.
+      if (ownLibraryErrorKey(error) === 'busy') break
     }
     done += some.length
     onProgress(done, { written, failed })

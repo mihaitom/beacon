@@ -14,7 +14,7 @@
         {{ $t('tools.sound.assignText') }} {{ $t('tools.sound.hint') }}
       </p>
       <p v-if="cut" class="text-body-medium" role="status">
-        {{ $t('tools.sound.cut', { n: $n(beside.length), of: $n(others) }) }}
+        {{ $t('tools.sound.cut', { n: $n(wrong.length), of: $n(others - gone.size) }) }}
       </p>
       <!-- Not by itself: the list would move under the mouse. -->
       <v-btn
@@ -132,7 +132,7 @@
             :busy="writing.includes(current.id)"
             :written="written.includes(current.id)"
             :failure="failed[current.id]"
-            :beside="all ? beside : undefined"
+            :beside="all ? wrong : undefined"
             :heard="heard[current.id]"
             @choose="(choice, settled) => choose(current!.id, choice, settled)"
             @update:named="named[current.id] = $event"
@@ -169,7 +169,7 @@
         {{ $t('tagging.rename.menu') }}
       </v-btn>
       <v-btn
-        v-if="saving && all"
+        v-if="saving && (all || held)"
         variant="tonal"
         rounded="pill"
         prepend-icon="mdi-stop"
@@ -292,7 +292,7 @@ export default {
       shownId: '',
       choices: {} as Record<string, SongChoice>,
       hardlinks: false,
-      /** Of all: every song it is about, how many, and those to come. */
+      /** Of all: every song it was about, how many, and those to come. */
       beside: [] as string[],
       total: 0,
       unread: [] as string[],
@@ -301,13 +301,19 @@ export default {
       /** How many the check had found then, which can be more than it lists. */
       others: 0,
       cut: false,
-      /** Off its list since, their tags being right. */
-      accepted: new Set<string>(),
+      /** Off its list since: written, deleted, or their tags being right. */
+      gone: new Set<string>(),
+      /** The choice the library has of a song, once one was made here, and
+       * the songs of which it is just being told. */
+      stored: {} as Record<string, SongChoice>,
+      telling: new Set<string>(),
       refreshing: false,
       begun: false,
       group: '' as Group | '',
       saving: false,
       stopping: false,
+      /** The library is busy with something else. */
+      held: false,
       /** The songs of the save under way. The others can be chosen meanwhile. */
       writing: [] as string[],
       done: 0,
@@ -330,8 +336,15 @@ export default {
     behind(): boolean {
       if (!this.begun || this.loading || this.stage || this.saving) return false
       const { other = 0 } = this.status ?? {}
-      const done = this.written.length + this.accepted.size
-      return other > this.others - this.accepted.size || (this.cut && done > 0)
+      return other > this.others - this.gone.size || (this.cut && this.gone.size > 0)
+    },
+    /** Of all, those whose tags are still wrong: the others count as being
+     * where their tags say. No more than one question may name. */
+    wrong(): string[] {
+      const right = new Set([...this.written, ...this.gone])
+      return this.beside
+        .filter((id) => !right.has(id) && this.choices[id]?.kind !== 'keep')
+        .slice(0, MOST)
     },
     matchFiles(): MatchFile[] {
       return this.files.map((file) => matchFile(file, { album: {}, songs: {} }))
@@ -410,6 +423,7 @@ export default {
       if (this.saving) {
         const total = this.writing.length
         const saving = { done: this.$n(this.done), total: this.$n(total) }
+        if (this.held) return this.$t('tagging.single.held', saving)
         return [
           this.$t('tagging.single.saving', saving),
           this.all ? this.$t('tagging.single.staysOpen') : '',
@@ -437,6 +451,8 @@ export default {
   created() {
     this.onDeleted = ({ songs }) => {
       this.files = this.files.filter(({ id }) => !songs.includes(id))
+      this.beside = this.beside.filter((id) => !songs.includes(id))
+      if (this.all) void this.offList(songs.filter((id) => id in this.heard))
     }
     emitter.on('songsDeleted', this.onDeleted)
   },
@@ -461,20 +477,46 @@ export default {
       this.choices[id] = choice
       if (!this.all) return
       if (settled && before.kind === 'open') void this.showNext(id)
+      if (!(id in this.stored)) this.stored[id] = before
+      // One at a time, so that the last choice is the one kept.
+      if (this.telling.has(id)) return
+      this.telling.add(id)
       try {
-        await chooseForSound(id, choiceToKeep(choice))
-        if ((choice.kind === 'keep') === (before.kind === 'keep')) return
-        await useSoundCheckStore().accept([id], choice.kind === 'keep')
-        if (choice.kind === 'keep') this.accepted.add(id)
-        else this.accepted.delete(id)
+        while (this.choices[id] !== this.stored[id]) {
+          const { [id]: now } = this.choices
+          await this.tell(id, now!, this.stored[id]!)
+          this.stored[id] = now!
+        }
       } catch (error) {
-        this.choices[id] = before
+        this.choices[id] = this.stored[id]!
         emitter.emit('toast', {
           level: 'error',
           title: this.$t('tagging.single.notKept'),
           message: describeTagError(error, this.$t),
         })
+      } finally {
+        this.telling.delete(id)
       }
+    },
+    /** Has the library keep a choice in place of the one before. */
+    async tell(id: string, choice: SongChoice, before: SongChoice): Promise<void> {
+      await chooseForSound(id, choiceToKeep(choice))
+      const right = choice.kind === 'keep'
+      if (right === (before.kind === 'keep')) return
+      try {
+        await useSoundCheckStore().accept([id], right)
+      } catch (error) {
+        // Not one half of it: the page goes back to the choice before.
+        await chooseForSound(id, choiceToKeep(before)).catch(() => {})
+        throw error
+      }
+      if (right) this.gone.add(id)
+      else this.gone.delete(id)
+    },
+    /** Songs the check no longer lists, counted once its number is new too. */
+    async offList(songs: string[]): Promise<void> {
+      await useSoundCheckStore().load()
+      for (const id of songs) this.gone.add(id)
     },
     /** The next to be decided, after this one or else from the top. */
     async showNext(id: string): Promise<void> {
@@ -537,7 +579,7 @@ export default {
       const { other = 0 } = this.status ?? {}
       this.cut = songs.length >= MOST && other > songs.length
       this.others = this.cut ? other : songs.length
-      this.accepted = new Set()
+      this.gone = new Set()
     },
     async refresh(): Promise<void> {
       this.refreshing = true
@@ -560,7 +602,7 @@ export default {
         const files = read.map((file) => matchFile(file, { album: {}, songs: {} }))
         const sounds = await hearSongs(files, () => !this.left)
         if (this.left) return
-        const { songs } = await findSongs(files, sounds, this.beside)
+        const { songs } = await findSongs(files, sounds, this.wrong)
         if (this.left) return
         Object.assign(this.sounds, sounds)
         Object.assign(this.found, songs)
@@ -646,11 +688,13 @@ export default {
             show(so)
           },
           () => !this.stopping,
+          (held) => (this.held = held),
         )
         if (this.left) return
         this.choices = { ...this.choices, ...choices }
         show(assigned)
         await this.findAlbums([...assigned.written, ...Object.keys(assigned.failed)])
+        if (this.all && !this.left) await this.offList(assigned.written)
       } finally {
         this.saving = false
         this.writing = []

@@ -278,6 +278,8 @@ func TestWhichSongsAreThereUnderTheirRightName(t *testing.T) {
 		{"longer", "Harbour", "rec-2", 210, "", ""},
 		{"liar", "Harbour", "rec-3", 200, "else", "other"},
 		{"sounding", "Lanterns", "", 199, "snd-4", "same"},
+		{"doubtful", "Lanterns", "", 199, "snd-5", "unsure"},
+		{"wrong too", "Wrong", "rec-6", 200, "", ""},
 	} {
 		_, err := e.store.DB().Exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title,
 			created_at, updated_at, suffix, album_id, mbz_recording_id, duration)
@@ -302,6 +304,9 @@ func TestWhichSongsAreThereUnderTheirRightName(t *testing.T) {
 		`"acoustid": "snd-4", "recordings": []`:        "sounding",
 		`"acoustid": "snd", "recordings": ["nothing"]`: "", // only itself
 		`"acoustid": "", "recordings": [""]`:           "",
+		`"acoustid": "snd-5", "recordings": []`:        "", // nobody said that its tags are right
+		// Asked about as well, and no better than this one.
+		`"acoustid": "", "recordings": ["rec-6"]}, {"id": "wrong too", "duration": 200, "acoustid": "", "recordings": []`: "",
 	} {
 		code, out := e.do("POST", "/tagging/heard", credentials(admin, adminPw), `{"songs": [{"id": "wrong", "duration": 200, `+song+`}]}`)
 		if code != http.StatusOK {

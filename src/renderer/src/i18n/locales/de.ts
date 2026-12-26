@@ -878,6 +878,7 @@ export default {
       quality: { better: 'Besser', worse: 'Schlechter', same: 'Gleich gut' },
       thereBetter: 'Bessere schon da',
       thereSame: 'Gleich gut schon da',
+      held: '{done} von {total} Songs geschrieben. Die Bibliothek ist gerade beschäftigt, etwa mit einem Scan. Es geht von selbst weiter.',
       whichSong: 'Welcher Song ist es?',
       whichAlbum: 'Von welchem Album?',
       entries: '{n} von {total} Eintrag bei AcoustID | {n} von {total} Einträgen bei AcoustID',

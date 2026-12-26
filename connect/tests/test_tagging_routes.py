@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from core import acoustid, cover_art, recommendations, tag_match
+from routes import tagging
 from routes.own_library import NOT_OWN_LIBRARY, UNREACHABLE
 
 # A session signed in to the library, and the library itself stood in for.
@@ -146,6 +147,25 @@ def test_the_librarys_preferences_order_the_matches(client, own_library, library
     assert [c["id"] for c in r.json()["candidates"]] == [uid(2), uid(1)]
     # The question who is an administrator brought them along.
     assert [call["url"].rsplit("/", 1)[-1] for call in calls] == ["settings", "editions"]
+
+
+async def test_many_editions_are_asked_about_in_parts(monkeypatch):
+    asked = []
+
+    async def library(_session, _method, _path, body):
+        assert len(body) < 1 << 20
+        asked.append(json.loads(body))
+        some = asked[-1]["releases"][:1] + ["both"]
+        return {"editions": [{"release": id, "songs": 2} for id in some]}
+
+    monkeypatch.setattr(tagging, "_ask_library", library)
+    releases = [uid(n) for n in range(27_000)]
+    there = await tagging._library_of(None, [])(releases, [])
+    assert [id for part in asked for id in part["releases"]] == releases
+    assert sorted(edition.release for edition in there) == [
+        *sorted(part["releases"][0] for part in asked),
+        "both",
+    ]
 
 
 def test_a_match_says_what_the_library_has_of_it(client, own_library, library_api, musicbrainz):

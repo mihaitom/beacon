@@ -47,6 +47,8 @@ RELEASE_NOT_FOUND = "release_not_found"
 _MAX_FILES = 500
 # As many as the library lists of those that sound like another song.
 _MAX_BESIDE = 1000
+# Forty bytes each, of releases and of groups, in the megabyte the library takes.
+_EDITIONS_AT_ONCE = 10_000
 _MAX_TEXT = 500
 # The library decodes two minutes of every song for them.
 _FINGERPRINT_SECONDS = 300
@@ -229,17 +231,22 @@ def _library_of(session: SessionState, files: list[str]) -> tag_match.Library:
     """What the library has of releases, beside the files themselves."""
 
     async def there(releases: list[str], groups: list[str]) -> list[tag_match.There]:
-        asked = {"releases": releases, "groups": groups, "without": files}
-        body = json.dumps(asked).encode()
-        try:
-            answer = await _ask_library(session, "POST", "tagging/editions", body)
-        except HTTPException as e:
-            logger.warning(f"[tagging] the matches are listed without the albums there: {e.detail}")
-            return []
-        return [
-            tag_match.There(edition["release"], edition["songs"])
-            for edition in answer.get("editions") or []
-        ]
+        found: dict[str, tag_match.There] = {}
+        for start in range(0, max(len(releases), len(groups), 1), _EDITIONS_AT_ONCE):
+            some = slice(start, start + _EDITIONS_AT_ONCE)
+            asked = {"releases": releases[some], "groups": groups[some], "without": files}
+            body = json.dumps(asked).encode()
+            try:
+                answer = await _ask_library(session, "POST", "tagging/editions", body)
+            except HTTPException as e:
+                logger.warning(
+                    f"[tagging] the matches are listed without the albums there: {e.detail}"
+                )
+                return []
+            for edition in answer.get("editions") or []:
+                there = tag_match.There(edition["release"], edition["songs"])
+                found[there.release] = there
+        return list(found.values())
 
     return there
 

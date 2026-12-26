@@ -517,8 +517,52 @@ describe('TagSongsView', () => {
       await openAll(Array.from({ length: 1000 }, (_, i) => String(i)))
       expect(wrapper.text()).toContain(t('tools.sound.cut', { n: '1,000', of: '1,500' }))
       expect(toRefresh()).toHaveLength(0)
-      await wrapper.setData({ written: ['1'] })
+      vi.mocked(getSoundCheck).mockResolvedValue(status(1499))
+      emitter.emit('songsDeleted', { songs: ['1'], albums: [], artists: [] } as never)
+      await flushPromises()
+      await click(t('common.retry'))
       expect(toRefresh()).toHaveLength(1)
+      // connect takes no more than a thousand.
+      const more = Array.from({ length: 1000 }, (_, i) => ({ id: String(i + 2) }) as OtherSong)
+      vi.mocked(listOtherSongs).mockResolvedValue([{ id: 'new' } as OtherSong, ...more])
+      await toRefresh()[0]!.trigger('click')
+      await flushPromises()
+      expect(vi.mocked(findSongs).mock.lastCall![2]).toHaveLength(1000)
+    })
+
+    it('counts what was written as off the list, and as being where it is now', async () => {
+      found({ a: { clear: true, songs: [songOf([optionOf('r1')])] }, b: doubtful, c: doubtful })
+      vi.mocked(getSoundCheck).mockResolvedValue(status(2))
+      await openAll(['a', 'b'])
+      vi.mocked(getSoundCheck).mockResolvedValue(status(1))
+      await saveButton(1)!.trigger('click')
+      await flushPromises()
+      expect(toRefresh()).toHaveLength(0)
+      // One new, which makes as many as at first.
+      vi.mocked(getSoundCheck).mockResolvedValue(status(2))
+      vi.mocked(listOtherSongs).mockResolvedValue([{ id: 'b' }, { id: 'c' }] as OtherSong[])
+      await useSoundCheckStore().load()
+      await flushPromises()
+      await toRefresh()[0]!.trigger('click')
+      await flushPromises()
+      expect(vi.mocked(findSongs).mock.lastCall![2]).toEqual(['b', 'c'])
+    })
+
+    it('keeps the last of several choices, and both halves of one or neither', async () => {
+      found({ a: doubtful })
+      await openAll(['a'])
+      let through = () => {}
+      vi.mocked(chooseForSound).mockImplementationOnce(() => new Promise((ok) => (through = ok)))
+      await click('Album r3', detail())
+      await click(t('tagging.single.toClear'), detail())
+      expect(chooseForSound).toHaveBeenCalledTimes(1)
+      through()
+      await flushPromises()
+      expect(chooseForSound).toHaveBeenLastCalledWith('a', { kind: 'clear' })
+      vi.mocked(acceptSound).mockRejectedValue(new Error('away'))
+      await click(t('tools.sound.accept'), detail())
+      expect(row(0).props('choice')).toEqual({ kind: 'clear' })
+      expect(chooseForSound).toHaveBeenLastCalledWith('a', { kind: 'clear' })
     })
 
     it('leads to the album of a song, and is back at the song afterwards', async () => {
