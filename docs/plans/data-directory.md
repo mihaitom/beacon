@@ -66,7 +66,8 @@ data/
                          library-secret.key, backups/, cache/
   beacon-cache/          fanart/, fanart.json, radio-favicons/,
                          radio-station-info.json, recommendations.json,
-                         login-backdrops.json
+                         login-backdrops.json,
+                         musicbrainz-recordings.sqlite
   logs/                  connect.log
 ```
 

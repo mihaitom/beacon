@@ -364,6 +364,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"GET /sound-check/songs":        {adminOnly, fixed("/sound-check/songs", "")},
 		"POST /sound-check/start":       {adminOnly, fixed("/sound-check/start", `{"again": false}`)},
 		"POST /sound-check/stop":        {adminOnly, fixed("/sound-check/stop", "")},
+		"POST /sound-check/choose":      {adminOnly, fixed("/sound-check/choose", `{"song": "x", "choice": null}`)},
 		"POST /sound-check/accept":      {adminOnly, fixed("/sound-check/accept", `{"songs": ["x"], "accepted": true}`)},
 
 		"GET /import":                  {adminOnly, fixed("/import", "")},

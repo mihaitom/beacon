@@ -206,6 +206,35 @@ func TestEverySongIsHeldAgainstItsTags(t *testing.T) {
 	}
 }
 
+func TestWhatWasChosenForASongIsKeptUntilItIsTaggedAnew(t *testing.T) {
+	e := newEnv(t)
+	e.song("Wrong", "other", "b")
+	e.check(false)
+	chosen := func() string {
+		songs, err := e.store.OtherSongs(t.Context(), 10)
+		if err != nil || len(songs) != 1 {
+			t.Fatal(songs, err)
+		}
+		return string(songs[0].Choice)
+	}
+	if got := chosen(); got != "" {
+		t.Errorf("at first %q", got)
+	}
+	if err := e.store.ChooseForSound(t.Context(), "Wrong", `{"kind":"clear"}`); err != nil {
+		t.Fatal(err)
+	}
+	e.check(true)
+	if got := chosen(); got != `{"kind":"clear"}` {
+		t.Errorf("heard again: %q", got)
+	}
+	e.ears.tagged["Still wrong"] = "other"
+	e.exec(`UPDATE song SET title = 'Still wrong' WHERE id = 'Wrong'`)
+	e.check(false)
+	if got := chosen(); got != "" {
+		t.Errorf("with other tags: %q", got)
+	}
+}
+
 func TestOnlyNewAndChangedSongsAreHeardTheNextTime(t *testing.T) {
 	e := newEnv(t)
 	for _, title := range []string{"One", "Two", "Three", "Four"} {

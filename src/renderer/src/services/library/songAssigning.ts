@@ -8,6 +8,7 @@ import {
   type ReleaseCover,
   type ReleaseMatch,
   type FoundSong,
+  type SongAlbums,
   type SongElsewhere,
   type SongOption,
   type TagFields,
@@ -37,6 +38,31 @@ export function suggestionFor(found: FoundSong | undefined): SongChoice {
   // An album that lacks it is worth more than a second copy less.
   if (found.elsewhere && !option?.there) return { kind: 'there', file: found.elsewhere }
   return option ? { kind: 'song', option } : { kind: 'open' }
+}
+
+/** A choice as it is kept: only one that a save would act on. */
+export function choiceToKeep(choice: SongChoice): SongChoice | null {
+  return choice.kind === 'song' || choice.kind === 'clear' ? choice : null
+}
+
+/** One kept before, null for what this version does not know. `named` is its
+ * song where it is not among those found: it was searched for by name. */
+export function choiceKept(
+  kept: unknown,
+  found: FoundSong | undefined,
+): { choice: SongChoice; named?: SongAlbums } | null {
+  const choice = kept as SongChoice | null | undefined
+  if (choice?.kind === 'clear') return { choice }
+  if (choice?.kind !== 'song' || !choice.option?.release) return null
+  const { release, track, artist, title } = choice.option
+  // What the library has of the album may have changed since.
+  const now = found?.songs
+    .flatMap(({ options }) => options)
+    .find((option) => option.release === release && option.track === track)
+  if (now) return { choice: { kind: 'song', option: now } }
+  const option: SongOption = { ...choice.option, there: undefined }
+  const named = { song: `${artist} - ${title}`, entries: 0, fits: true, options: [option] }
+  return { choice: { kind: 'song', option }, named }
 }
 
 export interface Assigning {

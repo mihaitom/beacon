@@ -112,7 +112,7 @@ No. "Match songs" above that list looks all of them up at once and sorts them in
 - **Already there:** you have the song under its right name too, so the file with the wrong tags is one too many. You can move all of these to the trash with one click, after a question. A song that would complete an album you have is under "Clear" instead.
 - **Please choose:** these need you. Once you have picked an album, Beacon goes on to the next song. "Tags are right" takes a song off the list for good.
 
-Saving takes a few seconds for each album, so many songs can take an hour. Keep Beacon open meanwhile. You can go on choosing, and stop at any time: what is written stays, and the rest is still on the list the next time. Changed tags can be undone for 30 days.
+Saving takes a few seconds for each album, so many songs can take an hour. Keep Beacon open meanwhile. You can go on choosing, and stop at any time: what is written stays, and the rest is still on the list the next time, with what you chose for it. Changed tags can be undone for 30 days.
 
 AcoustID takes a little under three songs a second, so 10,000 songs take about an hour. You can stop at any time and go on later, also after a restart, and the music plays on meanwhile. The results are kept: the next time, only new songs and those with a changed title or artist are listened to.
 

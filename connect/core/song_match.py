@@ -12,7 +12,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
 from typing import NamedTuple
 
-from core import recommendations, tag_match
+from core import recommendations, recording_cache, tag_match
 from core.tag_match import File, Preferences, Sound
 
 # Of the song it likely is, and of each other one filed under the sound.
@@ -274,6 +274,23 @@ def _songs_of(sound: Sound) -> list[tuple[str, int, list[str]]]:
     return out
 
 
+async def _recordings(ids: list[str]) -> dict[str, dict]:
+    kept = await asyncio.to_thread(recording_cache.read, ids)
+    missing = [id for id in ids if id not in kept]
+    for start in range(0, len(missing), _AT_ONCE):
+        some = missing[start : start + _AT_ONCE]
+        answer = await tag_match._ask(
+            "recording", {"query": f"rid:({' OR '.join(some)})", **_LIMIT}
+        )
+        if answer is None:
+            continue
+        found = {r["id"]: r for r in answer.get("recordings") or [] if r.get("id")}
+        told = {id: found.get(id) for id in some}
+        await asyncio.to_thread(recording_cache.write, told)
+        kept |= told
+    return {id: recording for id, recording in kept.items() if recording}
+
+
 async def heard(
     files: list[File],
     sounds: dict[str, Sound],
@@ -284,11 +301,7 @@ async def heard(
     is on, and whether there is no doubt which song it is."""
     maybe = {id: _songs_of(sound) for id, sound in sounds.items()}
     wanted = tag_match._once([id for songs in maybe.values() for *_, ids in songs for id in ids])
-    found: dict[str, dict] = {}
-    for start in range(0, len(wanted), _AT_ONCE):
-        query = f"rid:({' OR '.join(wanted[start : start + _AT_ONCE])})"
-        answer = await tag_match._ask("recording", {"query": query, **_LIMIT}) or {}
-        found.update({r["id"]: r for r in answer.get("recordings") or [] if r.get("id")})
+    found = await _recordings(wanted)
     known = {
         f.id: [found[id] for *_, ids in maybe.get(f.id, []) for id in ids if id in found]
         for f in files

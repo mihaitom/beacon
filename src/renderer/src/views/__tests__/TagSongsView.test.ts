@@ -24,7 +24,12 @@ import {
   type SongOption,
   type TagFile,
 } from '@/services/connect/tagging'
-import { acceptSound, listOtherSongs, type OtherSong } from '@/services/connect/soundCheck'
+import {
+  acceptSound,
+  chooseForSound,
+  listOtherSongs,
+  type OtherSong,
+} from '@/services/connect/soundCheck'
 import { forgetSounds } from '@/services/library/heardSounds'
 import { assignSongs } from '@/services/library/songAssigning'
 import { useAuthStore } from '@/stores/auth'
@@ -45,6 +50,7 @@ vi.mock('@/services/connect/tagging', async (importActual) => ({
 }))
 vi.mock('@/services/connect/soundCheck', () => ({
   acceptSound: vi.fn(),
+  chooseForSound: vi.fn(),
   getSoundCheck: vi.fn(),
   listOtherSongs: vi.fn(),
 }))
@@ -147,6 +153,7 @@ beforeEach(() => {
   })
   vi.mocked(searchSong).mockReset()
   vi.mocked(acceptSound).mockReset()
+  vi.mocked(chooseForSound).mockReset()
   vi.mocked(assignSongs)
     .mockReset()
     .mockResolvedValue({ written: ['a'], failed: {} })
@@ -348,8 +355,9 @@ describe('TagSongsView', () => {
         .find((chip) => chip.text().includes(t(`tagging.single.groups.${key}`)))!
         .trigger('click')
     const rows = () => wrapper.findAllComponents(SongAssignRow).map((r) => r.props('file').id)
-    const openAll = async (ids: string[]) => {
-      vi.mocked(listOtherSongs).mockResolvedValue(ids.map((id) => ({ id }) as OtherSong))
+    const openAll = async (ids: string[], kept: Record<string, unknown> = {}) => {
+      const songs = ids.map((id) => ({ id, choice: kept[id] }) as OtherSong)
+      vi.mocked(listOtherSongs).mockResolvedValue(songs)
       vi.mocked(readTags).mockImplementation(async ({ songs }) => songs!.map((id) => fileOf(id)))
       vi.mocked(listenToSongs).mockImplementation(async (songs) =>
         Object.fromEntries(songs.map((id) => [id, { id, sure: true, songs: [] }])),
@@ -416,6 +424,42 @@ describe('TagSongsView', () => {
       await show(0)
       await click('Album r3', detail())
       expect(acceptSound).toHaveBeenLastCalledWith(['a'], false)
+    })
+
+    it('goes on with what was chosen another time', async () => {
+      const there = { songs: 3, of: 12, double: '' }
+      found({
+        a: { clear: false, songs: [songOf([optionOf('r3'), { ...optionOf('r4'), there }])] },
+        b: doubtful,
+        c: doubtful,
+      })
+      const chosen = (release: string) => ({ kind: 'song', option: optionOf(release, 'Typed') })
+      vi.mocked(readTags).mockImplementation(async ({ songs }) => songs!.map((id) => fileOf(id)))
+      await openAll(['a', 'b', 'c'], { a: chosen('r4'), b: chosen('r9'), c: { kind: 'other' } })
+      // With what the library has of it by now.
+      expect(row(0).props('choice')).toMatchObject({ option: { release: 'r4', there } })
+      expect(row(2).props('choice')).toEqual({ kind: 'open' })
+      // Found by its name then, and still to be seen among the albums.
+      await show(1)
+      expect(detail().text()).toContain('Album r9')
+      expect(saveButton(2)).toBeDefined()
+    })
+
+    it('keeps what is chosen, and says so when that fails', async () => {
+      const said = vi.fn()
+      emitter.on('toast', said)
+      found({ a: doubtful, b: doubtful })
+      await openAll(['a', 'b'])
+      await click('Album r3', detail())
+      expect(chooseForSound).toHaveBeenLastCalledWith(
+        'a',
+        expect.objectContaining({ kind: 'song', option: optionOf('r3') }),
+      )
+      vi.mocked(chooseForSound).mockRejectedValue(new Error('away'))
+      await click(t('tagging.single.toClear'), detail())
+      expect(row(1).props('choice')).toEqual({ kind: 'open' })
+      expect(said).toHaveBeenCalledOnce()
+      emitter.off('toast', said)
     })
 
     it('looks them up part by part, and goes on after a failure where it was', async () => {

@@ -856,6 +856,7 @@ export default {
       trashAll: 'Mettre un morceau à la corbeille | Mettre {n} morceaux à la corbeille',
       staysOpen: 'Laissez Beacon ouvert pendant ce temps, vous pouvez continuer à choisir ici',
       tracks: 'Liste des titres',
+      notKept: 'Votre choix n’a pas été enregistré',
       whichSong: 'Quel morceau est-ce ?',
       whichAlbum: 'De quel album ?',
       entries: '{n} entrée sur {total} chez AcoustID | {n} entrées sur {total} chez AcoustID',

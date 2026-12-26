@@ -870,6 +870,7 @@ export default {
       trashAll: 'Einen in den Papierkorb | {n} in den Papierkorb',
       staysOpen: 'Lass Beacon so lange geöffnet, du kannst hier weiter auswählen',
       tracks: 'Trackliste',
+      notKept: 'Deine Auswahl wurde nicht gespeichert',
       whichSong: 'Welcher Song ist es?',
       whichAlbum: 'Von welchem Album?',
       entries: '{n} von {total} Eintrag bei AcoustID | {n} von {total} Einträgen bei AcoustID',

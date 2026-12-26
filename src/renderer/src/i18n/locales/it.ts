@@ -853,6 +853,7 @@ export default {
       trashAll: 'Sposta un brano nel cestino | Sposta {n} brani nel cestino',
       staysOpen: 'Lascia Beacon aperto nel frattempo, qui puoi continuare a scegliere',
       tracks: 'Elenco dei brani',
+      notKept: 'La tua scelta non è stata salvata',
       whichSong: 'Che brano è?',
       whichAlbum: 'Di quale album?',
       entries: '{n} di {total} voce su AcoustID | {n} di {total} voci su AcoustID',

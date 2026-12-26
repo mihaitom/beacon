@@ -35,6 +35,8 @@ export interface OtherSong {
   heardArtist: string
   /** Its album's. */
   coverArt?: string
+  /** What chooseForSound() was given last. */
+  choice?: unknown
 }
 
 const PATH = '/own-library/sound-check'
@@ -61,6 +63,10 @@ export async function listOtherSongs(): Promise<OtherSong[]> {
 /** `again`: also the songs that have a result. */
 export const startSoundCheck = (again = false) => post('start', { again })
 export const stopSoundCheck = () => post('stop')
+/** Keeps what is to be done with a song until it is written, null for nothing. */
+export async function chooseForSound(song: string, choice: object | null): Promise<void> {
+  await fetchConnect(`${PATH}/choose`, { method: 'POST', body: { song, choice } })
+}
 /** The tags are right, whatever AcoustID says; or not after all. */
 export const acceptSound = (songs: string[], accepted: boolean) =>
   post('accept', { songs, accepted })

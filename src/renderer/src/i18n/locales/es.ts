@@ -858,6 +858,7 @@ export default {
       trashAll: 'Mover una a la papelera | Mover {n} a la papelera',
       staysOpen: 'Deja Beacon abierto mientras tanto, puedes seguir eligiendo aquí',
       tracks: 'Lista de canciones',
+      notKept: 'Tu elección no se ha guardado',
       whichSong: '¿Qué canción es?',
       whichAlbum: '¿De qué álbum?',
       entries: '{n} de {total} entrada en AcoustID | {n} de {total} entradas en AcoustID',

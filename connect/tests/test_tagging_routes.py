@@ -14,6 +14,7 @@ from routes.own_library import NOT_OWN_LIBRARY, UNREACHABLE
 
 # A session signed in to the library, and the library itself stood in for.
 from tests.test_own_library import library_api, own_library  # noqa: F401
+from tests.test_song_match import forget_recordings
 from tests.test_tag_match import GROUP, RELEASE, hit, musicbrainz, release, uid  # noqa: F401
 
 URL = "/own-library/tagging"
@@ -231,6 +232,7 @@ def test_songs_that_belong_to_no_album_together(client, own_library, library_api
         ]
 
     answers["recording"] = None
+    forget_recordings()
     for path, sent in (("/songs", body), ("/songs/search", {"title": "Harbour"})):
         r = client.post(URL + path, json=sent)
         assert (r.status_code, r.json()["detail"]) == (502, "musicbrainz_unreachable")

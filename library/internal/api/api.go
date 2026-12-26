@@ -271,6 +271,7 @@ func (s *Server) routes() map[string]route {
 		"POST /sound-check/start":  {adminOnly, s.soundStart},
 		"POST /sound-check/stop":   {adminOnly, s.soundStop},
 		"POST /sound-check/accept": {adminOnly, s.soundAccept},
+		"POST /sound-check/choose": {adminOnly, s.soundChoose},
 
 		"POST /take-in":     {adminOnly, s.takeInStart},
 		"GET /take-in/{id}": {adminOnly, s.takeInDownload},

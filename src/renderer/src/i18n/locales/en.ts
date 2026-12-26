@@ -843,6 +843,7 @@ export default {
       trashAll: 'Move one to the trash | Move {n} to the trash',
       staysOpen: 'Keep Beacon open meanwhile, you can go on choosing here',
       tracks: 'Track list',
+      notKept: 'Your choice was not saved',
       whichSong: 'Which song is it?',
       whichAlbum: 'From which album?',
       entries: '{n} of {total} entry at AcoustID | {n} of {total} entries at AcoustID',

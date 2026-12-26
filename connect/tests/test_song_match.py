@@ -3,9 +3,12 @@ found by its sound or its name."""
 
 # ruff: noqa: F811 - the shared fixture is named as a parameter
 
+import os
+
 import pytest
 
 from core import song_match, tag_match
+from core.paths import cache_dir
 from core.tag_match import VARIOUS_ARTISTS, Preferences, Sound
 from tests.test_tag_match import credit, file, musicbrainz, uid  # noqa: F401
 
@@ -217,6 +220,11 @@ async def test_each_song_a_sound_may_be_has_albums_of_its_own(musicbrainz):
     ]
 
 
+def forget_recordings():
+    """For a test in which MusicBrainz changes its mind."""
+    os.unlink(os.path.join(cache_dir(), "musicbrainz-recordings.sqlite"))
+
+
 def shelves(heard=None, **songs):
     """The library with songs of releases, by their number: r1=[...], and
     with files of what was heard, by the id of the song asked about."""
@@ -258,6 +266,7 @@ async def test_an_album_the_library_has_part_of_comes_first(musicbrainz):
         [(uid(2), ""), (uid(1), None)],
     )
     # But not for a cut of another length.
+    forget_recordings()
     longer = [on(1), on(2, seconds=300)]
     musicbrainz[1]["recording"] = {"recordings": [recording(1, *longer)]}
     _, albums = await heard_beside(shelves(r2=[song_there(7)]))

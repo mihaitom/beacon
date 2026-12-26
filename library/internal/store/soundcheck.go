@@ -104,6 +104,8 @@ func (s *Store) SaveSoundChecks(ctx context.Context, checks []SoundCheck) error 
 			ON CONFLICT (song_id) DO UPDATE SET
 				accepted = accepted AND title = excluded.title AND artist = excluded.artist
 					AND abs(duration - excluded.duration) < 1,
+				choice = CASE WHEN title = excluded.title AND artist = excluded.artist
+					AND abs(duration - excluded.duration) < 1 THEN choice ELSE '' END,
 				title = excluded.title, artist = excluded.artist, artists = excluded.artists,
 				recording = excluded.recording, duration = excluded.duration,
 				mtime = excluded.mtime, size = excluded.size,
@@ -179,13 +181,14 @@ type OtherSong struct {
 	HeardTitle  string
 	HeardArtist string
 	CoverArt    string // its album's
+	Choice      json.RawMessage
 }
 
 // OtherSongs lists those not accepted, the songs of an album together, up to
 // limit.
 func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album_id, s.album, s.path, s.duration,
-		c.heard_title, c.heard_artist, coalesce(al.cover_version, '')
+		c.heard_title, c.heard_artist, coalesce(al.cover_version, ''), c.choice
 		FROM sound_check c JOIN song s ON s.id = c.song_id LEFT JOIN album al ON al.id = s.album_id
 		WHERE s.missing = 0 AND `+soundsOther+`
 		ORDER BY s.album_artist COLLATE NOCASE, s.album COLLATE NOCASE, s.album_id, s.disc, s.track, s.path LIMIT ?`, limit)
@@ -196,15 +199,24 @@ func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) 
 	out := []OtherSong{}
 	for rows.Next() {
 		var o OtherSong
-		var version string
+		var version, choice string
 		if err := rows.Scan(&o.ID, &o.Title, &o.Artist, &o.AlbumID, &o.Album, &o.Path, &o.Duration,
-			&o.HeardTitle, &o.HeardArtist, &version); err != nil {
+			&o.HeardTitle, &o.HeardArtist, &version, &choice); err != nil {
 			return nil, err
 		}
 		o.CoverArt = albumCoverID(o.AlbumID, version)
+		if choice != "" {
+			o.Choice = json.RawMessage(choice)
+		}
 		out = append(out, o)
 	}
 	return out, rows.Err()
+}
+
+// ChooseForSound keeps what is to be done with a song, "" for nothing yet.
+func (s *Store) ChooseForSound(ctx context.Context, song, choice string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET choice = ? WHERE song_id = ?`, choice, song)
+	return err
 }
 
 // AcceptSound says that the tags of songs are right, or takes that back.

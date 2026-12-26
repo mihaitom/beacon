@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -13,6 +14,9 @@ import (
 // maxOthers is how many songs one answer lists; their number is in the
 // status.
 const maxOthers = 1000
+
+// maxChoice is far more than an album's and a song's names take.
+const maxChoice = 16 << 10
 
 // SoundCheckStatus is how the check stands. The counts are of songs.
 type SoundCheckStatus struct {
@@ -39,6 +43,8 @@ type OtherSong struct {
 	HeardTitle  string  `json:"heardTitle"`
 	HeardArtist string  `json:"heardArtist"`
 	CoverArt    string  `json:"coverArt"` // its album's
+	// What soundChoose was told, absent for nothing.
+	Choice json.RawMessage `json:"choice,omitempty"`
 }
 
 // WithSoundCheck gives the API the job.
@@ -84,6 +90,26 @@ func (s *Server) soundStop(r *http.Request, c *caller) (any, error) {
 		return nil, err
 	}
 	return s.soundStatus(r, c)
+}
+
+// soundChoose keeps what is to be done with a song until it is written. What
+// it means is the page's business; null takes it back.
+func (s *Server) soundChoose(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Song   string          `json:"song"`
+		Choice json.RawMessage `json:"choice"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	choice := string(req.Choice)
+	if choice == "null" {
+		choice = ""
+	}
+	if len(choice) > maxChoice {
+		return nil, badBody("too long a choice")
+	}
+	return map[string]any{}, s.store.ChooseForSound(r.Context(), req.Song, choice)
 }
 
 func (s *Server) soundAccept(r *http.Request, c *caller) (any, error) {

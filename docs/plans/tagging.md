@@ -597,6 +597,11 @@ Built 2026-12-26: `TagSongsView.vue` with `all` (`/tools/tags/sound/songs`), as
   library it would survive a closed window, but needs a run of its own like
   `tagbulk`. What is left is on the list again anyway, as only it still sounds
   different from its tags.
+- **It outlasts a restart.** connect keeps what MusicBrainz says of a recording
+  for 30 days (`core/recording_cache.py`), as answered: what the library has and
+  what it prefers change, so the suggestions are worked out anew each time. What
+  was chosen lies with the song's verdict in the library
+  (`sound_check.choice`), and goes with the tags it was chosen for.
 - No keys for choosing: digits and arrows are the player's everywhere.
 
 ## Scattered albums

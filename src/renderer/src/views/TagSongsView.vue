@@ -192,12 +192,14 @@ import {
 import { hearSongs, rememberSounds, soundsKept } from '@/services/library/heardSounds'
 import {
   assignSongs,
+  choiceKept,
+  choiceToKeep,
   describeNotAssigned,
   suggestionFor,
   type Assigned,
   type SongChoice,
 } from '@/services/library/songAssigning'
-import { listOtherSongs } from '@/services/connect/soundCheck'
+import { chooseForSound, listOtherSongs } from '@/services/connect/soundCheck'
 import { inTrackOrder, isWritable, matchFile, valueText } from '@/services/library/tagEditing'
 import { useAuthStore } from '@/stores/auth'
 import { useSoundCheckStore } from '@/stores/soundCheck'
@@ -244,6 +246,8 @@ export default {
       beside: [] as string[],
       total: 0,
       unread: [] as string[],
+      /** What was chosen another time, by song. */
+      kept: {} as Record<string, unknown>,
       group: '' as Group | '',
       saving: false,
       stopping: false,
@@ -378,14 +382,15 @@ export default {
       this.choices[id] = choice
       if (!this.all) return
       if (settled && before.kind === 'open') void this.showNext(id)
-      if ((choice.kind === 'keep') === (before.kind === 'keep')) return
       try {
+        await chooseForSound(id, choiceToKeep(choice))
+        if ((choice.kind === 'keep') === (before.kind === 'keep')) return
         await useSoundCheckStore().accept([id], choice.kind === 'keep')
       } catch (error) {
         this.choices[id] = before
         emitter.emit('toast', {
           level: 'error',
-          title: this.$t('tools.sound.accept'),
+          title: this.$t('tagging.single.notKept'),
           message: describeTagError(error, this.$t),
         })
       }
@@ -421,7 +426,9 @@ export default {
       this.loading = true
       try {
         if (this.all) {
-          this.beside = (await listOtherSongs()).map(({ id }) => id)
+          const songs = await listOtherSongs()
+          this.beside = songs.map(({ id }) => id)
+          this.kept = Object.fromEntries(songs.map(({ id, choice }) => [id, choice]))
           this.unread = [...this.beside]
           this.total = this.unread.length
           return
@@ -454,6 +461,12 @@ export default {
         if (this.left) return
         Object.assign(this.sounds, sounds)
         Object.assign(this.found, songs)
+        for (const { id } of read) {
+          const kept = choiceKept(this.kept[id], songs[id])
+          if (!kept) continue
+          this.choices[id] = kept.choice
+          if (kept.named) this.named[id] = [kept.named]
+        }
         this.files.push(...read)
         this.unread = this.unread.slice(AT_ONCE)
       }
