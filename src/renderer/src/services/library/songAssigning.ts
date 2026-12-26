@@ -410,6 +410,9 @@ async function prepare(
 
 /** So many files are read at once. */
 const AT_ONCE = 50
+/** So many albums are loaded while another one is written: a cover takes
+ * longer than the writing. */
+const AHEAD = 2
 
 /** One save for each album. One that fails leaves the others alone. Of several
  * files of a song those too many go last, once the one kept has the right
@@ -537,10 +540,22 @@ export async function assignSongs(
       else jobs.push({ file, tags: 'option' in tags ? tags : { like: like! }, drops, rows })
     }
 
-    for (const some of batchesOf(jobs)) {
+    const batches = batchesOf(jobs)
+    const loading = new Map<number, ReturnType<typeof prepare>>()
+    const load = (at: number): ReturnType<typeof prepare> => {
+      const now = loading.get(at) ?? prepare(batches[at]!, what)
+      loading.set(at, now)
+      // One that fails is told of when it is its turn.
+      now.catch(() => {})
+      return now
+    }
+    for (const [at, some] of batches.entries()) {
       const rows = some.flatMap((job) => job.rows)
       const through = await step(rows, async () => {
-        const { name, fields, cover } = await prepare(some, what)
+        const now = load(at)
+        for (let next = at + 1; next <= at + AHEAD && next < batches.length; next += 1) load(next)
+        const { name, fields, cover } = await now
+        loading.delete(at)
         const known = some.filter(({ file }) => fields[file.id])
         for (const job of some) if (!known.includes(job)) fail(job.rows, new TrackGone())
         if (!known.length) return

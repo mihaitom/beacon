@@ -261,7 +261,27 @@ describe('assignSongs', () => {
       () => (more = false),
       () => more,
     )
-    expect(vi.mocked(loadRelease).mock.calls.map(([{ release }]) => release)).toEqual(['r1'])
+    expect(save).toHaveBeenCalledOnce()
+  })
+
+  it('loads the next albums while one is written, and a failure of theirs only counts then', async () => {
+    const asked = () => vi.mocked(loadRelease).mock.calls.map(([{ release }]) => release)
+    const answer = vi.mocked(loadRelease).getMockImplementation()!
+    vi.mocked(loadRelease).mockImplementation(async (what) => {
+      if (what.release === 'r2') throw new Error('away')
+      return answer(what)
+    })
+    let written: (change: TagChange) => void = () => {}
+    save.mockImplementationOnce(() => new Promise((resolve) => (written = resolve)))
+    const songs = ['r1', 'r2', 'r3', 'r4', 'r5'].map((r, i) => ['abcde'[i]!, song(r, 't')])
+    const over = assign(Object.fromEntries(songs))
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(asked()).toEqual(['r1', 'r2', 'r3'])
+    written(DONE)
+    const so = await over
+    expect(asked()).toEqual(['r1', 'r2', 'r3', 'r4', 'r5'])
+    expect(so.written).toEqual(['a', 'c', 'd', 'e'])
+    expect(Object.keys(so.failed)).toEqual(['b'])
   })
 })
 
