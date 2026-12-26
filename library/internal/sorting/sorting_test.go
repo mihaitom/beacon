@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"io"
@@ -835,5 +836,40 @@ func TestConnectIsToldWhichAlbumAReleaseIsAnEditionOf(t *testing.T) {
 	e.start("Various Artists", Options{})
 	if got := e.mb.asked[0].Groups; len(got) != 1 || got["rel-own"] != "group-own" {
 		t.Fatalf("groups = %v", got)
+	}
+}
+
+// The steps for tidying up count an artist as sorted once songs were written,
+// not when it was asked for.
+func TestAnArtistIsSortedOnceSomethingWasWritten(t *testing.T) {
+	e := newEnv(t)
+	for i := range 11 {
+		e.sampler(fmt.Sprint("Hits ", i), fmt.Sprint("hits", i), [2]string{fmt.Sprint("Song ", i), "Patsy"})
+	}
+	e.scan()
+	open := func() int {
+		t.Helper()
+		n, _, err := e.store.TidyArtistsCount(e.ctx, 0)
+		e.ok(err)
+		return n.Open
+	}
+	if open() != 1 {
+		t.Fatal("Various Artists is not scattered")
+	}
+	e.mb.places["Song 0"] = to("showcase", "t1", "Showcase")
+	e.start("Various Artists", Options{})
+	e.ok(e.job.Write(e.ctx)) // connect names no tags for it
+	if run := e.work(); run.song("Song 0").State != Failed || open() != 1 {
+		t.Errorf("sorted though it failed: %+v", run.song("Song 0"))
+	}
+	e.mb.fields["t1"] = map[string][]string{"title": {"Song 0"}, "artist": {"Patsy"}, "album": {"Showcase"},
+		"albumartist": {"Patsy"}, "track": {"4"}, "mb_release": {"showcase"}}
+	e.ok(e.job.Write(e.ctx))
+	if run := e.work(); run.song("Song 0").State != Written || open() != 0 {
+		t.Errorf("not sorted: %+v", run.song("Song 0"))
+	}
+	e.ok(e.job.Undo(e.ctx))
+	if e.work(); open() != 1 {
+		t.Error("still sorted after the undo")
 	}
 }

@@ -75,6 +75,9 @@ type PathPlan struct {
 	Stays []Stays
 	// Right are the songs that are where they belong.
 	Right int
+	// Fits are their ids, of Songs looked at.
+	Fits  []string
+	Songs int
 	Token string
 }
 
@@ -112,6 +115,8 @@ func (j *Job) PreviewPaths(ctx context.Context, n Naming) (PathPlan, error) {
 		plan.Moves = append(plan.Moves, p.Moves...)
 		plan.Stays = append(plan.Stays, p.Stays...)
 		plan.Right += p.Right
+		plan.Fits = append(plan.Fits, p.Fits...)
+		plan.Songs += p.Songs
 	}
 	sum := sha256.New()
 	for _, m := range plan.Moves {
@@ -335,7 +340,7 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 	if err != nil {
 		return PathPlan{}, err
 	}
-	var right []string
+	var right, fits []string
 	out := shutOut(pattern, songs, all)
 	folders := map[string]bool{}
 	for _, s := range songs {
@@ -359,7 +364,7 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 			to = p.tree.spelled(to)
 		}
 		if to == s.Path {
-			right = append(right, s.Path)
+			right, fits = append(right, s.Path), append(fits, s.ID)
 			continue
 		}
 		switch e, there := p.tree.entry(s.Path); {
@@ -406,7 +411,7 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 		return PathPlan{}, err
 	}
 	p.besides(right, left)
-	return PathPlan{Moves: p.moves, Stays: p.stays, Right: len(right)}, nil
+	return PathPlan{Moves: p.moves, Stays: p.stays, Right: len(right), Fits: fits, Songs: len(songs)}, nil
 }
 
 func (p *planner) moveBeside(from, to, with string) {

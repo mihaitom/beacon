@@ -3,8 +3,9 @@ import type { SoundCheckStatus } from '@/services/connect/soundCheck'
 import { isOpen, type BulkRun } from '@/services/connect/tagBulk'
 import { TIDY_STEPS, type TidyStepKey, type TidySteps } from '@/services/connect/tidySteps'
 
-/** `idle` has not looked yet, `found` needs somebody. */
-export type TidyState = 'idle' | 'running' | 'found' | 'done' | 'unavailable'
+/** `idle` has not looked yet, `found` needs somebody, `stopped` was halted, and
+ * `unavailable` has something left that cannot be done here. */
+export type TidyState = 'idle' | 'running' | 'stopped' | 'found' | 'done' | 'unavailable'
 
 export interface TidyStepView {
   key: TidyStepKey
@@ -25,20 +26,27 @@ export interface TidyWork {
   searching: boolean
 }
 
+/** A run that is not over; `ready` waits with its results. */
+function underWay(run: { state: string } | null): 'running' | 'stopped' | null {
+  if (!run || run.state === 'ready') return null
+  return run.state === 'stopped' ? 'stopped' : 'running'
+}
+
 function stateOf(key: TidyStepKey, steps: TidySteps, work: TidyWork): TidyState {
   const { open } = steps[key]
+  const run = key === 'tags' ? work.bulk : key === 'artists' ? work.sorting : null
+  const halfway = underWay(run)
+  if (halfway) return halfway
   switch (key) {
     case 'sound':
       if (work.sound?.running) return 'running'
       if (open) return 'found'
       return steps.sound.unheard ? 'idle' : 'done'
     case 'tags':
-      if (work.bulk && work.bulk.state !== 'ready') return 'running'
       // A match may have other values for a complete album: nothing to wait for.
       if (!open) return 'done'
       return work.bulk?.albums.some(isOpen) ? 'found' : 'idle'
     case 'artists':
-      if (work.sorting && work.sorting.state !== 'ready') return 'running'
       return open ? 'found' : 'done'
     case 'duplicates':
       if (work.searching) return 'running'
@@ -47,7 +55,8 @@ function stateOf(key: TidyStepKey, steps: TidySteps, work: TidyWork): TidyState 
     default:
       if (steps.names.failure) return 'unavailable'
       if (!steps.names.known) return 'running'
-      return open ? 'found' : 'done'
+      if (open) return 'found'
+      return steps.names.stays || steps.names.missed.length ? 'unavailable' : 'done'
   }
 }
 
@@ -55,10 +64,10 @@ function stateOf(key: TidyStepKey, steps: TidySteps, work: TidyWork): TidyState 
 function onlyFresh(key: TidyStepKey, state: TidyState, steps: TidySteps): boolean {
   // Files are compared anew after every restart: no reason to show the steps.
   if (key === 'names' && !steps.names.known) return steps.through > 0
-  if (!steps.fresh || state === 'running') return false
-  if (key === 'sound') return state === 'idle'
+  if (state === 'running' || state === 'stopped') return false
   const { open, fresh } = steps[key]
-  return open > 0 && open <= fresh
+  const waiting = key === 'sound' ? open + steps.sound.unheard : open
+  return waiting > 0 && waiting <= fresh
 }
 
 /** The steps in their order; without AcoustID there is nothing to listen with. */
@@ -79,6 +88,6 @@ export function tidyStepViews(steps: TidySteps, work: TidyWork): TidyStepView[] 
 /** The one whose button stands out: the first that waits for somebody. */
 export function nextTidyStep(views: TidyStepView[]): TidyStepKey | null {
   const waits = ({ state, skipped }: TidyStepView) =>
-    !skipped && (state === 'idle' || state === 'found')
+    !skipped && (state === 'idle' || state === 'found' || state === 'stopped')
   return views.find(waits)?.key ?? null
 }

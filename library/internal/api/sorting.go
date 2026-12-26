@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -117,24 +116,11 @@ func (s *Server) sortingResume(r *http.Request, _ *caller) (any, error) {
 }
 
 func (s *Server) sortingWrite(r *http.Request, _ *caller) (any, error) {
-	return s.sortingAnswer(r, s.sortedThen(r, s.sorting.Write, true))
+	return s.sortingAnswer(r, s.sorting.Write(r.Context()))
 }
 
 func (s *Server) sortingUndo(r *http.Request, _ *caller) (any, error) {
-	return s.sortingAnswer(r, s.sortedThen(r, s.sorting.Undo, false))
-}
-
-// sortedThen writes or takes back, and tells the steps (tidySteps) that the
-// artist is sorted or no longer is.
-func (s *Server) sortedThen(r *http.Request, do func(context.Context) error, sorted bool) error {
-	run, err := s.sorting.Status(r.Context(), "")
-	if err != nil {
-		return err
-	}
-	if err := do(r.Context()); err != nil || run == nil {
-		return err
-	}
-	return s.store.ArtistSorted(r.Context(), run.ArtistID, sorted)
+	return s.sortingAnswer(r, s.sorting.Undo(r.Context()))
 }
 
 func (s *Server) sortingDiscard(r *http.Request, _ *caller) (any, error) {

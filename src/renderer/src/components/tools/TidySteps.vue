@@ -1,5 +1,5 @@
 <template>
-  <div v-if="store.steps" class="tidy-steps">
+  <div v-if="store.steps && !waiting" class="tidy-steps">
     <div v-if="store.away" class="tidy-steps__away">
       <p class="text-body-small text-medium-emphasis">{{ $t('tools.steps.away') }}</p>
       <v-btn variant="tonal" rounded="pill" size="small" @click="store.setAway(false)">
@@ -8,27 +8,22 @@
     </div>
 
     <section v-else-if="oneLine" class="beacon-panel tidy-steps__tidy">
-      <v-icon
-        v-if="!store.steps.fresh"
-        icon="mdi-check-circle-outline"
-        color="success"
-        aria-hidden="true"
-      />
+      <v-icon v-if="!fresh" icon="mdi-check-circle-outline" color="success" aria-hidden="true" />
       <p class="tidy-steps__tidy-text" role="status">
         <strong>{{ tidyLine }}</strong>
-        <span v-if="store.steps.fresh" class="text-body-small text-medium-emphasis">
+        <span v-if="fresh" class="text-body-small text-medium-emphasis">
           {{ $t('tools.steps.otherwise') }}
         </span>
       </p>
       <v-btn
-        v-if="store.steps.fresh"
+        v-if="fresh"
         color="primary"
         variant="flat"
         rounded="pill"
         :loading="starting"
         @click="checkFresh"
       >
-        {{ count('checkFresh', store.steps.fresh) }}
+        {{ count('checkFresh', fresh) }}
       </v-btn>
       <v-btn variant="text" rounded="pill" @click="unfolded = true">
         {{ $t('tools.steps.show') }}
@@ -147,6 +142,7 @@ export default {
       /** All steps shown though they are through. */
       unfolded: false,
       acoustid: null as AcoustIdLink | null,
+      acoustidFailed: false,
       search: null as DuplicateSearch | null,
       starting: false,
       /** Being told that all is through. */
@@ -168,14 +164,32 @@ export default {
     sorting(): SortRun | null {
       return useArtistSortStore().run as SortRun | null
     },
+    /** Whether it is known if there is anything to listen with, and to: until
+     * then the first step is missing, and not through. */
+    listeningKnown(): boolean {
+      const { known, status } = useSoundCheckStore()
+      return known && (!status?.songs || status.checked > 0 || !!this.acoustid)
+    },
+    waiting(): boolean {
+      return !this.listeningKnown && !this.acoustidFailed && !useSoundCheckStore().failed
+    },
+    listens(): boolean {
+      return (
+        !!this.sound?.songs &&
+        (this.sound.checked > 0 || (!!this.acoustid && this.acoustid.state !== 'unavailable'))
+      )
+    },
+    /** New albums that still need something. */
+    fresh(): number {
+      const { steps } = this.store
+      return (this.listens ? steps?.fresh : steps?.freshTagged) ?? 0
+    },
     views(): TidyStepView[] {
       const { steps } = this.store
       if (!steps) return []
       return tidyStepViews(steps, {
         sound: this.sound,
-        listens:
-          !!this.sound?.songs &&
-          (this.sound.checked > 0 || (!!this.acoustid && this.acoustid.state !== 'unavailable')),
+        listens: this.listens,
         bulk: this.bulk,
         sorting: this.sorting,
         searching: !!this.search?.running,
@@ -193,14 +207,15 @@ export default {
       return this.views.filter(({ state }) => state === 'done').length
     },
     settled(): boolean {
-      return this.views.length > 0 && this.views.every(({ settled }) => settled)
+      return (
+        this.listeningKnown && this.views.length > 0 && this.views.every(({ settled }) => settled)
+      )
     },
     oneLine(): boolean {
       return this.settled && !this.unfolded
     },
     tidyLine(): string {
-      const { fresh } = this.store.steps!
-      return fresh ? this.count('fresh', fresh) : this.$t('tools.steps.allTidy')
+      return this.fresh ? this.count('fresh', this.fresh) : this.$t('tools.steps.allTidy')
     },
     /** What is under way: when that changes, so do the numbers. */
     underway(): string {
@@ -222,7 +237,11 @@ export default {
       void this.load()
     },
     /** One that is over makes room for the next. */
-    next: 'openNext',
+    next: {
+      // The steps may be known from an earlier visit.
+      immediate: true,
+      handler: 'openNext',
+    },
     /** So does one that was opened out of turn. */
     views(now: TidyStepView[], before: TidyStepView[]) {
       const stateIn = (views: TidyStepView[]) => views.find(({ key }) => key === this.open)?.state
@@ -243,7 +262,10 @@ export default {
     void this.load()
     getAcoustId()
       .then((link) => (this.acoustid = link))
-      .catch((error) => console.warn('[tagging] AcoustID not asked:', error))
+      .catch((error) => {
+        console.warn('[tagging] AcoustID not asked:', error)
+        this.acoustidFailed = true
+      })
   },
   mounted() {
     this.$emitter.on('tagsChanged', this.load)
@@ -277,7 +299,7 @@ export default {
       if (waits && this.active && !this.closed)
         this.timer = setTimeout(() => void this.load(), POLL_MS)
     },
-    openNext(next: TidyStepKey | null, before: TidyStepKey | null): void {
+    openNext(next: TidyStepKey | null, before?: TidyStepKey | null): void {
       if (this.open === null || this.open === before) this.open = this.running ?? next
     },
     async tellThrough(settled: boolean): Promise<void> {
@@ -302,14 +324,19 @@ export default {
             : this.$t('tools.steps.done'),
         )
       else if (state === 'running') parts.push(this.$t(`tools.steps.${key}.running`))
-      else if (state === 'unavailable') parts.push(this.$t('tools.steps.names.unavailable'))
-      else if (open) parts.push(this.count(`${key}.open`, open))
+      else if (state === 'stopped') parts.push(this.$t('tools.steps.stopped'))
+      else if (state === 'unavailable') {
+        const { failure, stays } = steps!.names
+        const some = stays ? this.count('names.stays', stays) : this.$t('tools.steps.names.missed')
+        parts.push(failure ? this.$t('tools.steps.names.unavailable') : some)
+      } else if (open) parts.push(this.count(`${key}.open`, open))
       else parts.push(this.$t(`tools.steps.${key}.idle`))
       if (skipped) parts.push(this.$t('tools.steps.skipped'))
       return parts.filter(Boolean).join(' · ')
     },
-    /** With what the last search took in. */
-    async findDuplicates(): Promise<void> {
+    /** With what the last search took in. Whether one is running then. */
+    async findDuplicates(): Promise<boolean> {
+      let started = true
       try {
         const { scope } = await listDuplicates({})
         this.search = await startDuplicateSearch({
@@ -318,20 +345,23 @@ export default {
         })
         this.$emitter.emit('duplicatesChanged')
       } catch (error) {
-        if (ownLibraryErrorKey(error) !== 'running') this.report(error)
+        started = ownLibraryErrorKey(error) === 'running'
+        if (!started) this.report(error)
       }
       this.arm()
+      return started
     },
     /** All that looks without anybody having to choose: what comes of it is in
-     * the steps, which open where there is something to do. */
+     * the steps, which open where there is something to do. The albums stay new
+     * until that has begun. */
     async checkFresh(): Promise<void> {
       const { skipped } = this.store.steps!
       this.starting = true
       try {
-        await this.store.change(setTidyThrough)
         if (!skipped.includes('sound') && this.acoustid?.state === 'linked')
           await useSoundCheckStore().start()
-        if (!skipped.includes('duplicates')) await this.findDuplicates()
+        if (skipped.includes('duplicates') || (await this.findDuplicates()))
+          await this.store.change(setTidyThrough)
       } catch (error) {
         this.report(error)
       } finally {

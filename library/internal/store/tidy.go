@@ -69,13 +69,25 @@ func (s *Store) setTidy(ctx context.Context, step, id, state string, lacked []st
 	return err
 }
 
-// ArtistSorted says whether an artist's songs were sorted.
+// ArtistSorted says that an artist's songs were sorted, or that it was undone.
+// It holds until as many more are scattered as make an artist scattered. One
+// left as it is stays so, and one who never was scattered was not put right.
 func (s *Store) ArtistSorted(ctx context.Context, artist string, sorted bool) error {
-	state := tidyFound
-	if sorted {
-		state = tidyDone
+	all, err := s.albumArtists(ctx, 0)
+	if err != nil {
+		return err
 	}
-	return s.setTidy(ctx, TidyArtists, artist, state, nil)
+	i := slices.IndexFunc(all, func(a ScatteredArtist) bool { return a.ID == artist })
+	if !sorted || i < 0 || !scattered(all[i].Single, all[i].Albums) {
+		_, err := s.db.ExecContext(ctx, `UPDATE tidy_item SET state = '', lacked = '[]'
+			WHERE step = 'artists' AND item_id = ? AND state = 'done'`, artist)
+		return err
+	}
+	then, _ := json.Marshal([]int{all[i].Single})
+	_, err = s.db.ExecContext(ctx, `INSERT INTO tidy_item (step, item_id, state, lacked) VALUES ('artists', ?, 'done', ?)
+		ON CONFLICT (step, item_id) DO UPDATE SET state = excluded.state, lacked = excluded.lacked
+		WHERE state <> 'left'`, artist, string(then))
+	return err
 }
 
 // LeaveTidy leaves an album or an artist as it is, or takes that back.
@@ -109,8 +121,8 @@ func stillLeft(lacks []string, lacked string) bool {
 	return !slices.ContainsFunc(lacks, func(kind string) bool { return !slices.Contains(then, kind) })
 }
 
-// freshAlbums are those with a song that came after since, none for zero.
-func (s *Store) freshAlbums(ctx context.Context, since int64) (map[string]bool, error) {
+// FreshAlbums are those with a song that came after since, none for zero.
+func (s *Store) FreshAlbums(ctx context.Context, since int64) (map[string]bool, error) {
 	out := map[string]bool{}
 	if since == 0 {
 		return out, nil
@@ -122,32 +134,33 @@ func (s *Store) freshAlbums(ctx context.Context, since int64) (map[string]bool, 
 	return out, err
 }
 
-// FreshAlbums counts the albums with a song that came after since.
-func (s *Store) FreshAlbums(ctx context.Context, since int64) (int, error) {
-	fresh, err := s.freshAlbums(ctx, since)
-	return len(fresh), err
+// freshSongs are the songs which holds for that came after since, how many
+// and on which albums.
+func (s *Store) freshSongs(ctx context.Context, since int64, which string, args ...any) (n int, albums []string, err error) {
+	if since == 0 {
+		return 0, nil, nil
+	}
+	var list string
+	if err = s.db.QueryRowContext(ctx, `SELECT count(*), json_group_array(DISTINCT s.album_id)
+		FROM song s LEFT JOIN sound_check c ON c.song_id = s.id
+		WHERE s.missing = 0 AND s.created_at > ? AND (`+which+`)`, append([]any{since}, args...)...).Scan(&n, &list); err != nil {
+		return 0, nil, err
+	}
+	return n, albums, json.Unmarshal([]byte(list), &albums)
 }
 
-// FreshSongs counts those of the songs that came after since.
-func (s *Store) FreshSongs(ctx context.Context, ids []string, since int64) (int, error) {
-	if since == 0 || len(ids) == 0 {
-		return 0, nil
-	}
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM song
-		WHERE created_at > ? AND id IN (SELECT value FROM json_each(?))`, since, jsonList(ids)).Scan(&n)
-	return n, err
+// FreshSongs are those of the songs that came after since: how many, and on
+// which albums.
+func (s *Store) FreshSongs(ctx context.Context, ids []string, since int64) (int, []string, error) {
+	return s.freshSongs(ctx, since, `s.id IN (SELECT value FROM json_each(?))`, jsonList(ids))
 }
 
 // TidyTagsCount counts albums by whether their tags are complete, and answers
-// those that need somebody, the ones lacking most first.
-func (s *Store) TidyTagsCount(ctx context.Context, since int64) (TidyCount, []AlbumGap, error) {
+// those that need somebody, the ones lacking most first. Fresh are the albums
+// that came with new music (FreshAlbums).
+func (s *Store) TidyTagsCount(ctx context.Context, fresh map[string]bool) (TidyCount, []AlbumGap, error) {
 	var n TidyCount
 	all, err := s.AlbumGaps(ctx)
-	if err != nil {
-		return n, nil, err
-	}
-	fresh, err := s.freshAlbums(ctx, since)
 	if err != nil {
 		return n, nil, err
 	}
@@ -184,21 +197,39 @@ func (s *Store) TidyTagsCount(ctx context.Context, since int64) (TidyCount, []Al
 type ScatteredArtist struct {
 	ID, Name, CoverArt string
 	Albums, Single     int
-	state              string
+	// of these, new ones
+	freshAlbums, freshSingle int
+	state                    string
+	sorted                   int // Single after they were sorted
 }
 
-func (a ScatteredArtist) scattered() bool {
-	return a.Single >= scatteredFrom && a.Single*2 >= a.Albums
+func scattered(single, albums int) bool {
+	return single >= scatteredFrom && single*2 >= albums
 }
 
-func (s *Store) albumArtists(ctx context.Context) ([]ScatteredArtist, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT ar.id, ar.name, count(*), sum(per.songs = 1), coalesce(t.state, '')
-		FROM (SELECT aa.artist_id, count(*) AS songs
+// open: with so many albums the artist needs somebody.
+func (a ScatteredArtist) open(single, albums int) bool {
+	if a.state == tidyLeft || a.state == tidyDone && single-a.sorted < scatteredFrom {
+		return false
+	}
+	return scattered(single, albums)
+}
+
+func (a ScatteredArtist) fresh() bool {
+	return !a.open(a.Single-a.freshSingle, a.Albums-a.freshAlbums)
+}
+
+// albumArtists are all of them. An album with a song that came after since is
+// a new one, none for zero.
+func (s *Store) albumArtists(ctx context.Context, since int64) ([]ScatteredArtist, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT ar.id, ar.name, count(*), sum(per.songs = 1),
+			sum(per.fresh), sum(per.fresh AND per.songs = 1), coalesce(t.state, ''), coalesce(t.lacked ->> 0, 0)
+		FROM (SELECT aa.artist_id, count(*) AS songs, ?1 > 0 AND max(s.created_at) > ?1 AS fresh
 			FROM album_artist aa JOIN album al ON al.id = aa.album_id JOIN song s ON s.album_id = al.id
 			WHERE s.missing = 0 GROUP BY aa.artist_id, al.id) per
 		JOIN artist ar ON ar.id = per.artist_id
 		LEFT JOIN tidy_item t ON t.step = 'artists' AND t.item_id = ar.id
-		GROUP BY ar.id ORDER BY 4 DESC, ar.order_name`)
+		GROUP BY ar.id ORDER BY 4 DESC, ar.order_name`, since)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +237,8 @@ func (s *Store) albumArtists(ctx context.Context) ([]ScatteredArtist, error) {
 	out := []ScatteredArtist{}
 	for rows.Next() {
 		var a ScatteredArtist
-		if err := rows.Scan(&a.ID, &a.Name, &a.Albums, &a.Single, &a.state); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Albums, &a.Single,
+			&a.freshAlbums, &a.freshSingle, &a.state, &a.sorted); err != nil {
 			return nil, err
 		}
 		a.CoverArt = "ar-" + a.ID
@@ -217,9 +249,9 @@ func (s *Store) albumArtists(ctx context.Context) ([]ScatteredArtist, error) {
 
 // TidyArtistsCount counts artists by whether their songs are scattered, and
 // answers those that are, the most scattered first.
-func (s *Store) TidyArtistsCount(ctx context.Context) (TidyCount, []ScatteredArtist, error) {
+func (s *Store) TidyArtistsCount(ctx context.Context, since int64) (TidyCount, []ScatteredArtist, error) {
 	var n TidyCount
-	all, err := s.albumArtists(ctx)
+	all, err := s.albumArtists(ctx, since)
 	if err != nil {
 		return n, nil, err
 	}
@@ -233,8 +265,11 @@ func (s *Store) TidyArtistsCount(ctx context.Context) (TidyCount, []ScatteredArt
 		switch {
 		case a.state == tidyLeft:
 			n.Left++
-		case a.state != tidyDone && a.scattered():
+		case a.open(a.Single, a.Albums):
 			n.Open++
+			if a.fresh() {
+				n.Fresh++
+			}
 			open = append(open, a)
 			if !before {
 				found = append(found, a.ID)
@@ -248,10 +283,23 @@ func (s *Store) TidyArtistsCount(ctx context.Context) (TidyCount, []ScatteredArt
 	return n, open, s.TidyFound(ctx, TidyArtists, found)
 }
 
+// FreshArtistAlbums are the new albums of artists only scattered through them.
+func (s *Store) FreshArtistAlbums(ctx context.Context, open []ScatteredArtist, since int64) ([]string, error) {
+	var ids []string
+	for _, a := range open {
+		if a.fresh() {
+			ids = append(ids, a.ID)
+		}
+	}
+	_, albums, err := s.freshSongs(ctx, since, `s.album_id IN (SELECT album_id FROM album_artist
+		WHERE artist_id IN (SELECT value FROM json_each(?)))`, jsonList(ids))
+	return albums, err
+}
+
 // ArtistsNamed are those with all the words in their name, up to limit, the
 // most scattered first.
 func (s *Store) ArtistsNamed(ctx context.Context, words []string, limit int) ([]ScatteredArtist, error) {
-	all, err := s.albumArtists(ctx)
+	all, err := s.albumArtists(ctx, 0)
 	out := []ScatteredArtist{}
 	for _, a := range all {
 		name := tags.Fold(a.Name)
@@ -263,48 +311,59 @@ func (s *Store) ArtistsNamed(ctx context.Context, words []string, limit int) ([]
 }
 
 // TidySoundCount counts songs by whether they sound like what their tags say,
-// and unheard those never listened to. Songs AcoustID does not know, or is not
-// sure of, are in none of them.
-func (s *Store) TidySoundCount(ctx context.Context) (n TidyCount, unheard int, err error) {
+// and unheard those without a verdict on what they are now. Songs AcoustID does
+// not know, or is not sure of, are in none of them. Fresh are of open and
+// unheard ones, on the albums answered.
+func (s *Store) TidySoundCount(ctx context.Context, since int64) (n TidyCount, unheard int, albums []string, err error) {
+	const toHear = `c.song_id IS NULL OR c.again OR NOT ` + judged
 	if _, err = s.db.ExecContext(ctx, `INSERT INTO tidy_item (step, item_id)
 		SELECT 'sound', s.id FROM sound_check c JOIN song s ON s.id = c.song_id
 		WHERE s.missing = 0 AND `+soundsOther+` ON CONFLICT DO NOTHING`); err != nil {
 		return
 	}
 	err = s.db.QueryRowContext(ctx, `SELECT
-		count(*) FILTER (WHERE t.item_id IS NOT NULL AND NOT coalesce(c.accepted, 0) AND NOT coalesce(`+soundsOther+`, 0)),
+		count(*) FILTER (WHERE t.item_id IS NOT NULL AND NOT c.accepted AND NOT `+soundsOther+` AND `+judged+`),
 		count(*) FILTER (WHERE t.item_id IS NULL AND c.verdict = 'same' AND `+judged+`),
 		count(*) FILTER (WHERE `+soundsOther+`),
 		count(*) FILTER (WHERE c.accepted AND c.verdict = 'other' AND `+judged+`),
-		count(*) FILTER (WHERE c.song_id IS NULL OR c.again)
+		count(*) FILTER (WHERE `+toHear+`)
 		FROM song s LEFT JOIN sound_check c ON c.song_id = s.id
 			LEFT JOIN tidy_item t ON t.step = 'sound' AND t.item_id = s.id
 		WHERE s.missing = 0`).Scan(&n.Right, &n.Fine, &n.Open, &n.Left, &unheard)
+	if err == nil {
+		n.Fresh, albums, err = s.freshSongs(ctx, since, toHear+` OR `+soundsOther)
+	}
 	return
 }
 
 // TidyDuplicatesCount counts songs by whether they are there more than once.
-// Open and Left are of groups, one for each song that is.
-func (s *Store) TidyDuplicatesCount(ctx context.Context) (TidyCount, error) {
-	var n TidyCount
+// Open and Left are of groups, one for each song that is. The albums are those
+// of new songs in them.
+func (s *Store) TidyDuplicatesCount(ctx context.Context, since int64) (n TidyCount, albums []string, err error) {
 	const grouped = `SELECT ds.song_id FROM duplicate_song ds JOIN duplicate_group g ON g.id = ds.group_id WHERE ` + liveGroup
 	const apart = `SELECT song_a FROM duplicate_apart UNION SELECT song_b FROM duplicate_apart`
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO tidy_item (step, item_id)
 		SELECT DISTINCT 'duplicates', song_id FROM (`+grouped+`) WHERE true ON CONFLICT DO NOTHING`); err != nil {
-		return n, err
+		return n, nil, err
 	}
 	left, err := s.LeftDuplicates(ctx)
 	if err != nil {
-		return n, err
+		return n, nil, err
 	}
 	n.Left = len(left)
 	err = s.db.QueryRowContext(ctx, `SELECT
 		count(*) FILTER (WHERE id IN (SELECT item_id FROM tidy_item WHERE step = 'duplicates')),
 		count(*) FILTER (WHERE id NOT IN (SELECT item_id FROM tidy_item WHERE step = 'duplicates')),
-		(SELECT count(*) FROM duplicate_group g WHERE `+liveGroup+`)
-		FROM song WHERE missing = 0 AND id NOT IN (`+grouped+`) AND id NOT IN (`+apart+`)`).
-		Scan(&n.Right, &n.Fine, &n.Open)
-	return n, err
+		(SELECT count(*) FROM duplicate_group g WHERE `+liveGroup+`),
+		(SELECT count(*) FROM duplicate_group g WHERE ?1 > 0 AND `+liveGroup+` AND EXISTS (
+			SELECT 1 FROM duplicate_song ds JOIN song s ON s.id = ds.song_id
+			WHERE ds.group_id = g.id AND s.missing = 0 AND s.created_at > ?1))
+		FROM song WHERE missing = 0 AND id NOT IN (`+grouped+`) AND id NOT IN (`+apart+`)`, since).
+		Scan(&n.Right, &n.Fine, &n.Open, &n.Fresh)
+	if err == nil {
+		_, albums, err = s.freshSongs(ctx, since, `s.id IN (`+grouped+`)`)
+	}
+	return n, albums, err
 }
 
 // LeftItem is something left as it is: ID is what LeaveTidy, AcceptSound or
@@ -327,7 +386,7 @@ func (s *Store) LeftAlbums(ctx context.Context) ([]LeftItem, error) {
 
 // LeftArtists are the artists left as they are.
 func (s *Store) LeftArtists(ctx context.Context) ([]LeftItem, error) {
-	all, err := s.albumArtists(ctx)
+	all, err := s.albumArtists(ctx, 0)
 	out := []LeftItem{}
 	for _, a := range all {
 		if a.state == tidyLeft {
@@ -421,12 +480,13 @@ func (s *Store) NamesState(ctx context.Context) (string, error) {
 	return state, err
 }
 
-// TidyNamesRight counts the songs whose files had another name once and are
-// not among those that still do.
-func (s *Store) TidyNamesRight(ctx context.Context, open []string) (int, error) {
+// TidyNamesRight counts those of the songs that had another name once. Fits
+// are the ones called what they should be: a song that is neither there nor to
+// be renamed was not put right, but cannot be, or was not looked at.
+func (s *Store) TidyNamesRight(ctx context.Context, fits []string) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM tidy_item t JOIN song s ON s.id = t.item_id
-		WHERE t.step = 'names' AND s.missing = 0 AND s.id NOT IN (SELECT value FROM json_each(?))`, jsonList(open)).Scan(&n)
+		WHERE t.step = 'names' AND s.missing = 0 AND s.id IN (SELECT value FROM json_each(?))`, jsonList(fits)).Scan(&n)
 	return n, err
 }
 

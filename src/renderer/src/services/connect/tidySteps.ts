@@ -17,7 +17,7 @@ export interface TidyNumbers {
   open: number
   /** Left as it is by an administrator. */
   left: number
-  /** Those of `open` that came with new music. */
+  /** Those of `open`, and of what is unheard, that came with new music. */
   fresh: number
 }
 
@@ -33,8 +33,10 @@ export interface TidyArtist {
 export interface TidySteps {
   /** When all steps were through, in Unix seconds, 0 for never. */
   through: number
-  /** Albums that came since. */
+  /** Albums that came since and that a step has something to do for;
+   * `freshTagged` leaves out those that only have to be listened to. */
   fresh: number
+  freshTagged: number
   skipped: TidyStepKey[]
   sound: TidyNumbers & { unheard: number; finds: OtherSong[] }
   tags: TidyNumbers & { finds: AlbumGap[] }
@@ -46,7 +48,11 @@ export interface TidySteps {
     counting: boolean
     /** Why they cannot be, a refusal of the tag editor's. */
     failure: string
-    libraries: { id: number; name: string; files: number }[]
+    /** `stays` are files that have another place but cannot go there. */
+    libraries: { id: number; name: string; files: number; stays: number }[]
+    stays: number
+    /** Libraries that could not be looked at, with a refusal each. */
+    missed: { name: string; failure: string }[]
     examples: PathMove[]
     pattern: string
   }

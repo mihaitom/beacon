@@ -23,6 +23,8 @@ export const useSoundCheckStore = defineStore('soundCheck', {
   state: () => ({
     status: null as SoundCheckStatus | null,
     failed: false,
+    /** Whether the library has answered: no status may be its answer. */
+    known: false,
     /** The song last looked at of those found, to be back at it after a look
      * at its album. */
     lastShown: '',
@@ -48,6 +50,7 @@ export const useSoundCheckStore = defineStore('soundCheck', {
           const status = await getSoundCheck()
           if (mine !== asked) return
           this.status = status ?? null
+          this.known = true
           this.failed = false
         } catch (error) {
           if (mine !== asked) return
@@ -90,6 +93,7 @@ export const useSoundCheckStore = defineStore('soundCheck', {
       asked += 1
       this.status = null
       this.failed = false
+      this.known = false
       this.lastShown = ''
       forgetLookUps()
     },

@@ -25,9 +25,10 @@ const (
 	tidyFinds = 3
 	// tidyNamed is how many artists a search answers.
 	tidyNamed = 8
-	// namesRetry is how long a failed look at the files' names holds.
-	namesRetry = time.Minute
 )
+
+// namesRetry is how long a failed look at the files' names holds.
+var namesRetry = time.Minute
 
 // TidyStep is a step's numbers.
 type TidyStep struct {
@@ -78,6 +79,13 @@ type TidyLibrary struct {
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
 	Files int    `json:"files"`
+	Stays int    `json:"stays"` // that have another place but cannot go there
+}
+
+// TidyMissed is a library whose files could not be looked at, and why.
+type TidyMissed struct {
+	Name    string `json:"name"`
+	Failure string `json:"failure"` // a tagging key
 }
 
 // TidyNames is the step for renaming. Looking takes a while: Counting says
@@ -88,6 +96,8 @@ type TidyNames struct {
 	Counting  bool          `json:"counting"`
 	Failure   string        `json:"failure"` // a tagging key
 	Libraries []TidyLibrary `json:"libraries"`
+	Stays     int           `json:"stays"`
+	Missed    []TidyMissed  `json:"missed"`
 	Examples  []PathMove    `json:"examples"`
 	Pattern   string        `json:"pattern"` // of the first of the libraries
 }
@@ -122,8 +132,14 @@ func (s *Server) tidySteps(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The new albums a step has something to do for, by step.
+	pending := map[string][]string{}
 
-	heard, unheard, err := s.store.TidySoundCount(ctx)
+	if err := s.store.SettleSounds(ctx); err != nil {
+		return nil, err
+	}
+	heard, unheard, onAlbums, err := s.store.TidySoundCount(ctx, through)
+	pending[store.TidySound] = onAlbums
 	if err != nil {
 		return nil, err
 	}
@@ -136,35 +152,61 @@ func (s *Server) tidySteps(r *http.Request, _ *caller) (any, error) {
 		sound.Finds = append(sound.Finds, OtherSong(song))
 	}
 
-	count, gaps, err := s.store.TidyTagsCount(ctx, through)
+	count, gaps, err := s.store.TidyTagsCount(ctx, fresh)
 	if err != nil {
 		return nil, err
 	}
 	albums := TidyAlbums{tidyStep(count), []AlbumGap{}}
+	for _, a := range gaps {
+		if fresh[a.ID] {
+			pending[store.TidyTags] = append(pending[store.TidyTags], a.ID)
+		}
+	}
 	for _, a := range page(gaps, 0, tidyFinds) {
 		albums.Finds = append(albums.Finds, AlbumGap{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Lacks: a.Lacks})
 	}
 
-	count, scattered, err := s.store.TidyArtistsCount(ctx)
+	count, scattered, err := s.store.TidyArtistsCount(ctx, through)
 	if err != nil {
+		return nil, err
+	}
+	if pending[store.TidyArtists], err = s.store.FreshArtistAlbums(ctx, scattered, through); err != nil {
 		return nil, err
 	}
 	artists := TidyArtists{tidyStep(count), tidyArtistsOf(page(scattered, 0, tidyFinds))}
 
-	count, err = s.store.TidyDuplicatesCount(ctx)
+	count, onAlbums, err = s.store.TidyDuplicatesCount(ctx, through)
 	if err != nil {
 		return nil, err
 	}
+	pending[store.TidyDuplicates] = onAlbums
 	at, _, err := s.store.DuplicateSearchedAt(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	names, err := s.tidyNames(ctx, through)
+	names, onAlbums, err := s.tidyNames(ctx, through)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"through": through, "fresh": fresh, "skipped": skipped, "sound": sound, "tags": albums,
+	pending[store.TidyNames] = onAlbums
+
+	unchecked := map[string]bool{}
+	for _, step := range tidyStepNames {
+		if step != store.TidySound && !slices.Contains(skipped, step) {
+			for _, id := range pending[step] {
+				unchecked[id] = true
+			}
+		}
+	}
+	freshTagged := len(unchecked)
+	if !slices.Contains(skipped, store.TidySound) {
+		for _, id := range pending[store.TidySound] {
+			unchecked[id] = true
+		}
+	}
+	// Only connect knows whether there is a way to listen: both numbers.
+	return map[string]any{"through": through, "fresh": len(unchecked), "freshTagged": freshTagged, "skipped": skipped, "sound": sound, "tags": albums,
 		"artists": artists, "duplicates": TidyDuplicates{tidyStep(count), !at.IsZero()}, "names": names}, nil
 }
 
@@ -180,10 +222,10 @@ type namesCount struct {
 	open  []string // the songs
 }
 
-func (s *Server) tidyNames(ctx context.Context, through int64) (TidyNames, error) {
+func (s *Server) tidyNames(ctx context.Context, through int64) (TidyNames, []string, error) {
 	state, err := s.store.NamesState(ctx)
 	if err != nil {
-		return TidyNames{}, err
+		return TidyNames{}, nil, err
 	}
 	s.writing.Lock()
 	writing := s.tagsWriting
@@ -191,7 +233,8 @@ func (s *Server) tidyNames(ctx context.Context, through int64) (TidyNames, error
 
 	n := &s.names
 	n.mu.Lock()
-	failed := n.found.Failure != "" && time.Since(n.at) > namesRetry
+	// A folder that is back changes nothing in the state.
+	failed := (n.found.Failure != "" || len(n.found.Missed) > 0) && time.Since(n.at) > namesRetry
 	if !n.running && !writing && (n.state != state || failed) {
 		n.running = true
 		go s.countNames(state)
@@ -200,10 +243,11 @@ func (s *Server) tidyNames(ctx context.Context, through int64) (TidyNames, error
 	out.Counting = n.running || n.state != state
 	n.mu.Unlock()
 	if out.Libraries == nil {
-		out.Libraries, out.Examples = []TidyLibrary{}, []PathMove{}
+		out.Libraries, out.Examples, out.Missed = []TidyLibrary{}, []PathMove{}, []TidyMissed{}
 	}
-	out.Fresh, err = s.store.FreshSongs(ctx, open, through)
-	return out, err
+	var albums []string
+	out.Fresh, albums, err = s.store.FreshSongs(ctx, open, through)
+	return out, albums, err
 }
 
 func (s *Server) countNames(state string) {
@@ -224,34 +268,41 @@ func (s *Server) countNames(state string) {
 // lookAtNames plans the renaming of every library. One that cannot be written
 // to is left out, unless none can.
 func (s *Server) lookAtNames(ctx context.Context) (TidyNames, []string, error) {
-	out := TidyNames{Known: true, Libraries: []TidyLibrary{}, Examples: []PathMove{}}
+	out := TidyNames{Known: true, Libraries: []TidyLibrary{}, Examples: []PathMove{}, Missed: []TidyMissed{}}
 	libs, err := s.store.Libraries(ctx)
 	if err != nil {
 		return out, nil, err
 	}
-	var open []string
+	var open, fits []string
 	var refused error
 	looked := false
 	for _, lib := range libs {
 		plan, err := s.tagging.PreviewPaths(ctx, tagging.Naming{LibraryID: lib.ID})
 		if err != nil {
+			if ctx.Err() != nil {
+				return out, nil, err
+			}
 			refused = errors.Join(refused, err)
+			key, _ := tagRefusalName(err)
+			out.Missed = append(out.Missed, TidyMissed{lib.Name, key})
 			continue
 		}
 		looked = true
-		out.Fine += plan.Right
+		fits = append(fits, plan.Fits...)
 		songs := slices.DeleteFunc(plan.Moves, func(m tagging.FileMove) bool { return m.SongID == "" })
-		if len(songs) == 0 {
+		stays := plan.Songs - len(plan.Fits) - len(songs)
+		if len(songs) == 0 && stays == 0 {
 			continue
 		}
-		if len(out.Libraries) == 0 {
+		out.Stays += stays
+		if len(songs) > 0 && out.Pattern == "" {
 			out.Pattern = patternOf(lib)
 			// From all over the library, for them to be different ones.
 			for i := range min(len(songs), tidyFinds) {
 				out.Examples = append(out.Examples, pathMoveOf(songs[i*len(songs)/min(len(songs), tidyFinds)]))
 			}
 		}
-		out.Libraries = append(out.Libraries, TidyLibrary{ID: lib.ID, Name: lib.Name, Files: len(songs)})
+		out.Libraries = append(out.Libraries, TidyLibrary{ID: lib.ID, Name: lib.Name, Files: len(songs), Stays: stays})
 		for _, m := range songs {
 			open = append(open, m.SongID)
 		}
@@ -263,10 +314,10 @@ func (s *Server) lookAtNames(ctx context.Context) (TidyNames, []string, error) {
 	if err := s.store.TidyFound(ctx, store.TidyNames, open); err != nil {
 		return out, nil, err
 	}
-	if out.Right, err = s.store.TidyNamesRight(ctx, open); err != nil {
+	if out.Right, err = s.store.TidyNamesRight(ctx, fits); err != nil {
 		return out, nil, err
 	}
-	out.Fine = max(0, out.Fine-out.Right)
+	out.Fine = len(fits) - out.Right
 	return out, open, nil
 }
 

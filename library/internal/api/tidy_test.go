@@ -146,7 +146,13 @@ func TestSongsThatSoundDifferentAreCountedAsAStep(t *testing.T) {
 	}
 	e.steps("POST", "/leave", `{"step": "sound", "id": "`+id+`", "leave": false}`)
 	e.exec(`UPDATE song SET title = 'X' WHERE title = 'Two'`)
-	e.expectStep("retagged", e.steps("GET", "", ""), "sound", [4]float64{1, 1, 0, 0})
+	out = e.steps("GET", "", "")
+	e.expectStep("retagged", out, "sound", [4]float64{0, 1, 0, 0})
+	if n := out["sound"].(map[string]any)["unheard"]; n != 1.0 {
+		t.Errorf("retagged and not heard since: %v unheard", n)
+	}
+	e.exec(`UPDATE sound_check SET title = 'X', verdict = 'same' WHERE verdict = 'other'`)
+	e.expectStep("heard again", e.steps("GET", "", ""), "sound", [4]float64{1, 1, 0, 0})
 }
 
 func TestAnArtistOnManyAlbumsIsScatteredUntilSorted(t *testing.T) {
@@ -182,6 +188,143 @@ func TestAnArtistOnManyAlbumsIsScatteredUntilSorted(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.expectStep("undone", e.steps("GET", "", ""), "artists", was)
+
+	// Sorted, until as many are scattered again.
+	sorted := func(yes bool) {
+		if err := e.store.ArtistSorted(t.Context(), id, yes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	more := func(from, to int) {
+		for i := from; i < to; i++ {
+			name := fmt.Sprintf("More %d", i)
+			e.tidyAlbum(name, tidySong(name, name, "Björk", "1"))
+		}
+		e.rescan()
+	}
+	sorted(true)
+	more(0, 9)
+	if n := numbers(e.steps("GET", "", ""), "artists"); n[2] != 0 {
+		t.Errorf("with nine more: %v", n)
+	}
+	more(9, 10)
+	if n := numbers(e.steps("GET", "", ""), "artists"); n[2] != 1 {
+		t.Errorf("with ten more: %v", n)
+	}
+	e.steps("POST", "/leave", `{"step": "artists", "id": "`+id+`", "leave": true}`)
+	sorted(true)
+	sorted(false)
+	if n := numbers(e.steps("GET", "", ""), "artists"); n[3] != 1 {
+		t.Errorf("no longer left: %v", n)
+	}
+}
+
+func TestAnArtistWhoWasNeverScatteredIsNotPutRight(t *testing.T) {
+	e := newEnv(t)
+	e.rescan()
+	was := numbers(e.steps("GET", "", ""), "artists")
+	id := e.text(`SELECT id FROM artist LIMIT 1`)
+	for _, sorted := range []bool{true, false} {
+		if err := e.store.ArtistSorted(t.Context(), id, sorted); err != nil {
+			t.Fatal(err)
+		}
+		e.expectStep(fmt.Sprint("sorted: ", sorted), e.steps("GET", "", ""), "artists", was)
+	}
+}
+
+func TestFilesThatCannotBeRenamedAreNotPutRight(t *testing.T) {
+	e := newEnv(t)
+	e.exec(`UPDATE library SET path_pattern = '{album}/{title}'`)
+	e.tidyAlbum("Wrong", tidySong("Right", "One", "Björk", "1"))
+	e.tidyAlbum("Right", tidySong("Right", "Two", "Björk", "2"))
+	e.rescan()
+	was := e.names()
+	// Both want to be called the same.
+	e.exec(`UPDATE song SET title = 'One', updated_at = updated_at + 1 WHERE title = 'Two'`)
+	names := e.names()
+	if names["right"] != 0.0 || names["stays"] != 1.0 || names["open"] != was["open"].(float64)-1 {
+		t.Errorf("with the name taken: %v", names)
+	}
+	if lib := names["libraries"].([]any)[0].(map[string]any); lib["stays"] != 1.0 {
+		t.Errorf("the library: %v", lib)
+	}
+}
+
+func TestALibraryOutOfReachIsNotPutRightAndLookedAtAgain(t *testing.T) {
+	was := namesRetry
+	namesRetry = 300 * time.Millisecond
+	defer func() { namesRetry = was }()
+	e := newEnv(t)
+	e.exec(`UPDATE library SET path_pattern = '{album}/{title}'`)
+	e.tidyAlbum("Wrong", tidySong("Right", "One", "Björk", "1"))
+	e.rescan()
+	open := e.names()["open"]
+	e.exec(`INSERT INTO library (name, path, created_at, path_pattern) VALUES ('Other', ?, 0, '{title}')`, t.TempDir())
+	gone := e.root + "-away"
+	e.exec(`UPDATE song SET updated_at = updated_at + 1`)
+	if err := os.Rename(e.root, gone); err != nil {
+		t.Fatal(err)
+	}
+	names := e.names()
+	missed := names["missed"].([]any)
+	if names["right"] != 0.0 || names["known"] != true || len(missed) != 1 || missed[0].(map[string]any)["failure"] == "" {
+		t.Errorf("out of reach: %v", names)
+	}
+	if err := os.Rename(gone, e.root); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(namesRetry)
+	if names = e.names(); names["open"] != open || len(names["missed"].([]any)) != 0 {
+		t.Errorf("back again: %v", names)
+	}
+}
+
+func TestOnlyWhatNewAlbumsStillNeedIsNew(t *testing.T) {
+	e := newEnv(t)
+	for i := range 9 {
+		name := fmt.Sprintf("Single %d", i)
+		e.tidyAlbum(name, tidySong(name, name, "Björk", "1"))
+	}
+	e.rescan()
+	e.exec(`INSERT INTO sound_check (song_id, title, artist, artists, recording, duration, mtime, size,
+		verdict, heard_title, heard_artist, checked_at)
+		SELECT id, title, artist, artists, mbz_recording_id, duration, mtime, size, 'same', '', '', 0 FROM song`)
+	e.names()
+	e.steps("POST", "", `{"through": true}`)
+	e.tidyAlbum("New", tidySong("New", "New", "Björk", "1"))
+	e.rescan()
+	e.exec(`UPDATE song SET created_at = created_at + 100 WHERE album = 'New'`)
+	e.exec(`INSERT INTO duplicate_group (id, position, kind, suggested) SELECT 'g', 0, 'exact', id FROM song WHERE title = 'New'`)
+	e.exec(`INSERT INTO duplicate_song (group_id, song_id, position) SELECT 'g', id, 0 FROM song WHERE title IN ('New', 'Single 1')`)
+	e.names()
+	out := e.steps("GET", "", "")
+	if out["fresh"] != 1.0 || out["freshTagged"] != 1.0 {
+		t.Errorf("albums: %v, %v", out["fresh"], out["freshTagged"])
+	}
+	for _, step := range []string{"sound", "artists", "duplicates"} {
+		if fresh := out[step].(map[string]any)["fresh"]; fresh != 1.0 {
+			t.Errorf("%s has %v new", step, fresh)
+		}
+	}
+
+	// All of it done by hand, but for listening.
+	for _, step := range []string{"artists", "names"} {
+		e.steps("POST", "", `{"step": "`+step+`", "skip": true}`)
+	}
+	if out = e.steps("GET", "", ""); out["freshTagged"] != 1.0 {
+		t.Errorf("there twice: %v", out["freshTagged"])
+	}
+	e.exec(`DELETE FROM duplicate_group`)
+	out = e.steps("GET", "", "")
+	if out["fresh"] != 1.0 || out["freshTagged"] != 0.0 {
+		t.Errorf("only to be heard: %v, %v", out["fresh"], out["freshTagged"])
+	}
+	e.exec(`INSERT INTO sound_check (song_id, title, artist, artists, recording, duration, mtime, size,
+		verdict, heard_title, heard_artist, checked_at)
+		SELECT id, title, artist, artists, mbz_recording_id, duration, mtime, size, 'same', '', '', 0 FROM song WHERE title = 'New'`)
+	if out = e.steps("GET", "", ""); out["fresh"] != 0.0 || out["through"] == 0.0 {
+		t.Errorf("nothing left to do: %v", out["fresh"])
+	}
 }
 
 func TestDuplicatesKeptApartComeBackOneByOne(t *testing.T) {

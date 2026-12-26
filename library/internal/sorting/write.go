@@ -90,12 +90,21 @@ func (j *Job) idle() {
 	j.active = false
 }
 
-// over ends a writing or an undo with nothing left to do.
+// over ends a writing or an undo with nothing left to do, and tells the steps
+// for tidying up what became of the artist (store.ArtistSorted).
 func (j *Job) over(ctx context.Context) {
+	// What is still scattered is counted by album.
+	j.regroup(ctx, true)
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.run == nil || (j.run.State != Writing && j.run.State != Undoing) {
 		return
+	}
+	became := map[string]string{Writing: Written, Undoing: Undone}[j.run.State]
+	if slices.ContainsFunc(j.run.Songs, func(s *Song) bool { return s.State == became }) {
+		if err := j.store.ArtistSorted(ctx, j.run.ArtistID, became == Written); err != nil {
+			j.log.Error("the artist is not recorded as sorted", "err", err)
+		}
 	}
 	j.run.State = Ready
 	if err := j.save(ctx); err != nil {

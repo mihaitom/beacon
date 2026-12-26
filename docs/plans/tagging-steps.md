@@ -85,10 +85,19 @@ somebody has a new album and wants it in, or one album put right.
   sound check and the duplicates keep their own marks for that
   (`sound_check`, `duplicate_apart`), so a group of duplicates brought back only
   shows up with the next search.
+- **Put right** needs proof: a file counts once its name fits. One that cannot
+  be renamed (a value missing, the name taken) is named as such, and so is a
+  library out of reach, which is looked at again after a minute.
+- **Heard** is a song only as long as the verdict is about its tags as they are:
+  tagged anew it has to be listened to again.
 - **Left for tags** holds until the album lacks something other than then.
 - **Scattered** is an artist on at least ten albums with only one song, those
   being at least half of their albums: 97 artists in a real library. Any other
-  artist can be searched for in the step.
+  artist can be searched for in the step. Sorted counts once a run has written
+  something, and until ten more such albums have come.
+- **New** are albums that came after all steps were through and that a step has
+  something to do for. Done by hand they are gone from the line. All is only
+  through once it is known whether there is a way to listen.
 - **Files to rename** are planned in the background, and again only when songs,
   tags, paths or the pattern changed. The step has nothing to leave as it is:
   the pattern decides, not the single file.
@@ -96,8 +105,8 @@ somebody has a new album and wants it in, or one album put right.
   written with a click: which of the two is right takes listening.
 - **Skipping** goes for all administrators, putting the steps away for the
   account.
-- The numbers take about a second for a real library (tags 0.35 s, sound 0.28 s,
-  artists 0.2 s, duplicates and names below 0.1 s each).
+- The numbers take about 1.3 s for a real library: tags and sound 0.4 s each,
+  settling sounds and artists 0.2 s each, duplicates and names below 0.1 s each.
 
 ## To do
 

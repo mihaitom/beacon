@@ -284,8 +284,8 @@ it('shows examples of new names, and opens the preview of the library', async ()
       names: {
         open: 4,
         libraries: [
-          { id: 1, name: 'Music', files: 3 },
-          { id: 2, name: 'Kids', files: 1 },
+          { id: 1, name: 'Music', files: 3, stays: 0 },
+          { id: 2, name: 'Kids', files: 1, stays: 0 },
         ],
         examples: [{ from: 'a/track1.mp3', to: 'Band/Album/01 - Song.mp3', song: true }],
       },
@@ -313,7 +313,7 @@ it('is one line once all is through, and says so to the library once', async () 
 })
 
 it('checks new albums with one button, without what is skipped', async () => {
-  await show(tidySteps({ through: 1, fresh: 3, sound: { unheard: 30 } }))
+  await show(tidySteps({ through: 1, fresh: 3, sound: { unheard: 30, fresh: 30 } }))
   expect(wrapper.text()).toContain(s('fresh', 3))
   vi.mocked(setTidyThrough).mockResolvedValue(tidySteps({ through: 2, sound: { unheard: 30 } }))
   await click(s('checkFresh', 3))
@@ -350,4 +350,94 @@ it('asks again while files are being compared', async () => {
   await vi.advanceTimersByTimeAsync(9_000)
   expect(getTidySteps).toHaveBeenCalledTimes(2)
   vi.useRealTimers()
+})
+
+it('opens the next step on coming back to the page', async () => {
+  await show(tidySteps({ tags: { open: 2 } }))
+  wrapper.unmount()
+  await show(tidySteps({ tags: { open: 2 } }))
+  expect(opened()).toContain(s('tags.name'))
+})
+
+it('is not through before it is known whether there is a way to listen', async () => {
+  vi.mocked(getSoundCheck).mockResolvedValue({ ...HEARD, checked: 0 })
+  let answer!: (link: { state: 'linked' }) => void
+  vi.mocked(getAcoustId).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  await show(tidySteps({ sound: { unheard: 100 } }))
+  expect(wrapper.text()).not.toContain(s('allTidy'))
+  answer({ state: 'linked' })
+  await flushPromises()
+  expect(opened()).toContain(s('sound.name'))
+  wrapper.unmount()
+
+  vi.mocked(getAcoustId).mockRejectedValue(new Error('away'))
+  await show(tidySteps({ sound: { unheard: 100 } }))
+  expect(wrapper.find('ol').exists()).toBe(true)
+  expect(setTidyThrough).not.toHaveBeenCalled()
+})
+
+it('shows the duplicates of another search though there are as many', async () => {
+  const found = (id: string) =>
+    vi.mocked(listDuplicates).mockResolvedValue({
+      groups: [
+        {
+          id,
+          kind: 'exact',
+          suggested: id,
+          songs: [{ id, title: id, artist: '', suffix: 'flac', bitrate: 0, album: '' }],
+        },
+      ],
+      scope: { libraries: [], within: false },
+    } as never)
+  found('Before')
+  await show(tidySteps({ duplicates: { open: 1 } }))
+  expect(wrapper.text()).toContain('Before')
+  found('After')
+  vi.mocked(getTidySteps).mockResolvedValue(tidySteps({ duplicates: { open: 1 } }))
+  emitter.emit('duplicatesChanged')
+  await flushPromises()
+  expect(wrapper.text()).toContain('After')
+})
+
+it('keeps new albums new when nothing began to check them', async () => {
+  await show(tidySteps({ through: 1, fresh: 3, sound: { unheard: 30, fresh: 30 } }))
+  vi.mocked(startSoundCheck).mockRejectedValue(new Error('away'))
+  await click(s('checkFresh', 3))
+  expect(setTidyThrough).not.toHaveBeenCalled()
+  vi.mocked(startSoundCheck).mockResolvedValue({ ...HEARD })
+  vi.mocked(startDuplicateSearch).mockRejectedValue(new Error('away'))
+  await click(s('checkFresh', 3))
+  expect(setTidyThrough).not.toHaveBeenCalled()
+})
+
+it('counts new albums only to be heard where there is a way to listen', async () => {
+  vi.mocked(getSoundCheck).mockResolvedValue({ ...HEARD, checked: 0 })
+  vi.mocked(getAcoustId).mockResolvedValue({ state: 'unavailable' })
+  await show(tidySteps({ through: 1, fresh: 3, freshTagged: 0, sound: { unheard: 3, fresh: 3 } }))
+  expect(wrapper.text()).toContain(s('allTidy'))
+})
+
+it('says which files cannot be renamed, and leads to the reasons', async () => {
+  const renamed = vi.fn()
+  emitter.on('renameFiles', renamed)
+  await show(
+    tidySteps({
+      tags: { open: 1 },
+      names: { stays: 2, libraries: [{ id: 1, name: 'Music', files: 0, stays: 2 }] },
+    }),
+  )
+  expect(wrapper.text()).toContain(s('names.stays', 2))
+  await wrapper.findAll('.tidy-steps__line').at(-1)!.trigger('click')
+  await click(s('names.why'))
+  emitter.off('renameFiles', renamed)
+  expect(renamed).toHaveBeenCalledWith({ library: 1, name: 'Music' })
+})
+
+it('lets a search that was stopped be skipped', async () => {
+  const bulk = useTagBulkStore()
+  bulk.run = bulkRun([], { state: 'stopped' })
+  await show(tidySteps({ tags: { open: 2 } }))
+  expect(opened()).toContain(s('stopped'))
+  expect(opened()).not.toContain(s('tags.running'))
+  expect(button(s('skip'))).toBeTruthy()
 })

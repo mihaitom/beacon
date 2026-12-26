@@ -68,11 +68,18 @@ it('counts a skipped step as settled', () => {
 })
 
 it('tells what came with new music from what was open before', () => {
-  const change = { through: 1, fresh: 2, sound: { unheard: 9 }, names: { open: 4, fresh: 4 } }
+  const change = {
+    through: 1,
+    fresh: 2,
+    sound: { unheard: 9, fresh: 9 },
+    names: { open: 4, fresh: 4 },
+  }
   expect(settled(tidySteps({ ...change, tags: { open: 2, fresh: 2 } }))).toBe(true)
   expect(settled(tidySteps({ ...change, tags: { open: 3, fresh: 2 } }))).toBe(false)
+  // Songs from before that nobody listened to.
+  expect(settled(tidySteps({ ...change, sound: { unheard: 10, fresh: 9 } }))).toBe(false)
   // Once they are being checked they are no longer new.
-  expect(settled(tidySteps({ ...change, fresh: 0 }))).toBe(false)
+  expect(settled(tidySteps({ ...change, sound: { unheard: 9 } }))).toBe(false)
 })
 
 it('does not show all steps again while files are compared after a restart', () => {
@@ -81,4 +88,19 @@ it('does not show all steps again while files are compared after a restart', () 
   expect(settled(tidySteps({ names }))).toBe(false)
   // Nothing can be renamed: that is no reason to wait.
   expect(settled(tidySteps({ names: { known: false, failure: 'read_only' } }))).toBe(true)
+})
+
+it('does not call files done that cannot be renamed, or were not looked at', () => {
+  expect(states(tidySteps({ names: { stays: 1 } })).names).toBe('unavailable')
+  const missed = [{ name: 'Away', failure: 'unreachable' }]
+  expect(states(tidySteps({ names: { missed } })).names).toBe('unavailable')
+  expect(settled(tidySteps({ names: { missed, stays: 1 } }))).toBe(true)
+})
+
+it('waits for somebody where a run was stopped, unless it is skipped', () => {
+  const work = { bulk: bulkRun([], { state: 'stopped' }) }
+  const steps = tidySteps({ tags: { open: 2 } })
+  expect(states(steps, work).tags).toBe('stopped')
+  expect(nextTidyStep(views(steps, work))).toBe('tags')
+  expect(settled({ ...steps, skipped: ['tags'] }, work)).toBe(true)
 })

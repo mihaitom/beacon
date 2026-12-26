@@ -115,6 +115,14 @@
         }}</router-link>
       </p>
     </template>
+    <p v-if="key === 'names' && steps.names.stays" class="text-body-medium">
+      {{ $t('tools.steps.names.staying', { n: $n(steps.names.stays) }, steps.names.stays) }}
+    </p>
+    <template v-if="key === 'names'">
+      <p v-for="missed in steps.names.missed" :key="missed.name" class="text-body-medium">
+        {{ missed.name }}: {{ describeTagRefusal(missed.failure, '', $t) }}
+      </p>
+    </template>
     <p v-if="key === 'names' && steps.names.failure" class="text-body-medium">
       {{ whyNot }}
     </p>
@@ -274,6 +282,8 @@ export default {
       failure: '',
       left: null as TidyLeft[] | null,
       groups: [] as DuplicateGroup[],
+      /** Which reading of them is the last. */
+      reading: 0,
       typed: '' as string | null,
       words: '',
       finding: false,
@@ -309,14 +319,19 @@ export default {
     whyNot(): string {
       return describeTagRefusal(this.steps.names.failure, '', this.$t)
     },
+    /** Its progress is shown, with the ways to stop it or go on. */
+    halfway(): boolean {
+      const { state } = this.view
+      return this.key !== 'sound' && (state === 'running' || state === 'stopped')
+    },
     skippable(): boolean {
-      return this.view.state === 'idle' || this.view.state === 'found'
+      return ['idle', 'found', 'stopped'].includes(this.view.state)
     },
     matches(): number {
       return this.bulk?.state === 'ready' ? this.bulk.albums.filter(isOpen).length : 0
     },
     finds(): Find[] {
-      if (this.view.state === 'running' && this.key !== 'sound') return []
+      if (this.halfway) return []
       switch (this.key) {
         case 'sound':
           return this.steps.sound.finds.map((song) => ({
@@ -355,7 +370,7 @@ export default {
     },
     actions(): Action[] {
       const { open } = this.numbers
-      if (this.view.state === 'running' && this.key !== 'sound') return []
+      if (this.halfway) return []
       const count = (key: string, n: number) => this.$t(`tools.steps.${key}`, { n: this.$n(n) }, n)
       switch (this.key) {
         // To begin with is SoundCheckPanel's own button.
@@ -411,14 +426,15 @@ export default {
         }
         default: {
           const { libraries } = this.steps.names
-          return libraries.map(({ id, name, files }) => ({
-            label:
-              libraries.length > 1
-                ? `${name}: ${count('names.see', files)}`
-                : count('names.see', files),
-            act: () => this.$emitter.emit('renameFiles', { library: id, name }),
-            disabled: !!useTaggingStore().running,
-          }))
+          return libraries.map(({ id, name, files }) => {
+            // Only files that cannot go where they should: the preview says why.
+            const label = files ? count('names.see', files) : this.$t('tools.steps.names.why')
+            return {
+              label: libraries.length > 1 ? `${name}: ${label}` : label,
+              act: () => this.$emitter.emit('renameFiles', { library: id, name }),
+              disabled: !!useTaggingStore().running,
+            }
+          })
         }
       }
     },
@@ -428,8 +444,9 @@ export default {
       clearTimeout(this.timer)
       this.timer = setTimeout(() => void this.findArtists((text ?? '').trim()), TYPING_MS)
     },
-    /** One decided here or on its tab makes room for another. */
-    'steps.duplicates.open': {
+    /** One decided here or on its tab makes room for another, and a search may
+     * find as many other ones. */
+    steps: {
       immediate: true,
       handler: 'readGroups',
     },
@@ -441,6 +458,7 @@ export default {
     clearTimeout(this.timer)
   },
   methods: {
+    describeTagRefusal,
     sortPage({ id, name }: TidyArtist): RouteLocationRaw {
       return { name: 'sort-artist', query: { artist: id, name } }
     },
@@ -560,8 +578,10 @@ export default {
     },
     async readGroups(): Promise<void> {
       if (this.key !== 'duplicates') return
+      const mine = ++this.reading
       try {
-        this.groups = (await listDuplicates({})).groups.slice(0, FINDS)
+        const { groups } = await listDuplicates({})
+        if (mine === this.reading) this.groups = groups.slice(0, FINDS)
       } catch (error) {
         this.failure = describeTagError(error, this.$t)
       }
