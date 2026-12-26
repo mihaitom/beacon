@@ -3,9 +3,12 @@ package api
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -105,15 +108,29 @@ func (t *turns) anyone() bool {
 func (s *Server) inTurn(r *http.Request, lock tagging.Guard, refusal func(error) error,
 	do func(asked context.Context, guard tagging.Guard) (any, error),
 ) (any, error) {
+	return s.settledInTurn(r, lock, refusal, func() error { return nil }, do)
+}
+
+// settledInTurn is inTurn for one that is about what is there when it is
+// asked for: settle finds that out, once and before it waits.
+func (s *Server) settledInTurn(r *http.Request, lock tagging.Guard, refusal func(error) error,
+	settle func() error, do func(asked context.Context, guard tagging.Guard) (any, error),
+) (any, error) {
 	refused := func(err error) (any, error) { return nil, refusal(err) }
 	if r.URL.Query().Get("call") == "" {
+		if err := settle(); err != nil {
+			return refused(err)
+		}
 		answer, err := do(s.ctx, lock)
 		if err != nil {
 			return refused(err)
 		}
 		return answer, nil
 	}
-	return s.patiently(r, func(asked context.Context) (any, error) {
+	return s.call(r, true, func(asked context.Context) (any, error) {
+		if err := settle(); err != nil {
+			return refused(err)
+		}
 		me := patientJobOf(asked).line()
 		guard := func(f func() error) error {
 			return lock(func() error {
@@ -134,6 +151,22 @@ func (s *Server) inTurn(r *http.Request, lock tagging.Guard, refusal func(error)
 		}
 		return answer, nil
 	})
+}
+
+// stateOf stands for the songs somebody is shown before they agree to
+// something: sent back with it, it is refused when there are others by then.
+func stateOf(ids []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(slices.Sorted(slices.Values(ids)), "\n")))
+	return hex.EncodeToString(sum[:8])
+}
+
+// stillAgreed refuses other songs than the ones state stands for; a caller
+// that sends none takes them as they are.
+func stillAgreed(state string, ids []string) error {
+	if state != "" && state != stateOf(ids) {
+		return &Error{Status: http.StatusConflict, Key: KeyListChanged}
+	}
+	return nil
 }
 
 // isInTheWay is a refusal that is over by itself.

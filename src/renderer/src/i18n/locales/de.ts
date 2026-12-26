@@ -384,11 +384,14 @@ export default {
       doneHint: 'Unter Werkzeuge > Gelöscht 30 Tage lang zurückholbar.',
       loadFailed: 'Konnte nicht prüfen, was gelöscht würde: {error}',
       failed: 'Löschen fehlgeschlagen: {error}',
+      changed:
+        'Die Songs haben sich inzwischen geändert. Gelöscht wird jetzt ein Song. | Die Songs haben sich inzwischen geändert. Gelöscht werden jetzt {n} Songs.',
       refused: {
         read_only: 'Die Bibliothek ist nur lesbar eingebunden.',
         nothing: 'Diese Songs sind schon weg.',
         move_failed:
           'Eine Datei ließ sich nicht verschieben; gelöscht wurde nichts. Das Log sagt, warum.',
+        list_changed: 'Die Songs haben sich inzwischen geändert, gelöscht wurde deshalb nichts.',
       },
     },
     download: 'Herunterladen',
@@ -3350,6 +3353,8 @@ export default {
       removeAllTitle: 'Fehlende Songs entfernen?',
       removeAllText:
         'Der fehlende Song wird endgültig vergessen, mit Favoriten, Bewertungen, Wiedergaben und seinen Plätzen in Playlists. | Alle {n} fehlenden Songs werden endgültig vergessen, mit Favoriten, Bewertungen, Wiedergaben und ihren Plätzen in Playlists.',
+      listChanged:
+        'Inzwischen fehlen andere Songs, als die Liste gezeigt hat. Entfernt wurde nichts; sieh sie dir noch einmal an.',
       removeAllKept:
         'Ein Song wartet noch auf die Übertragung seiner Wiedergaben und bleibt bis dahin. | {n} Songs warten noch auf die Übertragung ihrer Wiedergaben und bleiben bis dahin.',
       removed: 'Ein Song entfernt. | {n} Songs entfernt.',

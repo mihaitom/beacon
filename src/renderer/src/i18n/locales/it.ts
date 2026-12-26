@@ -385,11 +385,14 @@ export default {
       doneHint: 'Strumenti > Eliminati li rimette a posto per 30 giorni.',
       loadFailed: 'Impossibile verificare cosa verrebbe eliminato: {error}',
       failed: 'Eliminazione non riuscita: {error}',
+      changed:
+        'Nel frattempo i brani sono cambiati. Ora viene eliminato un brano. | Nel frattempo i brani sono cambiati. Ora vengono eliminati {n} brani.',
       refused: {
         read_only: 'La libreria è montata in sola lettura.',
         nothing: 'Questi brani non ci sono già più.',
         move_failed:
           'Non è stato possibile spostare un file; non è stato eliminato nulla. Il log dice perché.',
+        list_changed: 'Nel frattempo i brani sono cambiati, quindi non è stato eliminato nulla.',
       },
     },
     download: 'Scarica',
@@ -3330,6 +3333,8 @@ export default {
       removeAllTitle: 'Rimuovere i brani mancanti?',
       removeAllText:
         'Il brano mancante viene dimenticato per sempre, con preferiti, valutazioni, ascolti e il suo posto nelle playlist. | Tutti i {n} brani mancanti vengono dimenticati per sempre, con preferiti, valutazioni, ascolti e il loro posto nelle playlist.',
+      listChanged:
+        'Nel frattempo mancano brani diversi da quelli mostrati nell’elenco. Non è stato rimosso nulla; ricontrollalo.',
       removeAllKept:
         'Un brano attende l’invio dei suoi ascolti e resta fino ad allora. | {n} brani attendono l’invio dei loro ascolti e restano fino ad allora.',
       removed: 'Un brano rimosso. | {n} brani rimossi.',

@@ -33,6 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected
 - Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
 - Own library: duplicates Beacon moved aside are no longer listed as missing files
+- Own library: a paused measuring no longer holds up scans, and pausing at the very last song no longer blocks the next measuring
+- Own library: "Remove all" under missing songs and deleting an album only take the songs you were shown
 - The page of an artist with very many albums, such as "Various Artists", opens quickly and shows the most played songs
 - Smaller fixes: no BPM of 0 in the info dialog of songs without one, no mention of Navidrome in the own library's scan settings, and no cut-off storms in Milky Way
 

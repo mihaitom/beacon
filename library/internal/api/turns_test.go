@@ -451,3 +451,83 @@ func TestTheImportLetsAClickGoFirst(t *testing.T) {
 		t.Errorf("with nobody waiting: %v", err)
 	}
 }
+
+// A computer that slept asks on for a call given up long ago, or for one a
+// restart forgot: begun anew, it would be about other songs.
+func TestAForgottenChangeIsNotBegunAnew(t *testing.T) {
+	e := newEnv(t)
+	id := e.songID(filepath.Join(e.root, "A/1.mp3"))
+	if _, err := e.store.DB().Exec(`UPDATE song SET missing = 1, missing_since = 1 WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(query string) (int, map[string]any) {
+		return e.do("POST", "/missing/remove?"+query, credentials(admin, adminPw), `{"all": true}`)
+	}
+	e.own.begun = time.Now().Add(-time.Hour)
+	if code, out := ask("call=a&age=80000"); code != http.StatusConflict || out["error"] != KeyCallLost {
+		t.Errorf("given up: %d %v", code, out)
+	}
+	e.own.begun = time.Now().Add(-10 * time.Second)
+	if code, out := ask("call=b&age=20000"); code != http.StatusConflict || out["error"] != KeyCallLost {
+		t.Errorf("after a restart: %d %v", code, out)
+	}
+	if e.text(`SELECT count(*) FROM song WHERE id = '`+id+`'`) != "1" {
+		t.Fatal("removed all the same")
+	}
+	// Only the way here was broken: it is known never to have begun.
+	e.own.begun = time.Now().Add(-time.Hour)
+	if code, out := ask("call=c&age=3000"); code != http.StatusOK || out["removed"] != float64(1) {
+		t.Errorf("never got here: %d %v", code, out)
+	}
+}
+
+func TestOnlyWhatWasAgreedToGoes(t *testing.T) {
+	e := newEnv(t)
+	first, second := e.songID(filepath.Join(e.root, "A/1.mp3")), e.songID(e.song("B/2.mp3"))
+	if err := e.scan(); err != nil {
+		t.Fatal(err)
+	}
+	miss := func(id string) {
+		t.Helper()
+		if _, err := e.store.DB().Exec(`UPDATE song SET missing = 1, missing_since = 1 WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	post := func(path, body string) (int, map[string]any) {
+		return e.do("POST", path, credentials(admin, adminPw), body)
+	}
+
+	if _, err := e.store.DB().Exec(`UPDATE song SET album_id = 'elsewhere' WHERE id = ?`, second); err != nil {
+		t.Fatal(err)
+	}
+	albums := `"albums": ["` + e.text(`SELECT album_id FROM song WHERE id = '`+first+`'`) + `"]`
+	_, preview := post("/songs/delete/preview", "{"+albums+"}")
+	if _, err := e.store.DB().Exec(`UPDATE song SET album_id = (SELECT album_id FROM song WHERE id = ?) WHERE id = ?`, first, second); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range []string{"", "?call=a"} {
+		code, out := post("/songs/delete"+call, `{`+albums+`, "state": "`+preview["state"].(string)+`"}`)
+		if code != http.StatusConflict || out["error"] != KeyListChanged {
+			t.Errorf("an album with another song: %d %v", code, out)
+		}
+	}
+
+	miss(first)
+	list := func() string {
+		_, out := e.do("GET", "/missing", credentials(admin, adminPw), "")
+		return out["state"].(string)
+	}
+	seen := list()
+	miss(second)
+	if code, out := post("/missing/remove?call=b", `{"all": true, "state": "`+seen+`"}`); code != http.StatusConflict || out["error"] != KeyListChanged {
+		t.Errorf("more are missing: %d %v", code, out)
+	}
+	// What is missed while it waits changes nothing about what was agreed to.
+	if code, out := e.waited("/missing/remove?call=c", `{"all": true, "state": "`+list()+`"}`, func() {
+		if _, err := e.store.DB().Exec(`UPDATE song SET missing = 0 WHERE id = ?`, first); err != nil {
+			t.Error(err)
+		}
+	}); code != http.StatusOK || out["removed"] != float64(1) {
+		t.Errorf("%d %v", code, out)
+	}
+}

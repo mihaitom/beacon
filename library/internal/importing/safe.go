@@ -207,7 +207,7 @@ func (j *Job) rescue(ctx context.Context, lib store.Library, abs string) error {
 func (j *Job) replaceOld(ctx context.Context) {
 	open, err := j.store.ImportReplacements(ctx)
 	if err != nil || len(open) == 0 || j.copies == nil {
-		j.setWaiting(false)
+		j.setWaiting(false, false)
 		return
 	}
 	moving, err := j.store.ImportFiles(ctx)
@@ -218,7 +218,7 @@ func (j *Job) replaceOld(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	waiting, changed := false, false
+	waiting, refused, changed := false, false, false
 	for _, r := range open {
 		var lib store.Library
 		for _, l := range libs {
@@ -248,7 +248,7 @@ func (j *Job) replaceOld(ctx context.Context) {
 		at, err := j.copies.Replace(ctx, song, r.OldSongID, j.whileIdle)
 		switch {
 		case errors.Is(err, scanner.ErrBusy), errors.Is(err, duplicates.ErrRunning):
-			waiting = true
+			waiting, refused = true, true
 			continue
 		case err != nil:
 			j.log.Warn("an old song stays beside the one that came in for it", "path", r.Path, "err", err)
@@ -265,15 +265,15 @@ func (j *Job) replaceOld(ctx context.Context) {
 		}
 		j.forgetReplacement(ctx, r)
 	}
-	j.setWaiting(waiting)
+	j.setWaiting(waiting, refused)
 	if changed {
 		j.written()
 	}
 }
 
-func (j *Job) setWaiting(on bool) {
+func (j *Job) setWaiting(on, refused bool) {
 	j.mu.Lock()
-	j.waiting = on
+	j.waiting, j.refused = on, refused
 	j.mu.Unlock()
 }
 

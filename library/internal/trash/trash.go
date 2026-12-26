@@ -314,8 +314,9 @@ type Emptied struct {
 	OutOfReach int
 }
 
-// Empty deletes the files put aside until then, and forgets the deleted songs whose files went. Only files recorded as
-// moved there are deleted, never anything else in the folders.
+// Empty deletes the files put aside until then, and forgets the deleted songs
+// whose files went. Only files recorded as moved there are deleted, never
+// anything else in the folders.
 func (j *Job) Empty(ctx context.Context, until time.Time) (Emptied, error) {
 	due, err := j.store.DueTrash(ctx, until.Unix())
 	if err != nil {

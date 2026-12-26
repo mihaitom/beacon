@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"runtime/debug"
+	"strconv"
 	"sync"
 	"time"
 
@@ -18,7 +19,9 @@ import (
 //
 // The caller names the call itself (?call=id), so that asking again is safe
 // from the first request on: when the connection broke, the answer is still
-// there, and nothing runs twice.
+// there, and nothing runs twice. Asking again it says how long ago it asked
+// first (&age=ms): a change that is not known here is only begun if it never
+// got here, and not when it was given up or a restart forgot it.
 
 const (
 	patience = 20 * time.Second
@@ -77,9 +80,30 @@ type Pending struct {
 
 var errCancelled = &Error{Status: http.StatusConflict, Key: KeyCancelled}
 
+var errCallLost = &Error{Status: http.StatusConflict, Key: KeyCallLost}
+
+// onTheWay allows for the time a request takes to get here.
+const onTheWay = 5 * time.Second
+
+// mayBeLost says whether a call not known here could have been before.
+func (s *Server) mayBeLost(r *http.Request) bool {
+	ms, _ := strconv.ParseInt(r.URL.Query().Get("age"), 10, 64)
+	age := time.Duration(ms) * time.Millisecond
+	if age <= 0 {
+		return false
+	}
+	wait, keep := s.patient.times()
+	return age+onTheWay > min(wait+keep, time.Since(s.begun))
+}
+
 // patiently answers with what do does, or that it is still at it. do's
 // context ends when it is cancelled or nobody asks any more.
 func (s *Server) patiently(r *http.Request, do func(context.Context) (any, error)) (any, error) {
+	return s.call(r, false, do)
+}
+
+// call is patiently; once refuses one that may have run before.
+func (s *Server) call(r *http.Request, once bool, do func(context.Context) (any, error)) (any, error) {
 	p := &s.patient
 	id := r.URL.Query().Get("call")
 	switch {
@@ -92,6 +116,10 @@ func (s *Server) patiently(r *http.Request, do func(context.Context) (any, error
 	p.mu.Lock()
 	job := p.jobs[id]
 	if job == nil {
+		if once && s.mayBeLost(r) {
+			p.mu.Unlock()
+			return nil, errCallLost
+		}
 		ctx, cancel := context.WithCancel(s.ctx)
 		job = &patientJob{cancel: cancel, done: make(chan struct{})}
 		p.add(id, job)

@@ -32,6 +32,7 @@ function preview(change: Partial<DeletePreview> = {}): DeletePreview {
     held: { favourites: 1, ratings: 0, plays: 3, playlists: 0 },
     readOnly: [],
     keptDays: 30,
+    state: 's1',
     ...change,
   }
 }
@@ -84,7 +85,7 @@ describe('DeleteSongsDialog', () => {
     button('Delete')!.click()
     await flushPromises()
     expect(deleteSongs).toHaveBeenCalledWith(
-      { songs: ['a', 'b'], albums: undefined },
+      { songs: ['a', 'b'], albums: undefined, state: 's1' },
       expect.anything(),
     )
     expect(reloadAfterScan).toHaveBeenCalledOnce()
@@ -108,6 +109,21 @@ describe('DeleteSongsDialog', () => {
     expect(document.body.textContent).toContain(i18n.global.t('library.delete.refused.read_only'))
     expect(wrapper.findComponent({ name: 'VDialog' }).props('modelValue')).toBe(true)
     expect(reloadAfterScan).not.toHaveBeenCalled()
+  })
+
+  it('asks again when the songs are others by now', async () => {
+    const wrapper = await ask({ albums: ['al'], name: 'Album' })
+    vi.mocked(previewDelete).mockResolvedValue(preview({ songs: 5, state: 's2' }))
+    vi.mocked(deleteSongs).mockRejectedValueOnce(
+      new ConnectApiError('x', { detail: 'list_changed' }),
+    )
+    button('Delete')!.click()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'VDialog' }).props('modelValue')).toBe(true)
+    expect(document.body.textContent).toContain('5 songs')
+    button('Delete')!.click()
+    await flushPromises()
+    expect(vi.mocked(deleteSongs).mock.lastCall![0].state).toBe('s2')
   })
 
   describe('while it waits for a scan', () => {

@@ -382,10 +382,13 @@ export default {
       doneHint: 'Tools > Deleted puts them back for 30 days.',
       loadFailed: 'Could not check what would be deleted: {error}',
       failed: 'Deleting failed: {error}',
+      changed:
+        'The songs changed meanwhile. Deleting takes one song now. | The songs changed meanwhile. Deleting takes {n} songs now.',
       refused: {
         read_only: 'The library is mounted read-only.',
         nothing: 'These songs are already gone.',
         move_failed: 'A file could not be moved; nothing was deleted. The log says why.',
+        list_changed: 'The songs changed meanwhile, so nothing was deleted.',
       },
     },
     download: 'Download',
@@ -3292,6 +3295,8 @@ export default {
       removeAllTitle: 'Remove missing songs?',
       removeAllText:
         'The missing song is forgotten for good, with its favourites, ratings, plays and places in playlists. | All {n} missing songs are forgotten for good, with their favourites, ratings, plays and places in playlists.',
+      listChanged:
+        'Meanwhile other songs are missing than the list showed. Nothing was removed; have a look at it again.',
       removeAllKept:
         'One song waits for its plays to be sent on and stays until then. | {n} songs wait for their plays to be sent on and stay until then.',
       removed: 'One song removed. | {n} songs removed.',

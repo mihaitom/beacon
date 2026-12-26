@@ -63,6 +63,9 @@ until they get through.
    - "All" is all there were at the click. Removing every missing song must not
      take those the scan it waited for finds gone (a share that dropped off),
      and emptying the trash not what was deleted since.
+   - What was agreed to is what the dialog showed. Deleting and "all" send the
+     `state` of that list back, and are refused (`list_changed`) when there are
+     other songs by then.
 3. **Cancelling only works until it begins.** From then on a change is finished
    whatever becomes of the call, or files would lie half moved.
 4. **Waiting is not kept on disk.** A deletion that runs after a restart, when
@@ -77,8 +80,9 @@ by album and already waits for a scan before each. So:
   and lets go between two. Refused beside an album, a click has it let go
   sooner, after the songs being measured (`Job.Aside`). The album is begun again
   afterwards, without measuring again what is still the same file.
-- Then it leaves the files alone for a moment, longer than a click or a run
-  takes to try again, or it would always be first.
+- Then it leaves the files alone until the one refused got in, three seconds at
+  most, or it would always be first. Whoever is refused has to try again within
+  that time: a click does every quarter of a second, the import every second.
 - The turn covers reading, measuring and writing the album. Its songs are read
   at the beginning of the turn, so one renamed or deleted in between is seen as
   it is now. An album that is gone is passed over.
@@ -89,7 +93,7 @@ by album and already waits for a scan before each. So:
 - A scan still starts beside a measured album, as today.
 
 A paused measuring lets go the same way, or everything would wait until it is
-resumed.
+resumed. It holds up no automatic scan either.
 
 Scans asked for after a deletion still wait for the end of a measuring, as they
 did after other changes: until then an album's number of songs can be out of
@@ -114,6 +118,11 @@ it can be stopped.
   so the page can show it.
 - All actions of the table go through `patiently`, with the call named by the
   caller. A repeated request then never deletes twice.
+- A computer that slept asks on for a call given up long ago, and a restart
+  forgets them all. Begun anew it would be about what is there now. So a
+  repeated request says how long ago the first was (`age`), and one that may
+  have been known here is refused (`call_lost`): the app says that it does not
+  know what became of it.
 - Work that has begun runs in the service's context, not the request's.
 - Runs ask the queue whether somebody waits before each album (`runGuard`), and
   the import before it replaces a song (`ImportGuard`).

@@ -48,8 +48,10 @@ type MissingList struct {
 	// Of Total, the songs that wait for their plays to be sent on.
 	Waiting int `json:"waiting"`
 	// What removing all of them would take along, the waiting ones left out.
-	Removable Held          `json:"removable"`
-	Songs     []MissingSong `json:"songs"`
+	Removable Held `json:"removable"`
+	// State stands for all of them, for MissingRemove.
+	State string        `json:"state"`
+	Songs []MissingSong `json:"songs"`
 }
 
 // MissingRemove is the body of POST /library/v1/missing/remove: the songs
@@ -59,6 +61,8 @@ type MissingRemove struct {
 	IDs     []string `json:"ids"`
 	All     bool     `json:"all"`
 	Library int64    `json:"library"`
+	// State, with all, is the list's that was agreed to.
+	State string `json:"state"`
 }
 
 // MissingRemoved answers it.
@@ -77,11 +81,18 @@ func (s *Server) missingList(r *http.Request, _ *caller) (any, error) {
 	if err != nil || limit <= 0 || limit > missingPage {
 		limit = missingPage
 	}
+	// First: a song missed in between then has the removal refused, and not
+	// go unseen.
+	all, err := s.store.MissingIDs(r.Context(), library)
+	if err != nil {
+		return nil, err
+	}
 	page, err := s.store.MissingSongs(r.Context(), library, max(offset, 0), limit)
 	if err != nil {
 		return nil, err
 	}
 	out := MissingList{Total: page.Total, Waiting: page.Waiting, Removable: heldOf(page.Removable),
+		State: stateOf(all),
 		Songs: make([]MissingSong, len(page.Songs))}
 	for i, m := range page.Songs {
 		out.Songs[i] = MissingSong{ID: m.ID, Path: m.Path, Title: m.Title, Artist: m.Artist, Album: m.Album,
@@ -101,13 +112,16 @@ func (s *Server) missingRemove(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	ids := req.IDs
-	if req.All {
-		var err error
-		if ids, err = s.store.MissingIDs(r.Context(), req.Library); err != nil {
-			return nil, err
+	settle := func() (err error) {
+		if !req.All {
+			return nil
 		}
+		if ids, err = s.store.MissingIDs(s.ctx, req.Library); err != nil {
+			return err
+		}
+		return stillAgreed(req.State, ids)
 	}
-	return s.inTurn(r, s.whileIdle, missingRefusal, func(_ context.Context, guard tagging.Guard) (any, error) {
+	return s.settledInTurn(r, s.whileIdle, missingRefusal, settle, func(_ context.Context, guard tagging.Guard) (any, error) {
 		var out MissingRemoved
 		err := guard(func() (err error) {
 			out.Removed, out.Waiting, err = s.store.RemoveMissing(s.ctx, ids, false, req.Library)

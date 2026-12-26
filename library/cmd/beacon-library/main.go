@@ -265,13 +265,13 @@ func run() error {
 	// Changes in local folders are scanned seconds after they settle; the
 	// hourly scan finds the rest, network shares above all. Neither while
 	// measuring or writing many albums, which would wait for each scan
-	// (unlessMeasuring).
+	// (unlessMeasuring); a paused measuring holds none up.
 	var bulk atomic.Pointer[tagbulk.Job]
 	var sorter atomic.Pointer[sorting.Job]
 	measuringNow := func() bool {
 		b := bulk.Load()
 		s := sorter.Load()
-		return measuring.Status().Running || (b != nil && b.Writing()) || (s != nil && s.Writing())
+		return measuring.Status().AtWork() || (b != nil && b.Writing()) || (s != nil && s.Writing())
 	}
 	watcher := startWatcher(ctx, log, unlessMeasuring(measuringNow, func() { sc.StartAgain(ctx) }))
 	rewatch := func() { go watcher.watchLibraries(ctx, st) }

@@ -1,17 +1,20 @@
 package importing
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"go.senan.xyz/taglib"
 
+	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
@@ -741,5 +744,38 @@ func TestAnotherCutIsNotReplacedInBulk(t *testing.T) {
 	e.listen()
 	if err := e.ask(Take{ID: a.ID, Revision: a.Revision, Better: true}); !errors.Is(err, ErrNothing) {
 		t.Errorf("%v", err)
+	}
+}
+
+// A measuring makes way for a moment only after it refused somebody, and
+// goes on when nobody comes.
+func TestAReplacementGetsInBesideAMeasuring(t *testing.T) {
+	e := newEnv(t)
+	e.have("Old/place.mp3", tagged("Song", "A", "Tide", 1, ""))
+	testmusic.Write(t, e.in, "drop/a.flac", tagged("Song", "A", "Tide", 1, ""))
+	e.there(false)
+	e.replace()
+	e.scan()
+	var mu sync.Mutex
+	var refused time.Time
+	through := make(chan struct{})
+	e.job.whileIdle = func(f func() error) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if since := time.Since(refused); since < 200*time.Millisecond || since > 2*time.Second {
+			refused = time.Now()
+			return scanner.ErrBusy
+		}
+		close(through)
+		return f()
+	}
+	ctx, stop := context.WithCancel(e.ctx)
+	over := make(chan struct{})
+	go func() { defer close(over); e.job.Run(ctx) }()
+	defer func() { stop(); <-over }()
+	select {
+	case <-through:
+	case <-time.After(15 * time.Second):
+		t.Fatal("never got in")
 	}
 }

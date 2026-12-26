@@ -386,11 +386,14 @@ export default {
       doneHint: 'Outils > Supprimés les remet en place pendant 30 jours.',
       loadFailed: 'Impossible de vérifier ce qui serait supprimé : {error}',
       failed: 'La suppression a échoué : {error}',
+      changed:
+        'Les morceaux ont changé entre-temps. Un morceau sera maintenant supprimé. | Les morceaux ont changé entre-temps. {n} morceaux seront maintenant supprimés.',
       refused: {
         read_only: 'La bibliothèque est montée en lecture seule.',
         nothing: 'Ces morceaux ne sont déjà plus là.',
         move_failed:
           'Un fichier n’a pas pu être déplacé ; rien n’a été supprimé. Le journal dit pourquoi.',
+        list_changed: 'Les morceaux ont changé entre-temps, rien n’a donc été supprimé.',
       },
     },
     download: 'Télécharger',
@@ -3350,6 +3353,8 @@ export default {
       removeAllTitle: 'Retirer les morceaux manquants ?',
       removeAllText:
         'Le morceau manquant est oublié définitivement, avec ses favoris, notes, écoutes et sa place dans les playlists. | Les {n} morceaux manquants sont oubliés définitivement, avec leurs favoris, notes, écoutes et leur place dans les playlists.',
+      listChanged:
+        'Entre-temps, d’autres morceaux manquent que ceux de la liste. Rien n’a été retiré ; regardez-la de nouveau.',
       removeAllKept:
         'Un morceau attend la transmission de ses écoutes et reste jusque-là. | {n} morceaux attendent la transmission de leurs écoutes et restent jusque-là.',
       removed: 'Un morceau retiré. | {n} morceaux retirés.',

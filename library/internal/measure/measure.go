@@ -101,6 +101,10 @@ type Status struct {
 	Finished     time.Time
 }
 
+// AtWork is a run that is not paused, or has yet to finish the songs it is
+// at: scans that start by themselves leave it alone.
+func (s Status) AtWork() bool { return s.Running && (!s.Paused || s.AtFiles) }
+
 // Job runs one measuring at a time.
 type Job struct {
 	store    *store.Store
@@ -212,6 +216,11 @@ func (j *Job) Pause() {
 func (j *Job) Resume() {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	j.resume()
+}
+
+// resume is called with mu held.
+func (j *Job) resume() {
 	if j.resumed != nil {
 		close(j.resumed)
 		j.resumed = nil
@@ -234,7 +243,8 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 	started := time.Now()
 	defer func() {
 		j.mu.Lock()
-		j.status.Running, j.status.Paused = false, false
+		j.resume() // a pause asked for at the last song would hold the next run
+		j.status.Running = false
 		j.status.Finished = time.Now()
 		if err != nil && !errors.Is(err, context.Canceled) {
 			j.status.Err = err.Error()
@@ -306,9 +316,10 @@ func (j *Job) inTurns(ctx context.Context, album func() error) error {
 	}
 }
 
-// yieldFor is how long an album lets others go first who were refused:
-// longer than they take to try again.
-var yieldFor = 1500 * time.Millisecond
+// yieldFor is how long an album lets others go first who were refused, at
+// most: it is over once one got in (Aside). Longer than any of them takes to
+// try again, which is a second for the import and less for the others.
+var yieldFor = 3 * time.Second
 
 // enter waits until nothing else is at the files.
 func (j *Job) enter(ctx context.Context) error {

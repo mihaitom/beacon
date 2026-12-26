@@ -388,10 +388,13 @@ export default {
       doneHint: 'Herramientas > Borradas las recupera durante 30 días.',
       loadFailed: 'No se pudo comprobar qué se borraría: {error}',
       failed: 'No se pudo borrar: {error}',
+      changed:
+        'Las canciones han cambiado entretanto. Ahora se borra una canción. | Las canciones han cambiado entretanto. Ahora se borran {n} canciones.',
       refused: {
         read_only: 'La biblioteca está montada solo lectura.',
         nothing: 'Estas canciones ya no están.',
         move_failed: 'No se pudo mover un archivo; no se borró nada. El registro dice por qué.',
+        list_changed: 'Las canciones han cambiado entretanto, así que no se borró nada.',
       },
     },
     download: 'Descargar',
@@ -3340,6 +3343,8 @@ export default {
       removeAllTitle: '¿Quitar las canciones que faltan?',
       removeAllText:
         'La canción que falta se olvida para siempre, con sus favoritos, valoraciones, reproducciones y su lugar en las listas. | Las {n} canciones que faltan se olvidan para siempre, con sus favoritos, valoraciones, reproducciones y su lugar en las listas.',
+      listChanged:
+        'Entretanto faltan otras canciones que las que mostraba la lista. No se quitó nada; vuelve a mirarla.',
       removeAllKept:
         'Una canción espera a que se envíen sus reproducciones y se queda hasta entonces. | {n} canciones esperan a que se envíen sus reproducciones y se quedan hasta entonces.',
       removed: 'Una canción quitada. | {n} canciones quitadas.',

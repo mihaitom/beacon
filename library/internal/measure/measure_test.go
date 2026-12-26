@@ -593,7 +593,7 @@ func held(t *testing.T) (cfg Config, begun func(*fixture), next func()) {
 		}
 	}
 	scanPoll, yieldFor = time.Millisecond, 100*time.Millisecond
-	t.Cleanup(func() { scanPoll, yieldFor = time.Second, 1500*time.Millisecond })
+	t.Cleanup(func() { scanPoll, yieldFor = time.Second, 3*time.Second })
 	return Config{FFmpeg: path, Workers: 1}, begun, next
 }
 
@@ -735,5 +735,52 @@ func TestAProblemIsCountedOnceHoweverOftenAnAlbumIsBegun(t *testing.T) {
 	next()
 	if st := f.over(); st.ProblemCount != 1 || len(st.Problems) != 1 || st.Written != 2 {
 		t.Errorf("%+v", st)
+	}
+}
+
+// Pressed too late, a pause would hold the next run without showing.
+func TestAPauseAtTheLastSongDoesNotHoldTheNextRun(t *testing.T) {
+	cfg, begun, next := held(t)
+	f := newFixture(t, cfg)
+	f.tone("A/1.mp3", "A", 1, 6)
+	f.scanNow()
+	real := readFile
+	t.Cleanup(func() { readFile = real })
+	readFile = func(root, rel string) (store.SongWrite, error) {
+		f.job.Pause() // measured, and being written
+		return real(root, rel)
+	}
+	if err := f.job.Start(context.Background(), loud); err != nil {
+		t.Fatal(err)
+	}
+	begun(f)
+	next()
+	if st := f.over(); st.Written != 1 || st.Paused {
+		t.Fatalf("%+v", st)
+	}
+	readFile = real
+	if err := f.job.Start(context.Background(), Request{Loudness: true, Overwrite: true}); err != nil {
+		t.Fatal(err)
+	}
+	begun(f)
+	next()
+	if st := f.over(); st.Written != 1 {
+		t.Errorf("%+v", st)
+	}
+}
+
+func TestAPausedRunIsNotAtWork(t *testing.T) {
+	for _, c := range []struct {
+		st   Status
+		want bool
+	}{
+		{Status{}, false},
+		{Status{Running: true}, true},
+		{Status{Running: true, Paused: true}, false},
+		{Status{Running: true, Paused: true, AtFiles: true}, true},
+	} {
+		if c.st.AtWork() != c.want {
+			t.Errorf("%+v", c.st)
+		}
 	}
 }

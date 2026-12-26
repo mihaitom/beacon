@@ -58,7 +58,7 @@ import { isCalledOff, newTurn, useTurnsStore } from '@/stores/turns'
 type Request = DeleteTarget & { name?: string }
 
 /** Refusals the dialog words itself; anything else is shown as it came. */
-const REFUSALS = ['read_only', 'nothing', 'move_failed'] as const
+const REFUSALS = ['read_only', 'nothing', 'move_failed', 'list_changed'] as const
 
 /**
  * Deleting songs and albums of Beacon's own library
@@ -118,6 +118,9 @@ export default {
       this.loadError = ''
       this.failure = ''
       this.open = true
+      await this.look(request)
+    },
+    async look(request: Request): Promise<void> {
       const { turn } = this
       try {
         const preview = await previewDelete({ songs: request.songs, albums: request.albums })
@@ -139,9 +142,11 @@ export default {
       this.deleting = true
       this.failure = ''
       try {
-        const done = await useTurnsStore().take(name, (at) => deleteSongs({ songs, albums }, at), {
-          key: turn,
-        })
+        const done = await useTurnsStore().take(
+          name,
+          (at) => deleteSongs({ songs, albums, state: preview.state }, at),
+          { key: turn },
+        )
         if (still()) this.open = false
         emitter.emit('toast', {
           level: 'success',
@@ -155,6 +160,13 @@ export default {
         void useLibraryStore().reloadAfterScan()
       } catch (error) {
         if (isCalledOff(error)) return
+        if (still() && ownLibraryErrorKey(error) === 'list_changed') {
+          this.preview = null
+          await this.look(request)
+          const n = (this.preview as DeletePreview | null)?.songs
+          if (still() && n) this.failure = this.$t('library.delete.changed', { n }, n)
+          return
+        }
         const failure = this.failureOf(error)
         if (still()) this.failure = failure
         else emitter.emit('toast', ['error', name, failure])

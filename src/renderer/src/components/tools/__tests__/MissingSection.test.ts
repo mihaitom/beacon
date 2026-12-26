@@ -42,7 +42,7 @@ function listing(
   songs: MissingSong[],
   removable: MissingHeld = NOTHING_HELD,
 ): MissingList {
-  return { total, waiting, removable, songs }
+  return { total, waiting, removable, songs, state: `s${total}` }
 }
 
 function library(id: number, name: string): OwnLibrary {
@@ -194,6 +194,26 @@ describe('MissingSection', () => {
     expect(said.at(-1)).toContain('Not yet, their plays still to be sent on: 1')
   })
 
+  it('removes nothing but what the list showed, and shows it anew', async () => {
+    vi.mocked(removeAllMissing).mockRejectedValue(
+      new ConnectApiError('x', { detail: 'list_changed' }),
+    )
+    const wrapper = mountIt()
+    await flushPromises()
+    const removeAll = () => wrapper.findAll('button').find((b) => b.text() === 'Remove all')!
+    await removeAll().trigger('click')
+    await flushPromises()
+    vi.mocked(listMissing).mockResolvedValue(listing(3, 0, [song('a'), song('b'), song('c')]))
+    const confirm = [...document.body.querySelectorAll('.v-overlay button')].find(
+      (b) => b.textContent?.trim() === 'Remove all',
+    ) as HTMLButtonElement
+    confirm.click()
+    await flushPromises()
+    expect(removeAllMissing).toHaveBeenCalledWith(0, 's2', expect.anything())
+    expect(said).toEqual([expect.stringContaining('Nothing was removed')])
+    expect(wrapper.findAll('li')).toHaveLength(3)
+  })
+
   it('says nothing when it was called off', async () => {
     vi.mocked(removeMissing).mockRejectedValue(new ConnectApiError('x', { detail: 'cancelled' }))
     const wrapper = mountIt()
@@ -275,7 +295,7 @@ describe('MissingSection', () => {
       ) as HTMLButtonElement
     ).click()
     await flushPromises()
-    expect(removeAllMissing).toHaveBeenCalledWith(2, expect.anything())
+    expect(removeAllMissing).toHaveBeenCalledWith(2, expect.any(String), expect.anything())
   })
 
   it('offers no library filter with one library', async () => {

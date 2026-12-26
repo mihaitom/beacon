@@ -75,6 +75,9 @@ const (
 	lookSoon    = 30 * time.Second
 	lookSeldom  = 5 * time.Minute
 	lookForScan = 3 * time.Second
+	// tryAgain is how soon one that was refused as busy is tried again. A
+	// measuring makes way only for a moment (measure's yieldFor).
+	tryAgain = time.Second
 	// watchedFor is how long after the page last asked it counts as open.
 	watchedFor = 2 * time.Minute
 )
@@ -241,6 +244,8 @@ type Job struct {
 	placed map[int64][]placed
 	// waiting: songs are to replace others once a scan has read them.
 	waiting bool
+	// refused: at least one could, but for a scan or a measuring.
+	refused bool
 	// What the sound said, and what is still to be listened to.
 	answers   map[string]bool
 	asked     map[string]bool
@@ -307,6 +312,7 @@ func (j *Job) Run(ctx context.Context) {
 	wg.Go(func() { j.runMatches(ctx) })
 	wg.Go(func() { j.runTakes(ctx) })
 	wg.Go(func() { j.runListening(ctx) })
+	wg.Go(func() { j.runRefused(ctx) })
 	for {
 		j.look(ctx)
 		select {
@@ -315,6 +321,25 @@ func (j *Job) Run(ctx context.Context) {
 			return
 		case <-j.lookNow:
 		case <-time.After(j.nextLook()):
+		}
+	}
+}
+
+// runRefused replaces what was refused as busy. Not with the next look: that
+// walks the whole folder, and would miss each moment there is.
+func (j *Job) runRefused(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(tryAgain):
+		}
+		j.mu.Lock()
+		refused := j.refused
+		j.mu.Unlock()
+		if refused && j.working.TryLock() {
+			j.replaceOld(ctx)
+			j.working.Unlock()
 		}
 	}
 }

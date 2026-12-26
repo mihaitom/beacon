@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { ConnectApiError } from '../http'
-import { isLostAnswer, postPatiently } from '../patiently'
+import { isLostAnswer, isOutcomeUnknown, postPatiently } from '../patiently'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const gateway = () => new Response('<html>504 Gateway Time-out</html>', { status: 504 })
@@ -11,6 +11,7 @@ const pending = () => json({ pending: 'x' })
 
 let posts: (() => Promise<Response> | Response)[]
 let asked: string[]
+let ages: number[]
 let cancelled: string[]
 
 beforeEach(() => {
@@ -18,6 +19,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   posts = []
   asked = []
+  ages = []
   cancelled = []
   vi.stubGlobal(
     'fetch',
@@ -26,7 +28,9 @@ beforeEach(() => {
         cancelled.push(url.split('/calls/')[1]!)
         return json({})
       }
-      asked.push(url.split('?call=')[1]!)
+      const query = new URLSearchParams(url.split('?')[1])
+      asked.push(query.get('call')!)
+      ages.push(Number(query.get('age')))
       return (posts.length > 1 ? posts.shift()! : posts[0]!)()
     }),
   )
@@ -96,4 +100,22 @@ it('has the library stop, and still waits for what came of it', async () => {
   ]
   await expect(postPatiently('/x', {}, { signal: stop.signal })).rejects.toThrow('cancelled')
   expect(new Set(cancelled)).toEqual(new Set(asked))
+})
+
+it('says how long ago it asked first when it asks again', async () => {
+  const offline = () => Promise.reject(new TypeError('Failed to fetch'))
+  posts = [offline, offline, () => json({ id: 'c' })]
+  const answer = postPatiently('/x', {})
+  await vi.runAllTimersAsync()
+  await answer
+  expect(ages[0]).toBe(0)
+  expect(ages[1]).toBeGreaterThan(0)
+  expect(ages[2]).toBeGreaterThan(ages[1]!)
+})
+
+it('does not know what became of a call the library forgot', async () => {
+  posts = [pending, () => json({ detail: 'call_lost' }, 409)]
+  const error = await postPatiently('/x', {}).catch((e: unknown) => e)
+  expect(isOutcomeUnknown(error)).toBe(true)
+  expect(asked).toHaveLength(2)
 })

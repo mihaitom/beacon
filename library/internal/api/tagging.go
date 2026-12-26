@@ -21,9 +21,13 @@ import (
 
 // The keys of a refused tag change, besides tagging's own.
 const (
-	KeyConfirm     = "confirm"
-	KeyUndone      = "undone"
-	KeyCancelled   = "cancelled"
+	KeyConfirm   = "confirm"
+	KeyUndone    = "undone"
+	KeyCancelled = "cancelled"
+	// KeyCallLost: what became of a call asked for again is not known.
+	KeyCallLost = "call_lost"
+	// KeyListChanged: there are other songs than the ones agreed to.
+	KeyListChanged = "list_changed"
 	KeyNothingLeft = "nothing_left"
 	KeyCover       = "cover"
 	KeyNoCover     = "cover_gone"

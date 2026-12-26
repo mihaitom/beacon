@@ -89,6 +89,7 @@ import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
 import {
   listLibraries,
   listMissing,
+  ownLibraryErrorKey,
   removeAllMissing,
   removeMissing,
   type DuplicateCopy,
@@ -238,6 +239,7 @@ export default {
     },
     async removeAll(): Promise<void> {
       const { removable, removableHeld, library } = this
+      const state = this.list?.state ?? ''
       const waiting = this.list?.waiting ?? 0
       const sure = await (this.$refs.ask as InstanceType<typeof AskDialog>).ask({
         title: this.$t('tools.missing.removeAllTitle'),
@@ -254,7 +256,7 @@ export default {
       })
       if (sure)
         await this.run(ALL, this.$t('tools.missing.removeAll'), (turn) =>
-          removeAllMissing(library, turn),
+          removeAllMissing(library, state, turn),
         )
     },
     say(level: 'success' | 'information' | 'error', message: string): void {
@@ -293,6 +295,10 @@ export default {
         await this.load()
       } catch (error) {
         if (isCalledOff(error)) return
+        if (ownLibraryErrorKey(error) === 'list_changed') {
+          this.say('information', this.$t('tools.missing.listChanged'))
+          return await this.load()
+        }
         const why = isOutcomeUnknown(error)
           ? this.$t('turns.noAnswer')
           : this.$t('tools.missing.removeFailed', { error: String(error) })

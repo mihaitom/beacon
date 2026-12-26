@@ -53,6 +53,8 @@ type Server struct {
 	trash *trash.Job
 	// tagging is nil until WithTagging.
 	tagging *tagging.Job
+	// begun is when the service started: it knows no call from before.
+	begun time.Time
 	// patient are the calls that take longer than one answer may.
 	patient patient
 	// turns are the calls that wait for the files to be free.
@@ -132,7 +134,7 @@ var forApps = map[string]bool{"POST /sign-out": true}
 // New builds the API. ctx is the service's: a measuring started through
 // it runs until the service stops, not until the request ends.
 func New(ctx context.Context, auth Authenticator, s *store.Store, m *measure.Job, version string, log *slog.Logger) *Server {
-	return &Server{ctx: ctx, auth: auth, store: s, measure: m, version: version, log: log,
+	return &Server{ctx: ctx, begun: time.Now(), auth: auth, store: s, measure: m, version: version, log: log,
 		signIns: loginlimit.New(signInFailures, signInWindow),
 		chosen:  loginlimit.New(chosenPasswords, chosenPasswordWindow)}
 }

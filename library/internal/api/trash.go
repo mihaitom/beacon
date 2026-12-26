@@ -33,6 +33,8 @@ func (s *Server) WithTrash(j *trash.Job) *Server {
 type DeleteRequest struct {
 	Songs  []string `json:"songs"`
 	Albums []string `json:"albums"`
+	// State is the preview's that was agreed to.
+	State string `json:"state"`
 }
 
 // DeletePreview says what a deletion would take before it is asked for.
@@ -44,21 +46,27 @@ type DeletePreview struct {
 	ReadOnly []string `json:"readOnly"`
 	// How long the files stay in the trash.
 	KeptDays int `json:"keptDays"`
+	// State stands for the songs, for DeleteRequest.
+	State string `json:"state"`
 }
 
-func (s *Server) deleteCandidates(r *http.Request) ([]store.TrashSong, error) {
+func deleteRequest(r *http.Request) (DeleteRequest, error) {
 	var req DeleteRequest
 	if err := decode(r, &req); err != nil {
-		return nil, err
+		return req, err
 	}
 	if len(req.Songs) == 0 && len(req.Albums) == 0 {
-		return nil, badBody("no songs or albums")
+		return req, badBody("no songs or albums")
 	}
-	return s.store.DeleteCandidates(r.Context(), req.Songs, req.Albums)
+	return req, nil
 }
 
 func (s *Server) deletePreview(r *http.Request, _ *caller) (any, error) {
-	songs, err := s.deleteCandidates(r)
+	req, err := deleteRequest(r)
+	if err != nil {
+		return nil, err
+	}
+	songs, err := s.store.DeleteCandidates(r.Context(), req.Songs, req.Albums)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +88,7 @@ func (s *Server) deletePreview(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out.Held = heldOf(held)
+	out.Held, out.State = heldOf(held), stateOf(ids)
 	return out, nil
 }
 
@@ -98,15 +106,22 @@ type Deletion struct {
 // into it while this waits was in nobody's question. Where they lie is read
 // when it begins.
 func (s *Server) deleteSongs(r *http.Request, _ *caller) (any, error) {
-	songs, err := s.deleteCandidates(r)
+	req, err := deleteRequest(r)
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]string, len(songs))
-	for i, t := range songs {
-		ids[i] = t.ID
+	var ids []string
+	settle := func() error {
+		songs, err := s.store.DeleteCandidates(s.ctx, req.Songs, req.Albums)
+		if err != nil {
+			return err
+		}
+		for _, t := range songs {
+			ids = append(ids, t.ID)
+		}
+		return stillAgreed(req.State, ids)
 	}
-	return s.inTurn(r, s.tagGuard, trashRefusal, func(_ context.Context, guard tagging.Guard) (any, error) {
+	return s.settledInTurn(r, s.tagGuard, trashRefusal, settle, func(_ context.Context, guard tagging.Guard) (any, error) {
 		var done trash.Deleted
 		err := guard(func() error {
 			songs, err := s.store.DeleteCandidates(s.ctx, ids, nil)

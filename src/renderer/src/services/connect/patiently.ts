@@ -34,7 +34,9 @@ export interface Turn {
 /** Whether a change that was sent off is made all the same is not known: no
  * answer came, or connect did not get one from the library. */
 export function isOutcomeUnknown(error: unknown): boolean {
-  return isLostAnswer(error) || ownLibraryErrorKey(error) === 'own_library_unreachable'
+  const key = ownLibraryErrorKey(error)
+  // call_lost: the library does not know any more what became of it.
+  return isLostAnswer(error) || key === 'own_library_unreachable' || key === 'call_lost'
 }
 
 const LOST_PAUSE_MS = 3000
@@ -42,7 +44,9 @@ const LOST_ALLOWED = 10
 
 /** A call the library may need longer for than a proxy waits: it says that
  * it is still at it, and is asked again until it answers. Named here, so
- * asking again after a broken connection is safe as well.
+ * asking again after a broken connection is safe as well. How long ago it was
+ * asked first (`age`, in ms) keeps the library from beginning a change anew
+ * that it has forgotten, after a computer slept or a restart.
  *
  * `signal` asks the library to stop. The call still ends with its answer:
  * refused as `cancelled`, or what it did when it was too late for that.
@@ -63,11 +67,13 @@ export async function postPatiently<T extends object>(
   }
   signal?.addEventListener('abort', cancel, { once: true })
   let lost = 0
+  const first = Date.now()
+  let age = ''
   try {
     for (;;) {
       try {
         const answer = await fetchConnect<T | { pending: string; waiting?: Waiting }>(
-          `${path}?call=${call}`,
+          `${path}?call=${call}${age}`,
           { method, body },
         )
         if (!('pending' in answer)) return answer
@@ -82,6 +88,7 @@ export async function postPatiently<T extends object>(
         await pause(LOST_PAUSE_MS)
       }
       if (signal?.aborted) await cancel()
+      age = `&age=${Math.max(1, Date.now() - first)}`
     }
   } finally {
     signal?.removeEventListener('abort', cancel)

@@ -622,6 +622,8 @@ export interface MissingList {
   waiting: number
   /** What removing all of them takes along, the waiting ones left out. */
   removable: MissingHeld
+  /** Stands for all of them, for removeAllMissing. */
+  state: string
   songs: MissingSong[]
 }
 
@@ -673,9 +675,14 @@ export function removeMissing(ids: string[], turn: Turn): Promise<MissingRemoved
 }
 
 /** The same for every missing song: asked for by name, never implied by
- * an empty list. */
-export function removeAllMissing(library: number, turn: Turn): Promise<MissingRemoved> {
-  const body = library ? { all: true, library } : { all: true }
+ * an empty list. Refused with `list_changed` when others are missing by now
+ * than in the list `state` is of. */
+export function removeAllMissing(
+  library: number,
+  state: string,
+  turn: Turn,
+): Promise<MissingRemoved> {
+  const body = library ? { all: true, state, library } : { all: true, state }
   return postPatiently('/own-library/missing/remove', body, turn)
 }
 
@@ -687,6 +694,8 @@ export interface DeletePreview {
   readOnly: string[]
   /** How long the files stay in the trash. */
   keptDays: number
+  /** Stands for the songs, for deleteSongs. */
+  state: string
 }
 
 export interface DeleteTarget {
@@ -699,9 +708,10 @@ export function previewDelete(target: DeleteTarget): Promise<DeletePreview> {
 }
 
 /** Moves songs, and albums with all their songs, into their library's
- * trash. Refused with `read_only`, `nothing` or `move_failed`. */
+ * trash. Refused with `read_only`, `nothing` or `move_failed`, and with
+ * `list_changed` when they are others by now than in the preview. */
 export function deleteSongs(
-  target: DeleteTarget,
+  target: DeleteTarget & { state: string },
   turn: Turn,
 ): Promise<{ songs: number; files: number }> {
   return postPatiently('/own-library/songs/delete', target, turn)
