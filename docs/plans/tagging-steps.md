@@ -53,9 +53,8 @@ are examples.
 - **Buttons say what they do**, with the value or the number: "Set the genre to
   Trance", "Look at 38 new names", not "Fix" or "Continue". Where the answer is
   clear it is right on the finding; everything else leads to its page.
-- **A few examples before the first renaming:** three files, old and new name,
-  and the pattern with a link to its setting. The full preview comes after
-  that, and later visits go straight to it.
+- **Renaming is explained in its preview**, not in the step: examples, the
+  pattern with a link to its setting, and why files stay where they are.
 - **Names that cannot be mixed up:** complete tags, sort artists, remove
   duplicates, rename files. "Tidy up" is the whole of it and never a step.
 - Nothing is written in the background. Every step shows first what it would do.

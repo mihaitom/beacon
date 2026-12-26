@@ -76,10 +76,11 @@ type TidyDuplicates struct {
 
 // TidyLibrary is a library with files to rename.
 type TidyLibrary struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Files int    `json:"files"`
-	Stays int    `json:"stays"` // that have another place but cannot go there
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Files   int    `json:"files"`
+	Stays   int    `json:"stays"` // that have another place but cannot go there
+	Pattern string `json:"pattern"`
 }
 
 // TidyMissed is a library whose files could not be looked at, and why.
@@ -98,8 +99,6 @@ type TidyNames struct {
 	Libraries []TidyLibrary `json:"libraries"`
 	Stays     int           `json:"stays"`
 	Missed    []TidyMissed  `json:"missed"`
-	Examples  []PathMove    `json:"examples"`
-	Pattern   string        `json:"pattern"` // of the first of the libraries
 }
 
 func tidyArtistsOf(all []store.ScatteredArtist) []TidyArtist {
@@ -243,7 +242,7 @@ func (s *Server) tidyNames(ctx context.Context, through int64) (TidyNames, []str
 	out.Counting = n.running || n.state != state
 	n.mu.Unlock()
 	if out.Libraries == nil {
-		out.Libraries, out.Examples, out.Missed = []TidyLibrary{}, []PathMove{}, []TidyMissed{}
+		out.Libraries, out.Missed = []TidyLibrary{}, []TidyMissed{}
 	}
 	var albums []string
 	out.Fresh, albums, err = s.store.FreshSongs(ctx, open, through)
@@ -268,7 +267,7 @@ func (s *Server) countNames(state string) {
 // lookAtNames plans the renaming of every library. One that cannot be written
 // to is left out, unless none can.
 func (s *Server) lookAtNames(ctx context.Context) (TidyNames, []string, error) {
-	out := TidyNames{Known: true, Libraries: []TidyLibrary{}, Examples: []PathMove{}, Missed: []TidyMissed{}}
+	out := TidyNames{Known: true, Libraries: []TidyLibrary{}, Missed: []TidyMissed{}}
 	libs, err := s.store.Libraries(ctx)
 	if err != nil {
 		return out, nil, err
@@ -295,14 +294,7 @@ func (s *Server) lookAtNames(ctx context.Context) (TidyNames, []string, error) {
 			continue
 		}
 		out.Stays += stays
-		if len(songs) > 0 && out.Pattern == "" {
-			out.Pattern = patternOf(lib)
-			// From all over the library, for them to be different ones.
-			for i := range min(len(songs), tidyFinds) {
-				out.Examples = append(out.Examples, pathMoveOf(songs[i*len(songs)/min(len(songs), tidyFinds)]))
-			}
-		}
-		out.Libraries = append(out.Libraries, TidyLibrary{ID: lib.ID, Name: lib.Name, Files: len(songs), Stays: stays})
+		out.Libraries = append(out.Libraries, TidyLibrary{ID: lib.ID, Name: lib.Name, Files: len(songs), Stays: stays, Pattern: patternOf(lib)})
 		for _, m := range songs {
 			open = append(open, m.SongID)
 		}

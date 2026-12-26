@@ -29,8 +29,6 @@ export function tidySteps(change: Change = {}): TidySteps {
       libraries: [],
       stays: 0,
       missed: [],
-      examples: [],
-      pattern: '',
       ...change.names,
     },
   }

@@ -63,7 +63,8 @@ export type AppEvents = {
   // Asks to move files of Beacon's own library to where its pattern puts
   // them (RenameDialog.vue, mounted once in App.vue): a whole library's or
   // albums'. name is what the dialog and the history call them.
-  renameFiles: { library?: number; albums?: string[]; name: string }
+  // With pattern the dialog shows it, and where to change it.
+  renameFiles: { library?: number; albums?: string[]; name: string; pattern?: string }
   // Tags were written or taken back, or files renamed, and the library's answers changed:
   // whatever shows songs reads them again. Both lists empty means it is not
   // known which ones (an undo from the tools page). Album and artist ids

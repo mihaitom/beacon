@@ -697,6 +697,7 @@ export default {
     rename: {
       menu: 'Renombrar archivos',
       title: 'Renombrar archivos: {name}',
+      pattern: 'Patrón: {pattern}',
       checking: 'Comprobando qué archivos van en otro sitio...',
       to: 'pasa a ser',
       now: 'Ahora',
@@ -3625,14 +3626,11 @@ export default {
         running: 'Comparando los archivos con sus etiquetas',
         unavailable: 'No es posible',
         stays: 'Un archivo no se puede renombrar | {n} archivos no se pueden renombrar',
-        staying:
-          'Un archivo no coincide con sus etiquetas, pero no se puede renombrar, por ejemplo porque falta un valor o el nombre nuevo ya existe. | {n} archivos no coinciden con sus etiquetas, pero no se pueden renombrar, por ejemplo porque falta un valor o el nombre nuevo ya existe.',
+        cannot: 'no se pueden renombrar',
         why: 'Ver por qué',
         missed: 'No se han revisado todas las bibliotecas',
         open: 'Un archivo no coincide con sus etiquetas | {n} archivos no coinciden con sus etiquetas',
         see: 'Ver el nombre nuevo | Ver {n} nombres nuevos',
-        examples: 'Ejemplos',
-        pattern: 'Patrón: {pattern}',
       },
     },
     overview: {

@@ -707,6 +707,7 @@ export default {
     rename: {
       menu: 'Dateien umbenennen',
       title: 'Dateien umbenennen: {name}',
+      pattern: 'Muster: {pattern}',
       checking: 'Es wird geprüft, welche Dateien woanders hingehören...',
       to: 'wird zu',
       now: 'Jetzt',
@@ -3632,14 +3633,11 @@ export default {
         running: 'Dateien werden mit den Tags verglichen',
         unavailable: 'Nicht möglich',
         stays: 'Eine Datei kann nicht umbenannt werden | {n} Dateien können nicht umbenannt werden',
-        staying:
-          'Eine Datei heißt anders als ihre Tags, kann aber nicht umbenannt werden, etwa weil ein Wert fehlt oder der neue Name schon vergeben ist. | {n} Dateien heißen anders als ihre Tags, können aber nicht umbenannt werden, etwa weil ein Wert fehlt oder der neue Name schon vergeben ist.',
+        cannot: 'lassen sich nicht umbenennen',
         why: 'Ansehen, warum',
         missed: 'Nicht alle Bibliotheken geprüft',
         open: 'Eine Datei heißt anders als ihre Tags | {n} Dateien heißen anders als ihre Tags',
         see: 'Neuen Namen ansehen | {n} neue Namen ansehen',
-        examples: 'Beispiele',
-        pattern: 'Muster: {pattern}',
       },
     },
     overview: {

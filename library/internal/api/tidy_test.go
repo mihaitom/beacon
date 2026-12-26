@@ -383,19 +383,11 @@ func TestFilesToRenameAreCountedInTheBackground(t *testing.T) {
 	e.tidyAlbum("Tidy", tidySong("Tidy", "1", "Björk", "1"))
 	e.rescan()
 	names := e.names()
-	if names["known"] != true || names["pattern"] != "{album}/{title}" {
+	if names["known"] != true {
 		t.Fatalf("names: %v", names)
 	}
-	var moves bool
-	for _, one := range names["examples"].([]any) {
-		m := one.(map[string]any)
-		moves = moves || m["from"] == "Wrong/1.flac" && m["to"] == "Right/One.flac"
-	}
-	if !moves {
-		t.Errorf("examples: %v", names["examples"])
-	}
 	open := names["open"].(float64)
-	if lib := names["libraries"].([]any)[0].(map[string]any); lib["files"] != open || names["fine"] != 1.0 {
+	if lib := names["libraries"].([]any)[0].(map[string]any); lib["files"] != open || lib["pattern"] != "{album}/{title}" || names["fine"] != 1.0 {
 		t.Errorf("names: %v", names)
 	}
 	if err := os.MkdirAll(filepath.Join(e.root, "Right"), 0o755); err != nil {
@@ -410,7 +402,7 @@ func TestFilesToRenameAreCountedInTheBackground(t *testing.T) {
 	}
 	// What fits is no library with something to rename.
 	e.exec(`UPDATE song SET missing = 1 WHERE album NOT IN ('Tidy', 'Right')`)
-	if names = e.names(); names["open"] != 0.0 || len(names["libraries"].([]any)) != 0 || len(names["examples"].([]any)) != 0 {
+	if names = e.names(); names["open"] != 0.0 || len(names["libraries"].([]any)) != 0 {
 		t.Errorf("with nothing to rename: %v", names)
 	}
 	// A folder that is away is no library without anything to do.

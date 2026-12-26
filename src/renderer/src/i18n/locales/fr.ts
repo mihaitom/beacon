@@ -698,6 +698,7 @@ export default {
     rename: {
       menu: 'Renommer les fichiers',
       title: 'Renommer les fichiers : {name}',
+      pattern: 'Modèle : {pattern}',
       checking: 'Recherche des fichiers à déplacer...',
       to: 'devient',
       now: 'Maintenant',
@@ -3641,14 +3642,11 @@ export default {
         running: 'Comparaison des fichiers avec leurs tags',
         unavailable: 'Impossible',
         stays: 'Un fichier ne peut pas être renommé | {n} fichiers ne peuvent pas être renommés',
-        staying:
-          'Un fichier ne correspond pas à ses tags mais ne peut pas être renommé, par exemple parce qu’une valeur manque ou que le nouveau nom est déjà pris. | {n} fichiers ne correspondent pas à leurs tags mais ne peuvent pas être renommés, par exemple parce qu’une valeur manque ou que le nouveau nom est déjà pris.',
+        cannot: 'ne peuvent pas être renommés',
         why: 'Voir pourquoi',
         missed: 'Toutes les bibliothèques n’ont pas été vérifiées',
         open: 'Un fichier ne correspond pas à ses tags | {n} fichiers ne correspondent pas à leurs tags',
         see: 'Voir le nouveau nom | Voir {n} nouveaux noms',
-        examples: 'Exemples',
-        pattern: 'Modèle : {pattern}',
       },
     },
     overview: {

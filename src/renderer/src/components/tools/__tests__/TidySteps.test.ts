@@ -276,7 +276,7 @@ it('keeps the better file, but asks where an account would lose it', async () =>
   expect(changed).toHaveBeenCalled()
 })
 
-it('shows examples of new names, and opens the preview of the library', async () => {
+it('opens the preview of new names for the library', async () => {
   const renamed = vi.fn()
   emitter.on('renameFiles', renamed)
   await show(
@@ -284,17 +284,15 @@ it('shows examples of new names, and opens the preview of the library', async ()
       names: {
         open: 4,
         libraries: [
-          { id: 1, name: 'Music', files: 3, stays: 0 },
-          { id: 2, name: 'Kids', files: 1, stays: 0 },
+          { id: 1, name: 'Music', files: 3, stays: 0, pattern: '{title}' },
+          { id: 2, name: 'Kids', files: 1, stays: 0, pattern: '{title}' },
         ],
-        examples: [{ from: 'a/track1.mp3', to: 'Band/Album/01 - Song.mp3', song: true }],
       },
     }),
   )
-  expect(wrapper.text()).toContain('Band/Album/01 - Song.mp3')
   await click(`Kids: ${s('names.see', 1)}`)
   emitter.off('renameFiles', renamed)
-  expect(renamed).toHaveBeenCalledWith({ library: 2, name: 'Kids' })
+  expect(renamed).toHaveBeenCalledWith({ library: 2, name: 'Kids', pattern: '{title}' })
 })
 
 it('is one line once all is through, and says so to the library once', async () => {
@@ -423,14 +421,17 @@ it('says which files cannot be renamed, and leads to the reasons', async () => {
   await show(
     tidySteps({
       tags: { open: 1 },
-      names: { stays: 2, libraries: [{ id: 1, name: 'Music', files: 0, stays: 2 }] },
+      names: {
+        stays: 2,
+        libraries: [{ id: 1, name: 'Music', files: 0, stays: 2, pattern: '{title}' }],
+      },
     }),
   )
   expect(wrapper.text()).toContain(s('names.stays', 2))
   await wrapper.findAll('.tidy-steps__line').at(-1)!.trigger('click')
   await click(s('names.why'))
   emitter.off('renameFiles', renamed)
-  expect(renamed).toHaveBeenCalledWith({ library: 1, name: 'Music' })
+  expect(renamed).toHaveBeenCalledWith({ library: 1, name: 'Music', pattern: '{title}' })
 })
 
 it('lets a search that was stopped be skipped', async () => {

@@ -1,5 +1,4 @@
 import { ConnectApiError, fetchConnect } from './http'
-import type { PathMove } from './filePaths'
 import type { OtherSong } from './soundCheck'
 import type { AlbumGap } from './tagging'
 
@@ -49,12 +48,10 @@ export interface TidySteps {
     /** Why they cannot be, a refusal of the tag editor's. */
     failure: string
     /** `stays` are files that have another place but cannot go there. */
-    libraries: { id: number; name: string; files: number; stays: number }[]
+    libraries: { id: number; name: string; files: number; stays: number; pattern: string }[]
     stays: number
     /** Libraries that could not be looked at, with a refusal each. */
     missed: { name: string; failure: string }[]
-    examples: PathMove[]
-    pattern: string
   }
 }
 

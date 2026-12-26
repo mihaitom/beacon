@@ -696,6 +696,7 @@ export default {
     rename: {
       menu: 'Rinomina i file',
       title: 'Rinomina i file: {name}',
+      pattern: 'Schema: {pattern}',
       checking: 'Controllo quali file vanno altrove...',
       to: 'diventa',
       now: 'Adesso',
@@ -3611,14 +3612,11 @@ export default {
         running: 'Confronto dei file con i loro tag',
         unavailable: 'Non possibile',
         stays: 'Un file non può essere rinominato | {n} file non possono essere rinominati',
-        staying:
-          'Un file non corrisponde ai suoi tag ma non può essere rinominato, ad esempio perché manca un valore o il nuovo nome è già occupato. | {n} file non corrispondono ai loro tag ma non possono essere rinominati, ad esempio perché manca un valore o il nuovo nome è già occupato.',
+        cannot: 'non si possono rinominare',
         why: 'Vedi perché',
         missed: 'Non tutte le librerie sono state controllate',
         open: 'Un file non corrisponde ai suoi tag | {n} file non corrispondono ai loro tag',
         see: 'Guarda il nuovo nome | Guarda {n} nuovi nomi',
-        examples: 'Esempi',
-        pattern: 'Schema: {pattern}',
       },
     },
     overview: {

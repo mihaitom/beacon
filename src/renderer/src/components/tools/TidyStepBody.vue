@@ -101,23 +101,6 @@
       {{ $t('tools.steps.artists.none') }}
     </p>
 
-    <template v-if="key === 'names' && steps.names.examples.length">
-      <ul class="tidy-step__examples" :aria-label="$t('tools.steps.names.examples')">
-        <li v-for="move in steps.names.examples" :key="move.from">
-          <s class="text-body-small text-medium-emphasis">{{ move.from }}</s>
-          <span class="text-body-medium">{{ move.to }}</span>
-        </li>
-      </ul>
-      <p class="text-body-small text-medium-emphasis">
-        {{ $t('tools.steps.names.pattern', { pattern: steps.names.pattern }) }}
-        <router-link :to="{ name: 'settings', params: { tab: 'tags' } }" class="tidy-step__link">{{
-          $t('tools.rename.change')
-        }}</router-link>
-      </p>
-    </template>
-    <p v-if="key === 'names' && steps.names.stays" class="text-body-medium">
-      {{ $t('tools.steps.names.staying', { n: $n(steps.names.stays) }, steps.names.stays) }}
-    </p>
     <template v-if="key === 'names'">
       <p v-for="missed in steps.names.missed" :key="missed.name" class="text-body-medium">
         {{ missed.name }}: {{ describeTagRefusal(missed.failure, '', $t) }}
@@ -306,14 +289,19 @@ export default {
       const run = useArtistSortStore().run as SortRun | null
       return run?.state === 'ready' ? null : run
     },
-    figures(): { key: 'right' | 'fine' | 'open'; count: number; words: string }[] {
+    figures(): { key: 'right' | 'fine' | 'open' | 'stays'; count: number; words: string }[] {
       const { right, fine, open } = this.numbers
-      if (!right && !fine && !open) return []
+      const stays = this.key === 'names' ? this.steps.names.stays : 0
+      if (!right && !fine && !open && !stays) return []
       if (this.key === 'duplicates' && !this.steps.duplicates.searched) return []
       return [
         { key: 'right', count: right, words: this.$t('tools.steps.right') },
         { key: 'fine', count: fine, words: this.$t('tools.steps.fine') },
         { key: 'open', count: open, words: this.$t('tools.steps.needsYou', open) },
+        // Why is in the preview.
+        ...(stays
+          ? [{ key: 'stays' as const, count: stays, words: this.$t('tools.steps.names.cannot') }]
+          : []),
       ]
     },
     whyNot(): string {
@@ -426,12 +414,12 @@ export default {
         }
         default: {
           const { libraries } = this.steps.names
-          return libraries.map(({ id, name, files }) => {
+          return libraries.map(({ id, name, files, pattern }) => {
             // Only files that cannot go where they should: the preview says why.
             const label = files ? count('names.see', files) : this.$t('tools.steps.names.why')
             return {
               label: libraries.length > 1 ? `${name}: ${label}` : label,
-              act: () => this.$emitter.emit('renameFiles', { library: id, name }),
+              act: () => this.$emitter.emit('renameFiles', { library: id, name, pattern }),
               disabled: !!useTaggingStore().running,
             }
           })
@@ -642,6 +630,10 @@ export default {
   color: rgb(var(--v-theme-success));
 }
 
+.tidy-step__number--stays {
+  opacity: 0.6;
+}
+
 .tidy-step__number--open {
   color: rgb(var(--v-theme-primary));
 }
@@ -693,25 +685,6 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.tidy-step__examples {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tidy-step__examples li {
-  display: flex;
-  flex-direction: column;
-  overflow-wrap: anywhere;
-}
-
-.tidy-step__link {
-  color: rgb(var(--v-theme-primary));
 }
 
 @container (max-width: 640px) {

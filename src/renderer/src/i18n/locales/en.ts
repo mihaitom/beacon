@@ -689,6 +689,7 @@ export default {
     rename: {
       menu: 'Rename files',
       title: 'Rename files: {name}',
+      pattern: 'Pattern: {pattern}',
       checking: 'Checking which files belong elsewhere...',
       to: 'becomes',
       now: 'Now',
@@ -3569,14 +3570,11 @@ export default {
         running: 'Comparing files with their tags',
         unavailable: 'Not possible',
         stays: 'One file cannot be renamed | {n} files cannot be renamed',
-        staying:
-          'One file does not match its tags but cannot be renamed, for example because a value is missing or the new name is taken. | {n} files do not match their tags but cannot be renamed, for example because a value is missing or the new name is taken.',
+        cannot: 'cannot be renamed',
         why: 'See why',
         missed: 'Not all libraries checked',
         open: 'One file does not match its tags | {n} files do not match their tags',
         see: 'Look at the new name | Look at {n} new names',
-        examples: 'Examples',
-        pattern: 'Pattern: {pattern}',
       },
     },
     overview: {

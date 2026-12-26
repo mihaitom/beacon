@@ -55,6 +55,19 @@
                 </li>
               </ul>
 
+              <p
+                v-if="request.pattern && plan.moveCount"
+                class="text-body-small text-medium-emphasis"
+              >
+                {{ $t('tagging.rename.pattern', { pattern: request.pattern }) }}
+                <router-link
+                  :to="{ name: 'settings', params: { tab: 'tags' } }"
+                  class="rename-dialog__link"
+                  @click="close"
+                  >{{ $t('tools.rename.change') }}</router-link
+                >
+              </p>
+
               <template v-if="plan.moves.length">
                 <h3 v-if="long" class="eyebrow-label panel-title">
                   {{ $t('tagging.rename.examples') }}
@@ -450,5 +463,9 @@ export default {
 
 .rename-dialog__move + .rename-dialog__move {
   border-top: 1px solid var(--beacon-hairline);
+}
+
+.rename-dialog__link {
+  color: rgb(var(--v-theme-primary));
 }
 </style>
