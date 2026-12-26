@@ -128,6 +128,7 @@
             :named="named[current.id]"
             :sound="sounds[current.id]"
             :locked="!isWritable(current, hardlinks)"
+            :unwritable="unwritable"
             :busy="writing.includes(current.id)"
             :written="written.includes(current.id)"
             :failure="failed[current.id]"
@@ -227,12 +228,13 @@ import {
 import { hearSongs, rememberSounds, soundsKept } from '@/services/library/heardSounds'
 import { lookUpSongs } from '@/services/library/songLookUps'
 import {
-  betterOf,
   choiceKept,
   choiceToKeep,
   describeNotAssigned,
   doesSomething,
+  filesToKeep,
   isOpen,
+  keepingBest,
   suggestionFor,
   type SongChoice,
 } from '@/services/library/songAssigning'
@@ -391,7 +393,7 @@ export default {
     changing(): TagFile[] {
       return this.files.filter((file) => {
         const choice = this.choiceOf(file.id)
-        const goes = choice.kind === 'one' && choice.keep === 'other'
+        const goes = choice.kind === 'one' && choice.keep !== file.id
         return (
           !this.written.includes(file.id) &&
           !this.writing.includes(file.id) &&
@@ -400,12 +402,16 @@ export default {
         )
       })
     },
+    unwritable(): string[] {
+      return this.files.filter((file) => !isWritable(file, this.hardlinks)).map(({ id }) => id)
+    },
     /** What the save button does. */
     saves(): string {
-      const choices = this.changing.map(({ id }) => this.choiceOf(id))
-      const goes = choices.filter(({ kind }) => kind === 'one').length
-      const kept = choices.filter((choice) => choice.kind === 'one' && choice.keep === 'other')
-      const n = choices.length - kept.length
+      const choices = this.changing.map(({ id }) => this.toSave(id))
+      const kept = filesToKeep(choices)
+      const goes = new Set(kept.flatMap(({ drops }) => drops)).size
+      const n =
+        choices.filter(({ kind }) => kind !== 'one').length + kept.filter(({ tags }) => tags).length
       const count = (key: string, of: number): string =>
         this.$t(`tagging.single.${key}`, { n: this.$n(of) }, of)
       return [n || !goes ? count('save', n) : '', goes ? count('dropN', goes) : '']
@@ -539,29 +545,63 @@ export default {
       // Among all, one nobody knows is still known to have wrong tags.
       return this.all && suggestion.kind === 'keep' ? { kind: 'open' } : suggestion
     },
-    async choose(id: string, choice: SongChoice, settled: boolean): Promise<void> {
+    /** As it is to be done. A file somebody gave another album does not go. */
+    toSave(id: string): SongChoice {
+      const choice = this.choiceOf(id)
+      if (choice.kind !== 'one') return choice
+      const stays = (other: string) =>
+        ['song', 'clear', 'keep'].includes(this.choices[other]?.kind ?? '')
+      const files = choice.files.filter((file) => file.id === choice.keep || !stays(file.id))
+      return { ...choice, files }
+    },
+    /** Sets a choice, for the other songs here too that are files of the same
+     * song. Answers what each had before. */
+    put(id: string, choice: SongChoice): { id: string; before: SongChoice }[] {
       const before = this.choiceOf(id)
-      this.shownId = id
+      const others = (this.found[id]?.elsewhere?.files ?? []).flatMap((file) => {
+        const known = this.beside.includes(file.id) || this.files.some((f) => f.id === file.id)
+        const settled = [this.written, this.writing].some((ids) => ids.includes(file.id))
+        if (file.id === id || !known || settled || this.gone.has(file.id)) return []
+        return [{ id: file.id, before: this.choiceOf(file.id) }]
+      })
       this.choices[id] = choice
+      const changed = others.filter(({ id: other, before: had }) => {
+        if (choice.kind === 'one') {
+          if (had.kind !== 'one' && !isOpen(had)) return false
+          this.choices[other] = choice
+          return true
+        }
+        // This one is spoken for, so it is no longer the one they go for.
+        if (had.kind !== 'one' || had.keep !== id) return false
+        const { [other]: found } = this.found
+        this.choices[other] = found ? suggestionFor(found) : { kind: 'open' }
+        return true
+      })
+      return [{ id, before }, ...changed]
+    },
+    async choose(id: string, choice: SongChoice, settled: boolean): Promise<void> {
+      const changed = this.put(id, choice)
+      this.shownId = id
       if (!this.all) return
-      if (settled && (isOpen(before) || this.unsettled.has(id))) void this.showNext(id)
+      const wasOpen = isOpen(changed[0]!.before)
+      if (settled && (wasOpen || this.unsettled.has(id))) void this.showNext(id)
       if (settled) this.unsettled.delete(id)
       else this.unsettled.add(id)
-      await this.keepChoice(id, before)
+      await Promise.all(changed.map(({ id: one, before }) => this.keepChoice(one, before)))
     },
-    /** Of every two files of which nobody has said it yet. */
+    /** Of all songs of which nobody has said yet which file stays. */
     async keepBetter(): Promise<void> {
-      const chosen = this.undecided.flatMap((id) => {
-        const before = this.choiceOf(id)
-        const file = this.files.find((one) => one.id === id)
-        if (before.kind !== 'there' || !file) return []
-        const keep = betterOf(before.file)
-        if (keep === 'this' && !isWritable(file, this.hardlinks)) return []
-        this.choices[id] = { kind: 'one', keep, file: before.file }
-        return [{ id, before }]
-      })
+      const changed: { id: string; before: SongChoice }[] = []
+      for (const id of this.undecided) {
+        const { [id]: found } = this.found
+        const best = found && keepingBest(found)
+        if (!best || this.choiceOf(id).kind !== 'there') continue
+        const { file, tags } = filesToKeep([best])[0]!
+        if (tags && this.unwritable.includes(file.id)) continue
+        changed.push(...this.put(id, best))
+      }
       if (!this.all) return
-      for (const { id, before } of chosen) await this.keepChoice(id, before)
+      for (const { id, before } of changed) await this.keepChoice(id, before)
     },
     /** Has the library keep the choice made, or takes it back. */
     async keepChoice(id: string, before: SongChoice): Promise<void> {
@@ -746,7 +786,7 @@ export default {
     async save(): Promise<void> {
       if (this.saving || !this.changing.length) return
       const files = this.changing
-      const choices = Object.fromEntries(files.map(({ id }) => [id, this.choiceOf(id)]))
+      const choices = Object.fromEntries(files.map(({ id }) => [id, this.toSave(id)]))
       const { sounds, hardlinks } = this
       const name = this.all ? this.$t('tagging.single.title') : this.name
       await this.assigning.save(this.page, { files, choices, sounds, name, hardlinks })

@@ -538,8 +538,8 @@ func (s *Server) tagsEditionSongs(r *http.Request, _ *caller) (any, error) {
 	return map[string]any{"songs": songs}, err
 }
 
-// tagsHeardThere tells connect which songs the library has a second file of,
-// by what they sound like.
+// tagsHeardThere tells connect which songs the library has other files of, by
+// what they sound like.
 func (s *Server) tagsHeardThere(r *http.Request, _ *caller) (any, error) {
 	var req struct {
 		Songs []store.HeardAs `json:"songs"`
@@ -566,28 +566,79 @@ func (s *Server) tagsHeardThere(r *http.Request, _ *caller) (any, error) {
 	for _, song := range songs {
 		byID[song.ID] = song
 	}
+	reach := reachCache{store: s.store, known: map[[2]int64][]string{}}
 	out := map[string]HeardThere{}
 	for id, files := range there {
-		best := slices.MinFunc(files, func(a, b store.SongThere) int {
+		mine, ok := byID[id]
+		if !ok {
+			continue
+		}
+		all := append([]store.SongThere{{ID: id, Title: mine.Title, Artist: mine.Artist, Path: mine.Path, Tags: store.TagsWrong}}, files...)
+		if out[id], err = heardThere(r.Context(), all, byID, reach); err != nil {
+			return nil, err
+		}
+	}
+	return map[string]any{"there": out}, nil
+}
+
+// heardThere compares the files of a song.
+func heardThere(ctx context.Context, files []store.SongThere, byID map[string]store.DuplicateCandidate, reach reachCache) (HeardThere, error) {
+	first := func(songs []store.SongThere) store.SongThere {
+		return slices.MinFunc(songs, func(a, b store.SongThere) int {
 			if duplicates.Better(byID[a.ID], byID[b.ID]) {
 				return -1
 			}
 			return 1
 		})
-		mine, other := byID[id], byID[best.ID]
-		out[id] = HeardThere{SongThere: best, FileQuality: qualityOf(other), Mine: qualityOf(mine), Quality: duplicates.Quality(mine, other)}
 	}
-	return map[string]any{"there": out}, nil
+	top := byID[first(files).ID]
+	var out HeardThere
+	var good, right []store.SongThere
+	for _, f := range files {
+		song := byID[f.ID]
+		shown := HeardFile{SongThere: f, FileQuality: qualityOf(song), Losing: []string{},
+			Worse: f.ID != top.ID && duplicates.Quality(top, song) > 0}
+		if !shown.Worse {
+			good = append(good, f)
+			if f.Tags == store.TagsRight {
+				right = append(right, f)
+			}
+		}
+		for _, other := range files {
+			names, err := reach.losing(ctx, byID[other.ID].LibraryID, song.LibraryID)
+			if err != nil {
+				return out, err
+			}
+			for _, name := range names {
+				if !slices.Contains(shown.Losing, name) {
+					shown.Losing = append(shown.Losing, name)
+				}
+			}
+		}
+		out.Files = append(out.Files, shown)
+	}
+	// Of those about as good, one that needs no writing.
+	if len(right) > 0 {
+		good = right
+	}
+	out.Best = first(good).ID
+	return out, nil
 }
 
-// HeardThere is the best of the files a song is there as under its right name.
+// HeardThere are all files of a song, the one asked about first.
 type HeardThere struct {
+	Files []HeardFile `json:"files"`
+	// The one to keep, going by quality.
+	Best string `json:"best"`
+}
+
+// HeardFile is one of them.
+type HeardFile struct {
 	store.SongThere
 	FileQuality
-	Mine FileQuality `json:"mine"` // of the song asked about
-	// 1 where the song asked about is of better quality, -1 where it is of
-	// worse, 0 where they are about the same.
-	Quality int `json:"quality"`
+	Worse bool `json:"worse"` // than the best
+	// The accounts that see another one of the files but not this one.
+	Losing []string `json:"losing"`
 }
 
 // FileQuality is what tells how good a file sounds.

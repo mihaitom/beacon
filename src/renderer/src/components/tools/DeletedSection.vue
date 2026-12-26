@@ -4,7 +4,7 @@
       <template #status>
         <p v-if="loadError" class="text-body-small text-error" role="alert">{{ loadError }}</p>
       </template>
-      <!-- Also without a song in the list: the duplicates sorted out go too. -->
+      <!-- Also without a song in the list: what lay beside songs goes too. -->
       <v-btn
         variant="tonal"
         rounded="pill"
@@ -87,8 +87,8 @@ const REFUSALS = [
  * Songs deleted from the library (docs/plans/own-library.md, "Deleting
  * songs"): their files wait in the library's .beacon-deleted folder for
  * 30 days, and until then a song comes back with everything that hung on
- * it. Emptying now deletes every file waiting, the duplicates moved aside
- * included.
+ * it. So does a duplicate moved aside, whose favourites and plays went to
+ * the copy kept.
  */
 export default {
   name: 'DeletedSection',
@@ -134,9 +134,8 @@ export default {
     stateOf(song: DeletedSong): string {
       if (song.fileGone) return this.$t('tools.deleted.fileGone')
       const dates = { deleted: this.date(song.deletedAt), goes: this.date(song.goesAt) }
-      return [describeHeld(song, this.$t), this.$t('tools.deleted.dates', dates)]
-        .filter(Boolean)
-        .join(' · ')
+      const held = song.duplicate ? this.$t('tools.deleted.duplicate') : describeHeld(song, this.$t)
+      return [held, this.$t('tools.deleted.dates', dates)].filter(Boolean).join(' · ')
     },
     say(level: 'success' | 'information' | 'error', message: string): void {
       emitter.emit('toast', { level, title: this.$t('tools.deleted.title'), message })

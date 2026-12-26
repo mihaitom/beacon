@@ -8,6 +8,7 @@ import {
   loadRelease,
   readTags,
   type ReleaseMatch,
+  type SongFile,
   type SongOption,
   type TagChange,
   type TagFields,
@@ -263,9 +264,18 @@ describe('assignSongs', () => {
   })
 })
 
-describe('assignSongs, of two files of a song', () => {
-  const one = (keep: 'this' | 'other', id: string) =>
-    ({ kind: 'one', keep, file: { id } }) as SongChoice
+describe('assignSongs, of several files of a song', () => {
+  /** Files as "id" for one with the right tags, "!id" for wrong ones and "?id"
+   * for ones nobody has heard. */
+  const one = (keep: string, names: string[], option?: SongOption): SongChoice => ({
+    kind: 'one',
+    keep,
+    files: names.map((name) => {
+      const tags = name[0] === '!' ? 'wrong' : name[0] === '?' ? 'unsure' : 'right'
+      return { id: name.replace(/^[!?]/, ''), tags, worse: false } as SongFile
+    }),
+    ...(option ? { option } : {}),
+  })
   const right = (id: string, more: TagFields = {}): TagFile =>
     ({
       id,
@@ -296,7 +306,11 @@ describe('assignSongs, of two files of a song', () => {
   it('gives the one kept the tags of the other before that goes', async () => {
     const gone = vi.fn()
     emitter.on('songsDeleted', gone)
-    const so = await assign({ a: one('this', 'x'), b: one('other', 'y'), c: one('this', 'z') })
+    const so = await assign({
+      a: one('a', ['!a', 'x']),
+      b: one('y', ['!b', 'y']),
+      c: one('c', ['!c', 'z']),
+    })
     emitter.off('songsDeleted', gone)
     expect(steps).toEqual(['keep y, drop b', 'write a,c', 'keep a, drop x', 'keep c, drop z'])
     expect(requests()[0]!.changes[0]!.fields).toEqual({
@@ -309,9 +323,39 @@ describe('assignSongs, of two files of a song', () => {
     expect(gone).toHaveBeenCalledExactlyOnceWith({ songs: ['b', 'x', 'z'], albums: [] })
   })
 
+  it('deals once with several songs of the list that are the same one', async () => {
+    const files = ['!a', '!b', 'x', 'y']
+    const progress = vi.fn()
+    const so = await assign({ a: one('a', files), b: one('a', files) }, progress)
+    expect(steps).toEqual(['write a', 'keep a, drop b', 'keep a, drop x', 'keep a, drop y'])
+    expect(so).toEqual({ written: ['a'], dropped: ['b', 'x', 'y'], failed: {} })
+    expect(progress).toHaveBeenLastCalledWith(2, expect.anything())
+  })
+
+  it('takes the tags from the album chosen where no file has the right ones', async () => {
+    const option = { release: 'r1', track: 't7' } as SongOption
+    await assign({ a: one('a', ['!a', '!b'], option), c: song('r1', 't8') })
+    expect(steps).toEqual(['write c,a', 'keep a, drop b'])
+    // One that is not in the list is read first.
+    steps.length = 0
+    const so = await assign({ a: one('u', ['!a', '?u'], option) })
+    expect(steps).toEqual(['write u', 'keep u, drop a'])
+    expect(so).toMatchObject({ written: ['u'], dropped: ['a'] })
+  })
+
+  it('does nothing while the album is open', async () => {
+    expect(await assign({ a: one('a', ['!a', '!b']) })).toMatchObject({ written: [], dropped: [] })
+    expect(steps).toEqual([])
+  })
+
+  it('never throws away what another song goes for', async () => {
+    await assign({ a: one('x', ['!a', 'x']), b: one('b', ['!b', 'x']) })
+    expect(steps).toEqual(['keep x, drop a', 'write b'])
+  })
+
   it('throws nothing away where the tags were not written', async () => {
     save.mockRejectedValue(new ConnectApiError('x', { detail: 'read_only' }))
-    const { dropped, failed } = await assign({ a: one('this', 'x') })
+    const { dropped, failed } = await assign({ a: one('a', ['!a', 'x']) })
     expect(keepOneOf).not.toHaveBeenCalled()
     expect(dropped).toEqual([])
     expect(Object.keys(failed)).toEqual(['a'])
@@ -319,16 +363,17 @@ describe('assignSongs, of two files of a song', () => {
 
   it('writes nothing where the right tags cannot be read', async () => {
     const away = new Error('away')
+    const choices = { a: one('a', ['!a', 'x']) }
     vi.mocked(readTags).mockResolvedValueOnce([])
-    expect((await assign({ a: one('this', 'x') })).failed.a).toBeInstanceOf(NotDropped)
+    expect((await assign(choices)).failed.a).toBeInstanceOf(NotDropped)
     vi.mocked(readTags).mockRejectedValueOnce(away)
-    expect((await assign({ a: one('this', 'x') })).failed).toEqual({ a: away })
+    expect((await assign(choices)).failed).toEqual({ a: away })
     expect(steps).toEqual([])
   })
 
   it('says of which the other file is still there, and does the rest', async () => {
     vi.mocked(keepOneOf).mockRejectedValueOnce(new ConnectApiError('x', { detail: 'changed' }))
-    const so = await assign({ a: one('this', 'x'), b: one('this', 'y') })
+    const so = await assign({ a: one('a', ['!a', 'x']), b: one('b', ['!b', 'y']) })
     expect(so.failed).toEqual({ a: expect.any(NotDropped) })
     expect(so).toMatchObject({ written: ['b'], dropped: ['y'] })
   })
@@ -338,7 +383,7 @@ describe('assignSongs, of two files of a song', () => {
     try {
       for (const detail of ['busy', 'running'])
         vi.mocked(keepOneOf).mockRejectedValueOnce(new ConnectApiError('x', { detail }))
-      const assigned = assign({ a: one('other', 'x') })
+      const assigned = assign({ a: one('x', ['!a', 'x']) })
       await vi.runAllTimersAsync()
       expect(await assigned).toEqual({ written: [], dropped: ['a'], failed: {} })
     } finally {

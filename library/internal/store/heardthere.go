@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"slices"
 	"strings"
@@ -18,6 +19,13 @@ type HeardAs struct {
 	Duration   float64  `json:"duration"`
 }
 
+// What is known of the tags of another file of a song.
+const (
+	TagsRight  = "right"  // it was heard to be what they say
+	TagsUnsure = "unsure" // they name the recording, which nobody has heard
+	TagsWrong  = "wrong"  // they name another song
+)
+
 // SongThere is another file of what was heard.
 type SongThere struct {
 	ID     string `json:"id"`
@@ -25,11 +33,12 @@ type SongThere struct {
 	Artist string `json:"artist"`
 	Album  string `json:"album"`
 	Path   string `json:"path"`
+	Tags   string `json:"tags"`
 }
 
-// HeardThere finds for songs with wrong tags the files that have the right ones
-// already, by the songs' ids. A file counts when it was found to be the same
-// sound, or names the recording and does not sound like another one.
+// HeardThere finds for songs with wrong tags the other files of the same
+// recording, by the songs' ids: those found to be the same sound, whatever
+// their tags say, and those whose tags name it.
 func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]SongThere, error) {
 	sounds, recordings := map[string][]HeardAs{}, map[string][]HeardAs{}
 	asked := map[string]bool{}
@@ -50,9 +59,10 @@ func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]S
 		return out, nil
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album, s.path, s.duration, lower(s.mbz_recording_id),
-			CASE WHEN h.sure AND c.verdict = 'same' AND `+judged+` THEN h.acoustid ELSE '' END
+			coalesce(`+soundsOther+`, 0), coalesce(c.verdict = 'same' AND `+judged+`, 0),
+			CASE WHEN h.sure AND abs(h.duration - s.duration) < 1 THEN h.acoustid ELSE '' END, coalesce(h.songs, '')
 		FROM song s LEFT JOIN sound_check c ON c.song_id = s.id LEFT JOIN song_sound h ON h.song_id = s.id
-		WHERE s.missing = 0 AND NOT coalesce(`+soundsOther+`, 0) ORDER BY s.path`)
+		WHERE s.missing = 0 ORDER BY s.path`)
 	if err != nil {
 		return nil, err
 	}
@@ -60,23 +70,59 @@ func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]S
 	for rows.Next() {
 		var there SongThere
 		var duration float64
-		var recording string
-		var sound *string // null for one never checked
-		if err := rows.Scan(&there.ID, &there.Title, &there.Artist, &there.Album, &there.Path, &duration, &recording, &sound); err != nil {
+		var recording, sound, heard string
+		var other, right bool
+		if err := rows.Scan(&there.ID, &there.Title, &there.Artist, &there.Album, &there.Path, &duration, &recording,
+			&other, &right, &sound, &heard); err != nil {
 			return nil, err
 		}
-		if asked[there.ID] {
-			continue
-		}
-		same := recordings[recording]
-		if sound != nil && *sound != "" {
-			same = append(same[:len(same):len(same)], sounds[*sound]...)
+		var same []HeardAs
+		switch {
+		case other || asked[there.ID]:
+			// What its tags name says nothing.
+			there.Tags = TagsWrong
+			if sound != "" {
+				same = append(slices.Clone(sounds[sound]), mostlyHeard(heard, recordings)...)
+			}
+		case right:
+			there.Tags = TagsRight
+			same = append(slices.Clone(recordings[recording]), sounds[sound]...)
+		default:
+			there.Tags = TagsUnsure
+			same = recordings[recording]
 		}
 		for _, song := range same {
-			if math.Abs(song.Duration-duration) <= sameLength && !slices.Contains(out[song.ID], there) {
+			if song.ID != there.ID && math.Abs(song.Duration-duration) <= sameLength && !slices.Contains(out[song.ID], there) {
 				out[song.ID] = append(out[song.ID], there)
 			}
 		}
 	}
 	return out, rows.Err()
+}
+
+// mostlyHeard are the songs that most of the recordings filed under a sound
+// are of: a stray among them is another song.
+func mostlyHeard(heard string, recordings map[string][]HeardAs) []HeardAs {
+	var filed []struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal([]byte(heard), &filed) != nil {
+		return nil
+	}
+	ids := map[string]bool{}
+	for _, one := range filed {
+		if one.ID != "" {
+			ids[strings.ToLower(one.ID)] = true
+		}
+	}
+	count := map[string]int{}
+	var out []HeardAs
+	for id := range ids {
+		for _, song := range recordings[id] {
+			if count[song.ID]++; count[song.ID] == len(ids)/2+1 {
+				out = append(out, song)
+			}
+		}
+	}
+	return out
 }

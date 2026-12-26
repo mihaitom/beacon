@@ -52,7 +52,7 @@
       :there="found.elsewhere"
       :keeps="keeps"
       :disabled="busy"
-      :locked="locked"
+      :locked="unwritable"
       @keep="keep"
     />
     <template v-if="!locked && !written">
@@ -95,7 +95,7 @@
                   :song="shown.song"
                   :picked="keyOf(option) === chosenKey"
                   :disabled="busy"
-                  @click="$emit('choose', { kind: 'song', option }, true)"
+                  @click="$emit('choose', withAlbum(option), true)"
                 />
                 <v-btn
                   :icon="opened === keyOf(option) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
@@ -217,13 +217,13 @@ import {
 } from '@/services/connect/tagging'
 import type { OtherSong } from '@/services/connect/soundCheck'
 import { songsToHear } from '@/services/library/listening'
-import type { SongChoice } from '@/services/library/songAssigning'
+import { withRightTags, type SongChoice } from '@/services/library/songAssigning'
 import { formatDuration } from '@/services/library/songFormat'
 import { fileName, valueText } from '@/services/library/tagEditing'
 import ListenButton from './ListenButton.vue'
 import SongAlbumTracks from './SongAlbumTracks.vue'
 import SongOptionCard from './SongOptionCard.vue'
-import SongThere, { type Kept } from './SongThere.vue'
+import SongThere from './SongThere.vue'
 import SoundSays from './SoundSays.vue'
 
 const OTHERS = ['keep', 'clear'] as const
@@ -241,6 +241,8 @@ export default {
     named: { type: Array as PropType<SongAlbums[]>, default: () => [] },
     sound: { type: Object as PropType<HeardSound>, default: undefined },
     locked: { type: Boolean, default: false },
+    /** The songs of the list that cannot be written. */
+    unwritable: { type: Array as PropType<string[]>, default: () => [] },
     busy: { type: Boolean, default: false },
     written: { type: Boolean, default: false },
     failure: { type: String, default: '' },
@@ -294,18 +296,22 @@ export default {
     entries(): number {
       return this.songs.reduce((sum, { entries }) => sum + entries, 0)
     },
-    /** Of this file and the one there already. */
-    keeps(): Kept | '' {
+    /** Of several files of it: the id of the one that is kept, or `all`. */
+    keeps(): string {
       const { choice } = this
       if (choice.kind === 'one') return choice.keep
-      return choice.kind === 'song' || choice.kind === 'open' ? 'both' : ''
+      return choice.kind === 'song' || choice.kind === 'open' ? 'all' : ''
     },
-    /** Whether it is to get an album of its own. */
+    /** Whether an album is to be chosen. */
     forAlbum(): boolean {
-      return !this.found?.elsewhere || this.keeps === 'both'
+      const { choice, found } = this
+      if (choice.kind === 'one') return !withRightTags(choice.files)
+      return !found?.elsewhere || this.keeps === 'all'
     },
     chosenKey(): string {
-      return this.choice.kind === 'song' ? this.keyOf(this.choice.option) : ''
+      const { choice } = this
+      const option = choice.kind === 'song' || choice.kind === 'one' ? choice.option : undefined
+      return option ? this.keyOf(option) : ''
     },
     shown(): SongAlbums | undefined {
       const chosen = ({ options }: SongAlbums) =>
@@ -326,14 +332,28 @@ export default {
     keyOf({ release, track }: SongOption): string {
       return `${release}/${track}`
     },
-    /** Both can only stay with this one on another album. */
-    keep(which: Kept): void {
-      const file = this.found?.elsewhere
-      if (!file) return
-      if (which !== 'both') {
-        return void this.$emit('choose', { kind: 'one', keep: which, file }, true)
+    /** The choice with this album for it, or without one. */
+    withAlbum(option?: SongOption): SongChoice {
+      const { choice } = this
+      if (choice.kind === 'one') return { ...choice, option }
+      return option ? { kind: 'song', option } : { kind: 'open' }
+    },
+    /** All can only stay with this one on another album. Where none has the
+     * right tags, the album is still to be looked at. */
+    keep(which: string): void {
+      const { found, keeps } = this
+      const files = found?.elsewhere?.files
+      if (!files) return
+      if (which !== 'all') {
+        const { choice } = this
+        const known = !!withRightTags(files)
+        const option =
+          (choice.kind === 'one' ? choice.option : undefined) ??
+          (found.clear ? found.songs[0]?.options[0] : undefined)
+        const one: SongChoice = { kind: 'one', keep: which, files }
+        return void this.$emit('choose', known ? one : { ...one, option }, known)
       }
-      if (this.keeps === 'both') return
+      if (keeps === 'all') return
       const options = this.songs.flatMap((song) => song.options)
       const option = options.find(({ there }) => !there?.double)
       this.$emit('choose', option ? { kind: 'song', option } : { kind: 'open' }, false)
@@ -342,7 +362,7 @@ export default {
     pickSong(song: SongAlbums): void {
       this.song = song.song
       const [option] = song.options
-      this.$emit('choose', song.fits && option ? { kind: 'song', option } : { kind: 'open' }, false)
+      this.$emit('choose', this.withAlbum(song.fits ? option : undefined), false)
     },
     async search(): Promise<void> {
       if (this.searching || !this.searched.trim()) return

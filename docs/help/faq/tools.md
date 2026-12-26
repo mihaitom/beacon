@@ -45,7 +45,7 @@ The one in better quality, lossless before lossy. A WAV or AIFF file that anothe
 
 ## I resolved a duplicate by mistake. How do I get the file back?
 
-It lies in the `.beacon-duplicates` folder of its library for 30 days. Move it back by hand, and the next scan finds it. There is no button for it, and its favourites and plays stay with the copy you kept. "Empty the trash now" under Tools > Trash deletes these files too.
+Tools > Trash lists it for 30 days, and "Put back" moves the file to its old place. Its favourites and plays stay with the copy you kept. "Empty the trash now" deletes these files too.
 
 ## Songs are listed as missing, but the files are there
 

@@ -266,7 +266,7 @@ func TestWhichEditionsTheLibraryHasBesideTheSongsTagged(t *testing.T) {
 	}
 }
 
-func TestWhichSongsAreThereUnderTheirRightName(t *testing.T) {
+func TestWhichOtherFilesOfASongThereAre(t *testing.T) {
 	e := newEnv(t)
 	for _, one := range []struct {
 		id, title, recording string
@@ -280,14 +280,20 @@ func TestWhichSongsAreThereUnderTheirRightName(t *testing.T) {
 		{"sounding", "Lanterns", "", 199, "snd-4", "same"},
 		{"doubtful", "Lanterns", "", 199, "snd-5", "unsure"},
 		{"wrong too", "Wrong", "rec-6", 200, "", ""},
+		// Heard as mostly rec-7, and as rec-8 once by mistake.
+		{"twin", "Wrong as well", "rec-9", 200, "snd-7", "other"},
 	} {
+		filed := `[]`
+		if one.id == "twin" {
+			filed = `[{"id": "REC-7"}, {"id": "rec-7b"}, {"id": "rec-7"}, {"id": "rec-8"}]`
+		}
 		_, err := e.store.DB().Exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title,
 			created_at, updated_at, suffix, album_id, mbz_recording_id, duration)
 			SELECT ?1, library_id, ?1 || '.mp3', 0, 0, ?2, 'song', 0, 0, 'mp3', album_id, ?3, ?4 FROM song WHERE id = ?5`,
 			one.id, one.title, one.recording, one.duration, e.presentSong())
 		if err == nil && one.sound != "" {
-			_, err = e.store.DB().Exec(`INSERT INTO song_sound (song_id, duration, acoustid, sure, songs, heard_at) VALUES (?, ?, ?, 1, '[]', 0)`,
-				one.id, one.duration, one.sound)
+			_, err = e.store.DB().Exec(`INSERT INTO song_sound (song_id, duration, acoustid, sure, songs, heard_at) VALUES (?, ?, ?, 1, ?, 0)`,
+				one.id, one.duration, one.sound, filed)
 			if err == nil {
 				_, err = e.store.DB().Exec(`INSERT INTO sound_check (song_id, title, artist, artists, recording, duration, verdict, checked_at)
 					SELECT id, title, artist, artists, mbz_recording_id, duration, ?, 0 FROM song WHERE id = ?`, one.verdict, one.id)
@@ -298,13 +304,17 @@ func TestWhichSongsAreThereUnderTheirRightName(t *testing.T) {
 		}
 	}
 	for song, want := range map[string]string{
-		`"acoustid": "", "recordings": ["rec"]`:        "named",
-		`"acoustid": "", "recordings": ["rec-2"]`:      "", // another cut
-		`"acoustid": "", "recordings": ["rec-3"]`:      "", // it is another song itself
-		`"acoustid": "snd-4", "recordings": []`:        "sounding",
-		`"acoustid": "snd", "recordings": ["nothing"]`: "", // only itself
-		`"acoustid": "", "recordings": [""]`:           "",
-		`"acoustid": "snd-5", "recordings": []`:        "", // nobody said that its tags are right
+		`"acoustid": "", "recordings": ["rec"]`:             "named unsure",
+		`"acoustid": "", "recordings": ["rec-2"]`:           "", // another cut
+		`"acoustid": "", "recordings": ["rec-3"]`:           "", // it is another song itself
+		`"acoustid": "snd-4", "recordings": []`:             "sounding right",
+		`"acoustid": "snd-7", "recordings": []`:             "twin wrong",
+		`"acoustid": "", "recordings": ["rec-7", "rec-7b"]`: "twin wrong",
+		`"acoustid": "", "recordings": ["rec-8"]`:           "",
+		`"acoustid": "", "recordings": ["rec-9"]`:           "", // its tags name that, and are wrong
+		`"acoustid": "snd", "recordings": ["nothing"]`:      "", // only itself
+		`"acoustid": "", "recordings": [""]`:                "",
+		`"acoustid": "snd-5", "recordings": []`:             "", // nobody said that its tags are right
 		// Asked about as well, and no better than this one.
 		`"acoustid": "", "recordings": ["rec-6"]}, {"id": "wrong too", "duration": 200, "acoustid": "", "recordings": []`: "",
 	} {
@@ -314,7 +324,13 @@ func TestWhichSongsAreThereUnderTheirRightName(t *testing.T) {
 		}
 		got := ""
 		if there, ok := out["there"].(map[string]any)["wrong"].(map[string]any); ok {
-			got = there["id"].(string)
+			files := there["files"].([]any)
+			if files[0].(map[string]any)["id"] != "wrong" {
+				t.Errorf("%s: the one asked about is not first: %v", song, files)
+			}
+			for _, f := range files[1:] {
+				got += fmt.Sprint(f.(map[string]any)["id"], " ", f.(map[string]any)["tags"])
+			}
 		}
 		if got != want {
 			t.Errorf("%s: %q, not %q", song, got, want)
@@ -322,28 +338,75 @@ func TestWhichSongsAreThereUnderTheirRightName(t *testing.T) {
 	}
 }
 
-func TestOfTheFilesThereTheBestIsHeldAgainstTheSong(t *testing.T) {
+func TestTheBestOfASongsFilesIsNamed(t *testing.T) {
 	e := newEnv(t)
 	for _, one := range []struct {
-		id, recording, suffix string
-		bitrate               int
-	}{{"wrong", "", "mp3", 256}, {"low", "one", "mp3", 128}, {"high", "one", "mp3", 320}, {"near", "two", "mp3", 250}, {"worse", "three", "ogg", 500}, {"best", "four", "flac", 0}} {
-		if _, err := e.store.DB().Exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title,
+		id, recording, suffix, verdict string
+		bitrate                        int
+	}{{"wrong", "", "mp3", "other", 256}, {"low", "one", "mp3", "same", 128}, {"high", "one", "mp3", "", 320},
+		{"near", "two", "mp3", "same", 250}, {"worse", "three", "ogg", "same", 500}, {"best", "four", "flac", "same", 0}} {
+		_, err := e.store.DB().Exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title,
 			created_at, updated_at, suffix, bitrate, album_id, mbz_recording_id, duration)
 			SELECT ?1, library_id, ?1 || '.' || ?3, 0, 0, 'Song', 'song', 0, 0, ?3, ?4, album_id, ?2, 200 FROM song WHERE id = ?5`,
-			one.id, one.recording, one.suffix, one.bitrate, e.presentSong()); err != nil {
+			one.id, one.recording, one.suffix, one.bitrate, e.presentSong())
+		if err == nil && one.verdict != "" {
+			_, err = e.store.DB().Exec(`INSERT INTO sound_check (song_id, title, artist, artists, recording, duration, verdict, checked_at)
+				SELECT id, title, artist, artists, mbz_recording_id, duration, ?, 0 FROM song WHERE id = ?`, one.verdict, one.id)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	for recording, want := range map[string]string{"one": "high MP3 320 -1", "two": "near MP3 250 0", "three": "worse OGG 500 1", "four": "best FLAC 0 -1"} {
+	for recording, want := range map[string]string{
+		"one":   "high of wrong worse, high, low worse",
+		"two":   "near of wrong, near", // about as good, and nothing to write
+		"three": "wrong of wrong, worse worse",
+		"four":  "best of wrong worse, best",
+	} {
 		_, out := e.do("POST", "/tagging/heard", credentials(admin, adminPw),
 			`{"songs": [{"id": "wrong", "duration": 200, "acoustid": "", "recordings": ["`+recording+`"]}]}`)
 		there := out["there"].(map[string]any)["wrong"].(map[string]any)
-		if got := fmt.Sprint(there["id"], " ", there["format"], " ", there["bitrate"], " ", there["quality"]); got != want {
+		var files []string
+		for _, f := range there["files"].([]any) {
+			one := f.(map[string]any)
+			files = append(files, one["id"].(string)+map[bool]string{true: " worse"}[one["worse"].(bool)])
+		}
+		if got := fmt.Sprint(there["best"], " of ", strings.Join(files, ", ")); got != want {
 			t.Errorf("%s: %s, not %s", recording, got, want)
 		}
-		if mine := there["mine"].(map[string]any); mine["format"] != "MP3" || mine["bitrate"] != 256.0 {
-			t.Errorf("%v", mine)
+	}
+}
+
+func TestWhoWouldLoseASongWithItsFileIsSaid(t *testing.T) {
+	e := newEnv(t)
+	here := e.presentSong()
+	first, err := e.store.PresentSongs(t.Context(), []string{here})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := e.store.EnsureLibrary(t.Context(), "Second", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ann, err := e.store.CreateUser(t.Context(), "ann", "pw", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for q, args := range map[string][]any{
+		`INSERT OR IGNORE INTO user_library (user_id, library_id) VALUES (?, ?)`: {ann.ID, second.ID},
+		`DELETE FROM user_library WHERE user_id = ? AND library_id = ?`:          {ann.ID, first[0].LibraryID},
+		`INSERT INTO song (id, library_id, path, mtime, size, title, order_title, created_at, updated_at, suffix, mbz_recording_id, duration)
+			VALUES ('there', ?, 'there.mp3', 0, 0, 'S', 's', 0, 0, 'mp3', 'rec', 200)`: {second.ID},
+	} {
+		if _, err := e.store.DB().Exec(q, args...); err != nil {
+			t.Fatal(q, err)
 		}
+	}
+	_, out := e.do("POST", "/tagging/heard", credentials(admin, adminPw),
+		`{"songs": [{"id": "`+here+`", "duration": 200, "acoustid": "", "recordings": ["rec"]}]}`)
+	files := out["there"].(map[string]any)[here].(map[string]any)["files"].([]any)
+	losing := func(at int) string { return fmt.Sprint(files[at].(map[string]any)["losing"]) }
+	if !strings.Contains(losing(0), "ann") || strings.Contains(losing(1), "ann") {
+		t.Errorf("keeping this one %s, the other one %s", losing(0), losing(1))
 	}
 }

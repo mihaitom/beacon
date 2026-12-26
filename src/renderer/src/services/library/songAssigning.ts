@@ -12,6 +12,7 @@ import {
   type FoundSong,
   type SongAlbums,
   type SongElsewhere,
+  type SongFile,
   type SongOption,
   type TagFields,
   type TagFile,
@@ -23,49 +24,100 @@ import { useTaggingStore } from '@/stores/tagging'
 /** Giving each song of a folder the tags of its own album: for songs
  * somebody tagged as one album they are not from. */
 
-/** Of a file with wrong tags and the one that has the right ones. */
-export type Kept = 'this' | 'other'
-
 export type SongChoice =
   /** Nobody has said yet, so nothing is done to it. */
   | { kind: 'open' }
   | { kind: 'keep' }
-  /** It is there under its right name, and nobody has said yet which of the
-   * two files is to be kept. */
-  | { kind: 'there'; file: SongElsewhere }
-  /** That one is kept, with the right tags, and the other goes. */
-  | { kind: 'one'; keep: Kept; file: SongElsewhere }
+  /** There are several files of it, and nobody has said yet which one is to
+   * be kept. */
+  | { kind: 'there'; there: SongElsewhere }
+  | OneChoice
   /** What it says is wrong and what is right is not known. */
   | { kind: 'clear' }
   | { kind: 'song'; option: SongOption }
+
+/** One of its files is kept, by its id, with the right tags, and the others
+ * go. `option` is where those tags are from when none of the files has them. */
+export interface OneChoice {
+  kind: 'one'
+  keep: string
+  files: SongFile[]
+  option?: SongOption
+}
+
+/** The one of several files that has the right tags. */
+export function withRightTags(files: readonly SongFile[]): SongFile | undefined {
+  const right = files.filter(({ tags }) => tags === 'right')
+  return right.find(({ worse }) => !worse) ?? right[0]
+}
 
 /** What to do with a song while nobody has said. */
 export function suggestionFor(found: FoundSong | undefined): SongChoice {
   if (!found) return { kind: 'keep' }
   const option = found.clear ? found.songs[0]?.options[0] : undefined
-  // An album that lacks it is worth more than a second copy less.
-  if (found.elsewhere && !option?.there) return { kind: 'there', file: found.elsewhere }
+  const { elsewhere: there } = found
+  // An album that lacks it is worth more than a second copy less. But other
+  // files with wrong tags would be put onto it as well.
+  const completes = !!option?.there && !!there?.files.slice(1).every(({ tags }) => tags === 'right')
+  if (there && !completes) return { kind: 'there', there }
   return option ? { kind: 'song', option } : { kind: 'open' }
 }
 
+/** The best file to be kept; null where somebody has to look: accounts would
+ * lose the song with it, or it is not clear which album it is from. */
+export function keepingBest({ clear, songs, elsewhere }: FoundSong): OneChoice | null {
+  const best = elsewhere?.files.find(({ id }) => id === elsewhere.best)
+  if (!elsewhere || !best || best.losing.length) return null
+  const { files } = elsewhere
+  if (withRightTags(files)) return { kind: 'one', keep: best.id, files }
+  const option = clear ? songs[0]?.options[0] : undefined
+  return option ? { kind: 'one', keep: best.id, files, option } : null
+}
+
 /** Still to be decided. */
-export function isOpen({ kind }: SongChoice): boolean {
-  return kind === 'open' || kind === 'there'
+export function isOpen(choice: SongChoice): boolean {
+  if (choice.kind === 'one') return !choice.option && !withRightTags(choice.files)
+  return choice.kind === 'open' || choice.kind === 'there'
 }
 
 /** Whether a save would act on it. */
-export function doesSomething({ kind }: SongChoice): boolean {
-  return kind === 'song' || kind === 'clear' || kind === 'one'
-}
-
-/** The better of the two files; of equals the one with the right tags. */
-export function betterOf({ quality }: SongElsewhere): Kept {
-  return quality > 0 ? 'this' : 'other'
+export function doesSomething(choice: SongChoice): boolean {
+  return choice.kind !== 'keep' && !isOpen(choice)
 }
 
 /** A choice as it is kept: only one that a save would act on. */
-export function choiceToKeep(choice: SongChoice): SongChoice | null {
-  return doesSomething(choice) ? choice : null
+export function choiceToKeep(choice: SongChoice): object | null {
+  if (!doesSomething(choice)) return null
+  // Of the files only which they are: the rest may have changed by then.
+  return choice.kind === 'one'
+    ? { ...choice, files: choice.files.map(({ id }) => ({ id })) }
+    : choice
+}
+
+export interface KeptFile {
+  file: SongFile
+  /** Where its tags are from, undefined for one that has the right ones. */
+  tags?: { like: SongFile } | { option: SongOption }
+  drops: string[]
+}
+
+/** What the choices come to, each kept file once: several songs of a list can
+ * be files of the same song. One kept for a song is never dropped for another. */
+export function filesToKeep(choices: Iterable<SongChoice>): KeptFile[] {
+  const kept = new Map<string, KeptFile>()
+  for (const choice of choices) {
+    if (choice.kind !== 'one' || isOpen(choice)) continue
+    const { keep, files, option } = choice
+    const file = files.find(({ id }) => id === keep)
+    if (!file) continue
+    const like = withRightTags(files)
+    const tags = file.tags === 'right' ? undefined : like ? { like } : { option: option! }
+    const one = kept.get(keep) ?? { file, tags, drops: [] }
+    one.drops.push(...files.map(({ id }) => id).filter((id) => !one.drops.includes(id)))
+    kept.set(keep, one)
+  }
+  for (const one of kept.values()) one.drops = one.drops.filter((id) => !kept.has(id))
+  return [...kept.values()]
 }
 
 /** One kept before, null for what this version does not know. `named` is its
@@ -77,10 +129,18 @@ export function choiceKept(
   const choice = kept as SongChoice | null | undefined
   if (choice?.kind === 'clear') return { choice }
   if (choice?.kind === 'one') {
-    const file = found?.elsewhere
-    // About another file it says nothing.
-    if (!file || file.id !== choice.file?.id) return null
-    return { choice: { kind: 'one', keep: choice.keep === 'this' ? 'this' : 'other', file } }
+    const files = found?.elsewhere?.files ?? []
+    const ids = (some: readonly { id: string }[]) =>
+      some
+        .map(({ id }) => id)
+        .sort()
+        .join()
+    // About other files it says nothing.
+    if (!files.length || ids(files) !== ids(choice.files ?? [])) return null
+    if (!files.some(({ id }) => id === choice.keep)) return null
+    const { option } = choice
+    const one: OneChoice = { kind: 'one', keep: choice.keep, files, ...(option ? { option } : {}) }
+    return isOpen(one) ? null : { choice: one }
   }
   if (choice?.kind !== 'song' || !choice.option?.release) return null
   const { release, track, artist, title } = choice.option
@@ -203,18 +263,23 @@ async function coverOf(
   }
 }
 
+/** A file to be written. */
+interface Job {
+  file: TagFile
+  tags: { option: SongOption } | { like: TagFile } | null
+  /** To go once it is written. */
+  drops: string[]
+  /** The songs of the list it is about. */
+  rows: string[]
+}
+
 /** The new tags of each file. A track goes to one file of a question, so two
  * copies of a song are asked about one after the other. */
-async function fieldsFor(
-  release: string,
-  some: readonly TagFile[],
-  { choices, sounds }: Pick<Assigning, 'choices' | 'sounds'>,
-) {
+async function fieldsFor(release: string, jobs: readonly Job[], sounds: HeardSounds) {
   const rounds: Map<string, TagFile>[] = []
-  for (const file of some) {
-    const choice = choices[file.id]
-    if (choice?.kind !== 'song') continue
-    const { track } = choice.option
+  for (const { file, tags } of jobs) {
+    if (!tags || !('option' in tags)) continue
+    const { track } = tags.option
     let round = rounds.find((tracks) => !tracks.has(track))
     if (!round) rounds.push((round = new Map()))
     round.set(track, file)
@@ -240,77 +305,62 @@ async function fieldsFor(
   return { about, fields }
 }
 
-interface Batch {
-  files: TagFile[]
-  /** The history's name for it, and the new tags of each file. */
-  prepare: () => Promise<{
-    name: string
-    fields: Record<string, TagFields>
-    cover: ReleaseCover | null
-  }>
+/** The release a file's tags name. */
+function releaseOf({ fields }: TagFile) {
+  return {
+    id: valueText(fields.mb_release),
+    releaseGroup: valueText(fields.mb_releasegroup),
+    artist: valueText(fields.albumartist) || valueText(fields.artist),
+    title: valueText(fields.album),
+  }
 }
 
 /** What is written together: the songs of one album, as each has a cover of
  * its own. */
-function batchesOf({ files, choices, sounds, name }: Assigning, read: Map<string, TagFile>) {
-  const batches = new Map<string, Batch>()
-  const add = (
-    key: string,
-    file: TagFile,
-    prepare: (some: TagFile[]) => Batch['prepare'],
-  ): void => {
-    const batch = batches.get(key)
-    if (batch) return void batch.files.push(file)
-    const some = [file]
-    batches.set(key, { files: some, prepare: prepare(some) })
-  }
-  for (const file of files) {
-    const choice = choices[file.id]
-    if (choice?.kind === 'clear') {
-      add('clear', file, (some) => async () => ({
-        name,
-        fields: Object.fromEntries(some.map(({ id }) => [id, {}])),
-        cover: null,
-      }))
-    } else if (choice?.kind === 'song') {
-      const { release } = choice.option
-      add(`release ${release}`, file, (some) => async () => {
-        const { about, fields } = await fieldsFor(release, some, { choices, sounds })
-        const known = !!about && Object.keys(fields).length > 0
-        return { name: about?.title ?? '', fields, cover: known ? await coverOf(about) : null }
-      })
-    } else if (choice?.kind === 'one' && choice.keep === 'this') {
-      // The other file has the right tags, whoever gave it those.
-      const tags = read.get(choice.file.id)?.fields ?? {}
-      const about = {
-        id: valueText(tags.mb_release),
-        releaseGroup: valueText(tags.mb_releasegroup),
-        artist: valueText(tags.albumartist) || valueText(tags.artist),
-        title: valueText(tags.album),
-      }
-      add(`like ${Object.values(about).join('/')}`, file, (some) => async () => {
-        const fields: Record<string, TagFields> = {}
-        for (const { id } of some) {
-          const mine = choices[id]
-          const other = mine?.kind === 'one' ? read.get(mine.file.id) : undefined
-          if (!other) continue
-          // A comment is somebody's own.
-          const { comment: _, ...right } = other.fields
-          fields[id] = right
-        }
-        const cover = Object.keys(fields).length && about.id ? await coverOf(about) : null
-        return { name: about.title || name, fields, cover }
-      })
-    }
+function batchesOf(jobs: readonly Job[]): Job[][] {
+  const batches = new Map<string, Job[]>()
+  for (const job of jobs) {
+    const { tags } = job
+    const key = !tags
+      ? ''
+      : 'option' in tags
+        ? `release ${tags.option.release}`
+        : `like ${Object.values(releaseOf(tags.like)).join('/')}`
+    batches.set(key, [...(batches.get(key) ?? []), job])
   }
   return [...batches.values()]
+}
+
+/** The history's name for a batch, the new tags of each file and the cover. */
+async function prepare(
+  jobs: readonly Job[],
+  { sounds, name }: Pick<Assigning, 'sounds' | 'name'>,
+): Promise<{ name: string; fields: Record<string, TagFields>; cover: ReleaseCover | null }> {
+  const tags = jobs[0]?.tags
+  if (!tags) {
+    return { name, fields: Object.fromEntries(jobs.map(({ file }) => [file.id, {}])), cover: null }
+  }
+  if ('option' in tags) {
+    const { about, fields } = await fieldsFor(tags.option.release, jobs, sounds)
+    const known = !!about && Object.keys(fields).length > 0
+    return { name: about?.title ?? '', fields, cover: known ? await coverOf(about) : null }
+  }
+  const about = releaseOf(tags.like)
+  const fields: Record<string, TagFields> = {}
+  for (const { file, tags } of jobs) {
+    if (!tags || !('like' in tags)) continue
+    // A comment is somebody's own.
+    const { comment: _, ...right } = tags.like.fields
+    fields[file.id] = right
+  }
+  return { name: about.title || name, fields, cover: about.id ? await coverOf(about) : null }
 }
 
 /** So many files are read at once. */
 const AT_ONCE = 50
 
-/** One save for each album. One that fails leaves the others alone. Of two
- * files of a song the one too many goes last, once the other has the right
+/** One save for each album. One that fails leaves the others alone. Of several
+ * files of a song those too many go last, once the one kept has the right
  * tags. It goes on when nobody watches any more, until `goOn`, asked before
  * each step, says no. `onHeld` hears when the library is busy with something
  * else for longer, and when that is over. */
@@ -352,10 +402,12 @@ export async function assignSongs(
     if (change?.state !== 'done') throw new NotWritten(change?.error ?? '', change?.detail ?? '')
   }
 
-  const drop = async (keep: string, id: string): Promise<void> => {
+  const drop = async (keep: string, ids: readonly string[]): Promise<void> => {
     try {
-      const { moved } = await onceFree(() => keepOneOf(keep, id), goOn, onHeld)
-      dropped.push(...moved)
+      for (const id of ids) {
+        const { moved } = await onceFree(() => keepOneOf(keep, id), goOn, onHeld)
+        dropped.push(...moved)
+      }
     } catch (error) {
       const key = ownLibraryErrorKey(error) ?? ''
       throw NOT_DROPPED.includes(key) ? new NotDropped(key) : error
@@ -364,36 +416,30 @@ export async function assignSongs(
 
   let done = 0
   /** Whether to go on with the next step. */
-  const step = async (some: readonly TagFile[], act: () => Promise<void>): Promise<boolean> => {
+  const step = async (rows: readonly string[], act: () => Promise<void>): Promise<boolean> => {
     if (!goOn()) return false
     try {
       await act()
     } catch (error) {
       if (error instanceof Stopped) return false
       console.error('[tagging] songs not assigned:', error)
-      for (const { id } of some) if (!written.includes(id)) failed[id] = error
+      fail(rows, error)
       // Still busy after all that time: the others would wait as long each.
       if (isBusy(error)) return false
     }
-    done += some.length
+    done += rows.length
     onProgress(done, so)
     return true
   }
+  const fail = (rows: readonly string[], error: unknown): void => {
+    for (const id of rows) if (!written.includes(id) && !dropped.includes(id)) failed[id] = error
+  }
 
-  const run = async (): Promise<void> => {
-    // First, while the files they are kept for are surely there.
-    for (const file of files) {
-      const choice = choices[file.id]
-      if (choice?.kind !== 'one' || choice.keep !== 'other') continue
-      if (!(await step([file], () => drop(choice.file.id, file.id)))) return
-    }
-    const others = files.flatMap(({ id }) => {
-      const choice = choices[id]
-      return choice?.kind === 'one' && choice.keep === 'this' ? [choice.file.id] : []
-    })
-    const read = new Map<string, TagFile>()
+  /** Those not among the songs of the list, by id. */
+  const readAlso = async (ids: readonly string[]) => {
+    const read = new Map(files.map((file) => [file.id, file] as const))
+    const wanted = [...new Set(ids)].filter((id) => !read.has(id))
     let unread: unknown
-    const wanted = [...new Set(others)]
     for (let start = 0; start < wanted.length; start += AT_ONCE) {
       try {
         const some = await readTags({ songs: wanted.slice(start, start + AT_ONCE) })
@@ -402,31 +448,64 @@ export async function assignSongs(
         unread = error
       }
     }
-    for (const { files: some, prepare } of batchesOf(what, read)) {
-      const through = await step(some, async () => {
-        const { name, fields, cover } = await prepare()
-        const known = some.filter(({ id }) => fields[id])
-        for (const { id } of some) {
-          if (fields[id]) continue
-          failed[id] =
-            choices[id]?.kind === 'one' ? (unread ?? new NotDropped('gone')) : new TrackGone()
-        }
+    return { read, unread }
+  }
+
+  const run = async (): Promise<void> => {
+    const rowsOf = (keep: string): string[] =>
+      files.flatMap(({ id }) => {
+        const choice = choices[id]
+        return choice?.kind === 'one' && choice.keep === keep ? [id] : []
+      })
+    const kept = filesToKeep(files.flatMap(({ id }) => choices[id] ?? []))
+    // First what needs no writing.
+    for (const { file, tags, drops } of kept) {
+      if (!tags && !(await step(rowsOf(file.id), () => drop(file.id, drops)))) return
+    }
+
+    const jobs: Job[] = files.flatMap((file): Job[] => {
+      const choice = choices[file.id]
+      if (choice?.kind !== 'song' && choice?.kind !== 'clear') return []
+      const tags = choice.kind === 'song' ? { option: choice.option } : null
+      return [{ file, tags, drops: [], rows: [file.id] }]
+    })
+    const toWrite = kept.flatMap(({ file, tags, drops }) => (tags ? [{ file, tags, drops }] : []))
+    const { read, unread } = await readAlso(
+      toWrite.flatMap(({ file, tags }) => ('like' in tags ? [file.id, tags.like.id] : [file.id])),
+    )
+    for (const {
+      file: { id },
+      tags,
+      drops,
+    } of toWrite) {
+      const file = read.get(id)
+      const like = 'like' in tags ? read.get(tags.like.id) : undefined
+      const rows = rowsOf(id)
+      if (!file || ('like' in tags && !like)) fail(rows, unread ?? new NotDropped('gone'))
+      else jobs.push({ file, tags: 'option' in tags ? tags : { like: like! }, drops, rows })
+    }
+
+    for (const some of batchesOf(jobs)) {
+      const rows = some.flatMap((job) => job.rows)
+      const through = await step(rows, async () => {
+        const { name, fields, cover } = await prepare(some, what)
+        const known = some.filter(({ file }) => fields[file.id])
+        for (const job of some) if (!known.includes(job)) fail(job.rows, new TrackGone())
         if (!known.length) return
-        await write(
-          name,
-          known.map((file) => replacingChange(file, fields[file.id])),
-          cover,
-        )
-        for (const { id } of known) {
-          const choice = choices[id]
+        const changes = known.map(({ file }) => replacingChange(file, fields[file.id]))
+        await write(name, changes, cover)
+        // They are, whatever becomes of the files too many.
+        const single = known.filter(({ drops }) => !drops.length)
+        written.push(...single.map(({ file }) => file.id))
+        for (const { file, drops, rows } of known) {
+          if (!drops.length) continue
           try {
-            if (choice?.kind === 'one') await drop(id, choice.file.id)
+            await drop(file.id, drops)
+            written.push(file.id)
           } catch (error) {
             if (!(error instanceof NotDropped)) throw error
-            failed[id] = error
-            continue
+            fail(rows, error)
           }
-          written.push(id)
         }
       })
       if (!through) return

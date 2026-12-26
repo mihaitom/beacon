@@ -732,6 +732,8 @@ export interface DeletedSong extends MissingHeld {
   waiting: boolean
   /** Its file went for good already; it cannot be put back. */
   fileGone: boolean
+  /** One of several copies: its favourites and plays stay with the one kept. */
+  duplicate: boolean
 }
 
 export interface DeletedList {

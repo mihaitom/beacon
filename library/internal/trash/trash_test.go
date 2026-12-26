@@ -531,6 +531,44 @@ func TestADuplicateMovedAsideGoesAfter30Days(t *testing.T) {
 	}
 }
 
+func TestADuplicatePutAsideComesBackToItsPlace(t *testing.T) {
+	e := newEnv(t)
+	keep, other := e.song("A/Song.mp3"), e.song("B/Song.mp3")
+	dupes := duplicates.New(e.st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, err := dupes.KeepOneOf(e.ctx, keep, other, func(f func() error) error { return f() }); err != nil {
+		t.Fatal(err)
+	}
+	page, err := e.st.DeletedSongs(e.ctx, 0, 10)
+	if err != nil || page.Total != 1 || len(page.Songs) != 1 {
+		t.Fatalf("listed %+v %v", page, err)
+	}
+	if s := page.Songs[0]; s.ID != other || !s.Duplicate || s.Path != "B/Song.mp3" || s.DeletedAt == 0 || s.FileGone {
+		t.Errorf("listed as %+v", s)
+	}
+	// A new song had its place for a while.
+	gone := e.song("B/Song.mp3")
+	if err := e.job.Restore(e.ctx, other); !errors.Is(err, ErrOccupied) {
+		t.Errorf("over a new file: %v", err)
+	}
+	os.Remove(e.at("B/Song.mp3"))
+	e.exec(`UPDATE song SET missing = 1 WHERE id = ?`, gone)
+
+	if err := e.job.Restore(e.ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	var path string
+	e.st.DB().QueryRow(`SELECT path FROM song WHERE id = ?`, other).Scan(&path)
+	if path != "B/Song.mp3" || !exists(e.at("B/Song.mp3")) {
+		t.Errorf("back at %s, there %v", path, exists(e.at("B/Song.mp3")))
+	}
+	if page, _ := e.st.DeletedSongs(e.ctx, 0, 10); page.Total != 0 {
+		t.Errorf("still listed: %+v", page)
+	}
+	if err := e.job.Restore(e.ctx, keep); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("one never put aside: %v", err)
+	}
+}
+
 // Each state a crash can leave a move in, settled at the start without
 // overwriting anything; only a move that could not be undone stays in the
 // journal for the next start.

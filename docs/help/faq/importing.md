@@ -67,7 +67,7 @@ A radio edit of the same recording is shown as "Another cut", with both lengths.
 
 It moves into the `.beacon-duplicates` folder of its library and is deleted for good after 30 days, or earlier if you empty the trash under Tools > Trash. The new file takes over its place, favourites, ratings, playlists and plays. For a few seconds both are there, until the library has read the new one.
 
-There is no button to undo it. To get the old file back within the 30 days, move it out of `.beacon-duplicates` by hand. The favourites and plays stay with the new one.
+To get the old file back within the 30 days, put it back under Tools > Trash. If the new file took its name, move that one away first. The favourites and plays stay with the new one.
 
 ## Why are files still in the import folder after I added them?
 

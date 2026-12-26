@@ -24,7 +24,7 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import type { SongOption, TagFile } from '@/services/connect/tagging'
-import type { SongChoice } from '@/services/library/songAssigning'
+import { isOpen, withRightTags, type SongChoice } from '@/services/library/songAssigning'
 import { fileName, valueText } from '@/services/library/tagEditing'
 import ReleaseThumb from './ReleaseThumb.vue'
 
@@ -54,18 +54,22 @@ export default {
       return valueText(this.file.fields.title) || fileName(this.file.path)
     },
     option(): SongOption | undefined {
-      return this.choice.kind === 'song' ? this.choice.option : undefined
+      const { choice } = this
+      return choice.kind === 'song' || choice.kind === 'one' ? choice.option : undefined
     },
     becomes(): string {
       const { option, choice } = this
       if (option) return `${option.artist} - ${option.title} · ${option.album}`
-      if (choice.kind === 'there' || choice.kind === 'one') {
-        const { artist, title, album } = choice.file
-        return `${artist} - ${title} · ${album}`
-      }
+      const files =
+        choice.kind === 'there' ? choice.there.files : choice.kind === 'one' ? choice.files : []
+      const right = withRightTags(files)
+      if (right) return `${right.artist} - ${right.title} · ${right.album}`
+      if (files.length) return fileName(this.file.path)
       return choice.kind === 'open'
         ? fileName(this.file.path)
-        : this.$t(`tagging.single.${choice.kind}`)
+        : choice.kind === 'keep' || choice.kind === 'clear'
+          ? this.$t(`tagging.single.${choice.kind}`)
+          : ''
     },
     state(): State | null {
       const say = (key: string, colour: string, icon?: string): State => ({
@@ -76,15 +80,23 @@ export default {
       if (this.written) return say('tagging.written', 'text-success', 'mdi-check-circle')
       if (this.failed) return say('tagging.single.failed', 'text-error', 'mdi-alert-circle-outline')
       if (this.choice.kind === 'one') {
-        return this.choice.keep === 'this'
+        if (isOpen(this.choice)) return say('tagging.single.open', 'text-warning')
+        return this.choice.keep === this.file.id
           ? say('tagging.single.staysThis', 'text-primary', 'mdi-check')
           : say('tagging.single.goes', 'text-primary', 'mdi-delete-outline')
       }
       if (this.locked) return say('tagging.single.locked', 'text-error', 'mdi-lock-outline')
       if (this.choice.kind === 'open') return say('tagging.single.open', 'text-warning')
       if (this.choice.kind === 'there') {
-        const { quality } = this.choice.file
-        const key = quality < 0 ? 'thereBetter' : quality ? 'thereWorse' : 'thereSame'
+        const { files } = this.choice.there
+        const mine = files.find(({ id }) => id === this.file.id)
+        const key = !withRightTags(files)
+          ? 'thereWrong'
+          : mine?.worse
+            ? 'thereBetter'
+            : files.some(({ worse }) => worse)
+              ? 'thereWorse'
+              : 'thereSame'
         return say(`tagging.single.${key}`, 'text-warning')
       }
       if (this.option?.there?.double) return say('tagging.single.double', 'text-warning')

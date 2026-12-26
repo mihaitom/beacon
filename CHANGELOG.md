@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Every edition is listed with how many of your songs it fits, and your files are shown beside its songs, with their lengths and what is missing. An edition you already have a part of is marked and comes first among those that fit as well, so the songs end up in one album
   - Songs wrongly tagged as one album can be matched one by one: Beacon recognises them by their sound and suggests the albums they came out on
   - Files that carry another album's tags are noticed by their lengths and, if you like, by their sound through AcoustID. AcoustIDs your files already have can be used for that, or every song is listened to again
-  - Beacon can check your whole library for songs that are not what their tags say. It listens to every song through AcoustID and lists those that sound like another one, without changing any file. All of those can then be put right together: what is clear is chosen already, of songs you have under their right name too you keep the better file, and only the rest needs a decision. Tagging an album later uses what was heard, and the AcoustID is added to files that are written anyway
+  - Beacon can check your whole library for songs that are not what their tags say. It listens to every song through AcoustID and lists those that sound like another one, without changing any file. All of those can then be put right together: what is clear is chosen already, of songs you have in several files you keep the best one, and only the rest needs a decision. Tagging an album later uses what was heard, and the AcoustID is added to files that are written anyway
   - An artist's page has a button that sorts their albums anew: songs scattered over compilations, singles and editions move to the albums they belong on, by your settings. "Various Artists" can be handed out to the artists the same way. You see what would go where first, and songs only out on compilations can go into one album per artist
   - Tools > Tags & files shows how complete your tags are and which albums lack a year, a cover, a genre or something else, or have songs that sound like another one
   - Files can be renamed to match their tags, by a path of your choice such as `artist/album/number - title`. Covers and lyrics move along, and downloads from linked servers follow the same path
@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Restarting the Beacon that plays to the speakers still stops the music, also when it plays from its own library
   - Without a speaker, Beacon now waits about half a minute for the server instead of skipping the song that is playing
 - Tools > Duplicates also finds copies that sound the same but have other names, once Beacon has listened to your songs, and leads you to their tags, since one of the names is often wrong
+- Tools > Trash also lists the copies you sorted out as duplicates, and puts their files back within 30 days
 - Tools > Duplicates marks WAV and AIFF files another program damaged while tagging, so that they end in noise, and suggests another copy
 
 ### Changed

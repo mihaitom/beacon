@@ -162,10 +162,12 @@ type DeletedSong struct {
 	Waiting bool `json:"waiting"`
 	// Its file went for good: it cannot be put back, only waits.
 	FileGone bool `json:"fileGone"`
+	// One of several copies, whose favourites and plays stay with the one kept.
+	Duplicate bool `json:"duplicate"`
 	Held
 }
 
-// DeletedList is GET /deleted, the latest deleted first.
+// DeletedList is GET /deleted, duplicates put aside included, the latest first.
 type DeletedList struct {
 	Total int           `json:"total"`
 	Songs []DeletedSong `json:"songs"`
@@ -187,12 +189,12 @@ func (s *Server) deletedList(r *http.Request, _ *caller) (any, error) {
 	for i, d := range page.Songs {
 		out.Songs[i] = DeletedSong{ID: d.ID, Path: d.Path, Title: d.Title, Artist: d.Artist, Album: d.Album,
 			LibraryID: d.LibraryID, Library: d.Library, Size: d.Size, DeletedAt: d.DeletedAt,
-			GoesAt: d.DeletedAt + kept, Waiting: d.Waiting, FileGone: d.FileGone, Held: heldOf(d.Held)}
+			GoesAt: d.DeletedAt + kept, Waiting: d.Waiting, FileGone: d.FileGone, Duplicate: d.Duplicate, Held: heldOf(d.Held)}
 	}
 	return out, nil
 }
 
-// deletedRestore puts a deleted song back, the next scan finding it.
+// deletedRestore puts a song of the trash back, the next scan finding it.
 func (s *Server) deletedRestore(r *http.Request, _ *caller) (any, error) {
 	if s.measure.Status().Running {
 		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}

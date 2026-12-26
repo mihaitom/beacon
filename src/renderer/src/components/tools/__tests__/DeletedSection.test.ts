@@ -41,6 +41,7 @@ function song(id: string, change: Partial<DeletedSong> = {}): DeletedSong {
     goesAt: 1_702_592_000,
     waiting: false,
     fileGone: false,
+    duplicate: false,
     favourites: 0,
     ratings: 0,
     plays: 0,
@@ -150,6 +151,14 @@ describe('DeletedSection', () => {
     expect(document.body.textContent).toContain('Its file is deleted for good')
     const button = buttonIn(document.body.querySelector('li')!, 'Put back')
     expect(button.disabled).toBe(true)
+  })
+
+  it('does not promise the favourites of a copy too many back', async () => {
+    const songs = [song('a', { duplicate: true })]
+    vi.mocked(listDeleted).mockResolvedValue({ total: 1, songs })
+    mountIt()
+    await flushPromises()
+    expect(document.body.textContent).toContain('favourites and plays stay with the one kept')
   })
 
   it('lists again when songs were deleted elsewhere', async () => {

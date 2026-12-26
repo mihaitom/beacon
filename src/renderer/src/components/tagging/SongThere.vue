@@ -3,124 +3,110 @@
     <h3 class="eyebrow-label">{{ $t('tagging.single.keepWhich') }}</h3>
     <p class="text-body-medium text-medium-emphasis song-there__how">
       {{ $t('tagging.single.keepHow') }}
+      <template v-if="!hasRight">{{ $t('tagging.single.noneRight') }}</template>
     </p>
     <ul class="song-there__files">
-      <li v-for="one in files" :key="one.id" class="song-there__file">
-        <listen-button :song-id="one.id" :name="one.name" :load="() => songToHear(one.id)" />
+      <li v-for="one in there.files" :key="one.id" class="song-there__file">
+        <listen-button :song-id="one.id" :name="nameOf(one)" :load="() => songToHear(one.id)" />
         <button
           type="button"
           class="song-there__pick"
-          :class="{ 'song-there__pick--kept': stays(one.which) }"
-          :aria-pressed="stays(one.which)"
-          :disabled="disabled || (one.which === 'this' && locked)"
-          @click="$emit('keep', one.which)"
+          :class="{ 'song-there__pick--kept': stays(one) }"
+          :aria-pressed="stays(one)"
+          :disabled="disabled || isLocked(one)"
+          @click="$emit('keep', one.id)"
         >
           <span class="song-there__names">
-            <span class="text-body-medium song-there__name">{{ one.name }}</span>
+            <span class="text-body-medium song-there__name">{{ nameOf(one) }}</span>
+            <!-- What this one says is above, struck through. -->
+            <span v-if="one.id !== file.id" class="text-body-small">
+              {{ [one.artist, one.title].filter(Boolean).join(' - ') }}
+              <template v-if="one.album">· {{ one.album }}</template>
+            </span>
             <span class="text-body-small text-medium-emphasis">{{ one.path }}</span>
-            <span v-if="becomes(one.which)" class="text-body-small song-there__becomes">
-              <v-icon :icon="stays(one.which) ? 'mdi-check' : 'mdi-delete-outline'" size="16" />
-              {{ becomes(one.which) }}
+            <span v-if="keeps && keeps !== 'all'" class="text-body-small song-there__becomes">
+              <v-icon :icon="stays(one) ? 'mdi-check' : 'mdi-delete-outline'" size="16" />
+              {{ $t(`tagging.single.${stays(one) ? 'stays' : 'goes'}`) }}
             </span>
           </span>
           <span class="song-there__quality">
-            <span class="text-body-medium">{{ one.sounds }}</span>
+            <span class="text-body-medium">{{ soundsLike(one) }}</span>
             <span
               class="text-body-small"
-              :class="one.better ? 'text-success' : 'text-medium-emphasis'"
+              :class="differ && !one.worse ? 'text-success' : 'text-medium-emphasis'"
             >
-              {{
-                $t(
-                  `tagging.single.quality.${one.better ? 'better' : there.quality ? 'worse' : 'same'}`,
-                )
-              }}
+              {{ $t(`tagging.single.quality.${one.worse ? 'worse' : differ ? 'better' : 'same'}`) }}
             </span>
           </span>
         </button>
       </li>
     </ul>
+    <p v-if="losing.length" class="text-body-small text-warning song-there__losing">
+      {{ $t('tools.duplicates.losingReach', { names: losing.join(', ') }) }}
+    </p>
     <v-btn
       variant="text"
       rounded="pill"
       size="small"
-      :disabled="disabled || locked"
-      :aria-pressed="keeps === 'both'"
-      :prepend-icon="keeps === 'both' ? 'mdi-check' : undefined"
-      @click="$emit('keep', 'both')"
+      :disabled="disabled || locked.includes(file.id)"
+      :aria-pressed="keeps === 'all'"
+      :prepend-icon="keeps === 'all' ? 'mdi-check' : undefined"
+      @click="$emit('keep', 'all')"
     >
-      {{ $t('tagging.single.keepBoth') }}
+      {{ $t('tagging.single.keepAll') }}
     </v-btn>
   </div>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
-import type { FileQuality, SongElsewhere, TagFile } from '@/services/connect/tagging'
+import type { SongElsewhere, SongFile, TagFile } from '@/services/connect/tagging'
 import { songToHear } from '@/services/library/listening'
+import { withRightTags } from '@/services/library/songAssigning'
 import ListenButton from './ListenButton.vue'
 
-export type Kept = 'this' | 'other' | 'both'
-
-interface Shown {
-  which: 'this' | 'other'
-  id: string
-  name: string
-  path: string
-  sounds: string
-  better: boolean
-}
-
-/** A song with wrong tags beside the file that has the right ones: which of
- * the two is better, and a click on the one to be kept. Or both are, and it
- * gets an album of its own. */
+/** All files of a song with wrong tags: which are better, and a click on the
+ * one to be kept. Or all of them are, and it gets an album of its own. */
 export default {
   name: 'SongThere',
   components: { ListenButton },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     there: { type: Object as PropType<SongElsewhere>, required: true },
-    /** '' while neither is chosen. */
-    keeps: { type: String as PropType<Kept | ''>, default: '' },
+    /** The id of the one that is, `all`, or '' while nobody has said. */
+    keeps: { type: String, default: '' },
     disabled: { type: Boolean, default: false },
-    /** Its tags cannot be written, so it can only go. */
-    locked: { type: Boolean, default: false },
+    /** Those whose tags cannot be written. */
+    locked: { type: Array as PropType<string[]>, default: () => [] },
   },
   emits: {
-    keep: (which: Kept) => ['this', 'other', 'both'].includes(which),
+    keep: (which: string) => !!which,
   },
   computed: {
-    files(): Shown[] {
-      const { file, there } = this
-      const sounds = ({ format, bitrate }: FileQuality): string =>
-        bitrate ? `${format} · ${this.$n(bitrate)} kbit/s` : format
-      return [
-        {
-          which: 'this',
-          id: file.id,
-          name: this.$t('tagging.single.thisFile'),
-          path: file.path,
-          sounds: sounds(there.mine),
-          better: there.quality > 0,
-        },
-        {
-          which: 'other',
-          id: there.id,
-          name: this.$t('tagging.single.otherFile'),
-          path: there.path,
-          sounds: sounds(there),
-          better: there.quality < 0,
-        },
-      ]
+    hasRight(): boolean {
+      return !!withRightTags(this.there.files)
+    },
+    differ(): boolean {
+      return this.there.files.some(({ worse }) => worse)
+    },
+    losing(): string[] {
+      return this.there.files.find(({ id }) => id === this.keeps)?.losing ?? []
     },
   },
   methods: {
     songToHear,
-    stays(which: Kept): boolean {
-      return this.keeps === 'both' || this.keeps === which
+    nameOf({ id, tags }: SongFile): string {
+      return this.$t(`tagging.single.file.${id === this.file.id ? 'this' : tags}`)
     },
-    becomes(which: Kept): string {
-      if (!this.keeps || this.keeps === 'both') return ''
-      return this.$t(`tagging.single.${this.keeps === which ? 'stays' : 'goes'}`)
+    soundsLike({ format, bitrate }: SongFile): string {
+      return bitrate ? `${format} · ${this.$n(bitrate)} kbit/s` : format
+    },
+    stays({ id }: SongFile): boolean {
+      return this.keeps === 'all' || this.keeps === id
+    },
+    /** One that has the right tags already can stay all the same. */
+    isLocked({ id, tags }: SongFile): boolean {
+      return tags !== 'right' && this.locked.includes(id)
     },
   },
 }
@@ -195,6 +181,10 @@ export default {
 
 .song-there__name {
   font-weight: 600;
+}
+
+.song-there__losing {
+  margin-bottom: 6px;
 }
 
 .song-there__quality {

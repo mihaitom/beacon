@@ -850,20 +850,28 @@ export default {
       open: 'Elige una opción',
       keep: 'Se queda como está',
       clear: 'Se quitan el título, el artista, el álbum y la portada',
-      groups: { clear: 'Claras', there: 'Ya las tienes', open: 'Por elegir' },
+      groups: { clear: 'Claras', there: 'Repetidas', open: 'Por elegir' },
       gathered: '{done} de {total}',
       keepWhich: '¿Qué archivo quieres conservar?',
       keepHow:
-        'Haz clic en el que debe quedarse. Al guardar recibe las etiquetas correctas y el otro va a la papelera durante 30 días. Los favoritos, las listas y las reproducciones pasan también.',
-      keepBoth: 'Conservar ambos, este pertenece a otro álbum',
+        'Haz clic en el que debe quedarse. Al guardar recibe las etiquetas correctas y el resto va a la papelera durante 30 días. Los favoritos, las listas y las reproducciones pasan también.',
+      noneRight:
+        'Ninguno tiene con seguridad las etiquetas correctas, así que elige también el álbum.',
+      keepAll: 'Conservar todos, este pertenece a otro álbum',
+      keepBetter: 'Conservar el mejor | Conservar el mejor en las {n}',
+      thereHint:
+        'Tienes estas canciones varias veces. Haz clic en cada una en el archivo que debe quedarse, o conserva siempre el mejor. Donde no esté claro, la decisión queda para ti.',
+      file: {
+        this: 'Este archivo, con etiquetas equivocadas',
+        right: 'Ya lo tienes, con las etiquetas correctas',
+        unsure: 'Ya lo tienes, etiquetas sin confirmar por el sonido',
+        wrong: 'También está, igualmente con etiquetas equivocadas',
+      },
       stays: 'Se queda',
       goes: 'Va a la papelera',
       staysThis: 'Este se queda',
-      keepBetter: 'Conservar el mejor | Conservar el mejor en las {n}',
       dropN: 'un archivo a la papelera | {n} archivos a la papelera',
       droppedN: 'Un archivo movido a la papelera. | {n} archivos movidos a la papelera.',
-      thereHint:
-        'Tienes estas canciones dos veces: una con las etiquetas equivocadas y otra con las correctas. Haz clic en cada una en el archivo que debe quedarse, o conserva siempre el mejor.',
       notDropped: {
         gone: 'uno de los dos archivos ya no está',
         changed: 'uno de los dos archivos ha cambiado desde el último escaneo',
@@ -875,12 +883,11 @@ export default {
       staysOpen: 'Continúa aunque salgas de esta página, solo Beacon debe seguir abierto',
       tracks: 'Lista de canciones',
       notKept: 'Tu elección no se ha guardado',
-      thisFile: 'Este archivo, con etiquetas equivocadas',
-      otherFile: 'Ya lo tienes, con las etiquetas correctas',
       quality: { better: 'Mejor', worse: 'Peor', same: 'Igual de bueno' },
       thereBetter: 'Ya tienes una mejor',
       thereSame: 'Ya tienes una igual',
       thereWorse: 'Ya tienes una peor',
+      thereWrong: 'Repetida, etiquetas equivocadas',
       held: '{done} de {total} canciones escritas. La biblioteca está ocupada, por ejemplo con un escaneo. Continúa por sí sola.',
       whichSong: '¿Qué canción es?',
       whichAlbum: '¿De qué álbum?',
@@ -3350,9 +3357,10 @@ export default {
     deleted: {
       title: 'Papelera',
       intro:
-        'Las canciones borradas esperan aquí 30 días y hasta entonces se pueden recuperar con sus favoritos, valoraciones, reproducciones y lugares en listas. Después, o al vaciar la papelera, desaparecen para siempre.',
+        'Las canciones borradas esperan aquí 30 días y hasta entonces se pueden recuperar con sus favoritos, valoraciones, reproducciones y lugares en listas. Después, o al vaciar la papelera, desaparecen para siempre. De las copias sobrantes solo vuelve el archivo.',
       none: 'La papelera está vacía',
       dates: 'Borrada {deleted} · desaparece el {goes}',
+      duplicate: 'Copia sobrante, los favoritos y las reproducciones se quedan con la conservada',
       fileGone:
         'Su archivo está borrado definitivamente; la canción solo espera a que se envíen sus reproducciones.',
       restore: 'Recuperar',

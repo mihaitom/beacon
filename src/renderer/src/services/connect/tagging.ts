@@ -565,7 +565,7 @@ export interface FoundSong {
   /** There is no doubt which song it is, and nothing against the first album. */
   clear: boolean
   songs: SongAlbums[]
-  /** Another file of it, which has the right tags. */
+  /** The other files of it, if there are any. */
   elsewhere?: SongElsewhere
 }
 
@@ -576,17 +576,27 @@ export interface FileQuality {
   bitrate: number
 }
 
-export interface SongElsewhere extends FileQuality {
-  /** Of the file with the wrong tags. */
-  mine: FileQuality
-  /** 1 where that one is of better quality, -1 where it is of worse, 0 where
-   * they are about the same. */
-  quality: number
+/** One of several files of a song. */
+export interface SongFile extends FileQuality {
   id: string
   title: string
   artist: string
   album: string
   path: string
+  /** `right`: it was heard to be what they say. `unsure`: they name the
+   * recording, which nobody has heard. */
+  tags: 'right' | 'unsure' | 'wrong'
+  /** Than the best of them. */
+  worse: boolean
+  /** The accounts that see another one of the files but not this one. */
+  losing: string[]
+}
+
+export interface SongElsewhere {
+  /** The one asked about first. */
+  files: SongFile[]
+  /** The one to keep, going by quality. */
+  best: string
 }
 
 /** Whether AcoustID surely hears the song a file should be. */
