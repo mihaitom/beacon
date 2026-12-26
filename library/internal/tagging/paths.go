@@ -371,10 +371,6 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 			p.stay(s.Path, StaysAlbum, path.Dir(to))
 		case p.tree.device(path.Dir(s.Path)) != p.tree.device(path.Dir(to)):
 			p.stay(s.Path, StaysDisk, "")
-		case p.tree.same(s.Path, to):
-			// Only upper and lower case differ, where the disk knows no
-			// difference: it stays the same file.
-			right = append(right, s.Path)
 		default:
 			waiting = append(waiting, wish{s, to})
 		}
@@ -415,7 +411,7 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 
 func (p *planner) moveBeside(from, to, with string) {
 	to = p.tree.spelled(to)
-	if from == to || p.tree.same(from, to) {
+	if from == to {
 		return
 	}
 	if e, there := p.tree.entry(from); !there || !e.regular {
@@ -910,6 +906,9 @@ func (n *newPlaces) move(from, to string) error {
 	if err := makeDirs(filepath.Dir(dst), mode); err != nil {
 		return err
 	}
+	if fsmove.CaseOnly(src, dst) {
+		return fsmove.Recase(src, dst)
+	}
 	return fsmove.Rename(src, dst)
 }
 
@@ -960,6 +959,13 @@ func removeEmpty(root, dir string) {
 // hasMoved: a file recorded for moving is at its new place and gone from
 // the old one.
 func hasMoved(root string, f store.TagChangeFile) bool {
+	if fsmove.CaseOnly(f.Path, f.ToPath) {
+		// Either name may find the file: what counts is how it is written.
+		names := namesIn(ondisk.Path(root, path.Dir(f.ToPath)))
+		_, from := names[path.Base(f.Path)]
+		_, to := names[path.Base(f.ToPath)]
+		return to && !from
+	}
 	_, from := os.Lstat(ondisk.Path(root, f.Path))
 	_, to := os.Lstat(ondisk.Path(root, f.ToPath))
 	return errors.Is(from, os.ErrNotExist) && to == nil
@@ -1067,16 +1073,22 @@ func (t *tree) is(rel, there string) bool {
 	return one
 }
 
+// compare does not go by the inodes: an SMB mount may make them up, another
+// one for each way to write the name.
 func (t *tree) compare(rel, there string) bool {
-	a, errA := os.Lstat(filepath.Join(ondisk.Path(t.root, path.Dir(there)), path.Base(rel)))
-	b, errB := os.Lstat(ondisk.Path(t.root, there))
-	return errB != nil || (errA == nil && os.SameFile(a, b))
+	if _, err := lstat(ondisk.Path(t.root, there)); err != nil {
+		return true
+	}
+	if _, listed := t.entry(rel); listed {
+		return false // both are there
+	}
+	_, err := lstat(filepath.Join(ondisk.Path(t.root, path.Dir(there)), path.Base(rel)))
+	return err == nil
 }
 
-// same: two paths of one file, on a disk that knows no case.
-func (t *tree) same(a, b string) bool {
-	return strings.EqualFold(a, b) && path.Dir(a) == path.Dir(b) && t.is(b, a)
-}
+// lstat finds a file by its name in another case too where the disk does; a
+// test puts such a disk in its place.
+var lstat = os.Lstat
 
 // taken: a file or folder other than from is at rel, in whatever case.
 func (t *tree) taken(rel, from string) bool {

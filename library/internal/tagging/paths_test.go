@@ -512,3 +512,70 @@ func TestAnAlbumOfSeveralArtistsGoesToTheFirst(t *testing.T) {
 	e.rename()
 	e.isDisk("Dave/Duets/01 One.flac", "Dave/Duets/02 Two.flac", "Dave/Solo/01 Three.flac", "Iron & Wine/Duets/01 One.flac")
 }
+
+// withoutCase stands in for a share that finds a file by its name in any
+// case, each time as another inode.
+func withoutCase(t *testing.T) {
+	t.Helper()
+	var find func(p string) (string, bool)
+	find = func(p string) (string, bool) {
+		if _, err := os.Lstat(p); err == nil {
+			return p, true
+		}
+		dir, there := find(filepath.Dir(p))
+		if !there {
+			return "", false
+		}
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if strings.EqualFold(e.Name(), filepath.Base(p)) {
+				return filepath.Join(dir, e.Name()), true
+			}
+		}
+		return "", false
+	}
+	lstat = func(p string) (os.FileInfo, error) {
+		at, there := find(p)
+		if !there {
+			return nil, os.ErrNotExist
+		}
+		fi, err := os.Lstat(at)
+		return struct{ os.FileInfo }{fi}, err // no inode to compare
+	}
+	t.Cleanup(func() { lstat = os.Lstat })
+}
+
+// Another spelling of a folder is that folder there: its songs stay in it,
+// and only their own names change.
+func TestOnAShareWithoutCaseAFolderKeepsItsSpelling(t *testing.T) {
+	e := named(t, "{artist}/{title}")
+	e.song("abc/One.mp3", "One", "ABC", "Al", 1)
+	e.song("abc/two.mp3", "Two", "ABC", "Al", 2)
+	e.file("abc/two.lrc")
+	e.scan()
+	withoutCase(t)
+	if plan := e.plan(); plan.Right != 1 || len(plan.Moves) != 2 || len(plan.Stays) != 0 {
+		t.Fatalf("%+v", plan)
+	}
+	c := e.rename()
+	e.isDisk("abc/One.mp3", "abc/Two.mp3", "abc/Two.lrc")
+	e.undo(c.ID)
+	e.isDisk("abc/One.mp3", "abc/two.mp3", "abc/two.lrc")
+}
+
+func TestAChangeOfCaseCutOffHalfwayIsFinishedAtTheNextStart(t *testing.T) {
+	e := named(t, "{artist}/{title}")
+	e.song("X/song.mp3", "Song", "X", "One", 1)
+	e.scan()
+	id := e.ids()["X/song.mp3"]
+	c := store.TagChange{ID: store.NewID(), Kind: store.TagSave, What: store.ChangePaths, CreatedAt: 1}
+	e.ok(e.store.BeginTagChange(e.ctx, c))
+	e.ok(e.store.PlanTagChange(e.ctx, c.ID, []store.TagChangeFile{
+		{SongID: id, LibraryID: e.library(), Path: "X/song.mp3", ToPath: "X/Song.mp3"}}))
+	e.ok(os.Rename(e.path("X/song.mp3"), e.path("X/.beacon-case-Song.mp3")))
+	e.ok(e.job.Recover(e.ctx))
+	e.isDisk("X/Song.mp3")
+	if got := e.ids()["X/Song.mp3"]; got != id {
+		t.Errorf("the song is %q, not %q", got, id)
+	}
+}

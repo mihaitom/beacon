@@ -356,6 +356,11 @@ with that.
   get longer with every renaming.
 - Many shares do not tell upper from lower case. A folder there in another
   case is taken as it is, and two names that differ in case only count as one.
+  Whether a share does is told by the names it lists, not by inodes: some SMB
+  mounts make up another one for each spelling. A file's own name does get its
+  new case, by way of a third name, after waiting for the mount to forget the
+  old one (`fsmove.Recase`, tried on Samba). A folder's does not: "Afrojack" and
+  "AFROJACK" in the tags of two songs would rename it back and forth.
 - The path in the database changes with the file, so the song keeps its id
   without the scan having to recognise it.
 - Undone like tags, for 30 days, in the same history.

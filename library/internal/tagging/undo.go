@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagedit"
@@ -232,6 +235,12 @@ func (j *Job) settle(ctx context.Context, id string) error {
 			return nil // not mounted yet: settled at a later start
 		}
 		if !f.Written && f.ToPath != "" {
+			if fsmove.CaseOnly(f.Path, f.ToPath) {
+				dir := ondisk.Path(libs[i].Path, path.Dir(f.ToPath))
+				if err := fsmove.FinishRecase(filepath.Join(dir, path.Base(f.Path)), filepath.Join(dir, path.Base(f.ToPath))); err != nil {
+					return err
+				}
+			}
 			if !hasMoved(libs[i].Path, f) {
 				continue
 			}
