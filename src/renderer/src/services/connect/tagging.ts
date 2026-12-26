@@ -552,6 +552,8 @@ export interface SongOption {
 export interface SongAlbums {
   /** "Artist - Title". */
   song: string
+  /** Its first artist, or '' where that is not kept. */
+  by: string
   /** How many of the sound's recordings are that song; 0 for one searched
    * for by its name. */
   entries: number

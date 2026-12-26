@@ -888,6 +888,7 @@ export default {
       thereWrong: 'En double, mauvais tags',
       held: '{done} morceaux écrits sur {total}. La bibliothèque est occupée, par exemple par une analyse. Cela reprend tout seul.',
       whichSong: 'Quel morceau est-ce ?',
+      length: { fits: 'La durée correspond', longer: '{by} de plus', shorter: '{by} de moins' },
       whichAlbum: 'De quel album ?',
       entries: '{n} entrée sur {total} chez AcoustID | {n} entrées sur {total} chez AcoustID',
       byName: 'Trouvé par son nom',

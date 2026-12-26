@@ -1366,10 +1366,13 @@ def _name_of(song: dict) -> str:
 
 
 def _same_recorded_song(a: dict, b: dict) -> bool:
-    """By the title and one of the artists, where both name any: Madonna and
-    The Hangovers both have a "Sorry"."""
-    if not _same_title(a["title"], b["title"]):
-        return False
+    """By the title and one of the artists: Madonna and The Hangovers both
+    have a "Sorry"."""
+    return _same_title(a["title"], b["title"]) and _share_artist(a, b)
+
+
+def _share_artist(a: dict, b: dict) -> bool:
+    """Whether they have one of the artists in common, or one names none."""
     ours, theirs = a.get("artists") or [], b.get("artists") or []
     return (
         not ours

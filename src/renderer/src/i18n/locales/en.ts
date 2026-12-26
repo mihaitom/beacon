@@ -874,6 +874,7 @@ export default {
       thereWrong: 'There twice, wrong tags',
       held: '{done} of {total} songs written. The library is busy, with a scan for example. It goes on by itself.',
       whichSong: 'Which song is it?',
+      length: { fits: 'Length fits', longer: '{by} longer', shorter: '{by} shorter' },
       whichAlbum: 'From which album?',
       entries: '{n} of {total} entry at AcoustID | {n} of {total} entries at AcoustID',
       byName: 'Found by its name',

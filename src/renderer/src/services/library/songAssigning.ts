@@ -155,7 +155,7 @@ export function choiceKept(
   const same = found?.songs.find((one) => one.song === song)
   const named = same
     ? { ...same, options: [...same.options, option] }
-    : { song, entries: 0, fits: true, options: [option] }
+    : { song, by: '', entries: 0, fits: true, options: [option] }
   return { choice: { kind: 'song', option }, named }
 }
 

@@ -890,6 +890,7 @@ export default {
       thereWrong: 'Repetida, etiquetas equivocadas',
       held: '{done} de {total} canciones escritas. La biblioteca está ocupada, por ejemplo con un escaneo. Continúa por sí sola.',
       whichSong: '¿Qué canción es?',
+      length: { fits: 'La duración coincide', longer: '{by} más larga', shorter: '{by} más corta' },
       whichAlbum: '¿De qué álbum?',
       entries: '{n} de {total} entrada en AcoustID | {n} de {total} entradas en AcoustID',
       byName: 'Encontrada por el nombre',

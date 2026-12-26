@@ -884,6 +884,7 @@ export default {
       thereWrong: 'Più copie, tag sbagliati',
       held: '{done} brani scritti su {total}. La libreria è occupata, per esempio con una scansione. Riprende da sola.',
       whichSong: 'Che brano è?',
+      length: { fits: 'La durata coincide', longer: '{by} in più', shorter: '{by} in meno' },
       whichAlbum: 'Di quale album?',
       entries: '{n} di {total} voce su AcoustID | {n} di {total} voci su AcoustID',
       byName: 'Trovato dal nome',

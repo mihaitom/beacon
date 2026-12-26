@@ -106,6 +106,9 @@ def test_what_is_avoided_comes_last():
     assert listed(*releases, avoid_types=("Album",)) == [uid(1), uid(2)]
 
 
+HARBOURS = [(n, "Harbour", "The Piers") for n in range(1, 4)]
+
+
 @pytest.mark.parametrize(
     ("heard", "clear"),
     [
@@ -117,6 +120,13 @@ def test_what_is_avoided_comes_last():
         (sound((1, "Harbour (club mix)", "The Piers"), (2, "Harbour", "The Piers")), True),
         (sound((1, "One", "The Piers"), (2, "One More Time", "The Piers")), False),
         (sound((1, "One More Time", "The Piers"), (2, "One", "The Piers")), False),
+        # What is in brackets is about the version, whatever it says.
+        (sound((1, "Harbour", "The Piers"), (2, "Harbour (the vocals)", "The Piers")), True),
+        # Strays are each another song, and a doubt is one filed again and again.
+        (sound(*HARBOURS, (4, "Lanterns", "The Piers"), (5, "Gulls", "Somebody")), True),
+        (sound(*HARBOURS, (4, "Lanterns", "The Piers"), (5, "Lanterns", "The Piers")), False),
+        (sound(*HARBOURS, (4, "Harbour", "X"), (5, "Gulls", "Y"), (6, "Tide", "Z")), False),
+        (sound(*HARBOURS[:2], (4, "Lanterns", "The Piers")), False),
         # One without a name says nothing against it.
         (sound((1, "Harbour", "The Piers"), (2, "", "")), True),
     ],
@@ -140,11 +150,38 @@ async def test_a_single_stray_is_neither_a_doubt_nor_an_option(musicbrainz):
 
 
 async def test_a_recording_listed_several_times_counts_once(musicbrainz):
-    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1))]}
-    songs = [(n, "Harbour", "The Piers") for n in [*range(1, 11), 1, 1, 2, 2]]
+    musicbrainz[1]["recording"] = {"recordings": [recording(n, on(n)) for n in (1, 2)]}
+    # Three times as many as the other song only if counted again and again.
+    songs = [(n, "Harbour", "The Piers") for n in (1, 2, 1, 1, 2, 2)]
     heard = {"a": sound(*songs, (11, "Lanterns", "Somebody"))}
     found = await song_match.heard([file("a", seconds=200)], heard, Preferences())
-    assert found["a"]["clear"] is True
+    assert found["a"]["clear"] is False
+
+
+async def test_of_a_songs_versions_the_length_tells_which_it_is(musicbrainz):
+    plain, remix = (
+        "Only When the Harbour Sleeps",
+        "Only When the Harbour Sleeps (Dan the Gull remix)",
+    )
+    album, single = on(1), on(2, seconds=300)
+    album["media"][0]["track"][0]["title"] = plain
+    single["media"][0]["track"][0]["title"] = remix
+    recordings = [recording(1, album, title=plain), recording(2, single, title=remix)]
+    musicbrainz[1]["recording"] = {"recordings": recordings}
+    heard = sound((1, plain, "The Piers"), (2, remix, "The Piers"))
+    for seconds, first in ((200, plain), (300, remix)):
+        found = await song_match.heard([file("a", seconds=seconds)], {"a": heard}, Preferences())
+        assert found["a"]["clear"] is True
+        [song] = found["a"]["songs"]
+        assert (song["song"], song["entries"]) == (f"The Piers - {plain}", 2)
+        assert song["options"][0]["title"] == first
+
+
+async def test_a_stray_is_not_taken_where_the_song_itself_has_no_album(musicbrainz):
+    musicbrainz[1]["recording"] = {"recordings": [recording(4, on(4), title="Lanterns")]}
+    heard = sound(*HARBOURS, (4, "Lanterns", "The Piers"))
+    found = await song_match.heard([file("a", seconds=200)], {"a": heard}, Preferences())
+    assert found["a"]["clear"] is False
 
 
 async def test_all_files_are_asked_about_at_once(musicbrainz):
@@ -245,7 +282,8 @@ async def test_each_song_a_sound_may_be_has_albums_of_its_own(musicbrainz):
     songs = [(n, "Harbour", "The Piers") for n in range(1, 4)]
     heard = {"a": sound((4, "Lanterns", "The Piers"), *songs)}
     found = await song_match.heard([file("a", seconds=200)], heard, Preferences())
-    assert found["a"]["clear"] is False
+    # The one filed by mistake can still be looked at.
+    assert found["a"]["clear"] is True
     assert [(s["song"], s["entries"], len(s["options"])) for s in found["a"]["songs"]] == [
         ("The Piers - Harbour", 3, 3),
         ("The Piers - Lanterns", 1, 1),

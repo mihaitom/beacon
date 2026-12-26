@@ -396,7 +396,13 @@ describe('choiceKept', () => {
   it('puts an album no longer found beside the others of its song', () => {
     const of = (release: string) =>
       ({ release, track: 't', artist: 'A', title: 'Song', album: release }) as SongOption
-    const heard = { song: 'A - Song', entries: 7, fits: true, options: [of('r1'), of('r2')] }
+    const heard = {
+      song: 'A - Song',
+      by: 'A',
+      entries: 7,
+      fits: true,
+      options: [of('r1'), of('r2')],
+    }
     const kept = choiceKept({ kind: 'song', option: of('r9') }, { clear: true, songs: [heard] })!
     expect(kept.choice).toMatchObject({ kind: 'song', option: { release: 'r9' } })
     expect(kept.named).toMatchObject({ song: 'A - Song', entries: 7 })

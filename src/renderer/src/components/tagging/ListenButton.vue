@@ -52,7 +52,7 @@ export default {
       this.loading = true
       try {
         const songs = await loadForPreview(this.load)
-        if (songs) await usePlaybackStore().startTracksPreview(songs)
+        if (songs?.length) await usePlaybackStore().startTracksPreview(songs)
       } catch (error) {
         console.error('[listen] The song could not be loaded:', error)
         emitter.emit('toast', {

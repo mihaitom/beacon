@@ -59,31 +59,13 @@
       <template v-if="shown && forAlbum">
         <div>
           <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichSong') }}</h3>
-          <div class="song-detail__songs">
-            <button
-              v-for="song in songs"
-              :key="song.song"
-              type="button"
-              class="song-detail__song"
-              :class="{ 'song-detail__song--picked': song === shown }"
-              :aria-pressed="song === shown"
-              :disabled="busy"
-              @click="pickSong(song)"
-            >
-              <span class="text-body-medium song-detail__title">{{ song.song }}</span>
-              <span class="text-body-small text-medium-emphasis">
-                {{
-                  song.entries
-                    ? $t(
-                        'tagging.single.entries',
-                        { n: $n(song.entries), total: $n(entries) },
-                        entries,
-                      )
-                    : $t('tagging.single.byName')
-                }}
-              </span>
-            </button>
-          </div>
+          <song-choices
+            :songs="songs"
+            :picked="shown"
+            :duration="file.duration"
+            :disabled="busy"
+            @pick="pickSong"
+          />
         </div>
         <div>
           <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichAlbum') }}</h3>
@@ -93,6 +75,7 @@
                 <song-option-card
                   :option="option"
                   :song="shown.song"
+                  :duration="file.duration"
                   :picked="keyOf(option) === chosenKey"
                   :disabled="busy"
                   @click="$emit('choose', withAlbum(option), true)"
@@ -222,6 +205,7 @@ import { formatDuration } from '@/services/library/songFormat'
 import { fileName, valueText } from '@/services/library/tagEditing'
 import ListenButton from './ListenButton.vue'
 import SongAlbumTracks from './SongAlbumTracks.vue'
+import SongChoices from './SongChoices.vue'
 import SongOptionCard from './SongOptionCard.vue'
 import SongThere from './SongThere.vue'
 import SoundSays from './SoundSays.vue'
@@ -232,7 +216,7 @@ const OTHERS = ['keep', 'clear'] as const
  * albums. Keyed by the file, so what is typed is one file's. */
 export default {
   name: 'SongAssignDetail',
-  components: { ListenButton, SongAlbumTracks, SongOptionCard, SongThere, SoundSays },
+  components: { ListenButton, SongAlbumTracks, SongChoices, SongOptionCard, SongThere, SoundSays },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     choice: { type: Object as PropType<SongChoice>, required: true },
@@ -292,9 +276,6 @@ export default {
         ...this.named,
         ...heard.filter(({ song }) => !this.named.some((n) => n.song === song)),
       ]
-    },
-    entries(): number {
-      return this.songs.reduce((sum, { entries }) => sum + entries, 0)
     },
     /** Of several files of it: the id of the one that is kept, or `all`. */
     keeps(): string {
@@ -434,43 +415,6 @@ export default {
 
 .song-detail__step {
   margin-bottom: 8px;
-}
-
-.song-detail__songs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.song-detail__song {
-  appearance: none;
-  display: flex;
-  flex-direction: column;
-  max-width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--beacon-hairline);
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.song-detail__song:hover:not(:disabled) {
-  background: var(--beacon-hover);
-}
-
-.song-detail__song:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 1px;
-}
-
-.song-detail__song--picked {
-  border-color: rgba(var(--v-theme-primary), 0.45);
-  background: rgba(var(--v-theme-primary), 0.1);
 }
 
 .song-detail__album {

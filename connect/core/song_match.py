@@ -8,6 +8,7 @@ chosen for it, as for any album (tag_match.compared).
 """
 
 import asyncio
+import re
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
 from typing import NamedTuple
@@ -22,8 +23,10 @@ _MAX_SONGS = 4
 # As many as one question to MusicBrainz takes.
 _AT_ONCE = 60
 _MAX_OPTIONS = 12
-# Of the recordings filed under a sound, those that have to be one song.
-_CLEAR_SHARE = 0.9
+# Of the recordings filed under a sound, those of one song that make the rest
+# not worth showing.
+_ALONE_SHARE = 0.9
+_IN_BRACKETS = re.compile(r"\s*[(\[][^()\[\]]*[)\]]")
 # What makes a longer title a version of the song, not another one.
 _VERSIONS = tag_match._VERSION_WORDS | {"version", "radio", "remaster", "remastered"}
 # Seconds between two cuts of a song, less than between two editions.
@@ -37,7 +40,7 @@ class Shelves(NamedTuple):
     editions: tag_match.Library
     # Of one release.
     songs: Callable[[str], Awaitable[list[dict]]]
-    # Files with the right tags already, by the id of the one heard: asked
+    # All files of the songs heard, by the id of the one asked about: asked
     # with its AcoustID, its recordings and its length.
     heard: Callable[[list[dict]], Awaitable[dict[str, dict]]]
 
@@ -62,6 +65,7 @@ def _option(recording: dict, release: dict, track: dict) -> dict:
     return {
         "title": track.get("title") or recording.get("title") or "",
         "artist": tag_match._printed(tag_match._credit(recording)),
+        "by": next(map(tag_match._credit_name, tag_match._credit(recording)), ""),
         "length": (track.get("length") or recording.get("length") or 0) / 1000,
         "track": track["id"],
         "release": release["id"],
@@ -226,9 +230,12 @@ def _as_song(name: str, entries: int, listed: list[dict], duration: float) -> di
         return bool((option.get("there") or {}).get("double"))
 
     listed = sorted(listed, key=lambda o: (off(o), not o["ours"], double(o)))
-    listed = [{key: value for key, value in o.items() if key != "ours"} for o in listed]
+    by = listed[0]["by"]
+    listed = [{key: value for key, value in o.items() if key not in ("ours", "by")} for o in listed]
     return {
         "song": name or f"{listed[0]['artist']} - {listed[0]['title']}",
+        # Its first artist alone, as shops name it: to find a preview.
+        "by": by,
         "entries": entries,
         "fits": not off(listed[0]) and not double(listed[0]),
         "options": listed,
@@ -242,44 +249,70 @@ def _song_key(option: dict) -> str:
 def _same_song(title: str, other: str) -> bool:
     """Whether the other title is the song's, or a version of it: "One More
     Time" is none of "One"."""
-    song, key = tag_match._title_key(title)[0], tag_match._title_key(other)[0]
-    if key == song:
+    if tag_match._same_title(title, other):
         return True
-    return key.startswith(f"{song} ") and not _VERSIONS.isdisjoint(key[len(song) :].split())
+    # What is in brackets is about the version, whatever it says.
+    for one, two in ((title, other), (_bare(title), _bare(other))):
+        song, key = tag_match._title_key(one)[0], tag_match._title_key(two)[0]
+        if key == song:
+            return True
+        if key.startswith(f"{song} ") and not _VERSIONS.isdisjoint(key[len(song) :].split()):
+            return True
+    return False
+
+
+def _bare(title: str) -> str:
+    return _IN_BRACKETS.sub("", title).strip() or title
+
+
+def _by_song(sound: Sound) -> list[list[dict]]:
+    """The recordings filed under a sound by song, with all its versions, the
+    one with the most first. Each starts with the one that names the song."""
+    # AcoustID lists a recording once for each of its submissions.
+    left = list({s["id"]: s for s in sound.songs if s.get("title")}.values())
+    songs = []
+    while left:
+        alike = [
+            [one]
+            + [
+                s
+                for s in left
+                if s is not one
+                and _same_song(one["title"], s["title"])
+                and tag_match._share_artist(one, s)
+            ]
+            for one in left
+        ]
+        songs.append(max(alike, key=lambda song: (len(song), -len(song[0]["title"]))))
+        taken = {s["id"] for s in songs[-1]}
+        left = [s for s in left if s["id"] not in taken]
+    return songs
+
+
+def _is_one_song(sound: Sound, songs: list[list[dict]]) -> bool:
+    """Whether a sound is the first of these without a doubt. Now and then two
+    are filed under one, and which of them it is only a listener can tell. Of
+    800 sounds most had strays beside many recordings of the right song, but
+    each stray another song: so it is the next most frequent song that counts,
+    not only how many strays there are."""
+    if not songs or not sound.sure:
+        return False
+    most, *others = map(len, songs)
+    return most > sum(others) and most >= tag_match._STRAY * max(others, default=0)
 
 
 def _one_song(sound: Sound) -> set[str]:
-    """The recordings of the song a sound is without a doubt, or none. Now and
-    then two songs are filed under one, and which of them it is only a
-    listener can tell; a single stray among many says nothing."""
-    # AcoustID lists a recording once for each of its submissions.
-    songs = {s["id"]: s for s in sound.songs if s.get("title")}.values()
-    named = [
-        # By id: Puff Daddy is Diddy.
-        (s["id"], s["title"], {a.get("id") or a.get("name") for a in s.get("artists") or [{}]})
-        for s in songs
-    ]
-    if not named or not sound.sure:
-        return set()
-    [(artist, _)] = Counter(one for _, _, artists in named for one in artists).most_common(1)
-    same = max(
-        (
-            {id for id, other, artists in named if artist in artists and _same_song(title, other)}
-            for title in {title for _, title, _ in named}
-        ),
-        key=len,
-    )
-    return same if len(same) >= _CLEAR_SHARE * len(named) else set()
+    """The recordings of the song a sound is without a doubt, or none."""
+    songs = _by_song(sound)
+    return {s["id"] for s in songs[0]} if _is_one_song(sound, songs) else set()
 
 
 def _songs_of(sound: Sound) -> list[tuple[str, int, list[str]]]:
     """The songs a sound may be, likeliest first: the name, how many of its
     recordings are that song, and those to ask about."""
-    one = _one_song(sound)
-    if one:
-        songs = [[s for s in sound.songs if s["id"] in one]]
-    else:
-        songs = tag_match._filed_under(sound) or [sound.songs]
+    songs = _by_song(sound) or [sound.songs]
+    if _is_one_song(sound, songs) and len(songs[0]) >= _ALONE_SHARE * sum(map(len, songs)):
+        songs = songs[:1]
     out = []
     for at, entries in enumerate(songs[:_MAX_SONGS]):
         ids = tag_match._once([id for s in entries if (id := tag_match.mbid(s["id"]))])
@@ -326,15 +359,16 @@ async def heard(
     elsewhere = await _elsewhere(files, sounds, library)
     out = {}
     for file in files:
-        songs = []
-        for name, entries, ids in maybe.get(file.id, []):
+        songs, first = [], False
+        for at, (name, entries, ids) in enumerate(maybe.get(file.id, [])):
             recordings = [found[id] for id in ids if id in found]
             if listed := options(recordings, file.duration, preferences, shared, there):
                 listed = await _with_shelves(listed, there, library)
                 songs.append(_as_song(name, entries, listed, file.duration))
+                first = first or at == 0
         if songs:
             # The right song in another cut is for the user to pick.
-            clear = bool(_one_song(sounds[file.id])) and songs[0]["fits"]
+            clear = first and songs[0]["fits"] and bool(_one_song(sounds[file.id]))
             out[file.id] = {"clear": clear, "songs": songs}
             if file.id in elsewhere:
                 out[file.id]["elsewhere"] = elsewhere[file.id]
@@ -344,8 +378,8 @@ async def heard(
 async def _elsewhere(
     files: list[File], sounds: dict[str, Sound], library: Shelves | None
 ) -> dict[str, dict]:
-    """Which of the songs the library has under their right name already. Only
-    of those that are one song without a doubt."""
+    """Which of the songs the library has other files of. Only of those that
+    are one song without a doubt."""
     asked = [
         {
             "id": file.id,

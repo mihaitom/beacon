@@ -15,9 +15,7 @@
       <span v-else-if="there" class="text-body-small song-option__there">{{ there }}</span>
     </span>
     <v-icon v-if="picked" icon="mdi-check-circle" color="primary" size="20" />
-    <span class="text-body-small text-medium-emphasis song-option__time">
-      {{ formatDuration(option.length || null) }}
-    </span>
+    <length-compared :length="option.length" :file="duration" />
   </button>
 </template>
 
@@ -25,18 +23,20 @@
 import type { PropType } from 'vue'
 import type { SongOption } from '@/services/connect/tagging'
 import { releaseTypeName } from '@/services/library/releaseTypes'
-import { formatDuration } from '@/services/library/songFormat'
 import { fileName } from '@/services/library/tagEditing'
+import LengthCompared from './LengthCompared.vue'
 import ReleaseThumb from './ReleaseThumb.vue'
 
 /** An album a song came out on, by its main artist, and what the library has of it. */
 export default {
   name: 'SongOptionCard',
-  components: { ReleaseThumb },
+  components: { LengthCompared, ReleaseThumb },
   props: {
     option: { type: Object as PropType<SongOption>, required: true },
     /** The name the song goes by above; on the album it may have another. */
     song: { type: String, default: '' },
+    /** The file's, in seconds. */
+    duration: { type: Number, default: 0 },
     picked: { type: Boolean, default: false },
   },
   computed: {
@@ -61,7 +61,7 @@ export default {
         : this.$t('tagging.single.completes')
     },
   },
-  methods: { fileName, formatDuration },
+  methods: { fileName },
 }
 </script>
 
@@ -112,10 +112,5 @@ export default {
 
 .song-option__there {
   color: rgb(var(--v-theme-primary));
-}
-
-.song-option__time {
-  flex: none;
-  font-variant-numeric: tabular-nums;
 }
 </style>

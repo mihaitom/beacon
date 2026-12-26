@@ -92,6 +92,7 @@ const optionOf = (release: string, title = 'Song'): SongOption => ({
 
 const songOf = (options: SongOption[], change: Partial<SongAlbums> = {}): SongAlbums => ({
   song: 'Artist - Song',
+  by: 'Artist',
   entries: 3,
   fits: true,
   options,
