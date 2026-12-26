@@ -22,7 +22,7 @@ type HeardAs struct {
 // What is known of the tags of another file of a song.
 const (
 	TagsRight  = "right"  // it was heard to be what they say
-	TagsUnsure = "unsure" // they name the recording, which nobody has heard
+	TagsUnsure = "unsure" // nobody can say
 	TagsWrong  = "wrong"  // they name another song
 )
 
@@ -79,17 +79,17 @@ func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]S
 		var same []HeardAs
 		switch {
 		case other || asked[there.ID]:
-			// What its tags name says nothing.
 			there.Tags = TagsWrong
-			if sound != "" {
-				same = append(slices.Clone(sounds[sound]), mostlyHeard(heard, recordings)...)
-			}
 		case right:
 			there.Tags = TagsRight
-			same = append(slices.Clone(recordings[recording]), sounds[sound]...)
 		default:
 			there.Tags = TagsUnsure
-			same = recordings[recording]
+		}
+		if there.Tags != TagsWrong { // else what they name says nothing
+			same = append(same, recordings[recording]...)
+		}
+		if sound != "" {
+			same = append(append(same, sounds[sound]...), mostlyHeard(heard, recordings)...)
 		}
 		for _, song := range same {
 			if song.ID != there.ID && math.Abs(song.Duration-duration) <= sameLength && !slices.Contains(out[song.ID], there) {

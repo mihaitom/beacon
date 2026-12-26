@@ -32,8 +32,8 @@ func planned(t *testing.T) (string, []Move, journal, Journaled) {
 		rows["key "+name] = true
 	}
 	return root, moves, rows, Journaled{
-		Folder: ".aside",
-		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Folders: []string{".aside"},
+		Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Forget: func(_ context.Context, keys []string) error {
 			for _, k := range keys {
 				delete(rows, k)

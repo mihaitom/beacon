@@ -389,6 +389,22 @@ func TestOneOfTwoSongsPickedByHandTakesTheOthersHistory(t *testing.T) {
 	}
 }
 
+func TestAFileChangedSinceTheScanIsNotPutAsideByHand(t *testing.T) {
+	for _, changed := range []string{"A/Song.flac", "B/Song.mp3"} {
+		e := newResolveEnv(t)
+		keep, drop := e.add("A/Song.flac", "a"), e.add("B/Song.mp3", "b")
+		if err := os.WriteFile(filepath.Join(e.root, changed), []byte("another song altogether"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.job.KeepOneOf(e.ctx, keep, drop, direct); !errors.Is(err, ErrChanged) {
+			t.Errorf("%s: %v", changed, err)
+		}
+		if _, err := os.Stat(filepath.Join(e.root, "B/Song.mp3")); err != nil {
+			t.Errorf("%s: the other file went: %v", changed, err)
+		}
+	}
+}
+
 func TestResolvingCarriesEveryAccountsHistoryAndMovesTheFile(t *testing.T) {
 	e := newResolveEnv(t)
 	keep := e.add("A/Song.flac", "album-keep")

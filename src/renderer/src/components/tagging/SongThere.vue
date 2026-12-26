@@ -11,8 +11,8 @@
         <button
           type="button"
           class="song-there__pick"
-          :class="{ 'song-there__pick--kept': stays(one) }"
-          :aria-pressed="stays(one)"
+          :class="{ 'song-there__pick--kept': isKept(one) }"
+          :aria-pressed="isKept(one)"
           :disabled="disabled || isLocked(one)"
           @click="$emit('keep', one.id)"
         >
@@ -76,6 +76,8 @@ export default {
     /** The id of the one that is, `all`, or '' while nobody has said. */
     keeps: { type: String, default: '' },
     disabled: { type: Boolean, default: false },
+    /** Those that stay whichever is kept: they were given an album. */
+    spared: { type: Array as PropType<string[]>, default: () => [] },
     /** Those whose tags cannot be written. */
     locked: { type: Array as PropType<string[]>, default: () => [] },
   },
@@ -101,8 +103,11 @@ export default {
     soundsLike({ format, bitrate }: SongFile): string {
       return bitrate ? `${format} · ${this.$n(bitrate)} kbit/s` : format
     },
-    stays({ id }: SongFile): boolean {
+    isKept({ id }: SongFile): boolean {
       return this.keeps === 'all' || this.keeps === id
+    },
+    stays(one: SongFile): boolean {
+      return this.isKept(one) || this.spared.includes(one.id)
     },
     /** One that has the right tags already can stay all the same. */
     isLocked({ id, tags }: SongFile): boolean {

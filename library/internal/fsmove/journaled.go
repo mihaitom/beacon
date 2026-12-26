@@ -25,8 +25,8 @@ type Move struct {
 // in the transaction that records the change, so a row left over is a
 // change that never committed (Recover).
 type Journaled struct {
-	// Folder is where in a library the files are put aside.
-	Folder string
+	// Folders are where in a library the files are put aside.
+	Folders []string
 	// Forget removes rows from the journal, by key.
 	Forget func(ctx context.Context, keys []string) error
 	Log    *slog.Logger
@@ -67,7 +67,7 @@ func (j Journaled) Undo(ctx context.Context, moves []Move) {
 
 func (j Journaled) forget(ctx context.Context, keys []string) {
 	if err := j.Forget(ctx, keys); err != nil {
-		j.Log.Error("journal of moved files not cleared", "folder", j.Folder, "err", err)
+		j.Log.Error("journal of moved files not cleared", "folders", j.Folders, "err", err)
 	}
 }
 
@@ -118,8 +118,10 @@ func (j Journaled) Recover(ctx context.Context, pending []Move) error {
 func (j Journaled) libraryOf(m Move) (string, bool) {
 	sep := string(filepath.Separator)
 	for _, p := range []string{m.To, m.From} {
-		if i := strings.Index(p, sep+j.Folder+sep); i >= 0 {
-			return filepath.Clean(sep + p[:i]), true
+		for _, folder := range j.Folders {
+			if i := strings.Index(p, sep+folder+sep); i >= 0 {
+				return filepath.Clean(sep + p[:i]), true
+			}
 		}
 	}
 	return "", false

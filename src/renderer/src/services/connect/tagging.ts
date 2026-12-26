@@ -585,8 +585,7 @@ export interface SongFile extends FileQuality {
   artist: string
   album: string
   path: string
-  /** `right`: it was heard to be what they say. `unsure`: they name the
-   * recording, which nobody has heard. */
+  /** `right`: it was heard to be what they say. `unsure`: nobody can say. */
   tags: 'right' | 'unsure' | 'wrong'
   /** Than the best of them. */
   worse: boolean

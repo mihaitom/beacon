@@ -308,7 +308,7 @@ func planMoves(songs []store.DuplicateSong) ([]store.DuplicateMove, error) {
 // moves are the files moved into the duplicates folder, journaled by their
 // song.
 func (j *Job) moves() fsmove.Journaled {
-	return fsmove.Journaled{Folder: Folder, Forget: j.store.ForgetDuplicateMoves, Log: j.log, After: j.afterMove}
+	return fsmove.Journaled{Folders: []string{Folder}, Forget: j.store.ForgetDuplicateMoves, Log: j.log, After: j.afterMove}
 }
 
 // Recover puts back the files of decisions that never committed, at the

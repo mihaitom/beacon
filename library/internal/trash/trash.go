@@ -423,7 +423,7 @@ func (j *Job) EmptyDaily(ctx context.Context, guard func(func() error) error) {
 // moves are the files moved into the trash and out of it, journaled by
 // where they come from.
 func (j *Job) moves() fsmove.Journaled {
-	return fsmove.Journaled{Folder: Folder, Forget: j.store.ForgetTrashMoves, Log: j.log, After: j.afterMove}
+	return fsmove.Journaled{Folders: []string{Folder, duplicates.Folder}, Forget: j.store.ForgetTrashMoves, Log: j.log, After: j.afterMove}
 }
 
 // moveAll makes the planned moves; if one fails, those made go back.

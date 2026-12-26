@@ -25,8 +25,9 @@ import { useTaggingStore } from '@/stores/tagging'
  * somebody tagged as one album they are not from. */
 
 export type SongChoice =
-  /** Nobody has said yet, so nothing is done to it. */
-  | { kind: 'open' }
+  /** Nobody has said yet, so nothing is done to it. `stays`: but it is not to
+   * go for another file of the song. */
+  | { kind: 'open'; stays?: boolean }
   | { kind: 'keep' }
   /** There are several files of it, and nobody has said yet which one is to
    * be kept. */
@@ -63,6 +64,36 @@ export function suggestionFor(found: FoundSong | undefined): SongChoice {
   return option ? { kind: 'song', option } : { kind: 'open' }
 }
 
+/** Has the files of a song know of each other: one can be found with a song
+ * that was itself looked up without it. `here` are the songs of the list.
+ * Answers which have others now that they did not have. */
+export function linkFiles(
+  found: Readonly<Record<string, FoundSong>>,
+  here: ReadonlySet<string>,
+): Record<string, FoundSong> {
+  const linked: Record<string, FoundSong> = {}
+  for (const [id, { elsewhere }] of Object.entries(found)) {
+    for (const file of elsewhere?.files ?? []) {
+      if (file.id === id || !here.has(file.id)) continue
+      const other = linked[file.id] ?? found[file.id]
+      const known = other?.elsewhere?.files ?? []
+      if (known.some((one) => one.id === id) || known.length >= elsewhere!.files.length) continue
+      const files = [file, ...elsewhere!.files.filter((one) => one !== file)]
+      const group = { files, best: elsewhere!.best }
+      linked[file.id] = { ...(other ?? { clear: false, songs: [] }), elsewhere: group }
+    }
+  }
+  return linked
+}
+
+/** Whether a choice keeps its song's file, whatever is chosen for another
+ * file of the song. */
+export function staysPut(id: string, choice: SongChoice | undefined): boolean {
+  if (choice?.kind === 'open') return !!choice.stays
+  if (choice?.kind === 'one') return choice.keep === id
+  return !!choice && choice.kind !== 'there'
+}
+
 /** The best file to be kept; null where somebody has to look: accounts would
  * lose the song with it, or it is not clear which album it is from. */
 export function keepingBest({ clear, songs, elsewhere }: FoundSong): OneChoice | null {
@@ -85,8 +116,9 @@ export function doesSomething(choice: SongChoice): boolean {
   return choice.kind !== 'keep' && !isOpen(choice)
 }
 
-/** A choice as it is kept: only one that a save would act on. */
+/** A choice as it is kept: only one that a save would act on or heed. */
 export function choiceToKeep(choice: SongChoice): object | null {
+  if (choice.kind === 'open' && choice.stays) return choice
   if (!doesSomething(choice)) return null
   // Of the files only which they are: the rest may have changed by then.
   return choice.kind === 'one'
@@ -127,7 +159,7 @@ export function choiceKept(
   found: FoundSong | undefined,
 ): { choice: SongChoice; named?: SongAlbums } | null {
   const choice = kept as SongChoice | null | undefined
-  if (choice?.kind === 'clear') return { choice }
+  if (choice?.kind === 'clear' || (choice?.kind === 'open' && choice.stays)) return { choice }
   if (choice?.kind === 'one') {
     const files = found?.elsewhere?.files ?? []
     const ids = (some: readonly { id: string }[]) =>
@@ -138,25 +170,34 @@ export function choiceKept(
     // About other files it says nothing.
     if (!files.length || ids(files) !== ids(choice.files ?? [])) return null
     if (!files.some(({ id }) => id === choice.keep)) return null
-    const { option } = choice
+    const { option, named } = choice.option ? optionNow(choice.option, found) : {}
     const one: OneChoice = { kind: 'one', keep: choice.keep, files, ...(option ? { option } : {}) }
-    return isOpen(one) ? null : { choice: one }
+    return isOpen(one) ? null : { choice: one, ...(named ? { named } : {}) }
   }
   if (choice?.kind !== 'song' || !choice.option?.release) return null
-  const { release, track, artist, title } = choice.option
+  const { option, named } = optionNow(choice.option, found)
+  return { choice: { kind: 'song', option }, ...(named ? { named } : {}) }
+}
+
+/** An album chosen before, as it is now. */
+function optionNow(
+  before: SongOption,
+  found: FoundSong | undefined,
+): { option: SongOption; named?: SongAlbums } {
+  const { release, track, artist, title } = before
   // What the library has of the album may have changed since.
   const now = found?.songs
     .flatMap(({ options }) => options)
     .find((option) => option.release === release && option.track === track)
-  if (now) return { choice: { kind: 'song', option: now } }
-  const option: SongOption = { ...choice.option, there: undefined }
+  if (now) return { option: now }
+  const option: SongOption = { ...before, there: undefined }
   const song = `${artist} - ${title}`
   // One found under that name keeps its albums: a named one stands in for it.
   const same = found?.songs.find((one) => one.song === song)
   const named = same
     ? { ...same, options: [...same.options, option] }
     : { song, by: '', entries: 0, fits: true, options: [option] }
-  return { choice: { kind: 'song', option }, named }
+  return { option, named }
 }
 
 export interface Assigning {

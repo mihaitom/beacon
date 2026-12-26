@@ -347,13 +347,14 @@ func (s *Store) RecordRestore(ctx context.Context, id string, restored []TrashFi
 // backInPlace has a song be where its file is again: a duplicate's went along
 // with it (setAside).
 // Another missing song of that path gives it up: the file there is this one's.
+// It stays a missing song, so its new path is none in the trash (setAsideSong).
 func backInPlace(ctx context.Context, tx *sql.Tx, id string, f TrashFile) error {
 	rel, err := filepath.Rel(f.LibraryPath, f.From)
 	if err != nil {
 		return err
 	}
 	at := tags.NFC(filepath.ToSlash(rel))
-	if _, err := tx.ExecContext(ctx, `UPDATE song SET path = '`+DuplicatesFolder+`/' || id || '/' || path
+	if _, err := tx.ExecContext(ctx, `UPDATE song SET path = path || '.' || id
 		WHERE library_id = ? AND path = ? AND id != ? AND missing = 1`, f.LibraryID, at, id); err != nil {
 		return err
 	}

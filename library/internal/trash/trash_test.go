@@ -552,6 +552,11 @@ func TestADuplicatePutAsideComesBackToItsPlace(t *testing.T) {
 	}
 	os.Remove(e.at("B/Song.mp3"))
 	e.exec(`UPDATE song SET missing = 1 WHERE id = ?`, gone)
+	ann, err := e.st.CreateUser(e.ctx, "ann", "pw", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`INSERT INTO annotation (user_id, item_type, item_id, rating) VALUES (?, 'song', ?, 5)`, ann.ID, gone)
 
 	if err := e.job.Restore(e.ctx, other); err != nil {
 		t.Fatal(err)
@@ -566,6 +571,66 @@ func TestADuplicatePutAsideComesBackToItsPlace(t *testing.T) {
 	}
 	if err := e.job.Restore(e.ctx, keep); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("one never put aside: %v", err)
+	}
+	e.exec(`UPDATE song SET missing = 0 WHERE id = ?`, other) // as the next scan does
+	// The song that had its place is missing like any other, and no trash.
+	if _, err := e.job.Empty(e.ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	missing, err := e.st.MissingSongs(e.ctx, 0, 0, 10)
+	if err != nil || len(missing.Songs) != 1 || missing.Songs[0].ID != gone || missing.Songs[0].Held.Ratings != 1 {
+		t.Errorf("missing: %+v %v", missing, err)
+	}
+}
+
+func TestTheTrashListsDuplicatesAmongTheDeletedByWhenTheyWent(t *testing.T) {
+	e := newEnv(t)
+	keep, first, last, aside := e.song("A/Keep.mp3"), e.song("A/First.mp3"), e.song("A/Last.mp3"), e.song("B/Song.mp3")
+	back := e.song("C/Back.mp3")
+	dupes := duplicates.New(e.st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	for _, id := range []string{aside, back} {
+		if _, err := dupes.KeepOneOf(e.ctx, keep, id, func(f func() error) error { return f() }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, at := range map[string]int64{first: 1000, last: 3000} {
+		e.now = time.Unix(at, 0)
+		if _, err := e.delete(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.exec(`UPDATE trash_file SET moved_at = 2000 WHERE song_id = ?`, aside)
+	// Somebody put this one back by hand, and a scan found it.
+	e.exec(`UPDATE song SET missing = 0 WHERE id = ?`, back)
+	page, err := e.st.DeletedSongs(e.ctx, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, s := range page.Songs {
+		ids = append(ids, s.ID)
+	}
+	if want := []string{last, aside, first}; !slices.Equal(ids, want) || page.Total != 3 {
+		t.Errorf("listed %v (%d), not %v", ids, page.Total, want)
+	}
+}
+
+func TestARestoreCutShortWaitsWhileItsMusicIsOutOfReach(t *testing.T) {
+	for _, folder := range []string{Folder, duplicates.Folder} {
+		e := newEnv(t)
+		in, at := e.at(folder+"/B/Song.mp3"), e.file("B/Song.mp3")
+		e.st.PlanTrashMoves(e.ctx, []store.TrashMove{{From: in, To: at}}) // moved, never recorded
+		away := e.root + "-away"
+		os.Rename(e.root, away)
+		os.Mkdir(e.root, 0o755)
+		if err := e.job.Recover(e.ctx); !errors.Is(err, ondisk.ErrOutOfReach) {
+			t.Errorf("%s: %v", folder, err)
+		}
+		os.Remove(e.root)
+		os.Rename(away, e.root)
+		if err := e.job.Recover(e.ctx); err != nil || !exists(in) || exists(at) {
+			t.Errorf("%s: not undone, %v", folder, err)
+		}
 	}
 }
 

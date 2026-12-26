@@ -424,7 +424,9 @@ describe('TagSongsView', () => {
       await openAll(['a', 'b', 'c', 'd'])
       expect(rows()).toEqual(['a', 'b', 'c', 'd'])
       expect(saveButton(0)!.attributes('disabled')).toBeDefined()
-      await click(t('tagging.single.keepBetter', { n: 4 }, 4))
+      await click(t('tagging.single.keepBetter', { n: 2 }, 2))
+      // The others are for somebody to look at.
+      expect(wrapper.text()).not.toContain(t('tagging.single.keepBetter', { n: 2 }, 2))
       expect(row(0).props('choice')).toMatchObject({ kind: 'one', keep: 'a' })
       expect(row(1).props('choice')).toMatchObject({ kind: 'one', keep: 'x' })
       expect(row(2).props('choice').kind).toBe('there')
@@ -481,6 +483,65 @@ describe('TagSongsView', () => {
       await click(t('tagging.single.dropN', { n: 1 }, 1))
       const { a } = assigned().choices
       expect(a!.kind === 'one' && a!.files.map(({ id }) => id)).toEqual(['a', 'x'])
+    })
+
+    it('throws no file away that is to stay, with or without an album for it', async () => {
+      const double = { songs: 3, of: 3, double: 'B/x.mp3' }
+      const songs = [songOf([{ ...optionOf('r1'), there: double }])]
+      const files = (id: string, other: string) => ({
+        ...twice(id, [wrong(other), copy('x')]),
+        clear: false,
+        songs,
+      })
+      const all = { a: files('a', 'b'), b: files('b', 'a') }
+      found(all)
+      await openAll(['a', 'b'])
+      await click(t('tagging.single.file.right'), detail())
+      await show(1)
+      await click(t('tagging.single.keepAll'), detail())
+      expect(row(1).props('choice').kind).toBe('open')
+      const kept = Object.fromEntries(vi.mocked(chooseForSound).mock.calls) as Record<
+        string,
+        object
+      >
+      await show(0)
+      expect(detail().text().split(t('tagging.single.stays'))).toHaveLength(3)
+      const drops = () => {
+        const { a } = assigned().choices
+        return a!.kind === 'one' && a!.files.map(({ id }) => id)
+      }
+      await click(t('tagging.single.dropN', { n: 1 }, 1))
+      expect(drops()).toEqual(['a', 'x'])
+      // Nor another time.
+      wrapper.unmount()
+      vi.mocked(assignSongs).mockClear()
+      found(all)
+      await openAll(['a', 'b'], kept)
+      await click(t('tagging.single.dropN', { n: 1 }, 1))
+      expect(drops()).toEqual(['a', 'x'])
+    })
+
+    it('has a song know of the files that were only found with another one', async () => {
+      const there = { songs: 3, of: 12, double: '' }
+      const alone = { clear: true, songs: [songOf([{ ...optionOf('r1'), there }])] }
+      found({ a: twice('a', [wrong('b'), copy('x')]), b: alone })
+      await openAll(['a', 'b'])
+      expect(rows()).toEqual(['a', 'b'])
+      await click(t('tagging.single.file.right'), detail())
+      expect(row(1).props('choice')).toMatchObject({ kind: 'one', keep: 'x' })
+      await click(t('tagging.single.dropN', { n: 2 }, 2))
+      expect(Object.values(assigned().choices).map(({ kind }) => kind)).toEqual(['one', 'one'])
+    })
+
+    it('counts a song until its album is chosen too', async () => {
+      found({ a: { ...twice('a', [wrong('z')], 'a'), clear: false } })
+      await openAll(['a'])
+      const chip = () =>
+        wrapper.findAll('.v-chip').find((c) => c.text().includes(t('tagging.single.groups.there')))!
+      await click(t('tagging.single.file.this'), detail())
+      expect(chip().text()).toContain('1')
+      await click('Album r1', detail())
+      expect(chip().text()).toContain('0')
     })
 
     it('asks anew for the others once the one kept goes its own way', async () => {

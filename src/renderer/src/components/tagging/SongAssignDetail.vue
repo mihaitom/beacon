@@ -53,6 +53,7 @@
       :keeps="keeps"
       :disabled="busy"
       :locked="unwritable"
+      :spared="spared"
       @keep="keep"
     />
     <template v-if="!locked && !written">
@@ -227,6 +228,8 @@ export default {
     locked: { type: Boolean, default: false },
     /** The songs of the list that cannot be written. */
     unwritable: { type: Array as PropType<string[]>, default: () => [] },
+    /** Files of the song that stay whichever is kept. */
+    spared: { type: Array as PropType<string[]>, default: () => [] },
     busy: { type: Boolean, default: false },
     written: { type: Boolean, default: false },
     failure: { type: String, default: '' },
@@ -317,7 +320,8 @@ export default {
     withAlbum(option?: SongOption): SongChoice {
       const { choice } = this
       if (choice.kind === 'one') return { ...choice, option }
-      return option ? { kind: 'song', option } : { kind: 'open' }
+      if (option) return { kind: 'song', option }
+      return this.found?.elsewhere ? { kind: 'open', stays: true } : { kind: 'open' }
     },
     /** All can only stay with this one on another album. Where none has the
      * right tags, the album is still to be looked at. */
@@ -337,7 +341,8 @@ export default {
       if (keeps === 'all') return
       const options = this.songs.flatMap((song) => song.options)
       const option = options.find(({ there }) => !there?.double)
-      this.$emit('choose', option ? { kind: 'song', option } : { kind: 'open' }, false)
+      const all: SongChoice = option ? { kind: 'song', option } : { kind: 'open', stays: true }
+      this.$emit('choose', all, false)
     },
     /** With its likeliest album, unless something speaks against that. */
     pickSong(song: SongAlbums): void {

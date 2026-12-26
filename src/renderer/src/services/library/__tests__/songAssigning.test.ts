@@ -22,6 +22,7 @@ import { useTaggingStore } from '@/stores/tagging'
 import {
   assignSongs,
   choiceKept,
+  linkFiles,
   NotDropped,
   NotWritten,
   TrackGone,
@@ -407,5 +408,37 @@ describe('choiceKept', () => {
     expect(kept.choice).toMatchObject({ kind: 'song', option: { release: 'r9' } })
     expect(kept.named).toMatchObject({ song: 'A - Song', entries: 7 })
     expect(kept.named!.options.map(({ release }) => release)).toEqual(['r1', 'r2', 'r9'])
+  })
+
+  it('shows an album searched for by name again for one of several files too', () => {
+    const files = [
+      { id: 'a', tags: 'wrong' },
+      { id: 'b', tags: 'wrong' },
+    ] as SongFile[]
+    const option = { release: 'r9', track: 't', artist: 'A', title: 'Song' } as SongOption
+    const found = { clear: false, songs: [], elsewhere: { files, best: 'a' } }
+    const kept = choiceKept({ kind: 'one', keep: 'a', files, option }, found)!
+    expect(kept.choice).toMatchObject({ kind: 'one', option: { release: 'r9' } })
+    expect(kept.named!.options.map(({ release }) => release)).toEqual(['r9'])
+  })
+})
+
+describe('linkFiles', () => {
+  const of = (...ids: string[]) => ({
+    clear: true,
+    songs: [],
+    elsewhere: { files: ids.map((id) => ({ id })) as SongFile[], best: 'x' },
+  })
+  const ids = (found: Record<string, { elsewhere?: { files: SongFile[] } }>) =>
+    Object.entries(found).map(([id, one]) => `${id}: ${one.elsewhere!.files.map((f) => f.id)}`)
+
+  it('names each file of a song first for itself, also one nothing was found of', () => {
+    const found = { a: of('a', 'b', 'x'), b: { clear: true, songs: [] }, d: of('d', 'c', 'x') }
+    expect(ids(linkFiles(found, new Set('abcd')))).toEqual(['b: b,a,x', 'c: c,d,x'])
+  })
+
+  it('leaves alone what knows as many, and songs that are not in the list', () => {
+    const found = { a: of('a', 'b', 'x'), b: of('b', 'a', 'x') }
+    expect(linkFiles(found, new Set('ab'))).toEqual({})
   })
 })

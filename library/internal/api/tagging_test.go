@@ -280,10 +280,15 @@ func TestWhichOtherFilesOfASongThereAre(t *testing.T) {
 		{"sounding", "Lanterns", "", 199, "snd-4", "same"},
 		{"doubtful", "Lanterns", "", 199, "snd-5", "unsure"},
 		{"wrong too", "Wrong", "rec-6", 200, "", ""},
+		{"replaced", "Lanterns", "", 200, "snd-10", "unsure"},
 		// Heard as mostly rec-7, and as rec-8 once by mistake.
 		{"twin", "Wrong as well", "rec-9", 200, "snd-7", "other"},
 	} {
 		filed := `[]`
+		heardLong := one.duration
+		if one.id == "replaced" {
+			heardLong += 60
+		}
 		if one.id == "twin" {
 			filed = `[{"id": "REC-7"}, {"id": "rec-7b"}, {"id": "rec-7"}, {"id": "rec-8"}]`
 		}
@@ -293,7 +298,7 @@ func TestWhichOtherFilesOfASongThereAre(t *testing.T) {
 			one.id, one.title, one.recording, one.duration, e.presentSong())
 		if err == nil && one.sound != "" {
 			_, err = e.store.DB().Exec(`INSERT INTO song_sound (song_id, duration, acoustid, sure, songs, heard_at) VALUES (?, ?, ?, 1, ?, 0)`,
-				one.id, one.duration, one.sound, filed)
+				one.id, heardLong, one.sound, filed)
 			if err == nil {
 				_, err = e.store.DB().Exec(`INSERT INTO sound_check (song_id, title, artist, artists, recording, duration, verdict, checked_at)
 					SELECT id, title, artist, artists, mbz_recording_id, duration, ?, 0 FROM song WHERE id = ?`, one.verdict, one.id)
@@ -314,7 +319,8 @@ func TestWhichOtherFilesOfASongThereAre(t *testing.T) {
 		`"acoustid": "", "recordings": ["rec-9"]`:           "", // its tags name that, and are wrong
 		`"acoustid": "snd", "recordings": ["nothing"]`:      "", // only itself
 		`"acoustid": "", "recordings": [""]`:                "",
-		`"acoustid": "snd-5", "recordings": []`:             "", // nobody said that its tags are right
+		`"acoustid": "snd-5", "recordings": []`:             "doubtful unsure",
+		`"acoustid": "snd-10", "recordings": []`:            "", // heard before the file was another one
 		// Asked about as well, and no better than this one.
 		`"acoustid": "", "recordings": ["rec-6"]}, {"id": "wrong too", "duration": 200, "acoustid": "", "recordings": []`: "",
 	} {
