@@ -128,27 +128,26 @@ func TestOnlyPicturesAreTakenAsCovers(t *testing.T) {
 // Both write into the files, and measuring clears unfinished copies away.
 func TestMeasuringAndTaggingKeepOutOfEachOthersWay(t *testing.T) {
 	e := newEnv(t)
-	login := credentials(admin, adminPw)
-	const measure = `{"loudness": true, "overwrite": true}`
 	if err := e.own.tagGuard(func() error {
-		if code, out := e.do("POST", "/measure", login, measure); code != http.StatusConflict || out["error"] != KeyBusy {
-			t.Errorf("measuring while tags are written: %d %v", code, out)
+		if code, out := e.do("POST", "/measure", credentials(admin, adminPw), `{"loudness": true, "overwrite": true}`); code != http.StatusOK {
+			t.Errorf("measuring asked for while tags are written: %d %v", code, out)
+		}
+		time.Sleep(200 * time.Millisecond)
+		if st := e.own.measure.Status(); !st.Running || st.AtFiles {
+			t.Errorf("it does not wait: %+v", st)
 		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := e.do("POST", "/measure", login, measure); code != http.StatusOK {
-		t.Fatalf("measuring afterwards: %d %v", code, out)
-	}
-	if e.own.measure.Status().Running {
-		if err := e.own.tagGuard(func() error { return nil }); !errors.Is(err, scanner.ErrBusy) {
-			t.Errorf("tagging while measuring: %v", err)
-		}
-	}
 	for e.own.measure.Status().Running {
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
 	}
+	e.whileMeasuring(func() {
+		if err := e.own.tagGuard(func() error { return nil }); !errors.Is(err, scanner.ErrBusy) {
+			t.Errorf("tagging while a song is measured: %v", err)
+		}
+	})
 }
 
 func TestAChangeCountsWhatItLeftAlone(t *testing.T) {

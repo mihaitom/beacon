@@ -369,6 +369,7 @@ export default {
     songRadio: 'Song Radio',
     removeFromPlaylist: 'Remove from playlist',
     delete: {
+      songs: 'One song | {n} songs',
       menu: 'Delete',
       title: 'Delete one song? | Delete {n} songs?',
       titleNamed: 'Delete {name}?',
@@ -382,7 +383,6 @@ export default {
       loadFailed: 'Could not check what would be deleted: {error}',
       failed: 'Deleting failed: {error}',
       refused: {
-        busy: 'A scan, a measuring run, a duplicate search or another decision is running. Please try again in a moment.',
         read_only: 'The library is mounted read-only.',
         nothing: 'These songs are already gone.',
         move_failed: 'A file could not be moved; nothing was deleted. The log says why.',
@@ -514,6 +514,7 @@ export default {
     empty: 'Your server holds nothing about this track beyond what the list already shows.',
   },
   turns: {
+    noAnswer: 'No answer from the library. It may be done all the same.',
     title: 'Waiting to begin',
     for: {
       scan: 'Waiting for the scan',
@@ -525,7 +526,6 @@ export default {
     ahead: 'one change goes first | {n} changes go first',
     hint: 'You can close this window; it begins by itself. Keep Beacon open until then.',
     see: {
-      measure: 'See measuring',
       duplicates: 'See search',
     },
   },
@@ -2155,7 +2155,6 @@ export default {
       libraryDeleteTitle: 'Delete {name}?',
       libraryDeleteText:
         'Its songs leave Beacon, and with them the favourites, ratings and playlist entries everyone kept for them. The files stay where they are.',
-      libraryBusy: 'The library is being read or measured. Try again once that is done.',
       overlap: 'This folder lies inside another library, or holds one',
       libraryGone:
         'A library ticked here was deleted in the meantime. Check the choice and save again.',
@@ -3299,7 +3298,6 @@ export default {
       removedWaiting:
         'One song removed. Not yet, their plays still to be sent on: {waiting} | {n} songs removed. Not yet, their plays still to be sent on: {waiting}',
       more: 'Load more',
-      busy: 'A scan is running or a duplicate is being moved. Please try again in a moment.',
       loadFailed: 'The list could not be loaded: {error}',
       removeFailed: 'Removing failed: {error}',
       library: 'Library',
@@ -3322,8 +3320,6 @@ export default {
         'Not visible to {names}: what they had on the missing song is gone for them.',
       successorTake: 'Assign',
       successorTaken: '{title} took over the history.',
-      successorBusy:
-        'A scan, a measuring run, a duplicate search or another decision is running. Please try again in a moment.',
       successorGone: 'The song picked is no longer there.',
       successorFailed: 'Could not assign: {error}',
       successorLoadFailed: 'Could not load the suggestions: {error}',
@@ -3350,7 +3346,6 @@ export default {
       failed: 'That did not work: {error}',
       refused: {
         not_found: 'It was put back or removed meanwhile.',
-        busy: 'A scan, a measuring run, a duplicate search or another decision is running. Please try again in a moment.',
         occupied: 'A new file is at its old place. Move that away first.',
         trash_gone: 'Its file is no longer in the trash folder.',
         read_only: 'The library is mounted read-only.',
@@ -3711,8 +3706,6 @@ export default {
       listen: 'Listen: {what}',
       refused: {
         changed: 'A copy changed since the last scan. Try again after the next one.',
-        busy: 'A scan or measuring is running. Try again in a moment.',
-        running: 'The search is running. Try again when it is done.',
         move_failed: 'A file could not be moved; nothing changed. The log says why.',
       },
       failed: 'The library did not answer.',

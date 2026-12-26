@@ -1,6 +1,10 @@
 import { browserName, systemName } from '@/services/userAgent'
-import { ConnectApiError, fetchConnect } from './http'
+import { fetchConnect } from './http'
+import { ownLibraryErrorKey } from './ownLibraryError'
+import { postPatiently, type Turn } from './patiently'
 import type { LoginAccess } from './types'
+
+export { ownLibraryErrorKey } from './ownLibraryError'
 
 /** Beacon's own library's accounts, through connect (connect/routes/
  * own_library.py, library/internal/api/accounts.go). The library takes the
@@ -354,8 +358,9 @@ export function updateLibrary(
   })
 }
 
-export function deleteLibrary(id: number): Promise<unknown> {
-  return fetchConnect(`/own-library/libraries/${id}`, { method: 'DELETE' })
+/** Those with a `turn` wait for whatever is at the files (stores/turns.ts). */
+export function deleteLibrary(id: number, turn: Turn): Promise<object> {
+  return postPatiently(`/own-library/libraries/${id}`, undefined, turn, 'DELETE')
 }
 
 /** One kind of measured value in a library, in present songs, each in one
@@ -552,19 +557,19 @@ export function listDuplicates(filter: {
 
 /** Keeps one copy and moves the others into their library's duplicates
  * folder, every account's history going to the kept one. Refused with
- * `gone`, `changed`, `move_failed`, `busy` or `running`. */
+ * `gone`, `changed` or `move_failed`. */
 export function resolveDuplicates(
   groupId: string,
   keep: string,
+  turn: Turn,
 ): Promise<{ kept: DuplicateCopy; moved: string[] }> {
-  return fetchConnect(`/own-library/duplicates/${encodeURIComponent(groupId)}/resolve`, {
-    method: 'POST',
-    body: { keep },
-  })
+  const path = `/own-library/duplicates/${encodeURIComponent(groupId)}/resolve`
+  return postPatiently(path, { keep }, turn)
 }
 
 /** Keeps one of two songs that no search has to have found; nothing is moved
- * where the other is gone already. Refused as resolveDuplicates(). */
+ * where the other is gone already. Refused as resolveDuplicates(), and with
+ * `busy` or `running` while something else is at the files. */
 export function keepOneOf(
   keep: string,
   drop: string,
@@ -584,18 +589,6 @@ export function keepDuplicatesApart(groupId: string): Promise<{ done: boolean }>
 /** Lets the next search find the groups kept apart again. */
 export function forgetDuplicatesApart(): Promise<{ done: boolean }> {
   return fetchConnect('/own-library/duplicates/apart', { method: 'DELETE' })
-}
-
-/** The library's or connect's key for a refusal (`wrong_password`,
- * `user_exists`, `last_admin`, ...), or null for anything else. */
-export function ownLibraryErrorKey(error: unknown): string | null {
-  if (!(error instanceof ConnectApiError)) return null
-  const body = error.body
-  if (body !== null && typeof body === 'object' && 'detail' in body) {
-    const detail = (body as { detail?: unknown }).detail
-    return typeof detail === 'string' ? detail : null
-  }
-  return null
 }
 
 /** What the accounts keep about a song, or songs, over all of them. */
@@ -657,15 +650,14 @@ export function listSuccessors(songId: string, words = ''): Promise<{ songs: Suc
 }
 
 /** Hands a missing song's history to a present song and removes it.
- * Refused with `busy`, `not_found` or `successor_gone`. */
+ * Refused with `not_found` or `successor_gone`. */
 export function takeOverMissing(
   songId: string,
   successor: string,
+  turn: Turn,
 ): Promise<{ kept: DuplicateCopy; moved: string[] }> {
-  return fetchConnect(`/own-library/missing/${encodeURIComponent(songId)}/successor`, {
-    method: 'POST',
-    body: { song: successor },
-  })
+  const path = `/own-library/missing/${encodeURIComponent(songId)}/successor`
+  return postPatiently(path, { song: successor }, turn)
 }
 
 export interface MissingRemoved {
@@ -675,19 +667,16 @@ export interface MissingRemoved {
 }
 
 /** Forgets the given missing songs for good, with their marks, plays and
- * places. Refused with `busy` while a scan runs or the duplicates
- * resolver moves one of them. */
-export function removeMissing(ids: string[]): Promise<MissingRemoved> {
-  return fetchConnect('/own-library/missing/remove', { method: 'POST', body: { ids } })
+ * places. */
+export function removeMissing(ids: string[], turn: Turn): Promise<MissingRemoved> {
+  return postPatiently('/own-library/missing/remove', { ids }, turn)
 }
 
 /** The same for every missing song: asked for by name, never implied by
  * an empty list. */
-export function removeAllMissing(library = 0): Promise<MissingRemoved> {
-  return fetchConnect('/own-library/missing/remove', {
-    method: 'POST',
-    body: library ? { all: true, library } : { all: true },
-  })
+export function removeAllMissing(library: number, turn: Turn): Promise<MissingRemoved> {
+  const body = library ? { all: true, library } : { all: true }
+  return postPatiently('/own-library/missing/remove', body, turn)
 }
 
 /** What deleting songs and albums would take, asked before it is done. */
@@ -710,9 +699,12 @@ export function previewDelete(target: DeleteTarget): Promise<DeletePreview> {
 }
 
 /** Moves songs, and albums with all their songs, into their library's
- * trash. Refused with `busy`, `read_only`, `nothing` or `move_failed`. */
-export function deleteSongs(target: DeleteTarget): Promise<{ songs: number; files: number }> {
-  return fetchConnect('/own-library/songs/delete', { method: 'POST', body: target })
+ * trash. Refused with `read_only`, `nothing` or `move_failed`. */
+export function deleteSongs(
+  target: DeleteTarget,
+  turn: Turn,
+): Promise<{ songs: number; files: number }> {
+  return postPatiently('/own-library/songs/delete', target, turn)
 }
 
 /** A deleted song, its file in the trash until goesAt (Unix seconds). */
@@ -747,21 +739,22 @@ export function listDeleted(offset = 0): Promise<DeletedList> {
 }
 
 /** Puts a deleted song's file back; the next scan finds it. Refused with
- * `occupied`, `trash_gone`, `read_only`, `busy` or `not_found`. */
-export function restoreDeleted(id: string): Promise<{ restored: boolean }> {
-  return fetchConnect(`/own-library/deleted/${encodeURIComponent(id)}/restore`, { method: 'POST' })
+ * `occupied`, `trash_gone`, `read_only` or `not_found`. */
+export function restoreDeleted(id: string, turn: Turn): Promise<{ restored: boolean }> {
+  const path = `/own-library/deleted/${encodeURIComponent(id)}/restore`
+  return postPatiently(path, undefined, turn)
 }
 
 /** Deletes every file in the trash now, duplicates included. outOfReach
  * are files kept, their library's folder being empty (its share not
  * mounted). */
-export function emptyTrash(): Promise<{
+export function emptyTrash(turn: Turn): Promise<{
   files: number
   songs: number
   waiting: number
   outOfReach: number
 }> {
-  return fetchConnect('/own-library/deleted/empty', { method: 'POST' })
+  return postPatiently('/own-library/deleted/empty', undefined, turn)
 }
 
 /** How many of a kind came from the other server, and how many were found. */

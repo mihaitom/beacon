@@ -373,6 +373,7 @@ export default {
     songRadio: 'Radio du titre',
     removeFromPlaylist: 'Retirer de la playlist',
     delete: {
+      songs: 'Un titre | {n} titres',
       menu: 'Supprimer',
       title: 'Supprimer un morceau ? | Supprimer {n} morceaux ?',
       titleNamed: 'Supprimer {name} ?',
@@ -386,7 +387,6 @@ export default {
       loadFailed: 'Impossible de vérifier ce qui serait supprimé : {error}',
       failed: 'La suppression a échoué : {error}',
       refused: {
-        busy: 'Un scan, une mesure, une recherche de doublons ou une autre décision est en cours. Réessayez dans un instant.',
         read_only: 'La bibliothèque est montée en lecture seule.',
         nothing: 'Ces morceaux ne sont déjà plus là.',
         move_failed:
@@ -521,6 +521,7 @@ export default {
       'Votre serveur ne fournit rien de plus sur cette piste que ce que la liste affiche déjà.',
   },
   turns: {
+    noAnswer: 'Aucune réponse de la bibliothèque. Ce sera peut-être fait quand même.',
     title: 'En attente de démarrage',
     for: {
       scan: 'En attente de la fin de l’analyse',
@@ -532,7 +533,6 @@ export default {
     ahead: 'une modification passe avant | {n} modifications passent avant',
     hint: 'Vous pouvez fermer cette fenêtre, cela commencera tout seul. Gardez Beacon ouvert jusque-là.',
     see: {
-      measure: 'Voir la mesure',
       duplicates: 'Voir la recherche',
     },
   },
@@ -2196,7 +2196,6 @@ export default {
       libraryDeleteTitle: 'Supprimer {name} ?',
       libraryDeleteText:
         'Ses titres quittent Beacon, et avec eux les favoris, notes et entrées de playlist de tous les comptes. Les fichiers restent où ils sont.',
-      libraryBusy: 'La bibliothèque est en cours de lecture ou de mesure. Réessaie ensuite.',
       overlap: 'Ce dossier se trouve dans une autre bibliothèque, ou en contient une',
       libraryGone:
         'Une bibliothèque cochée ici a été supprimée entre-temps. Vérifiez la sélection et enregistrez à nouveau.',
@@ -3357,7 +3356,6 @@ export default {
       removedWaiting:
         'Un morceau retiré. Pas encore, leurs écoutes restent à transmettre : {waiting} | {n} morceaux retirés. Pas encore, leurs écoutes restent à transmettre : {waiting}',
       more: 'Charger plus',
-      busy: 'Un scan est en cours ou un doublon est en train d’être déplacé. Réessaie dans un instant.',
       loadFailed: 'Impossible de charger la liste : {error}',
       removeFailed: 'Échec du retrait : {error}',
       library: 'Bibliothèque',
@@ -3381,8 +3379,6 @@ export default {
         "Invisible pour {names} : ce qu'ils avaient sur le morceau manquant n'est plus à leur portée.",
       successorTake: 'Attribuer',
       successorTaken: "{title} a repris l'historique.",
-      successorBusy:
-        'Un scan, une mesure, une recherche de doublons ou une autre décision est en cours. Réessayez dans un instant.',
       successorGone: "Le morceau choisi n'est plus là.",
       successorFailed: "Échec de l'attribution : {error}",
       successorLoadFailed: 'Impossible de charger les suggestions : {error}',
@@ -3410,7 +3406,6 @@ export default {
       failed: 'Cela n’a pas fonctionné : {error}',
       refused: {
         not_found: 'Il a été remis en place ou retiré entre-temps.',
-        busy: 'Un scan, une mesure, une recherche de doublons ou une autre décision est en cours. Réessayez dans un instant.',
         occupied: 'Un nouveau fichier occupe son ancienne place. Déplacez-le d’abord.',
         trash_gone: 'Son fichier n’est plus dans le dossier de la corbeille.',
         read_only: 'La bibliothèque est montée en lecture seule.',
@@ -3785,8 +3780,6 @@ export default {
       listen: 'Écouter : {what}',
       refused: {
         changed: 'Une copie a changé depuis le dernier scan. Réessayez après le prochain.',
-        busy: 'Un scan ou une mesure est en cours. Réessayez dans un instant.',
-        running: 'La recherche est en cours. Réessayez quand elle sera terminée.',
         move_failed:
           "Un fichier n'a pas pu être déplacé ; rien n'a changé. Le journal indique pourquoi.",
       },

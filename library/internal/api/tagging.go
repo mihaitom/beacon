@@ -14,7 +14,6 @@ import (
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
-	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagedit"
 	"github.com/mihaitom/beacon/library/internal/tagging"
@@ -171,30 +170,16 @@ func (s *Server) tagsSave(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.inTurn(r, func(asked context.Context, guard tagging.Guard) (any, error) {
+	return s.inTurn(r, s.tagGuard, tagRefusal, func(asked context.Context, guard tagging.Guard) (any, error) {
 		id, err := s.tagging.Save(s.ctx, asked, guard, req)
 		return TagStarted{ID: id, State: store.TagRunning}, err
 	})
 }
 
-// tagGuard is decide with no measuring beside it, and none starting: that
-// writes into the same files, and clears away unfinished copies first.
+// tagGuard is decide with no album being measured beside it: that writes into
+// the same files.
 func (s *Server) tagGuard(f func() error) error {
-	return s.decide(func() error {
-		s.writing.Lock()
-		if s.measure.Status().Running {
-			s.writing.Unlock()
-			return scanner.ErrBusy
-		}
-		s.tagsWriting = true
-		s.writing.Unlock()
-		defer func() {
-			s.writing.Lock()
-			s.tagsWriting = false
-			s.writing.Unlock()
-		}()
-		return f()
-	})
+	return s.decide(func() error { return s.measure.Aside(f) })
 }
 
 func (s *Server) tagUndo(r *http.Request, _ *caller) (any, error) {
@@ -205,7 +190,7 @@ func (s *Server) tagUndo(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	target := r.PathValue("id")
-	return s.inTurn(r, func(asked context.Context, guard tagging.Guard) (any, error) {
+	return s.inTurn(r, s.tagGuard, tagRefusal, func(asked context.Context, guard tagging.Guard) (any, error) {
 		id, err := s.tagging.Undo(s.ctx, asked, guard, target, req.Confirm, "", false)
 		return TagStarted{ID: id, State: store.TagRunning}, err
 	})

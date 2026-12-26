@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/trash"
 )
@@ -88,41 +90,51 @@ type Deletion struct {
 	Files int `json:"files"`
 }
 
-// deleteSongs moves songs into their library's trash: refused while a
-// scan, a measuring, a duplicate search or a decision runs, and as a
-// whole when a library is read-only or a file cannot be moved.
+// deleteSongs moves songs into their library's trash: never beside a scan,
+// an album being measured, a duplicate search or a decision, and refused as
+// a whole when a library is read-only or a file cannot be moved.
+//
+// An album's songs are the ones it has when it is asked for: one that comes
+// into it while this waits was in nobody's question. Where they lie is read
+// when it begins.
 func (s *Server) deleteSongs(r *http.Request, _ *caller) (any, error) {
 	songs, err := s.deleteCandidates(r)
 	if err != nil {
 		return nil, err
 	}
-	// Measuring writes into files that are about to move.
-	if s.measure.Status().Running {
-		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
+	ids := make([]string, len(songs))
+	for i, t := range songs {
+		ids[i] = t.ID
 	}
-	var done trash.Deleted
-	err = s.decide(func() (err error) {
-		done, err = s.trash.Delete(r.Context(), songs)
-		return err
+	return s.inTurn(r, s.tagGuard, trashRefusal, func(_ context.Context, guard tagging.Guard) (any, error) {
+		var done trash.Deleted
+		err := guard(func() error {
+			songs, err := s.store.DeleteCandidates(s.ctx, ids, nil)
+			if err != nil {
+				return err
+			}
+			done, err = s.trash.Delete(s.ctx, songs)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		// The albums the songs leave are regrouped by a scan, once the
+		// deleting stops.
+		s.scanSoon()
+		return Deletion{Songs: done.Songs, Files: done.Files}, nil
 	})
-	if err := trashRefusal(err); err != nil {
-		return nil, err
-	}
-	// The albums the songs leave are regrouped by a scan, once the
-	// deleting stops.
-	s.scanSoon()
-	return Deletion{Songs: done.Songs, Files: done.Files}, nil
 }
 
 func trashRefusal(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case isBusy(err), errors.Is(err, store.ErrNotDeletable):
+	case isBusy(err):
 		return &Error{Status: http.StatusConflict, Key: KeyBusy}
 	case errors.Is(err, store.ErrNotFound):
 		return &Error{Status: http.StatusNotFound, Key: KeyNotFound}
-	case errors.Is(err, trash.ErrNothing):
+	case errors.Is(err, trash.ErrNothing), errors.Is(err, store.ErrNotDeletable):
 		return &Error{Status: http.StatusNotFound, Key: KeyNothing}
 	case errors.Is(err, trash.ErrReadOnly):
 		return &Error{Status: http.StatusConflict, Key: KeyReadOnly, Detail: err.Error()}
@@ -196,17 +208,16 @@ func (s *Server) deletedList(r *http.Request, _ *caller) (any, error) {
 
 // deletedRestore puts a song of the trash back, the next scan finding it.
 func (s *Server) deletedRestore(r *http.Request, _ *caller) (any, error) {
-	if s.measure.Status().Running {
-		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
-	}
-	err := s.decide(func() error { return s.trash.Restore(r.Context(), r.PathValue("id")) })
-	if err := trashRefusal(err); err != nil {
-		return nil, err
-	}
-	if s.setup.StartScan != nil {
-		s.setup.StartScan()
-	}
-	return map[string]bool{"restored": true}, nil
+	id := r.PathValue("id")
+	return s.inTurn(r, s.tagGuard, trashRefusal, func(_ context.Context, guard tagging.Guard) (any, error) {
+		if err := guard(func() error { return s.trash.Restore(s.ctx, id) }); err != nil {
+			return nil, err
+		}
+		if s.setup.StartScan != nil {
+			s.setup.StartScan()
+		}
+		return map[string]bool{"restored": true}, nil
+	})
 }
 
 // TrashEmptied answers POST /deleted/empty.
@@ -219,17 +230,21 @@ type TrashEmptied struct {
 }
 
 // deletedEmpty deletes every file in the trash now, duplicates included,
-// rather than 30 days after each was put there. Not refused while
+// rather than 30 days after each was put there. It does not wait for
 // measuring, unlike deleting and restoring: it touches only the trash
 // folders, whose files no song measured is in.
 func (s *Server) deletedEmpty(r *http.Request, _ *caller) (any, error) {
-	var done trash.Emptied
-	err := s.decide(func() (err error) {
-		done, err = s.trash.Empty(r.Context(), true)
-		return err
+	// What a change puts there while this waits was not in the question.
+	until := time.Now()
+	return s.inTurn(r, s.decide, trashRefusal, func(_ context.Context, guard tagging.Guard) (any, error) {
+		var done trash.Emptied
+		err := guard(func() (err error) {
+			done, err = s.trash.Empty(s.ctx, until)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		return TrashEmptied{Files: done.Files, Songs: done.Songs, Waiting: done.Waiting, OutOfReach: done.OutOfReach}, nil
 	})
-	if err := trashRefusal(err); err != nil {
-		return nil, err
-	}
-	return TrashEmptied{Files: done.Files, Songs: done.Songs, Waiting: done.Waiting, OutOfReach: done.OutOfReach}, nil
 }

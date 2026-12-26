@@ -371,6 +371,7 @@ export default {
     songRadio: 'Song-Radio',
     removeFromPlaylist: 'Aus Playlist entfernen',
     delete: {
+      songs: 'Ein Song | {n} Songs',
       menu: 'Löschen',
       title: 'Einen Song löschen? | {n} Songs löschen?',
       titleNamed: '{name} löschen?',
@@ -384,7 +385,6 @@ export default {
       loadFailed: 'Konnte nicht prüfen, was gelöscht würde: {error}',
       failed: 'Löschen fehlgeschlagen: {error}',
       refused: {
-        busy: 'Ein Scan, eine Messung, eine Duplikatsuche oder eine andere Entscheidung läuft. Bitte gleich noch einmal versuchen.',
         read_only: 'Die Bibliothek ist nur lesbar eingebunden.',
         nothing: 'Diese Songs sind schon weg.',
         move_failed:
@@ -521,6 +521,7 @@ export default {
     empty: 'Dein Server hat zu diesem Titel nichts über das hinaus, was die Liste schon zeigt.',
   },
   turns: {
+    noAnswer: 'Keine Antwort von der Bibliothek. Vielleicht wird es trotzdem gemacht.',
     title: 'Wartet auf den Start',
     for: {
       scan: 'Wartet auf den Scan',
@@ -532,7 +533,6 @@ export default {
     ahead: 'eine Änderung ist vorher dran | {n} Änderungen sind vorher dran',
     hint: 'Du kannst das Fenster schließen, es beginnt von selbst. Lass Beacon bis dahin offen.',
     see: {
-      measure: 'Zur Messung',
       duplicates: 'Zur Suche',
     },
   },
@@ -2204,8 +2204,6 @@ export default {
       libraryDeleteTitle: '{name} löschen?',
       libraryDeleteText:
         'Ihre Songs verschwinden aus Beacon, und mit ihnen Favoriten, Bewertungen und Playlist-Einträge aller Konten. Die Dateien bleiben, wo sie sind.',
-      libraryBusy:
-        'Die Bibliothek wird gerade eingelesen oder gemessen. Versuch es danach noch einmal.',
       overlap: 'Dieser Ordner liegt in einer anderen Bibliothek oder enthält eine',
       libraryGone:
         'Eine hier angehakte Bibliothek wurde inzwischen gelöscht. Auswahl prüfen und erneut speichern.',
@@ -3358,7 +3356,6 @@ export default {
       removedWaiting:
         'Ein Song entfernt. Noch nicht, weil ihre Wiedergaben erst übertragen werden: {waiting} | {n} Songs entfernt. Noch nicht, weil ihre Wiedergaben erst übertragen werden: {waiting}',
       more: 'Mehr laden',
-      busy: 'Gerade läuft ein Scan oder ein Duplikat wird verschoben. Bitte gleich noch einmal versuchen.',
       loadFailed: 'Die Liste ließ sich nicht laden: {error}',
       removeFailed: 'Entfernen fehlgeschlagen: {error}',
       library: 'Bibliothek',
@@ -3381,8 +3378,6 @@ export default {
         'Nicht sichtbar für {names}: Was sie am fehlenden Song hatten, ist danach für sie weg.',
       successorTake: 'Zuordnen',
       successorTaken: '{title} hat die Hördaten übernommen.',
-      successorBusy:
-        'Gerade läuft ein Scan, eine Messung, eine Duplikatsuche oder eine andere Entscheidung. Bitte gleich noch einmal versuchen.',
       successorGone: 'Der gewählte Song ist nicht mehr da.',
       successorFailed: 'Zuordnen fehlgeschlagen: {error}',
       successorLoadFailed: 'Die Vorschläge ließen sich nicht laden: {error}',
@@ -3410,7 +3405,6 @@ export default {
       failed: 'Das hat nicht geklappt: {error}',
       refused: {
         not_found: 'Er wurde inzwischen zurückgeholt oder entfernt.',
-        busy: 'Ein Scan, eine Messung, eine Duplikatsuche oder eine andere Entscheidung läuft. Bitte gleich noch einmal versuchen.',
         occupied: 'An seinem alten Platz liegt eine neue Datei. Die zuerst wegräumen.',
         trash_gone: 'Seine Datei liegt nicht mehr im Papierkorb-Ordner.',
         read_only: 'Die Bibliothek ist nur lesbar eingebunden.',
@@ -3782,8 +3776,6 @@ export default {
       refused: {
         changed:
           'Eine Kopie hat sich seit dem letzten Scan geändert. Nach dem nächsten Scan erneut versuchen.',
-        busy: 'Ein Scan oder eine Messung läuft. Gleich noch einmal versuchen.',
-        running: 'Die Suche läuft. Nach ihrem Ende erneut versuchen.',
         move_failed:
           'Eine Datei ließ sich nicht verschieben, es wurde nichts geändert. Der Grund steht im Log.',
       },

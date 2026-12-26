@@ -236,7 +236,7 @@ func TestEmptyingDeletesOnlyWhatIsDueAndRecorded(t *testing.T) {
 	}
 
 	e.now = e.now.Add(25 * 24 * time.Hour) // old and the duplicate 35 days, fresh 25
-	done, err := e.job.Empty(e.ctx, false)
+	done, err := e.job.Empty(e.ctx, e.now.Add(-Kept))
 	if err != nil || done.Files != 2 || done.Songs != 1 {
 		t.Fatalf("%+v %v", done, err)
 	}
@@ -252,7 +252,7 @@ func TestEmptyingDeletesOnlyWhatIsDueAndRecorded(t *testing.T) {
 		t.Error("the song emptied is still known")
 	}
 
-	done, err = e.job.Empty(e.ctx, true)
+	done, err = e.job.Empty(e.ctx, everything)
 	if err != nil || done.Files != 1 || done.Songs != 1 || !exists(stranger) {
 		t.Errorf("all now: %+v %v", done, err)
 	}
@@ -270,12 +270,12 @@ func TestASongWithPlaysToSendWaitsAfterItsFileWent(t *testing.T) {
 	if _, err := e.delete(id); err != nil {
 		t.Fatal(err)
 	}
-	done, err := e.job.Empty(e.ctx, true)
+	done, err := e.job.Empty(e.ctx, everything)
 	if err != nil || done.Files != 1 || done.Songs != 0 || done.Waiting != 1 {
 		t.Fatalf("%+v %v", done, err)
 	}
 	e.exec(`UPDATE play SET for_connect = 0`)
-	if done, _ = e.job.Empty(e.ctx, true); done.Songs != 1 {
+	if done, _ = e.job.Empty(e.ctx, everything); done.Songs != 1 {
 		t.Errorf("once sent: %+v", done)
 	}
 }
@@ -421,7 +421,7 @@ func TestASongWaitingAfterItsFileWentCannotBePutBack(t *testing.T) {
 	if page, _ := e.st.DeletedSongs(e.ctx, 0, 10); page.Songs[0].FileGone {
 		t.Error("gone before emptying")
 	}
-	if _, err := e.job.Empty(e.ctx, true); err != nil {
+	if _, err := e.job.Empty(e.ctx, everything); err != nil {
 		t.Fatal(err)
 	}
 	if page, _ := e.st.DeletedSongs(e.ctx, 0, 10); page.Total != 1 || !page.Songs[0].FileGone {
@@ -445,7 +445,7 @@ func TestAFolderWhereAFileWasRecordedIsLeftAndKeptOnRecord(t *testing.T) {
 	}
 	e.exec(`INSERT INTO trash_file (path, from_path, library_id, kind, batch, song_id, main, moved_at)
 		VALUES (?, ?, ?, 'deleted', 'b', '', 0, 1)`, dir, e.at("A/Song.mp3"), e.lib)
-	if _, err := e.job.Empty(e.ctx, true); err != nil {
+	if _, err := e.job.Empty(e.ctx, everything); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -510,7 +510,7 @@ func TestADuplicateMovedAsideGoesAfter30Days(t *testing.T) {
 
 	// The decision is dated by the real clock.
 	e.now = time.Now()
-	if done, err := e.job.Empty(e.ctx, false); err != nil || done.Files != 0 {
+	if done, err := e.job.Empty(e.ctx, e.now.Add(-Kept)); err != nil || done.Files != 0 {
 		t.Fatalf("before 30 days: %+v %v", done, err)
 	}
 	var moved int64
@@ -523,7 +523,7 @@ func TestADuplicateMovedAsideGoesAfter30Days(t *testing.T) {
 	if known(other) != 1 {
 		t.Error("forgotten while its file is there")
 	}
-	if done, err := e.job.Empty(e.ctx, false); err != nil || done.Files != 1 || exists(path) {
+	if done, err := e.job.Empty(e.ctx, e.now.Add(-Kept)); err != nil || done.Files != 1 || exists(path) {
 		t.Errorf("after: %+v %v", done, err)
 	}
 	if known(other) != 0 || known(keep) != 1 {
@@ -574,7 +574,7 @@ func TestADuplicatePutAsideComesBackToItsPlace(t *testing.T) {
 	}
 	e.exec(`UPDATE song SET missing = 0 WHERE id = ?`, other) // as the next scan does
 	// The song that had its place is missing like any other, and no trash.
-	if _, err := e.job.Empty(e.ctx, true); err != nil {
+	if _, err := e.job.Empty(e.ctx, everything); err != nil {
 		t.Fatal(err)
 	}
 	missing, err := e.st.MissingSongs(e.ctx, 0, 0, 10)
@@ -760,7 +760,7 @@ func TestTheTrashWaitsWhileItsMusicIsOutOfReach(t *testing.T) {
 	if err := e.job.Recover(e.ctx); !errors.Is(err, ondisk.ErrOutOfReach) {
 		t.Errorf("recover: %v", err)
 	}
-	if done, err := e.job.Empty(e.ctx, false); err != nil || done.OutOfReach != 1 || done.Songs != 0 {
+	if done, err := e.job.Empty(e.ctx, e.now.Add(-Kept)); err != nil || done.OutOfReach != 1 || done.Songs != 0 {
 		t.Errorf("emptied %+v %v", done, err)
 	}
 
@@ -772,7 +772,7 @@ func TestTheTrashWaitsWhileItsMusicIsOutOfReach(t *testing.T) {
 	if !exists(from) || exists(to) {
 		t.Error("the move cut short is not undone")
 	}
-	if done, err := e.job.Empty(e.ctx, false); err != nil || done.Files != 1 || done.Songs != 1 {
+	if done, err := e.job.Empty(e.ctx, e.now.Add(-Kept)); err != nil || done.Files != 1 || done.Songs != 1 {
 		t.Errorf("emptied %+v %v", done, err)
 	}
 	if exists(e.at(".beacon-deleted/A/Gone.mp3")) {
@@ -791,7 +791,7 @@ func TestAFileRecordedOutsideTheTrashIsLeftAndKeptOnRecord(t *testing.T) {
 	outside := e.file("Elsewhere/Song.mp3")
 	e.exec(`UPDATE trash_file SET path = ?`, outside)
 	e.now = e.now.Add(31 * 24 * time.Hour)
-	if _, err := e.job.Empty(e.ctx, true); err != nil {
+	if _, err := e.job.Empty(e.ctx, everything); err != nil {
 		t.Fatal(err)
 	}
 	var files, songs int
@@ -820,3 +820,6 @@ func TestALooseSongDeletedWithAnAlbumLetsTheAlbumsFolderGo(t *testing.T) {
 		t.Error("the cover is not in the trash")
 	}
 }
+
+// everything: a time after whatever was put aside.
+var everything = time.Unix(1<<40, 0)

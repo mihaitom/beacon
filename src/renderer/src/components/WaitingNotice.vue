@@ -26,7 +26,6 @@ import { waitingWords } from './waitingWords'
 
 /** What can take long, and the tool it is stopped in. */
 const TOOLS: Partial<Record<WaitingAction['waiting']['for'], string>> = {
-  measure: 'measure',
   duplicates: 'duplicates',
 }
 

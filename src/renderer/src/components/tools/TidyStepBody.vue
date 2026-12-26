@@ -194,6 +194,7 @@ import {
   type DuplicateGroup,
   type DuplicateSearch,
 } from '@/services/connect/ownLibrary'
+import { isOutcomeUnknown } from '@/services/connect/patiently'
 import { bulkGroup, isOpen, type BulkAlbum, type BulkRun } from '@/services/connect/tagBulk'
 import { describeTagError, describeTagRefusal, type AlbumGap } from '@/services/connect/tagging'
 import {
@@ -213,6 +214,7 @@ import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
 import { useTidyStepsStore } from '@/stores/tidySteps'
+import { isCalledOff, useTurnsStore } from '@/stores/turns'
 import SoundCheckPanel from './SoundCheckPanel.vue'
 import TagBulkProgress from './TagBulkProgress.vue'
 import ToolProgress from './ToolProgress.vue'
@@ -526,7 +528,10 @@ export default {
         await call()
         return true
       } catch (error) {
-        this.failure = describeTagError(error, this.$t)
+        if (isCalledOff(error)) return false
+        this.failure = isOutcomeUnknown(error)
+          ? this.$t('turns.noAnswer')
+          : describeTagError(error, this.$t)
         return false
       } finally {
         this.busy = ''
@@ -535,8 +540,11 @@ export default {
     async fillIn({ id }: BulkAlbum): Promise<void> {
       await this.run(`fix ${id}`, () => useTagBulkStore().write([id], 'missing'))
     },
-    async keep({ id }: DuplicateGroup, song: string): Promise<void> {
-      await this.run(`fix ${id}`, () => resolveDuplicates(id, song))
+    async keep({ id, songs }: DuplicateGroup, song: string): Promise<void> {
+      const name = songs.find((one) => one.id === song)?.title ?? ''
+      await this.run(`fix ${id}`, () =>
+        useTurnsStore().take(name, (turn) => resolveDuplicates(id, song, turn)),
+      )
       // Refused may mean that it was decided elsewhere.
       this.$emitter.emit('duplicatesChanged')
     },

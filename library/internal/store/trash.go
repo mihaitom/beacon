@@ -362,12 +362,11 @@ func backInPlace(ctx context.Context, tx *sql.Tx, id string, f TrashFile) error 
 	return err
 }
 
-// DueTrash are the files put aside at or before before; all of them with
-// all.
-func (s *Store) DueTrash(ctx context.Context, before int64, all bool) ([]TrashFile, error) {
+// DueTrash are the files put aside at or before before.
+func (s *Store) DueTrash(ctx context.Context, before int64) ([]TrashFile, error) {
 	return scanTrashFiles(s.db.QueryContext(ctx, `SELECT `+trashFileColumns+`
 		FROM trash_file t JOIN library l ON l.id = t.library_id
-		WHERE ?1 OR t.moved_at <= ?2 ORDER BY t.path`, all, before))
+		WHERE t.moved_at <= ? ORDER BY t.path`, before))
 }
 
 // ForgetTrashFiles drops the records of files deleted, or found gone.
@@ -381,24 +380,24 @@ func (s *Store) ForgetTrashFiles(ctx context.Context, paths []string) error {
 }
 
 // RemoveEmptiedDeleted forgets for good the deleted songs whose files are
-// gone from the trash: deleted at or before before, or any with all; and
-// the duplicates whose files are, which have no history left. Like
+// gone from the trash: deleted at or before before; and the duplicates
+// whose files are, which have no history left. Like
 // RemoveMissing it leaves a song with plays still to be sent, and answers
 // how many went and how many wait.
-func (s *Store) RemoveEmptiedDeleted(ctx context.Context, before int64, all bool) (removed, waiting int, err error) {
+func (s *Store) RemoveEmptiedDeleted(ctx context.Context, before int64) (removed, waiting int, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, 0, err
 	}
 	defer tx.Rollback()
-	where := `((s.deleted_at != 0 AND (?1 OR s.deleted_at <= ?2))
+	where := `((s.deleted_at != 0 AND s.deleted_at <= ?1)
 			OR (s.missing = 1 AND ` + setAsideSong + `))
 		AND NOT EXISTS (SELECT 1 FROM trash_file t WHERE t.song_id = s.id)`
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM song s WHERE `+where+` AND `+waitingPlay,
-		all, before).Scan(&waiting); err != nil {
+		before).Scan(&waiting); err != nil {
 		return 0, 0, err
 	}
-	gone, err := stringColumn(ctx, tx, `SELECT s.id FROM song s WHERE `+where+` AND NOT `+waitingPlay, all, before)
+	gone, err := stringColumn(ctx, tx, `SELECT s.id FROM song s WHERE `+where+` AND NOT `+waitingPlay, before)
 	if err != nil || len(gone) == 0 {
 		return 0, waiting, err
 	}

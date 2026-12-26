@@ -64,8 +64,10 @@ import {
   type DeletedList,
   type DeletedSong,
 } from '@/services/connect/ownLibrary'
+import { isOutcomeUnknown } from '@/services/connect/patiently'
 import { formatNumber } from '@/services/library/statsFormat'
 import { emitter } from '@/emitter'
+import { isCalledOff, useTurnsStore } from '@/stores/turns'
 import { describeHeld } from './held'
 import ToolHead from './ToolHead.vue'
 import WorkRow from './WorkRow.vue'
@@ -74,14 +76,7 @@ import WorkRow from './WorkRow.vue'
 const EMPTY = '*'
 
 /** Refusals of a restore the section words itself. */
-const REFUSALS = [
-  'busy',
-  'occupied',
-  'trash_gone',
-  'read_only',
-  'move_failed',
-  'not_found',
-] as const
+const REFUSALS = ['occupied', 'trash_gone', 'read_only', 'move_failed', 'not_found'] as const
 
 /**
  * Songs deleted from the library (docs/plans/own-library.md, "Deleting
@@ -140,6 +135,12 @@ export default {
     say(level: 'success' | 'information' | 'error', message: string): void {
       emitter.emit('toast', { level, title: this.$t('tools.deleted.title'), message })
     },
+    failed(error: unknown): void {
+      const why = isOutcomeUnknown(error)
+        ? this.$t('turns.noAnswer')
+        : this.$t('tools.deleted.failed', { error: String(error) })
+      this.say('error', why)
+    },
     async load(): Promise<void> {
       try {
         const list = await listDeleted()
@@ -166,14 +167,15 @@ export default {
     async restore(song: DeletedSong): Promise<void> {
       this.busy = song.id
       try {
-        await restoreDeleted(song.id)
+        await useTurnsStore().take(song.title, (turn) => restoreDeleted(song.id, turn))
         this.say('success', this.$t('tools.deleted.restored', { title: song.title }))
         await this.load()
       } catch (error) {
+        if (isCalledOff(error)) return
         const key = ownLibraryErrorKey(error)
         if ((REFUSALS as readonly (string | null)[]).includes(key))
           this.say('information', this.$t(`tools.deleted.refused.${key}`))
-        else this.say('error', this.$t('tools.deleted.failed', { error: String(error) }))
+        else this.failed(error)
         if (key === 'not_found' || key === 'trash_gone') await this.load()
       } finally {
         this.busy = null
@@ -190,7 +192,7 @@ export default {
       if (!sure) return
       this.busy = EMPTY
       try {
-        const done = await emptyTrash()
+        const done = await useTurnsStore().take(this.$t('tools.deleted.empty'), emptyTrash)
         const lines = [
           done.waiting
             ? this.$t(
@@ -210,9 +212,7 @@ export default {
         this.say(done.outOfReach ? 'information' : 'success', lines.filter(Boolean).join(' '))
         await this.load()
       } catch (error) {
-        if (ownLibraryErrorKey(error) === 'busy')
-          this.say('information', this.$t('tools.deleted.refused.busy'))
-        else this.say('error', this.$t('tools.deleted.failed', { error: String(error) }))
+        if (!isCalledOff(error)) this.failed(error)
       } finally {
         this.busy = null
       }

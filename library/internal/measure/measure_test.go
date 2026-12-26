@@ -2,8 +2,10 @@ package measure
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -45,7 +47,7 @@ func newFixture(t *testing.T, cfg Config) *fixture {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	sc := scanner.New(st, 2, log)
-	cfg.FFmpeg = "ffmpeg"
+	cfg.FFmpeg = cmp.Or(cfg.FFmpeg, "ffmpeg")
 	return &fixture{t: t, root: root, store: st, scan: sc, job: New(st, func() bool { return false }, cfg, log)}
 }
 
@@ -559,5 +561,179 @@ func TestAPauseWithNothingRunningHoldsNothingUp(t *testing.T) {
 	defer cancel()
 	if err := f.job.Run(ctx, Request{Loudness: true}); err != nil || f.job.Status().Written != 1 {
 		t.Errorf("%v, status %+v", err, f.job.Status())
+	}
+}
+
+// held has the songs measured one at a time, each waiting for a word: begun
+// answers when one is being measured, next lets it go on.
+func held(t *testing.T) (cfg Config, begun func(*fixture), next func()) {
+	t.Helper()
+	real, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	at, on := filepath.Join(dir, "at"), filepath.Join(dir, "on")
+	script := "#!/bin/sh\n: > '" + at + "'\nwhile ! mv '" + on + "' '" + on + ".used' 2>/dev/null; do sleep 0.01; done\nexec '" + real + "' \"$@\"\n"
+	path := filepath.Join(dir, "ffmpeg")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	begun = func(f *fixture) {
+		t.Helper()
+		for until := time.Now().Add(10 * time.Second); os.Remove(at) != nil; time.Sleep(time.Millisecond) {
+			if time.Now().After(until) {
+				t.Fatalf("no song is measured: %+v", f.job.Status())
+			}
+		}
+	}
+	next = func() {
+		if err := os.WriteFile(on, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scanPoll, yieldFor = time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() { scanPoll, yieldFor = time.Second, 1500*time.Millisecond })
+	return Config{FFmpeg: path, Workers: 1}, begun, next
+}
+
+func (f *fixture) over() Status {
+	f.t.Helper()
+	for until := time.Now().Add(10 * time.Second); f.job.Status().Running; time.Sleep(time.Millisecond) {
+		if time.Now().After(until) {
+			f.t.Fatalf("never over: %+v", f.job.Status())
+		}
+	}
+	return f.job.Status()
+}
+
+// getIn tries as a waiting change does.
+func (f *fixture) getIn(change func()) {
+	f.t.Helper()
+	for until := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		err := f.job.Aside(func() error { change(); return nil })
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, scanner.ErrBusy) || time.Now().After(until) {
+			f.t.Fatal(err)
+		}
+	}
+}
+
+var loud = Request{Loudness: true}
+
+func TestAChangeGetsInBetweenTwoSongs(t *testing.T) {
+	cfg, begun, next := held(t)
+	f := newFixture(t, cfg)
+	a, b := f.tone("A/1.mp3", "A", 1, 6), f.tone("A/2.mp3", "A", 2, 6)
+	f.scanNow()
+	if err := f.job.Start(context.Background(), loud); err != nil {
+		t.Fatal(err)
+	}
+	begun(f)
+	if err := f.job.Aside(func() error { t.Error("let in beside a song"); return nil }); !errors.Is(err, scanner.ErrBusy) {
+		t.Fatalf("beside a song: %v", err)
+	}
+	next()
+	f.getIn(func() {
+		if st := f.job.Status(); st.AtFiles || !st.Running || st.AlbumsDone != 0 {
+			t.Errorf("while the change runs: %+v", st)
+		}
+	})
+	// The first song is not measured again.
+	begun(f)
+	next()
+	if st := f.over(); st.Written != 2 || st.ProblemCount != 0 {
+		t.Errorf("%+v", st)
+	}
+	if len(f.tags(a)["REPLAYGAIN_ALBUM_GAIN"]) != 1 || len(f.tags(b)["REPLAYGAIN_ALBUM_GAIN"]) != 1 {
+		t.Error("the album has no gain")
+	}
+}
+
+func TestAnAlbumThatLetGoIsReadAnew(t *testing.T) {
+	cfg, begun, next := held(t)
+	f := newFixture(t, cfg)
+	a, b := f.tone("A/1.mp3", "A", 1, 6), f.tone("A/2.mp3", "A", 2, 6)
+	f.scanNow()
+	if err := f.job.Start(context.Background(), loud); err != nil {
+		t.Fatal(err)
+	}
+	begun(f)
+	_ = f.job.Aside(func() error { return nil })
+	next()
+	f.getIn(func() {
+		if err := os.Remove(b); err != nil {
+			t.Error(err)
+		}
+		if err := os.Rename(a, filepath.Join(filepath.Dir(a), "new.mp3")); err != nil {
+			t.Error(err)
+		}
+		f.scanNow()
+	})
+	// Under its new name it is measured again: nothing else is known of it.
+	begun(f)
+	next()
+	if st := f.over(); st.Written != 1 || st.ProblemCount != 0 {
+		t.Errorf("%+v", st)
+	}
+	if len(f.tags(filepath.Join(filepath.Dir(a), "new.mp3"))["REPLAYGAIN_TRACK_GAIN"]) != 1 {
+		t.Error("the renamed song was not written")
+	}
+}
+
+func TestAPausedRunHoldsNobodyUp(t *testing.T) {
+	cfg, begun, next := held(t)
+	f := newFixture(t, cfg)
+	f.tone("A/1.mp3", "A", 1, 6)
+	f.tone("A/2.mp3", "A", 2, 6)
+	f.scanNow()
+	if err := f.job.Start(context.Background(), loud); err != nil {
+		t.Fatal(err)
+	}
+	begun(f)
+	f.job.Pause()
+	next()
+	// By itself, before anybody asks.
+	for until := time.Now().Add(5 * time.Second); f.job.Status().AtFiles && time.Now().Before(until); {
+		time.Sleep(time.Millisecond)
+	}
+	if err := f.job.Aside(func() error { return nil }); err != nil {
+		t.Errorf("beside a paused run: %v", err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if st := f.job.Status(); st.AtFiles || !st.Paused {
+		t.Errorf("paused: %+v", st)
+	}
+	f.job.Resume()
+	begun(f)
+	next()
+	if st := f.over(); st.Written != 2 {
+		t.Errorf("%+v", st)
+	}
+}
+
+func TestAProblemIsCountedOnceHoweverOftenAnAlbumIsBegun(t *testing.T) {
+	cfg, begun, next := held(t)
+	f := newFixture(t, cfg)
+	a := f.tone("A/1.mp3", "A", 1, 6)
+	f.tone("A/2.mp3", "A", 2, 6)
+	f.tone("A/3.mp3", "A", 3, 6)
+	f.scanNow()
+	if err := os.Chtimes(a, time.Unix(1, 0), time.Unix(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.job.Start(context.Background(), loud); err != nil {
+		t.Fatal(err)
+	}
+	begun(f)
+	_ = f.job.Aside(func() error { return nil })
+	next()
+	f.getIn(func() {})
+	begun(f)
+	next()
+	if st := f.over(); st.ProblemCount != 1 || len(st.Problems) != 1 || st.Written != 2 {
+		t.Errorf("%+v", st)
 	}
 }

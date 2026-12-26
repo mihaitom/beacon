@@ -2,6 +2,7 @@
 // page at a time, and keeping the copy chosen.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -168,6 +169,7 @@ function keepButtons(wrapper: Wrapper) {
 
 describe('DuplicatesSection', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.mocked(getDuplicateSearch).mockReset().mockResolvedValue(IDLE)
     vi.mocked(startDuplicateSearch).mockReset().mockResolvedValue(RUNNING)
     vi.mocked(stopDuplicateSearch).mockReset().mockResolvedValue(IDLE)
@@ -235,7 +237,7 @@ describe('DuplicatesSection', () => {
     await flushPromises()
     await keepButtons(wrapper)[0]!.trigger('click')
     await flushPromises()
-    expect(resolveDuplicates).toHaveBeenLastCalledWith('g1', 'g1-a')
+    expect(resolveDuplicates).toHaveBeenLastCalledWith('g1', 'g1-a', expect.anything())
     // Where it was: nothing scrolled past is loaded again.
     expect(listDuplicates).toHaveBeenCalledTimes(1)
     expect(keepButtons(wrapper)).toHaveLength(1)
@@ -246,7 +248,7 @@ describe('DuplicatesSection', () => {
     await other.setValue(true)
     await keepButtons(wrapper)[0]!.trigger('click')
     await flushPromises()
-    expect(resolveDuplicates).toHaveBeenLastCalledWith('g2', 'g2-b')
+    expect(resolveDuplicates).toHaveBeenLastCalledWith('g2', 'g2-b', expect.anything())
   })
 
   it('marks the suggested copy', async () => {
@@ -365,8 +367,7 @@ describe('DuplicatesSection', () => {
   })
 
   it.each([
-    ['busy', 'scan or measuring is running'],
-    ['running', 'search is running'],
+    ['changed', 'changed since the last scan'],
     ['move_failed', 'could not be moved'],
   ])('says why when refused with %s', async (key, text) => {
     vi.mocked(resolveDuplicates).mockRejectedValueOnce(new ConnectApiError(key, { detail: key }))
@@ -529,7 +530,7 @@ describe('DuplicatesSection', () => {
     await confirm.trigger('click')
     await flushPromises()
 
-    expect(vi.mocked(resolveDuplicates).mock.calls).toEqual([
+    expect(vi.mocked(resolveDuplicates).mock.calls.map(([id, keep]) => [id, keep])).toEqual([
       ['g1', 'g1-b'],
       ['g2', 'g2-a'],
       ['g3', 'g3-a'],
@@ -558,7 +559,7 @@ describe('DuplicatesSection', () => {
       .at(-1)!
       .trigger('click')
     await flushPromises()
-    expect(vi.mocked(resolveDuplicates).mock.calls).toEqual([
+    expect(vi.mocked(resolveDuplicates).mock.calls.map(([id, keep]) => [id, keep])).toEqual([
       ['g1', 'g1-a'],
       ['g2', 'g2-a'],
       ['g3', 'g3-b'],
@@ -586,7 +587,7 @@ describe('DuplicatesSection', () => {
       .at(-1)!
       .trigger('click')
     await flushPromises()
-    expect(vi.mocked(resolveDuplicates).mock.calls).toEqual([
+    expect(vi.mocked(resolveDuplicates).mock.calls.map(([id, keep]) => [id, keep])).toEqual([
       ['g3', 'g3-a'],
       ['g2', 'g2-a'],
     ])
@@ -612,9 +613,11 @@ describe('DuplicatesSection', () => {
     ])
   })
 
-  it('stops accepting when a scan starts', async () => {
+  it('stops accepting when it is called off while it waits', async () => {
     serve([group('g1'), group('g2')])
-    vi.mocked(resolveDuplicates).mockRejectedValue(new ConnectApiError('busy', { detail: 'busy' }))
+    vi.mocked(resolveDuplicates).mockRejectedValue(
+      new ConnectApiError('x', { detail: 'cancelled' }),
+    )
     const { wrapper } = mountIt()
     await flushPromises()
     await button(wrapper, 'Accept all suggestions').trigger('click')
@@ -625,6 +628,33 @@ describe('DuplicatesSection', () => {
       .at(-1)!
       .trigger('click')
     await flushPromises()
+    expect(resolveDuplicates).toHaveBeenCalledTimes(1)
+  })
+
+  it('calls off the one that waits when accepting is stopped', async () => {
+    serve([group('g1'), group('g2')])
+    let signal: AbortSignal
+    vi.mocked(resolveDuplicates).mockImplementation((_id, _keep, turn) => {
+      signal = turn.signal
+      return new Promise((_, reject) =>
+        turn.signal.addEventListener('abort', () =>
+          reject(new ConnectApiError('x', { detail: 'cancelled' })),
+        ),
+      )
+    })
+    const { wrapper } = mountIt()
+    await flushPromises()
+    await button(wrapper, 'Accept all suggestions').trigger('click')
+    await flushPromises()
+    await wrapper
+      .findAllComponents({ name: 'VBtn' })
+      .filter((b) => b.text() === 'Accept all suggestions')
+      .at(-1)!
+      .trigger('click')
+    await flushPromises()
+    await button(wrapper, i18n.global.t('tools.duplicates.acceptAllStop')).trigger('click')
+    await flushPromises()
+    expect(signal!.aborted).toBe(true)
     expect(resolveDuplicates).toHaveBeenCalledTimes(1)
   })
 
@@ -682,7 +712,7 @@ describe('DuplicatesSection', () => {
       confirm.click()
       await flushPromises()
       expect(resolveDuplicates).toHaveBeenCalledTimes(1)
-      expect(resolveDuplicates).toHaveBeenCalledWith('g2', 'g2-a')
+      expect(resolveDuplicates).toHaveBeenCalledWith('g2', 'g2-a', expect.anything())
       expect(emit).toHaveBeenCalledWith(
         'toast',
         expect.objectContaining({ message: expect.stringContaining('One group left to decide') }),
@@ -766,7 +796,7 @@ describe('DuplicatesSection', () => {
       confirm.click()
       await flushPromises()
       expect(resolveDuplicates).toHaveBeenCalledTimes(1)
-      expect(resolveDuplicates).toHaveBeenCalledWith('g2', 'g2-a')
+      expect(resolveDuplicates).toHaveBeenCalledWith('g2', 'g2-a', expect.anything())
     })
   })
 })

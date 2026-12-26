@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -14,6 +16,8 @@ import (
 
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/tagging"
+	"os/exec"
+	"path/filepath"
 )
 
 func TestTurnsAreTakenInTheOrderTheyWereAskedFor(t *testing.T) {
@@ -187,17 +191,11 @@ func TestWhatACallWaitsForIsNamed(t *testing.T) {
 	if w := e.own.waiting(first); w.For != waitScan {
 		t.Errorf("just after it, before the next try: %+v", w)
 	}
-	if code, out := e.do("POST", "/measure", credentials(admin, adminPw), `{"loudness": true, "overwrite": true}`); code != http.StatusOK {
-		t.Fatalf("%d %v", code, out)
-	}
-	e.own.measure.Pause()
-	if e.own.measure.Status().Running {
-		if w := e.own.waiting(first); w.For != waitMeasure || w.Total == 0 && e.own.measure.Status().Albums > 0 {
-			t.Errorf("beside a measuring: %+v", w)
+	e.whileMeasuring(func() {
+		if w := e.own.waiting(first); w.For != waitMeasure {
+			t.Errorf("beside an album being measured: %+v", w)
 		}
-	}
-	e.own.measure.Resume()
-	e.waitIdle()
+	})
 }
 
 func TestARunLetsAClickGoFirst(t *testing.T) {
@@ -237,7 +235,7 @@ func TestACallSaysSoonThatItDoesNotWaitAnyMore(t *testing.T) {
 	planned := make(chan struct{})
 	ask := func() Pending {
 		t.Helper()
-		got, err := e.own.inTurn(httptest.NewRequest("POST", "/x?call=a", nil), func(_ context.Context, guard tagging.Guard) (any, error) {
+		got, err := e.own.inTurn(httptest.NewRequest("POST", "/x?call=a", nil), e.own.tagGuard, tagRefusal, func(_ context.Context, guard tagging.Guard) (any, error) {
 			return "done", guard(func() error { <-planned; return nil })
 		})
 		if err != nil {
@@ -255,4 +253,201 @@ func TestACallSaysSoonThatItDoesNotWaitAnyMore(t *testing.T) {
 		t.Errorf("%+v after %v", got, time.Since(begun))
 	}
 	close(planned)
+}
+
+// whileMeasuring runs f while a song is being measured.
+func (e *env) whileMeasuring(f func()) {
+	e.t.Helper()
+	dir := e.t.TempDir()
+	hold := filepath.Join(dir, "hold")
+	real, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	script := "#!/bin/sh\nwhile [ -e '" + hold + "' ]; do sleep 0.02; done\nexec '" + real + "' \"$@\"\n"
+	if err := errors.Join(os.WriteFile(hold, nil, 0o644), os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte(script), 0o755)); err != nil {
+		e.t.Fatal(err)
+	}
+	e.t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if code, out := e.do("POST", "/measure", credentials(admin, adminPw), `{"loudness": true, "overwrite": true}`); code != http.StatusOK {
+		e.t.Fatalf("%d %v", code, out)
+	}
+	for !e.own.measure.Status().AtFiles {
+		time.Sleep(time.Millisecond)
+	}
+	f()
+	if err := os.Remove(hold); err != nil {
+		e.t.Fatal(err)
+	}
+	for e.own.measure.Status().Running {
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// Everything that waits: refused as it always was when the call has no name,
+// through once nothing is in the way when it has one.
+func TestEveryChangeToTheFilesWaits(t *testing.T) {
+	for name, set := range map[string]func(e *env) (method, path, body string){
+		"delete": func(e *env) (string, string, string) {
+			return "POST", "/songs/delete", `{"songs": ["` + e.songID(filepath.Join(e.root, "A/1.mp3")) + `"]}`
+		},
+		"restore": func(e *env) (string, string, string) {
+			id := e.songID(filepath.Join(e.root, "A/1.mp3"))
+			e.do("POST", "/songs/delete", credentials(admin, adminPw), `{"songs": ["`+id+`"]}`)
+			return "POST", "/deleted/" + id + "/restore", ""
+		},
+		"empty": func(*env) (string, string, string) { return "POST", "/deleted/empty", "" },
+		"missing": func(*env) (string, string, string) {
+			return "POST", "/missing/remove", `{"all": true}`
+		},
+		"resolve": func(e *env) (string, string, string) {
+			group, keep := e.duplicatePair()
+			return "POST", "/duplicates/" + group + "/resolve", `{"keep": "` + keep + `"}`
+		},
+		"library": func(e *env) (string, string, string) {
+			return "DELETE", "/libraries/" + e.musicLibrary(), ""
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			as := credentials(admin, adminPw)
+			method, path, body := set(e)
+			e.busy.Store(true)
+			if code, out := e.do(method, path, as, body); code != http.StatusConflict || out["error"] != KeyBusy {
+				t.Errorf("unnamed: %d %v", code, out)
+			}
+			code, out := e.do(method, path+"?call=a", as, body)
+			if w, _ := out["waiting"].(map[string]any); code != http.StatusOK || w["for"] != waitScan {
+				t.Fatalf("named: %d %v", code, out)
+			}
+			e.busy.Store(false)
+			code, out = e.do(method, path+"?call=a", as, body)
+			if _, pending := out["pending"]; code != http.StatusOK || pending {
+				t.Fatalf("free again: %d %v", code, out)
+			}
+			// The same call again changes nothing more, and has the same answer.
+			if again, same := e.do(method, path+"?call=a", as, body); again != code || !reflect.DeepEqual(same, out) {
+				t.Errorf("asked again: %d %v, not %v", again, same, out)
+			}
+		})
+	}
+}
+
+// waited runs meanwhile while a call waits, and answers how it ended.
+func (e *env) waited(path, body string, meanwhile func()) (int, map[string]any) {
+	e.t.Helper()
+	e.busy.Store(true)
+	return e.asked(path, body, func(map[string]any) {
+		if e.busy.Load() {
+			meanwhile()
+			e.busy.Store(false)
+		}
+	})
+}
+
+func TestADeletedAlbumIsTheOneThatWasAskedAbout(t *testing.T) {
+	e := newEnv(t)
+	album := e.text(`SELECT album_id FROM song WHERE path = 'A/1.mp3'`)
+	other := e.songID(e.song("A/2.mp3"))
+	if err := e.scan(); err != nil {
+		t.Fatal(err)
+	}
+	db := e.store.DB()
+	db.Exec(`UPDATE song SET album_id = 'elsewhere' WHERE id = ?`, other)
+	code, out := e.waited("/songs/delete?call=a", `{"albums": ["`+album+`"]}`, func() {
+		// One song comes into the album, and the other gets a new name.
+		if _, err := db.Exec(`UPDATE song SET album_id = ? WHERE id = ?`, album, other); err != nil {
+			t.Error(err)
+		}
+		if err := os.Rename(filepath.Join(e.root, "A", "1.mp3"), filepath.Join(e.root, "A", "new.mp3")); err != nil {
+			t.Error(err)
+		}
+		if _, err := db.Exec(`UPDATE song SET path = 'A/new.mp3' WHERE path = 'A/1.mp3'`); err != nil {
+			t.Error(err)
+		}
+	})
+	if code != http.StatusOK || out["songs"] != float64(1) || out["files"] != float64(1) {
+		t.Fatalf("%d %v", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "A", "new.mp3")); err == nil {
+		t.Error("the renamed song is still there")
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "A", "2.mp3")); err != nil {
+		t.Errorf("the song that came later: %v", err)
+	}
+}
+
+// A share that dropped off during the scan takes every song with it.
+func TestSongsMissedWhileItWaitsAreNotRemoved(t *testing.T) {
+	e := newEnv(t)
+	id := e.songID(filepath.Join(e.root, "A/1.mp3"))
+	db := e.store.DB()
+	code, out := e.waited("/missing/remove?call=a", `{"all": true}`, func() {
+		if _, err := db.Exec(`UPDATE song SET missing = 1, missing_since = 1 WHERE id = ?`, id); err != nil {
+			t.Error(err)
+		}
+	})
+	if code != http.StatusOK || out["removed"] != float64(0) || e.text(`SELECT count(*) FROM song WHERE id = '`+id+`'`) != "1" {
+		t.Fatalf("%d %v", code, out)
+	}
+	if code, out := e.do("POST", "/missing/remove", credentials(admin, adminPw), `{"all": true}`); code != http.StatusOK || out["removed"] != float64(1) {
+		t.Errorf("asked for now: %d %v", code, out)
+	}
+}
+
+func TestWhatIsDeletedWhileEmptyingWaitsStaysInTheTrash(t *testing.T) {
+	e := newEnv(t)
+	id := e.songID(filepath.Join(e.root, "A/1.mp3"))
+	if code, out := e.do("POST", "/songs/delete", credentials(admin, adminPw), `{"songs": ["`+id+`"]}`); code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	code, out := e.waited("/deleted/empty?call=a", "", func() {
+		later := time.Now().Add(time.Minute).Unix()
+		if _, err := e.store.DB().Exec(`UPDATE trash_file SET moved_at = ?`, later); err != nil {
+			t.Error(err)
+		}
+	})
+	if code != http.StatusOK || out["files"] != float64(0) {
+		t.Errorf("%d %v", code, out)
+	}
+}
+
+func TestADeletionGetsInBetweenTwoSongsBeingMeasured(t *testing.T) {
+	e := newEnv(t)
+	id := e.songID(e.song("B/2.mp3"))
+	if err := e.scan(); err != nil {
+		t.Fatal(err)
+	}
+	var code int
+	var out map[string]any
+	done := make(chan struct{})
+	e.whileMeasuring(func() {
+		path := "/songs/delete"
+		body := `{"songs": ["` + id + `"]}`
+		if code, out := e.do("POST", path, credentials(admin, adminPw), body); code != http.StatusConflict || out["error"] != KeyBusy {
+			t.Errorf("unnamed, during a song: %d %v", code, out)
+		}
+		go func() {
+			defer close(done)
+			code, out = e.asked(path+"?call=a", body, func(map[string]any) {})
+		}()
+	})
+	<-done
+	if code != http.StatusOK || out["songs"] != float64(1) {
+		t.Errorf("%d %v", code, out)
+	}
+}
+
+func TestTheImportLetsAClickGoFirst(t *testing.T) {
+	e := newEnv(t)
+	me := &turn{}
+	e.own.turns.line = []*turn{me}
+	run := func() error { return e.own.ImportGuard(func() error { return nil }) }
+	if err := run(); !isBusy(err) {
+		t.Errorf("beside somebody waiting: %v", err)
+	}
+	e.own.turns.leave(me)
+	if err := run(); err != nil {
+		t.Errorf("with nobody waiting: %v", err)
+	}
 }

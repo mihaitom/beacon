@@ -2,6 +2,7 @@
 // emptying the trash only once confirmed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -87,6 +88,7 @@ function buttonIn(root: ParentNode, text: string): HTMLButtonElement {
 
 describe('DeletedSection', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     said.length = 0
     emitter.on('toast', hear)
     vi.mocked(listDeleted)
@@ -116,7 +118,7 @@ describe('DeletedSection', () => {
     await flushPromises()
     buttonIn(document.body.querySelector('li')!, 'Put back').click()
     await flushPromises()
-    expect(restoreDeleted).toHaveBeenCalledWith('a')
+    expect(restoreDeleted).toHaveBeenCalledWith('a', expect.anything())
     expect(listDeleted).toHaveBeenCalledTimes(2)
     expect(said).toEqual(['Title a is back.'])
   })

@@ -314,12 +314,10 @@ type Emptied struct {
 	OutOfReach int
 }
 
-// Empty deletes the files put aside more than Kept ago, or all of them,
-// and forgets the deleted songs whose files went. Only files recorded as
+// Empty deletes the files put aside until then, and forgets the deleted songs whose files went. Only files recorded as
 // moved there are deleted, never anything else in the folders.
-func (j *Job) Empty(ctx context.Context, all bool) (Emptied, error) {
-	before := j.now().Add(-Kept).Unix()
-	due, err := j.store.DueTrash(ctx, before, all)
+func (j *Job) Empty(ctx context.Context, until time.Time) (Emptied, error) {
+	due, err := j.store.DueTrash(ctx, until.Unix())
 	if err != nil {
 		return Emptied{}, err
 	}
@@ -360,7 +358,7 @@ func (j *Job) Empty(ctx context.Context, all bool) (Emptied, error) {
 	if err := j.store.ForgetTrashFiles(ctx, done); err != nil {
 		return out, err
 	}
-	out.Songs, out.Waiting, err = j.store.RemoveEmptiedDeleted(ctx, before, all)
+	out.Songs, out.Waiting, err = j.store.RemoveEmptiedDeleted(ctx, until.Unix())
 	if out.Files > 0 || out.Songs > 0 {
 		j.log.Info("trash emptied", "files", out.Files, "songs", out.Songs, "waiting", out.Waiting)
 	}
@@ -402,7 +400,7 @@ func (j *Job) EmptyDaily(ctx context.Context, guard func(func() error) error) {
 		}
 		outOfReach := false
 		err := guard(func() error {
-			done, err := j.Empty(ctx, false)
+			done, err := j.Empty(ctx, j.now().Add(-Kept))
 			outOfReach = done.OutOfReach > 0
 			return err
 		})

@@ -325,12 +325,12 @@ func run() error {
 	if cfg.connect != "" && cfg.playsToken != "" {
 		matcher = importing.NewConnect(cfg.connect, cfg.playsToken)
 	}
+	var own *ownapi.Server
 	imports := importing.New(cfg.importFolder, st, tagJob, matcher, func() {
 		sc.StartAgain(ctx)
 		rewatch()
 	}, func() time.Time { return sc.Status().LastScan }, logfmt.Named(log, "lib.import")).
-		WithCopies(dupes, func(f func() error) error { return sc.WhileIdle(ctx, f) })
-	go imports.Run(ctx)
+		WithCopies(dupes, func(f func() error) error { return own.ImportGuard(f) })
 	// Many albums tagged at once; after tagJob.Recover, which settles what
 	// a stop cut off.
 	many := tagbulk.New(st, tagJob, matcher, logfmt.Named(log, "lib.tags"))
@@ -350,7 +350,7 @@ func run() error {
 	sorter.Store(sorted)
 	// Writes into no file, so nothing has to wait for it.
 	sounds := soundcheck.New(st, matcher, logfmt.Named(log, "lib.sound"))
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(many).WithSorting(sorted).WithSoundCheck(sounds).WithImport(imports).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
+	own = ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(many).WithSorting(sorted).WithSoundCheck(sounds).WithImport(imports).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)
@@ -360,10 +360,13 @@ func run() error {
 		Unavailable: sc.Unavailable,
 		Scanning:    func() bool { return sc.Status().Scanning },
 		WhileIdle: func(f func() error) error {
-			defer rewatch()
-			return sc.WhileIdle(ctx, f)
+			return sc.WhileIdle(ctx, func() error {
+				defer rewatch()
+				return f()
+			})
 		},
 	})
+	go imports.Run(ctx)
 
 	mux := http.NewServeMux()
 	mux.Handle("/rest/", api.Handler())

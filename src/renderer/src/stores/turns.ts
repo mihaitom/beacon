@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ConnectApiError } from '@/services/connect/http'
-import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
-import { isOutcomeUnknown, type Turn, type Waiting } from '@/services/connect/tagging'
+import { ownLibraryErrorKey } from '@/services/connect/ownLibraryError'
+import { isOutcomeUnknown, type Turn, type Waiting } from '@/services/connect/patiently'
 
 /** An action that waits for the library to be free. */
 export interface WaitingAction {

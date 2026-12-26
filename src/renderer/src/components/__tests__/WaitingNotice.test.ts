@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { i18n } from '@/i18n'
-import type { Waiting } from '@/services/connect/tagging'
+import type { Waiting } from '@/services/connect/patiently'
 import { useTurnsStore } from '@/stores/turns'
 import WaitingNotice from '../WaitingNotice.vue'
 
@@ -42,8 +42,8 @@ it('calls off the one whose button is pressed', async () => {
 })
 
 it('leads to the tool of what can take long, where it can be stopped', () => {
-  const wrapper = shown({}, { for: 'measure' })
+  const wrapper = shown({}, { for: 'duplicates' })
   expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
-    { name: 'tools', params: { tool: 'measure' } },
+    { name: 'tools', params: { tool: 'duplicates' } },
   ])
 })

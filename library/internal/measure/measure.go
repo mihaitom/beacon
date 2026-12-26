@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/loudness"
@@ -79,8 +80,10 @@ const maxProblems = 500
 
 // Status is a run's progress.
 type Status struct {
-	Running    bool
-	Paused     bool
+	Running bool
+	Paused  bool
+	// AtFiles: at an album's files now, and not between two turns.
+	AtFiles    bool
 	Albums     int
 	AlbumsDone int
 	// Songs whose file got new values, and songs measured whose file
@@ -109,11 +112,21 @@ type Job struct {
 	status  Status
 	cancel  context.CancelFunc
 	resumed chan struct{} // closed when a pause ends; nil when not paused
+	// Changes to the files take turns with the albums (Aside): how many are
+	// at it, whether one was refused since the album began, and until when
+	// the next album leaves it the way.
+	aside  int
+	wanted bool
+	yield  time.Time
+
+	// kept are the songs measured of an album that had to let go, by id. The
+	// run's own.
+	kept map[string]*song
 }
 
-// New makes the job. scanning says whether a scan runs; the job waits
-// for it before each album, so the two do not read and write the same
-// songs at once.
+// New makes the job. scanning says whether a scan runs, or a change that
+// keeps scans out; the job waits for it before each album, so the two do
+// not read and write the same songs at once.
 func New(s *store.Store, scanning func() bool, cfg Config, log *slog.Logger) *Job {
 	if cfg.Workers < 1 {
 		cfg.Workers = 1
@@ -162,6 +175,27 @@ func (j *Job) Status() Status {
 	st.Problems = append([]Problem(nil), st.Problems...)
 	st.ReadOnly = append([]string(nil), st.ReadOnly...)
 	return st
+}
+
+// Aside runs f with no album being measured, and none begun until it is
+// over. While one is, it answers scanner.ErrBusy at once, and has the run
+// let go of the album after the songs it is at.
+func (j *Job) Aside(f func() error) error {
+	j.mu.Lock()
+	if j.status.AtFiles {
+		j.wanted = true
+		j.mu.Unlock()
+		return scanner.ErrBusy
+	}
+	j.aside++
+	j.yield = time.Time{}
+	j.mu.Unlock()
+	defer func() {
+		j.mu.Lock()
+		j.aside--
+		j.mu.Unlock()
+	}()
+	return f()
 }
 
 // Pause holds the run after the songs being measured.
@@ -219,7 +253,12 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 	if !req.Loudness && !req.Tempo {
 		return nil
 	}
+	// It clears copies away that a change could be making.
+	if err := j.enter(ctx); err != nil {
+		return err
+	}
 	waiting, err := j.recoverWrites(ctx)
+	j.leave()
 	if err != nil {
 		return err
 	}
@@ -236,15 +275,81 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 
 	readOnly := map[string]bool{}
 	for _, id := range albums {
-		if err := j.waitForScan(ctx); err != nil {
-			return err
-		}
-		if err := j.album(ctx, id, req, readOnly, waiting); err != nil {
+		if err := j.inTurns(ctx, func() error { return j.album(ctx, id, req, readOnly, waiting) }); err != nil {
 			return err
 		}
 		j.update(func(s *Status) { s.AlbumsDone++ })
 	}
 	return nil
+}
+
+// errLetGo: an album has to be begun again, with what is there by then.
+var errLetGo = errors.New("others are waiting for the files")
+
+// inTurns measures an album, as often as it takes for it to get through.
+func (j *Job) inTurns(ctx context.Context, album func() error) error {
+	j.kept = nil
+	for {
+		if err := j.enter(ctx); err != nil {
+			return err
+		}
+		before := j.Status()
+		err := func() error {
+			defer j.leave()
+			return album()
+		}()
+		if !errors.Is(err, errLetGo) {
+			return err
+		}
+		// Found again when it is begun again.
+		j.update(func(s *Status) { s.Problems, s.ProblemCount = before.Problems, before.ProblemCount })
+	}
+}
+
+// yieldFor is how long an album lets others go first who were refused:
+// longer than they take to try again.
+var yieldFor = 1500 * time.Millisecond
+
+// enter waits until nothing else is at the files.
+func (j *Job) enter(ctx context.Context) error {
+	for {
+		if err := j.waitIfPaused(ctx); err != nil {
+			return err
+		}
+		if !j.scanning() {
+			j.mu.Lock()
+			free := j.aside == 0 && j.resumed == nil && !time.Now().Before(j.yield)
+			if free {
+				j.status.AtFiles, j.wanted = true, false
+			}
+			j.mu.Unlock()
+			if free {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(scanPoll):
+		}
+	}
+}
+
+func (j *Job) leave() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.status.AtFiles = false
+	if j.wanted {
+		j.yield = time.Now().Add(yieldFor)
+	}
+}
+
+// hasToLetGo is asked before each song: whether somebody waits for the
+// files, or the run is paused.
+func (j *Job) hasToLetGo() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.wanted || j.resumed != nil
 }
 
 // recoverWrites finishes the writes a crash left, held back while their
@@ -291,19 +396,8 @@ func (j *Job) problem(song store.MeasureSong, kind, detail string) {
 	})
 }
 
-// scanPoll is how often a run waiting for a scan looks again.
+// scanPoll is how often a run waiting for the files looks again.
 var scanPoll = time.Second
-
-func (j *Job) waitForScan(ctx context.Context) error {
-	for j.scanning() {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(scanPoll):
-		}
-	}
-	return nil
-}
 
 func (j *Job) waitIfPaused(ctx context.Context) error {
 	j.mu.Lock()
@@ -330,6 +424,7 @@ type song struct {
 	bpm             tempo.Result
 	bpmOK           bool
 	failed          bool
+	measured        bool
 }
 
 func (j *Job) album(ctx context.Context, albumID string, req Request, readOnly, waiting map[string]bool) error {
@@ -380,11 +475,18 @@ func (j *Job) album(ctx context.Context, albumID string, req Request, readOnly, 
 			s.failed = true
 		default:
 			s.expect = tagwrite.Expect{ModTime: fi.ModTime(), Size: fi.Size()}
+			s.takeFrom(j.kept[r.ID])
 		}
 		songs = append(songs, s)
 	}
 
 	if err := j.measureAll(ctx, songs); err != nil {
+		j.kept = map[string]*song{}
+		for _, s := range songs {
+			if s.measured {
+				j.kept[s.ID] = s
+			}
+		}
 		return err
 	}
 
@@ -410,6 +512,16 @@ func (j *Job) album(ctx context.Context, albumID string, req Request, readOnly, 
 		}
 	}
 	return nil
+}
+
+// takeFrom takes what was measured of the same file before, unless that
+// lacks something wanted now.
+func (s *song) takeFrom(old *song) {
+	if old == nil || old.abs != s.abs || old.expect.Size != s.expect.Size || !old.expect.ModTime.Equal(s.expect.ModTime) ||
+		(s.loudness && !old.loudness) || (s.tempo && !old.tempo) {
+		return
+	}
+	s.track, s.bpm, s.bpmOK, s.measured = old.track, old.bpm, old.bpmOK, true
 }
 
 // albumGainWanted: an album gets one when overwriting, or when none of
@@ -439,30 +551,36 @@ func (j *Job) albumGainWanted(rows []store.MeasureSong, req Request) bool {
 
 func (j *Job) measureAll(ctx context.Context, songs []*song) error {
 	work := make(chan *song)
+	var letGo atomic.Bool
 	var wg sync.WaitGroup
 	for range j.cfg.Workers {
 		wg.Go(func() {
 			for s := range work {
-				j.measureOne(ctx, s)
+				// Asked here, not when it is handed out: that can be a song
+				// earlier.
+				if j.hasToLetGo() {
+					letGo.Store(true)
+				} else if ctx.Err() == nil {
+					j.measureOne(ctx, s)
+				}
 			}
 		})
 	}
-	var err error
 	for _, s := range songs {
-		if s.failed {
+		if s.failed || s.measured {
 			continue
 		}
-		if err = j.waitIfPaused(ctx); err != nil {
+		if letGo.Load() || ctx.Err() != nil {
 			break
 		}
 		work <- s
 	}
 	close(work)
 	wg.Wait()
-	if err == nil {
-		err = ctx.Err()
+	if ctx.Err() == nil && letGo.Load() {
+		return errLetGo
 	}
-	return err
+	return ctx.Err()
 }
 
 func (j *Job) measureOne(ctx context.Context, s *song) {
@@ -488,6 +606,7 @@ func (j *Job) measureOne(ctx context.Context, s *song) {
 		}
 		s.bpm, s.bpmOK = r, ok
 	}
+	s.measured = true
 }
 
 func (j *Job) writeSong(ctx context.Context, s *song, album loudness.Album, req Request) error {

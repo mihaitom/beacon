@@ -272,7 +272,7 @@ it('keeps the better file, but asks where an account would lose it', async () =>
   expect(button(s('duplicates.compare'))!.attributes('href')).toBe('/tools/duplicates')
   await click(t('tools.steps.duplicates.keepFormat', { format: 'FLAC' }))
   emitter.off('duplicatesChanged', changed)
-  expect(resolveDuplicates).toHaveBeenCalledExactlyOnceWith('1', '1a')
+  expect(resolveDuplicates).toHaveBeenCalledExactlyOnceWith('1', '1a', expect.anything())
   expect(changed).toHaveBeenCalled()
 })
 

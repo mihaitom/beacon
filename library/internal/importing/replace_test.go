@@ -564,7 +564,7 @@ func TestNewLyricsComeWithTheNewSong(t *testing.T) {
 			if b, _ := os.ReadFile(filepath.Join(e.root, "Old/x.lrc")); string(b) != "new words" {
 				t.Errorf("%s", b)
 			}
-			due, err := e.store.DueTrash(e.ctx, 0, true)
+			due, err := e.store.DueTrash(e.ctx, 1<<40)
 			if err != nil || len(due) != 2 {
 				t.Errorf("not both go for good later: %v %v", due, err)
 			}

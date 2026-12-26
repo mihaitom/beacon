@@ -55,10 +55,10 @@ import AskDialog from '@/components/AskDialog.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import { emitter } from '@/emitter'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
+import { isOutcomeUnknown } from '@/services/connect/patiently'
 import {
   describeTagError,
   followTagChange,
-  isOutcomeUnknown,
   listTagChanges,
   type TagChangeList,
   type TagChangeSummary,

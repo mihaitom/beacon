@@ -156,7 +156,8 @@ import {
   type StaysReason,
 } from '@/services/connect/filePaths'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
-import { describeTagError, isOutcomeUnknown } from '@/services/connect/tagging'
+import { isOutcomeUnknown } from '@/services/connect/patiently'
+import { describeTagError } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
 import { isCalledOff, newTurn } from '@/stores/turns'
 import type { AppEvents } from '@/types/events'

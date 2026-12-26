@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { ConnectApiError } from '@/services/connect/http'
-import type { Turn, Waiting } from '@/services/connect/tagging'
+import type { Turn, Waiting } from '@/services/connect/patiently'
 import { isCalledOff, useTurnsStore } from '../turns'
 
 const scan: Waiting = { for: 'scan', done: 0, total: 0, ahead: 0 }

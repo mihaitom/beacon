@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -58,14 +57,11 @@ type Server struct {
 	patient patient
 	// turns are the calls that wait for the files to be free.
 	turns turns
-	// changing counts what runs in decide.
+	// changing counts what runs in whileIdle.
 	changing atomic.Int32
 	// plans are the last renamings shown, for their full lists.
 	plans plans
-	// writing guards who writes tags: measuring or tagging, never both.
-	writing     sync.Mutex
-	names       namesCount
-	tagsWriting bool
+	names namesCount
 	// takeIn is nil until WithTakeIn.
 	takeIn  *takein.Job
 	imports *importing.Job
@@ -556,11 +552,7 @@ func (s *Server) measureStart(r *http.Request, c *caller) (any, error) {
 	if !req.Loudness && !req.Tempo {
 		return nil, badBody("nothing to measure")
 	}
-	s.writing.Lock()
-	defer s.writing.Unlock()
-	if s.tagsWriting {
-		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
-	}
+	// Beside a change to the files, its first album waits.
 	err := s.measure.Start(s.ctx, measure.Request{
 		AlbumIDs: req.Albums, Loudness: req.Loudness, Tempo: req.Tempo,
 		Overwrite: req.Overwrite, Hardlinks: req.Hardlinks,

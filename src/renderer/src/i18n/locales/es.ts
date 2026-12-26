@@ -375,6 +375,7 @@ export default {
     songRadio: 'Radio de la canción',
     removeFromPlaylist: 'Quitar de la lista',
     delete: {
+      songs: 'Una canción | {n} canciones',
       menu: 'Borrar',
       title: '¿Borrar una canción? | ¿Borrar {n} canciones?',
       titleNamed: '¿Borrar {name}?',
@@ -388,7 +389,6 @@ export default {
       loadFailed: 'No se pudo comprobar qué se borraría: {error}',
       failed: 'No se pudo borrar: {error}',
       refused: {
-        busy: 'Hay un escaneo, una medición, una búsqueda de duplicados u otra decisión en curso. Inténtalo de nuevo en un momento.',
         read_only: 'La biblioteca está montada solo lectura.',
         nothing: 'Estas canciones ya no están.',
         move_failed: 'No se pudo mover un archivo; no se borró nada. El registro dice por qué.',
@@ -520,6 +520,7 @@ export default {
     empty: 'Tu servidor no tiene nada sobre esta pista más allá de lo que ya muestra la lista.',
   },
   turns: {
+    noAnswer: 'La biblioteca no responde. Puede que se haga de todos modos.',
     title: 'Esperando para empezar',
     for: {
       scan: 'Esperando a que termine el escaneo',
@@ -531,7 +532,6 @@ export default {
     ahead: 'un cambio va antes | {n} cambios van antes',
     hint: 'Puedes cerrar esta ventana; empezará por sí solo. Deja Beacon abierto hasta entonces.',
     see: {
-      measure: 'Ver la medición',
       duplicates: 'Ver la búsqueda',
     },
   },
@@ -2188,7 +2188,6 @@ export default {
       libraryDeleteTitle: '¿Eliminar {name}?',
       libraryDeleteText:
         'Sus canciones salen de Beacon, y con ellas los favoritos, valoraciones y entradas de listas de todas las cuentas. Los archivos se quedan donde están.',
-      libraryBusy: 'La biblioteca se está leyendo o midiendo. Vuelve a intentarlo después.',
       overlap: 'Esta carpeta está dentro de otra biblioteca, o contiene una',
       libraryGone:
         'Una biblioteca marcada aquí se ha eliminado mientras tanto. Revisa la selección y guarda de nuevo.',
@@ -3347,7 +3346,6 @@ export default {
       removedWaiting:
         'Una canción quitada. Aún no, sus reproducciones están por enviar: {waiting} | {n} canciones quitadas. Aún no, sus reproducciones están por enviar: {waiting}',
       more: 'Cargar más',
-      busy: 'Hay un escaneo en curso o se está moviendo un duplicado. Inténtalo de nuevo en un momento.',
       loadFailed: 'No se pudo cargar la lista: {error}',
       removeFailed: 'No se pudo quitar: {error}',
       library: 'Biblioteca',
@@ -3371,8 +3369,6 @@ export default {
         'No visible para {names}: lo que tenían en la canción que falta deja de estar a su alcance.',
       successorTake: 'Asignar',
       successorTaken: '{title} ha asumido el historial.',
-      successorBusy:
-        'Hay un escaneo, una medición, una búsqueda de duplicados u otra decisión en curso. Inténtalo de nuevo en un momento.',
       successorGone: 'La canción elegida ya no está.',
       successorFailed: 'No se pudo asignar: {error}',
       successorLoadFailed: 'No se pudieron cargar las sugerencias: {error}',
@@ -3400,7 +3396,6 @@ export default {
       failed: 'No ha funcionado: {error}',
       refused: {
         not_found: 'Mientras tanto se recuperó o se eliminó.',
-        busy: 'Hay un escaneo, una medición, una búsqueda de duplicados u otra decisión en curso. Inténtalo de nuevo en un momento.',
         occupied: 'Hay un archivo nuevo en su antiguo lugar. Muévelo primero.',
         trash_gone: 'Su archivo ya no está en la carpeta de la papelera.',
         read_only: 'La biblioteca está montada solo lectura.',
@@ -3770,8 +3765,6 @@ export default {
       refused: {
         changed:
           'Una copia cambió desde el último escaneo. Inténtalo de nuevo después del próximo.',
-        busy: 'Hay un escaneo o una medición en curso. Inténtalo de nuevo en un momento.',
-        running: 'La búsqueda está en curso. Inténtalo de nuevo cuando termine.',
         move_failed: 'No se pudo mover un archivo; no ha cambiado nada. El registro dice por qué.',
       },
       failed: 'La biblioteca no respondió.',

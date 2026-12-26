@@ -96,12 +96,18 @@ func (t *turns) anyone() bool {
 }
 
 // inTurn is patiently for a change to songs or their files: it waits for
-// its turn. A caller that does not name the call cannot ask again, and is
-// refused as busy.
-func (s *Server) inTurn(r *http.Request, do func(asked context.Context, guard tagging.Guard) (any, error)) (any, error) {
-	refused := func(err error) (any, error) { return nil, tagRefusal(err) }
+// its turn, which is when lock lets it in. A caller that does not name the
+// call cannot ask again, and is refused as busy.
+//
+// do may be tried many times and must change nothing before guard lets it
+// in. What it is about it looks up in there: it can have changed since it was
+// asked for. From then on it runs in the service's context, and is finished.
+func (s *Server) inTurn(r *http.Request, lock tagging.Guard, refusal func(error) error,
+	do func(asked context.Context, guard tagging.Guard) (any, error),
+) (any, error) {
+	refused := func(err error) (any, error) { return nil, refusal(err) }
 	if r.URL.Query().Get("call") == "" {
-		answer, err := do(s.ctx, s.tagGuard)
+		answer, err := do(s.ctx, lock)
 		if err != nil {
 			return refused(err)
 		}
@@ -110,7 +116,10 @@ func (s *Server) inTurn(r *http.Request, do func(asked context.Context, guard ta
 	return s.patiently(r, func(asked context.Context) (any, error) {
 		me := patientJobOf(asked).line()
 		guard := func(f func() error) error {
-			return s.tagGuard(func() error {
+			return lock(func() error {
+				if err := asked.Err(); err != nil {
+					return err
+				}
 				me.begun.Store(true)
 				return f()
 			})
@@ -132,11 +141,17 @@ func isInTheWay(err error) bool { return isBusy(err) || errors.Is(err, tagging.E
 
 // runGuard is tagGuard for a run over many albums: whoever waits for a
 // single change goes first.
-func (s *Server) runGuard(f func() error) error {
+func (s *Server) runGuard(f func() error) error { return s.behindClicks(s.tagGuard, f) }
+
+// ImportGuard is the same for the import, which replaces songs as the
+// duplicates job does, deciding itself.
+func (s *Server) ImportGuard(f func() error) error { return s.behindClicks(s.fileGuard, f) }
+
+func (s *Server) behindClicks(lock tagging.Guard, f func() error) error {
 	if s.turns.anyone() {
 		return scanner.ErrBusy
 	}
-	return s.tagGuard(f)
+	return lock(f)
 }
 
 // waiting is what a call in line waits for, nil once it is through.
@@ -152,9 +167,10 @@ func (s *Server) waiting(me *turn) *Waiting {
 		}
 	}
 	if out.For == "" {
-		switch st := s.measure.Status(); {
-		case st.Running:
-			out.For, out.Done, out.Total = waitMeasure, st.AlbumsDone, st.Albums
+		switch {
+		case s.measure.Status().AtFiles:
+			// Without how far it is: it lets go after the song it is at.
+			out.For = waitMeasure
 		case s.changing.Load() > 0:
 			out.For = waitChange
 		case s.setup.Scanning != nil && s.setup.Scanning():

@@ -226,9 +226,7 @@ func (s *Server) tidyNames(ctx context.Context, through int64) (TidyNames, []str
 	if err != nil {
 		return TidyNames{}, nil, err
 	}
-	s.writing.Lock()
-	writing := s.tagsWriting
-	s.writing.Unlock()
+	writing := s.changing.Load() > 0
 
 	n := &s.names
 	n.mu.Lock()

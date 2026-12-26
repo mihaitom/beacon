@@ -1,14 +1,15 @@
 # Actions that wait instead of being refused
 
-Status: part 1 built 2026-12-26 (`library/internal/api/turns.go`,
-`stores/turns.ts`, `components/WaitingNotice.vue`), with runs letting clicks
-through from part 3. Parts 2 and 3 are open.
+Status: all three parts built 2026-12-26 (`library/internal/api/turns.go`,
+`library/internal/measure`, `stores/turns.ts`,
+`components/WaitingNotice.vue`). Not tried yet: a real scan of a large library,
+and music on a network share.
 
 Saving tags while a scan runs answers "please try again in a moment", and only
 after the click. The action should wait for its turn, say so at once, and then
 run by itself.
 
-## How it is today
+## How it was
 
 A scan, a measuring, a duplicate search and every change to songs or files
 exclude each other, so that no two work on the same files. That stays. What
@@ -55,10 +56,12 @@ until they get through.
    - Tags and renaming do that already: they are planned with the lock held,
      and a rename whose preview no longer fits is refused with `changed`.
    - Duplicates do it too: the group and its files are read again.
-   - **Deleting does not.** The songs and their paths are read before the lock.
-     It has to keep the ids it was asked for and read their paths again when it
+   - Deleting keeps the ids it was asked for and reads their paths again when it
      begins. Never the album again: a song that arrived meanwhile was not in the
      question, and must not go into the trash with it.
+   - "All" is all there were at the click. Removing every missing song must not
+     take those the scan it waited for finds gone (a share that dropped off),
+     and emptying the trash not what was deleted since.
 3. **Cancelling only works until it begins.** From then on a change is finished
    whatever becomes of the call, or files would lie half moved.
 4. **Waiting is not kept on disk.** A deletion that runs after a restart, when
@@ -70,7 +73,11 @@ Measuring a large library can take hours, too long to wait for. It works album
 by album and already waits for a scan before each. So:
 
 - It takes a turn for each album instead of being "running" from start to end,
-  and lets go between two. A click waits for one album at most.
+  and lets go between two. Refused beside an album, a click has it let go
+  sooner, after the songs being measured (`Job.Aside`). The album is begun again
+  afterwards, without measuring again what is still the same file.
+- Then it leaves the files alone for a moment, longer than a click or a run
+  takes to try again, or it would always be first.
 - The turn covers reading, measuring and writing the album. Its songs are read
   at the beginning of the turn, so one renamed or deleted in between is seen as
   it is now. An album that is gone is passed over.
@@ -80,9 +87,12 @@ by album and already waits for a scan before each. So:
   album waits.
 - A scan still starts beside a measured album, as today.
 
-A paused measuring has to let go too, or everything waits until it is resumed.
-Whether pausing within an album can wait for its end is to be looked at when
-building; if not, the turn is given back and the album begun again.
+A paused measuring lets go the same way, or everything would wait until it is
+resumed.
+
+Scans asked for after a deletion still wait for the end of a measuring, as they
+did after other changes: until then an album's number of songs can be out of
+date.
 
 The duplicate search cannot let go: a change halfway would leave it with groups
 from before. There the notice shows how far it is, and links to the page where
@@ -91,12 +101,11 @@ it can be stopped.
 ## In the library (Go)
 
 - **`api/turns.go`:** a queue in memory. A call lines up, and when first tries
-  the whole action again until it is not refused as busy any more, its checks
-  before the lock included. The locks themselves stay as they are, so a mistake in
+  the whole action again until it is not refused as busy any more. The locks themselves stay as they are, so a mistake in
   the queue costs waiting time, not files.
 - Only what is over by itself is tried again (`isInTheWay`). Every other error
-  is the answer. Whoever joins part 2 has to be refused as busy before it
-  changes anything.
+  is the answer. An action has to be refused as busy before it changes
+  anything.
 - **The answer while waiting** is the one there is for long calls
   (`patient.go`): `{"pending": id}`, now with
   `"waiting": {"for": "scan", "done": 0, "total": 0, "ahead": 2}`. While waiting
@@ -105,8 +114,8 @@ it can be stopped.
 - All actions of the table go through `patiently`, with the call named by the
   caller. A repeated request then never deletes twice.
 - Work that has begun runs in the service's context, not the request's.
-- Runs ask the queue whether somebody waits before each album (`runGuard`).
-  The import does not yet.
+- Runs ask the queue whether somebody waits before each album (`runGuard`), and
+  the import before it replaces a song (`ImportGuard`).
 - `busy` stays as an answer for a caller that does not name its call. Nothing
   else that uses the API has to change.
 
@@ -119,16 +128,16 @@ but would be a look-up every second.
 
 ## In the app
 
-- `postPatiently` moves out of `tagging.ts`, learns `DELETE` and reports
-  `waiting` to its caller.
+- `postPatiently` (`services/connect/patiently.ts`) reports `waiting` to its
+  caller. When it gives up on a broken connection it calls the action off, and
+  the caller says that it may have been done all the same, never that it failed.
 - A store `turns` holds what waits: name, what for, how far, cancel. It belongs
   there and not in a dialog, since closing that must not lose it.
 - `WaitingNotice.vue`, mounted once, shows all that waits.
 - Songs assigned to albums one after another (`songAssigning.ts`) keep trying
   again by themselves: they are one action, not many in line.
-- Accepting all duplicates stops today at the first `busy`. It waits instead.
-- The "please try again" texts go where they cannot be reached any more, in all
-  five languages.
+- Accepting all duplicates waits instead of stopping at the first `busy`.
+- Signing out calls off what waits, before the sign-in is given back.
 
 ## Order of work
 
@@ -136,10 +145,7 @@ but would be a look-up every second.
    and the one whose planning is ready for it.
 2. **Deleting, trash, missing songs, duplicates, removing a library.** Deleting
    first gets rule 2.
-3. **Measuring lets go between albums**, and runs let clicks through. Until then
-   a click during a measuring waits with its progress shown.
-
-Each part can be released on its own.
+3. **Measuring lets go between albums**, and runs let clicks through.
 
 ## Tests
 
@@ -150,7 +156,7 @@ Each part can be released on its own.
 - Delete an album, a song is added to it while waiting: that song stays. A song
   renamed while waiting: the file at its new place goes into the trash.
 - A save that needs a yes only because of the scan asks for it.
-- Measuring: a change gets in between two albums and never during one; an album
+- Measuring: a change gets in between two songs and never beside one; an album
   renamed or deleted in between; a paused measuring holds nobody up.
 - A panic in an action frees the queue.
 - With `-race`, since all of this is about two things at once.

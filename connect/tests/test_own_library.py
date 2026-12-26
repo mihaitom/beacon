@@ -37,7 +37,14 @@ def library_api(monkeypatch):
 
     def request(method, url, params=None, headers=None, content=None, timeout=None):
         calls.append(
-            {"method": method, "url": url, "params": params, "headers": headers, "content": content}
+            {
+                "method": method,
+                "url": url,
+                "params": params,
+                "headers": headers,
+                "content": content,
+                "timeout": timeout,
+            }
         )
         answer = answers.pop(0) if answers else httpx.Response(200, json={"running": False})
         if isinstance(answer, Exception):
@@ -714,6 +721,19 @@ def test_resolving_duplicates_carries_the_plays_on_this_server(
         ("thomas", "untouched", "", "", "Other", "", ""),
         ("thomas", "moved", "al-old", "al-old", "Song", "", ""),
     ]
+
+
+def test_plays_are_not_looked_up_while_a_decision_waits(client, library_api, plays):
+    calls, answers = library_api
+    waiting = {"for": "scan", "done": 0, "total": 0, "ahead": 0}
+    answers += [httpx.Response(200, json={"pending": "a", "waiting": waiting})]
+
+    r = client.post("/own-library/duplicates/g1/resolve?call=a", json={"keep": "kept"})
+
+    assert r.json() == {"pending": "a", "waiting": waiting}
+    assert len(calls) == 1
+    # Longer than the library takes to say that it is still at it.
+    assert calls[0]["timeout"] > 20
 
 
 def test_a_missing_song_taken_over_carries_its_plays(client, library_api, plays):

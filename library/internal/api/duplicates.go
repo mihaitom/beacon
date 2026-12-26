@@ -13,6 +13,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/trash"
 )
@@ -275,8 +276,9 @@ func (s *Server) duplicateResolve(r *http.Request, _ *caller) (any, error) {
 	if req.Keep == "" {
 		return nil, badBody("keep is missing")
 	}
-	return s.resolved(func(whileIdle func(func() error) error) (duplicates.Resolved, error) {
-		return s.duplicates.Resolve(r.Context(), r.PathValue("id"), req.Keep, whileIdle)
+	group := r.PathValue("id")
+	return s.resolved(r, func(whileIdle func(func() error) error) (duplicates.Resolved, error) {
+		return s.duplicates.Resolve(s.ctx, group, req.Keep, whileIdle)
 	})
 }
 
@@ -296,42 +298,41 @@ func (s *Server) duplicateKeep(r *http.Request, _ *caller) (any, error) {
 	if req.Keep == "" || req.Drop == "" || req.Keep == req.Drop {
 		return nil, badBody("two songs are needed")
 	}
-	return s.resolved(func(whileIdle func(func() error) error) (duplicates.Resolved, error) {
-		return s.duplicates.KeepOneOf(r.Context(), req.Keep, req.Drop, whileIdle)
+	return s.resolved(r, func(whileIdle func(func() error) error) (duplicates.Resolved, error) {
+		return s.duplicates.KeepOneOf(s.ctx, req.Keep, req.Drop, whileIdle)
 	})
 }
 
 // resolved makes a decision and answers what it did, or why it could not.
-func (s *Server) resolved(decide func(whileIdle func(func() error) error) (duplicates.Resolved, error)) (any, error) {
-	// Measuring writes into files that are about to move.
-	if s.measure.Status().Running {
-		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
-	}
-	whileIdle := s.setup.WhileIdle
-	if whileIdle == nil {
-		whileIdle = func(f func() error) error { return f() }
-	}
-	res, err := decide(whileIdle)
+func (s *Server) resolved(r *http.Request, decide func(whileIdle func(func() error) error) (duplicates.Resolved, error)) (any, error) {
+	return s.inTurn(r, s.fileGuard, resolveRefusal, func(_ context.Context, guard tagging.Guard) (any, error) {
+		res, err := decide(guard)
+		if err != nil {
+			return nil, err
+		}
+		// The albums the moved songs leave are regrouped by a scan, once the
+		// decisions stop: a scan right away would hold up the next one.
+		s.scanSoon()
+		return ResolveAnswer{Kept: copyOf(res.Kept), Moved: res.Moved}, nil
+	})
+}
+
+func resolveRefusal(err error) error {
 	switch {
 	case errors.Is(err, scanner.ErrBusy):
-		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
+		return &Error{Status: http.StatusConflict, Key: KeyBusy}
 	case errors.Is(err, duplicates.ErrRunning):
-		return nil, &Error{Status: http.StatusConflict, Key: KeyRunning}
+		return &Error{Status: http.StatusConflict, Key: KeyRunning}
 	case errors.Is(err, duplicates.ErrGone):
-		return nil, &Error{Status: http.StatusNotFound, Key: KeyGone}
+		return &Error{Status: http.StatusNotFound, Key: KeyGone}
 	case errors.Is(err, duplicates.ErrNotInGroup):
-		return nil, &Error{Status: http.StatusBadRequest, Key: KeyNotInGroup}
+		return &Error{Status: http.StatusBadRequest, Key: KeyNotInGroup}
 	case errors.Is(err, duplicates.ErrChanged):
-		return nil, &Error{Status: http.StatusConflict, Key: KeyChanged, Detail: err.Error()}
+		return &Error{Status: http.StatusConflict, Key: KeyChanged, Detail: err.Error()}
 	case errors.Is(err, duplicates.ErrMove):
-		return nil, &Error{Status: http.StatusConflict, Key: KeyMoveFailed, Detail: err.Error()}
-	case err != nil:
-		return nil, err
+		return &Error{Status: http.StatusConflict, Key: KeyMoveFailed, Detail: err.Error()}
 	}
-	// The albums the moved songs leave are regrouped by a scan, once the
-	// decisions stop: a scan right away would refuse the next one.
-	s.scanSoon()
-	return ResolveAnswer{Kept: copyOf(res.Kept), Moved: res.Moved}, nil
+	return err
 }
 
 // Resolution is a decision whose plays connect has yet to carry: the

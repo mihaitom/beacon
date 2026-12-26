@@ -75,10 +75,16 @@
           </label>
         </div>
         <p v-if="failure" class="text-body-small text-error">{{ failure }}</p>
+        <p v-if="waits" class="text-body-small" role="status">
+          {{ waits }}<br />
+          <span class="text-medium-emphasis">{{ $t('turns.hint') }}</span>
+        </p>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
-        <v-btn variant="text" @click="close">{{ $t('common.cancel') }}</v-btn>
+        <v-btn variant="text" @click="close">
+          {{ $t(waits ? 'common.close' : 'common.cancel') }}
+        </v-btn>
         <v-btn color="primary" variant="flat" :disabled="!picked" :loading="taking" @click="take">
           {{ $t('tools.missing.successorTake') }}
         </v-btn>
@@ -96,7 +102,11 @@ import {
   type MissingSong,
   type Successor,
 } from '@/services/connect/ownLibrary'
+import { isOutcomeUnknown } from '@/services/connect/patiently'
 import { formatDuration, formatSize } from '@/services/library/songFormat'
+import { emitter } from '@/emitter'
+import { waitingFor } from '@/components/waitingWords'
+import { isCalledOff, newTurn, useTurnsStore } from '@/stores/turns'
 import { describeHeld } from './held'
 
 /** Typing settles before a search goes out. */
@@ -125,11 +135,19 @@ export default {
       loading: false,
       loadError: '',
       taking: false,
+      /** The handing over under way, see newTurn(). */
+      turn: 0,
       failure: '',
       searchTimer: undefined as ReturnType<typeof setTimeout> | undefined,
       /** Answers to an older search are dropped. */
       asked: 0,
     }
+  },
+  computed: {
+    /** What the handing over waits for, '' when it does not. */
+    waits(): string {
+      return this.taking ? waitingFor(this.turn, this) : ''
+    },
   },
   watch: {
     song: {
@@ -140,6 +158,8 @@ export default {
         this.songs = []
         this.picked = null
         this.failure = ''
+        this.taking = false
+        this.turn = 0
         if (song) this.load()
       },
     },
@@ -197,34 +217,46 @@ export default {
       }
     },
     async take(): Promise<void> {
-      if (!this.song || !this.picked) return
+      const { song, picked } = this
+      if (!song || !picked) return
+      const turn = (this.turn = newTurn())
+      const still = (): boolean => this.turn === turn
       this.taking = true
       this.failure = ''
       try {
-        const done = await takeOverMissing(this.song.id, this.picked)
-        this.$emit('taken', done.kept)
+        const done = await useTurnsStore().take(
+          this.titleOf(song),
+          (at) => takeOverMissing(song.id, picked, at),
+          { key: turn },
+        )
+        this.$emit('taken', done.kept, song.id)
       } catch (error) {
+        if (isCalledOff(error)) return
+        if (!still()) {
+          emitter.emit('toast', ['error', this.titleOf(song), this.failureOf(error)])
+          return
+        }
         const key = ownLibraryErrorKey(error)
         if (key === 'not_found') {
           // The missing song itself: back, or removed meanwhile.
           this.$emit('gone')
           return
         }
-        if (key === 'successor_gone') {
-          this.failure = this.$t('tools.missing.successorGone')
-          await this.load()
-          return
-        }
-        this.failure =
-          key === 'busy'
-            ? this.$t('tools.missing.successorBusy')
-            : this.$t('tools.missing.successorFailed', { error: String(error) })
+        this.failure = this.failureOf(error)
+        if (key === 'successor_gone') await this.load()
       } finally {
-        this.taking = false
+        if (still()) this.taking = false
       }
     },
+    failureOf(error: unknown): string {
+      if (isOutcomeUnknown(error)) return this.$t('turns.noAnswer')
+      return ownLibraryErrorKey(error) === 'successor_gone'
+        ? this.$t('tools.missing.successorGone')
+        : this.$t('tools.missing.successorFailed', { error: String(error) })
+    },
     close(): void {
-      if (!this.taking) this.$emit('close')
+      // One that waits for its turn goes on: WaitingNotice.vue has it.
+      if (!this.taking || this.waits) this.$emit('close')
     },
   },
 }

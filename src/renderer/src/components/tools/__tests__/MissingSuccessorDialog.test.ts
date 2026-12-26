@@ -2,10 +2,12 @@
 // searching instead, and what a takeover asks the library for.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+import { emitter } from '@/emitter'
 import MissingSuccessorDialog from '../MissingSuccessorDialog.vue'
 import { ConnectApiError } from '@/services/connect/http'
 import {
@@ -92,6 +94,7 @@ function takeButton(): HTMLButtonElement {
 
 describe('MissingSuccessorDialog', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.mocked(listSuccessors)
       .mockReset()
       .mockResolvedValue({ songs: [successor('best'), successor('next')] })
@@ -113,8 +116,8 @@ describe('MissingSuccessorDialog', () => {
     expect(document.body.textContent).toContain('Probably this file')
     takeButton().click()
     await flushPromises()
-    expect(takeOverMissing).toHaveBeenCalledWith('gone', 'best')
-    expect(wrapper.emitted('taken')?.[0]).toEqual([successor('best')])
+    expect(takeOverMissing).toHaveBeenCalledWith('gone', 'best', expect.anything())
+    expect(wrapper.emitted('taken')?.[0]).toEqual([successor('best'), 'gone'])
   })
 
   it('picks nothing by itself among songs found by words', async () => {
@@ -141,6 +144,31 @@ describe('MissingSuccessorDialog', () => {
     mountIt()
     await flushPromises()
     expect(document.body.textContent).toContain('Not visible to anna, ben')
+  })
+
+  it('can be closed while it waits, and says elsewhere what became of it', async () => {
+    let refuse: (error: unknown) => void
+    vi.mocked(takeOverMissing).mockImplementation((_song, _successor, turn) => {
+      turn.onWaiting({ for: 'scan', done: 0, total: 0, ahead: 0 })
+      return new Promise((_, reject) => (refuse = reject))
+    })
+    const toasts: unknown[] = []
+    const hear = (toast: unknown) => toasts.push(toast)
+    emitter.on('toast', hear)
+    const wrapper = mountIt()
+    await flushPromises()
+    takeButton().click()
+    await flushPromises()
+    expect(document.body.textContent).toContain(i18n.global.t('turns.for.scan'))
+    wrapper.findComponent({ name: 'VDialog' }).vm.$emit('update:modelValue', false)
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    await wrapper.setProps({ song: null })
+    refuse!(new ConnectApiError('gone', { detail: 'successor_gone' }))
+    await flushPromises()
+    expect(toasts).toEqual([
+      ['error', 'Artist – Song', i18n.global.t('tools.missing.successorGone')],
+    ])
+    emitter.off('toast', hear)
   })
 
   it('asks again when the song picked went meanwhile', async () => {

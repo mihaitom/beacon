@@ -313,10 +313,7 @@ async def resolve_duplicates(
 ):
     """Passed on like the rest; then the plays connect keeps of the moved
     copies become plays of the kept one."""
-    try:
-        return await own_library_api(f"duplicates/{group_id}/resolve", request, session)
-    finally:
-        await _carry_plays(session)
+    return await _decided(f"duplicates/{group_id}/resolve", request, session)
 
 
 @router.post("/duplicates/keep")
@@ -324,10 +321,7 @@ async def keep_one_of(
     request: Request, session: SessionState = Depends(require_authenticated_session)
 ):
     """One of two songs is kept that no search found: carried the same way."""
-    try:
-        return await own_library_api("duplicates/keep", request, session)
-    finally:
-        await _carry_plays(session)
+    return await _decided("duplicates/keep", request, session)
 
 
 @router.post("/missing/{song_id}/successor")
@@ -336,10 +330,7 @@ async def take_over_missing(
 ):
     """A missing song's history handed to a new file: kept by the library
     as a resolved duplicate is, so its plays here are carried the same way."""
-    try:
-        return await own_library_api(f"missing/{song_id}/successor", request, session)
-    finally:
-        await _carry_plays(session)
+    return await _decided(f"missing/{song_id}/successor", request, session)
 
 
 @router.get("/duplicates")
@@ -350,6 +341,25 @@ async def list_duplicates(
     (connect stopped, or the library's answer was lost)."""
     await _carry_plays(session)
     return await own_library_api("duplicates", request, session)
+
+
+async def _decided(path: str, request: Request, session: SessionState):
+    """Passes a decision on, and carries its plays once it is over, however it
+    ended: not while the library says that it waits or is still at it, which
+    is asked every second."""
+    pending = False
+    try:
+        answer = await own_library_api(path, request, session)
+        pending = answer.status_code == 200 and _is_pending(answer.body)
+        return answer
+    finally:
+        if not pending:
+            await _carry_plays(session)
+
+
+def _is_pending(body: bytes) -> bool:
+    answer = json.loads(body)
+    return isinstance(answer, dict) and "pending" in answer
 
 
 async def _carry_plays(session: SessionState) -> None:
@@ -607,11 +617,13 @@ async def move_in_state(session: SessionState = Depends(require_authenticated_se
     return _job_answer(_jobs.get(session.session_id))
 
 
-def _seconds_for(method: str, path: str) -> float:
+def _seconds_for(request: Request, path: str) -> float:
     """Reading or planning tags opens every file of an album, which takes
     its time over a network share. As long as nginx waits (ng.conf.template);
-    what can take longer still is answered in parts (library's patient.go)."""
-    return 300 if method == "POST" and path.startswith("tagging/") else 15
+    what can take longer still is answered in parts (library's patient.go),
+    which is every call that has a name."""
+    tagging = request.method == "POST" and path.startswith("tagging/")
+    return 300 if tagging or "call" in request.query_params else 15
 
 
 @router.api_route("/{path:path}", methods=["GET", "POST", "PATCH", "DELETE"])
@@ -631,7 +643,7 @@ async def own_library_api(
             path,
             body,
             dict(request.query_params),
-            _seconds_for(request.method, path),
+            _seconds_for(request, path),
         )
     except Exception as e:
         logger.warning(f"[own-library] {request.method} /{path} failed: {e}")

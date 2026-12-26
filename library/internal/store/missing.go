@@ -102,6 +102,11 @@ func (s *Store) MissingSongs(ctx context.Context, library int64, offset, limit i
 	return page, rows.Err()
 }
 
+// MissingIDs are all missing songs, of one library unless it is 0.
+func (s *Store) MissingIDs(ctx context.Context, library int64) ([]string, error) {
+	return stringColumn(ctx, s.db, `SELECT s.id FROM song s WHERE `+lostSong+` AND (?1 = 0 OR s.library_id = ?1)`, library)
+}
+
 // ErrMoving refuses a removal while the duplicates resolver moves one of
 // the songs: it is about to carry their history over.
 var ErrMoving = errors.New("store: a song is being moved")
@@ -301,7 +306,9 @@ func dropFromQueues(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-func stringColumn(ctx context.Context, tx *sql.Tx, q string, args ...any) ([]string, error) {
+func stringColumn(ctx context.Context, tx interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, q string, args ...any) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err

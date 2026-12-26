@@ -1,4 +1,4 @@
-import type { Waiting } from '@/services/connect/tagging'
+import type { Waiting } from '@/services/connect/patiently'
 import { useTurnsStore } from '@/stores/turns'
 
 type Words = {

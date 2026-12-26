@@ -11,9 +11,9 @@ This is about the Tools page of [Beacon's own library](../guides/own-library.md#
 
 In the browser, for administrators of Beacon's own library. The phone app and the desktop app do not have it, and neither does Beacon with only Navidrome, Jellyfin or Plex.
 
-## A tool says it is busy. What is running?
+## What does "Waiting for the scan" mean?
 
-Only one thing at a time may change the library: a scan, a measuring run, a search for duplicates or a change to tags or files. Wait a moment and try again. Measuring a whole library takes long, but you can stop it: what is measured so far stays.
+Only one thing at a time may change the library: a scan, a measuring run, a search for duplicates or a change to tags or files. What you ask for meanwhile waits for its turn and then begins by itself; the notice at the bottom says what it waits for, and calls it off. Keep Beacon open until then: what has not begun is dropped soon after you close it. Measuring a whole library takes long, but holds nothing up for more than the songs it is at.
 
 ## Does measuring change how my music sounds?
 

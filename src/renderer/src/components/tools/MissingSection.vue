@@ -89,7 +89,6 @@ import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
 import {
   listLibraries,
   listMissing,
-  ownLibraryErrorKey,
   removeAllMissing,
   removeMissing,
   type DuplicateCopy,
@@ -98,6 +97,7 @@ import {
   type MissingSong,
   type OwnLibrary,
 } from '@/services/connect/ownLibrary'
+import { isOutcomeUnknown, type Turn } from '@/services/connect/patiently'
 import { formatSize } from '@/services/library/songFormat'
 import { formatNumber } from '@/services/library/statsFormat'
 import MissingSuccessorDialog from './MissingSuccessorDialog.vue'
@@ -105,6 +105,7 @@ import { describeHeld } from './held'
 import ToolHead from './ToolHead.vue'
 import WorkRow from './WorkRow.vue'
 import { emitter } from '@/emitter'
+import { isCalledOff, useTurnsStore } from '@/stores/turns'
 
 /** Marks the "remove all" in flight, where a song id marks one. */
 const ALL = '*'
@@ -233,10 +234,10 @@ export default {
       }
     },
     async remove(song: MissingSong): Promise<void> {
-      await this.run(song.id, () => removeMissing([song.id]))
+      await this.run(song.id, song.title, (turn) => removeMissing([song.id], turn))
     },
     async removeAll(): Promise<void> {
-      const { removable, removableHeld } = this
+      const { removable, removableHeld, library } = this
       const waiting = this.list?.waiting ?? 0
       const sure = await (this.$refs.ask as InstanceType<typeof AskDialog>).ask({
         title: this.$t('tools.missing.removeAllTitle'),
@@ -251,7 +252,10 @@ export default {
         cancel: this.$t('common.cancel'),
         destructive: true,
       })
-      if (sure) await this.run(ALL, () => removeAllMissing(this.library))
+      if (sure)
+        await this.run(ALL, this.$t('tools.missing.removeAll'), (turn) =>
+          removeAllMissing(library, turn),
+        )
     },
     say(level: 'success' | 'information' | 'error', message: string): void {
       emitter.emit('toast', { level, title: this.$t('tools.missing.title'), message })
@@ -260,16 +264,21 @@ export default {
       this.successorOf = null
       await this.load()
     },
-    async taken(kept: DuplicateCopy): Promise<void> {
-      this.successorOf = null
+    async taken(kept: DuplicateCopy, missing: string): Promise<void> {
+      // Meanwhile it can be open for another.
+      if (this.successorOf?.id === missing) this.successorOf = null
       const title = kept.artist ? `${kept.artist} – ${kept.title}` : kept.title
       this.say('success', this.$t('tools.missing.successorTaken', { title }))
       await this.load()
     },
-    async run(what: string, call: () => Promise<MissingRemoved>): Promise<void> {
+    async run(
+      what: string,
+      name: string,
+      call: (turn: Turn) => Promise<MissingRemoved>,
+    ): Promise<void> {
       this.removing = what
       try {
-        const done = await call()
+        const done = await useTurnsStore().take(name, call)
         const n = this.number(done.removed)
         this.say(
           'success',
@@ -283,9 +292,11 @@ export default {
         )
         await this.load()
       } catch (error) {
-        if (ownLibraryErrorKey(error) === 'busy')
-          this.say('information', this.$t('tools.missing.busy'))
-        else this.say('error', this.$t('tools.missing.removeFailed', { error: String(error) }))
+        if (isCalledOff(error)) return
+        const why = isOutcomeUnknown(error)
+          ? this.$t('turns.noAnswer')
+          : this.$t('tools.missing.removeFailed', { error: String(error) })
+        this.say('error', why)
       } finally {
         this.removing = null
       }

@@ -137,7 +137,7 @@
           rounded="pill"
           prepend-icon="mdi-stop"
           :disabled="accepting.stopping"
-          @click="accepting.stopping = true"
+          @click="stopAccepting"
         >
           {{ $t('tools.duplicates.acceptAllStop') }}
         </v-btn>
@@ -216,6 +216,7 @@ import SongContextMenu from '@/components/library/SongContextMenu.vue'
 import type { Song } from '@/types/library'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
+import { isCalledOff, useTurnsStore } from '@/stores/turns'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
 import {
   forgetDuplicatesApart,
@@ -234,6 +235,7 @@ import {
   type DuplicateSearch,
   type OwnLibrary,
 } from '@/services/connect/ownLibrary'
+import { isOutcomeUnknown } from '@/services/connect/patiently'
 import { formatTimestamp } from '@/services/library/songFormat'
 import { formatNumber } from '@/services/library/statsFormat'
 
@@ -309,6 +311,8 @@ export default {
       /** Counts the lists asked for: only the last one asked is shown. */
       listSeq: 0,
       closed: false,
+      /** Calls off the decision that waits while all are accepted. */
+      stopWaiting: () => {},
       /** The copy whose excerpt is being fetched. */
       listening: null as string | null,
       /** Accepting every group's pick, one after the other. */
@@ -458,6 +462,7 @@ export default {
     this.$emitter.off('duplicatesChanged', this.load)
     this.resizeObserver?.disconnect()
     this.closed = true
+    this.stopWaiting()
     this.stopPolling()
     if (this.filterTimer !== null) clearTimeout(this.filterTimer)
   },
@@ -712,9 +717,13 @@ export default {
     async resolve(group: DuplicateGroup) {
       this.resolving = group.id
       try {
-        await resolveDuplicates(group.id, this.keep[group.id] ?? group.suggested)
+        const keep = this.keep[group.id] ?? group.suggested
+        await useTurnsStore().take(this.nameOf(group), (turn) =>
+          resolveDuplicates(group.id, keep, turn),
+        )
         this.drop(group)
       } catch (error) {
+        if (isCalledOff(error)) return
         const key = ownLibraryErrorKey(error)
         // Resolved elsewhere: gone from the list. The copy chosen went with
         // another group: the list as it is now says how.
@@ -724,6 +733,10 @@ export default {
       } finally {
         this.resolving = null
       }
+    },
+    nameOf(group: DuplicateGroup): string {
+      const song = group.songs.find(({ id }) => id === group.suggested) ?? group.songs[0]
+      return song?.title || this.$t('tools.duplicates.title')
     },
     /** Which kinds to accept, of those the filter shows, null when called off
      * or when they could not be counted. */
@@ -778,12 +791,15 @@ export default {
      * shift under the decisions; then one decision after another. A group
      * changed since the scan, or whose copies cannot be moved, is skipped,
      * and so is one whose kept copy some account cannot see: that is
-     * the admin's to decide. A scan or measuring starting stops it all. */
+     * the admin's to decide. While a scan or another change is at the files
+     * it waits; called off there, it stops as with the button. */
     async acceptAll() {
       const kinds = await this.askKinds()
       if (!kinds?.length || this.closed) return
       // Through the component, so the progress shows as it moves.
       this.accepting = { done: 0, total: 0, stopping: false }
+      const stop = new AbortController()
+      this.stopWaiting = () => stop.abort()
       const run = this.accepting
       let skipped = 0
       let outOfReach = 0
@@ -809,14 +825,16 @@ export default {
         for (const [id, keep] of picks) {
           if (run.stopping || this.closed) break
           try {
-            await resolveDuplicates(id, keep)
+            await useTurnsStore().take(
+              this.$t('tools.duplicates.acceptAll'),
+              (turn) => resolveDuplicates(id, keep, turn),
+              { signal: stop.signal },
+            )
             delete this.keep[id]
           } catch (error) {
+            if (isCalledOff(error)) break
+            if (isOutcomeUnknown(error)) throw error
             const key = ownLibraryErrorKey(error)
-            if (key === 'busy' || key === 'running') {
-              this.refused(key, error)
-              break
-            }
             if (key !== 'gone' && key !== 'not_in_group') skipped++
           }
           run.done++
@@ -825,6 +843,7 @@ export default {
         this.failed(error)
       } finally {
         this.accepting = null
+        this.stopWaiting = () => {}
       }
       if (this.closed) return
       // Nothing to accept: only what is left to decide is worth saying.
@@ -851,9 +870,13 @@ export default {
       }
       await this.loadList()
     },
+    stopAccepting() {
+      if (this.accepting) this.accepting.stopping = true
+      this.stopWaiting()
+    },
     refused(key: string | null, error: unknown) {
       if (this.closed) return
-      const known = ['changed', 'busy', 'running', 'move_failed']
+      const known = ['changed', 'move_failed']
       if (!key || !known.includes(key)) {
         this.failed(error)
         return

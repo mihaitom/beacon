@@ -358,7 +358,7 @@ func (s *Server) pathsRename(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.inTurn(r, func(asked context.Context, guard tagging.Guard) (any, error) {
+	return s.inTurn(r, s.tagGuard, tagRefusal, func(asked context.Context, guard tagging.Guard) (any, error) {
 		// The moving goes on after the answer, the planning does not.
 		id, err := s.tagging.MovePaths(s.ctx, asked, guard, req)
 		return TagStarted{ID: id, State: store.TagRunning}, err

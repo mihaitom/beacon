@@ -1,8 +1,8 @@
 import type { Question } from '@/components/AskDialog.vue'
 import { emitter } from '@/emitter'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
+import { isOutcomeUnknown } from '@/services/connect/patiently'
 import {
-  isOutcomeUnknown,
   previewTags,
   tagFieldLabel,
   type TagChange,

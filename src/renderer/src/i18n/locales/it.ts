@@ -372,6 +372,7 @@ export default {
     songRadio: 'Radio del brano',
     removeFromPlaylist: 'Rimuovi dalla playlist',
     delete: {
+      songs: 'Un brano | {n} brani',
       menu: 'Elimina',
       title: 'Eliminare un brano? | Eliminare {n} brani?',
       titleNamed: 'Eliminare {name}?',
@@ -385,7 +386,6 @@ export default {
       loadFailed: 'Impossibile verificare cosa verrebbe eliminato: {error}',
       failed: 'Eliminazione non riuscita: {error}',
       refused: {
-        busy: "È in corso una scansione, una misurazione, una ricerca di duplicati o un'altra decisione. Riprova tra un momento.",
         read_only: 'La libreria è montata in sola lettura.',
         nothing: 'Questi brani non ci sono già più.',
         move_failed:
@@ -518,6 +518,7 @@ export default {
     empty: 'Il tuo server non offre nulla su questa traccia oltre a quanto la lista mostra già.',
   },
   turns: {
+    noAnswer: 'Nessuna risposta dalla libreria. Potrebbe essere fatto comunque.',
     title: 'In attesa di iniziare',
     for: {
       scan: 'In attesa della fine della scansione',
@@ -529,7 +530,6 @@ export default {
     ahead: 'prima tocca a una modifica | prima tocca a {n} modifiche',
     hint: 'Puoi chiudere questa finestra, inizierà da sola. Tieni aperto Beacon fino ad allora.',
     see: {
-      measure: 'Vai alla misurazione',
       duplicates: 'Vai alla ricerca',
     },
   },
@@ -2182,7 +2182,6 @@ export default {
       libraryDeleteTitle: 'Eliminare {name}?',
       libraryDeleteText:
         'I suoi brani escono da Beacon, e con loro preferiti, valutazioni e voci di playlist di tutti gli account. I file restano dove sono.',
-      libraryBusy: 'La libreria è in lettura o misurazione. Riprova dopo.',
       overlap: "Questa cartella si trova in un'altra libreria, o ne contiene una",
       libraryGone:
         'Una libreria selezionata qui è stata eliminata nel frattempo. Controlla la selezione e salva di nuovo.',
@@ -3337,7 +3336,6 @@ export default {
       removedWaiting:
         'Un brano rimosso. Non ancora, i loro ascolti sono da inviare: {waiting} | {n} brani rimossi. Non ancora, i loro ascolti sono da inviare: {waiting}',
       more: 'Carica altri',
-      busy: 'È in corso una scansione o si sta spostando un duplicato. Riprova tra poco.',
       loadFailed: 'Impossibile caricare l’elenco: {error}',
       removeFailed: 'Rimozione non riuscita: {error}',
       library: 'Libreria',
@@ -3361,8 +3359,6 @@ export default {
         'Non visibile per {names}: ciò che avevano sul brano mancante non è più alla loro portata.',
       successorTake: 'Assegna',
       successorTaken: '{title} ha ripreso la cronologia.',
-      successorBusy:
-        "È in corso una scansione, una misurazione, una ricerca di duplicati o un'altra decisione. Riprova tra un momento.",
       successorGone: "Il brano scelto non c'è più.",
       successorFailed: 'Assegnazione non riuscita: {error}',
       successorLoadFailed: 'Impossibile caricare i suggerimenti: {error}',
@@ -3390,7 +3386,6 @@ export default {
       failed: 'Non ha funzionato: {error}',
       refused: {
         not_found: 'Nel frattempo è stato rimesso a posto o rimosso.',
-        busy: "È in corso una scansione, una misurazione, una ricerca di duplicati o un'altra decisione. Riprova tra un momento.",
         occupied: "Al suo vecchio posto c'è un file nuovo. Spostalo prima.",
         trash_gone: 'Il suo file non è più nella cartella del cestino.',
         read_only: 'La libreria è montata in sola lettura.',
@@ -3755,8 +3750,6 @@ export default {
       listen: 'Ascolta: {what}',
       refused: {
         changed: "Una copia è cambiata dall'ultima scansione. Riprova dopo la prossima.",
-        busy: 'È in corso una scansione o una misurazione. Riprova tra poco.',
-        running: 'La ricerca è in corso. Riprova quando è finita.',
         move_failed: 'Un file non è stato spostato; non è cambiato nulla. Il log spiega perché.',
       },
       failed: 'La libreria non ha risposto.',

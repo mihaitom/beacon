@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"path/filepath"
@@ -8,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/mihaitom/beacon/library/internal/naming"
-	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagging"
 )
 
 // The keys of a refused library change.
@@ -197,25 +198,13 @@ func (s *Server) deleteLibrary(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A measuring run writes into its files; one that starts meanwhile
-	// waits for the scanner, which WhileIdle holds.
-	if s.measure.Status().Running {
-		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
-	}
-	del := func() error { return s.store.DeleteLibrary(r.Context(), id) }
-	if s.setup.WhileIdle != nil {
-		err = s.setup.WhileIdle(del)
-	} else {
-		err = del()
-	}
-	if errors.Is(err, scanner.ErrBusy) {
-		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
-	}
-	if err != nil {
-		return nil, libraryError(err)
-	}
-	s.log.Info("library removed", "id", id)
-	return map[string]bool{"deleted": true}, nil
+	return s.inTurn(r, s.fileGuard, libraryError, func(_ context.Context, guard tagging.Guard) (any, error) {
+		if err := guard(func() error { return s.store.DeleteLibrary(s.ctx, id) }); err != nil {
+			return nil, err
+		}
+		s.log.Info("library removed", "id", id)
+		return map[string]bool{"deleted": true}, nil
+	})
 }
 
 func libraryID(r *http.Request) (int64, error) {
@@ -228,6 +217,8 @@ func libraryID(r *http.Request) (int64, error) {
 
 func libraryError(err error) error {
 	switch {
+	case isBusy(err):
+		return &Error{Status: http.StatusConflict, Key: KeyBusy}
 	case errors.Is(err, store.ErrOverlap):
 		return &Error{Status: http.StatusConflict, Key: KeyOverlap}
 	case errors.Is(err, store.ErrUnknownUser):

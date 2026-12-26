@@ -274,24 +274,24 @@ describe('LibrariesSection', () => {
     }
   })
 
-  it('deletes after the question, and says when the library is busy', async () => {
+  it('deletes after the question, and says when that failed', async () => {
     const { wrapper, emit } = mountIt(LibrariesSection)
     await flushPromises()
     const vm = wrapper.vm as unknown as SectionVm
 
-    vi.mocked(deleteLibrary).mockRejectedValueOnce(refusal('busy'))
+    vi.mocked(deleteLibrary).mockRejectedValueOnce(refusal('x'))
     vm.deleting = ROCK
     await vm.confirmDelete()
     expect(vm.libraries).toHaveLength(1)
     expect(emit).toHaveBeenCalledWith(
       'toast',
-      expect.objectContaining({ message: i18n.global.t('settings.ownLibrary.libraryBusy') }),
+      expect.objectContaining({ message: i18n.global.t('settings.ownLibrary.failed') }),
     )
 
     vi.mocked(deleteLibrary).mockResolvedValueOnce({})
     vm.deleting = ROCK
     await vm.confirmDelete()
-    expect(deleteLibrary).toHaveBeenLastCalledWith(1)
+    expect(deleteLibrary).toHaveBeenLastCalledWith(1, expect.anything())
     expect(vm.libraries).toHaveLength(0)
   })
 })

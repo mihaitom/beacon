@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Beacon can listen to your songs through AcoustID and finds those that are not what their tags say
   - Songs scattered over compilations, singles and editions can be moved to the albums they belong on
   - Files can be renamed to match their tags, by a path of your choice
-  - A change you make during a scan waits for its turn and then begins by itself, instead of being refused
+  - A change you make during a scan waits for its turn and then begins by itself, instead of being refused. Measuring makes way for it
 - **Import new albums into Beacon's own library.** Mount a folder at `/import`, and Beacon tags what arrives there, names the files and moves them into your library once you confirm
   - Works for thousands of albums at once, for example to join two libraries
   - Better files can replace the ones you have, and favourites, playlists and plays stay

@@ -2,6 +2,7 @@
 // library for, and that all of them go only once confirmed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -109,6 +110,7 @@ function bodyButton(text: string): HTMLButtonElement {
 
 describe('MissingSection', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     said.length = 0
     emitter.on('toast', hear)
     vi.mocked(listMissing)
@@ -148,7 +150,7 @@ describe('MissingSection', () => {
     const rows = wrapper.findAll('li')
     await removeButton(rows[0]!).trigger('click')
     await flushPromises()
-    expect(removeMissing).toHaveBeenCalledWith(['a'])
+    expect(removeMissing).toHaveBeenCalledWith(['a'], expect.anything())
     expect(listMissing).toHaveBeenCalledTimes(2)
     expect(said).toEqual(['One song removed.'])
   })
@@ -192,13 +194,13 @@ describe('MissingSection', () => {
     expect(said.at(-1)).toContain('Not yet, their plays still to be sent on: 1')
   })
 
-  it('says a scan is in the way', async () => {
-    vi.mocked(removeMissing).mockRejectedValue(new ConnectApiError('busy', { detail: 'busy' }))
+  it('says nothing when it was called off', async () => {
+    vi.mocked(removeMissing).mockRejectedValue(new ConnectApiError('x', { detail: 'cancelled' }))
     const wrapper = mountIt()
     await flushPromises()
     await removeButton(wrapper.findAll('li')[0]!).trigger('click')
     await flushPromises()
-    expect(said.at(-1)).toContain('A scan is running or a duplicate is being moved.')
+    expect(said).toEqual([])
   })
 
   it('loads the next page after the ones there, not while removing', async () => {
@@ -273,7 +275,7 @@ describe('MissingSection', () => {
       ) as HTMLButtonElement
     ).click()
     await flushPromises()
-    expect(removeAllMissing).toHaveBeenCalledWith(2)
+    expect(removeAllMissing).toHaveBeenCalledWith(2, expect.anything())
   })
 
   it('offers no library filter with one library', async () => {

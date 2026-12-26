@@ -95,11 +95,12 @@ import {
   listLibraries,
   listLibraryFolders,
   listUsers,
-  ownLibraryErrorKey,
   type LibraryFolder,
   type LibraryUser,
   type OwnLibrary,
 } from '@/services/connect/ownLibrary'
+import { isOutcomeUnknown } from '@/services/connect/patiently'
+import { isCalledOff, useTurnsStore } from '@/stores/turns'
 import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
 
 // How often the list looks again while a new library is being read.
@@ -227,25 +228,26 @@ export default {
     async confirmDelete() {
       const library = this.deleting
       if (!library) return
+      // It can have to wait, which WaitingNotice.vue shows.
+      this.deleting = null
       this.busy = true
       try {
-        await deleteLibrary(library.id)
+        await useTurnsStore().take(library.name, (turn) => deleteLibrary(library.id, turn))
         this.libraries = this.libraries.filter((l) => l.id !== library.id)
         this.$emitter.emit('ownLibraryAccessChanged', 'libraries')
         this.folders = await listLibraryFolders().catch(() => this.folders)
       } catch (error) {
-        const key = ownLibraryErrorKey(error)
+        if (isCalledOff(error)) return
         this.$emitter.emit('toast', {
           level: 'error',
-          title: this.$t('settings.ownLibrary.librariesTitle'),
+          title: library.name,
           message: this.$t(
-            key === 'busy' ? 'settings.ownLibrary.libraryBusy' : 'settings.ownLibrary.failed',
+            isOutcomeUnknown(error) ? 'turns.noAnswer' : 'settings.ownLibrary.failed',
           ),
         })
-        if (key !== 'busy') console.error('[settings] Deleting a library failed:', error)
+        console.error('[settings] Deleting a library failed:', error)
       } finally {
         this.busy = false
-        this.deleting = null
       }
     },
   },

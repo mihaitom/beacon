@@ -1,6 +1,7 @@
 import { ConnectApiError, fetchConnect } from './http'
 import { ownLibraryErrorKey } from './ownLibrary'
-import { postPatiently, type Turn, type TagChangeStarted } from './tagging'
+import { postPatiently, type Turn } from './patiently'
+import type { TagChangeStarted } from './tagging'
 
 /** Where Beacon's own library puts its files: a pattern per library, and
  * renaming what does not follow it (docs/plans/tagging.md, B). */
@@ -125,14 +126,14 @@ export function pathExamples(pattern: string): Promise<PathExamples> {
 
 /** Both can be stopped with `signal` (postPatiently). */
 export function previewRename(target: RenameTarget, signal?: AbortSignal): Promise<RenamePlan> {
-  return postPatiently('/own-library/tagging/paths/preview', target, signal)
+  return postPatiently('/own-library/tagging/paths/preview', target, { signal })
 }
 
 export function startRename(
   target: RenameTarget & { name: string; token: string },
   turn?: Turn,
 ): Promise<TagChangeStarted> {
-  return postPatiently('/own-library/tagging/paths/rename', target, turn?.signal, turn?.onWaiting)
+  return postPatiently('/own-library/tagging/paths/rename', target, turn)
 }
 
 const PROBLEMS = ['empty', 'too_long', 'unknown', 'brackets', 'optional', 'no_title']

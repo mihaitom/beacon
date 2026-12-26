@@ -3,11 +3,11 @@ import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { startRename, type RenameTarget } from '@/services/connect/filePaths'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
+import { isOutcomeUnknown } from '@/services/connect/patiently'
 import {
   describeTagError,
   describeTagRefusal,
   followTagChange,
-  isOutcomeUnknown,
   saveTags,
   undoTagChange,
   type TagChange,

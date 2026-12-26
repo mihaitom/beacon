@@ -16,11 +16,15 @@
           </p>
         </template>
         <p v-if="failure" class="text-error">{{ failure }}</p>
+        <p v-if="waits" role="status">
+          {{ waits }}<br />
+          <span class="text-medium-emphasis">{{ $t('turns.hint') }}</span>
+        </p>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
-        <v-btn variant="text" :disabled="deleting" @click="open = false">
-          {{ $t('common.cancel') }}
+        <v-btn variant="text" :disabled="deleting && !waits" @click="open = false">
+          {{ $t(waits ? 'common.close' : 'common.cancel') }}
         </v-btn>
         <v-btn
           color="error"
@@ -38,6 +42,7 @@
 
 <script lang="ts">
 import { describeHeld } from '@/components/tools/held'
+import { waitingFor } from '@/components/waitingWords'
 import {
   deleteSongs,
   ownLibraryErrorKey,
@@ -45,13 +50,15 @@ import {
   type DeletePreview,
   type DeleteTarget,
 } from '@/services/connect/ownLibrary'
+import { isOutcomeUnknown } from '@/services/connect/patiently'
 import { emitter } from '@/emitter'
 import { useLibraryStore } from '@/stores/library'
+import { isCalledOff, newTurn, useTurnsStore } from '@/stores/turns'
 
 type Request = DeleteTarget & { name?: string }
 
 /** Refusals the dialog words itself; anything else is shown as it came. */
-const REFUSALS = ['busy', 'read_only', 'nothing', 'move_failed'] as const
+const REFUSALS = ['read_only', 'nothing', 'move_failed'] as const
 
 /**
  * Deleting songs and albums of Beacon's own library
@@ -71,6 +78,9 @@ export default {
       loadError: '',
       failure: '',
       deleting: false,
+      /** The deletion this is about, see newTurn(): it can wait on behind a
+       * dialog closed, or opened again for another. */
+      turn: 0,
       listener: null as ((request: Request) => void) | null,
     }
   },
@@ -83,6 +93,10 @@ export default {
     },
     held(): string {
       return this.preview ? describeHeld(this.preview.held, this.$t) : ''
+    },
+    /** What the deletion waits for, '' when it does not. */
+    waits(): string {
+      return this.deleting ? waitingFor(this.turn, this) : ''
     },
     canDelete(): boolean {
       return !!this.preview && this.preview.songs > 0 && !this.preview.readOnly.length
@@ -98,23 +112,37 @@ export default {
   methods: {
     async ask(request: Request): Promise<void> {
       this.request = request
+      this.turn = newTurn()
+      this.deleting = false
       this.preview = null
       this.loadError = ''
       this.failure = ''
       this.open = true
+      const { turn } = this
       try {
-        this.preview = await previewDelete({ songs: request.songs, albums: request.albums })
+        const preview = await previewDelete({ songs: request.songs, albums: request.albums })
+        if (turn === this.turn) this.preview = preview
       } catch (error) {
+        if (turn !== this.turn) return
         this.loadError = this.$t('library.delete.loadFailed', { error: String(error) })
       }
     },
     async confirm(): Promise<void> {
-      if (!this.request || !this.canDelete) return
+      const { request, preview } = this
+      if (!request || !preview || !this.canDelete) return
+      const { songs, albums } = request
+      // Another for each try: one called off can be asked for again.
+      const turn = (this.turn = newTurn())
+      const still = (): boolean => this.open && this.turn === turn
+      const name =
+        request.name ?? this.$t('library.delete.songs', { n: preview.songs }, preview.songs)
       this.deleting = true
       this.failure = ''
       try {
-        const done = await deleteSongs({ songs: this.request.songs, albums: this.request.albums })
-        this.open = false
+        const done = await useTurnsStore().take(name, (at) => deleteSongs({ songs, albums }, at), {
+          key: turn,
+        })
+        if (still()) this.open = false
         emitter.emit('toast', {
           level: 'success',
           title: this.$t('library.delete.done', { n: done.songs }, done.songs),
@@ -123,19 +151,23 @@ export default {
         // Out of the tables showing them at once, and out of the store's
         // lists; an album left empty is gone from the library already,
         // the rest of its counts follow at the scan a minute later.
-        emitter.emit('songsDeleted', {
-          songs: this.request.songs ?? [],
-          albums: this.request.albums ?? [],
-        })
+        emitter.emit('songsDeleted', { songs: songs ?? [], albums: albums ?? [] })
         void useLibraryStore().reloadAfterScan()
       } catch (error) {
-        const key = ownLibraryErrorKey(error)
-        this.failure = (REFUSALS as readonly (string | null)[]).includes(key)
-          ? this.$t(`library.delete.refused.${key}`)
-          : this.$t('library.delete.failed', { error: String(error) })
+        if (isCalledOff(error)) return
+        const failure = this.failureOf(error)
+        if (still()) this.failure = failure
+        else emitter.emit('toast', ['error', name, failure])
       } finally {
-        this.deleting = false
+        if (this.turn === turn) this.deleting = false
       }
+    },
+    failureOf(error: unknown): string {
+      if (isOutcomeUnknown(error)) return this.$t('turns.noAnswer')
+      const key = ownLibraryErrorKey(error)
+      return (REFUSALS as readonly (string | null)[]).includes(key)
+        ? this.$t(`library.delete.refused.${key}`)
+        : this.$t('library.delete.failed', { error: String(error) })
     },
   },
 }

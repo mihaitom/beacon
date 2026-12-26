@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { ConnectApiError } from '../http'
-import { isLostAnswer, postPatiently } from '../tagging'
+import { isLostAnswer, postPatiently } from '../patiently'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const gateway = () => new Response('<html>504 Gateway Time-out</html>', { status: 504 })
@@ -81,7 +81,7 @@ it('passes on what it waits for, and that it does not any more', async () => {
   const waiting = { for: 'scan', done: 0, total: 0, ahead: 1 } as const
   posts = [() => json({ pending: 'x', waiting }), pending, () => json({ id: 'c' })]
   const told: unknown[] = []
-  await postPatiently('/x', {}, undefined, (what) => told.push(what))
+  await postPatiently('/x', {}, { onWaiting: (what) => told.push(what) })
   expect(told).toEqual([waiting, null])
 })
 
@@ -94,6 +94,6 @@ it('has the library stop, and still waits for what came of it', async () => {
     },
     () => json({ detail: 'cancelled' }, 409),
   ]
-  await expect(postPatiently('/x', {}, stop.signal)).rejects.toThrow('cancelled')
+  await expect(postPatiently('/x', {}, { signal: stop.signal })).rejects.toThrow('cancelled')
   expect(new Set(cancelled)).toEqual(new Set(asked))
 })
