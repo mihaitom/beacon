@@ -118,3 +118,14 @@ def test_the_tags_are_those_of_the_track_chosen(ask, musicbrainz):
     assert list(answer["fields"]) == [files[0]["id"]]
     assert answer["fields"][files[0]["id"]]["track"] == ["3"]
     assert answer["release"]["id"] == RELEASE
+
+
+def test_another_edition_of_an_album_that_is_there_is_only_suggested(ask, musicbrainz):
+    musicbrainz[1]["recording"] = {
+        "recordings": [recording(1, track(sampler(1), 1), track(album(2), 1))]
+    }
+    there = [[uid(1), "", "s1", 1, 0], [uid(9), "", "s9", 1, 0]]
+    body = {"songs": [song(1, on=1)], "there": there, "tagPreferences": AVOIDED}
+    assert ask("places", body)["places"]["s1"]["why"] == "moves"
+    place = ask("places", body | {"groups": {uid(9): uid(502)}})["places"]["s1"]
+    assert (place["why"], place["maybe"]["release"]) == ("best", uid(2))

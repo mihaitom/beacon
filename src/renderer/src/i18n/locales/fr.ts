@@ -3451,6 +3451,7 @@ export default {
       elseAlone: 'va dans "{name}"',
       taken: 'Pris',
       otherLength: '{album} : {length} là-bas, le vôtre {yours}',
+      otherVersion: '{album} : là-bas sous « {title} »',
       toDuplicates: 'Voir les doublons',
       sum: 'Un titre sur {of} change de place | {n} titres sur {of} changent de place',
       nothing: 'Aucun titre ne change de place',

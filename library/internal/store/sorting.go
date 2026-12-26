@@ -97,6 +97,25 @@ func (s *Store) ReleaseTracks(ctx context.Context, release string) ([]ReleaseTra
 	return out, rows.Err()
 }
 
+// ReleaseGroups are those of the releases songs name, by the release.
+func (s *Store) ReleaseGroups(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT lower(mbz_album_id), max(lower(mbz_release_group_id)) FROM song
+		WHERE missing = 0 AND mbz_album_id != '' AND mbz_release_group_id != '' GROUP BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var release, group string
+		if err := rows.Scan(&release, &group); err != nil {
+			return nil, err
+		}
+		out[release] = group
+	}
+	return out, rows.Err()
+}
+
 // TagChangesOf are the last changes of a batch that wrote each of these
 // songs and were not taken back, by the song.
 func (s *Store) TagChangesOf(ctx context.Context, batch string, songs []string) (map[string]string, error) {

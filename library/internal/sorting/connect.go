@@ -45,12 +45,14 @@ func asked(s store.SortSong) Asked {
 }
 
 type PlacesRequest struct {
-	Songs          []Asked         `json:"songs"`
-	There          []There         `json:"there"`
-	TagPreferences json.RawMessage `json:"tagPreferences"`
-	Compilations   string          `json:"compilations"`
-	Whole          bool            `json:"whole"`
-	Alone          bool            `json:"alone"`
+	Songs []Asked `json:"songs"`
+	There []There `json:"there"`
+	// Groups are the release groups of those releases, where files say.
+	Groups         map[string]string `json:"groups"`
+	TagPreferences json.RawMessage   `json:"tagPreferences"`
+	Compilations   string            `json:"compilations"`
+	Whole          bool              `json:"whole"`
+	Alone          bool              `json:"alone"`
 }
 
 // There is a song the library has on a release: a list of five in JSON, as

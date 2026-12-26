@@ -820,6 +820,9 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	for _, r := range there {
 		req.There = append(req.There, There(r))
 	}
+	if req.Groups, err = j.store.ReleaseGroups(ctx); err != nil {
+		return err
+	}
 	if req.TagPreferences, err = importing.TagPreferences(ctx, j.store); err != nil {
 		return err
 	}

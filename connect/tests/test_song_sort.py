@@ -312,7 +312,7 @@ def test_a_kind_avoided_is_no_place_for_a_song():
     live = on(2, more=["Live"], **{"track-count": 10})
     songs = {1: (1, [sampler(1), live])}
     assert sorted_out(songs, {2: 3}, preferences=avoid) == {1: "best"}
-    assert sorted_out(songs, {2: 3}) == {1: uid(2)}
+    assert sorted_out(songs, {2: 3}) == {1: "best"}
 
 
 def test_no_song_of_an_album_goes_onto_a_compilation_to_be_dissolved():
@@ -335,3 +335,94 @@ def test_a_song_that_finds_its_better_place_taken_keeps_the_one_it_has():
     asked = [Song("a", uid(1), 200, (uid(1),)), Song("b", uid(5), 200, (uid(2),))]
     places = sort(asked, recordings, shelves, Preferences(), DISSOLVE)
     assert [(p.why, p.there) for p in places] == [(Why.THERE, "x"), (Why.THERE, "a")]
+
+
+def titled(release, title):
+    """The release with the song under another name."""
+    [medium] = release["media"]
+    [one] = medium["track"]
+    return release | {"media": [medium | {"track": [one | {"title": title}]}]}
+
+
+def test_a_song_goes_to_no_other_sampler_that_takes_no_more():
+    # Though that one is not filed as a compilation, which is avoided.
+    other = album(2, date="1980", **VARIOUS)
+    avoid = Preferences(avoid_types=("Compilation",))
+    assert sorted_out({1: (1, [sampler(1), other])}, {}, preferences=avoid) == {1: "best"}
+
+
+def test_a_best_of_the_artists_own_comes_before_a_sampler():
+    songs = {1: (1, [sampler(1), best_of(2), sampler(3)])}
+    assert sorted_out(songs, {3: 5}) == {1: uid(2)}
+    assert sorted_out(songs, {3: 5}, GATHER) == {1: uid(3)}
+
+
+def test_a_song_of_a_film_goes_to_its_artist_but_to_no_sampler():
+    film = on(1, more=["Soundtrack"], **{"track-count": 20}, **VARIOUS)
+    assert sorted_out({1: (1, [film, sampler(2)])}, {2: 5}) == {1: "best"}
+    assert sorted_out({1: (1, [film, sampler(2), album(3)])}, {2: 5}) == {1: uid(3)}
+
+
+def placed(now, *others, there=(), about=""):
+    """The place of one song that is on `now` and came out on others too."""
+    recordings = {uid(1): recording(1, now, *others) | {"disambiguation": about}}
+    shelves = {now["id"]: Shelf({"1"})} | dict(there)
+    asked = [Song("1", now["id"], 200, (uid(1),))]
+    [place] = sort(asked, recordings, shelves, Preferences(), DISSOLVE)
+    return place
+
+
+@pytest.mark.parametrize(
+    ("title", "other", "same"),
+    [
+        ("Harbour", "Harbour (instrumental)", False),
+        ("Harbour", "Harbour (Live at the Pier)", False),
+        ("Harbour (live)", "Harbour (Live at the Pier)", True),
+        ("Harbour (Ann remix)", "Harbour (Bob Remix)", False),
+        ("Harbour (Ann Lee remix)", "Harbour (Ann Lee radio edit)", True),
+        ("Harbour", "Harbour (Bob remix)", True),
+        ("Harbour (radio edit)", "Harbour (Bob mix)", True),
+        ("Harbour (Part One)", "Harbour (Bob mix)", True),
+    ],
+)
+def test_what_may_be_another_version_is_only_suggested(title, other, same):
+    place = placed(titled(sampler(1), title), titled(album(2), other))
+    if same:
+        assert (place.why, place.option["release"]) == (Why.MOVES, uid(2))
+    else:
+        assert (place.why, place.maybe["release"]) == (Why.BEST, uid(2))
+
+
+def test_a_live_album_is_for_songs_said_to_be_live():
+    live = on(2, more=["Live"], **{"track-count": 10})
+    assert placed(sampler(1), live).maybe["release"] == uid(2)
+    assert placed(sampler(1), live, about="live, 1987").why is Why.MOVES
+    on_stage = on(1, more=["Compilation", "Live"], **{"track-count": 20}, **VARIOUS)
+    assert placed(on_stage, live).why is Why.MOVES
+    # The studio album is sure, whatever else there is.
+    assert placed(sampler(1), live, album(3)).option["release"] == uid(3)
+
+
+def test_an_album_of_remixes_is_for_mixes():
+    remixes = on(2, more=["Remix"], **{"track-count": 10})
+    assert placed(sampler(1), remixes).why is Why.BEST
+    assert placed(titled(sampler(1), "Harbour (Ann mix)"), remixes).why is Why.MOVES
+
+
+def test_an_album_does_not_come_a_second_time_as_another_edition():
+    first = {uid(9): Shelf({"x"}, group=uid(502))}
+    place = placed(sampler(1), album(2), there=first.items())
+    assert (place.why, place.maybe["release"]) == (Why.BEST, uid(2))
+    # Unless that edition is there as well, or another album will do.
+    both = first | {uid(2): Shelf({"y"})}
+    assert placed(sampler(1), album(2), there=both.items()).why is Why.MOVES
+    other = placed(sampler(1), album(2), single(3), there=first.items())
+    assert other.option["release"] == uid(3)
+
+
+async def test_one_with_only_a_live_album_is_looked_for_by_name(musicbrainz):
+    live = on(2, more=["Live"], **{"track-count": 10})
+    studio = recording(3, album(3)) | {"length": 200_000}
+    musicbrainz[1]["recording"] = by_name([recording(1, sampler(1), live), studio])
+    found = await look_up([Song("a", uid(1), 200, (uid(1),))], Preferences())
+    assert found.songs[0].recordings == (uid(1), uid(3))

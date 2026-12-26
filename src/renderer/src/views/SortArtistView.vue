@@ -571,12 +571,16 @@ export default {
       return `${on} · ${this.$t('tools.sort.elseAlone', { name: this.options.alone })}`
     },
     stateOf({ why, to, maybe, duration }: SortSong): string {
-      if (this.group === 'maybe' && maybe)
-        return this.$t('tools.sort.otherLength', {
-          album: `${maybe.albumArtist} - ${maybe.album}`,
-          length: formatDuration(maybe.length) ?? '',
-          yours: formatDuration(duration) ?? '',
-        })
+      if (this.group === 'maybe' && maybe) {
+        const year = maybe.date.slice(0, 4)
+        const album = `${maybe.albumArtist} - ${maybe.album}${year ? ` (${year})` : ''}`
+        const length = formatDuration(maybe.length) ?? ''
+        const yours = formatDuration(duration) ?? ''
+        // The same length: then it is the name or the edition that differs.
+        return Math.abs(maybe.length - duration) < 5
+          ? this.$t('tools.sort.otherVersion', { album, title: maybe.title })
+          : this.$t('tools.sort.otherLength', { album, length, yours })
+      }
       if (this.group === 'there' && to) return `${to.albumArtist} - ${to.album}`
       return this.group === 'stays' && why ? this.$t(`tools.sort.why.${why}`) : ''
     },

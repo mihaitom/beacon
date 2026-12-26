@@ -3449,6 +3449,7 @@ export default {
       elseAlone: 'kommt in "{name}"',
       taken: 'Wird genommen',
       otherLength: '{album}: dort {length}, deiner {yours}',
+      otherVersion: '{album}: dort als „{title}“',
       toDuplicates: 'Zu den Duplikaten',
       sum: 'Ein Song von {of} zieht um | {n} Songs von {of} ziehen um',
       nothing: 'Kein Song zieht um',

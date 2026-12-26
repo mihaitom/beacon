@@ -3438,6 +3438,7 @@ export default {
       elseAlone: 'va a "{name}"',
       taken: 'Se usará',
       otherLength: '{album}: allí {length}, la tuya {yours}',
+      otherVersion: '{album}: allí como "{title}"',
       toDuplicates: 'Ir a duplicados',
       sum: 'Se mueve una canción de {of} | Se mueven {n} canciones de {of}',
       nothing: 'No se mueve ninguna canción',

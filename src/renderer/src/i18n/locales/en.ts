@@ -3387,6 +3387,7 @@ export default {
       elseAlone: 'goes into "{name}"',
       taken: 'Taken',
       otherLength: '{album}: {length} there, yours {yours}',
+      otherVersion: '{album}: there as "{title}"',
       toDuplicates: 'Go to duplicates',
       sum: 'One song of {of} moves | {n} songs of {of} move',
       nothing: 'No song moves',

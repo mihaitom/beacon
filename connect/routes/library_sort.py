@@ -48,6 +48,8 @@ class PlacesRequest(BaseModel):
     there: list[tuple[Text, Text, SongId, int, int]] = Field(
         default_factory=list, max_length=_MAX_THERE
     )
+    # The release groups of those releases, where the files say.
+    groups: dict[Text, Text] = Field(default_factory=dict, max_length=_MAX_THERE)
     tagPreferences: dict = Field(default_factory=dict)
     # "" goes by the preferences.
     compilations: Annotated[str, Field(pattern="^(dissolve|equal|gather)?$")] = ""
@@ -103,6 +105,9 @@ async def places(req: PlacesRequest, x_library_token: str | None = Header(defaul
                 shelf.songs.add(song)
                 if slot := tag_match.mbid(track) or (number > 0 and (disc or 1, number)):
                     shelf.tracks.setdefault(slot, set()).add(song)
+        for release, group in req.groups.items():
+            if shelf := shelves.get(tag_match.mbid(release)):
+                shelf.group = tag_match.mbid(group)
         return song_sort.sort(
             found.songs,
             found.recordings,

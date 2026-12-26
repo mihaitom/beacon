@@ -825,3 +825,15 @@ func TestSongsWrittenLeadToTheirNewAlbum(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestConnectIsToldWhichAlbumAReleaseIsAnEditionOf(t *testing.T) {
+	e := newEnv(t)
+	e.sampler("Hits", "REL-hits", [2]string{"One", "Ann"})
+	testmusic.Write(t, e.root, "Own/1.flac", map[string][]string{"TITLE": {"Two"}, "ARTIST": {"Ann"}, "ALBUM": {"Own"},
+		"MUSICBRAINZ_ALBUMID": {"REL-own"}, "MUSICBRAINZ_RELEASEGROUPID": {"GROUP-own"}})
+	e.scan()
+	e.start("Various Artists", Options{})
+	if got := e.mb.asked[0].Groups; len(got) != 1 || got["rel-own"] != "group-own" {
+		t.Fatalf("groups = %v", got)
+	}
+}

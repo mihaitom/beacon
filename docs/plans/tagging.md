@@ -647,6 +647,17 @@ sorted apart.
 - Looking up takes one to two seconds a song, so `library/internal/sorting`
   has connect do it in parts of 20, kept for 30 days, and asks for all places
   together afterwards. The run survives a restart.
+- "Various Artists" is to be as empty as possible (2026-12-26), so a song goes
+  to its artist even where it is alone on that album. An artist's own best-of
+  comes before a sampler. From sampler to sampler only where that makes fewer,
+  and a song of a film goes to its artist or stays.
+- One recording at MusicBrainz can be several versions by the names it has.
+  Only suggested, and never chosen unasked: a track said to be live or an
+  instrumental where the song's is not, or by another remixer; a live album or
+  an artist's album of remixes for a song not said to be one; and a second
+  edition of an album that is there.
+- Checked with a real run of 9,514 songs, worked out again from the answers
+  kept, with the old rules and the new.
 - A track is taken when a song there names it, or names no track and has its
   disc and number. Checked again when writing.
 - MusicBrainz or connect away is waited for. An answer that would not get
