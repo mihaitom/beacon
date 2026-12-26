@@ -1,91 +1,9 @@
 <template>
   <div class="tag-overview">
-    <div class="tag-overview__top">
-      <section class="beacon-panel tag-overview__sum">
-        <v-progress-circular
-          :model-value="percent"
-          :indeterminate="!page && !failure"
-          :size="72"
-          :width="7"
-          color="primary"
-          bg-color="rgba(var(--v-theme-on-surface), 0.08)"
-          aria-hidden="true"
-        >
-          <span v-if="page" class="tag-overview__percent">{{ percentText }}</span>
-        </v-progress-circular>
-        <div class="tag-overview__text">
-          <h2 class="text-title-medium" role="status">{{ headline }}</h2>
-          <div v-if="page?.albums" class="tag-overview__filters">
-            <template v-for="(group, index) in filters" :key="index">
-              <div class="tag-overview__kinds">
-                <v-chip
-                  v-for="{ key, label, count, on } in group"
-                  :key="key"
-                  :variant="on ? 'flat' : 'tonal'"
-                  :color="on ? 'primary' : undefined"
-                  :aria-pressed="on"
-                  @click="filter(key)"
-                >
-                  {{ label }}
-                  <strong class="tag-overview__count">{{ $n(count) }}</strong>
-                </v-chip>
-              </div>
-              <!-- No filter: they are listed by song, with what was heard. -->
-              <div v-if="index === 0 && page.other" class="tag-overview__kinds">
-                <v-chip
-                  :to="{ name: 'sound-check' }"
-                  variant="tonal"
-                  prepend-icon="mdi-waveform"
-                  append-icon="mdi-chevron-right"
-                >
-                  {{ $t('tools.overview.soundsOther') }}
-                  <strong class="tag-overview__count">{{ $n(page.other) }}</strong>
-                </v-chip>
-              </div>
-            </template>
-          </div>
-        </div>
-      </section>
-      <v-row v-show="checkOffered || run || sorting" gap="12" class="tag-overview__status">
-        <!-- In the order it is done in: the search goes by what was heard. -->
-        <v-col v-show="checkOffered" cols="12" xl>
-          <sound-check-panel :waits="next === 'results'" @offered="checkOffered = $event" />
-        </v-col>
-        <v-col v-if="run" cols="12" xl>
-          <tag-bulk-progress :run="run">
-            <v-btn
-              :variant="next === 'results' ? 'flat' : 'tonal'"
-              :color="next === 'results' ? 'primary' : undefined"
-              rounded="pill"
-              append-icon="mdi-arrow-right"
-              :to="results"
-            >
-              {{ $t('tagging.bulk.show') }}
-            </v-btn>
-          </tag-bulk-progress>
-        </v-col>
-        <v-col v-if="sorting" cols="12" xxl>
-          <tool-progress
-            :title="$t('tools.sort.title')"
-            :line="sorting.artist"
-            :percent="sorting.state === 'looking' ? (sorting.looked / sorting.total) * 100 : null"
-            :bar="sorting.state !== 'stopped'"
-          >
-            <v-btn
-              variant="tonal"
-              rounded="pill"
-              append-icon="mdi-arrow-right"
-              :to="{ name: 'sort-artist' }"
-            >
-              {{ $t('tagging.bulk.show') }}
-            </v-btn>
-          </tool-progress>
-        </v-col>
-      </v-row>
-    </div>
+    <tidy-steps :active="active" :results="results" @search="searchIncomplete" @wall="toWall" />
 
     <div class="tag-overview__columns">
-      <section class="tag-overview__albums">
+      <section ref="albums" class="tag-overview__albums">
         <div class="tag-overview__head">
           <h2 class="section-title">
             {{ $t(`tools.overview.${words ? 'found' : lacks === 'all' ? 'all' : 'title'}`) }}
@@ -109,8 +27,7 @@
                 {{ $t('tagging.bulk.untick') }}
               </v-btn>
               <v-btn
-                :color="next === 'search' ? 'primary' : undefined"
-                :variant="next === 'search' ? 'flat' : 'tonal'"
+                variant="tonal"
                 rounded="pill"
                 prepend-icon="mdi-tag-search-outline"
                 :disabled="loading || writing"
@@ -121,6 +38,36 @@
               </v-btn>
             </template>
           </div>
+        </div>
+
+        <div v-if="page?.albums" class="tag-overview__filters">
+          <template v-for="(group, index) in filters" :key="index">
+            <div class="tag-overview__kinds">
+              <v-chip
+                v-for="{ key, label, count, on } in group"
+                :key="key"
+                :variant="on ? 'flat' : 'tonal'"
+                :color="on ? 'primary' : undefined"
+                :aria-pressed="on"
+                @click="filter(key)"
+              >
+                {{ label }}
+                <strong class="tag-overview__count">{{ $n(count) }}</strong>
+              </v-chip>
+            </div>
+            <!-- No filter: they are listed by song, with what was heard. -->
+            <div v-if="index === 0 && page.other" class="tag-overview__kinds">
+              <v-chip
+                :to="{ name: 'sound-check' }"
+                variant="tonal"
+                prepend-icon="mdi-waveform"
+                append-icon="mdi-chevron-right"
+              >
+                {{ $t('tools.overview.soundsOther') }}
+                <strong class="tag-overview__count">{{ $n(page.other) }}</strong>
+              </v-chip>
+            </div>
+          </template>
         </div>
 
         <p v-if="searchFailure" class="text-body-medium text-error" role="alert">
@@ -190,44 +137,6 @@
         </v-btn>
       </section>
       <div class="tag-overview__beside">
-        <section
-          v-if="libraries.length || librariesFailure"
-          class="beacon-panel tag-overview__rename"
-        >
-          <p class="text-body-small text-medium-emphasis">{{ $t('tools.rename.last') }}</p>
-          <p v-if="librariesFailure" class="text-body-small text-error" role="alert">
-            {{ $t('tools.rename.title') }}: {{ librariesFailure }}
-          </p>
-          <v-menu v-if="libraries.length" location="bottom end">
-            <template #activator="{ props: menu }">
-              <v-btn
-                v-bind="menu"
-                variant="tonal"
-                rounded="pill"
-                prepend-icon="mdi-folder-edit-outline"
-                append-icon="mdi-chevron-down"
-              >
-                {{ $t('tools.rename.title') }}
-              </v-btn>
-            </template>
-            <v-list density="comfortable">
-              <v-list-item
-                v-for="library in libraries"
-                :key="library.id"
-                :title="library.name"
-                :disabled="running"
-                prepend-icon="mdi-folder-music-outline"
-                @click="$emitter.emit('renameFiles', { library: library.id, name: library.name })"
-              />
-              <v-divider />
-              <v-list-item
-                :title="$t('tools.rename.change')"
-                prepend-icon="mdi-cog-outline"
-                :to="{ name: 'settings', params: { tab: 'tags' } }"
-              />
-            </v-list>
-          </v-menu>
-        </section>
         <tag-history-section />
       </div>
     </div>
@@ -241,9 +150,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
-import type { SortRun } from '@/services/connect/artistSort'
-import { listLibraries, type OwnLibrary } from '@/services/connect/ownLibrary'
-import { isOpen, type BulkRun } from '@/services/connect/tagBulk'
+import { isOpen, type BulkRun, type BulkTarget } from '@/services/connect/tagBulk'
 import {
   ALBUM_LACKS,
   describeTagError,
@@ -254,14 +161,11 @@ import {
   type AlbumLack,
 } from '@/services/connect/tagging'
 import { useArtistSortStore } from '@/stores/artistSort'
-import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
-import { useTaggingStore } from '@/stores/tagging'
-import SoundCheckPanel from './SoundCheckPanel.vue'
-import TagBulkProgress from './TagBulkProgress.vue'
+import { useTidyStepsStore } from '@/stores/tidySteps'
 import TagHistorySection from './TagHistorySection.vue'
 import TagSearchDialog from './TagSearchDialog.vue'
-import ToolProgress from './ToolProgress.vue'
+import TidySteps from './TidySteps.vue'
 
 const PAGE = 60
 const TYPING_MS = 250
@@ -286,9 +190,8 @@ interface Filter {
 }
 
 /**
- * Tags & files at a glance (docs/plans/tagging.md): how much of the library
- * is complete, the check by sound and the search at MusicBrainz in the order
- * they are done in, the albums that lack something, each a click from the page
+ * Tags & files at a glance (docs/plans/tagging.md): the steps for tidying up a
+ * collection in the order they are done in (TidySteps.vue), the albums that lack something, each a click from the page
  * it is put right on, and what was changed. The search finds the others too.
  *
  * What is filtered by is in the address, so coming back from an album shows
@@ -300,11 +203,9 @@ export default {
     CoverArt,
     EmptyState,
     LibraryItemMenu,
-    SoundCheckPanel,
-    TagBulkProgress,
     TagHistorySection,
     TagSearchDialog,
-    ToolProgress,
+    TidySteps,
   },
   props: {
     /** Whether it is the tool shown: the address is another's otherwise. */
@@ -321,13 +222,10 @@ export default {
         ([...ALBUM_LACKS, 'all'] as const).find((kind) => kind === lacks) ?? ('' as AlbumFilter),
       typed: (typeof q === 'string' ? q : '') as string | null,
       words: typeof q === 'string' ? q.trim() : '',
-      libraries: [] as OwnLibrary[],
-      librariesFailure: '',
       loading: false,
       failure: '',
       ticked: new Set<string>(),
       searching: false,
-      checkOffered: false,
       every: localStorage.getItem(EVERY_KEY) !== null,
       searchFailure: '',
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -338,26 +236,6 @@ export default {
     }
   },
   computed: {
-    percent(): number {
-      if (!this.page) return 0
-      const { albums, tidy } = this.page
-      // Rounded down: 100 % is for none left.
-      return albums ? Math.floor((tidy / albums) * 100) : 100
-    },
-    percentText(): string {
-      return new Intl.NumberFormat(this.$i18n.locale, { style: 'percent' }).format(
-        this.percent / 100,
-      )
-    },
-    headline(): string {
-      if (!this.page) return this.failure ? '' : this.$t('common.loading')
-      const { albums, tidy } = this.page
-      return this.$t(
-        'tools.overview.tidy',
-        { tidy: this.$n(tidy), albums: this.$n(albums) },
-        albums,
-      )
-    },
     kinds(): { key: AlbumLack; count: number }[] {
       const counts = this.page?.lacks ?? {}
       return ALBUM_LACKS.map((key) => ({ key, count: counts[key] ?? 0 })).filter(
@@ -367,7 +245,7 @@ export default {
     /** Which albums at all, then what one of them lacks. */
     filters(): Filter[][] {
       if (!this.page) return []
-      const { albums, tidy } = this.page
+      const { albums, tidy, left = 0 } = this.page
       const every = {
         key: 'all' as const,
         label: this.$t('tools.overview.all'),
@@ -377,7 +255,7 @@ export default {
       const incomplete = {
         key: '' as const,
         label: this.$t('tools.overview.incomplete'),
-        count: albums - tidy,
+        count: albums - tidy - left,
         on: !this.lacks && !this.words,
       }
       const single = this.kinds.map(({ key, count }) => ({
@@ -392,26 +270,8 @@ export default {
     bulk(): boolean {
       return useTagBulkStore().supported
     },
-    /** An artist's albums being sorted. The result belongs to the artist's
-     * page and what was written to the history, so neither is shown here. */
-    sorting(): SortRun | null {
-      const run = useArtistSortStore().run as SortRun | null
-      return run?.state === 'ready' ? null : run
-    },
     run(): BulkRun | null {
       return useTagBulkStore().run as BulkRun | null
-    },
-    checking(): boolean {
-      return !!useSoundCheckStore().status?.running
-    },
-    /** The one button that stands out, none while something runs that comes
-     * before it. */
-    next(): 'results' | 'check' | 'search' | '' {
-      const { run } = this
-      if (run && run.state !== 'ready') return ''
-      if (run?.albums.some(isOpen)) return 'results'
-      if (this.checking) return ''
-      return this.checkOffered && !useSoundCheckStore().status?.checked ? 'check' : 'search'
     },
     /** Under an empty list: complete is not yet right. */
     nothingHint(): string {
@@ -434,9 +294,6 @@ export default {
     searchCount(): number {
       return this.picked.length || (this.page?.total ?? 0)
     },
-    running(): boolean {
-      return !!useTaggingStore().running
-    },
   },
   watch: {
     // Another tool's tab or a link to this page leaves the filter out.
@@ -445,10 +302,6 @@ export default {
     },
     active() {
       this.writeAddress()
-    },
-    /** What it found counts here too. */
-    checking(now: boolean) {
-      if (!now) this.reload()
     },
     typed(text: string | null) {
       clearTimeout(this.timer)
@@ -469,17 +322,17 @@ export default {
       this.$router.afterEach(() => void (this.navigating = false)),
     ]
     void this.restore()
-    listLibraries()
-      .then((libraries) => (this.libraries = libraries))
-      .catch((error) => (this.librariesFailure = describeTagError(error, this.$t)))
   },
   mounted() {
     this.$emitter.on('tagsChanged', this.reload)
+    this.$emitter.on('albumsLeft', this.reload)
+    this.$emitter.on('duplicatesChanged', this.reload)
   },
   beforeUnmount() {
     useTagBulkStore().unwatch()
-    useArtistSortStore().unwatch()
     this.$emitter.off('tagsChanged', this.reload)
+    this.$emitter.off('albumsLeft', this.reload)
+    this.$emitter.off('duplicatesChanged', this.reload)
     clearTimeout(this.timer)
     for (const stop of this.unguard) stop()
     this.asked += 1
@@ -514,11 +367,25 @@ export default {
     async search(): Promise<void> {
       // What was on the button, whatever is typed or ticked meanwhile.
       const albums = this.picked.map(({ id }) => id)
-      const every = this.lacks === 'all'
       const target = albums.length ? { albums } : { lacks: this.lacks, q: this.words }
+      await this.lookUp(target, this.searchCount, this.lacks === 'all')
+    },
+    /** The step's button: whatever the list below is filtered by. */
+    async searchIncomplete(): Promise<void> {
+      const open = useTidyStepsStore().steps?.tags.open ?? 0
+      await this.lookUp({ lacks: '', q: '' }, open, false)
+    },
+    /** To the albums lacking something. */
+    async toWall(): Promise<void> {
+      this.filter('')
+      await this.$nextTick()
+      const albums = this.$refs.albums as HTMLElement | undefined
+      albums?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+    },
+    async lookUp(target: BulkTarget, count: number, every: boolean): Promise<void> {
       if (this.searching) return
       const ask = this.$refs.ask as InstanceType<typeof TagSearchDialog>
-      const listen = await ask.ask(this.searchCount, this.whatIsLost())
+      const listen = await ask.ask(count, this.whatIsLost())
       if (listen === null) return
       this.searching = true
       this.searchFailure = ''
@@ -604,44 +471,6 @@ export default {
   gap: 28px;
 }
 
-.tag-overview__top {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* As high as the one beside it. */
-.tag-overview__status > .v-col {
-  display: grid;
-}
-
-.tag-overview__status :deep(.tool-progress) {
-  flex: 1 1 auto;
-  justify-content: center;
-  padding-block: 12px;
-}
-
-.tag-overview__sum {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 22px;
-  padding: 14px 20px;
-}
-
-.tag-overview__percent {
-  color: rgb(var(--v-theme-on-surface));
-  font-size: 1.05rem;
-  font-weight: 700;
-}
-
-.tag-overview__text {
-  display: flex;
-  flex: 1 1 320px;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .tag-overview__kinds,
 .tag-overview__lacks {
   display: flex;
@@ -681,13 +510,6 @@ export default {
   flex-direction: column;
   gap: 28px;
   min-width: 0;
-}
-
-.tag-overview__rename {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
 }
 
 .tag-overview__albums {

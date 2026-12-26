@@ -69,6 +69,12 @@ export type AppEvents = {
   // known which ones (an undo from the tools page). Album and artist ids
   // may have changed with it.
   tagsChanged: { songs: string[]; albums: string[] }
+  // Duplicates were searched, decided on or kept apart in another place than
+  // the list of them: that list and the steps read them again.
+  duplicatesChanged: void
+  // An album was left as it is, or brought back: the albums lacking something
+  // are other ones.
+  albumsLeft: void
   // Puts the cursor in the top bar's search field (TopBarSearch.vue) from
   // the Ctrl+K shortcut, which is handled far away in keyboardShortcuts.ts.
   focusSearch: void

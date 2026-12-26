@@ -451,9 +451,11 @@ export default {
     void this.loadLibraries()
   },
   mounted() {
+    this.$emitter.on('duplicatesChanged', this.load)
     this.observeWidth()
   },
   beforeUnmount() {
+    this.$emitter.off('duplicatesChanged', this.load)
     this.resizeObserver?.disconnect()
     this.closed = true
     this.stopPolling()

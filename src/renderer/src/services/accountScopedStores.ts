@@ -40,6 +40,7 @@ import { useEqualizerStore } from '@/stores/equalizer'
 import { useDeviceFormatsStore } from '@/stores/deviceFormats'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useFanartStore } from '@/stores/fanart'
+import { useTidyStepsStore } from '@/stores/tidySteps'
 import { useMilkdropStore } from '@/stores/milkdrop'
 import { useDrawersStore } from '@/stores/drawers'
 import {
@@ -142,6 +143,10 @@ async function pullAccountSettings(): Promise<void> {
 
     if (typeof remote.fanartEnabled === 'boolean') {
       useFanartStore().setEnabled(remote.fanartEnabled)
+    }
+
+    if (typeof remote.tidyStepsAway === 'boolean') {
+      useTidyStepsStore().setAway(remote.tidyStepsAway)
     }
 
     if (remote.milkdrop && typeof remote.milkdrop === 'object') {
@@ -248,6 +253,7 @@ export function initAccountScopedStores(): void {
     useLibraryColumnsStore().reloadForAccount()
     useListenbrainzStore().reloadForAccount()
     useFanartStore().reloadForAccount()
+    useTidyStepsStore().reloadForAccount()
     useMilkdropStore().reloadForAccount()
     useGroupVolumeStore().reloadForAccount()
     // Needs the signed-in session, and which ones this session may

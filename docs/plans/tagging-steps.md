@@ -1,6 +1,9 @@
 # Tags & files as five steps
 
-Status: planned 2026-12-26, nothing built. A preview comes first.
+Status: built 2026-12-26 (`library/internal/store/tidy.go`,
+`library/internal/api/tidy.go`, `components/tools/TidySteps.vue`). Open: going
+through the wording of the pages behind the steps, a review, and watching
+somebody use it.
 
 Whoever opens Tools > Tags & files should see at once what there is to do
 about their collection, and where to start. All the functions exist
@@ -20,7 +23,7 @@ are examples.
    its results afterwards.
 3. **Sort artists:** a new list to pick from, artists with the most scattered
    songs first, with a search field.
-4. **Tidy up duplicates:** how many there are. Leads to the tab there is.
+4. **Remove duplicates:** how many there are. Leads to the tab there is.
 5. **Rename files:** "38 files do not match their tags". Opens the preview
    there is.
 
@@ -28,13 +31,34 @@ are examples.
 
 - The next step that makes sense is open and stands out. What is done shrinks
   to one line with a tick.
-- Nothing is locked: steps can be skipped, and opened at any time.
+- Nothing is locked: steps can be skipped, and opened at any time. A skipped
+  one counts as settled, so "All tidy" does not wait for it.
 - What is running shows its progress in its step. Today's separate cards go.
 - The wall of albums with its search and filters, and the history, stay below.
   The rename card at the side goes.
 - The buttons on albums and artists stay, for "this one here bothers me", and
   so do all pages behind the steps.
 - Still for administrators only, and not on the phone.
+
+## What a step says
+
+- **Three numbers, the same in every step:** put right, was fine already, needs
+  you. "212 albums incomplete" alone says neither what has been achieved nor
+  how large the rest is by comparison. A step is done when nothing needs you.
+- **"Leave it as it is"** on every single finding. Some are meant to be that
+  way (a live version, a song without a year), and without this a step would
+  never be done. What was left is listed in its step and can be brought back.
+  Kept in the library, for all administrators, and asked about again only when
+  the file's tags change.
+- **Buttons say what they do**, with the value or the number: "Set the genre to
+  Trance", "Look at 38 new names", not "Fix" or "Continue". Where the answer is
+  clear it is right on the finding; everything else leads to its page.
+- **A few examples before the first renaming:** three files, old and new name,
+  and the pattern with a link to its setting. The full preview comes after
+  that, and later visits go straight to it.
+- **Names that cannot be mixed up:** complete tags, sort artists, remove
+  duplicates, rename files. "Tidy up" is the whole of it and never a step.
+- Nothing is written in the background. Every step shows first what it would do.
 
 ## Everyday use
 
@@ -54,27 +78,36 @@ somebody has a new album and wants it in, or one album put right.
 - **One album is never more than two clicks away:** by the search here, or by
   the button on its page.
 
+## How it is kept
+
+- **The numbers:** `tidy_item` remembers everything a step ever found. What is
+  no longer found was put right; what is left as it is has its own mark. The
+  sound check and the duplicates keep their own marks for that
+  (`sound_check`, `duplicate_apart`), so a group of duplicates brought back only
+  shows up with the next search.
+- **Left for tags** holds until the album lacks something other than then.
+- **Scattered** is an artist on at least ten albums with only one song, those
+  being at least half of their albums: 97 artists in a real library. Any other
+  artist can be searched for in the step.
+- **Files to rename** are planned in the background, and again only when songs,
+  tags, paths or the pattern changed. The step has nothing to leave as it is:
+  the pattern decides, not the single file.
+- **A song that sounds like another one** leads to its page rather than being
+  written with a click: which of the two is right takes listening.
+- **Skipping** goes for all administrators, putting the steps away for the
+  account.
+- The numbers take about a second for a real library (tags 0.35 s, sound 0.28 s,
+  artists 0.2 s, duplicates and names below 0.1 s each).
+
 ## To do
 
-- [ ] **Preview** to click through, in five states: a fresh collection, halfway,
-  something running, all done, and all done with a new album. Nothing else is built before it is agreed to.
 - [ ] **Wording:** go through every tagging page with three questions: what do I
   see, what am I to do, what happens when I click? A list first, changes after.
-- [ ] **The number for step 5:** from the planning that renaming does already.
-  Measure first how long that takes for a large library; keep the result rather
-  than plan on every visit.
-- [ ] **The list for step 3:** settle what counts as scattered, and try it on
-  real data, reading only.
-- [ ] **The page:** the steps as a component of their own, with tests for which
-  step is next, and for when they shrink to one line.
-- [ ] **Around it:** five languages, the help in the same order, the style
-  guide, the changelog.
 - [ ] **At the end:** a review, then watch somebody use it who does not know
   Beacon.
 
-## Open questions
+## Decided
 
-- Is step 3 part of the way at all? Suggested: marked as optional, as many want
-  to keep their compilations.
-- Do Import and Loudness & tempo stay tabs of their own? Suggested: yes, both
-  are another matter.
+- Sorting artists is part of the way, marked as optional, as many want to keep
+  their compilations.
+- Import and Loudness & tempo stay tabs of their own: both are another matter.

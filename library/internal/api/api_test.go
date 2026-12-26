@@ -333,14 +333,19 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /tagging/paths/rename": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/paths/rename", e.pathsBody()
 		}},
-		"POST /tagging/covers":         {adminOnly, fixed("/tagging/covers", onePixel)},
-		"POST /tagging/fingerprints":   {adminOnly, fixed("/tagging/fingerprints", `{"songs": ["nothing"]}`)},
-		"POST /tagging/sounds":         {adminOnly, fixed("/tagging/sounds", `{"songs": []}`)},
-		"POST /tagging/editions":       {adminOnly, fixed("/tagging/editions", `{"releases": []}`)},
-		"POST /tagging/editions/songs": {adminOnly, fixed("/tagging/editions/songs", `{"release": "none"}`)},
-		"POST /tagging/heard":          {adminOnly, fixed("/tagging/heard", `{"songs": []}`)},
-		"GET /tagging/albums":          {adminOnly, fixed("/tagging/albums", "")},
-		"GET /tagging/changes":         {adminOnly, fixed("/tagging/changes", "")},
+		"POST /tagging/covers":           {adminOnly, fixed("/tagging/covers", onePixel)},
+		"POST /tagging/fingerprints":     {adminOnly, fixed("/tagging/fingerprints", `{"songs": ["nothing"]}`)},
+		"POST /tagging/sounds":           {adminOnly, fixed("/tagging/sounds", `{"songs": []}`)},
+		"POST /tagging/editions":         {adminOnly, fixed("/tagging/editions", `{"releases": []}`)},
+		"POST /tagging/editions/songs":   {adminOnly, fixed("/tagging/editions/songs", `{"release": "none"}`)},
+		"POST /tagging/heard":            {adminOnly, fixed("/tagging/heard", `{"songs": []}`)},
+		"GET /tagging/albums":            {adminOnly, fixed("/tagging/albums", "")},
+		"GET /tagging/steps":             {adminOnly, fixed("/tagging/steps", "")},
+		"POST /tagging/steps":            {adminOnly, fixed("/tagging/steps", `{"through": true}`)},
+		"POST /tagging/steps/leave":      {adminOnly, fixed("/tagging/steps/leave", `{"step": "sound", "id": "none", "leave": true}`)},
+		"GET /tagging/steps/artists":     {adminOnly, fixed("/tagging/steps/artists", "")},
+		"GET /tagging/steps/{step}/left": {adminOnly, fixed("/tagging/steps/tags/left", "")},
+		"GET /tagging/changes":           {adminOnly, fixed("/tagging/changes", "")},
 		"GET /tagging/changes/{id}": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/changes/" + e.savedTags("seen "+store.NewID()), ""
 		}},

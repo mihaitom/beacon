@@ -1,0 +1,702 @@
+<template>
+  <div class="tidy-step">
+    <p class="text-body-medium text-medium-emphasis tidy-step__about">
+      {{ $t(`tools.steps.${key}.about`) }}
+    </p>
+    <dl v-if="figures.length" class="tidy-step__figures">
+      <div v-for="figure in figures" :key="figure.key" class="tidy-step__figure">
+        <dt class="text-body-small text-medium-emphasis">{{ figure.words }}</dt>
+        <dd class="tidy-step__number" :class="`tidy-step__number--${figure.key}`">
+          {{ $n(figure.count) }}
+        </dd>
+      </div>
+    </dl>
+
+    <sound-check-panel v-if="key === 'sound'" plain :waits="!main || !!numbers.open" />
+    <tag-bulk-progress
+      v-else-if="key === 'tags' && bulk && bulk.state !== 'ready'"
+      plain
+      :run="bulk"
+    />
+    <tool-progress
+      v-else-if="key === 'artists' && sorting"
+      plain
+      :title="sorting.artist"
+      :percent="sorting.state === 'looking' ? (sorting.looked / sorting.total) * 100 : null"
+      :bar="sorting.state !== 'stopped'"
+    >
+      <v-btn
+        variant="tonal"
+        rounded="pill"
+        append-icon="mdi-arrow-right"
+        :to="{ name: 'sort-artist' }"
+      >
+        {{ $t('tagging.bulk.show') }}
+      </v-btn>
+    </tool-progress>
+    <tool-progress
+      v-else-if="key === 'duplicates' && search?.running"
+      plain
+      :title="$t('tools.steps.duplicates.running')"
+      :percent="search.total ? (search.done / search.total) * 100 : null"
+    />
+    <v-progress-linear
+      v-else-if="key === 'names' && !steps.names.known && !steps.names.failure"
+      indeterminate
+      color="primary"
+      rounded
+      height="4"
+      :aria-label="$t('tools.steps.names.running')"
+    />
+
+    <v-text-field
+      v-if="key === 'artists'"
+      v-model="typed"
+      :placeholder="$t('tools.steps.artists.search')"
+      :aria-label="$t('tools.steps.artists.search')"
+      prepend-inner-icon="mdi-magnify"
+      variant="solo-filled"
+      density="compact"
+      rounded="pill"
+      flat
+      clearable
+      hide-details
+      class="tidy-step__search"
+    />
+    <ul v-if="finds.length" class="tidy-step__finds">
+      <li v-for="find in finds" :key="find.id" class="tidy-step__find">
+        <cover-art :cover-art-id="find.coverArt" :size="40" />
+        <span class="tidy-step__text">
+          <span class="tidy-step__name">{{ find.name }}</span>
+          <span class="text-body-small text-medium-emphasis">{{ find.line }}</span>
+        </span>
+        <span class="tidy-step__buttons">
+          <v-btn
+            variant="tonal"
+            rounded="pill"
+            size="small"
+            :aria-label="`${find.fix}: ${find.name}`"
+            :to="find.to"
+            :loading="busy === `fix ${find.id}`"
+            :disabled="!!busy"
+            @click="find.act?.()"
+          >
+            {{ find.fix }}
+          </v-btn>
+          <v-btn
+            v-if="find.leaves"
+            variant="text"
+            rounded="pill"
+            size="small"
+            :aria-label="`${$t('tools.steps.leave')}: ${find.name}`"
+            :disabled="!!busy"
+            @click="leave(find.id, true)"
+          >
+            {{ $t('tools.steps.leave') }}
+          </v-btn>
+        </span>
+      </li>
+    </ul>
+    <p v-else-if="words && !finding" class="text-body-medium text-medium-emphasis">
+      {{ $t('tools.steps.artists.none') }}
+    </p>
+
+    <template v-if="key === 'names' && steps.names.examples.length">
+      <ul class="tidy-step__examples" :aria-label="$t('tools.steps.names.examples')">
+        <li v-for="move in steps.names.examples" :key="move.from">
+          <s class="text-body-small text-medium-emphasis">{{ move.from }}</s>
+          <span class="text-body-medium">{{ move.to }}</span>
+        </li>
+      </ul>
+      <p class="text-body-small text-medium-emphasis">
+        {{ $t('tools.steps.names.pattern', { pattern: steps.names.pattern }) }}
+        <router-link :to="{ name: 'settings', params: { tab: 'tags' } }" class="tidy-step__link">{{
+          $t('tools.rename.change')
+        }}</router-link>
+      </p>
+    </template>
+    <p v-if="key === 'names' && steps.names.failure" class="text-body-medium">
+      {{ whyNot }}
+    </p>
+    <p v-if="failure" class="text-body-small text-error" role="alert">{{ failure }}</p>
+
+    <div
+      v-if="actions.length || skippable || view.skipped || numbers.left"
+      class="tidy-step__buttons"
+    >
+      <v-btn
+        v-for="(action, index) in actions"
+        :key="action.label"
+        :color="main && !index ? 'primary' : undefined"
+        :variant="main && !index ? 'flat' : 'tonal'"
+        rounded="pill"
+        :to="action.to"
+        :disabled="action.disabled"
+        @click="action.act?.()"
+      >
+        {{ action.label }}
+      </v-btn>
+      <v-btn
+        v-if="view.skipped"
+        variant="text"
+        rounded="pill"
+        :disabled="!!busy"
+        @click="skip(false)"
+      >
+        {{ $t('tools.steps.unskip') }}
+      </v-btn>
+      <v-btn
+        v-else-if="skippable"
+        variant="text"
+        rounded="pill"
+        :disabled="!!busy"
+        @click="skip(true)"
+      >
+        {{ $t('tools.steps.skip') }}
+      </v-btn>
+      <v-btn
+        v-if="numbers.left"
+        variant="text"
+        rounded="pill"
+        :aria-expanded="!!left"
+        :append-icon="left ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+        @click="toggleLeft"
+      >
+        {{ $t('tools.steps.left', { n: $n(numbers.left) }) }}
+      </v-btn>
+    </div>
+    <template v-if="left?.length">
+      <p v-if="key === 'duplicates'" class="text-body-small text-medium-emphasis">
+        {{ $t('tools.steps.duplicates.back') }}
+      </p>
+      <ul class="tidy-step__finds tidy-step__finds--left">
+        <li v-for="item in left" :key="item.id" class="tidy-step__find">
+          <cover-art :cover-art-id="item.coverArt" :size="40" />
+          <span class="tidy-step__text">
+            <span class="tidy-step__name">{{ item.name || $t('tagging.unnamed') }}</span>
+            <span class="text-body-small text-medium-emphasis">{{ item.artist }}</span>
+          </span>
+          <v-btn
+            variant="tonal"
+            rounded="pill"
+            size="small"
+            :aria-label="`${$t('tools.steps.back')}: ${item.name}`"
+            :disabled="!!busy"
+            @click="leave(item.id, false)"
+          >
+            {{ $t('tools.steps.back') }}
+          </v-btn>
+        </li>
+      </ul>
+    </template>
+  </div>
+</template>
+
+<script lang="ts">
+import type { PropType } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
+import CoverArt from '@/components/library/CoverArt.vue'
+import type { SortRun } from '@/services/connect/artistSort'
+import {
+  listDuplicates,
+  resolveDuplicates,
+  type DuplicateGroup,
+  type DuplicateSearch,
+} from '@/services/connect/ownLibrary'
+import { bulkGroup, isOpen, type BulkAlbum, type BulkRun } from '@/services/connect/tagBulk'
+import { describeTagError, describeTagRefusal, type AlbumGap } from '@/services/connect/tagging'
+import {
+  findTidyArtists,
+  leaveTidy,
+  listTidyLeft,
+  skipTidyStep,
+  type TidyArtist,
+  type TidyLeft,
+  type TidyNumbers,
+  type TidyStepKey,
+  type TidySteps,
+} from '@/services/connect/tidySteps'
+import type { TidyStepView } from '@/services/library/tidySteps'
+import { useArtistSortStore } from '@/stores/artistSort'
+import { useSoundCheckStore } from '@/stores/soundCheck'
+import { useTagBulkStore } from '@/stores/tagBulk'
+import { useTaggingStore } from '@/stores/tagging'
+import { useTidyStepsStore } from '@/stores/tidySteps'
+import SoundCheckPanel from './SoundCheckPanel.vue'
+import TagBulkProgress from './TagBulkProgress.vue'
+import ToolProgress from './ToolProgress.vue'
+
+const TYPING_MS = 250
+/** As many as the library names for the other steps. */
+const FINDS = 3
+
+interface Action {
+  /** What happens, or what is there to see. */
+  label: string
+  to?: RouteLocationRaw
+  act?: () => void
+  disabled?: boolean
+}
+
+interface Find {
+  id: string
+  name: string
+  line: string
+  coverArt: string
+  fix: string
+  to?: RouteLocationRaw
+  act?: () => void
+  leaves: boolean
+}
+
+/** One step for tidying up, opened: what it does, how far it is, a few of the
+ * things it found, and its button. What takes more than a click is done on the
+ * pages it leads to. */
+export default {
+  name: 'TidyStepBody',
+  components: { CoverArt, SoundCheckPanel, TagBulkProgress, ToolProgress },
+  props: {
+    view: { type: Object as PropType<TidyStepView>, required: true },
+    steps: { type: Object as PropType<TidySteps>, required: true },
+    /** Whether its button is the one that stands out. */
+    main: { type: Boolean, default: false },
+    /** The search for duplicates, or the last one. */
+    search: { type: Object as PropType<DuplicateSearch | null>, default: null },
+    results: { type: Object as PropType<RouteLocationRaw>, required: true },
+  },
+  /** `search` looks up the incomplete albums, `duplicates` the duplicates,
+   * `wall` goes to the albums below. */
+  emits: ['search', 'wall', 'duplicates'],
+  data() {
+    return {
+      /** What is being done, and to what. */
+      busy: '',
+      failure: '',
+      left: null as TidyLeft[] | null,
+      groups: [] as DuplicateGroup[],
+      typed: '' as string | null,
+      words: '',
+      finding: false,
+      named: [] as TidyArtist[],
+      timer: undefined as ReturnType<typeof setTimeout> | undefined,
+    }
+  },
+  computed: {
+    key(): TidyStepKey {
+      return this.view.key
+    },
+    numbers(): TidyNumbers {
+      return this.steps[this.key]
+    },
+    bulk(): BulkRun | null {
+      return useTagBulkStore().run as BulkRun | null
+    },
+    /** An artist being sorted, not one whose result is waiting on its page. */
+    sorting(): SortRun | null {
+      const run = useArtistSortStore().run as SortRun | null
+      return run?.state === 'ready' ? null : run
+    },
+    figures(): { key: 'right' | 'fine' | 'open'; count: number; words: string }[] {
+      const { right, fine, open } = this.numbers
+      if (!right && !fine && !open) return []
+      if (this.key === 'duplicates' && !this.steps.duplicates.searched) return []
+      return [
+        { key: 'right', count: right, words: this.$t('tools.steps.right') },
+        { key: 'fine', count: fine, words: this.$t('tools.steps.fine') },
+        { key: 'open', count: open, words: this.$t('tools.steps.needsYou', open) },
+      ]
+    },
+    whyNot(): string {
+      return describeTagRefusal(this.steps.names.failure, '', this.$t)
+    },
+    skippable(): boolean {
+      return this.view.state === 'idle' || this.view.state === 'found'
+    },
+    matches(): number {
+      return this.bulk?.state === 'ready' ? this.bulk.albums.filter(isOpen).length : 0
+    },
+    finds(): Find[] {
+      if (this.view.state === 'running' && this.key !== 'sound') return []
+      switch (this.key) {
+        case 'sound':
+          return this.steps.sound.finds.map((song) => ({
+            id: song.id,
+            name: song.title,
+            line: this.$t('tools.steps.sound.heard', {
+              song: [song.heardTitle, song.heardArtist].filter(Boolean).join(' - '),
+            }),
+            coverArt: song.coverArt ?? '',
+            fix: this.$t('tools.steps.sound.compare'),
+            to: { name: 'sound-check' },
+            act: () => (useSoundCheckStore().lastShown = song.id),
+            leaves: true,
+          }))
+        case 'tags':
+          return this.steps.tags.finds.map(this.albumFind)
+        case 'artists':
+          return (this.words ? this.named : this.steps.artists.finds).map((artist) => ({
+            id: artist.id,
+            name: artist.name,
+            line: this.$t(
+              'tools.steps.artists.spread',
+              { n: this.$n(artist.albums), single: this.$n(artist.single) },
+              artist.albums,
+            ),
+            coverArt: artist.coverArt,
+            fix: this.$t('tools.steps.artists.sort'),
+            to: this.sortPage(artist),
+            leaves: !this.words,
+          }))
+        case 'duplicates':
+          return this.numbers.open ? this.groups.map(this.groupFind) : []
+        default:
+          return []
+      }
+    },
+    actions(): Action[] {
+      const { open } = this.numbers
+      if (this.view.state === 'running' && this.key !== 'sound') return []
+      const count = (key: string, n: number) => this.$t(`tools.steps.${key}`, { n: this.$n(n) }, n)
+      switch (this.key) {
+        // To begin with is SoundCheckPanel's own button.
+        case 'sound':
+          return open ? [{ label: count('sound.see', open), to: { name: 'sound-check' } }] : []
+        case 'tags': {
+          const { supported, writing } = useTagBulkStore()
+          const lookUp: Action[] =
+            open && supported
+              ? [
+                  {
+                    label: count('tags.lookUp', open),
+                    act: () => this.$emit('search'),
+                    disabled: writing,
+                  },
+                ]
+              : []
+          if (this.matches)
+            return [{ label: count('tags.see', this.matches), to: this.results }, ...lookUp]
+          // Looked up already: what is left is put right by hand.
+          const byHand = open
+            ? [{ label: count('tags.see', open), act: () => this.$emit('wall') }]
+            : []
+          return this.bulk || !supported ? [...byHand, ...lookUp] : lookUp
+        }
+        case 'artists': {
+          const [first] = this.steps.artists.finds
+          return first
+            ? [
+                {
+                  label: this.$t('tools.steps.artists.sortOne', { name: first.name }),
+                  to: this.sortPage(first),
+                },
+              ]
+            : []
+        }
+        case 'duplicates': {
+          const again: Action = {
+            label: this.$t(
+              `tools.steps.duplicates.${this.steps.duplicates.searched ? 'again' : 'start'}`,
+            ),
+            act: () => this.$emit('duplicates'),
+          }
+          return open
+            ? [
+                {
+                  label: count('duplicates.see', open),
+                  to: { name: 'tools', params: { tool: 'duplicates' } },
+                },
+                again,
+              ]
+            : [again]
+        }
+        default: {
+          const { libraries } = this.steps.names
+          return libraries.map(({ id, name, files }) => ({
+            label:
+              libraries.length > 1
+                ? `${name}: ${count('names.see', files)}`
+                : count('names.see', files),
+            act: () => this.$emitter.emit('renameFiles', { library: id, name }),
+            disabled: !!useTaggingStore().running,
+          }))
+        }
+      }
+    },
+  },
+  watch: {
+    typed(text: string | null) {
+      clearTimeout(this.timer)
+      this.timer = setTimeout(() => void this.findArtists((text ?? '').trim()), TYPING_MS)
+    },
+    /** One decided here or on its tab makes room for another. */
+    'steps.duplicates.open': {
+      immediate: true,
+      handler: 'readGroups',
+    },
+    'numbers.left'() {
+      if (this.left) void this.readLeft()
+    },
+  },
+  beforeUnmount() {
+    clearTimeout(this.timer)
+  },
+  methods: {
+    sortPage({ id, name }: TidyArtist): RouteLocationRaw {
+      return { name: 'sort-artist', query: { artist: id, name } }
+    },
+    /** A clear match that only fills in what is missing is a click, all else
+     * is decided on the album's page. */
+    albumFind(album: AlbumGap): Find {
+      const match = this.bulk?.albums.find(({ id }) => id === album.id)
+      const find = {
+        id: album.id,
+        name: album.name || this.$t('tagging.unnamed'),
+        line: [album.artist, ...album.lacks.map((kind) => this.$t(`tools.overview.lacks.${kind}`))]
+          .filter(Boolean)
+          .join(' · '),
+        coverArt: album.coverArt,
+        leaves: true,
+      }
+      if (match && this.bulk?.state === 'ready' && bulkGroup(match, 'missing') === 'clear')
+        return { ...find, fix: this.fillsIn(match), act: () => void this.fillIn(match) }
+      return {
+        ...find,
+        fix: this.$t(
+          match?.state === 'found' ? 'tools.steps.tags.edition' : 'tools.steps.tags.byHand',
+        ),
+        to: { name: 'tag-album', params: { id: album.id } },
+      }
+    },
+    /** "Year and genre", or how many tags where it would get long. */
+    fillsIn({ missing }: BulkAlbum): string {
+      const { fields, cover } = missing
+      const n = fields.length + Number(cover)
+      if (n > 2) return this.$t('tools.steps.tags.fillMany', { n: this.$n(n) }, n)
+      const what = [
+        ...fields.map((field) => this.$t(`tagging.fields.${field}`)),
+        ...(cover ? [this.$t('tools.steps.tags.cover')] : []),
+      ]
+      return this.$t('tools.steps.tags.fill', {
+        what: new Intl.ListFormat(this.$i18n.locale).format(what),
+      })
+    },
+    groupFind(group: DuplicateGroup): Find {
+      const best = group.songs.find(({ id }) => id === group.suggested) ?? group.songs[0]!
+      const others = group.songs.filter(({ id }) => id !== best.id)
+      const format = best.suffix.toUpperCase()
+      const tells = format && others.every(({ suffix }) => suffix !== best.suffix)
+      // Someone would lose sight of it, or its name is in doubt.
+      const unsure = best.losingIfKept?.length || best.damaged || group.kind === 'sound'
+      return {
+        id: group.id,
+        name: [best.title, best.artist].filter(Boolean).join(' - '),
+        line: group.songs
+          .map(({ suffix, bitrate, album }) =>
+            [suffix.toUpperCase(), bitrate ? `${this.$n(bitrate)} kbit/s` : '', album]
+              .filter(Boolean)
+              .join(' '),
+          )
+          .join(' · '),
+        coverArt: best.id,
+        leaves: true,
+        ...(unsure
+          ? {
+              fix: this.$t('tools.steps.duplicates.compare'),
+              to: { name: 'tools', params: { tool: 'duplicates' } },
+            }
+          : {
+              fix: tells
+                ? this.$t('tools.steps.duplicates.keepFormat', { format })
+                : this.$t('tools.steps.duplicates.keepBest'),
+              act: () => void this.keep(group, best.id),
+            }),
+      }
+    },
+    async run(what: string, call: () => Promise<unknown>): Promise<boolean> {
+      if (this.busy) return false
+      this.busy = what
+      this.failure = ''
+      try {
+        await call()
+        return true
+      } catch (error) {
+        this.failure = describeTagError(error, this.$t)
+        return false
+      } finally {
+        this.busy = ''
+      }
+    },
+    async fillIn({ id }: BulkAlbum): Promise<void> {
+      await this.run(`fix ${id}`, () => useTagBulkStore().write([id], 'missing'))
+    },
+    async keep({ id }: DuplicateGroup, song: string): Promise<void> {
+      await this.run(`fix ${id}`, () => resolveDuplicates(id, song))
+      // Refused may mean that it was decided elsewhere.
+      this.$emitter.emit('duplicatesChanged')
+    },
+    async leave(id: string, leave: boolean): Promise<void> {
+      const { key } = this
+      const done = await this.run(`leave ${id}`, () =>
+        useTidyStepsStore().change(() => leaveTidy(key, id, leave)),
+      )
+      if (!done) return
+      if (key === 'sound') void useSoundCheckStore().load()
+      if (key === 'duplicates') this.$emitter.emit('duplicatesChanged')
+      if (key === 'tags') this.$emitter.emit('albumsLeft')
+    },
+    async skip(skip: boolean): Promise<void> {
+      await this.run('skip', () => useTidyStepsStore().change(() => skipTidyStep(this.key, skip)))
+    },
+    async toggleLeft(): Promise<void> {
+      if (this.left) this.left = null
+      else await this.readLeft()
+    },
+    async readLeft(): Promise<void> {
+      try {
+        this.left = await listTidyLeft(this.key)
+      } catch (error) {
+        this.failure = describeTagError(error, this.$t)
+      }
+    },
+    async readGroups(): Promise<void> {
+      if (this.key !== 'duplicates') return
+      try {
+        this.groups = (await listDuplicates({})).groups.slice(0, FINDS)
+      } catch (error) {
+        this.failure = describeTagError(error, this.$t)
+      }
+    },
+    async findArtists(words: string): Promise<void> {
+      this.words = words
+      this.named = []
+      if (!words) return
+      this.finding = true
+      try {
+        const named = await findTidyArtists(words)
+        if (words === this.words) this.named = named
+      } catch (error) {
+        this.failure = describeTagError(error, this.$t)
+      } finally {
+        if (words === this.words) this.finding = false
+      }
+    },
+  },
+}
+</script>
+
+<style scoped>
+.tidy-step {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1100px;
+  /* Below the step's name. */
+  padding: 2px 20px 22px 62px;
+}
+
+.tidy-step__about {
+  max-width: 80ch;
+}
+
+.tidy-step__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 36px;
+  margin: 0;
+}
+
+.tidy-step__figure {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.tidy-step__number {
+  margin: 0;
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.tidy-step__number--right {
+  color: rgb(var(--v-theme-success));
+}
+
+.tidy-step__number--open {
+  color: rgb(var(--v-theme-primary));
+}
+
+.tidy-step__search {
+  flex: none;
+  max-width: 340px;
+}
+
+.tidy-step__finds {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--beacon-hairline);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.tidy-step__finds--left {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.tidy-step__find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 9px 14px;
+}
+
+.tidy-step__find + .tidy-step__find {
+  border-top: 1px solid var(--beacon-hairline);
+}
+
+.tidy-step__text {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tidy-step__name {
+  font-weight: 600;
+}
+
+.tidy-step__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tidy-step__examples {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tidy-step__examples li {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.tidy-step__link {
+  color: rgb(var(--v-theme-primary));
+}
+
+@container (max-width: 640px) {
+  .tidy-step {
+    padding-inline-start: 20px;
+  }
+}
+</style>

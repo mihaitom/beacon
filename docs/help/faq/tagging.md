@@ -9,15 +9,21 @@ All of this is about [Beacon's own library](../guides/own-library.md#editing-tag
 
 ## What is the best way to tag a whole library?
 
-In this order, each step makes the next one easier:
+Under Tools > Tags & files, five steps lead you through it, in the order in which each makes the next one easier. Two things come before them:
 
 1. **Have a backup.** Everything can be undone for 30 days, but a backup also helps after that.
 2. **Set your preferences first**, under Settings > Tags & files: the countries you prefer, unwanted types such as compilations, and the path for renaming.
-3. **Let AcoustID listen to everything**, with "Do the tags match the sound?" under Tools > Tags & files. It writes nothing, and the searches afterwards use what it heard. Correct the songs that really are other ones.
-4. **Look the albums up together, a few first.** Stay with "Only fill in what is missing" if your tags are mostly fine. "Match everything" also replaces what you have, so use it where the tags are a mess.
-5. **Go through "Needs a look" by hand.** Compare lengths and listen where you are not sure.
-6. **Tidy up under Tools > Duplicates.** Songs that are there twice get in the way of renaming.
-7. **Rename the files last.** The folders are named after the tags, so doing it earlier means doing it twice.
+
+Then the steps:
+
+1. **Recognize songs.** AcoustID listens to everything. It writes nothing, and the searches afterwards use what it heard. Correct the songs that really are other ones.
+2. **Complete tags.** Look the albums up together, a few first. Stay with "Only fill in what is missing" if your tags are mostly fine. "Match everything" also replaces what you have, so use it where the tags are a mess.
+   Go through "Needs a look" by hand: compare lengths, and listen where you are not sure.
+3. **Sort artists.** For songs scattered over compilations, singles and editions. Skip it if you like your compilations.
+4. **Remove duplicates.** Songs that are there twice get in the way of renaming.
+5. **Rename files.** The folders are named after the tags, so doing it earlier means doing it twice.
+
+You can do them in any order and skip any of them. Choose "Leave as is" for what is meant to be that way, such as a live recording without a year: it no longer counts, and the step lists it in case you change your mind. Once everything is through, the steps shrink to one line, which tells you when new albums have not been checked yet. "Put away" hides them for your account.
 
 Three habits save trouble later:
 
@@ -102,7 +108,7 @@ AcoustID does not know every recording. If it knows none of an album's songs, Be
 
 ## Can Beacon check my whole library for wrong tags?
 
-Yes, without changing anything: Tools > Tags & files > **Do the tags match the sound?** AcoustID listens to every song, and Beacon lists those that sound like another one than their tags say. "To the album" beside a song leads to its album's tags. "Sounds different" at the top of the page counts the albums concerned and leads to the same list.
+Yes, without changing anything: Tools > Tags & files > **Recognize songs**. AcoustID listens to every song, and Beacon lists those that sound like another one than their tags say. "To the album" beside a song leads to its album's tags. "Sounds different" at the top of the page counts the albums concerned and leads to the same list.
 
 ## Hundreds of songs sound like another one. Do I have to go through them all?
 

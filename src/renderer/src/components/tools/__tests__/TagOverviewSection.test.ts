@@ -8,7 +8,6 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
-import { listLibraries, type OwnLibrary } from '@/services/connect/ownLibrary'
 import {
   getAcoustId,
   listAlbumGaps,
@@ -18,27 +17,22 @@ import {
 import { bulkAlbum, bulkRun } from '@/services/connect/__tests__/bulkFixtures'
 import type { BulkRun } from '@/services/connect/tagBulk'
 import { getSoundCheck, type SoundCheckStatus } from '@/services/connect/soundCheck'
-import type { SortRun } from '@/services/connect/artistSort'
 import { useArtistSortStore } from '@/stores/artistSort'
 import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
-import { useTaggingStore } from '@/stores/tagging'
+import { useTidyStepsStore } from '@/stores/tidySteps'
 import TagOverviewSection from '../TagOverviewSection.vue'
+import TidySteps from '../TidySteps.vue'
 
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
   listAlbumGaps: vi.fn(),
   getAcoustId: vi.fn().mockResolvedValue({ state: 'linked' }),
 }))
-// The check by sound has its own test (SoundCheckPanel.test.ts).
+// The steps have their own test (TidySteps.test.ts), and so has the check.
 vi.mock('@/services/connect/soundCheck', () => ({
   getSoundCheck: vi.fn().mockResolvedValue(undefined),
 }))
-vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
-  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
-  listLibraries: vi.fn(),
-}))
-
 const t = i18n.global.t
 const vuetify = createVuetify({ components, directives })
 
@@ -79,7 +73,7 @@ async function mountAt(address = '/tools/tags', active = true) {
     attachTo: document.body,
     global: {
       plugins: [vuetify, i18n, router],
-      stubs: { CoverArt: true, TagHistorySection: true },
+      stubs: { CoverArt: true, TagHistorySection: true, TidySteps: true },
       mocks: { $emitter: emitter },
     },
   })
@@ -90,6 +84,7 @@ const chip = (kind: string) =>
   wrapper
     .findAll('button.v-chip, .v-chip--link')
     .find((c) => c.text().includes(t(`tools.overview.lacks.${kind}`)))!
+const steps = () => wrapper.findComponent(TidySteps)
 const asked = () => vi.mocked(listAlbumGaps).mock.calls.at(-1)![0]
 
 const heard = (change: Partial<SoundCheckStatus> = {}): SoundCheckStatus => ({
@@ -121,10 +116,6 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue(page([album('1')]))
   vi.mocked(getSoundCheck).mockResolvedValue(undefined)
-  vi.mocked(listLibraries).mockResolvedValue([
-    { id: 1, name: 'Music' },
-    { id: 2, name: 'Unsorted' },
-  ] as OwnLibrary[])
 })
 afterEach(() => {
   localStorage.clear()
@@ -139,8 +130,6 @@ it('leads from an album to the page it is edited on, and counts what is left', a
   await mountAt()
   expect(wrapper.find('a[href="/tools/albums/1"]').text()).toContain('Album 1')
   expect(wrapper.emitted('count')).toEqual([[1]])
-  // 999 of 1000 are not all of them.
-  expect((wrapper.vm as unknown as { percent: number }).percent).toBe(99)
 })
 
 it('filters by what is lacking, and keeps that in the address', async () => {
@@ -227,12 +216,6 @@ it('comes back with as many albums as were shown, at the one opened', async () =
   expect(scrolled.mock.results[0]!.value).toContain('Album 80')
 })
 
-it('says so when the libraries to rename cannot be read', async () => {
-  vi.mocked(listLibraries).mockRejectedValue(new Error('x'))
-  await mountAt()
-  expect(wrapper.find('[role="alert"]').text()).toContain(t('tools.rename.title'))
-})
-
 it('does not let a slow answer replace a newer one', async () => {
   await mountAt()
   let late: (page: AlbumGapPage) => void = () => {}
@@ -262,6 +245,18 @@ it('adds the next page, without an album that moved onto it', async () => {
   ])
 })
 
+it('counts and looks again without the albums left as they are', async () => {
+  vi.mocked(listAlbumGaps).mockResolvedValue(page([album('1')], { tidy: 990, left: 7 }))
+  await mountAt()
+  const incomplete = () =>
+    wrapper.findAll('.v-chip').find((c) => c.text().includes(t('tools.overview.incomplete')))!
+  expect(incomplete().text()).toContain('3')
+  const before = vi.mocked(listAlbumGaps).mock.calls.length
+  emitter.emit('albumsLeft')
+  await flushPromises()
+  expect(vi.mocked(listAlbumGaps).mock.calls.length).toBe(before + 1)
+})
+
 it('looks again once tags were changed', async () => {
   await mountAt()
   vi.mocked(listAlbumGaps).mockResolvedValue(page([], { tidy: 1000, lacks: {} }))
@@ -282,43 +277,11 @@ it('counts albums that sound different, and does not call them all in order', as
   expect(wrapper.text()).toContain(t('tools.overview.butOther', { n: '4' }, 4))
 })
 
-it('counts anew once the check by sound is through', async () => {
-  vi.mocked(getSoundCheck).mockResolvedValue(heard({ running: true, checked: 40 }))
-  await mountAt()
-  const before = vi.mocked(listAlbumGaps).mock.calls.length
-  useSoundCheckStore().status = heard({ other: 2 })
-  await flushPromises()
-  expect(vi.mocked(listAlbumGaps).mock.calls.length).toBe(before + 1)
-})
-
 it('says so when the albums cannot be read', async () => {
   vi.mocked(listAlbumGaps).mockRejectedValue(new Error('x'))
   await mountAt()
   expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   expect(wrapper.text()).not.toContain(t('tools.overview.allTidy'))
-})
-
-it('renames the library picked, but not while a change is written', async () => {
-  const renamed = vi.fn()
-  emitter.on('renameFiles', renamed)
-  await mountAt()
-  await wrapper
-    .findAll('button')
-    .find((b) => b.text() === t('tools.rename.title'))!
-    .trigger('click')
-  await flushPromises()
-  const entry = () =>
-    [...document.querySelectorAll<HTMLElement>('.v-list-item')].find((i) =>
-      i.textContent?.includes('Unsorted'),
-    )!
-  useTaggingStore().running = { id: 'c', name: 'x', done: 0, total: 1 }
-  await flushPromises()
-  expect(entry().classList).toContain('v-list-item--disabled')
-  useTaggingStore().running = null as never
-  await flushPromises()
-  entry().click()
-  expect(renamed).toHaveBeenCalledWith({ library: 2, name: 'Unsorted' })
-  emitter.off('renameFiles', renamed)
 })
 
 describe('searching for many albums', () => {
@@ -362,7 +325,7 @@ describe('searching for many albums', () => {
     wrapper.unmount()
     known(bulkRun([bulkAlbum('x', { state: 'done' })]))
     await mountAt()
-    expect(wrapper.find('a[href="/tools/tags/results?mode=all"]').exists()).toBe(true)
+    expect(steps().props('results')).toMatchObject({ query: { mode: 'all' } })
     await start(300)
     expect(router.currentRoute.value.fullPath).toBe('/tools/tags/results')
   })
@@ -403,29 +366,6 @@ describe('searching for many albums', () => {
     await mountAt()
     await click(label(1))
     expect(search).toHaveBeenCalledWith({ lacks: '', q: '' }, '')
-  })
-
-  it('has one button that stands out, for what comes next', async () => {
-    const outstanding = () =>
-      wrapper
-        .findAll('.v-btn--variant-flat.bg-primary')
-        .map((b) => b.text())
-        .filter(Boolean)
-    const check = (n: number) => t('tools.sound.check', { n: String(n) }, n)
-    known(null)
-    vi.mocked(getSoundCheck).mockResolvedValue(heard({ checked: 0 }))
-    await mountAt()
-    expect(outstanding()).toEqual([check(100)])
-    useSoundCheckStore().status = heard({ running: true, checked: 40 })
-    await flushPromises()
-    expect(outstanding()).toEqual([])
-    useSoundCheckStore().status = heard()
-    await flushPromises()
-    expect(outstanding()).toEqual([label(1)])
-    known(bulkRun([bulkAlbum('x')]))
-    useSoundCheckStore().status = heard({ checked: 0 })
-    await flushPromises()
-    expect(outstanding()).toEqual([t('tagging.bulk.show')])
   })
 
   it('does not offer to check by sound what was checked already', async () => {
@@ -490,10 +430,15 @@ describe('searching for many albums', () => {
     expect(router.currentRoute.value.name).toBe('tools')
   })
 
-  it('leads to the results there are', async () => {
-    known(bulkRun([bulkAlbum('x')]))
-    await mountAt()
-    expect(wrapper.find('a[href="/tools/tags/results"]').exists()).toBe(true)
+  it('is for all incomplete ones from the step, whatever is listed below', async () => {
+    known(null)
+    useTidyStepsStore().steps = { tags: { open: 212 } } as never
+    await mountAt('/tools/tags?lacks=year')
+    steps().vm.$emit('search')
+    await flushPromises()
+    expect(document.body.textContent).toContain(label(212))
+    await click(t('tagging.bulk.start'))
+    expect(search).toHaveBeenCalledWith({ lacks: '', q: '' }, '')
   })
 
   it('is not offered by an older library', async () => {
@@ -501,15 +446,4 @@ describe('searching for many albums', () => {
     expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
     expect(button(label(1))).toBeUndefined()
   })
-})
-
-it("shows an artist's albums being sorted only until that is through", async () => {
-  await mountAt()
-  const sort = useArtistSortStore()
-  const run = { artist: 'The Piers', looked: 1, total: 2, songs: [] }
-  for (const state of ['looking', 'stopped', 'writing', 'undoing', 'ready'] as const) {
-    sort.run = { ...run, state } as unknown as SortRun
-    await flushPromises()
-    expect(wrapper.text().includes('The Piers'), state).toBe(state !== 'ready')
-  }
 })

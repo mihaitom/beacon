@@ -27,6 +27,8 @@ type AlbumGap struct {
 	Songs                      int
 	// SoundsOther: one of its songs sounds like another one than its tags say.
 	SoundsOther bool
+	// Left: an administrator leaves it as it is, for what it lacks now.
+	Left bool
 }
 
 // AlbumGaps are the albums with songs there, those lacking most first.
@@ -38,7 +40,8 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 			g.album, g.title, g.artist, g.year, g.number, g.genre,
 			al.cover_path = '' AND al.cover_song_id = '', g.songs,
 			al.id IN (SELECT s.album_id FROM sound_check c JOIN song s ON s.id = c.song_id
-				WHERE s.missing = 0 AND `+soundsOther+`)
+				WHERE s.missing = 0 AND `+soundsOther+`),
+			coalesce(t.state = 'left', 0), coalesce(t.lacked, '[]')
 		FROM (SELECT album_id,
 				max(album = '') AS album, max(untitled) AS title,
 				max(artist = '') AS artist,
@@ -48,6 +51,7 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 				max(genres = '[]') AS genre, count(*) AS songs
 			FROM song WHERE missing = 0 GROUP BY album_id) g
 		JOIN album al ON al.id = g.album_id
+		LEFT JOIN tidy_item t ON t.step = 'tags' AND t.item_id = al.id
 		ORDER BY al.order_album_artist, al.order_name, al.id`)
 	if err != nil {
 		return nil, err
@@ -57,13 +61,13 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 	out := []AlbumGap{}
 	for rows.Next() {
 		var a AlbumGap
-		var version string
+		var version, lacked string
 		lacks := make([]bool, len(kinds))
 		into := []any{&a.ID, &a.Name, &a.Artist, &version}
 		for i := range lacks {
 			into = append(into, &lacks[i])
 		}
-		into = append(into, &a.Songs, &a.SoundsOther)
+		into = append(into, &a.Songs, &a.SoundsOther, &a.Left, &lacked)
 		if err := rows.Scan(into...); err != nil {
 			return nil, err
 		}
@@ -74,6 +78,7 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 				a.Lacks = append(a.Lacks, kind)
 			}
 		}
+		a.Left = a.Left && len(a.Lacks) > 0 && stillLeft(a.Lacks, lacked)
 		out = append(out, a)
 	}
 	slices.SortStableFunc(out, func(a, b AlbumGap) int { return cmp.Compare(len(b.Lacks), len(a.Lacks)) })

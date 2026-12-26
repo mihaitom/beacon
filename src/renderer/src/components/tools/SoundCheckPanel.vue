@@ -1,7 +1,8 @@
 <template>
   <div v-if="status && offered" class="sound-check">
     <tool-progress
-      :title="headline"
+      :plain="!detailed"
+      :title="!detailed && !status.running ? '' : headline"
       :line="line"
       :failure="failure || broken"
       :percent="(status.checked / Math.max(1, status.songs)) * 100"
@@ -42,15 +43,6 @@
           {{ $t('tools.sound.again') }}
         </v-btn>
       </template>
-      <v-btn
-        v-if="!detailed && (status.checked || status.other)"
-        variant="tonal"
-        rounded="pill"
-        append-icon="mdi-arrow-right"
-        :to="{ name: 'sound-check' }"
-      >
-        {{ $t('tools.sound.show') }}
-      </v-btn>
     </tool-progress>
     <div v-if="linking" class="beacon-panel">
       <h3 class="eyebrow-label panel-title">AcoustID</h3>
@@ -72,8 +64,9 @@ import ToolProgress from './ToolProgress.vue'
 const SONGS_A_SECOND = 2.8
 
 /** Whether the tags of the whole library match the sound: how far that check
- * is, what came of it, and its button. In the overview of the tags, and with
- * `detailed` over the songs it found (TagSongsView.vue). */
+ * is, what came of it, and its button. In the step for tidying up, which says
+ * what it is (TidyStepBody.vue), and with `detailed` over the songs it found
+ * (TagSongsView.vue). */
 export default {
   name: 'SoundCheckPanel',
   components: { AskDialog, TagAcoustId, ToolProgress },
@@ -82,7 +75,6 @@ export default {
     /** Whether something else on the page is to be done first. */
     waits: { type: Boolean, default: false },
   },
-  emits: { offered: (offered: boolean) => typeof offered === 'boolean' },
   data() {
     return {
       link: null as AcoustIdLink | null,
@@ -134,8 +126,7 @@ export default {
       if (waiting) return this.$t('tools.sound.waiting')
       if (!running && !checked && !other)
         return [
-          this.$t('tools.sound.intro'),
-          this.detailed ? '' : this.$t('tools.sound.before'),
+          this.detailed ? this.$t('tools.sound.intro') : '',
           this.$t('tools.sound.takes', { time: this.time(songs) }),
         ]
           .filter(Boolean)
@@ -158,12 +149,6 @@ export default {
     },
   },
   watch: {
-    offered: {
-      immediate: true,
-      handler(offered: boolean) {
-        this.$emit('offered', offered)
-      },
-    },
     /** Not asked for a library that cannot check. */
     status: {
       immediate: true,

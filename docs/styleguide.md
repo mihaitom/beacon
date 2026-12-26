@@ -329,16 +329,23 @@ what waits on its tool, so there is a reason to open it without opening it
 first.
 
 Tags & files, the first tab, is an overview instead
-(`components/tools/TagOverviewSection.vue`): a ring for how much is complete
-with chips that carry a count - first all albums and all incomplete ones, then
-after a hairline each thing that can be lacking. Between them a chip with an
-arrow leads to the songs that sound like another one: a link, not a filter.
-Below it come the check by sound and the search at MusicBrainz, in the order
-they are done in, beside each other where there is room, and only the next
-step's button is filled. An artist's sorting joins them while it runs. Then the albums
-concerned as covers, each a link to the page it is put right on, and beside
-them renaming, which comes last, and the history by day. A tool with something to work through starts from
-what is there to do, in pictures, not from a column of buttons.
+(`components/tools/TagOverviewSection.vue`). On top are the steps for tidying
+up a collection (`TidySteps.vue`), one line each in the order that makes the
+next one easier: number or tick, name, how far it is. One is open
+(`TidyStepBody.vue`), the next that waits for somebody or the one running, with
+the same three numbers in every step (put right, already fine, needs you), up to
+three of its findings, and its buttons. Only the next step's main button is
+filled, and a button says what it does, with the number or the value ("Look at
+38 new names", never "Continue"). A finding has the clear fix right on it and
+"Leave as is"; what takes more than a click leads to its page. Done, skipped
+and left count as settled. Once all are, the steps are one line, which also says
+what came since, and they can be put away for the account.
+Below are the albums as covers, each a link to the page it is put right on, with
+chips that carry a count over them - first all albums and all incomplete ones,
+then after a hairline each thing that can be lacking. Between them a chip with
+an arrow leads to the songs that sound like another one: a link, not a filter.
+Beside them is the history by day. A tool with something to work through starts
+from what is there to do, in pictures, not from a column of buttons.
 
 Many songs to decide on (`views/TagSongsView.vue`) are a list with the choice
 beside it, in groups picked with counting chips; settling one goes on to the

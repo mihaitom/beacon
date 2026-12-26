@@ -1,0 +1,353 @@
+// The steps for tidying up: which one is next, what each can do, and the one
+// line once all are through.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { emitter } from '@/emitter'
+import { i18n } from '@/i18n'
+import { pushAccountSettings } from '@/services/connect/accountSettings'
+import {
+  getDuplicateSearch,
+  listDuplicates,
+  resolveDuplicates,
+  startDuplicateSearch,
+  type DuplicateGroup,
+} from '@/services/connect/ownLibrary'
+import { getSoundCheck, startSoundCheck } from '@/services/connect/soundCheck'
+import { getAcoustId } from '@/services/connect/tagging'
+import {
+  findTidyArtists,
+  getTidySteps,
+  leaveTidy,
+  listTidyLeft,
+  setTidyThrough,
+  skipTidyStep,
+  type TidySteps as Steps,
+} from '@/services/connect/tidySteps'
+import { bulkAlbum, bulkRun, effect } from '@/services/connect/__tests__/bulkFixtures'
+import { tidySteps } from '@/services/connect/__tests__/tidyFixtures'
+import { useSoundCheckStore } from '@/stores/soundCheck'
+import { useTagBulkStore } from '@/stores/tagBulk'
+import { useTidyStepsStore } from '@/stores/tidySteps'
+import TidySteps from '../TidySteps.vue'
+
+vi.mock('@/services/connect/tidySteps', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/tidySteps')>()),
+  findTidyArtists: vi.fn(),
+  getTidySteps: vi.fn(),
+  leaveTidy: vi.fn(),
+  listTidyLeft: vi.fn(),
+  setTidyThrough: vi.fn(),
+  skipTidyStep: vi.fn(),
+}))
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
+  getDuplicateSearch: vi.fn(),
+  listDuplicates: vi.fn(),
+  resolveDuplicates: vi.fn(),
+  startDuplicateSearch: vi.fn(),
+}))
+vi.mock('@/services/connect/soundCheck', () => ({
+  getSoundCheck: vi.fn(),
+  startSoundCheck: vi.fn(),
+}))
+vi.mock('@/services/connect/tagging', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/tagging')>()),
+  getAcoustId: vi.fn(),
+}))
+vi.mock('@/services/connect/accountSettings', () => ({
+  pushAccountSettings: vi.fn().mockResolvedValue({}),
+}))
+
+const t = i18n.global.t
+const s = (key: string, n?: number) =>
+  n === undefined ? t(`tools.steps.${key}`) : t(`tools.steps.${key}`, { n: String(n) }, n)
+const vuetify = createVuetify({ components, directives })
+
+let wrapper: VueWrapper
+let router: Router
+
+const HEARD = {
+  running: false,
+  waiting: false,
+  keyNeeded: false,
+  failure: '' as const,
+  songs: 100,
+  checked: 100,
+  other: 0,
+  unknown: 0,
+  unreadable: 0,
+}
+const SEARCH = {
+  running: false,
+  phase: '',
+  done: 0,
+  total: 0,
+  started: null,
+  finished: null,
+  part: 1,
+  parts: 1,
+}
+
+async function show(steps: Steps) {
+  vi.mocked(getTidySteps).mockResolvedValue(steps)
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      '/tools/:tool?|tools',
+      '/results|tag-bulk',
+      '/sound|sound-check',
+      '/sort|sort-artist',
+      '/albums/:id|tag-album',
+      '/settings/:tab?|settings',
+    ].map((route) => {
+      const [path, name] = route.split('|') as [string, string]
+      return { path, name, component: { template: '<div />' } }
+    }),
+  })
+  await router.push('/tools/tags')
+  wrapper = mount(TidySteps, {
+    props: { results: { name: 'tag-bulk' } },
+    attachTo: document.body,
+    global: {
+      plugins: [vuetify, i18n, router],
+      stubs: { CoverArt: true },
+      mocks: { $emitter: emitter },
+    },
+  })
+  await flushPromises()
+}
+
+const button = (text: string) =>
+  wrapper.findAll<HTMLElement>('.v-btn').find((b) => b.text() === text)
+const click = async (text: string) => {
+  await button(text)!.trigger('click')
+  await flushPromises()
+}
+const opened = () => wrapper.find('[aria-expanded="true"]').text()
+const outstanding = () => wrapper.findAll('.v-btn--variant-flat.bg-primary').map((b) => b.text())
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+  vi.mocked(getSoundCheck).mockResolvedValue({ ...HEARD })
+  vi.mocked(startSoundCheck).mockResolvedValue({ ...HEARD, running: true })
+  vi.mocked(getAcoustId).mockResolvedValue({ state: 'linked' })
+  vi.mocked(getDuplicateSearch).mockResolvedValue({ ...SEARCH })
+  vi.mocked(startDuplicateSearch).mockResolvedValue({ ...SEARCH, running: true })
+  vi.mocked(listDuplicates).mockResolvedValue({
+    groups: [],
+    scope: { libraries: [2], within: false },
+  } as never)
+  vi.mocked(setTidyThrough).mockImplementation(async () => tidySteps({ through: 1 }))
+})
+afterEach(() => {
+  wrapper.unmount()
+  useSoundCheckStore().resetForLogout()
+  localStorage.clear()
+  document.body.innerHTML = ''
+})
+
+it('opens the step that is next, with the one button that stands out', async () => {
+  vi.mocked(getSoundCheck).mockResolvedValue({ ...HEARD, checked: 0 })
+  await show(tidySteps({ sound: { unheard: 100 }, tags: { open: 2 } }))
+  expect(opened()).toContain(s('sound.name'))
+  expect(outstanding()).toEqual([t('tools.sound.check', { n: '100' }, 100)])
+})
+
+it('shows what somebody started, but not files compared by themselves', async () => {
+  const names = { known: false, counting: true }
+  await show(tidySteps({ tags: { open: 2 }, names }))
+  expect(opened()).toContain(s('tags.name'))
+  wrapper.unmount()
+  vi.mocked(getDuplicateSearch).mockResolvedValue({ ...SEARCH, running: true })
+  await show(tidySteps({ tags: { open: 2 }, names }))
+  expect(opened()).toContain(s('duplicates.name'))
+})
+
+it('goes on to the next step once one is through', async () => {
+  useTagBulkStore().supported = true
+  await show(tidySteps({ tags: { open: 2 }, duplicates: { searched: false } }))
+  expect(opened()).toContain(s('tags.name'))
+  expect(outstanding()).toEqual([s('tags.lookUp', 2)])
+  await click(s('tags.lookUp', 2))
+  expect(wrapper.emitted('search')).toHaveLength(1)
+
+  vi.mocked(getTidySteps).mockResolvedValue(tidySteps({ duplicates: { searched: false } }))
+  emitter.emit('tagsChanged', { songs: [], albums: [] })
+  await flushPromises()
+  expect(opened()).toContain(s('duplicates.name'))
+  await click(s('duplicates.start'))
+  // With what the last search took in.
+  expect(startDuplicateSearch).toHaveBeenCalledWith({ libraries: [2], within: false })
+})
+
+it('closes a step opened out of turn once it is done', async () => {
+  await show(tidySteps({ tags: { open: 2 }, names: { open: 1 } }))
+  await wrapper.findAll('.tidy-steps__line').at(-1)!.trigger('click')
+  expect(opened()).toContain(s('names.name'))
+  vi.mocked(getTidySteps).mockResolvedValue(tidySteps({ tags: { open: 2 } }))
+  emitter.emit('tagsChanged', { songs: [], albums: [] })
+  await flushPromises()
+  expect(opened()).toContain(s('tags.name'))
+})
+
+it('fills in a clear match with a click, and leads to the page for the others', async () => {
+  const bulk = useTagBulkStore()
+  bulk.supported = true
+  bulk.run = bulkRun([
+    bulkAlbum('1', { missing: effect({ fields: ['genre'], cover: true }) }),
+    bulkAlbum('2', { clear: false }),
+  ])
+  bulk.write = vi.fn().mockResolvedValue(undefined)
+  const album = (id: string) =>
+    ({ id, name: `Album ${id}`, artist: 'Band', coverArt: '', lacks: ['genre'] }) as never
+  await show(tidySteps({ tags: { open: 3, finds: [album('1'), album('2'), album('3')] } }))
+  const what = new Intl.ListFormat(i18n.global.locale as unknown as string).format([
+    t('tagging.fields.genre'),
+    s('tags.cover'),
+  ])
+  await click(t('tools.steps.tags.fill', { what }))
+  expect(bulk.write).toHaveBeenCalledWith(['1'], 'missing')
+  expect(button(s('tags.edition'))!.attributes('href')).toBe('/albums/2')
+  expect(button(s('tags.byHand'))!.attributes('href')).toBe('/albums/3')
+})
+
+it('leaves something as it is, and brings it back', async () => {
+  const finds = [{ id: 'ar', name: 'Björk', coverArt: '', albums: 60, single: 45 }]
+  await show(tidySteps({ artists: { open: 1, finds } }))
+  vi.mocked(leaveTidy).mockResolvedValue(tidySteps({ artists: { open: 1, left: 1 } }))
+  await click(s('leave'))
+  expect(leaveTidy).toHaveBeenLastCalledWith('artists', 'ar', true)
+
+  vi.mocked(listTidyLeft).mockResolvedValue([{ id: 'ar', name: 'Björk', artist: '', coverArt: '' }])
+  await click(t('tools.steps.left', { n: '1' }))
+  await click(s('back'))
+  expect(leaveTidy).toHaveBeenLastCalledWith('artists', 'ar', false)
+})
+
+it('sorts any artist found by name', async () => {
+  await show(tidySteps({ artists: { open: 1 } }))
+  vi.useFakeTimers()
+  vi.mocked(findTidyArtists).mockResolvedValue([
+    { id: 'x', name: 'ATB', coverArt: '', albums: 2, single: 1 },
+  ])
+  await wrapper.find('input').setValue('atb')
+  await vi.runOnlyPendingTimersAsync()
+  vi.useRealTimers()
+  await flushPromises()
+  expect(button(s('artists.sort'))!.attributes('href')).toBe('/sort?artist=x&name=ATB')
+  // Nothing found it to be a problem.
+  expect(button(s('leave'))).toBeUndefined()
+})
+
+it('keeps the better file, but asks where an account would lose it', async () => {
+  const copy = (id: string, suffix: string, more = {}) => ({
+    id,
+    suffix,
+    title: 'Song',
+    artist: 'Band',
+    album: 'Album',
+    bitrate: 0,
+    ...more,
+  })
+  const group = (id: string, more = {}) =>
+    ({
+      id,
+      kind: 'exact',
+      suggested: `${id}a`,
+      songs: [copy(`${id}a`, 'flac', more), copy(`${id}b`, 'mp3')],
+    }) as DuplicateGroup
+  vi.mocked(listDuplicates).mockResolvedValue({
+    groups: [group('1'), group('2', { losingIfKept: ['kid'] })],
+  } as never)
+  vi.mocked(resolveDuplicates).mockResolvedValue({} as never)
+  const changed = vi.fn()
+  emitter.on('duplicatesChanged', changed)
+  await show(tidySteps({ duplicates: { open: 2 } }))
+  expect(button(s('duplicates.compare'))!.attributes('href')).toBe('/tools/duplicates')
+  await click(t('tools.steps.duplicates.keepFormat', { format: 'FLAC' }))
+  emitter.off('duplicatesChanged', changed)
+  expect(resolveDuplicates).toHaveBeenCalledExactlyOnceWith('1', '1a')
+  expect(changed).toHaveBeenCalled()
+})
+
+it('shows examples of new names, and opens the preview of the library', async () => {
+  const renamed = vi.fn()
+  emitter.on('renameFiles', renamed)
+  await show(
+    tidySteps({
+      names: {
+        open: 4,
+        libraries: [
+          { id: 1, name: 'Music', files: 3 },
+          { id: 2, name: 'Kids', files: 1 },
+        ],
+        examples: [{ from: 'a/track1.mp3', to: 'Band/Album/01 - Song.mp3', song: true }],
+      },
+    }),
+  )
+  expect(wrapper.text()).toContain('Band/Album/01 - Song.mp3')
+  await click(`Kids: ${s('names.see', 1)}`)
+  emitter.off('renameFiles', renamed)
+  expect(renamed).toHaveBeenCalledWith({ library: 2, name: 'Kids' })
+})
+
+it('is one line once all is through, and says so to the library once', async () => {
+  vi.mocked(skipTidyStep).mockResolvedValue(
+    tidySteps({ artists: { open: 1 }, skipped: ['artists'] }),
+  )
+  await show(tidySteps({ artists: { open: 1 } }))
+  expect(setTidyThrough).not.toHaveBeenCalled()
+  await click(s('skip'))
+  expect(skipTidyStep).toHaveBeenCalledWith('artists', true)
+  expect(setTidyThrough).toHaveBeenCalledOnce()
+  expect(wrapper.text()).toContain(s('allTidy'))
+  expect(wrapper.find('ol').exists()).toBe(false)
+  await click(s('show'))
+  expect(wrapper.find('ol').exists()).toBe(true)
+})
+
+it('checks new albums with one button, without what is skipped', async () => {
+  await show(tidySteps({ through: 1, fresh: 3, sound: { unheard: 30 } }))
+  expect(wrapper.text()).toContain(s('fresh', 3))
+  vi.mocked(setTidyThrough).mockResolvedValue(tidySteps({ through: 2, sound: { unheard: 30 } }))
+  await click(s('checkFresh', 3))
+  expect(startSoundCheck).toHaveBeenCalled()
+  expect(startDuplicateSearch).toHaveBeenCalled()
+  wrapper.unmount()
+
+  vi.clearAllMocks()
+  await show(tidySteps({ through: 1, fresh: 3, skipped: ['sound'] }))
+  await click(s('checkFresh', 3))
+  expect(startSoundCheck).not.toHaveBeenCalled()
+  expect(startDuplicateSearch).toHaveBeenCalled()
+})
+
+it('can be put away for the account at any time, and brought back', async () => {
+  await show(tidySteps({ tags: { open: 2 } }))
+  await click(s('putAway'))
+  expect(pushAccountSettings).toHaveBeenLastCalledWith({ tidyStepsAway: true })
+  expect(wrapper.find('ol').exists()).toBe(false)
+  useTidyStepsStore().reloadForAccount()
+  expect(useTidyStepsStore().away).toBe(true)
+  await useTidyStepsStore().load()
+  await click(s('show'))
+  expect(wrapper.find('ol').exists()).toBe(true)
+})
+
+it('asks again while files are being compared', async () => {
+  vi.useFakeTimers()
+  await show(tidySteps({ names: { known: false, counting: true } }))
+  expect(getTidySteps).toHaveBeenCalledTimes(1)
+  vi.mocked(getTidySteps).mockResolvedValue(tidySteps({ names: { open: 1 } }))
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(getTidySteps).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(9_000)
+  expect(getTidySteps).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
+})

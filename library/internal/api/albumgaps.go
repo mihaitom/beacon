@@ -23,17 +23,22 @@ type AlbumGap struct {
 // just that. With ?q= it is a page of all albums with those words, tidy
 // ones too: to find one to edit. ?lacks=all is every album there is. `other`
 // is how many have a song that sounds like another one (sound-check/songs),
-// and `open` how many have that or lack something.
+// `left` how many are left as they are, which only words or ?lacks=all find,
+// and `open` how many of the others sound different or lack something.
 func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 	all, err := s.store.AlbumGaps(r.Context())
 	if err != nil {
 		return nil, err
 	}
 	q := r.URL.Query()
-	counts, tidy, other, open := map[string]int{}, 0, 0, 0
+	counts, tidy, other, open, left := map[string]int{}, 0, 0, 0, 0
 	for _, a := range all {
-		for _, kind := range a.Lacks {
-			counts[kind]++
+		if a.Left {
+			left++
+		} else {
+			for _, kind := range a.Lacks {
+				counts[kind]++
+			}
 		}
 		if len(a.Lacks) == 0 {
 			tidy++
@@ -41,7 +46,7 @@ func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 		if a.SoundsOther {
 			other++
 		}
-		if a.SoundsOther || len(a.Lacks) > 0 {
+		if a.SoundsOther || len(a.Lacks) > 0 && !a.Left {
 			open++
 		}
 	}
@@ -52,7 +57,7 @@ func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 		albums = append(albums, AlbumGap{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Lacks: a.Lacks})
 	}
 	return map[string]any{"albums": len(all), "tidy": tidy, "lacks": counts,
-		"other": other, "open": open, "total": len(found), "found": albums}, nil
+		"other": other, "left": left, "open": open, "total": len(found), "found": albums}, nil
 }
 
 // everyAlbum in place of what is lacking: to match the tidy ones again too.
@@ -64,7 +69,7 @@ func gapsListed(all []store.AlbumGap, lacks, q string) []store.AlbumGap {
 	every := lacks == everyAlbum
 	found := []store.AlbumGap{}
 	for _, a := range all {
-		wanted := every || len(a.Lacks) > 0
+		wanted := every || len(a.Lacks) > 0 && !a.Left
 		if len(words) > 0 {
 			wanted = a.Says(words)
 		}

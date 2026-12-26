@@ -1,4 +1,4 @@
-// The check of all tags by sound, as the tags' overview shows it: what it
+// The check of all tags by sound, as the step for tidying up shows it: what it
 // says, when it can be started, and that it is followed only while it runs.
 import '@/stores/auth'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -135,11 +135,9 @@ describe('SoundCheckPanel', () => {
     expect(startSoundCheck).not.toHaveBeenCalled()
   })
 
-  it('says how many songs are another one and how many AcoustID does not know', async () => {
+  it('says how many songs AcoustID does not know', async () => {
     await show(status({ checked: 100, other: 3, unknown: 7 }))
-    expect(wrapper.text()).toContain(t('tools.sound.other', { n: '3' }, 3))
     expect(wrapper.text()).toContain(t('tools.sound.unknown', { n: '7' }, 7))
-    expect(find(t('tools.sound.show'))?.getAttribute('href')).toBe('/sound')
   })
 
   it('checks all again only after asking', async () => {
@@ -175,14 +173,10 @@ describe('SoundCheckPanel', () => {
     expect(find(t('tagging.acoustid.connect'))).toBeTruthy()
   })
 
-  it('tries unreadable songs again, and leads to the songs while all are heard anew', async () => {
+  it('tries unreadable songs again', async () => {
     await show(status({ checked: 100, unreadable: 2 }), true)
     await click(t('tools.sound.retryUnreadable'))
     expect(startSoundCheck).toHaveBeenCalledWith(false)
-    wrapper.unmount()
-    useSoundCheckStore().resetForLogout()
-    await show(status({ other: 3 }))
-    expect(find(t('tools.sound.show'))).toBeTruthy()
   })
 
   it('says that it broke off', async () => {

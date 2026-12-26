@@ -1,5 +1,6 @@
 <template>
   <tool-progress
+    :plain="plain"
     :title="headline"
     :line="hint"
     :failure="failure"
@@ -42,7 +43,10 @@ import ToolProgress from './ToolProgress.vue'
 export default {
   name: 'TagBulkProgress',
   components: { ToolProgress },
-  props: { run: { type: Object as PropType<BulkRun>, required: true } },
+  props: {
+    run: { type: Object as PropType<BulkRun>, required: true },
+    plain: { type: Boolean, default: false },
+  },
   data() {
     return { sending: false, failure: '' }
   },

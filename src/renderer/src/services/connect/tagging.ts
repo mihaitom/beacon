@@ -219,6 +219,8 @@ export interface AlbumGapPage {
    * or lack something. Not from an older library. */
   other?: number
   open?: number
+  /** Left as they are: only a search or 'all' lists them. */
+  left?: number
   /** Of `found`, which is a page. */
   total: number
   found: AlbumGap[]

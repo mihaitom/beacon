@@ -59,6 +59,7 @@ type Server struct {
 	plans plans
 	// writing guards who writes tags: measuring or tagging, never both.
 	writing     sync.Mutex
+	names       namesCount
 	tagsWriting bool
 	// takeIn is nil until WithTakeIn.
 	takeIn  *takein.Job
@@ -242,6 +243,11 @@ func (s *Server) routes() map[string]route {
 		"POST /tagging/paths/preview":     {adminOnly, s.pathsPreview},
 		"POST /tagging/paths/rename":      {adminOnly, s.pathsRename},
 		"GET /tagging/albums":             {adminOnly, s.albumGaps},
+		"GET /tagging/steps":              {adminOnly, s.tidySteps},
+		"POST /tagging/steps":             {adminOnly, s.tidyChange},
+		"POST /tagging/steps/leave":       {adminOnly, s.tidyLeave},
+		"GET /tagging/steps/artists":      {adminOnly, s.tidyArtistsNamed},
+		"GET /tagging/steps/{step}/left":  {adminOnly, s.tidyLeft},
 		"GET /tagging/changes":            {adminOnly, s.tagChanges},
 		"GET /tagging/changes/{id}":       {adminOnly, s.tagChange},
 		"DELETE /tagging/calls/{id}":      {adminOnly, s.callCancel},

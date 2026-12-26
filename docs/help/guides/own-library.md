@@ -308,8 +308,11 @@ Administrators can change what is in the files, in the browser:
 
 - **One song:** open its info dialog and press the pencil. The rows can then be
   edited where they are, and a changed one shows its old value below.
-- **What needs it:** Tools > Tags & files shows how many albums are complete and
-  which ones lack something: a year, a cover, a genre, a track number, a title.
+- **A whole collection:** Tools > Tags & files leads you through it in five
+  steps, from recognizing songs to renaming files. Each says what was put right,
+  what was fine and what needs you. You can skip a step or put all of them away.
+- **What needs it:** below the steps are the albums that lack something: a year,
+  a cover, a genre, a track number, a title.
   Pick what to look for above the covers and click an album to edit it. The
   search there finds every album, complete ones too. "Sounds different" leads to
   songs that are not what their tags say, once Beacon has checked them by sound.
@@ -392,7 +395,7 @@ A few examples:
 
 A new path only counts for downloads from linked servers at first. Files already
 there move when you say so: "Rename files" in an album's menu or where its tags are edited,
-or for a whole library under Tools > Tags & files. Before anything moves you see
+or for a whole library with the last step under Tools > Tags & files. Before anything moves you see
 the folders as they are now beside how they will be, with what differs in colour.
 For a large library those are a few folders as examples, with the full list one
 click away.

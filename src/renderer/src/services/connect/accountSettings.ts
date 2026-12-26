@@ -62,6 +62,8 @@ export interface AccountSettingsPayload {
   // The libraries party guests may use (stores/party.ts), independent of
   // the ones shown. Empty means all of them.
   partyLibraryFolders?: string[]
+  // Whether the steps for tidying up are put away - see stores/tidySteps.ts.
+  tidyStepsAway?: boolean
 }
 
 function identity(): { server_type: string; server_url: string; username: string } {
