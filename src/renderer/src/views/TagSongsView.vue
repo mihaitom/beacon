@@ -1,20 +1,51 @@
 <template>
   <div v-if="allowed" class="tag-songs">
     <header class="tag-songs__head">
-      <p class="eyebrow-label">{{ $t('tagging.single.title') }}</p>
-      <h1 class="page-title">{{ all ? $t('tools.sound.assign') : name }}</h1>
-      <p class="text-body-medium text-medium-emphasis">{{ $t('tagging.single.intro') }}</p>
+      <p class="eyebrow-label">{{ $t(all ? 'tools.tabs.tags' : 'tagging.single.title') }}</p>
+      <h1 class="page-title">{{ all ? $t('tools.sound.title') : name }}</h1>
+      <p v-if="!all" class="text-body-medium text-medium-emphasis">
+        {{ $t('tagging.single.intro') }}
+      </p>
     </header>
+    <template v-if="all">
+      <sound-check-panel detailed />
+      <sound-check-summary v-if="status?.checked" :status="status" />
+      <p v-if="beside.length" class="text-body-medium text-medium-emphasis tag-songs__hint">
+        {{ $t('tools.sound.assignText') }} {{ $t('tools.sound.hint') }}
+      </p>
+      <p v-if="cut" class="text-body-medium" role="status">
+        {{ $t('tools.sound.cut', { n: $n(beside.length), of: $n(others) }) }}
+      </p>
+      <!-- Not by itself: the list would move under the mouse. -->
+      <v-btn
+        v-if="behind"
+        variant="tonal"
+        rounded="pill"
+        prepend-icon="mdi-refresh"
+        class="tag-songs__more"
+        :loading="refreshing"
+        @click="refresh"
+      >
+        {{ $t('tools.sound.refresh') }}
+      </v-btn>
+    </template>
 
     <div v-if="loading" class="tag-songs__waiting" role="status">
       <v-progress-circular indeterminate color="primary" :aria-label="$t('common.loading')" />
     </div>
     <p v-else-if="loadError" class="text-body-medium text-error" role="alert">{{ loadError }}</p>
-    <empty-state
-      v-else-if="!files.length && !unread.length"
-      icon="mdi-music-note-off-outline"
-      :title="$t(all ? 'tools.sound.noneOther' : 'tagging.single.empty')"
-    />
+    <template v-else-if="!files.length && !unread.length">
+      <empty-state
+        v-if="!all"
+        icon="mdi-music-note-off-outline"
+        :title="$t('tagging.single.empty')"
+      />
+      <empty-state
+        v-else-if="status?.checked && !behind"
+        icon="mdi-check-circle-outline"
+        :title="$t('tools.sound.noneOther')"
+      />
+    </template>
     <template v-else>
       <div v-if="stage" class="tag-songs__stage" role="status">
         <v-progress-circular indeterminate color="primary" size="20" width="2" />
@@ -102,6 +133,7 @@
             :written="written.includes(current.id)"
             :failure="failed[current.id]"
             :beside="all ? beside : undefined"
+            :heard="heard[current.id]"
             @choose="(choice, settled) => choose(current!.id, choice, settled)"
             @update:named="named[current.id] = $event"
             @trash="trash(current)"
@@ -147,7 +179,7 @@
         {{ $t('importing.stop') }}
       </v-btn>
       <v-btn
-        v-else-if="changing.length || !written.length"
+        v-else-if="changing.length || (files.length && !written.length)"
         color="primary"
         variant="flat"
         rounded="pill"
@@ -175,6 +207,8 @@ import SongAssignDetail from '@/components/tagging/SongAssignDetail.vue'
 import SongAssignRow from '@/components/tagging/SongAssignRow.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
 import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
+import SoundCheckPanel from '@/components/tools/SoundCheckPanel.vue'
+import SoundCheckSummary from '@/components/tools/SoundCheckSummary.vue'
 import { emitter } from '@/emitter'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import {
@@ -199,7 +233,12 @@ import {
   type Assigned,
   type SongChoice,
 } from '@/services/library/songAssigning'
-import { chooseForSound, listOtherSongs } from '@/services/connect/soundCheck'
+import {
+  chooseForSound,
+  listOtherSongs,
+  type OtherSong,
+  type SoundCheckStatus,
+} from '@/services/connect/soundCheck'
 import { inTrackOrder, isWritable, matchFile, valueText } from '@/services/library/tagEditing'
 import { useAuthStore } from '@/stores/auth'
 import { useSoundCheckStore } from '@/stores/soundCheck'
@@ -207,16 +246,27 @@ import { useSoundCheckStore } from '@/stores/soundCheck'
 /** So many are looked up or read at once, to show them as they come. */
 const AT_ONCE = 50
 
+/** As many as one answer lists (library/internal/api, maxOthers). */
+const MOST = 1000
+
 /** In the order they are gone through: what needs no more than a look first. */
 const GROUPS = ['clear', 'there', 'open'] as const
 type Group = (typeof GROUPS)[number]
 
 /** Songs that were tagged as one album and are not from it, or with `all`
- * every song of the library that sounds like another one: each is recognised
- * by its sound and given an album of its own. */
+ * every song of the library that sounds like another one, under the check that
+ * finds them: each is recognised by its sound and given an album of its own. */
 export default {
   name: 'TagSongsView',
-  components: { EmptyState, SongAssignDetail, SongAssignRow, TagAcoustId, TagHardlinks },
+  components: {
+    EmptyState,
+    SongAssignDetail,
+    SongAssignRow,
+    SoundCheckPanel,
+    SoundCheckSummary,
+    TagAcoustId,
+    TagHardlinks,
+  },
   props: {
     all: { type: Boolean, default: false },
   },
@@ -246,8 +296,15 @@ export default {
       beside: [] as string[],
       total: 0,
       unread: [] as string[],
-      /** What was chosen another time, by song. */
-      kept: {} as Record<string, unknown>,
+      /** As the check listed them, by song. */
+      heard: {} as Record<string, OtherSong>,
+      /** How many the check had found then, which can be more than it lists. */
+      others: 0,
+      cut: false,
+      /** Off its list since, their tags being right. */
+      accepted: new Set<string>(),
+      refreshing: false,
+      begun: false,
       group: '' as Group | '',
       saving: false,
       stopping: false,
@@ -265,6 +322,16 @@ export default {
   computed: {
     allowed(): boolean {
       return useAuthStore().administersOwnLibrary
+    },
+    status(): SoundCheckStatus | null {
+      return useSoundCheckStore().status
+    },
+    /** Whether the check has others than those here. */
+    behind(): boolean {
+      if (!this.begun || this.loading || this.stage || this.saving) return false
+      const { other = 0 } = this.status ?? {}
+      const done = this.written.length + this.accepted.size
+      return other > this.others - this.accepted.size || (this.cut && done > 0)
     },
     matchFiles(): MatchFile[] {
       return this.files.map((file) => matchFile(file, { album: {}, songs: {} }))
@@ -302,7 +369,9 @@ export default {
     },
     shownGroup(): Group | '' {
       if (!this.all) return ''
-      return this.group || (GROUPS.find((key) => this.grouped[key].length) ?? 'clear')
+      if (this.group) return this.group
+      const holds = (key: Group) => this.grouped[key].some(({ id }) => id === this.shownId)
+      return GROUPS.find(holds) ?? GROUPS.find((key) => this.grouped[key].length) ?? 'clear'
     },
     listed(): TagFile[] {
       return this.shownGroup ? this.grouped[this.shownGroup] : this.files
@@ -352,19 +421,29 @@ export default {
       return n ? this.$t('tagging.single.saved', { n: this.$n(n) }, n) : this.summary
     },
   },
+  watch: {
+    /** Known only after a moment where the page is opened by its address. */
+    allowed: {
+      immediate: true,
+      handler(allowed: boolean) {
+        if (!allowed || this.begun) return
+        this.begun = true
+        void this.read().then(() => {
+          if (this.files.length || this.unread.length) void this.recognise()
+        })
+      },
+    },
+  },
   created() {
-    if (!this.allowed) return
     this.onDeleted = ({ songs }) => {
       this.files = this.files.filter(({ id }) => !songs.includes(id))
     }
     emitter.on('songsDeleted', this.onDeleted)
-    void this.read().then(() => {
-      if (this.files.length || this.unread.length) void this.recognise()
-    })
   },
   beforeUnmount() {
     // What is being written goes on.
     this.left = true
+    if (this.all && this.current) useSoundCheckStore().lastShown = this.current.id
     if (this.onDeleted) emitter.off('songsDeleted', this.onDeleted)
   },
   methods: {
@@ -386,6 +465,8 @@ export default {
         await chooseForSound(id, choiceToKeep(choice))
         if ((choice.kind === 'keep') === (before.kind === 'keep')) return
         await useSoundCheckStore().accept([id], choice.kind === 'keep')
+        if (choice.kind === 'keep') this.accepted.add(id)
+        else this.accepted.delete(id)
       } catch (error) {
         this.choices[id] = before
         emitter.emit('toast', {
@@ -426,12 +507,8 @@ export default {
       this.loading = true
       try {
         if (this.all) {
-          const songs = await listOtherSongs()
-          this.beside = songs.map(({ id }) => id)
-          this.kept = Object.fromEntries(songs.map(({ id, choice }) => [id, choice]))
-          this.unread = [...this.beside]
-          this.total = this.unread.length
-          return
+          this.shownId = useSoundCheckStore().lastShown
+          return await this.readOthers()
         }
         // Songs left over from an album may be in another one by now.
         const songs = [this.$route.query.song ?? []].flat().filter((id): id is string => !!id)
@@ -448,6 +525,32 @@ export default {
         if (!this.left) this.loading = false
       }
     },
+    /** The songs the check has found, those not here yet at the end. */
+    async readOthers(): Promise<void> {
+      const songs = await listOtherSongs()
+      const fresh = songs.map(({ id }) => id).filter((id) => !this.beside.includes(id))
+      for (const song of songs) this.heard[song.id] = song
+      this.beside = [...this.beside, ...fresh]
+      this.unread = [...this.unread, ...fresh]
+      this.total = this.files.length + this.unread.length
+      await useSoundCheckStore().load()
+      const { other = 0 } = this.status ?? {}
+      this.cut = songs.length >= MOST && other > songs.length
+      this.others = this.cut ? other : songs.length
+      this.accepted = new Set()
+    },
+    async refresh(): Promise<void> {
+      this.refreshing = true
+      try {
+        await this.readOthers()
+      } catch (error) {
+        this.failure = describeTagError(error, this.$t)
+        return
+      } finally {
+        this.refreshing = false
+      }
+      if (this.unread.length && !this.left) await this.recognise()
+    },
     /** All of them part by part, each shown once it is known what it is.
      * After a failure it goes on where it was. */
     async gather(): Promise<void> {
@@ -462,7 +565,7 @@ export default {
         Object.assign(this.sounds, sounds)
         Object.assign(this.found, songs)
         for (const { id } of read) {
-          const kept = choiceKept(this.kept[id], songs[id])
+          const kept = choiceKept(this.heard[id]?.choice, songs[id])
           if (!kept) continue
           this.choices[id] = kept.choice
           if (kept.named) this.named[id] = [kept.named]
@@ -623,6 +726,15 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.tag-songs__hint {
+  max-width: 80ch;
+}
+
+.tag-songs > .tag-songs__more {
+  align-self: flex-start;
+  width: auto;
 }
 
 .tag-songs__waiting {

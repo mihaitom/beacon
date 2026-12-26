@@ -14,21 +14,6 @@
         {{ text }}
       </li>
     </ul>
-    <div v-if="status.other" class="sound-sum__act">
-      <div class="sound-sum__text">
-        <h2 class="text-title-medium">{{ $t('tools.sound.assign') }}</h2>
-        <p class="text-body-medium text-medium-emphasis">{{ $t('tools.sound.assignText') }}</p>
-      </div>
-      <v-btn
-        color="primary"
-        variant="flat"
-        rounded="pill"
-        prepend-icon="mdi-auto-fix"
-        :to="{ name: 'sound-songs' }"
-      >
-        {{ $t('tools.sound.assignGo') }}
-      </v-btn>
-    </div>
   </section>
 </template>
 
@@ -38,8 +23,7 @@ import type { SoundCheckStatus } from '@/services/connect/soundCheck'
 
 type Part = 'fine' | 'different' | 'unknown' | 'unreadable'
 
-/** What the check by sound made of the library, as one bar, and the way to
- * put it all right at once. */
+/** What the check by sound made of the library, as one bar. */
 export default {
   name: 'SoundCheckSummary',
   props: {
@@ -126,23 +110,5 @@ export default {
   height: 8px;
   margin-right: 4px;
   border-radius: 50%;
-}
-
-.sound-sum__act {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
-  margin-top: 4px;
-  padding-top: 16px;
-  border-top: 1px solid var(--beacon-hairline);
-}
-
-.sound-sum__text {
-  flex: 1 1 320px;
-}
-
-.sound-sum__text > p {
-  max-width: 80ch;
 }
 </style>

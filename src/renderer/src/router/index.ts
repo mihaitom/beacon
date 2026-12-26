@@ -143,11 +143,6 @@ const router = createRouter({
     {
       path: '/tools/tags/sound',
       name: 'sound-check',
-      component: () => import('../views/SoundCheckView.vue'),
-    },
-    {
-      path: '/tools/tags/sound/songs',
-      name: 'sound-songs',
       component: () => import('../views/TagSongsView.vue'),
       props: { all: true },
     },

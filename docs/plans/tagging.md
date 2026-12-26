@@ -533,7 +533,7 @@ all: with two libraries joined, album by album takes too long.
 
 ## Checking the tags by sound
 
-Built 2026-12-25 (`library/internal/soundcheck`, `SoundCheckView.vue`): is each
+Built 2026-12-25 (`library/internal/soundcheck`, `SoundCheckPanel.vue`): is each
 song of the library what its tags say? It writes into no file and needs no
 MusicBrainz, so it is not part of measuring and nothing has to wait for it.
 
@@ -580,8 +580,10 @@ MusicBrainz, so it is not part of measuring and nothing has to wait for it.
 
 ### All of them at once
 
-Built 2026-12-26: `TagSongsView.vue` with `all` (`/tools/tags/sound/songs`), as
-832 songs in 577 albums were too many to open one by one.
+Built 2026-12-26: `TagSongsView.vue` with `all` (`/tools/tags/sound`), as 832
+songs in 577 albums were too many to open one by one. The check itself is on
+top of the same page. For a day there was a page of its own with a card for
+each album; it showed less, and led to this one anyway.
 
 - Looked up 50 at a time, as every sound is known already: each part is one
   question for the tags and a few to MusicBrainz, and shows once it is there.

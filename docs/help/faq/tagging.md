@@ -102,11 +102,11 @@ AcoustID does not know every recording. If it knows none of an album's songs, Be
 
 ## Can Beacon check my whole library for wrong tags?
 
-Yes, without changing anything: Tools > Tags & files > **Do the tags match the sound?** AcoustID listens to every song, and Beacon lists those that sound like another one than their tags say. A click on the album leads to its tags. "Sounds different" at the top of the page counts the albums concerned and leads to the same list.
+Yes, without changing anything: Tools > Tags & files > **Do the tags match the sound?** AcoustID listens to every song, and Beacon lists those that sound like another one than their tags say. "To the album" beside a song leads to its album's tags. "Sounds different" at the top of the page counts the albums concerned and leads to the same list.
 
 ## Hundreds of songs sound like another one. Do I have to go through them all?
 
-No. "Match songs" above that list looks all of them up at once and sorts them into three groups:
+No. Beacon looks all of them up at once and sorts them into three groups:
 
 - **Clear:** song and album are chosen already. Look over the list and save them together.
 - **Already there:** you have the song under its right name too, so the file with the wrong tags is one too many. Beacon shows the quality of both, and puts a file here only if it is no better than the one you have. You can move all of these to the trash with one click, after a question. A song that would complete an album you have is under "Clear" instead.

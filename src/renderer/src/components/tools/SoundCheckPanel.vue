@@ -73,7 +73,7 @@ const SONGS_A_SECOND = 2.8
 
 /** Whether the tags of the whole library match the sound: how far that check
  * is, what came of it, and its button. In the overview of the tags, and with
- * `detailed` over the songs it found (SoundCheckView.vue). */
+ * `detailed` over the songs it found (TagSongsView.vue). */
 export default {
   name: 'SoundCheckPanel',
   components: { AskDialog, TagAcoustId, ToolProgress },

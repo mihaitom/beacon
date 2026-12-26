@@ -8,11 +8,31 @@
         :disabled="file.locked === 'unreadable'"
       />
       <div class="song-detail__names">
-        <h2 class="text-body-large song-detail__title">{{ title }}</h2>
+        <h2
+          class="text-body-large song-detail__title"
+          :class="{ 'song-detail__title--wrong': heard && !written && choice.kind !== 'keep' }"
+        >
+          {{ title }}
+        </h2>
         <p class="text-body-small text-medium-emphasis" :title="file.path">{{ about }}</p>
+        <p v-if="heard && !written" class="text-body-medium">
+          <span class="song-detail__sounds">{{ $t('tools.sound.sounds') }}</span>
+          {{ [heard.heardArtist, heard.heardTitle].filter(Boolean).join(' - ') }}
+        </p>
         <!-- Else the songs below say it. -->
-        <sound-says v-if="!found" :sound="sound" />
+        <sound-says v-else-if="!found" :sound="sound" />
       </div>
+      <v-btn
+        v-if="heard && file.albumId"
+        variant="text"
+        rounded="pill"
+        size="small"
+        append-icon="mdi-chevron-right"
+        class="song-detail__to-album"
+        :to="{ name: 'tag-album', params: { id: file.albumId } }"
+      >
+        {{ $t('tools.sound.toAlbum') }}
+      </v-btn>
     </header>
 
     <p v-if="locked" class="text-body-medium text-error">
@@ -160,6 +180,7 @@ import {
   type SongOption,
   type TagFile,
 } from '@/services/connect/tagging'
+import type { OtherSong } from '@/services/connect/soundCheck'
 import { songsToHear } from '@/services/library/listening'
 import type { SongChoice } from '@/services/library/songAssigning'
 import { formatDuration } from '@/services/library/songFormat'
@@ -191,6 +212,8 @@ export default {
     /** The other songs with wrong tags, where it is about all of them.
      * Leaving one alone then says that its tags are right. */
     beside: { type: Array as PropType<string[]>, default: undefined },
+    /** What the check of the library heard in it. */
+    heard: { type: Object as PropType<OtherSong>, default: undefined },
   },
   /** `choose` says too whether the song is settled with it: not when only
    * the song was picked, whose album may still be another. */
@@ -308,6 +331,20 @@ export default {
 
 .song-detail__title {
   font-weight: 600;
+}
+
+.song-detail__title--wrong {
+  text-decoration: line-through;
+  text-decoration-color: rgba(var(--v-theme-error), 0.7);
+}
+
+.song-detail__sounds {
+  color: rgb(var(--v-theme-primary));
+}
+
+.song-detail__to-album {
+  flex: none;
+  margin-left: auto;
 }
 
 .song-detail__written {

@@ -339,12 +339,11 @@ concerned as covers, each a link to the page it is put right on, and beside
 them renaming, which comes last, and the history by day. A tool with something to work through starts from
 what is there to do, in pictures, not from a column of buttons.
 
-The songs that sound like another one (`views/SoundCheckView.vue`) are cards by
-album beside each other, each song with what its tags say, struck through, and
-what it sounds like, joined by an arrow. Above them one bar shows the whole
-library, and the only filled button puts all of them right at once. Many songs
-to decide on (`views/TagSongsView.vue`) are a list with the choice beside it,
-in groups picked with counting chips; settling one goes on to the next.
+Many songs to decide on (`views/TagSongsView.vue`) are a list with the choice
+beside it, in groups picked with counting chips; settling one goes on to the
+next. The songs that sound like another one are such a list, under the check
+that finds them and one bar for the whole library. What a song's tags say is
+struck through, with what it sounds like below.
 
 Import (`components/tools/ImportSection.vue`) is there only where there is an
 import folder. It shows one group at a time, by what there is to do about its

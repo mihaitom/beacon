@@ -27,12 +27,15 @@ import {
 import {
   acceptSound,
   chooseForSound,
+  getSoundCheck,
   listOtherSongs,
   type OtherSong,
+  type SoundCheckStatus,
 } from '@/services/connect/soundCheck'
 import { forgetSounds } from '@/services/library/heardSounds'
 import { assignSongs } from '@/services/library/songAssigning'
 import { useAuthStore } from '@/stores/auth'
+import { useSoundCheckStore } from '@/stores/soundCheck'
 import SongAssignDetail from '@/components/tagging/SongAssignDetail.vue'
 import SongAssignRow from '@/components/tagging/SongAssignRow.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
@@ -106,6 +109,7 @@ async function open(query = '', all = false): Promise<void> {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<p />' } },
+      { path: '/tools/albums/:id', name: 'tag-album', component: { template: '<p />' } },
       { path: '/tools/albums/:id/songs', name: 'tag-songs', component: TagSongsView },
     ],
   })
@@ -114,7 +118,8 @@ async function open(query = '', all = false): Promise<void> {
     props: { all },
     global: {
       plugins: [createVuetify({ components, directives }), i18n, router],
-      stubs: { ListenButton: true },
+      // The check has its own test (SoundCheckPanel.test.ts).
+      stubs: { ListenButton: true, SoundCheckPanel: true },
     },
   })
   await flushPromises()
@@ -154,6 +159,8 @@ beforeEach(() => {
   vi.mocked(searchSong).mockReset()
   vi.mocked(acceptSound).mockReset()
   vi.mocked(chooseForSound).mockReset()
+  vi.mocked(listOtherSongs).mockReset()
+  vi.mocked(getSoundCheck).mockReset().mockResolvedValue(undefined)
   vi.mocked(assignSongs)
     .mockReset()
     .mockResolvedValue({ written: ['a'], failed: {} })
@@ -475,6 +482,74 @@ describe('TagSongsView', () => {
       expect(row(1).props('choice')).toEqual({ kind: 'open' })
       expect(said).toHaveBeenCalledOnce()
       emitter.off('toast', said)
+    })
+
+    const status = (other: number) =>
+      ({ songs: 5000, checked: 5000, other, unknown: 0, unreadable: 0 }) as SoundCheckStatus
+    const toRefresh = () =>
+      wrapper.findAll('button').filter((b) => b.text() === t('tools.sound.refresh'))
+
+    it('adds what the check finds meanwhile only when asked, and keeps the rest', async () => {
+      found({ a: doubtful, b: doubtful, c: doubtful })
+      vi.mocked(getSoundCheck).mockResolvedValue(status(2))
+      await openAll(['a', 'b'])
+      expect(toRefresh()).toHaveLength(0)
+      // Off the list, which leaves nothing new to be shown.
+      vi.mocked(acceptSound).mockResolvedValue(status(1))
+      await click(t('tools.sound.accept'), detail())
+      expect(toRefresh()).toHaveLength(0)
+
+      vi.mocked(getSoundCheck).mockResolvedValue(status(2))
+      vi.mocked(listOtherSongs).mockResolvedValue([{ id: 'b' }, { id: 'c' }] as OtherSong[])
+      await useSoundCheckStore().load()
+      await flushPromises()
+      expect(rows()).toEqual(['a', 'b'])
+      await toRefresh()[0]!.trigger('click')
+      await flushPromises()
+      expect(rows()).toEqual(['a', 'b', 'c'])
+      expect(row(0).props('choice')).toEqual({ kind: 'keep' })
+      expect(toRefresh()).toHaveLength(0)
+    })
+
+    it('says that there are more than one answer holds, and leads to them', async () => {
+      vi.mocked(getSoundCheck).mockResolvedValue(status(1500))
+      vi.mocked(findSongs).mockRejectedValue(new Error('away')) // A thousand rows take seconds.
+      await openAll(Array.from({ length: 1000 }, (_, i) => String(i)))
+      expect(wrapper.text()).toContain(t('tools.sound.cut', { n: '1,000', of: '1,500' }))
+      expect(toRefresh()).toHaveLength(0)
+      await wrapper.setData({ written: ['1'] })
+      expect(toRefresh()).toHaveLength(1)
+    })
+
+    it('leads to the album of a song, and is back at the song afterwards', async () => {
+      found({ a: { clear: true, songs: [songOf([optionOf('r1')])] }, b: doubtful, c: doubtful })
+      await openAll(['a', 'b', 'c'])
+      await group('open')
+      await show(1)
+      expect(detail().find('a').attributes('href')).toBe('/tools/albums/al')
+      wrapper.unmount()
+      await openAll(['a', 'b', 'c'])
+      expect(detail().props('file').id).toBe('c')
+    })
+
+    it('says that nothing sounds different only once something was checked', async () => {
+      vi.mocked(getSoundCheck).mockResolvedValue({ ...status(0), checked: 0 })
+      await openAll([])
+      expect(wrapper.text()).not.toContain(t('tools.sound.noneOther'))
+      wrapper.unmount()
+      vi.mocked(getSoundCheck).mockResolvedValue(status(0))
+      await openAll([])
+      expect(wrapper.text()).toContain(t('tools.sound.noneOther'))
+    })
+
+    it('is for administrators of the own library only', async () => {
+      useAuthStore().$patch({ isAdmin: false })
+      await openAll(['a'])
+      expect(listOtherSongs).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain(t('tools.notAllowed'))
+      useAuthStore().$patch({ isAdmin: true })
+      await flushPromises()
+      expect(rows()).toEqual(['a'])
     })
 
     it('looks them up part by part, and goes on after a failure where it was', async () => {

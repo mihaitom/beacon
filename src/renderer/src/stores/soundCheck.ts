@@ -22,6 +22,9 @@ export const useSoundCheckStore = defineStore('soundCheck', {
   state: () => ({
     status: null as SoundCheckStatus | null,
     failed: false,
+    /** The song last looked at of those found, to be back at it after a look
+     * at its album. */
+    lastShown: '',
   }),
 
   actions: {
@@ -86,6 +89,7 @@ export const useSoundCheckStore = defineStore('soundCheck', {
       asked += 1
       this.status = null
       this.failed = false
+      this.lastShown = ''
     },
   },
 })
