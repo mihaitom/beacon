@@ -683,7 +683,16 @@ def plays(own_library, tmp_path, monkeypatch):
     return rows
 
 
-def test_resolving_duplicates_carries_the_plays_on_this_server(client, library_api, plays):
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("duplicates/g1/resolve", {"keep": "kept"}),
+        ("duplicates/keep", {"keep": "kept", "drop": "moved"}),
+    ],
+)
+def test_resolving_duplicates_carries_the_plays_on_this_server(
+    client, library_api, plays, path, body
+):
     calls, answers = library_api
     answers += [
         httpx.Response(200, json={"kept": {"id": "kept"}, "moved": ["moved"]}),
@@ -691,11 +700,11 @@ def test_resolving_duplicates_carries_the_plays_on_this_server(client, library_a
         httpx.Response(200, json={"done": True}),
     ]
 
-    r = client.post("/own-library/duplicates/g1/resolve", json={"keep": "kept"})
+    r = client.post(f"/own-library/{path}", json=body)
 
     assert r.status_code == 200
     assert [(c["method"], c["url"].split("/library/v1/")[1]) for c in calls] == [
-        ("POST", "duplicates/g1/resolve"),
+        ("POST", path),
         ("GET", "duplicates/resolutions"),
         ("DELETE", "duplicates/resolutions/r1"),
     ]

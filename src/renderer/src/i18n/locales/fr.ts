@@ -851,25 +851,35 @@ export default {
       groups: { clear: 'Sans doute', there: 'Déjà présents', open: 'À choisir' },
       gathered: '{done} sur {total}',
       keepWhich: 'Quel fichier voulez-vous garder ?',
-      dropsThis:
-        'Ce fichier a les mauvais tags et il est en trop. Il reste jusqu’à ce que vous le mettiez à la corbeille.',
-      dropsOther:
-        'Ce fichier reçoit les bons tags à l’enregistrement. Vous pourrez ensuite écarter l’autre dans Outils > Doublons, qui conserve favoris et écoutes.',
-      trashThis: 'Mettre ce fichier à la corbeille',
+      keepHow:
+        'Cliquez sur celui qui doit rester. À l’enregistrement, il reçoit les bons tags et l’autre va à la corbeille pour 30 jours. Favoris, playlists et écoutes suivent.',
+      keepBoth: 'Garder les deux, celui-ci appartient à un autre album',
+      stays: 'Reste',
+      goes: 'Va à la corbeille',
+      staysThis: 'Celui-ci reste',
+      keepBetter: 'Garder le meilleur | Garder le meilleur pour les {n}',
+      dropN: 'un fichier à la corbeille | {n} fichiers à la corbeille',
+      droppedN: 'Un fichier mis à la corbeille. | {n} fichiers mis à la corbeille.',
+      thereHint:
+        'Vous avez ces morceaux en double : une fois avec les mauvais tags, une fois avec les bons. Cliquez pour chacun sur le fichier qui doit rester, ou gardez partout le meilleur.',
+      notDropped: {
+        gone: 'l’un des deux fichiers n’est plus là',
+        changed: 'l’un des deux fichiers a changé depuis la dernière analyse',
+        move_failed:
+          'le fichier en trop n’a pas pu être mis à la corbeille. Le journal dit pourquoi',
+      },
       chosen: 'Choisi',
       chosenHint: 'Album choisi. Il n’est écrit que lorsque vous enregistrez en bas.',
       next: 'Morceau suivant',
-      trashAll: 'Mettre un morceau à la corbeille | Mettre {n} morceaux à la corbeille',
       staysOpen: 'Continue même si vous quittez cette page, seul Beacon doit rester ouvert',
       tracks: 'Liste des titres',
       notKept: 'Votre choix n’a pas été enregistré',
-      thereHint:
-        'Ces morceaux sont déjà dans votre bibliothèque sous leur vrai nom, en qualité égale ou meilleure : les fichiers aux mauvais tags sont donc en trop. Pour garder plutôt le fichier aux mauvais tags, choisissez-le dans le morceau.',
       thisFile: 'Ce fichier, avec les mauvais tags',
       otherFile: 'Déjà présent, avec les bons tags',
       quality: { better: 'Meilleur', worse: 'Moins bon', same: 'Équivalent' },
       thereBetter: 'Meilleur déjà présent',
       thereSame: 'Équivalent déjà présent',
+      thereWorse: 'Moins bon déjà présent',
       held: '{done} morceaux écrits sur {total}. La bibliothèque est occupée, par exemple par une analyse. Cela reprend tout seul.',
       whichSong: 'Quel morceau est-ce ?',
       whichAlbum: 'De quel album ?',

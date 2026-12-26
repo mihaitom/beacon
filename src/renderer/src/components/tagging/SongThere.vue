@@ -1,25 +1,27 @@
 <template>
   <div>
-    <h3 class="eyebrow-label song-there__title">{{ $t('tagging.single.keepWhich') }}</h3>
+    <h3 class="eyebrow-label">{{ $t('tagging.single.keepWhich') }}</h3>
+    <p class="text-body-medium text-medium-emphasis song-there__how">
+      {{ $t('tagging.single.keepHow') }}
+    </p>
     <ul class="song-there__files">
       <li v-for="one in files" :key="one.id" class="song-there__file">
         <listen-button :song-id="one.id" :name="one.name" :load="() => songToHear(one.id)" />
         <button
           type="button"
           class="song-there__pick"
-          :class="{ 'song-there__pick--kept': keeps === one.which }"
-          :aria-pressed="keeps === one.which"
-          :disabled="disabled"
+          :class="{ 'song-there__pick--kept': stays(one.which) }"
+          :aria-pressed="stays(one.which)"
+          :disabled="disabled || (one.which === 'this' && locked)"
           @click="$emit('keep', one.which)"
         >
-          <v-icon
-            :icon="keeps === one.which ? 'mdi-radiobox-marked' : 'mdi-radiobox-blank'"
-            :color="keeps === one.which ? 'primary' : undefined"
-            size="20"
-          />
           <span class="song-there__names">
             <span class="text-body-medium song-there__name">{{ one.name }}</span>
             <span class="text-body-small text-medium-emphasis">{{ one.path }}</span>
+            <span v-if="becomes(one.which)" class="text-body-small song-there__becomes">
+              <v-icon :icon="stays(one.which) ? 'mdi-check' : 'mdi-delete-outline'" size="16" />
+              {{ becomes(one.which) }}
+            </span>
           </span>
           <span class="song-there__quality">
             <span class="text-body-medium">{{ one.sounds }}</span>
@@ -37,22 +39,17 @@
         </button>
       </li>
     </ul>
-    <div v-if="keeps" class="song-there__then">
-      <p class="text-body-medium text-medium-emphasis">
-        {{ $t(`tagging.single.${keeps === 'other' ? 'dropsThis' : 'dropsOther'}`) }}
-      </p>
-      <v-btn
-        v-if="keeps === 'other'"
-        variant="tonal"
-        rounded="pill"
-        size="small"
-        prepend-icon="mdi-delete-outline"
-        :disabled="disabled"
-        @click="$emit('trash')"
-      >
-        {{ $t('tagging.single.trashThis') }}
-      </v-btn>
-    </div>
+    <v-btn
+      variant="text"
+      rounded="pill"
+      size="small"
+      :disabled="disabled || locked"
+      :aria-pressed="keeps === 'both'"
+      :prepend-icon="keeps === 'both' ? 'mdi-check' : undefined"
+      @click="$emit('keep', 'both')"
+    >
+      {{ $t('tagging.single.keepBoth') }}
+    </v-btn>
   </div>
 </template>
 
@@ -62,10 +59,10 @@ import type { FileQuality, SongElsewhere, TagFile } from '@/services/connect/tag
 import { songToHear } from '@/services/library/listening'
 import ListenButton from './ListenButton.vue'
 
-export type Kept = 'this' | 'other'
+export type Kept = 'this' | 'other' | 'both'
 
 interface Shown {
-  which: Kept
+  which: 'this' | 'other'
   id: string
   name: string
   path: string
@@ -74,7 +71,8 @@ interface Shown {
 }
 
 /** A song with wrong tags beside the file that has the right ones: which of
- * the two is better, which is to be kept, and what becomes of the other. */
+ * the two is better, and a click on the one to be kept. Or both are, and it
+ * gets an album of its own. */
 export default {
   name: 'SongThere',
   components: { ListenButton },
@@ -84,10 +82,11 @@ export default {
     /** '' while neither is chosen. */
     keeps: { type: String as PropType<Kept | ''>, default: '' },
     disabled: { type: Boolean, default: false },
+    /** Its tags cannot be written, so it can only go. */
+    locked: { type: Boolean, default: false },
   },
   emits: {
-    keep: (which: Kept) => which === 'this' || which === 'other',
-    trash: () => true,
+    keep: (which: Kept) => ['this', 'other', 'both'].includes(which),
   },
   computed: {
     files(): Shown[] {
@@ -114,20 +113,36 @@ export default {
       ]
     },
   },
-  methods: { songToHear },
+  methods: {
+    songToHear,
+    stays(which: Kept): boolean {
+      return this.keeps === 'both' || this.keeps === which
+    },
+    becomes(which: Kept): string {
+      if (!this.keeps || this.keeps === 'both') return ''
+      return this.$t(`tagging.single.${this.keeps === which ? 'stays' : 'goes'}`)
+    },
+  },
 }
 </script>
 
 <style scoped>
-.song-there__title {
-  margin-bottom: 8px;
+.song-there__how {
+  margin: 4px 0 10px;
+}
+
+.song-there__becomes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
 }
 
 .song-there__files {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0;
+  margin: 0 0 6px;
   padding: 0;
   list-style: none;
 }
@@ -188,17 +203,5 @@ export default {
   flex-direction: column;
   align-items: flex-end;
   font-variant-numeric: tabular-nums;
-}
-
-.song-there__then {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin-top: 10px;
-}
-
-.song-there__then > p {
-  flex: 1 1 260px;
 }
 </style>

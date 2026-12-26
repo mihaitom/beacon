@@ -370,6 +370,25 @@ func (e *resolveEnv) one(q string, args ...any) any {
 
 func direct(f func() error) error { return f() }
 
+func TestOneOfTwoSongsPickedByHandTakesTheOthersHistory(t *testing.T) {
+	e := newResolveEnv(t)
+	keep, drop := e.add("A/Wrong name.flac", "a"), e.add("B/Song.mp3", "b")
+	e.exec(`INSERT INTO annotation (user_id, item_type, item_id, starred_at) VALUES (?, 'song', ?, 1000)`, e.users[0], drop)
+	res, err := e.job.KeepOneOf(e.ctx, keep, drop, direct)
+	if err != nil || res.Kept.ID != keep || !slices.Equal(res.Moved, []string{drop}) {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if v := e.one(`SELECT starred_at FROM annotation WHERE item_id = ?`, keep); v != int64(1000) {
+		t.Errorf("the favourite did not go along: %v", v)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "A/Wrong name.flac")); err != nil {
+		t.Error("the one kept is not where it was:", err)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "B/Song.mp3")); err == nil {
+		t.Error("the other one is still there")
+	}
+}
+
 func TestResolvingCarriesEveryAccountsHistoryAndMovesTheFile(t *testing.T) {
 	e := newResolveEnv(t)
 	keep := e.add("A/Song.flac", "album-keep")

@@ -85,14 +85,13 @@
       <div v-if="shownGroup === 'there'" class="tag-songs__stage">
         <p class="text-body-medium text-medium-emphasis">{{ $t('tagging.single.thereHint') }}</p>
         <v-btn
-          v-if="spare.length"
+          v-if="undecided.length"
           variant="tonal"
           rounded="pill"
-          prepend-icon="mdi-delete-outline"
-          :disabled="saving"
-          @click="trashSpare"
+          prepend-icon="mdi-check-all"
+          @click="keepBetter"
         >
-          {{ $t('tagging.single.trashAll', { n: $n(spare.length) }, spare.length) }}
+          {{ $t('tagging.single.keepBetter', { n: $n(undecided.length) }, undecided.length) }}
         </v-btn>
       </div>
       <div class="tag-songs__body">
@@ -190,7 +189,7 @@
         :loading="saving"
         @click="save"
       >
-        {{ $t('tagging.single.save', { n: $n(changing.length) }, changing.length) }}
+        {{ saves }}
       </v-btn>
     </footer>
   </div>
@@ -228,9 +227,12 @@ import {
 import { hearSongs, rememberSounds, soundsKept } from '@/services/library/heardSounds'
 import { lookUpSongs } from '@/services/library/songLookUps'
 import {
+  betterOf,
   choiceKept,
   choiceToKeep,
   describeNotAssigned,
+  doesSomething,
+  isOpen,
   suggestionFor,
   type SongChoice,
 } from '@/services/library/songAssigning'
@@ -352,6 +354,9 @@ export default {
     written(): string[] {
       return this.kept?.written ?? []
     },
+    dropped(): string[] {
+      return this.kept?.dropped ?? []
+    },
     failed(): Record<string, string> {
       return Object.fromEntries(
         Object.entries(this.kept?.failed ?? {}).map(([id, error]) => [
@@ -384,13 +389,28 @@ export default {
       return this.files.filter(({ locked }) => locked === 'hardlinked').length
     },
     changing(): TagFile[] {
-      return this.files.filter(
-        (file) =>
+      return this.files.filter((file) => {
+        const choice = this.choiceOf(file.id)
+        const goes = choice.kind === 'one' && choice.keep === 'other'
+        return (
           !this.written.includes(file.id) &&
           !this.writing.includes(file.id) &&
-          isWritable(file, this.hardlinks) &&
-          ['song', 'clear'].includes(this.choiceOf(file.id).kind),
-      )
+          (goes || isWritable(file, this.hardlinks)) &&
+          doesSomething(choice)
+        )
+      })
+    },
+    /** What the save button does. */
+    saves(): string {
+      const choices = this.changing.map(({ id }) => this.choiceOf(id))
+      const goes = choices.filter(({ kind }) => kind === 'one').length
+      const kept = choices.filter((choice) => choice.kind === 'one' && choice.keep === 'other')
+      const n = choices.length - kept.length
+      const count = (key: string, of: number): string =>
+        this.$t(`tagging.single.${key}`, { n: this.$n(of) }, of)
+      return [n || !goes ? count('save', n) : '', goes ? count('dropN', goes) : '']
+        .filter(Boolean)
+        .join(' · ')
     },
     /** By what was suggested: a song stays where it is when decided. */
     grouped(): Record<Group, TagFile[]> {
@@ -420,8 +440,8 @@ export default {
     listed(): TagFile[] {
       return this.shownGroup ? this.grouped[this.shownGroup] : this.files
     },
-    /** Those there under their right name, unless somebody said otherwise. */
-    spare(): string[] {
+    /** Those there twice of which nobody has said which one stays. */
+    undecided(): string[] {
       const { there } = this.grouped
       return there.map(({ id }) => id).filter((id) => this.choiceOf(id).kind === 'there')
     },
@@ -429,14 +449,12 @@ export default {
     current(): TagFile | undefined {
       return (
         this.listed.find(({ id }) => id === this.shownId) ??
-        this.listed.find(({ id }) => this.choiceOf(id).kind === 'open') ??
+        this.listed.find(({ id }) => isOpen(this.choiceOf(id))) ??
         this.listed[0]
       )
     },
     more(): boolean {
-      return this.listed.some(
-        ({ id }) => id !== this.current?.id && this.choiceOf(id).kind === 'open',
-      )
+      return this.listed.some(({ id }) => id !== this.current?.id && isOpen(this.choiceOf(id)))
     },
     /** What a save would do, and what is still to be decided. */
     summary(): string {
@@ -446,7 +464,7 @@ export default {
         const choice = this.choiceOf(id)
         return choice.kind === 'song' && choice.option.there ? [choice.option.there] : []
       })
-      const open = this.files.filter(({ id }) => this.choiceOf(id).kind === 'open')
+      const open = this.files.filter(({ id }) => isOpen(this.choiceOf(id)))
       return [
         count('completes', albums.filter(({ double }) => !double).length),
         count('double', albums.filter(({ double }) => double).length),
@@ -467,8 +485,13 @@ export default {
           .filter(Boolean)
           .join(' · ')
       }
-      const n = this.written.length
-      return n ? this.$t('tagging.single.saved', { n: this.$n(n) }, n) : this.summary
+      const count = (key: string, n: number): string =>
+        n ? this.$t(`tagging.single.${key}`, { n: this.$n(n) }, n) : ''
+      const through = [
+        count('saved', this.written.length),
+        count('droppedN', this.dropped.length),
+      ].filter(Boolean)
+      return through.join(' ') || this.summary
     },
   },
   watch: {
@@ -521,9 +544,27 @@ export default {
       this.shownId = id
       this.choices[id] = choice
       if (!this.all) return
-      if (settled && (before.kind === 'open' || this.unsettled.has(id))) void this.showNext(id)
+      if (settled && (isOpen(before) || this.unsettled.has(id))) void this.showNext(id)
       if (settled) this.unsettled.delete(id)
       else this.unsettled.add(id)
+      await this.keepChoice(id, before)
+    },
+    /** Of every two files of which nobody has said it yet. */
+    async keepBetter(): Promise<void> {
+      const chosen = this.undecided.flatMap((id) => {
+        const before = this.choiceOf(id)
+        const file = this.files.find((one) => one.id === id)
+        if (before.kind !== 'there' || !file) return []
+        const keep = betterOf(before.file)
+        if (keep === 'this' && !isWritable(file, this.hardlinks)) return []
+        this.choices[id] = { kind: 'one', keep, file: before.file }
+        return [{ id, before }]
+      })
+      if (!this.all) return
+      for (const { id, before } of chosen) await this.keepChoice(id, before)
+    },
+    /** Has the library keep the choice made, or takes it back. */
+    async keepChoice(id: string, before: SongChoice): Promise<void> {
       if (!(id in this.stored)) this.stored[id] = before
       // One at a time, so that the last choice is the one kept.
       if (this.telling.has(id)) return
@@ -568,8 +609,8 @@ export default {
     /** The next to be decided, after this one or else from the top. */
     async showNext(id: string): Promise<void> {
       const at = this.listed.findIndex((file) => file.id === id)
-      const next = [...this.listed.slice(at + 1), ...this.listed.slice(0, at)].find(
-        (file) => this.choiceOf(file.id).kind === 'open',
+      const next = [...this.listed.slice(at + 1), ...this.listed.slice(0, at)].find((file) =>
+        isOpen(this.choiceOf(file.id)),
       )
       if (!next) return
       this.shownId = next.id
@@ -701,9 +742,6 @@ export default {
     /** It asks first, and says when it is done (songsDeleted). */
     trash(file: TagFile): void {
       emitter.emit('deleteSongs', { songs: [file.id], name: valueText(file.fields.title) })
-    },
-    trashSpare(): void {
-      emitter.emit('deleteSongs', { songs: this.spare })
     },
     async save(): Promise<void> {
       if (this.saving || !this.changing.length) return

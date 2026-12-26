@@ -4,7 +4,8 @@
   GET  /own-library/setup         whether a setup code waits (first start, reset)
   POST /own-library/setup[/folders|/reset]
                                   the setup itself, with the code from the log
-  POST /own-library/duplicates/{id}/resolve, GET /own-library/duplicates
+  POST /own-library/duplicates/{id}/resolve, POST /own-library/duplicates/keep,
+  GET  /own-library/duplicates
                                   passed on, and the plays of resolved
                                   duplicates carried to the kept copy
   POST /own-library/move-in[/check], GET /own-library/move-in/state
@@ -314,6 +315,17 @@ async def resolve_duplicates(
     copies become plays of the kept one."""
     try:
         return await own_library_api(f"duplicates/{group_id}/resolve", request, session)
+    finally:
+        await _carry_plays(session)
+
+
+@router.post("/duplicates/keep")
+async def keep_one_of(
+    request: Request, session: SessionState = Depends(require_authenticated_session)
+):
+    """One of two songs is kept that no search found: carried the same way."""
+    try:
+        return await own_library_api("duplicates/keep", request, session)
     finally:
         await _carry_plays(session)
 

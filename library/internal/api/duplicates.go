@@ -275,6 +275,34 @@ func (s *Server) duplicateResolve(r *http.Request, _ *caller) (any, error) {
 	if req.Keep == "" {
 		return nil, badBody("keep is missing")
 	}
+	return s.resolved(func(whileIdle func(func() error) error) (duplicates.Resolved, error) {
+		return s.duplicates.Resolve(r.Context(), r.PathValue("id"), req.Keep, whileIdle)
+	})
+}
+
+// KeepRequest is POST /duplicates/keep.
+type KeepRequest struct {
+	Keep string `json:"keep"`
+	Drop string `json:"drop"`
+}
+
+// duplicateKeep keeps one of two songs that are the same whatever their tags
+// say, which no search has to have found.
+func (s *Server) duplicateKeep(r *http.Request, _ *caller) (any, error) {
+	var req KeepRequest
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if req.Keep == "" || req.Drop == "" || req.Keep == req.Drop {
+		return nil, badBody("two songs are needed")
+	}
+	return s.resolved(func(whileIdle func(func() error) error) (duplicates.Resolved, error) {
+		return s.duplicates.KeepOneOf(r.Context(), req.Keep, req.Drop, whileIdle)
+	})
+}
+
+// resolved makes a decision and answers what it did, or why it could not.
+func (s *Server) resolved(decide func(whileIdle func(func() error) error) (duplicates.Resolved, error)) (any, error) {
 	// Measuring writes into files that are about to move.
 	if s.measure.Status().Running {
 		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
@@ -283,7 +311,7 @@ func (s *Server) duplicateResolve(r *http.Request, _ *caller) (any, error) {
 	if whileIdle == nil {
 		whileIdle = func(f func() error) error { return f() }
 	}
-	res, err := s.duplicates.Resolve(r.Context(), r.PathValue("id"), req.Keep, whileIdle)
+	res, err := decide(whileIdle)
 	switch {
 	case errors.Is(err, scanner.ErrBusy):
 		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}

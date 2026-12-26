@@ -121,6 +121,34 @@ func (j *Job) keepOne(ctx context.Context, group string, kept store.DuplicateSon
 	return Resolved{Kept: kept, Moved: ids, To: to}, nil
 }
 
+// KeepOneOf keeps one of two songs somebody picked, without a search having
+// found them, and gives it the other's history. With the other gone already
+// there is nothing left to do.
+func (j *Job) KeepOneOf(ctx context.Context, keep, drop string, whileIdle func(func() error) error) (Resolved, error) {
+	var out Resolved
+	err := j.Decide(func() error {
+		return whileIdle(func() error {
+			both, err := j.store.PresentSongs(ctx, []string{keep, drop})
+			if err != nil {
+				return err
+			}
+			if len(both) == 0 || both[0].ID != keep {
+				return ErrGone
+			}
+			if len(both) == 1 {
+				out = Resolved{Kept: both[0], Moved: []string{}}
+				return nil
+			}
+			if err := unchanged(both); err != nil {
+				return err
+			}
+			out, err = j.keepOne(ctx, "", both[0], both[1:])
+			return err
+		})
+	})
+	return out, err
+}
+
 // Replace has song take an old one's place, without a search having found
 // them: its history, and its name where the new file could not have that
 // while the old one was there. Answers where the new file is then.

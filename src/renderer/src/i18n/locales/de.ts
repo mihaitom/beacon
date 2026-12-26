@@ -865,25 +865,35 @@ export default {
       groups: { clear: 'Eindeutig', there: 'Schon vorhanden', open: 'Bitte wählen' },
       gathered: '{done} von {total}',
       keepWhich: 'Welche Datei willst du behalten?',
-      dropsThis:
-        'Diese Datei hat die falschen Tags und ist überzählig. Sie bleibt, bis du sie in den Papierkorb legst.',
-      dropsOther:
-        'Diese Datei bekommt beim Speichern die richtigen Tags. Die andere kannst du danach unter Werkzeuge > Duplikate aussortieren, Favoriten und gezählte Wiedergaben ziehen dabei mit um.',
-      trashThis: 'Diese Datei in den Papierkorb',
+      keepHow:
+        'Klick an, welche bleiben soll. Beim Speichern bekommt sie die richtigen Tags, und die andere kommt für 30 Tage in den Papierkorb. Favoriten, Playlists und Wiedergaben ziehen mit um.',
+      keepBoth: 'Beide behalten, diese gehört auf ein anderes Album',
+      stays: 'Bleibt',
+      goes: 'Kommt in den Papierkorb',
+      staysThis: 'Diese bleibt',
+      keepBetter: 'Die bessere behalten | Bei allen {n} die bessere behalten',
+      dropN: 'eine Datei in den Papierkorb | {n} Dateien in den Papierkorb',
+      droppedN: 'Eine Datei in den Papierkorb gelegt. | {n} Dateien in den Papierkorb gelegt.',
+      thereHint:
+        'Diese Songs hast du doppelt: einmal mit falschen und einmal mit richtigen Tags. Klick bei jedem die Datei an, die bleiben soll, oder behalte überall die bessere.',
+      notDropped: {
+        gone: 'eine der beiden Dateien ist nicht mehr da',
+        changed: 'eine der beiden Dateien hat sich seit dem letzten Scan geändert',
+        move_failed:
+          'die überzählige Datei konnte nicht in den Papierkorb verschoben werden. Das Protokoll sagt, warum',
+      },
       chosen: 'Gewählt',
       chosenHint: 'Album gewählt. Geschrieben wird es erst, wenn du unten speicherst.',
       next: 'Nächster Song',
-      trashAll: 'Einen in den Papierkorb | {n} in den Papierkorb',
       staysOpen: 'Läuft weiter, auch wenn du die Seite verlässt, nur Beacon muss offen bleiben',
       tracks: 'Trackliste',
       notKept: 'Deine Auswahl wurde nicht gespeichert',
-      thereHint:
-        'Diese Songs liegen unter ihrem richtigen Namen schon in deiner Bibliothek, in gleicher oder besserer Qualität. Die Dateien mit den falschen Tags sind also überzählig. Willst du doch die Datei mit den falschen Tags behalten, wähl sie beim Song aus.',
       thisFile: 'Diese Datei, mit falschen Tags',
       otherFile: 'Schon da, mit richtigen Tags',
       quality: { better: 'Besser', worse: 'Schlechter', same: 'Gleich gut' },
       thereBetter: 'Bessere schon da',
       thereSame: 'Gleich gut schon da',
+      thereWorse: 'Schlechtere schon da',
       held: '{done} von {total} Songs geschrieben. Die Bibliothek ist gerade beschäftigt, etwa mit einem Scan. Es geht von selbst weiter.',
       whichSong: 'Welcher Song ist es?',
       whichAlbum: 'Von welchem Album?',

@@ -597,7 +597,7 @@ describe('a song that is not to stay', () => {
   beforeEach(async () => {
     vi.mocked(assignSongs)
       .mockReset()
-      .mockResolvedValue({ written: ['a'], failed: {} })
+      .mockResolvedValue({ written: ['a'], dropped: [], failed: {} })
     await open()
     await pick()
     vi.mocked(loadRelease).mockClear()
@@ -637,6 +637,7 @@ describe('a song that is not to stay', () => {
   it('stays where its tags could not be removed', async () => {
     vi.mocked(assignSongs).mockResolvedValue({
       written: [],
+      dropped: [],
       failed: { a: new NotWritten('', '') },
     })
     await menuOf(0)

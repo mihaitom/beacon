@@ -38,24 +38,25 @@
     <p v-if="locked" class="text-body-medium text-error">
       {{ $t(`tagging.locked.${file.locked}`) }}
     </p>
-    <p v-else-if="written" class="text-body-medium song-detail__written">
+    <p v-if="written" class="text-body-medium song-detail__written">
       <v-icon icon="mdi-check-circle" size="18" color="success" />
       {{ $t('tagging.written') }}
     </p>
-    <template v-else>
-      <p v-if="failure" class="text-body-medium text-error" role="alert">
-        {{ $t('tagging.single.notChanged', { why: failure }) }}
-      </p>
-      <song-there
-        v-if="found?.elsewhere"
-        :file="file"
-        :there="found.elsewhere"
-        :keeps="keeps"
-        :disabled="busy"
-        @keep="keep"
-        @trash="$emit('trash')"
-      />
-      <template v-if="shown && keeps !== 'other'">
+    <p v-else-if="failure" class="text-body-medium text-error" role="alert">
+      {{ $t('tagging.single.notChanged', { why: failure }) }}
+    </p>
+    <!-- One that is locked can still be the one to go. -->
+    <song-there
+      v-if="found?.elsewhere && !written"
+      :file="file"
+      :there="found.elsewhere"
+      :keeps="keeps"
+      :disabled="busy"
+      :locked="locked"
+      @keep="keep"
+    />
+    <template v-if="!locked && !written">
+      <template v-if="shown && forAlbum">
         <div>
           <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichSong') }}</h3>
           <div class="song-detail__songs">
@@ -133,7 +134,7 @@
       </template>
 
       <form
-        v-if="keeps !== 'other' && (searchOpen || !songs.length)"
+        v-if="forAlbum && (searchOpen || !songs.length)"
         class="song-detail__search"
         @submit.prevent="search"
       >
@@ -166,7 +167,7 @@
 
       <div class="song-detail__others">
         <v-btn
-          v-if="songs.length && keeps !== 'other'"
+          v-if="songs.length && forAlbum"
           variant="text"
           size="small"
           rounded="pill"
@@ -189,7 +190,7 @@
           {{ $t(labelOf(kind)) }}
         </v-btn>
         <v-btn
-          v-if="keeps !== 'other'"
+          v-if="!found?.elsewhere"
           variant="text"
           size="small"
           rounded="pill"
@@ -295,8 +296,13 @@ export default {
     },
     /** Of this file and the one there already. */
     keeps(): Kept | '' {
-      const { kind } = this.choice
-      return kind === 'there' ? 'other' : kind === 'song' ? 'this' : ''
+      const { choice } = this
+      if (choice.kind === 'one') return choice.keep
+      return choice.kind === 'song' || choice.kind === 'open' ? 'both' : ''
+    },
+    /** Whether it is to get an album of its own. */
+    forAlbum(): boolean {
+      return !this.found?.elsewhere || this.keeps === 'both'
     },
     chosenKey(): string {
       return this.choice.kind === 'song' ? this.keyOf(this.choice.option) : ''
@@ -320,14 +326,16 @@ export default {
     keyOf({ release, track }: SongOption): string {
       return `${release}/${track}`
     },
-    /** This one to be kept needs an album: that of the other, if it is among
-     * those found. */
+    /** Both can only stay with this one on another album. */
     keep(which: Kept): void {
       const file = this.found?.elsewhere
-      if (!file || which === this.keeps) return
-      if (which === 'other') return void this.$emit('choose', { kind: 'there', file }, true)
+      if (!file) return
+      if (which !== 'both') {
+        return void this.$emit('choose', { kind: 'one', keep: which, file }, true)
+      }
+      if (this.keeps === 'both') return
       const options = this.songs.flatMap((song) => song.options)
-      const option = options.find(({ there }) => there?.double === file.path) ?? options[0]
+      const option = options.find(({ there }) => !there?.double)
       this.$emit('choose', option ? { kind: 'song', option } : { kind: 'open' }, false)
     },
     /** With its likeliest album, unless something speaks against that. */

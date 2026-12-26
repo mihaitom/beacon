@@ -6,6 +6,7 @@ import { ConnectApiError } from '@/services/connect/http'
 import {
   fetchReleaseCover,
   loadRelease,
+  readTags,
   type ReleaseMatch,
   type SongOption,
   type TagChange,
@@ -13,13 +14,29 @@ import {
   type TagFile,
   type TagSaveRequest,
 } from '@/services/connect/tagging'
+import { emitter } from '@/emitter'
+import { keepOneOf } from '@/services/connect/ownLibrary'
+import { useLibraryStore } from '@/stores/library'
 import { useTaggingStore } from '@/stores/tagging'
-import { assignSongs, choiceKept, NotWritten, TrackGone, type SongChoice } from '../songAssigning'
+import {
+  assignSongs,
+  choiceKept,
+  NotDropped,
+  NotWritten,
+  TrackGone,
+  type SongChoice,
+} from '../songAssigning'
 
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
   loadRelease: vi.fn(),
+  readTags: vi.fn(),
   fetchReleaseCover: vi.fn(),
+}))
+
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
+  keepOneOf: vi.fn(),
 }))
 
 const COVER = { id: 'cov', thumbnail: '', source: 'archive' as const }
@@ -147,7 +164,11 @@ describe('assignSongs', () => {
 
   it('takes a song that is right already for done', async () => {
     save.mockRejectedValue(new ConnectApiError('x', { detail: 'nothing' }))
-    expect(await assign({ a: song('r1', 't1') })).toEqual({ written: ['a'], failed: {} })
+    expect(await assign({ a: song('r1', 't1') })).toEqual({
+      written: ['a'],
+      dropped: [],
+      failed: {},
+    })
   })
 
   it('empties the tags of a song nobody knows, with the wrong cover', async () => {
@@ -208,7 +229,7 @@ describe('assignSongs', () => {
         assignSongs({ ...request, hardlinks: false }, () => {}, goOn, held)
       const through = go(() => true)
       await vi.runAllTimersAsync()
-      expect(await through).toEqual({ written: ['a', 'b'], failed: {} })
+      expect(await through).toEqual({ written: ['a', 'b'], dropped: [], failed: {} })
       expect(held).toHaveBeenCalledWith(true)
       expect(held).toHaveBeenLastCalledWith(false)
 
@@ -218,12 +239,12 @@ describe('assignSongs', () => {
       await vi.advanceTimersByTimeAsync(60_000)
       more = false
       await vi.advanceTimersByTimeAsync(2_000)
-      expect(await stopped).toEqual({ written: [], failed: {} })
+      expect(await stopped).toEqual({ written: [], dropped: [], failed: {} })
 
       // One that never ends costs one album its try, not each of them.
       const never = go(() => true)
       await vi.runAllTimersAsync()
-      expect(await never).toEqual({ written: [], failed: { a: busy } })
+      expect(await never).toEqual({ written: [], dropped: [], failed: { a: busy } })
     } finally {
       vi.useRealTimers()
     }
@@ -239,6 +260,90 @@ describe('assignSongs', () => {
       () => more,
     )
     expect(vi.mocked(loadRelease).mock.calls.map(([{ release }]) => release)).toEqual(['r1'])
+  })
+})
+
+describe('assignSongs, of two files of a song', () => {
+  const one = (keep: 'this' | 'other', id: string) =>
+    ({ kind: 'one', keep, file: { id } }) as SongChoice
+  const right = (id: string, more: TagFields = {}): TagFile =>
+    ({
+      id,
+      fields: { title: [`Right ${id}`], album: ['Best'], mb_release: ['m1'], ...more },
+    }) as unknown as TagFile
+  let steps: string[]
+
+  beforeEach(() => {
+    steps = []
+    save.mockImplementation(async ({ changes }: TagSaveRequest) => {
+      steps.push(`write ${changes.map(({ id }) => id).join()}`)
+      return DONE
+    })
+    vi.mocked(keepOneOf)
+      .mockReset()
+      .mockImplementation(async (keep, drop) => {
+        steps.push(`keep ${keep}, drop ${drop}`)
+        return { kept: {} as never, moved: [drop] }
+      })
+    vi.mocked(readTags)
+      .mockReset()
+      .mockImplementation(async ({ songs }) =>
+        songs!.map((id) => right(id, { comment: ['Theirs'] })),
+      )
+    vi.spyOn(useLibraryStore(), 'reloadAfterScan').mockResolvedValue(undefined as never)
+  })
+
+  it('gives the one kept the tags of the other before that goes', async () => {
+    const gone = vi.fn()
+    emitter.on('songsDeleted', gone)
+    const so = await assign({ a: one('this', 'x'), b: one('other', 'y'), c: one('this', 'z') })
+    emitter.off('songsDeleted', gone)
+    expect(steps).toEqual(['keep y, drop b', 'write a,c', 'keep a, drop x', 'keep c, drop z'])
+    expect(requests()[0]!.changes[0]!.fields).toEqual({
+      title: ['Right x'],
+      album: ['Best'],
+      label: [],
+      mb_release: ['m1'],
+    })
+    expect(so).toEqual({ written: ['a', 'c'], dropped: ['b', 'x', 'z'], failed: {} })
+    expect(gone).toHaveBeenCalledExactlyOnceWith({ songs: ['b', 'x', 'z'], albums: [] })
+  })
+
+  it('throws nothing away where the tags were not written', async () => {
+    save.mockRejectedValue(new ConnectApiError('x', { detail: 'read_only' }))
+    const { dropped, failed } = await assign({ a: one('this', 'x') })
+    expect(keepOneOf).not.toHaveBeenCalled()
+    expect(dropped).toEqual([])
+    expect(Object.keys(failed)).toEqual(['a'])
+  })
+
+  it('writes nothing where the right tags cannot be read', async () => {
+    const away = new Error('away')
+    vi.mocked(readTags).mockResolvedValueOnce([])
+    expect((await assign({ a: one('this', 'x') })).failed.a).toBeInstanceOf(NotDropped)
+    vi.mocked(readTags).mockRejectedValueOnce(away)
+    expect((await assign({ a: one('this', 'x') })).failed).toEqual({ a: away })
+    expect(steps).toEqual([])
+  })
+
+  it('says of which the other file is still there, and does the rest', async () => {
+    vi.mocked(keepOneOf).mockRejectedValueOnce(new ConnectApiError('x', { detail: 'changed' }))
+    const so = await assign({ a: one('this', 'x'), b: one('this', 'y') })
+    expect(so.failed).toEqual({ a: expect.any(NotDropped) })
+    expect(so).toMatchObject({ written: ['b'], dropped: ['y'] })
+  })
+
+  it('waits while the library is busy, also with a search for duplicates', async () => {
+    vi.useFakeTimers()
+    try {
+      for (const detail of ['busy', 'running'])
+        vi.mocked(keepOneOf).mockRejectedValueOnce(new ConnectApiError('x', { detail }))
+      const assigned = assign({ a: one('other', 'x') })
+      await vi.runAllTimersAsync()
+      expect(await assigned).toEqual({ written: [], dropped: ['a'], failed: {} })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

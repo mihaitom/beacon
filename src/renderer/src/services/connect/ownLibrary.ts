@@ -563,6 +563,15 @@ export function resolveDuplicates(
   })
 }
 
+/** Keeps one of two songs that no search has to have found; nothing is moved
+ * where the other is gone already. Refused as resolveDuplicates(). */
+export function keepOneOf(
+  keep: string,
+  drop: string,
+): Promise<{ kept: DuplicateCopy; moved: string[] }> {
+  return fetchConnect('/own-library/duplicates/keep', { method: 'POST', body: { keep, drop } })
+}
+
 /** Says a group's copies are not duplicates: it leaves the list, and no
  * search finds them together again unless another copy joins. Refused
  * with `gone`. */

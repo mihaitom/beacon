@@ -166,7 +166,7 @@ beforeEach(() => {
   vi.mocked(getSoundCheck).mockReset().mockResolvedValue(undefined)
   vi.mocked(assignSongs)
     .mockReset()
-    .mockResolvedValue({ written: ['a'], failed: {} })
+    .mockResolvedValue({ written: ['a'], dropped: [], failed: {} })
 })
 
 afterEach(() => wrapper.unmount())
@@ -327,7 +327,7 @@ describe('TagSongsView', () => {
 
   it('says at the song why it was not changed, and can try again', async () => {
     const error = new ConnectApiError('x', { detail: 'changed' })
-    vi.mocked(assignSongs).mockResolvedValue({ written: [], failed: { a: error } })
+    vi.mocked(assignSongs).mockResolvedValue({ written: [], dropped: [], failed: { a: error } })
     await open()
     await saveButton(1)!.trigger('click')
     await flushPromises()
@@ -394,17 +394,19 @@ describe('TagSongsView', () => {
       expect(rows()).toEqual(['c', 'd'])
     })
 
-    it('does not call the better file one too many', async () => {
+    it('leaves it open which of two files stays, the better one here included', async () => {
       const clear = { clear: true, songs: [songOf([optionOf('r1')])] }
       const worse = { ...about, ...low, mine: { format: 'FLAC', bitrate: 900 }, quality: 1 }
-      const same = { ...about, ...low, mine: low, quality: 0 }
-      found({ a: { ...clear, elsewhere: worse }, b: { ...clear, elsewhere: same } })
+      found({ a: { ...clear, elsewhere: worse }, b: { ...clear, elsewhere } })
       await openAll(['a', 'b'])
-      expect(rows()).toEqual(['a'])
-      expect(detail().text()).toContain(t('tagging.single.dropsOther'))
+      expect(rows()).toEqual(['a', 'b'])
       expect(detail().text()).toContain('FLAC')
-      await group('there')
-      expect(rows()).toEqual(['b'])
+      expect(assignSongs).not.toHaveBeenCalled()
+      expect(saveButton(0)!.attributes('disabled')).toBeDefined()
+      await click(t('tagging.single.keepBetter', { n: 2 }, 2))
+      expect(row(0).props('choice')).toMatchObject({ kind: 'one', keep: 'this' })
+      expect(row(1).props('choice')).toMatchObject({ kind: 'one', keep: 'other' })
+      expect(chooseForSound).toHaveBeenCalledTimes(2)
     })
 
     it('completes an album rather than calling the song one too many', async () => {
@@ -415,39 +417,54 @@ describe('TagSongsView', () => {
       expect(row(0).props('choice')).toMatchObject({ kind: 'song', option: { release: 'r1' } })
     })
 
-    it('puts those there already into the trash together, without one kept', async () => {
-      const asked = vi.fn()
-      emitter.on('deleteSongs', asked)
+    it('goes on once the file to stay is clicked, and saves it like that', async () => {
       const twice = { clear: true, songs: [songOf([optionOf('r1')])], elsewhere }
       found({ a: twice, b: twice, c: twice })
       await openAll(['a', 'b', 'c'])
-      await show(1)
       expect(detail().text()).not.toContain('Album r1')
+      await click(t('tagging.single.otherFile'), detail())
+      expect(detail().props('file').id).toBe('b')
       await click(t('tagging.single.thisFile'), detail())
-      expect(row(1).props('choice')).toMatchObject({ kind: 'song', option: { release: 'r1' } })
-      await click(t('tagging.single.trashAll', { n: 2 }, 2))
-      expect(asked).toHaveBeenCalledWith({ songs: ['a', 'c'] })
-      emitter.off('deleteSongs', asked)
+      expect(detail().props('file').id).toBe('c')
+      // Changing one's mind is no reason to leave the song.
+      await show(0)
+      await click(t('tagging.single.thisFile'), detail())
+      await click(t('tagging.single.otherFile'), detail())
+      expect(detail().props('file').id).toBe('a')
+      await click(t('tagging.single.dropN', { n: 2 }, 2))
+      expect(assigned().files.map(({ id }) => id)).toEqual(['a', 'b'])
+      expect(assigned().choices).toMatchObject({
+        a: { kind: 'one', keep: 'other' },
+        b: { kind: 'one', keep: 'this' },
+      })
     })
 
-    it('lets either of two files be kept, and the one too many go by itself', async () => {
-      const asked = vi.fn()
-      emitter.on('deleteSongs', asked)
+    it('lets both files stay, this one on an album without the song', async () => {
       const there = { songs: 3, of: 3, double: about.path }
-      const songs = [songOf([optionOf('r1'), { ...optionOf('r2'), there }])]
-      found({ a: { clear: true, songs, elsewhere }, b: { clear: true, songs: [], elsewhere } })
+      const songs = [songOf([{ ...optionOf('r1'), there }, optionOf('r2')])]
+      found({ a: { clear: false, songs, elsewhere }, b: { clear: true, songs: [], elsewhere } })
       await openAll(['a', 'b'])
-      await click(t('tagging.single.trashThis'), detail())
-      expect(asked).toHaveBeenCalledWith(expect.objectContaining({ songs: ['a'] }))
-      await click(t('tagging.single.thisFile'), detail())
-      // On the album the other one is on.
-      expect(row(0).props('choice')).toMatchObject({ option: { release: 'r2' } })
-      await click(t('tagging.single.otherFile'), detail())
-      expect(row(0).props('choice')).toMatchObject({ kind: 'there' })
+      await click(t('tagging.single.keepBoth'), detail())
+      expect(row(0).props('choice')).toMatchObject({ kind: 'song', option: { release: 'r2' } })
       await show(1)
-      await click(t('tagging.single.thisFile'), detail())
+      await click(t('tagging.single.keepBoth'), detail())
       expect(detail().find('form').exists()).toBe(true)
-      emitter.off('deleteSongs', asked)
+    })
+
+    it('lets a file that cannot be written go, but not stay', async () => {
+      found({ a: { clear: true, songs: [songOf([optionOf('r1')])], elsewhere } })
+      vi.mocked(listOtherSongs).mockResolvedValue([{ id: 'a' } as OtherSong])
+      vi.mocked(readTags).mockResolvedValue([{ ...fileOf('a'), locked: 'read_only' }])
+      await open('', true)
+      const pick = (key: string) =>
+        detail()
+          .findAll('button')
+          .find((b) => b.text().includes(t(`tagging.single.${key}`)))!
+      expect(pick('thisFile').attributes('disabled')).toBeDefined()
+      await pick('otherFile').trigger('click')
+      expect(row(0).props('choice')).toMatchObject({ kind: 'one', keep: 'other' })
+      await click(t('tagging.single.dropN', { n: 1 }, 1))
+      expect(assigned().files.map(({ id }) => id)).toEqual(['a'])
     })
 
     it('settles a song with the album that was suggested along with it', async () => {
@@ -505,6 +522,15 @@ describe('TagSongsView', () => {
       await show(1)
       expect(detail().text()).toContain('Album r9')
       expect(saveButton(2)).toBeDefined()
+    })
+
+    it('forgets which file was to stay once the other one is not the same', async () => {
+      const twice = { clear: true, songs: [songOf([optionOf('r1')])], elsewhere }
+      found({ a: twice, b: twice })
+      const kept = (id: string) => ({ kind: 'one', keep: 'this', file: { id } })
+      await openAll(['a', 'b'], { a: kept('x'), b: kept('y') })
+      expect(row(0).props('choice')).toEqual({ kind: 'one', keep: 'this', file: elsewhere })
+      expect(row(1).props('choice')).toMatchObject({ kind: 'there' })
     })
 
     it('keeps what is chosen, and says so when that fails', async () => {
@@ -698,7 +724,11 @@ describe('TagSongsView', () => {
     it('keeps what was chosen after one save through the next', async () => {
       const clear = { clear: true, songs: [songOf([optionOf('r1')])] }
       found({ a: clear, b: clear })
-      vi.mocked(assignSongs).mockResolvedValue({ written: [], failed: { a: new Error('x') } })
+      vi.mocked(assignSongs).mockResolvedValue({
+        written: [],
+        dropped: [],
+        failed: { a: new Error('x') },
+      })
       await openAll(['a', 'b'])
       await saveButton(2)!.trigger('click')
       await flushPromises()
@@ -721,7 +751,7 @@ describe('TagSongsView', () => {
         emitter.on('toast', heard)
         found({ a: clear, b: clear, c: clear })
         vi.mocked(assignSongs).mockImplementation((_, onProgress) => {
-          onProgress!(1, { written: ['a'], failed: {} })
+          onProgress!(1, { written: ['a'], dropped: [], failed: {} })
           return new Promise((resolve) => (end = resolve))
         })
         await openAll(['a', 'b', 'c'])
@@ -738,7 +768,7 @@ describe('TagSongsView', () => {
         expect(saveButton(2)).toBeUndefined()
         await click(t('importing.stop'))
         expect(vi.mocked(assignSongs).mock.lastCall![2]!()).toBe(false)
-        end({ written: ['a', 'b'], failed: {} })
+        end({ written: ['a', 'b'], dropped: [], failed: {} })
         await flushPromises()
         expect(wrapper.text()).not.toContain(saving)
         expect(row(0).text()).toContain(t('tagging.written'))
@@ -747,7 +777,7 @@ describe('TagSongsView', () => {
       })
 
       it('says how it went where nobody is there, and keeps what failed', async () => {
-        end({ written: ['a', 'b'], failed: { c: new Error('x') } })
+        end({ written: ['a', 'b'], dropped: [], failed: { c: new Error('x') } })
         await flushPromises()
         expect(toasts).toHaveLength(1)
         await openAll(['c'])
@@ -762,7 +792,7 @@ describe('TagSongsView', () => {
       it('ends with the account, without a word', async () => {
         useSongAssignStore().resetForLogout()
         expect(vi.mocked(assignSongs).mock.lastCall![2]!()).toBe(false)
-        end({ written: ['a'], failed: {} })
+        end({ written: ['a'], dropped: [], failed: {} })
         await flushPromises()
         expect(toasts).toEqual([])
       })
@@ -773,9 +803,9 @@ describe('TagSongsView', () => {
       found({ a: clear, b: clear, c: doubtful })
       let end = () => {}
       vi.mocked(assignSongs).mockImplementation(async (_, onProgress) => {
-        onProgress!(1, { written: ['a'], failed: {} })
+        onProgress!(1, { written: ['a'], dropped: [], failed: {} })
         await new Promise<void>((resolve) => (end = resolve))
-        return { written: ['a'], failed: {} }
+        return { written: ['a'], dropped: [], failed: {} }
       })
       await openAll(['a', 'b', 'c'])
       await saveButton(2)!.trigger('click')

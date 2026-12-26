@@ -59,7 +59,7 @@ export default {
     becomes(): string {
       const { option, choice } = this
       if (option) return `${option.artist} - ${option.title} · ${option.album}`
-      if (choice.kind === 'there') {
+      if (choice.kind === 'there' || choice.kind === 'one') {
         const { artist, title, album } = choice.file
         return `${artist} - ${title} · ${album}`
       }
@@ -75,14 +75,17 @@ export default {
       })
       if (this.written) return say('tagging.written', 'text-success', 'mdi-check-circle')
       if (this.failed) return say('tagging.single.failed', 'text-error', 'mdi-alert-circle-outline')
+      if (this.choice.kind === 'one') {
+        return this.choice.keep === 'this'
+          ? say('tagging.single.staysThis', 'text-primary', 'mdi-check')
+          : say('tagging.single.goes', 'text-primary', 'mdi-delete-outline')
+      }
       if (this.locked) return say('tagging.single.locked', 'text-error', 'mdi-lock-outline')
       if (this.choice.kind === 'open') return say('tagging.single.open', 'text-warning')
       if (this.choice.kind === 'there') {
-        const better = this.choice.file.quality < 0
-        return say(
-          better ? 'tagging.single.thereBetter' : 'tagging.single.thereSame',
-          'text-warning',
-        )
+        const { quality } = this.choice.file
+        const key = quality < 0 ? 'thereBetter' : quality ? 'thereWorse' : 'thereSame'
+        return say(`tagging.single.${key}`, 'text-warning')
       }
       if (this.option?.there?.double) return say('tagging.single.double', 'text-warning')
       if (this.option?.there) return say('tagging.single.completes', 'text-primary')

@@ -306,6 +306,9 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"GET /duplicates/search":       {adminOnly, fixed("/duplicates/search", "")},
 		"POST /duplicates/search":      {adminOnly, fixed("/duplicates/search", "")},
 		"POST /duplicates/search/stop": {adminOnly, fixed("/duplicates/search/stop", "")},
+		"POST /duplicates/keep": {adminOnly, func(e *env) (string, string) {
+			return "/duplicates/keep", `{"keep": "` + e.presentSong() + `", "drop": "` + e.songID(e.song("B/other.mp3")) + `"}`
+		}},
 		"POST /duplicates/{id}/resolve": {adminOnly, func(e *env) (string, string) {
 			group, keep := e.duplicatePair()
 			return "/duplicates/" + group + "/resolve", `{"keep": "` + keep + `"}`
