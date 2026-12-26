@@ -39,7 +39,7 @@ def sent(files):
     ]
 
 
-@pytest.mark.parametrize("path", ["match", "listen", "cover"])
+@pytest.mark.parametrize("path", ["match", "listen", "judge", "cover"])
 def test_only_for_the_library(client, library, path):
     body = {"files": [{"id": "s1"}], "songs": [{"id": "s1"}], "release": RELEASE}
     assert client.post(f"/library-import/{path}", json=body).status_code == 401
@@ -223,6 +223,23 @@ def test_the_library_has_a_sound_held_against_the_tags(client, library, monkeypa
     answer = client.post("/library-import/listen", json={"songs": songs}, headers=HEADERS)
     said = {id: sound.get("tagged") for id, sound in answer.json()["sounds"].items()}
     assert said == {"right": "same", "wrong": "other", "by its id": "same", "untitled": None}
+
+
+def test_a_sound_known_is_held_against_new_tags_without_acoustid(client, library, monkeypatch):
+    monkeypatch.setattr(acoustid, "listen", None)
+    heard = {"id": uid(1001), "title": "Harbour", "artists": [{"id": "", "name": "The Piers"}]}
+    sound = {"id": "x", "sure": True, "songs": [heard]}
+    new = {"title": "Harbour", "artist": "The Piers", "recording": uid(1002)}
+    songs = [
+        {"id": "another recording", **new, "sound": sound},
+        {"id": "another song", **new, "title": "Low Tide", "sound": sound},
+        {"id": "unsure", **new, "sound": {**sound, "sure": False}},
+        {"id": "untitled", **new, "title": "", "sound": sound},
+    ]
+    answer = client.post("/library-import/judge", json={"songs": songs}, headers=HEADERS)
+    assert answer.json() == {
+        "tagged": {"another recording": "same", "another song": "other", "unsure": ""}
+    }
 
 
 @pytest.mark.parametrize(

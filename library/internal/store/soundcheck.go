@@ -26,6 +26,8 @@ type SoundSong struct {
 	Artists     []string
 	Recording   string // its id at MusicBrainz
 	Duration    float64
+	// Known is what was heard in it before, if anything.
+	Known Sound
 
 	shownTitle  string
 	credits     string
@@ -55,10 +57,25 @@ const soundsOther = `(c.verdict = 'other' AND NOT c.accepted AND ` + judged + `)
 // SongsToHear are the songs without a verdict on what they are now, those of
 // a folder together.
 func (s *Store) SongsToHear(ctx context.Context) ([]SoundSong, error) {
+	return s.soundSongs(ctx, `c.song_id IS NULL OR c.again OR NOT `+judged)
+}
+
+// SongsToJudge are those tagged anew whose sound is known: that it is held
+// against the new tags is enough.
+func (s *Store) SongsToJudge(ctx context.Context) ([]SoundSong, error) {
+	return s.soundSongs(ctx, `NOT c.again AND c.verdict != 'unreadable' AND NOT `+judged+` AND `+surelyHeard)
+}
+
+// surelyHeard: what AcoustID heard in the song s is known for sure.
+const surelyHeard = `(h.sure AND abs(h.duration - s.duration) < 1 AND json_valid(h.songs))`
+
+func (s *Store) soundSongs(ctx context.Context, which string) ([]SoundSong, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, l.path, s.path, s.title, s.untitled, s.artist, s.artists,
-		s.mbz_recording_id, s.duration, s.mtime, s.size
+		s.mbz_recording_id, s.duration, s.mtime, s.size,
+		coalesce(h.acoustid, ''), coalesce(h.sure, 0), coalesce(h.songs, '')
 		FROM song s JOIN library l ON l.id = s.library_id LEFT JOIN sound_check c ON c.song_id = s.id
-		WHERE s.missing = 0 AND (c.song_id IS NULL OR c.again OR NOT `+judged+`)
+			LEFT JOIN song_sound h ON h.song_id = s.id
+		WHERE s.missing = 0 AND (`+which+`)
 		ORDER BY s.library_id, s.path`)
 	if err != nil {
 		return nil, err
@@ -68,10 +85,13 @@ func (s *Store) SongsToHear(ctx context.Context) ([]SoundSong, error) {
 	for rows.Next() {
 		var song SoundSong
 		var untitled bool
+		var recordings string
 		if err := rows.Scan(&song.ID, &song.LibraryPath, &song.Path, &song.shownTitle, &untitled, &song.Artist, &song.credits,
-			&song.Recording, &song.Duration, &song.mtime, &song.size); err != nil {
+			&song.Recording, &song.Duration, &song.mtime, &song.size,
+			&song.Known.ID, &song.Known.Sure, &recordings); err != nil {
 			return nil, err
 		}
+		song.Known.Songs = json.RawMessage(recordings)
 		if !untitled {
 			song.Title = song.shownTitle
 		}
@@ -90,6 +110,16 @@ func (s *Store) SongsToHear(ctx context.Context) ([]SoundSong, error) {
 // SaveSoundChecks keeps verdicts and sounds. What was accepted stays so for the same song
 // under the same name, whatever AcoustID calls it by now.
 func (s *Store) SaveSoundChecks(ctx context.Context, checks []SoundCheck) error {
+	return s.saveSoundChecks(ctx, checks, true)
+}
+
+// SaveVerdicts keeps those reached with what was heard before. A song to be
+// heard anew stays one.
+func (s *Store) SaveVerdicts(ctx context.Context, checks []SoundCheck) error {
+	return s.saveSoundChecks(ctx, checks, false)
+}
+
+func (s *Store) saveSoundChecks(ctx context.Context, checks []SoundCheck, heard bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -110,10 +140,13 @@ func (s *Store) SaveSoundChecks(ctx context.Context, checks []SoundCheck) error 
 				recording = excluded.recording, duration = excluded.duration,
 				mtime = excluded.mtime, size = excluded.size,
 				verdict = excluded.verdict, heard_title = excluded.heard_title,
-				heard_artist = excluded.heard_artist, checked_at = excluded.checked_at, again = 0`,
+				heard_artist = excluded.heard_artist, checked_at = excluded.checked_at, again = again AND NOT ?`,
 			c.Song.shownTitle, c.Song.Artist, c.Song.credits, c.Song.Recording, c.Song.Duration,
-			c.Song.mtime, c.Song.size, c.Verdict, c.HeardTitle, c.HeardArtist, time.Now().Unix(), c.Song.ID); err != nil {
+			c.Song.mtime, c.Song.size, c.Verdict, c.HeardTitle, c.HeardArtist, time.Now().Unix(), c.Song.ID, heard); err != nil {
 			return err
+		}
+		if !heard {
+			continue
 		}
 		if err := saveSound(ctx, tx, HeardSong{c.Song.ID, c.Song.Duration, c.Sound}); err != nil {
 			return err
@@ -123,11 +156,16 @@ func (s *Store) SaveSoundChecks(ctx context.Context, checks []SoundCheck) error 
 }
 
 // SettleSounds gives songs tagged anew their verdict without hearing them
-// again, where the tags name a recording that was surely heard in the file.
-// That is "same" to connect too (heard_against_tags in tag_match.py).
+// again, where that takes no comparing of names (SongsToJudge): the tags name a
+// recording that was surely heard in the file, which is "same" to connect too
+// (heard_against_tags in tag_match.py), or AcoustID does not know the sound or
+// is not sure of it, which no tag changes.
 func (s *Store) SettleSounds(ctx context.Context) error {
+	if err := s.keepUnsure(ctx); err != nil {
+		return err
+	}
 	const settled = `s.missing = 0 AND s.untitled = 0 AND s.mbz_recording_id != '' AND NOT c.again AND NOT ` + judged + `
-		AND h.sure AND abs(h.duration - s.duration) < 1 AND json_valid(h.songs)
+		AND ` + surelyHeard + `
 		AND EXISTS (SELECT 1 FROM json_each(h.songs) heard
 			WHERE lower(heard.value ->> 'id') = lower(s.mbz_recording_id))`
 	const from = ` FROM sound_check c JOIN song s ON s.id = c.song_id JOIN song_sound h ON h.song_id = s.id WHERE ` + settled
@@ -145,6 +183,21 @@ func (s *Store) SettleSounds(ctx context.Context) error {
 			mtime = excluded.mtime, size = excluded.size, verdict = excluded.verdict,
 			heard_title = excluded.heard_title, heard_artist = excluded.heard_artist,
 			accepted = 0, choice = ''`)
+	return err
+}
+
+func (s *Store) keepUnsure(ctx context.Context) error {
+	const from = ` FROM song s JOIN sound_check c ON c.song_id = s.id LEFT JOIN song_sound h ON h.song_id = s.id
+		WHERE s.missing = 0 AND c.verdict IN ('unknown', 'unsure') AND NOT c.again AND NOT ` + judged + `
+			AND abs(c.duration - s.duration) < 1 AND NOT coalesce(` + surelyHeard + `, 0)`
+	var any bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1`+from+`)`).Scan(&any); err != nil || !any {
+		return err
+	}
+	// The length stays the one it was heard with, not to drift away from it.
+	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET (title, artist, artists, recording) =
+			(SELECT title, artist, artists, mbz_recording_id FROM song WHERE id = song_id)
+		WHERE song_id IN (SELECT s.id`+from+`)`)
 	return err
 }
 

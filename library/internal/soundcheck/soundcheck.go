@@ -40,6 +40,12 @@ const (
 	nobody = "00000000-0000-4000-8000-000000000000"
 	// How long a start waits for that.
 	probeTime = 10 * time.Second
+	// How long whoever asks for the status waits for songs tagged anew to be
+	// judged. Those left are judged in the background.
+	statusTime = 2 * time.Second
+	// How often songs tagged anew are looked for with nobody asking: sorting
+	// an artist goes by the verdicts too.
+	judgeEvery = 5 * time.Minute
 )
 
 // ErrUnavailable: nobody to ask, as the library runs without connect.
@@ -69,6 +75,7 @@ type Status struct {
 type Job struct {
 	store    *store.Store
 	listener importing.Listener // nil without connect
+	judges   importing.Judge    // nil without connect
 	log      *slog.Logger
 
 	fingerprint func(ctx context.Context, path string) (string, error)
@@ -84,12 +91,17 @@ type Job struct {
 	failure   string
 	cancel    context.CancelFunc
 	wake      chan struct{}
+
+	judging sync.Mutex // one at a time gives songs tagged anew their verdict
+	// judgeNext is when connect is asked again after it did not answer.
+	judgeNext time.Time
 }
 
 // New is a job that does nothing until Run.
 func New(s *store.Store, matcher importing.Matcher, log *slog.Logger) *Job {
 	listener, _ := matcher.(importing.Listener)
-	return &Job{store: s, listener: listener, log: log, wake: make(chan struct{}, 1),
+	judges, _ := matcher.(importing.Judge)
+	return &Job{store: s, listener: listener, judges: judges, log: log, wake: make(chan struct{}, 1),
 		waiting: map[string]bool{}, patience: time.Minute, reachable: ondisk.Reachable,
 		able: func() bool { return duplicates.CanFingerprint(loudness.FFmpeg()) },
 		fingerprint: func(ctx context.Context, path string) (string, error) {
@@ -119,11 +131,15 @@ func (j *Job) Start(ctx context.Context, again bool) error {
 	if err := j.asks(ctx); err != nil {
 		return err
 	}
+	j.wakeUp()
+	return nil
+}
+
+func (j *Job) wakeUp() {
 	select {
 	case j.wake <- struct{}{}:
 	default:
 	}
-	return nil
 }
 
 // probe is nil when AcoustID answers and takes the key.
@@ -159,9 +175,19 @@ func (j *Job) Stop(ctx context.Context) error {
 
 // Status counts too.
 func (j *Job) Status(ctx context.Context) (Status, error) {
-	// Whoever changed the tags meanwhile: saving, a scan, another program.
-	if err := j.store.SettleSounds(ctx); err != nil {
-		j.log.Warn("songs tagged anew keep waiting for the sound check", "err", err)
+	j.mu.Lock()
+	running := j.running
+	j.mu.Unlock()
+	// Whoever changed the tags meanwhile: saving, a scan, another program. A
+	// check does it by itself.
+	if !running && j.judging.TryLock() {
+		soon, cancel := context.WithTimeout(ctx, statusTime)
+		j.settle(soon)
+		j.judging.Unlock()
+		if soon.Err() != nil && ctx.Err() == nil {
+			j.wakeUp()
+		}
+		cancel()
 	}
 	counts, err := j.store.SoundCounts(ctx)
 	j.mu.Lock()
@@ -189,10 +215,12 @@ func (j *Job) Run(ctx context.Context) {
 			}
 			continue
 		}
+		j.settleAll(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-j.wake:
+		case <-time.After(judgeEvery):
 		}
 	}
 }
@@ -243,9 +271,7 @@ func (j *Job) check(ctx context.Context) error {
 		return errNoFingerprints
 	}
 	for {
-		if err := j.store.SettleSounds(ctx); err != nil {
-			return err
-		}
+		j.settleAll(ctx)
 		songs, err := j.store.SongsToHear(ctx)
 		if err != nil || len(songs) == 0 {
 			return err
@@ -259,6 +285,63 @@ func (j *Job) check(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
+}
+
+// settle gives songs tagged anew their verdict by what was heard in them
+// before. What it does not get to stays to be heard. For whoever holds
+// j.judging.
+func (j *Job) settle(ctx context.Context) {
+	err := j.store.SettleSounds(ctx)
+	if err == nil {
+		err = j.judgeAnew(ctx)
+	}
+	if err != nil && ctx.Err() == nil {
+		j.log.Warn("songs tagged anew keep waiting for the sound check", "err", err)
+	}
+}
+
+func (j *Job) settleAll(ctx context.Context) {
+	j.judging.Lock()
+	defer j.judging.Unlock()
+	j.settle(ctx)
+}
+
+func (j *Job) judgeAnew(ctx context.Context) error {
+	if j.judges == nil || time.Now().Before(j.judgeNext) {
+		return nil
+	}
+	songs, err := j.store.SongsToJudge(ctx)
+	if err != nil {
+		return err
+	}
+	for some := range slices.Chunk(songs, importing.MaxSounds) {
+		asked := make([]importing.HeardSong, len(some))
+		for i, song := range some {
+			asked[i] = importing.HeardSong{ID: song.ID, Title: song.Title, Artist: artistOf(song), Recording: song.Recording,
+				Sound: importing.Sound{ID: song.Known.ID, Sure: song.Known.Sure, Songs: song.Known.Songs}}
+		}
+		tagged, err := j.judges.Judge(ctx, asked)
+		if err != nil {
+			if ctx.Err() == nil {
+				j.judgeNext = time.Now().Add(j.patience)
+			}
+			if errors.Is(err, importing.ErrFailed) {
+				j.log.Warn("songs tagged anew cannot be judged", "err", err)
+				continue // the others may
+			}
+			return err
+		}
+		checks := make([]store.SoundCheck, len(some))
+		for i, song := range some {
+			sound := asked[i].Sound
+			sound.Tagged = tagged[song.ID]
+			checks[i] = verdict(song, sound)
+		}
+		if err := j.store.SaveVerdicts(ctx, checks); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // taken is a song with its fingerprint, or without one the verdict that

@@ -2,9 +2,10 @@
 
   POST /library-import/match    the release an album's files likely are
   POST /library-import/listen   what AcoustID knows songs of the library as
+  POST /library-import/judge    whether songs heard before are what their tags say
   POST /library-import/cover    a release's cover, as the picture itself
 
-Both from the library only (library/internal/importing), which looks for
+All from the library only (library/internal/importing), which looks for
 matches before anybody opens the page; the page itself asks through
 routes/tagging.py. A null `match` is an album MusicBrainz does not have, 503
 that it did not answer, so the library asks again later.
@@ -22,6 +23,7 @@ from routes.tagging import (
     ACOUSTID_UNREACHABLE,
     CoverRequest,
     Files,
+    HeardSound,
     SongId,
     Sounds,
     Text,
@@ -56,6 +58,20 @@ class SongSound(BaseModel):
 
 class SoundRequest(BaseModel):
     songs: list[SongSound] = Field(min_length=1, max_length=_MAX_SOUNDS)
+
+
+class KnownSong(BaseModel):
+    """A song's tags, and what /listen said about it before."""
+
+    id: SongId
+    title: Text = ""
+    artist: Text = ""
+    recording: Text = ""
+    sound: HeardSound = Field(default_factory=HeardSound)
+
+
+class JudgeRequest(BaseModel):
+    songs: list[KnownSong] = Field(min_length=1, max_length=_MAX_SOUNDS)
 
 
 class ImportedAlbum(BaseModel):
@@ -108,9 +124,21 @@ async def listen(req: SoundRequest, x_library_token: str | None = Header(default
     told = _told(heard)
     for song in req.songs:
         if song.title and (sound := told.get(song.id)):
-            tags = tag_match.File(song.id, song.title, song.artist, mb_recording=song.recording)
-            sound["tagged"] = tag_match.heard_against_tags(tags, tag_match.Sound(**sound))
+            sound["tagged"] = _tagged(song, tag_match.Sound(**sound))
     return {"sounds": told}
+
+
+def _tagged(song: SongSound | KnownSong, sound: tag_match.Sound) -> str:
+    tags = tag_match.File(song.id, song.title, song.artist, mb_recording=song.recording)
+    return tag_match.heard_against_tags(tags, sound)
+
+
+# Not async: it only compares, which many songs would hold everything up with.
+@router.post("/judge")
+def judge(req: JudgeRequest, x_library_token: str | None = Header(default=None)) -> dict:
+    check_library_token(x_library_token)
+    sounds = _sounds({song.id: song.sound for song in req.songs})
+    return {"tagged": {song.id: _tagged(song, sounds[song.id]) for song in req.songs if song.title}}
 
 
 @router.post("/cover")

@@ -35,6 +35,23 @@ type acoustid struct {
 	refuses string
 	// probed is what is said to a question about nobody.
 	probed error
+	// unjudged is why songs are not judged by what was heard before.
+	unjudged error
+	judged   int
+}
+
+func (a *acoustid) Judge(_ context.Context, songs []importing.HeardSong) (map[string]string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := map[string]string{}
+	for _, s := range songs {
+		if !s.Sound.Sure || len(s.Sound.Songs) == 0 {
+			return nil, errors.New("nothing was heard in it")
+		}
+		out[s.ID] = a.tagged[s.Title]
+		a.judged++
+	}
+	return out, a.unjudged
 }
 
 func (a *acoustid) Listen(_ context.Context, songs []importing.SongSound) (map[string]importing.Sound, error) {
@@ -248,11 +265,11 @@ func TestOnlyNewAndChangedSongsAreHeardTheNextTime(t *testing.T) {
 	e.exec(`UPDATE song SET title = 'Two B' WHERE id = 'Two'`)
 	e.exec(`UPDATE song SET duration = 300 WHERE id = 'Three'`)
 	e.exec(`UPDATE song SET artist = 'C' WHERE id = 'Four'`)
-	if st, _ := e.job.Status(t.Context()); st.Checked != 1 {
+	if st, _ := e.job.Status(t.Context()); st.Checked != 3 {
 		t.Errorf("%d still hold", st.Checked)
 	}
 	e.check(false)
-	if got := e.ears.titles(); !slices.Equal(got, []string{"Four", "New", "Three", "Two B"}) {
+	if got := e.ears.titles(); !slices.Equal(got, []string{"New", "Three"}) {
 		t.Error(got)
 	}
 	e.check(true)
@@ -268,6 +285,7 @@ func TestASongTaggedAsWhatWasHeardIsNotHeardAgain(t *testing.T) {
 	}
 	e.check(false)
 	e.ears.titles()
+	e.ears.unjudged = errors.New("connect is away")
 	e.exec(`UPDATE song_sound SET songs = '[{"id": "rec-1", "title": "Yesterday"}]'`)
 	e.exec(`UPDATE song_sound SET sure = 0 WHERE song_id = 'Unsure'`)
 	e.exec(`UPDATE sound_check SET choice = '{}', accepted = 1 WHERE song_id = 'Right now'`)
@@ -295,6 +313,54 @@ func TestASongTaggedAsWhatWasHeardIsNotHeardAgain(t *testing.T) {
 	if got := e.ears.titles(); len(got) != 5 {
 		t.Errorf("heard: %v", got)
 	}
+}
+
+func TestSongsTaggedAnewAreJudgedByWhatWasHeard(t *testing.T) {
+	e := newEnv(t)
+	for _, title := range []string{"Same", "Other", "Longer", "Anew", "Rare", "Unsure"} {
+		e.song(title, store.SoundSame, "x")
+	}
+	e.ears.tagged["Unsure"] = ""
+	e.check(false)
+	e.ears.titles()
+	e.exec(`UPDATE song_sound SET sure = 0 WHERE song_id = 'Unsure'`)
+	e.exec(`UPDATE song SET title = 'New ' || title, mbz_recording_id = 'not heard'`)
+	e.exec(`UPDATE song SET duration = 160 WHERE id = 'Longer'`)
+	e.exec(`UPDATE sound_check SET again = 1 WHERE song_id = 'Anew'`)
+	e.ears.tagged["New Same"], e.ears.tagged["New Other"] = store.SoundSame, store.SoundOther
+
+	e.ears.unjudged = errors.New("connect is away")
+	if st, _ := e.job.Status(t.Context()); st.Checked != 2 || st.Unknown != 1 {
+		t.Errorf("with connect away: %+v", st)
+	}
+	e.ears.unjudged = nil
+	st := e.until(e.job, func(s Status) bool { return s.Checked == 4 })
+	if got := e.others(); st.Unknown != 1 || !slices.Equal(got, []string{"New Other is Yesterday by A, B"}) {
+		t.Errorf("%+v, others %v", st, got)
+	}
+	e.check(false)
+	if got := e.ears.titles(); !slices.Equal(got, []string{"New Anew", "New Longer"}) {
+		t.Errorf("heard again: %v", got)
+	}
+}
+
+func TestSongsTaggedAnewAreJudgedWithNobodyAsking(t *testing.T) {
+	e := newEnv(t)
+	e.song("Old", store.SoundSame, "x")
+	e.check(false)
+	e.ears.tagged["New"] = store.SoundSame
+	e.exec(`UPDATE song SET title = 'New'`)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); e.job.Run(ctx) }()
+	defer func() { stop(); <-done }()
+	for range 5000 {
+		if n, _ := e.store.SoundCounts(t.Context()); n.Checked == 1 {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Error("still waiting")
 }
 
 func TestAnAcceptedSongStaysOffTheListUntilItIsAnother(t *testing.T) {
@@ -485,10 +551,11 @@ func TestAnotherRecordingOrOtherArtistsAreJudgedAnew(t *testing.T) {
 	for _, change := range []string{`mbz_recording_id = 'r'`, `artists = '[{"name": "A & B"}]'`} {
 		e.check(false)
 		e.ears.titles()
+		e.ears.judged = 0
 		e.exec(`UPDATE song SET ` + change)
 		e.check(false)
-		if got := e.ears.titles(); len(got) != 1 {
-			t.Errorf("%s: %v", change, got)
+		if got := e.ears.titles(); len(got) != 0 || e.ears.judged != 1 {
+			t.Errorf("%s: heard %v, judged %d", change, got, e.ears.judged)
 		}
 	}
 }

@@ -554,6 +554,12 @@ MusicBrainz, so it is not part of measuring and nothing has to wait for it.
 - The result is kept per song with the title, the artists, the recording's id
   and the length it was judged with, not with the file's time: measuring the
   loudness writes into every file and would have made all of them due again.
+- A song tagged anew is not heard again while its sound is known: the new tags
+  are held against that, by the same rule (`POST /library-import/judge`), so a
+  recording AcoustID does not list still counts by its title and artist. A sound
+  AcoustID does not know or is not sure of keeps its verdict whatever the tags
+  say. Before 2026-12-26 only the recording's id counted here: of 94 songs a
+  sorting had just written, 44 were due to be heard again for nothing.
 - What was heard is kept too (`song_sound`, with the length it was heard with),
   also from "Recognize by sound" and from many albums at once. The pages that
   match an album or single songs start with it, and so does a run over many
