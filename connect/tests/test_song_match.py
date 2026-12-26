@@ -274,11 +274,18 @@ async def test_an_album_the_library_has_part_of_comes_first(musicbrainz):
 
 
 @pytest.mark.parametrize(("songs", "first"), [(1, 2), (6, 1)])
-async def test_a_song_of_a_compilation_is_not_the_album(musicbrainz, songs, first):
-    hits = on(1, more=["Compilation"], **{"track-count": 12})
+async def test_a_song_of_a_sampler_is_not_the_album(musicbrainz, songs, first):
+    various = {"artist-credit": credit(("Various Artists", "", VARIOUS_ARTISTS))}
+    hits = on(1, more=["Compilation"], **various, **{"track-count": 12})
     musicbrainz[1]["recording"] = {"recordings": [recording(1, hits, on(2))]}
     library = shelves(r1=[song_there(7)] * songs)
     assert (await heard_beside(library))[1][0][0] == uid(first)
+
+
+async def test_one_song_of_an_artists_best_of_is_enough(musicbrainz):
+    best = on(1, more=["Compilation"], **{"track-count": 20})
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, best, on(2))]}
+    assert (await heard_beside(shelves(r1=[song_there(7)])))[1][0][0] == uid(1)
 
 
 async def test_of_an_albums_editions_the_one_the_library_has_is_taken(musicbrainz):

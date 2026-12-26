@@ -277,8 +277,9 @@ songs somebody tagged as one album they are not from.
   then which of its albums. One list of both named the same artist five times
   and hid the other song in between.
 - An album the library has songs of comes first, and of an album's editions the
-  one that is there, both only in the file's length. A compilation does so only
-  with half of its songs: 1 of 100 came before the artist's own album. One that
+  one that is there, both only in the file's length. A sampler of various
+  artists does so only with half of its songs: 1 of 100 came before the artist's
+  own album. An artist's best-of counts like any album (2026-12-26). One that
   has the very song already is never chosen beforehand (`song_match.Shelves`).
   Another edition of an album there is not recognised as such.
 - An album opens to its tracks, label and format (`SongAlbumTracks.vue`), asked

@@ -70,7 +70,7 @@ def _option(recording: dict, release: dict, track: dict) -> dict:
         "date": release.get("date") or "",
         "types": tag_match._types(release),
         "of": release.get("track-count") or 0,
-        "compiled": tag_match._is_various(release) or "Compilation" in tag_match._types(release),
+        "various": tag_match._is_various(release),
         "at": track.get("at"),
     }
 
@@ -157,10 +157,11 @@ def options(
 
 
 def _is_ours(option: dict, there: Mapping[str, int]) -> bool:
-    """Whether the library has the album, and not a song or two of a
-    compilation: those say little about where another one is from."""
+    """Whether the library has the album, and not a song or two of a sampler:
+    those say little about where another one is from. An artist's best-of is an
+    album like any other here."""
     songs = there.get(option["release"], 0)
-    if not songs or not option["compiled"]:
+    if not songs or not option["various"]:
         return songs > 0
     return songs * 2 >= option["of"] > 0
 
@@ -189,7 +190,7 @@ async def _with_shelves(
     songs = dict(zip(owned, found, strict=False))
     out = []
     for option in listed:
-        shown = {key: value for key, value in option.items() if key not in ("of", "at", "compiled")}
+        shown = {key: value for key, value in option.items() if key not in ("of", "at", "various")}
         if option["release"] in songs:
             same = [s for s in songs[option["release"]] if _is_track(s, option)]
             shown["there"] = {

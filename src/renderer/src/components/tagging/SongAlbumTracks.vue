@@ -18,20 +18,20 @@
           :aria-current="track.id === option.track || undefined"
         >
           <span class="text-medium-emphasis album-tracks__number">{{ numberOf(track) }}</span>
-          <span class="album-tracks__title">
-            {{ track.title }}
-            <span v-if="track.artist !== match.release.artist" class="text-medium-emphasis">
-              · {{ track.artist }}
-            </span>
+          <span class="album-tracks__title">{{ track.title }}</span>
+          <span class="text-medium-emphasis album-tracks__artist">
+            {{ track.artist || match.release.artist }}
           </span>
-          <v-icon
-            v-if="match.there[track.id]"
-            icon="mdi-check"
-            size="16"
-            color="success"
-            :title="$t('tagging.fit.say.there')"
-            :aria-label="$t('tagging.fit.say.there')"
-          />
+          <span class="album-tracks__there">
+            <v-icon
+              v-if="match.there[track.id]"
+              icon="mdi-check"
+              size="16"
+              color="success"
+              :title="$t('tagging.fit.say.there')"
+              :aria-label="$t('tagging.fit.say.there')"
+            />
+          </span>
           <span class="text-medium-emphasis album-tracks__time">
             {{ formatDuration(track.length || null) }}
           </span>
@@ -149,9 +149,28 @@ export default {
 }
 
 .album-tracks__title {
-  flex: 1;
+  flex: 3 1 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A column of its own: at a glance it tells a sampler from a best-of. */
+.album-tracks__artist {
+  flex: 2 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Kept free, or the columns beside it would not line up. */
+.album-tracks__there {
+  flex: none;
+  width: 16px;
+}
+
+.album-tracks__time {
+  flex: none;
+  min-width: 3em;
+  text-align: right;
 }
 
 .album-tracks__number,
