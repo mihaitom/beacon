@@ -837,15 +837,21 @@ export default {
       clear: 'Title, artist, album and cover are removed',
       groups: { clear: 'Clear', there: 'Already there', open: 'Please choose' },
       gathered: '{done} of {total}',
-      elsewhere: 'You already have this song, with the right tags',
+      keepWhich: 'Which file do you want to keep?',
+      dropsThis:
+        'This file has the wrong tags and is one too many. It stays until you move it to the trash.',
+      dropsOther:
+        'This file gets the right tags when you save. You can then sort out the other one under Tools > Duplicates, which carries over favourites and play counts.',
+      trashThis: 'Move this file to the trash',
+      chosen: 'Chosen',
+      chosenHint: 'Album chosen. It is only written when you save below.',
+      next: 'Next song',
       trashAll: 'Move one to the trash | Move {n} to the trash',
       staysOpen: 'Goes on when you leave this page, only Beacon has to stay open',
       tracks: 'Track list',
       notKept: 'Your choice was not saved',
       thereHint:
-        'These songs are already in your library under their right name, in the same or better quality, so the files with the wrong tags are one too many.',
-      elsewhereWorse:
-        'You already have this song, but this file is the better one. Match it below and save. You can then sort out the other one under Tools > Duplicates, which carries over favourites and play counts.',
+        'These songs are already in your library under their right name, in the same or better quality, so the files with the wrong tags are one too many. If you would rather keep the file with the wrong tags, choose it at the song.',
       thisFile: 'This file, with the wrong tags',
       otherFile: 'Already there, with the right tags',
       quality: { better: 'Better', worse: 'Worse', same: 'Just as good' },

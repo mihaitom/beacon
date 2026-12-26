@@ -252,11 +252,12 @@ def _one_song(sound: Sound) -> set[str]:
     """The recordings of the song a sound is without a doubt, or none. Now and
     then two songs are filed under one, and which of them it is only a
     listener can tell; a single stray among many says nothing."""
+    # AcoustID lists a recording once for each of its submissions.
+    songs = {s["id"]: s for s in sound.songs if s.get("title")}.values()
     named = [
         # By id: Puff Daddy is Diddy.
         (s["id"], s["title"], {a.get("id") or a.get("name") for a in s.get("artists") or [{}]})
-        for s in sound.songs
-        if s.get("title")
+        for s in songs
     ]
     if not named or not sound.sure:
         return set()

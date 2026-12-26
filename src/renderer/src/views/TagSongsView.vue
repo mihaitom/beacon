@@ -134,6 +134,8 @@
             :failure="failed[current.id]"
             :beside="all ? wrong : undefined"
             :heard="heard[current.id]"
+            :more="all && more"
+            @next="showNext(current!.id)"
             @choose="(choice, settled) => choose(current!.id, choice, settled)"
             @update:named="named[current.id] = $event"
             @trash="trash(current)"
@@ -307,6 +309,8 @@ export default {
        * the songs of which it is just being told. */
       stored: {} as Record<string, SongChoice>,
       telling: new Set<string>(),
+      /** Whose album was only suggested along with the song picked. */
+      unsettled: new Set<string>(),
       refreshing: false,
       begun: false,
       group: '' as Group | '',
@@ -429,6 +433,11 @@ export default {
         this.listed[0]
       )
     },
+    more(): boolean {
+      return this.listed.some(
+        ({ id }) => id !== this.current?.id && this.choiceOf(id).kind === 'open',
+      )
+    },
     /** What a save would do, and what is still to be decided. */
     summary(): string {
       const count = (key: string, n: number): string =>
@@ -512,7 +521,9 @@ export default {
       this.shownId = id
       this.choices[id] = choice
       if (!this.all) return
-      if (settled && before.kind === 'open') void this.showNext(id)
+      if (settled && (before.kind === 'open' || this.unsettled.has(id))) void this.showNext(id)
+      if (settled) this.unsettled.delete(id)
+      else this.unsettled.add(id)
       if (!(id in this.stored)) this.stored[id] = before
       // One at a time, so that the last choice is the one kept.
       if (this.telling.has(id)) return

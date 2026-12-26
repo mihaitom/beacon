@@ -14,6 +14,7 @@
       </span>
       <span v-else-if="there" class="text-body-small song-option__there">{{ there }}</span>
     </span>
+    <v-icon v-if="picked" icon="mdi-check-circle" color="primary" size="20" />
     <span class="text-body-small text-medium-emphasis song-option__time">
       {{ formatDuration(option.length || null) }}
     </span>

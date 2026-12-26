@@ -139,6 +139,14 @@ async def test_a_single_stray_is_neither_a_doubt_nor_an_option(musicbrainz):
     assert uid(1) not in asked[0][1]["query"]
 
 
+async def test_a_recording_listed_several_times_counts_once(musicbrainz):
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1))]}
+    songs = [(n, "Harbour", "The Piers") for n in [*range(1, 11), 1, 1, 2, 2]]
+    heard = {"a": sound(*songs, (11, "Lanterns", "Somebody"))}
+    found = await song_match.heard([file("a", seconds=200)], heard, Preferences())
+    assert found["a"]["clear"] is True
+
+
 async def test_all_files_are_asked_about_at_once(musicbrainz):
     asked, answers = musicbrainz
     answers["recording"] = {"recordings": [recording(1, on(1)), recording(2, on(2))]}

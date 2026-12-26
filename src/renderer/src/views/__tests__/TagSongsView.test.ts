@@ -401,7 +401,7 @@ describe('TagSongsView', () => {
       found({ a: { ...clear, elsewhere: worse }, b: { ...clear, elsewhere: same } })
       await openAll(['a', 'b'])
       expect(rows()).toEqual(['a'])
-      expect(detail().text()).toContain(t('tagging.single.elsewhereWorse'))
+      expect(detail().text()).toContain(t('tagging.single.dropsOther'))
       expect(detail().text()).toContain('FLAC')
       await group('there')
       expect(rows()).toEqual(['b'])
@@ -422,10 +422,47 @@ describe('TagSongsView', () => {
       found({ a: twice, b: twice, c: twice })
       await openAll(['a', 'b', 'c'])
       await show(1)
-      await click('Album r1', detail())
+      expect(detail().text()).not.toContain('Album r1')
+      await click(t('tagging.single.thisFile'), detail())
+      expect(row(1).props('choice')).toMatchObject({ kind: 'song', option: { release: 'r1' } })
       await click(t('tagging.single.trashAll', { n: 2 }, 2))
       expect(asked).toHaveBeenCalledWith({ songs: ['a', 'c'] })
       emitter.off('deleteSongs', asked)
+    })
+
+    it('lets either of two files be kept, and the one too many go by itself', async () => {
+      const asked = vi.fn()
+      emitter.on('deleteSongs', asked)
+      const there = { songs: 3, of: 3, double: about.path }
+      const songs = [songOf([optionOf('r1'), { ...optionOf('r2'), there }])]
+      found({ a: { clear: true, songs, elsewhere }, b: { clear: true, songs: [], elsewhere } })
+      await openAll(['a', 'b'])
+      await click(t('tagging.single.trashThis'), detail())
+      expect(asked).toHaveBeenCalledWith(expect.objectContaining({ songs: ['a'] }))
+      await click(t('tagging.single.thisFile'), detail())
+      // On the album the other one is on.
+      expect(row(0).props('choice')).toMatchObject({ option: { release: 'r2' } })
+      await click(t('tagging.single.otherFile'), detail())
+      expect(row(0).props('choice')).toMatchObject({ kind: 'there' })
+      await show(1)
+      await click(t('tagging.single.thisFile'), detail())
+      expect(detail().find('form').exists()).toBe(true)
+      emitter.off('deleteSongs', asked)
+    })
+
+    it('settles a song with the album that was suggested along with it', async () => {
+      const other = songOf([optionOf('r5')], { song: 'Artist - Other' })
+      const two = { clear: false, songs: [songOf([optionOf('r3')]), other] }
+      found({ a: two, b: two, c: two })
+      await openAll(['a', 'b', 'c'])
+      await click('Artist - Other', detail())
+      expect(detail().text()).toContain(t('tagging.single.chosenHint'))
+      await click('Album r5', detail())
+      expect(detail().props('file').id).toBe('b')
+      await click('Artist - Other', detail())
+      await click(t('tagging.single.next'), detail())
+      expect(detail().props('file').id).toBe('c')
+      expect(saveButton(2)).toBeDefined()
     })
 
     it('goes on to the next song once one is settled, not when only the song is', async () => {

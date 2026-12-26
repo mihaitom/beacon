@@ -86,7 +86,7 @@ export default {
       }
       if (this.option?.there?.double) return say('tagging.single.double', 'text-warning')
       if (this.option?.there) return say('tagging.single.completes', 'text-primary')
-      return null
+      return this.option ? say('tagging.single.chosen', 'text-primary', 'mdi-check') : null
     },
   },
 }

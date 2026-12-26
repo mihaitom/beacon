@@ -864,15 +864,21 @@ export default {
       clear: 'Titel, Künstler, Album und Cover werden entfernt',
       groups: { clear: 'Eindeutig', there: 'Schon vorhanden', open: 'Bitte wählen' },
       gathered: '{done} von {total}',
-      elsewhere: 'Diesen Song hast du schon, mit richtigen Tags',
+      keepWhich: 'Welche Datei willst du behalten?',
+      dropsThis:
+        'Diese Datei hat die falschen Tags und ist überzählig. Sie bleibt, bis du sie in den Papierkorb legst.',
+      dropsOther:
+        'Diese Datei bekommt beim Speichern die richtigen Tags. Die andere kannst du danach unter Werkzeuge > Duplikate aussortieren, Favoriten und gezählte Wiedergaben ziehen dabei mit um.',
+      trashThis: 'Diese Datei in den Papierkorb',
+      chosen: 'Gewählt',
+      chosenHint: 'Album gewählt. Geschrieben wird es erst, wenn du unten speicherst.',
+      next: 'Nächster Song',
       trashAll: 'Einen in den Papierkorb | {n} in den Papierkorb',
       staysOpen: 'Läuft weiter, auch wenn du die Seite verlässt, nur Beacon muss offen bleiben',
       tracks: 'Trackliste',
       notKept: 'Deine Auswahl wurde nicht gespeichert',
       thereHint:
-        'Diese Songs liegen unter ihrem richtigen Namen schon in deiner Bibliothek, in gleicher oder besserer Qualität. Die Dateien mit den falschen Tags sind also überzählig.',
-      elsewhereWorse:
-        'Du hast diesen Song schon, aber diese Datei ist die bessere. Ordne sie unten zu und speichere. Die andere kannst du danach unter Werkzeuge > Duplikate aussortieren, Favoriten und gezählte Wiedergaben ziehen dabei mit um.',
+        'Diese Songs liegen unter ihrem richtigen Namen schon in deiner Bibliothek, in gleicher oder besserer Qualität. Die Dateien mit den falschen Tags sind also überzählig. Willst du doch die Datei mit den falschen Tags behalten, wähl sie beim Song aus.',
       thisFile: 'Diese Datei, mit falschen Tags',
       otherFile: 'Schon da, mit richtigen Tags',
       quality: { better: 'Besser', worse: 'Schlechter', same: 'Gleich gut' },

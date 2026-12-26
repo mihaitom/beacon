@@ -46,8 +46,16 @@
       <p v-if="failure" class="text-body-medium text-error" role="alert">
         {{ $t('tagging.single.notChanged', { why: failure }) }}
       </p>
-      <song-there v-if="found?.elsewhere" :file="file" :there="found.elsewhere" />
-      <template v-if="shown">
+      <song-there
+        v-if="found?.elsewhere"
+        :file="file"
+        :there="found.elsewhere"
+        :keeps="keeps"
+        :disabled="busy"
+        @keep="keep"
+        @trash="$emit('trash')"
+      />
+      <template v-if="shown && keeps !== 'other'">
         <div>
           <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichSong') }}</h3>
           <div class="song-detail__songs">
@@ -106,10 +114,29 @@
               />
             </li>
           </ul>
+          <div v-if="chosenKey" class="song-detail__chosen">
+            <p class="text-body-medium text-medium-emphasis" role="status">
+              {{ $t('tagging.single.chosenHint') }}
+            </p>
+            <v-btn
+              v-if="more"
+              variant="tonal"
+              rounded="pill"
+              size="small"
+              append-icon="mdi-arrow-right"
+              @click="$emit('next')"
+            >
+              {{ $t('tagging.single.next') }}
+            </v-btn>
+          </div>
         </div>
       </template>
 
-      <form v-if="searchOpen || !songs.length" class="song-detail__search" @submit.prevent="search">
+      <form
+        v-if="keeps !== 'other' && (searchOpen || !songs.length)"
+        class="song-detail__search"
+        @submit.prevent="search"
+      >
         <v-text-field
           v-model="artist"
           :label="$t('tagging.fields.artist')"
@@ -139,7 +166,7 @@
 
       <div class="song-detail__others">
         <v-btn
-          v-if="songs.length"
+          v-if="songs.length && keeps !== 'other'"
           variant="text"
           size="small"
           rounded="pill"
@@ -161,7 +188,14 @@
         >
           {{ $t(labelOf(kind)) }}
         </v-btn>
-        <v-btn variant="text" size="small" rounded="pill" :disabled="busy" @click="$emit('trash')">
+        <v-btn
+          v-if="keeps !== 'other'"
+          variant="text"
+          size="small"
+          rounded="pill"
+          :disabled="busy"
+          @click="$emit('trash')"
+        >
           {{ $t('tagging.single.toTrash') }}
         </v-btn>
       </div>
@@ -188,7 +222,7 @@ import { fileName, valueText } from '@/services/library/tagEditing'
 import ListenButton from './ListenButton.vue'
 import SongAlbumTracks from './SongAlbumTracks.vue'
 import SongOptionCard from './SongOptionCard.vue'
-import SongThere from './SongThere.vue'
+import SongThere, { type Kept } from './SongThere.vue'
 import SoundSays from './SoundSays.vue'
 
 const OTHERS = ['keep', 'clear'] as const
@@ -212,12 +246,14 @@ export default {
     /** The other songs with wrong tags, where it is about all of them.
      * Leaving one alone then says that its tags are right. */
     beside: { type: Array as PropType<string[]>, default: undefined },
+    /** Whether another song of the list is still to be decided. */
+    more: { type: Boolean, default: false },
     /** What the check of the library heard in it. */
     heard: { type: Object as PropType<OtherSong>, default: undefined },
   },
   /** `choose` says too whether the song is settled with it: not when only
    * the song was picked, whose album may still be another. */
-  emits: ['choose', 'trash', 'update:named'],
+  emits: ['choose', 'next', 'trash', 'update:named'],
   data() {
     return {
       OTHERS,
@@ -257,6 +293,11 @@ export default {
     entries(): number {
       return this.songs.reduce((sum, { entries }) => sum + entries, 0)
     },
+    /** Of this file and the one there already. */
+    keeps(): Kept | '' {
+      const { kind } = this.choice
+      return kind === 'there' ? 'other' : kind === 'song' ? 'this' : ''
+    },
     chosenKey(): string {
       return this.choice.kind === 'song' ? this.keyOf(this.choice.option) : ''
     },
@@ -278,6 +319,16 @@ export default {
     },
     keyOf({ release, track }: SongOption): string {
       return `${release}/${track}`
+    },
+    /** This one to be kept needs an album: that of the other, if it is among
+     * those found. */
+    keep(which: Kept): void {
+      const file = this.found?.elsewhere
+      if (!file || which === this.keeps) return
+      if (which === 'other') return void this.$emit('choose', { kind: 'there', file }, true)
+      const options = this.songs.flatMap((song) => song.options)
+      const option = options.find(({ there }) => there?.double === file.path) ?? options[0]
+      this.$emit('choose', option ? { kind: 'song', option } : { kind: 'open' }, false)
     },
     /** With its likeliest album, unless something speaks against that. */
     pickSong(song: SongAlbums): void {
@@ -407,6 +458,14 @@ export default {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.song-detail__chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 10px;
 }
 
 .song-detail__search {

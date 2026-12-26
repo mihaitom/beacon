@@ -852,15 +852,21 @@ export default {
       clear: 'Se quitan el título, el artista, el álbum y la portada',
       groups: { clear: 'Claras', there: 'Ya las tienes', open: 'Por elegir' },
       gathered: '{done} de {total}',
-      elsewhere: 'Ya tienes esta canción, con las etiquetas correctas',
+      keepWhich: '¿Qué archivo quieres conservar?',
+      dropsThis:
+        'Este archivo tiene las etiquetas equivocadas y sobra. Se queda hasta que lo muevas a la papelera.',
+      dropsOther:
+        'Este archivo recibe las etiquetas correctas al guardar. Después puedes descartar el otro en Herramientas > Duplicados, que conserva favoritos y reproducciones.',
+      trashThis: 'Mover este archivo a la papelera',
+      chosen: 'Elegida',
+      chosenHint: 'Álbum elegido. Solo se escribe cuando guardas abajo.',
+      next: 'Siguiente canción',
       trashAll: 'Mover una a la papelera | Mover {n} a la papelera',
       staysOpen: 'Continúa aunque salgas de esta página, solo Beacon debe seguir abierto',
       tracks: 'Lista de canciones',
       notKept: 'Tu elección no se ha guardado',
       thereHint:
-        'Estas canciones ya están en tu biblioteca con su nombre correcto, en igual o mejor calidad, así que los archivos con las etiquetas equivocadas sobran.',
-      elsewhereWorse:
-        'Ya tienes esta canción, pero este archivo es el mejor. Asígnalo abajo y guarda. Después puedes descartar el otro en Herramientas > Duplicados, que conserva favoritos y reproducciones.',
+        'Estas canciones ya están en tu biblioteca con su nombre correcto, en igual o mejor calidad, así que los archivos con las etiquetas equivocadas sobran. Si prefieres conservar el archivo con las etiquetas equivocadas, elígelo en la canción.',
       thisFile: 'Este archivo, con etiquetas equivocadas',
       otherFile: 'Ya lo tienes, con las etiquetas correctas',
       quality: { better: 'Mejor', worse: 'Peor', same: 'Igual de bueno' },

@@ -109,7 +109,7 @@ Yes, without changing anything: Tools > Tags & files > **Do the tags match the s
 No. Beacon looks all of them up at once and sorts them into three groups:
 
 - **Clear:** song and album are chosen already. Look over the list and save them together.
-- **Already there:** you have the song under its right name too, so the file with the wrong tags is one too many. Beacon shows the quality of both, and puts a file here only if it is no better than the one you have. You can move all of these to the trash with one click, after a question. A song that would complete an album you have is under "Clear" instead.
+- **Already there:** you have the song under its right name too, so the file with the wrong tags is one too many. Beacon shows the quality of both, and puts a file here only if it is no better than the one you have. If you would rather keep the one with the wrong tags, choose it at the song. You can move all others to the trash with one click, after a question. A song that would complete an album you have is under "Clear" instead.
 - **Please choose:** these need you. Once you have picked an album, Beacon goes on to the next song. "Tags are right" takes a song off the list for good.
 
 Saving takes a few seconds for each album, so many songs can take an hour. Keep Beacon open meanwhile. You can go on choosing, and stop at any time: what is written stays, and the rest is still on the list the next time, with what you chose for it. Changed tags can be undone for 30 days.

@@ -1,27 +1,58 @@
 <template>
-  <div class="song-there">
-    <p class="text-body-medium song-there__title">
-      {{ $t(`tagging.single.${there.quality > 0 ? 'elsewhereWorse' : 'elsewhere'}`) }}
-    </p>
+  <div>
+    <h3 class="eyebrow-label song-there__title">{{ $t('tagging.single.keepWhich') }}</h3>
     <ul class="song-there__files">
       <li v-for="one in files" :key="one.id" class="song-there__file">
         <listen-button :song-id="one.id" :name="one.name" :load="() => songToHear(one.id)" />
-        <div class="song-there__names">
-          <p class="text-body-medium">{{ one.name }}</p>
-          <p class="text-body-small text-medium-emphasis">{{ one.path }}</p>
-        </div>
-        <span class="text-body-medium song-there__quality">{{ one.sounds }}</span>
-        <span class="song-there__verdict">
-          <v-chip size="small" variant="tonal" :color="one.better ? 'success' : undefined">
-            {{
-              $t(
-                `tagging.single.quality.${one.better ? 'better' : there.quality ? 'worse' : 'same'}`,
-              )
-            }}
-          </v-chip>
-        </span>
+        <button
+          type="button"
+          class="song-there__pick"
+          :class="{ 'song-there__pick--kept': keeps === one.which }"
+          :aria-pressed="keeps === one.which"
+          :disabled="disabled"
+          @click="$emit('keep', one.which)"
+        >
+          <v-icon
+            :icon="keeps === one.which ? 'mdi-radiobox-marked' : 'mdi-radiobox-blank'"
+            :color="keeps === one.which ? 'primary' : undefined"
+            size="20"
+          />
+          <span class="song-there__names">
+            <span class="text-body-medium song-there__name">{{ one.name }}</span>
+            <span class="text-body-small text-medium-emphasis">{{ one.path }}</span>
+          </span>
+          <span class="song-there__quality">
+            <span class="text-body-medium">{{ one.sounds }}</span>
+            <span
+              class="text-body-small"
+              :class="one.better ? 'text-success' : 'text-medium-emphasis'"
+            >
+              {{
+                $t(
+                  `tagging.single.quality.${one.better ? 'better' : there.quality ? 'worse' : 'same'}`,
+                )
+              }}
+            </span>
+          </span>
+        </button>
       </li>
     </ul>
+    <div v-if="keeps" class="song-there__then">
+      <p class="text-body-medium text-medium-emphasis">
+        {{ $t(`tagging.single.${keeps === 'other' ? 'dropsThis' : 'dropsOther'}`) }}
+      </p>
+      <v-btn
+        v-if="keeps === 'other'"
+        variant="tonal"
+        rounded="pill"
+        size="small"
+        prepend-icon="mdi-delete-outline"
+        :disabled="disabled"
+        @click="$emit('trash')"
+      >
+        {{ $t('tagging.single.trashThis') }}
+      </v-btn>
+    </div>
   </div>
 </template>
 
@@ -31,7 +62,10 @@ import type { FileQuality, SongElsewhere, TagFile } from '@/services/connect/tag
 import { songToHear } from '@/services/library/listening'
 import ListenButton from './ListenButton.vue'
 
+export type Kept = 'this' | 'other'
+
 interface Shown {
+  which: Kept
   id: string
   name: string
   path: string
@@ -40,13 +74,20 @@ interface Shown {
 }
 
 /** A song with wrong tags beside the file that has the right ones: which of
- * the two is worth keeping. */
+ * the two is better, which is to be kept, and what becomes of the other. */
 export default {
   name: 'SongThere',
   components: { ListenButton },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     there: { type: Object as PropType<SongElsewhere>, required: true },
+    /** '' while neither is chosen. */
+    keeps: { type: String as PropType<Kept | ''>, default: '' },
+    disabled: { type: Boolean, default: false },
+  },
+  emits: {
+    keep: (which: Kept) => which === 'this' || which === 'other',
+    trash: () => true,
   },
   computed: {
     files(): Shown[] {
@@ -55,6 +96,7 @@ export default {
         bitrate ? `${format} · ${this.$n(bitrate)} kbit/s` : format
       return [
         {
+          which: 'this',
           id: file.id,
           name: this.$t('tagging.single.thisFile'),
           path: file.path,
@@ -62,6 +104,7 @@ export default {
           better: there.quality > 0,
         },
         {
+          which: 'other',
           id: there.id,
           name: this.$t('tagging.single.otherFile'),
           path: there.path,
@@ -76,43 +119,86 @@ export default {
 </script>
 
 <style scoped>
-.song-there {
-  padding: 12px 14px 8px;
-  border-radius: 8px;
-  background: rgba(var(--v-theme-warning), 0.12);
-}
-
 .song-there__title {
-  font-weight: 600;
+  margin-bottom: 8px;
 }
 
 .song-there__files {
-  margin: 6px 0 0 -8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .song-there__file {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  padding: 4px 0;
+  gap: 4px;
+}
+
+.song-there__pick {
+  appearance: none;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--beacon-hairline);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.song-there__pick:hover:not(:disabled) {
+  background: var(--beacon-hover);
+}
+
+.song-there__pick:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 1px;
+}
+
+.song-there__pick--kept {
+  border-color: rgba(var(--v-theme-primary), 0.45);
+  background: rgba(var(--v-theme-primary), 0.1);
 }
 
 .song-there__names {
-  flex: 1 1 240px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
+.song-there__name {
+  font-weight: 600;
+}
+
 .song-there__quality {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
   font-variant-numeric: tabular-nums;
 }
 
-/* As wide for both, or the qualities would not line up. */
-.song-there__verdict {
-  flex: none;
-  min-width: 104px;
+.song-there__then {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 10px;
+}
+
+.song-there__then > p {
+  flex: 1 1 260px;
 }
 </style>

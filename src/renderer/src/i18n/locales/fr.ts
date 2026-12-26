@@ -850,15 +850,21 @@ export default {
       clear: 'Le titre, l’artiste, l’album et la pochette sont supprimés',
       groups: { clear: 'Sans doute', there: 'Déjà présents', open: 'À choisir' },
       gathered: '{done} sur {total}',
-      elsewhere: 'Vous avez déjà ce morceau, avec les bons tags',
+      keepWhich: 'Quel fichier voulez-vous garder ?',
+      dropsThis:
+        'Ce fichier a les mauvais tags et il est en trop. Il reste jusqu’à ce que vous le mettiez à la corbeille.',
+      dropsOther:
+        'Ce fichier reçoit les bons tags à l’enregistrement. Vous pourrez ensuite écarter l’autre dans Outils > Doublons, qui conserve favoris et écoutes.',
+      trashThis: 'Mettre ce fichier à la corbeille',
+      chosen: 'Choisi',
+      chosenHint: 'Album choisi. Il n’est écrit que lorsque vous enregistrez en bas.',
+      next: 'Morceau suivant',
       trashAll: 'Mettre un morceau à la corbeille | Mettre {n} morceaux à la corbeille',
       staysOpen: 'Continue même si vous quittez cette page, seul Beacon doit rester ouvert',
       tracks: 'Liste des titres',
       notKept: 'Votre choix n’a pas été enregistré',
       thereHint:
-        'Ces morceaux sont déjà dans votre bibliothèque sous leur vrai nom, en qualité égale ou meilleure : les fichiers aux mauvais tags sont donc en trop.',
-      elsewhereWorse:
-        'Vous avez déjà ce morceau, mais ce fichier est le meilleur. Associez-le ci-dessous et enregistrez. Vous pourrez ensuite écarter l’autre dans Outils > Doublons, qui conserve favoris et écoutes.',
+        'Ces morceaux sont déjà dans votre bibliothèque sous leur vrai nom, en qualité égale ou meilleure : les fichiers aux mauvais tags sont donc en trop. Pour garder plutôt le fichier aux mauvais tags, choisissez-le dans le morceau.',
       thisFile: 'Ce fichier, avec les mauvais tags',
       otherFile: 'Déjà présent, avec les bons tags',
       quality: { better: 'Meilleur', worse: 'Moins bon', same: 'Équivalent' },

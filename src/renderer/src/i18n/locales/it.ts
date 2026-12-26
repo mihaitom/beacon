@@ -847,15 +847,21 @@ export default {
       clear: 'Titolo, artista, album e copertina vengono rimossi',
       groups: { clear: 'Chiari', there: 'Già presenti', open: 'Da scegliere' },
       gathered: '{done} di {total}',
-      elsewhere: 'Hai già questo brano, con i tag giusti',
+      keepWhich: 'Quale file vuoi tenere?',
+      dropsThis:
+        'Questo file ha i tag sbagliati ed è di troppo. Resta finché non lo sposti nel cestino.',
+      dropsOther:
+        'Questo file riceve i tag giusti quando salvi. Poi puoi scartare l’altro in Strumenti > Duplicati, che conserva preferiti e ascolti.',
+      trashThis: 'Sposta questo file nel cestino',
+      chosen: 'Scelto',
+      chosenHint: 'Album scelto. Viene scritto solo quando salvi qui sotto.',
+      next: 'Brano successivo',
       trashAll: 'Sposta un brano nel cestino | Sposta {n} brani nel cestino',
       staysOpen: 'Continua anche se lasci questa pagina, solo Beacon deve restare aperto',
       tracks: 'Elenco dei brani',
       notKept: 'La tua scelta non è stata salvata',
       thereHint:
-        'Questi brani sono già nella tua libreria con il loro nome giusto, in qualità uguale o migliore, quindi i file con i tag sbagliati sono di troppo.',
-      elsewhereWorse:
-        'Hai già questo brano, ma questo file è il migliore. Abbinalo qui sotto e salva. Poi puoi scartare l’altro in Strumenti > Duplicati, che conserva preferiti e ascolti.',
+        'Questi brani sono già nella tua libreria con il loro nome giusto, in qualità uguale o migliore, quindi i file con i tag sbagliati sono di troppo. Se preferisci tenere il file con i tag sbagliati, sceglilo nel brano.',
       thisFile: 'Questo file, con i tag sbagliati',
       otherFile: 'Già presente, con i tag giusti',
       quality: { better: 'Migliore', worse: 'Peggiore', same: 'Equivalente' },

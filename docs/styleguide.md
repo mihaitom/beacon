@@ -344,7 +344,10 @@ Many songs to decide on (`views/TagSongsView.vue`) are a list with the choice
 beside it, in groups picked with counting chips; settling one goes on to the
 next. The songs that sound like another one are such a list, under the check
 that finds them and one bar for the whole library. What a song's tags say is
-struck through, with what it sounds like below.
+struck through, with what it sounds like below. What is chosen carries a check,
+in the list too, and says that it is written on saving. Of two files of a song
+the one to be kept is picked like a radio button, with what becomes of the
+other below (`SongThere.vue`).
 
 Import (`components/tools/ImportSection.vue`) is there only where there is an
 import folder. It shows one group at a time, by what there is to do about its
