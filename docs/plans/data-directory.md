@@ -1,9 +1,10 @@
 # Plan: tidying the data directory
 
-Status: built 2026-12-15 on `feature/data-directory` (`core/store.py`,
+Status: built, released in 2.0.0 (2026-12-19) (`core/store.py`,
 `core/accounts.py`, `core/data_migration.py` in connect,
 `library/internal/datadir` in the library), tried on a copy of a real data
-directory, not yet in the image or the desktop app.
+directory.
+
 One migration moves what is there into a layout with a folder per server and
 user for what belongs to an account, and fewer, merged files for what belongs
 to the installation.

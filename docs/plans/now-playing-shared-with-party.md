@@ -1,9 +1,9 @@
 # Plan: one Now Playing for the app and the party guests
 
-Status: implemented 2026-10-07 (steps 1-3); step 4 (browser and real
-hardware) outstanding. Supersedes the 2026-10-06 draft, which was written
-before party mode moved into connect (`docs/plans/party-mode-server-side.md`,
-done) and before the lyrics requirement was settled.
+Status: built, released in 1.6.0. Supersedes the 2026-10-06 draft, which was
+written before party mode moved into connect
+(`docs/plans/party-mode-server-side.md`, done) and before the lyrics
+requirement was settled.
 
 Done:
 

@@ -1,8 +1,7 @@
 # Plan: previewing an album or playlist with transitions
 
-Status: built on `development` (2026-10-13), for this device's player and
-for casting; plays on desktop, web and iPhone. Not yet tried on every kind
-of speaker - see "Still open" at the end. Builds on the mix from
+Status: built, released in 1.8.0 (2026-10-13), for this device's player and
+for casting; plays on desktop, web and iPhone. Builds on the mix from
 [gapless-and-transitions.md](gapless-and-transitions.md).
 
 ## Why

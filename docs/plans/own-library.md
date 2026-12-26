@@ -1,13 +1,10 @@
 # Plan: Beacon's own library, without a media server
 
-Status: planned 2026-12-07, reworked 2026-12-11 into a service of its own in
-Go that measures into the files. Phase 1 built on `feature/own-library`
-(2026-12-12), compared with Navidrome and signed in to through the UI, see
-"Phase 1 so far"; phase 2 under way. 2026-12-12: no settings in the
-environment any more, the library is recognised by its mount and set up in
-Beacon (see "Switched on by its mount" and "The first account"). The first
-live test comes after phase 3. What had to be decided is decided, see the
-end.
+Status: phases 1 to 8 built, released as a beta in 2.0.0 (2026-12-19). Phase 9,
+tags and importing, has its own plan ([tagging.md](tagging.md)). Planned
+2026-12-07, reworked 2026-12-11 into a service of its own in Go that measures
+into the files. The "so far" sections are reports from the time each phase was
+built; what was decided is at the end.
 
 ## What it is for
 

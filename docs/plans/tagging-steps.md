@@ -1,6 +1,6 @@
 # Tags & files as five steps
 
-Status: built 2026-12-26 (`library/internal/store/tidy.go`,
+Status: built 2026-12-26, not released yet (`library/internal/store/tidy.go`,
 `library/internal/api/tidy.go`, `components/tools/TidySteps.vue`). Open: going
 through the wording of the pages behind the steps, a review, and watching
 somebody use it.

@@ -1,7 +1,6 @@
 # Plan: another Beacon as a media server
 
-Status: built 2026-12-16 on `feature/beacon-as-media-server`, covered by the
-test suites, not yet tried between two real Beacons.
+Status: built, released in 2.0.0 (2026-12-19).
 
 ## What it is for
 

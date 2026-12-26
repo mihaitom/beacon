@@ -1,7 +1,6 @@
 # Plan: simpler settings for administrators
 
-Status: all five sections built on `feature/simpler-admin-settings`,
-covered by the suites, not yet tried between two real Beacons. Section 5
+Status: all five sections built, released in 2.0.0 (2026-12-19). Section 5
 became the help's pictures only. See "Handover" at the end.
 
 ## What it is for

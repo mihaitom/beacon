@@ -1,6 +1,6 @@
 # External sources
 
-Built on `feature/external-source`, not released yet, from discussion #88: a
+Status: built, released in 1.12.0 (2026-11-17), from discussion #88: a
 song the library does not have, played on the speakers at home without leaving
 Beacon. The user runs small apps of their own, each bringing its own page and
 handing Beacon audio URLs; whatever that app does to produce the audio is its own

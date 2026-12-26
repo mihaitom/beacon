@@ -1,7 +1,6 @@
 # Plan: several media servers at once
 
-Status: all phases built 2026-12-08 on `feature/multi-server`. Covered by the
-test suites, not yet measured or tried on real servers.
+Status: all phases built, released in 2.0.0 (2026-12-19).
 
 ## What it is for
 

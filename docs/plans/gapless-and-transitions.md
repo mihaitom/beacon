@@ -1,8 +1,7 @@
 # Plan: gapless playback and DJ-style transitions
 
-Status: built on `feature/transitions` (2026-10-12), for speakers and for
-this device's player, WebKit included as a live HLS playlist. Not yet
-checked on an iPhone or on real speakers - see "Still open" at the end.
+Status: built, released in 1.8.0 (2026-10-13), for speakers and for this
+device's player, WebKit included as a live HLS playlist.
 
 ## Why
 

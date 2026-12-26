@@ -1,7 +1,6 @@
 # Plan: online party
 
-Status: built (2026-10-07), not yet checked on a phone. See "Still open" at
-the end.
+Status: built, released in 1.6.0.
 
 ## Why
 

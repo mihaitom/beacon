@@ -1,9 +1,9 @@
 # Plan: connection options on the login page
 
-Status: planned 2026-12-08. The internal address and the login page are built
-(the latter not yet tried against a real Authentik), the certificate is not. Read against the code and the
-documentation of Authentik, Authelia and Cloudflare Access. Authentik is
-measured, the other two are not.
+Status: built, all three parts, released in 2.0.0 (2026-12-19). Tried with
+Authentik and with a client certificate. Authelia and Cloudflare Access are
+built from their documentation only, on purpose: setting them up was not worth
+it, and the help says so.
 
 ## What it is for
 

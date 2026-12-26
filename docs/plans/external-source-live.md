@@ -1,8 +1,8 @@
 # Plan: live audio from an external source
 
-Not started. Follows [external-source.md](external-source.md), whose ground
-rules hold here too: no service names, no example app for audio that may not
-plainly be played.
+Status: planned, not started. Follows
+[external-source.md](external-source.md), whose ground rules hold here too: no
+service names, no example app for audio that may not plainly be played.
 
 ## Why
 

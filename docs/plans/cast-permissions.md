@@ -1,7 +1,7 @@
 # Plan: cast permissions
 
-Status: done - built 2026-09-21, Plex added 2026-09-26, home network or
-outside added 2026-12-09. Kept as the design
+Status: built, released in 1.4.0; Plex added 2026-09-26, home network or
+outside in 2.0.0 (2026-12-19). Kept as the design
 record for server admins deciding who may cast, so the decisions do not have
 to be re-derived from the code later. The code is
 `connect/core/cast_permissions.py`, `connect/routes/cast_permissions.py`, the

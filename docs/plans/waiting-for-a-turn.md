@@ -1,9 +1,10 @@
 # Actions that wait instead of being refused
 
-Status: all three parts built 2026-12-26 (`library/internal/api/turns.go`,
-`library/internal/measure`, `stores/turns.ts`,
-`components/WaitingNotice.vue`). Not tried yet: a real scan of a large library,
-and music on a network share.
+Status: all three parts built 2026-12-26, not released yet
+(`library/internal/api/turns.go`, `library/internal/measure`,
+`stores/turns.ts`, `components/WaitingNotice.vue`). Not tried yet: a real scan
+of a large library, and music on a network share
+([backlog/live-checks.md](../backlog/live-checks.md)).
 
 Saving tags while a scan runs answers "please try again in a moment", and only
 after the click. The action should wait for its turn, say so at once, and then

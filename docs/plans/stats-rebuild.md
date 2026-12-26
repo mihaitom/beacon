@@ -1,7 +1,8 @@
 # Plan: Stats page rebuild and listening log
 
-Status: built 2026-11-08. The look was agreed on a throwaway mockup. Kept for
-the reasoning behind it; the code is the reference for details.
+Status: built, released in 1.12.0 (2026-11-17). The look was agreed on a
+throwaway mockup. Kept for the reasoning behind it; the code is the reference
+for details.
 
 ## What it is for
 

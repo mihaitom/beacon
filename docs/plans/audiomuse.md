@@ -1,10 +1,9 @@
 # Plan: AudioMuse-AI integration
 
-Status: phases 1 to 3 built 2026-11-28 on `feature/audiomuse`, tried
-against a real AudioMuse-AI v3.7.4 with one Navidrome server, not yet used
-at length in the app. The code is `connect/core/audiomuse.py` and
-`routes/audiomuse.py`, and on the renderer side
-`services/connect/audiomuse.ts`, `stores/audiomuse.ts`,
+Status: phases 1 to 3 built, released in 1.14.0 (2026-11-29). Tried against a
+real AudioMuse-AI v3.7.4 with one Navidrome server. The code is
+`connect/core/audiomuse.py` and `routes/audiomuse.py`, and on the renderer
+side `services/connect/audiomuse.ts`, `stores/audiomuse.ts`,
 `services/playback/skips.ts`, `services/playback/sonicActions.ts`,
 `stores/playback/queue.ts` (Autoplay, path), `stores/playback/radio.ts`
 (radios, mood mix), `composables/sonicHomeShelves.ts`,

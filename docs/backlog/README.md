@@ -14,6 +14,10 @@ on a device, what is decided and what is not.
 
 ---
 
+## Across areas
+
+- [Not released yet: what is still to be tried live](live-checks.md) - changes that wait, importing, AcoustID, the five steps
+
 ## Casting
 
 - [A DLNA renderer that accepts the stream but never fetches it stays silent](casting/dlna-renderer-accepts-but-never-fetches.md) - follows from the code, never seen; needs an AVTransport subscription and a report for tracks

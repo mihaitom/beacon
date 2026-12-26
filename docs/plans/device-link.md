@@ -1,6 +1,10 @@
 # Pairing a desktop app with a Beacon server
 
-Built on `feature/device-link`, not released yet. The desktop app bundles its
+Status: built, released in 1.12.0 (2026-11-17), external sources shared since
+1.13.0. What is still to be run on real devices is in
+[backlog/device-link/](../backlog/device-link/control-hardware-check.md).
+
+The desktop app bundles its
 own connect, so its Stats page only knew what was played on that machine, and
 its account settings stopped at that installation. This connects a desktop app
 to a Beacon server, so both show the same history and follow the same

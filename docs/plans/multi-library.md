@@ -1,11 +1,10 @@
 # Plan: multiple libraries (#108)
 
-Status: steps 1 to 7 built 2026-11-30 on `feature/multi-library`.
-Navidrome, Jellyfin and Plex tried against real two-library servers -
-see "Still to check live" below for what that found and what is left.
-Code: `stores/libraryFolders.ts`, the membership map and `visible*` getters in `stores/library.ts`,
-`songsInScope()` in `stores/playback/shared.ts`,
-`components/library/LibraryFolderMenu.vue`.
+Status: built, released in 1.15.0 (2026-12-06). Navidrome, Jellyfin and Plex
+tried against real two-library servers - see "Still to check live" below for
+what that found and what is left. Code: `stores/libraryFolders.ts`, the
+membership map and `visible*` getters in `stores/library.ts`, `songsInScope()`
+in `stores/playback/shared.ts`, `components/library/LibraryFolderMenu.vue`.
 Navidrome, Jellyfin and Plex in one go.
 
 ## What it is for

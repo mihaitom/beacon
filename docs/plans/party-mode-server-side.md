@@ -1,6 +1,6 @@
 # Plan: party mode that survives a locked phone
 
-Status: done (2026-10-07).
+Status: built, released in 1.6.0.
 
 ## Why
 

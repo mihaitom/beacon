@@ -1,13 +1,14 @@
 # Plan: tagging, renaming and importing music
 
-Status: packages A (tagging) and B (renaming) are built on `feature/tagging`
-(2026-12-23) and tried with copies of real albums on an SMB share, saved,
-renamed and undone. Open: AcoustID with a real account. C (importing) is built
-on `feature/import`; open there: the live test on an SMB share. This is phase 9 of `own-library.md`, worked
-out in more detail and widened by renaming and an import folder.
+Status: packages A (tagging), B (renaming) and C (importing) are built, not
+released yet. A and B were tried with copies of real albums on an SMB share,
+saved, renamed and undone; what is left to try is in
+[backlog/live-checks.md](../backlog/live-checks.md). This is phase 9 of
+`own-library.md`, worked out in more detail and widened by renaming and an
+import folder.
 
 For Beacon's own library only, for administrators, in the desktop shell only,
-like everything else that manages the music. Built on `feature/tagging`.
+like everything else that manages the music.
 
 ## Decided
 
