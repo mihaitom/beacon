@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '../auth'
 import { useConnectStore } from '../connect'
+import { useTurnsStore } from '../turns'
 import { useLibraryStore } from '../library'
 import { useLibraryFoldersStore } from '../libraryFolders'
 import { usePlaybackStore } from '../playback'
@@ -423,6 +424,24 @@ describe('auth session handling', () => {
       await auth.login(form)
 
       expect(builtFrom(auth.credential, 'account-pw')).toBe(true)
+    })
+
+    it('calls off what waits in the library while the sign-in still holds', async () => {
+      const auth = useAuthStore()
+      for (const store of [useLibraryStore(), usePlaybackStore(), useConnectStore()])
+        vi.spyOn(store as { resetForLogout: () => void }, 'resetForLogout').mockImplementation(
+          () => {},
+        )
+      const order: string[] = []
+      vi.spyOn(useTurnsStore(), 'resetForLogout').mockImplementation(async () => {
+        await Promise.resolve()
+        order.push('called off')
+      })
+      vi.mocked(signOutOfOwnLibrary).mockImplementation(async () => order.push('signed out'))
+      storeCredentials()
+      auth.health = { session_server_software: 'beacon' } as typeof auth.health
+      await auth.logout()
+      expect(order).toEqual(['called off', 'signed out'])
     })
 
     it("revokes the sign-in's password on logout, and logs out even when that fails", async () => {

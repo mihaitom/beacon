@@ -645,6 +645,7 @@ export const useAuthStore = defineStore('auth', {
     },
 
     async logout(): Promise<void> {
+      await useTurnsStore().resetForLogout()
       if (this.isOwnLibrary) {
         // Its password would otherwise stay valid, listed until revoked by
         // hand. Signing out must not hang on a library that is gone.
@@ -659,7 +660,6 @@ export const useAuthStore = defineStore('auth', {
       useConnectStore().resetForLogout()
       useTakeInStore().resetForLogout()
       useTaggingStore().resetForLogout()
-      useTurnsStore().resetForLogout()
       useImportingStore().resetForLogout()
       useTagBulkStore().resetForLogout()
       useSoundCheckStore().resetForLogout()

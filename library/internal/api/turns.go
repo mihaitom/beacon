@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -41,6 +42,9 @@ type Waiting struct {
 type turns struct {
 	mu   sync.Mutex
 	line []*turn
+	// last is what was in the way last, for the moment between its end and
+	// the next try.
+	last string
 }
 
 // turn is a place in line.
@@ -141,17 +145,32 @@ func (s *Server) waiting(me *turn) *Waiting {
 	if ahead < 0 || me.begun.Load() {
 		return nil
 	}
-	out := &Waiting{For: waitScan, Ahead: ahead}
+	out := &Waiting{Ahead: ahead}
 	if s.duplicates != nil {
 		if st := s.duplicates.Status(); st.Running {
 			out.For, out.Done, out.Total = waitDuplicates, st.Done, st.Total
-			return out
 		}
 	}
-	if st := s.measure.Status(); st.Running {
-		out.For, out.Done, out.Total = waitMeasure, st.AlbumsDone, st.Albums
-	} else if s.changing.Load() > 0 {
-		out.For = waitChange
+	if out.For == "" {
+		switch st := s.measure.Status(); {
+		case st.Running:
+			out.For, out.Done, out.Total = waitMeasure, st.AlbumsDone, st.Albums
+		case s.changing.Load() > 0:
+			out.For = waitChange
+		case s.setup.Scanning != nil && s.setup.Scanning():
+			out.For = waitScan
+		}
 	}
+	out.For = s.turns.reason(out.For)
 	return out
+}
+
+// reason is now, or what it was last when nothing is in the way any more.
+func (t *turns) reason(now string) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if now != "" {
+		t.last = now
+	}
+	return cmp.Or(now, t.last, waitChange)
 }

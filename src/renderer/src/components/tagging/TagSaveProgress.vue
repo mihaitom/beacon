@@ -26,13 +26,16 @@
 import { waitingFor } from '@/components/waitingWords'
 import { useTaggingStore, type RunningTagChange } from '@/stores/tagging'
 
-/** How far the change being written is, or what `name` waits for. */
+/** How far the change being written is, or what it waits for. */
 export default {
   name: 'TagSaveProgress',
-  props: { name: { type: String, required: true } },
+  props: {
+    /** The action, see newTurn(). */
+    turn: { type: Number, required: true },
+  },
   computed: {
     waits(): string {
-      return waitingFor(this.name, this)
+      return waitingFor(this.turn, this)
     },
     running(): RunningTagChange | null {
       return useTaggingStore().running

@@ -358,6 +358,7 @@ func run() error {
 		},
 		ScanSoon:    scanSoon,
 		Unavailable: sc.Unavailable,
+		Scanning:    func() bool { return sc.Status().Scanning },
 		WhileIdle: func(f func() error) error {
 			defer rewatch()
 			return sc.WhileIdle(ctx, f)

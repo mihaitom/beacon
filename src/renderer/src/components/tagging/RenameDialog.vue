@@ -9,7 +9,7 @@
           <v-progress-linear indeterminate color="primary" height="6" rounded />
           <p class="text-body-medium">{{ $t('tagging.rename.checking') }}</p>
         </div>
-        <tag-save-progress v-else-if="saving || waits" :name="request.name" />
+        <tag-save-progress v-else-if="saving || waits" :turn="turn" />
         <template v-else>
           <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
           <v-btn
@@ -156,9 +156,9 @@ import {
   type StaysReason,
 } from '@/services/connect/filePaths'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
-import { describeTagError, isLostAnswer } from '@/services/connect/tagging'
+import { describeTagError, isOutcomeUnknown } from '@/services/connect/tagging'
 import { useTaggingStore } from '@/stores/tagging'
-import { isCalledOff } from '@/stores/turns'
+import { isCalledOff, newTurn } from '@/stores/turns'
 import type { AppEvents } from '@/types/events'
 import PathList, { type PathRow } from './PathList.vue'
 import PathTrees from './PathTrees.vue'
@@ -202,13 +202,15 @@ export default {
       // Which opening an answer is for.
       opening: 0,
       asking: null as AbortController | null,
+      // The renaming under way, see newTurn().
+      turn: 0,
       ...fresh(),
     }
   },
   computed: {
     /** What the renaming waits for before it can begin, '' when it does not. */
     waits(): string {
-      return this.starting && this.request ? waitingFor(this.request.name, this) : ''
+      return this.starting ? waitingFor(this.turn, this) : ''
     },
     /** Too many to list right away: the moves shown are examples. */
     long(): boolean {
@@ -339,10 +341,11 @@ export default {
      * else by now. */
     reportMissed(request: AppEvents['renameFiles'], error: unknown): void {
       if (isCalledOff(error)) return
+      const unknown = isOutcomeUnknown(error)
       emitter.emit('toast', {
         level: 'error',
-        title: this.$t('tagging.rename.notSaved', { name: request.name }),
-        message: describeTagError(error, this.$t),
+        title: unknown ? request.name : this.$t('tagging.rename.notSaved', { name: request.name }),
+        message: unknown ? this.$t('tagging.rename.lost') : describeTagError(error, this.$t),
         sticky: true,
         action: {
           label: this.$t('tagging.rename.checkAgain'),
@@ -359,6 +362,7 @@ export default {
       const still = (): boolean => opening === this.opening
       const asking = (this.asking = new AbortController())
       this.starting = true
+      this.turn = newTurn()
       this.failure = ''
       try {
         const started = (): void => {
@@ -369,7 +373,7 @@ export default {
         const change = await useTaggingStore().rename(
           { library, albums, name, token: plan.token },
           started,
-          asking.signal,
+          { signal: asking.signal, key: this.turn },
         )
         if (!still()) return
         if (change?.state === 'failed') {
@@ -387,7 +391,7 @@ export default {
           this.open = false
           return
         }
-        const lost = isLostAnswer(error)
+        const lost = isOutcomeUnknown(error)
         this.failure = lost ? this.$t('tagging.rename.lost') : describeTagError(error, this.$t)
         this.stale = lost || ownLibraryErrorKey(error) === 'changed'
       } finally {

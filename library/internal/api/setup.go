@@ -26,6 +26,8 @@ type Setup struct {
 	// WhileIdle runs a change no scan may write over, or refuses it with
 	// scanner.ErrBusy (Scanner.WhileIdle).
 	WhileIdle func(func() error) error
+	// Scanning says whether a scan runs, or something in WhileIdle.
+	Scanning func() bool
 	// Unavailable says whether the last scan could not read a library's
 	// folder (Scanner.Unavailable).
 	Unavailable func(libraryID int64) bool

@@ -100,9 +100,8 @@ export interface TagChangeStarted {
 }
 
 /** Refused with `confirm` while a warning is not confirmed, `changed`,
- * `busy`, `read_only` or `hardlinked`. */
-/** Refused as `busy` while something else is at the files, unless `turn` is
- * given: then it waits. */
+ * `read_only` or `hardlinked`, and as `busy` while something else is at the
+ * files, unless `turn` is given: then it waits. */
 export function saveTags(request: TagSaveRequest, turn?: Turn): Promise<TagChangeStarted> {
   if (turn) return postPatiently('/own-library/tagging/save', request, turn.signal, turn.onWaiting)
   return fetchConnect('/own-library/tagging/save', { method: 'POST', body: request })
@@ -286,6 +285,12 @@ export interface Turn {
   onWaiting: (waiting: Waiting | null) => void
 }
 
+/** Whether a change that was sent off is made all the same is not known: no
+ * answer came, or connect did not get one from the library. */
+export function isOutcomeUnknown(error: unknown): boolean {
+  return isLostAnswer(error) || ownLibraryErrorKey(error) === 'own_library_unreachable'
+}
+
 const LOST_PAUSE_MS = 3000
 const LOST_ALLOWED = 10
 
@@ -294,7 +299,10 @@ const LOST_ALLOWED = 10
  * asking again after a broken connection is safe as well.
  *
  * `signal` asks the library to stop. The call still ends with its answer:
- * refused as `cancelled`, or what it did when it was too late for that. */
+ * refused as `cancelled`, or what it did when it was too late for that.
+ *
+ * Giving up asks it to stop as well: a change that waits would otherwise be
+ * made after somebody was told that nothing came of it. */
 export async function postPatiently<T extends object>(
   path: string,
   body: unknown,
@@ -323,7 +331,11 @@ export async function postPatiently<T extends object>(
         onWaiting?.(answer.waiting ?? null)
         lost = 0
       } catch (error) {
-        if (!isLostAnswer(error) || isBackingOff() || ++lost > LOST_ALLOWED) throw error
+        if (!isLostAnswer(error)) throw error
+        if (isBackingOff() || ++lost > LOST_ALLOWED) {
+          void cancel()
+          throw error
+        }
         await pause(LOST_PAUSE_MS)
       }
       if (signal?.aborted) await cancel()

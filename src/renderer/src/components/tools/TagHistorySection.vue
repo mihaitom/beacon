@@ -58,6 +58,7 @@ import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import {
   describeTagError,
   followTagChange,
+  isOutcomeUnknown,
   listTagChanges,
   type TagChangeList,
   type TagChangeSummary,
@@ -147,7 +148,8 @@ export default {
      * tagBulk store follows those of a run. */
     follow(): void {
       const change = this.changes.find(({ state, batch }) => state === 'running' && !batch)
-      if (!change || this.following || useTaggingStore().running?.id === change.id) return
+      if (!change || this.following || useTaggingStore().changes.some(({ id }) => id === change.id))
+        return
       const following = (this.following = new AbortController())
       followTagChange(change.id, { signal: following.signal })
         .then((ended) => {
@@ -192,7 +194,9 @@ export default {
           if (yes) await this.undo(change, true)
           return
         }
-        this.failure = describeTagError(error, this.$t)
+        this.failure = isOutcomeUnknown(error)
+          ? this.$t('tagging.noAnswer')
+          : describeTagError(error, this.$t)
         // It was taken back meanwhile, or is not kept any more.
         await this.load()
       } finally {

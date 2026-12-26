@@ -61,9 +61,36 @@ it('answers what it did when it was too late to call it off', async () => {
 it('is called off with the signal of whoever asked', async () => {
   const stop = new AbortController()
   const one = call()
-  void useTurnsStore().take('A', one.make, stop.signal)
+  void useTurnsStore().take('A', one.make, { signal: stop.signal })
   stop.abort()
   expect(one.turn().signal.aborted).toBe(true)
+})
+
+it('does not call it called off when no answer came to that', async () => {
+  const store = useTurnsStore()
+  const one = call()
+  const failed = store.take('A', one.make).catch((error: unknown) => error)
+  one.turn().onWaiting(scan)
+  store.stop(store.actions[0]!.key)
+  const lost = new ConnectApiError('x', '<html>', 504)
+  one.answer().reject(lost)
+  expect(await failed).toBe(lost)
+})
+
+it('holds a logout until what waits is called off, but not for long', async () => {
+  vi.useFakeTimers()
+  const store = useTurnsStore()
+  const [a, b] = [call(), call()]
+  for (const one of [a, b]) store.take('A', one.make).catch(() => {})
+  const out = vi.fn()
+  void store.resetForLogout().then(out)
+  a.answer().reject(new ConnectApiError('x', { detail: 'cancelled' }))
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(b.turn().signal.aborted).toBe(true)
+  expect(out).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(out).toHaveBeenCalled()
+  vi.useRealTimers()
 })
 
 it('forgets all at a logout, and lists none that still speaks up', async () => {
@@ -72,7 +99,7 @@ it('forgets all at a logout, and lists none that still speaks up', async () => {
   const done = vi.fn()
   store.take('A', one.make).catch(done)
   one.turn().onWaiting(scan)
-  store.resetForLogout()
+  void store.resetForLogout()
   one.turn().onWaiting(scan)
   expect(store.actions).toEqual([])
   one.answer().reject(new Error('signed out'))

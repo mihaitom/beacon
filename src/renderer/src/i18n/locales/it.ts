@@ -589,6 +589,8 @@ export default {
     partial: 'Non tutti i file sono stati scritti: {why}',
     lostTrack:
       'Beacon ha perso di vista questa modifica. Strumenti > Tag e file mostra com’è andata.',
+    noAnswer:
+      'Nessuna risposta dalla libreria. La modifica potrebbe essere fatta comunque: lo vedi in Strumenti > Tag e file.',
     undoRegroupsTitle: 'Annullare e raggruppare di nuovo gli album?',
     undoRegroups: 'Con i vecchi tag alcuni album si dividono di nuovo o si uniscono.',
     undoAnyway: 'Annulla comunque',

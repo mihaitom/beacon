@@ -591,8 +591,9 @@ export default {
     filesSkipped:
       'Dans un fichier, les valeurs modifiées depuis n’ont pas été touchées. | Dans {n} fichiers, les valeurs modifiées depuis n’ont pas été touchées.',
     partial: 'Tous les fichiers n’ont pas été écrits : {why}',
-    lostTrack:
-      'Beacon a perdu la trace de cette modification. Outils > Tags et fichiers montre comment elle s’est terminée.',
+    lostTrack: 'Beacon a perdu la trace de cette modification. Outils > Tags et fichiers.',
+    noAnswer:
+      'Aucune réponse de la bibliothèque. La modification sera peut-être faite quand même : vous le verrez dans Outils > Tags et fichiers.',
     undoRegroupsTitle: 'Annuler et regrouper les albums ?',
     undoRegroups: 'Avec les anciens tags, des albums se séparent ou fusionnent à nouveau.',
     undoAnyway: 'Annuler quand même',

@@ -592,6 +592,8 @@ export default {
     partial: 'No se escribieron todos los archivos: {why}',
     lostTrack:
       'Beacon perdió de vista este cambio. Herramientas > Etiquetas y archivos muestra cómo terminó.',
+    noAnswer:
+      'La biblioteca no responde. Puede que el cambio se haga de todos modos: lo verás en Herramientas > Etiquetas y archivos.',
     undoRegroupsTitle: '¿Deshacer y reagrupar álbumes?',
     undoRegroups: 'Con las etiquetas anteriores hay álbumes que vuelven a dividirse o a unirse.',
     undoAnyway: 'Deshacer de todos modos',

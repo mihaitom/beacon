@@ -1,6 +1,7 @@
 // A save whose dialog was closed while it waited: it says how it went, and
 // what it still has to ask, in a notice.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
@@ -67,7 +68,28 @@ it('asks in a notice what came up meanwhile, and saves only after a yes', async 
   expect(toast.sticky).toBe(true)
   expect(toast.message).toContain(i18n.global.t('tagging.warning.split', { album: 'Album' }))
   toast.action!.onClick()
-  expect(save).toHaveBeenLastCalledWith({ ...request, confirm: ['split', 'merge'] }, target)
+  expect(save).toHaveBeenLastCalledWith({ ...request, confirm: ['split'] }, target)
+})
+
+it('asks again for what came up after the yes in the notice', async () => {
+  refusedOnceClosed('confirm')
+  vi.mocked(previewTags)
+    .mockResolvedValueOnce({ warnings: [], fitted: [] } as never)
+    .mockResolvedValueOnce(split as never)
+    .mockResolvedValueOnce({ warnings: [{ kind: 'merge', album: 'Other' }], fitted: [] } as never)
+  await saving()
+  save.mockRejectedValueOnce(refusal('confirm'))
+  ;(toasts[0] as Toast).action!.onClick()
+  await flushPromises()
+  expect(toasts).toHaveLength(2)
+  expect((toasts[1] as Toast).message).toContain('Other')
+  expect(save).toHaveBeenCalledTimes(2)
+})
+
+it('does not call it failed when the answer was lost', async () => {
+  save.mockRejectedValue(new ConnectApiError('x', '<html>', 504))
+  expect(await saving()).toBeNull()
+  expect(toasts).toEqual([['error', 'Album', i18n.global.t('tagging.noAnswer')]])
 })
 
 it('asks in the dialog while that is open', async () => {
@@ -77,7 +99,7 @@ it('asks in the dialog while that is open', async () => {
     .mockResolvedValueOnce(split as never)
   expect(await saving()).toEqual({ state: 'done' })
   expect(ask).toHaveBeenCalledOnce()
-  expect(save).toHaveBeenLastCalledWith({ ...request, confirm: ['split'] }, target)
+  expect(save.mock.calls.at(-1)![0]).toEqual({ ...request, confirm: ['split'] })
   expect(toasts).toEqual([])
 })
 

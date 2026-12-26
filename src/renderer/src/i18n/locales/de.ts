@@ -595,6 +595,8 @@ export default {
     partial: 'Nicht alle Dateien wurden geschrieben: {why}',
     lostTrack:
       'Beacon hat diese Änderung aus den Augen verloren. Wie sie ausging, steht unter Werkzeuge > Tags & Dateien.',
+    noAnswer:
+      'Keine Antwort von der Bibliothek. Vielleicht wird die Änderung trotzdem gemacht: Unter Werkzeuge > Tags & Dateien siehst du es.',
     undoRegroupsTitle: 'Rückgängig machen und Alben neu gruppieren?',
     undoRegroups: 'Mit den alten Tags zerfallen Alben wieder oder werden zu einem.',
     undoAnyway: 'Trotzdem rückgängig machen',

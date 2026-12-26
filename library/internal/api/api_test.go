@@ -119,6 +119,7 @@ func newEnv(t *testing.T) *env {
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
+		Scanning:    func() bool { return busy.Load() || sc.Status().Scanning },
 		WhileIdle: func(f func() error) error {
 			if busy.Load() {
 				return scanner.ErrBusy

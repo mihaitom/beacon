@@ -303,6 +303,7 @@ import {
 } from '@/services/library/tagEditing'
 import { fitOf, leftOutAtFirst } from '@/services/library/tagFit'
 import { useLibraryStore } from '@/stores/library'
+import { newTurn } from '@/stores/turns'
 import type { BenchSource, Saved } from './benchSource'
 
 type Step = 'match' | 'edit' | 'review'
@@ -384,6 +385,8 @@ export default {
       imageHardlinked: false,
       asking: false,
       saving: false,
+      /** The save under way, see newTurn(). */
+      turn: 0,
       /** What the page says once it is saved. */
       saved: '',
       /** The songs whose files have their new values by now. */
@@ -541,7 +544,7 @@ export default {
     /** The line beside the buttons. */
     say(): string {
       if (this.isSaved) return this.saved
-      if (this.saving) return waitingFor(this.name, this) || this.$t('tagging.leaveHint')
+      if (this.saving) return waitingFor(this.turn, this) || this.$t('tagging.leaveHint')
       if (this.step === 'edit' || (this.step === 'match' && !this.match)) return ''
       const n = this.source.unchangedToo ? this.taking.length : this.sending
       return n ? this.source.willDo(n) : ''
@@ -923,6 +926,7 @@ export default {
       this.note = ''
       this.saved = ''
       this.written = []
+      this.turn = newTurn()
       const request = saveRequest(this.name, this.taking.filter(this.isOfEdition), this.changes, {
         hardlinks: this.hardlinks,
         cover: this.coverWanted ? this.coverChoice : null,
@@ -936,6 +940,7 @@ export default {
           ask: this.ask,
           wanted: still,
           started: () => (this.saving = true),
+          turn: this.turn,
         })
         if (!still() || outcome.state === 'called-off') return
         if (outcome.state !== 'saved') {

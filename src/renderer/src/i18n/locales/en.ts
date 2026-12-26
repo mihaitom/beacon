@@ -583,6 +583,8 @@ export default {
       'In one file, values changed since were left alone. | In {n} files, values changed since were left alone.',
     partial: 'Not all files were written: {why}',
     lostTrack: 'Beacon lost track of this change. Tools > Tags & files shows how it went.',
+    noAnswer:
+      'No answer from the library. The change may be made all the same: Tools > Tags & files shows it.',
     undoRegroupsTitle: 'Undo and regroup albums?',
     undoRegroups: 'With the old tags, albums split up or merge again.',
     undoAnyway: 'Undo anyway',

@@ -151,6 +151,26 @@ describe('waiting for its turn', () => {
   })
 })
 
+it('keeps the progress of each of two changes apart', async () => {
+  const store = useTaggingStore()
+  const ends: ((change: TagChange) => void)[] = []
+  vi.mocked(followTagChange).mockImplementation((id, options) => {
+    options!.onProgress!(ended({ id, state: 'running', done: 1, total: id === 'c' ? 2 : 9 }))
+    return new Promise((resolve) => ends.push(resolve))
+  })
+  vi.mocked(saveTags)
+    .mockResolvedValueOnce({ id: 'c', state: 'running' })
+    .mockResolvedValueOnce({ id: 'd', state: 'running' })
+  void store.save(request, target)
+  await flushPromises()
+  void store.save(request, target)
+  await flushPromises()
+  expect(store.running).toMatchObject({ id: 'c', total: 2 })
+  ends[0]!(ended())
+  await flushPromises()
+  expect(store.running).toMatchObject({ id: 'd', total: 9 })
+})
+
 describe('undoing', () => {
   it('is offered in the notice, and followed like a save', async () => {
     await useTaggingStore().save(request, target)

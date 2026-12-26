@@ -60,6 +60,15 @@ it('gives up in the end, and says that the answer was lost', async () => {
   expect(isLostAnswer(await failed)).toBe(true)
 })
 
+it('has the library stop when it gives up itself', async () => {
+  const waiting = { for: 'scan', done: 0, total: 0, ahead: 0 }
+  posts = [() => json({ pending: 'x', waiting }), gateway]
+  const failed = postPatiently('/x', {}).catch((error: unknown) => error)
+  await vi.runAllTimersAsync()
+  expect(isLostAnswer(await failed)).toBe(true)
+  expect(cancelled).toEqual([asked[0]])
+})
+
 it('takes a refusal for the answer', async () => {
   posts = [() => json({ detail: 'changed' }, 409)]
   const error = await postPatiently('/x', {}).catch((e: unknown) => e)

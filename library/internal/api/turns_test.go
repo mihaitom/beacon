@@ -179,8 +179,13 @@ func TestWhatACallWaitsForIsNamed(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	e.busy.Store(true)
 	if w := e.own.waiting(first); w == nil || w.For != waitScan || w.Ahead != 0 {
-		t.Errorf("otherwise: %+v", w)
+		t.Errorf("beside a scan: %+v", w)
+	}
+	e.busy.Store(false)
+	if w := e.own.waiting(first); w.For != waitScan {
+		t.Errorf("just after it, before the next try: %+v", w)
 	}
 	if code, out := e.do("POST", "/measure", credentials(admin, adminPw), `{"loudness": true, "overwrite": true}`); code != http.StatusOK {
 		t.Fatalf("%d %v", code, out)

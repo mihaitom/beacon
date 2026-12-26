@@ -7,6 +7,7 @@ import {
   describeTagError,
   describeTagRefusal,
   followTagChange,
+  isOutcomeUnknown,
   saveTags,
   undoTagChange,
   type TagChange,
@@ -52,22 +53,28 @@ const following = new Set<AbortController>()
  */
 export const useTaggingStore = defineStore('tagging', {
   state: () => ({
-    running: null as RunningTagChange | null,
+    /** Those followed, the first begun first: the library writes one at a
+     * time, but the next can begin before the end of one is known here. */
+    changes: [] as RunningTagChange[],
   }),
+
+  getters: {
+    running: ({ changes }): RunningTagChange | null => changes[0] ?? null,
+  },
 
   actions: {
     /** Starts a save and follows it. Rejects when it is refused, before
      * anything was written; null when it is no longer followed. `quiet`:
      * one of several, and who starts them tells the rest of the app, and
-     * tries again itself when it is refused as busy. */
+     * tries again itself when it is refused as busy. `turn`: see newTurn(). */
     async save(
       request: TagSaveRequest,
       target: TagTarget,
-      { quiet = false } = {},
+      { quiet = false, turn: key }: { quiet?: boolean; turn?: number } = {},
     ): Promise<TagChange | null> {
       const { id } = quiet
         ? await saveTags(request)
-        : await useTurnsStore().take(request.name, (turn) => saveTags(request, turn))
+        : await useTurnsStore().take(request.name, (turn) => saveTags(request, turn), { key })
       return this.follow(id, request.name, target, quiet)
     },
 
@@ -76,12 +83,12 @@ export const useTaggingStore = defineStore('tagging', {
     async rename(
       request: RenameTarget & { name: string; token: string },
       started: () => void = () => {},
-      signal?: AbortSignal,
+      options: { signal?: AbortSignal; key?: number } = {},
     ): Promise<TagChange | null> {
       const { id } = await useTurnsStore().take(
         request.name,
         (turn) => startRename(request, turn),
-        signal,
+        options,
       )
       started()
       return this.follow(id, request.name, { albums: request.albums })
@@ -122,31 +129,18 @@ export const useTaggingStore = defineStore('tagging', {
           })
           return
         }
-        emitter.emit('toast', ['error', change.name, describeTagError(error, t)])
+        const why = isOutcomeUnknown(error) ? t('tagging.noAnswer') : describeTagError(error, t)
+        emitter.emit('toast', ['error', change.name, why])
       }
     },
 
-    /** A save nobody looks at any more that needs a yes after all. */
-    saveAfterAsking(request: TagSaveRequest, target: TagTarget, question: string[]): void {
-      emitter.emit('toast', {
-        level: 'information',
-        title: t('tagging.warning.title'),
-        message: [request.name, ...question].join(' · '),
-        sticky: true,
-        action: {
-          label: t('tagging.warning.confirm'),
-          onClick: () => {
-            this.save({ ...request, confirm: ALL_WARNINGS }, target).catch((error: unknown) =>
-              this.reportRefused(request.name, error),
-            )
-          },
-        },
-      })
+    /** A save sent off that may be made or not. */
+    reportUnknown(name: string): void {
+      emitter.emit('toast', ['error', name, t('tagging.noAnswer')])
     },
 
     /** For whoever closed what they asked in. */
     reportRefused(name: string, error: unknown): void {
-      if (isCalledOff(error)) return
       emitter.emit('toast', ['error', t('tagging.notSaved', { name }), describeTagError(error, t)])
     },
 
@@ -158,13 +152,14 @@ export const useTaggingStore = defineStore('tagging', {
     ): Promise<TagChange | null> {
       const mine = new AbortController()
       following.add(mine)
-      this.running = { id, name, done: 0, total: 0 }
+      this.changes.push({ id, name, done: 0, total: 0 })
       let change: TagChange | null = null
       try {
         change = await followTagChange(id, {
           signal: mine.signal,
           onProgress: ({ done, total }) => {
-            this.running = { id, name, done, total }
+            const one = this.changes.find((change) => change.id === id)
+            if (one) Object.assign(one, { done, total })
           },
         })
       } catch (error) {
@@ -172,7 +167,7 @@ export const useTaggingStore = defineStore('tagging', {
         emitter.emit('toast', ['error', name, t('tagging.lostTrack')])
       } finally {
         following.delete(mine)
-        if (this.running?.id === id) this.running = null
+        this.changes = this.changes.filter((change) => change.id !== id)
       }
       if (mine.signal.aborted) return null
       if (quiet) return change
@@ -226,7 +221,7 @@ export const useTaggingStore = defineStore('tagging', {
     resetForLogout(): void {
       following.forEach((one) => one.abort())
       following.clear()
-      this.running = null
+      this.changes = []
     },
   },
 })

@@ -23,6 +23,8 @@ export interface BenchSaving {
   wanted: () => boolean
   /** Nothing more is asked from here on. */
   started: () => void
+  /** Shown while it waits, see newTurn(). */
+  turn: number
 }
 
 /** Where the songs on the bench (TagBench.vue) come from, and what becomes

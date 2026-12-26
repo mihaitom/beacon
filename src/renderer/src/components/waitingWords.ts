@@ -15,8 +15,8 @@ export function waitingWords({ for: what, done, total, ahead }: Waiting, i18n: W
   return words.join(' · ')
 }
 
-/** The same for the action called `name`, '' when none of it waits. */
-export function waitingFor(name: string, i18n: Words): string {
-  const action = useTurnsStore().actions.find((one) => one.name === name)
+/** The same for one action (newTurn()), '' when it does not wait. */
+export function waitingFor(turn: number, i18n: Words): string {
+  const action = useTurnsStore().actions.find((one) => one.key === turn)
   return action ? waitingWords(action.waiting, i18n) : ''
 }

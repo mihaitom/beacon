@@ -223,11 +223,11 @@ describe('RenameDialog', () => {
 
     beforeEach(async () => {
       rename.mockImplementation(
-        (_request: unknown, onStart: () => void, stop: AbortSignal) =>
+        (_request: unknown, onStart: () => void, options: { signal: AbortSignal; key: number }) =>
           new Promise((resolve, reject) => {
             answer = { resolve, reject }
             started = onStart
-            signal = stop
+            signal = options.signal
           }),
       )
       await open()
@@ -254,6 +254,7 @@ describe('RenameDialog', () => {
 
   describe('closed while the renaming waits for its turn', () => {
     let signal: AbortSignal
+    let key: number
     let refuse: (error: unknown) => void
     let toasts: Toast[]
 
@@ -261,16 +262,17 @@ describe('RenameDialog', () => {
       toasts = []
       emitter.on('toast', (toast) => toasts.push(toast as Toast))
       rename.mockImplementation(
-        (_request: unknown, _started: () => void, stop: AbortSignal) =>
+        (_request: unknown, _started: () => void, options: { signal: AbortSignal; key: number }) =>
           new Promise((_resolve, reject) => {
-            signal = stop
+            signal = options.signal
+            key = options.key
             refuse = reject
           }),
       )
       await open()
       await click(confirmText())
       const waiting = { for: 'scan', done: 0, total: 0, ahead: 0 } as const
-      useTurnsStore().actions = [{ key: 1, name: 'Album', waiting, stopping: false }]
+      useTurnsStore().actions = [{ key, name: 'Album', waiting, stopping: false }]
       await flushPromises()
       expect(text()).toContain(t('turns.for.scan'))
       await click(t('common.close'))
@@ -286,6 +288,12 @@ describe('RenameDialog', () => {
       await flushPromises()
       expect((wrapper.vm as unknown as { open: boolean }).open).toBe(true)
       expect(previewRename).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not call it failed when the answer was lost', async () => {
+      refuse(new ConnectApiError('x', '<html>', 504))
+      await flushPromises()
+      expect(toasts[0]).toMatchObject({ title: 'Album', message: t('tagging.rename.lost') })
     })
 
     it('says nothing when it was called off', async () => {

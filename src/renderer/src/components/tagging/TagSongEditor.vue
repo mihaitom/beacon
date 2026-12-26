@@ -15,7 +15,7 @@
   </v-card-text>
   <!-- Outside of what scrolls: seen from wherever Save was pressed. -->
   <div v-if="saving || loadError || failure || stale" class="tag-song__state">
-    <tag-save-progress v-if="saving" :name="song.title" />
+    <tag-save-progress v-if="saving" :turn="turn" />
     <p v-if="loadError || failure" class="text-body-medium text-error" role="alert">
       {{ loadError || failure }}
     </p>
@@ -70,6 +70,7 @@ import {
   type FileChange,
 } from '@/services/library/tagEditing'
 import { useLibraryStore } from '@/stores/library'
+import { newTurn } from '@/stores/turns'
 import type { Song } from '@/types/library'
 import InfoRows, { type InfoRow } from '@/components/library/InfoRows.vue'
 import { infoRow, type SongDetailSection } from '@/services/library/songDetails'
@@ -165,6 +166,7 @@ export default {
       hardlinks: false,
       asking: false,
       saving: false,
+      turn: 0,
       failure: '',
       /** The file is another one by now: it has to be read again. */
       stale: false,
@@ -298,6 +300,7 @@ export default {
       const { file } = this
       this.asking = true
       this.failure = ''
+      this.turn = newTurn()
       const request = saveRequest(this.song.title, [file], this.changes, {
         hardlinks: this.hardlinks,
       })
@@ -309,6 +312,7 @@ export default {
             ask: this.ask,
             wanted: () => !this.left,
             started: () => (this.saving = true),
+            turn: this.turn,
             t: this.$t,
           },
         )
