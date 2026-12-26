@@ -869,6 +869,7 @@ export default {
         'Diese Songs liegen unter ihrem richtigen Namen schon in deiner Bibliothek. Die Dateien mit den falschen Tags sind also überzählig.',
       trashAll: 'Einen in den Papierkorb | {n} in den Papierkorb',
       staysOpen: 'Lass Beacon so lange geöffnet, du kannst hier weiter auswählen',
+      tracks: 'Trackliste',
       whichSong: 'Welcher Song ist es?',
       whichAlbum: 'Von welchem Album?',
       entries: '{n} von {total} Eintrag bei AcoustID | {n} von {total} Einträgen bei AcoustID',

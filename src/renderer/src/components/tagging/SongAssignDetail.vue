@@ -70,12 +70,29 @@
           <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichAlbum') }}</h3>
           <ul class="song-detail__albums">
             <li v-for="option in shown.options" :key="keyOf(option)">
-              <song-option-card
+              <div class="song-detail__album">
+                <song-option-card
+                  :option="option"
+                  :song="shown.song"
+                  :picked="keyOf(option) === chosenKey"
+                  :disabled="busy"
+                  @click="$emit('choose', { kind: 'song', option }, true)"
+                />
+                <v-btn
+                  :icon="opened === keyOf(option) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                  variant="text"
+                  size="small"
+                  :title="$t('tagging.single.tracks')"
+                  :aria-label="`${$t('tagging.single.tracks')}: ${option.album}`"
+                  :aria-expanded="opened === keyOf(option)"
+                  @click="opened = opened === keyOf(option) ? '' : keyOf(option)"
+                />
+              </div>
+              <song-album-tracks
+                v-if="opened === keyOf(option)"
+                :file="file"
                 :option="option"
-                :song="shown.song"
-                :picked="keyOf(option) === chosenKey"
-                :disabled="busy"
-                @click="$emit('choose', { kind: 'song', option }, true)"
+                :beside="beside"
               />
             </li>
           </ul>
@@ -158,6 +175,7 @@ import type { SongChoice } from '@/services/library/songAssigning'
 import { formatDuration } from '@/services/library/songFormat'
 import { fileName, valueText } from '@/services/library/tagEditing'
 import ListenButton from './ListenButton.vue'
+import SongAlbumTracks from './SongAlbumTracks.vue'
 import SongOptionCard from './SongOptionCard.vue'
 import SoundSays from './SoundSays.vue'
 
@@ -167,7 +185,7 @@ const OTHERS = ['keep', 'clear'] as const
  * albums. Keyed by the file, so what is typed is one file's. */
 export default {
   name: 'SongAssignDetail',
-  components: { ListenButton, SongOptionCard, SoundSays },
+  components: { ListenButton, SongAlbumTracks, SongOptionCard, SoundSays },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     choice: { type: Object as PropType<SongChoice>, required: true },
@@ -191,6 +209,8 @@ export default {
       OTHERS,
       /** The song whose albums are shown, by its name. */
       song: '',
+      /** The album whose tracks are shown. */
+      opened: '',
       searchOpen: false,
       artist: valueText(this.file.fields.artist),
       searched: valueText(this.file.fields.title),
@@ -354,6 +374,12 @@ export default {
 .song-detail__song--picked {
   border-color: rgba(var(--v-theme-primary), 0.45);
   background: rgba(var(--v-theme-primary), 0.1);
+}
+
+.song-detail__album {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .song-detail__albums {

@@ -281,6 +281,8 @@ songs somebody tagged as one album they are not from.
   with half of its songs: 1 of 100 came before the artist's own album. One that
   has the very song already is never chosen beforehand (`song_match.Shelves`).
   Another edition of an album there is not recognised as such.
+- An album opens to its tracks, label and format (`SongAlbumTracks.vue`), asked
+  for only then: MusicBrainz takes one question a second.
 - What it does not know stays as it is, unless it is searched for by name, its
   wrong tags are removed or it goes into the trash.
 - A song's old tags all go, but for the comment: also those no field is for,

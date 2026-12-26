@@ -14,10 +14,12 @@ import {
   findSongs,
   getAcoustId,
   listenToSongs,
+  loadRelease,
   readTags,
   searchSong,
   type FoundSong,
   type HeardSounds,
+  type ReleaseMatch,
   type SongAlbums,
   type SongOption,
   type TagFile,
@@ -36,6 +38,7 @@ vi.mock('@/services/connect/tagging', async (importActual) => ({
   readTags: vi.fn(),
   getAcoustId: vi.fn(),
   listenToSongs: vi.fn(),
+  loadRelease: vi.fn(),
   findSongs: vi.fn(),
   searchSong: vi.fn(),
   fetchEditionCover: vi.fn().mockResolvedValue(''),
@@ -228,6 +231,30 @@ describe('TagSongsView', () => {
     expect(wrapper.text()).toContain(t('tagging.single.sum.double', { n: 1 }, 1))
     await show(0)
     expect(detail().text()).toContain(t('tagging.match.completes', { n: 3, total: 12 }))
+  })
+
+  it('shows the tracks of an album without choosing it, asked for only then', async () => {
+    const track = (id: string, title: string) => ({ id, title, disc: 1, number: '1', artist: 'A' })
+    vi.mocked(loadRelease).mockResolvedValue({
+      release: { artist: 'A', label: 'Harbour Records' },
+      tracks: [track('t', 'Song'), track('u', 'Lanterns')],
+      there: { u: { id: 'x' } },
+    } as unknown as ReleaseMatch)
+    await open()
+    expect(loadRelease).not.toHaveBeenCalled()
+    await detail()
+      .find(`[title="${t('tagging.single.tracks')}"]`)
+      .trigger('click')
+    await flushPromises()
+    expect(loadRelease).toHaveBeenCalledWith(
+      expect.objectContaining({ release: 'r3', chosen: { b: 't' } }),
+    )
+    expect(detail().text()).toContain('Harbour Records')
+    const tracks = detail().findAll('ol li')
+    expect(tracks.map((one) => one.attributes('aria-current'))).toEqual(['true', undefined])
+    const ticked = tracks.map((one) => one.find(`[title="${t('tagging.fit.say.there')}"]`).exists())
+    expect(ticked).toEqual([false, true])
+    expect(row(1).props('choice')).toEqual({ kind: 'open' })
   })
 
   it('finds a song by its name where nobody knows its sound', async () => {

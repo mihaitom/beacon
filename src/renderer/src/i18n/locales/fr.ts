@@ -855,6 +855,7 @@ export default {
         'Ces morceaux sont déjà dans votre bibliothèque sous leur vrai nom : les fichiers aux mauvais tags sont donc en trop.',
       trashAll: 'Mettre un morceau à la corbeille | Mettre {n} morceaux à la corbeille',
       staysOpen: 'Laissez Beacon ouvert pendant ce temps, vous pouvez continuer à choisir ici',
+      tracks: 'Liste des titres',
       whichSong: 'Quel morceau est-ce ?',
       whichAlbum: 'De quel album ?',
       entries: '{n} entrée sur {total} chez AcoustID | {n} entrées sur {total} chez AcoustID',

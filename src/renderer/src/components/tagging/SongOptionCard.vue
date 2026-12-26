@@ -7,7 +7,7 @@
   >
     <release-thumb :release="option.release" />
     <span class="song-option__text">
-      <span class="text-body-medium song-option__title">{{ option.album }}</span>
+      <span class="text-body-medium song-option__title">{{ name }}</span>
       <span class="text-body-small text-medium-emphasis">{{ about }}</span>
       <span v-if="double" class="text-body-small text-warning" :title="double">
         {{ $t('tagging.single.twice', { file: fileName(double) }) }}
@@ -28,7 +28,7 @@ import { formatDuration } from '@/services/library/songFormat'
 import { fileName } from '@/services/library/tagEditing'
 import ReleaseThumb from './ReleaseThumb.vue'
 
-/** An album a song came out on, and what the library has of it. */
+/** An album a song came out on, by its main artist, and what the library has of it. */
 export default {
   name: 'SongOptionCard',
   components: { ReleaseThumb },
@@ -39,12 +39,15 @@ export default {
     picked: { type: Boolean, default: false },
   },
   computed: {
+    name(): string {
+      const { albumArtist, album } = this.option
+      return [albumArtist, album].filter(Boolean).join(' - ')
+    },
     about(): string {
-      const { title, albumArtist, artist, date, types } = this.option
+      const { title, date, types } = this.option
       const named = this.song.endsWith(` - ${title}`) ? '' : title
-      const by = albumArtist === artist ? '' : albumArtist
       const kind = types.map((type) => releaseTypeName(type, this.$t, this.$te)).join(' + ')
-      return [named, by, date.slice(0, 4), kind].filter(Boolean).join(' · ')
+      return [named, date.slice(0, 4), kind].filter(Boolean).join(' · ')
     },
     double(): string {
       return this.option.there?.double ?? ''

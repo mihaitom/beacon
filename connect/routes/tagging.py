@@ -107,6 +107,10 @@ class TaggedFile(BaseModel):
 Files = Annotated[list[TaggedFile], Field(min_length=1, max_length=_MAX_FILES)]
 
 
+# Other songs known to have wrong tags, which say nothing about what is there.
+Beside = Annotated[list[SongId], Field(default_factory=list, max_length=_MAX_BESIDE)]
+
+
 class MatchRequest(BaseModel):
     files: Files
     artist: Text = ""
@@ -120,10 +124,7 @@ class ReleaseRequest(BaseModel):
     files: Files
     chosen: dict[SongId, Text | None] = Field(default_factory=dict, max_length=_MAX_FILES)
     sounds: Sounds = Field(default_factory=dict)
-
-
-# Other songs known to have wrong tags, which say nothing about what is there.
-Beside = Annotated[list[SongId], Field(default_factory=list, max_length=_MAX_BESIDE)]
+    beside: Beside
 
 
 class SongsRequest(BaseModel):
@@ -302,7 +303,8 @@ async def release(req: ReleaseRequest, session: SessionState = Depends(_administ
     shown = await asyncio.to_thread(
         tag_match.compared, found, _files(req.files), req.chosen, _sounds(req.sounds)
     )
-    songs = await _songs_there(session, found["id"], [f.id for f in req.files])
+    without = tag_match._once([f.id for f in req.files] + req.beside)
+    songs = await _songs_there(session, found["id"], without)
     return shown | {"there": tag_match.tracks_there(found, songs)}
 
 

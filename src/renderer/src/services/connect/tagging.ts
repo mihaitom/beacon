@@ -498,6 +498,8 @@ export function loadRelease(request: {
   /** The administrator's own choices: a track's id, or null for none. */
   chosen?: Record<string, string | null>
   sounds?: HeardSounds
+  /** Other songs with wrong tags, which do not count as being there. */
+  beside?: string[]
 }): Promise<ReleaseMatch> {
   return fetchConnect<ReleaseMatch>('/own-library/tagging/release', {
     method: 'POST',

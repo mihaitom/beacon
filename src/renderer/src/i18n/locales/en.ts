@@ -842,6 +842,7 @@ export default {
         'These songs are already in your library under their right name, so the files with the wrong tags are one too many.',
       trashAll: 'Move one to the trash | Move {n} to the trash',
       staysOpen: 'Keep Beacon open meanwhile, you can go on choosing here',
+      tracks: 'Track list',
       whichSong: 'Which song is it?',
       whichAlbum: 'From which album?',
       entries: '{n} of {total} entry at AcoustID | {n} of {total} entries at AcoustID',

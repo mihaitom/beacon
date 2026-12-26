@@ -121,11 +121,11 @@ def test_an_edition_says_which_songs_are_there(client, own_library, library_api,
     # of one, and one the edition has no track for.
     songs = [song("a", 1, 9, uid(2)), song("b", 0, 1), song("c", 1, 1), song("d", 7, 7)]
     answers += [httpx.Response(200, json={}), httpx.Response(200, json={"songs": songs})]
-    body = {"files": FILES, "release": RELEASE}
+    body = {"files": FILES, "release": RELEASE, "beside": ["s2"]}
     there = client.post(f"{URL}/release", json=body).json()["there"]
     assert {track: song["id"] for track, song in there.items()} == {uid(2): "a", uid(1): "b"}
     assert there[uid(1)] == {"id": "b", "title": "b", "path": "b.mp3", "duration": 200}
-    assert json.loads(calls[1]["content"]) == {"release": RELEASE, "without": ["s1"]}
+    assert json.loads(calls[1]["content"]) == {"release": RELEASE, "without": ["s1", "s2"]}
 
     answers += [httpx.Response(200, json={}), httpx.Response(500)]
     assert client.post(f"{URL}/release", json=body).json()["there"] == {}

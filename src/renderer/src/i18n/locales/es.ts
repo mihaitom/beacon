@@ -857,6 +857,7 @@ export default {
         'Estas canciones ya están en tu biblioteca con su nombre correcto, así que los archivos con las etiquetas equivocadas sobran.',
       trashAll: 'Mover una a la papelera | Mover {n} a la papelera',
       staysOpen: 'Deja Beacon abierto mientras tanto, puedes seguir eligiendo aquí',
+      tracks: 'Lista de canciones',
       whichSong: '¿Qué canción es?',
       whichAlbum: '¿De qué álbum?',
       entries: '{n} de {total} entrada en AcoustID | {n} de {total} entradas en AcoustID',

@@ -82,7 +82,7 @@ If MusicBrainz does not know the album, use "Edit by hand".
 
 Open the album under "Edit tags". Beside the edition you see each of your files with its length, and at the top whether it is this album at all. If it is not, choose "Match songs one by one".
 
-Beacon then has AcoustID recognise each song by its sound and suggests the albums it came out on. Click a song in the list to choose: first which song it is, then from which album. Albums you already have come first, with how many of their songs are there, and Beacon tells you if you already have that very song on the album. Where there is any doubt, nothing is chosen for you. For a song AcoustID does not know, you can search by name, remove the wrong tags or move it to the trash. Listen to it first: "Play the whole song" in the player goes on past the excerpt, so you can skip through it.
+Beacon then has AcoustID recognise each song by its sound and suggests the albums it came out on. Click a song in the list to choose: first which song it is, then from which album. The arrow beside an album shows its tracks, and which of them you have. Albums you already have come first, with how many of their songs are there, and Beacon tells you if you already have that very song on the album. Where there is any doubt, nothing is chosen for you. For a song AcoustID does not know, you can search by name, remove the wrong tags or move it to the trash. Listen to it first: "Play the whole song" in the player goes on past the excerpt, so you can skip through it.
 
 Afterwards, choose "Rename files" so that the songs move into folders of their own. Until then they may still show the picture of the old folder. You can undo all of it for 30 days.
 

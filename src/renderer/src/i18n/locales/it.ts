@@ -852,6 +852,7 @@ export default {
         'Questi brani sono già nella tua libreria con il loro nome giusto, quindi i file con i tag sbagliati sono di troppo.',
       trashAll: 'Sposta un brano nel cestino | Sposta {n} brani nel cestino',
       staysOpen: 'Lascia Beacon aperto nel frattempo, qui puoi continuare a scegliere',
+      tracks: 'Elenco dei brani',
       whichSong: 'Che brano è?',
       whichAlbum: 'Di quale album?',
       entries: '{n} di {total} voce su AcoustID | {n} di {total} voci su AcoustID',
