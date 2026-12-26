@@ -24,6 +24,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/sorting"
 	"github.com/mihaitom/beacon/library/internal/soundcheck"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
@@ -114,7 +115,7 @@ func newEnv(t *testing.T) *env {
 	inbox := t.TempDir()
 	imports := importing.New(inbox, st, tagJob, nil, func() {}, func() time.Time { return sc.Status().LastScan }, log)
 	bulk := tagbulk.New(st, tagJob, musicbrainz{}, log)
-	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(bulk).WithSoundCheck(soundcheck.New(st, importing.NewConnect("http://127.0.0.1:1", ""), log)).WithImport(imports).WithScrobbling(fakeTokens{}).WithSetup(Setup{
+	own := New(ctx, sub, st, job, "test", log).WithDuplicates(dupes).WithTrash(trash.New(st, log)).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(bulk).WithSorting(sorting.New(st, tagJob, sorting.Connect{Connect: importing.NewConnect("http://127.0.0.1:1", "")}, log)).WithSoundCheck(soundcheck.New(st, importing.NewConnect("http://127.0.0.1:1", ""), log)).WithImport(imports).WithScrobbling(fakeTokens{}).WithSetup(Setup{
 		MusicRoot:   music,
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
@@ -365,7 +366,18 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /sound-check/start":       {adminOnly, fixed("/sound-check/start", `{"again": false}`)},
 		"POST /sound-check/stop":        {adminOnly, fixed("/sound-check/stop", "")},
 		"POST /sound-check/choose":      {adminOnly, fixed("/sound-check/choose", `{"song": "x", "choice": null}`)},
-		"POST /sound-check/accept":      {adminOnly, fixed("/sound-check/accept", `{"songs": ["x"], "accepted": true}`)},
+		"GET /sorting":                  {adminOnly, fixed("/sorting", "")},
+		"DELETE /sorting":               {adminOnly, fixed("/sorting", "")},
+		"POST /sorting/start": {adminOnly, func(e *env) (string, string) {
+			return "/sorting/start", `{"artist": "` + e.anArtist() + `", "options": {}}`
+		}},
+		"POST /sorting/options":    {adminOnly, fixed("/sorting/options", `{}`)},
+		"POST /sorting/choose":     {adminOnly, fixed("/sorting/choose", `{"songs": [], "choice": "skip"}`)},
+		"POST /sorting/stop":       {adminOnly, fixed("/sorting/stop", "")},
+		"POST /sorting/resume":     {adminOnly, fixed("/sorting/resume", "")},
+		"POST /sorting/write":      {adminOnly, fixed("/sorting/write", "")},
+		"POST /sorting/undo":       {adminOnly, fixed("/sorting/undo", "")},
+		"POST /sound-check/accept": {adminOnly, fixed("/sound-check/accept", `{"songs": ["x"], "accepted": true}`)},
 
 		"GET /import":                  {adminOnly, fixed("/import", "")},
 		"GET /import/albums/{id}":      {adminOnly, func(e *env) (string, string) { return "/import/albums/" + e.arriving(), "" }},
@@ -485,6 +497,15 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 	if code, out := e.do("PUT", "/measure", credentials(admin, adminPw), ""); code != http.StatusNotFound || out["error"] != KeyNotFound {
 		t.Errorf("another method: %d %v", code, out)
 	}
+}
+
+func (e *env) anArtist() string {
+	e.t.Helper()
+	all, err := e.store.Artists(context.Background(), store.Libraries{1})
+	if err != nil || len(all) == 0 {
+		e.t.Fatal("no artist", err)
+	}
+	return all[0].ID
 }
 
 func (e *env) waitIdle() map[string]any {

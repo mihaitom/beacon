@@ -1,0 +1,724 @@
+// Package sorting puts the songs of one artist onto the albums they belong
+// on, by the library's settings (docs/plans/tagging.md, "Sorting an artist's
+// albums").
+//
+// There is one run at a time: every song of the artist, where connect says it
+// belongs (connect/core/song_sort.py), and what became of it. It is kept in
+// the database, so a restart goes on where it was. Every album is written as
+// a change of its own through internal/tagging, with that one's checks,
+// history and undo.
+package sorting
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/importing"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagging"
+)
+
+// The states of a Run.
+const (
+	Looking = "looking"
+	Stopped = "stopped" // with songs not looked up yet
+	Ready   = "ready"
+	Writing = "writing"
+	Undoing = "undoing"
+)
+
+// The states of a Song, "" while nothing was done to it.
+const (
+	Queued  = "queued" // to be written, or taken back
+	Written = "written"
+	Failed  = "failed"
+	Undone  = "undone"
+)
+
+// The Whys used here; connect/core/song_sort.py has the others.
+const (
+	moves   = "moves"
+	alone   = "alone"
+	Strange = "strange" // it sounds like another song than its tags say
+	Gone    = "gone"
+)
+
+// What the administrator can say about a song.
+const (
+	Skip = "skip" // it stays
+	Take = "take" // the other version will do (Place.Maybe)
+)
+
+// Why a song was not written, beside the reasons of internal/tagging.
+const (
+	KeyChanged   = "changed_since"
+	KeyTrackGone = "track_gone"
+	KeyNoCover   = "cover_unreachable"
+	KeyLocked    = "locked"
+)
+
+var (
+	ErrBusy        = errors.New("songs are being written")
+	ErrNothing     = errors.New("the artist has no songs")
+	ErrUnavailable = errors.New("MusicBrainz cannot be asked")
+)
+
+const (
+	// connect answers within three minutes, a second or two a song.
+	lookedUpAtOnce = 20
+	// Songs written are regrouped into their albums after so long at most.
+	regroupWithin = 5 * time.Minute
+)
+
+// Options are what the administrator sets for a run.
+type Options struct {
+	// Compilations is dissolve, equal or gather, "" as the settings say.
+	Compilations string `json:"compilations"`
+	// Whole takes apart what is mostly there as well.
+	Whole bool `json:"whole"`
+	// Alone names the album for songs that came out on compilations only, ""
+	// to leave them on as few of those as possible.
+	Alone string `json:"alone"`
+}
+
+// Song is a song of the run, as the page gets it.
+type Song struct {
+	ID       string  `json:"id"`
+	Title    string  `json:"title"`
+	Artist   string  `json:"artist"`
+	AlbumID  string  `json:"albumId"`
+	Album    string  `json:"album"`
+	CoverArt string  `json:"coverArt"`
+	Duration float64 `json:"duration"`
+	Release  string  `json:"release"`
+	Place
+	Choice   string `json:"choice"`
+	State    string `json:"state"`
+	Error    string `json:"error"`
+	Detail   string `json:"detail"`
+	ChangeID string `json:"changeId"`
+
+	looked bool
+	rev    uint64
+}
+
+// kept is a Song in the database.
+type kept struct {
+	Song
+	Looked bool `json:"looked"`
+}
+
+// goal is where a song goes, "" for nowhere, and the track there, nil for the
+// album of those set aside.
+func (s *Song) goal() (string, *Target) {
+	switch {
+	case s.Choice == Skip:
+	case s.Choice == Take && s.Maybe != nil:
+		return s.Maybe.Release, s.Maybe
+	case s.Why == moves && s.To != nil:
+		return s.To.Release, s.To
+	case s.Why == alone && s.By != nil:
+		return alone + " " + cmp.Or(s.By.ID, s.By.Name), nil
+	}
+	return "", nil
+}
+
+func (s *Song) open() bool { return s.State != Queued && s.State != Written }
+
+// Run is all of it.
+type Run struct {
+	ID        string  `json:"id"`
+	CreatedAt int64   `json:"createdAt"`
+	ArtistID  string  `json:"artistId"`
+	Artist    string  `json:"artist"`
+	Options   Options `json:"options"`
+	// Compilations is what became of Options.Compilations.
+	Compilations string `json:"compilations"`
+	State        string `json:"state"`
+	Looked       int    `json:"looked"`
+	Total        int    `json:"total"`
+	// Done and Doing are the songs of a writing or an undo.
+	Done  int `json:"done"`
+	Doing int `json:"doing"`
+	// Waiting for an answer that did not come.
+	Waiting bool `json:"waiting"`
+	// Rev names this state. Full is false for only what changed since one.
+	Rev   string  `json:"rev"`
+	Full  bool    `json:"full"`
+	Songs []*Song `json:"songs"`
+}
+
+// Rules are the API's: when files may be written, and how a refusal is named
+// to the app.
+type Rules struct {
+	Guard tagging.Guard
+	Busy  func(error) bool
+	Name  func(error) (key, detail string)
+}
+
+// Job is the run and the worker on it.
+type Job struct {
+	store   *store.Store
+	tagging *tagging.Job
+	sorter  Sorter // nil without connect
+	log     *slog.Logger
+	rules   Rules
+
+	mu    sync.Mutex
+	run   *Run
+	at    map[string]*Song
+	rev   uint64
+	nonce string
+	// epoch is another one whenever an answer still to come is of no use.
+	epoch  int
+	cancel context.CancelFunc
+	// active: an album is being written at this moment.
+	active bool
+
+	// The worker's alone.
+	ungrouped time.Time // since when, zero for none
+
+	wake     chan struct{}
+	patience time.Duration // before the library is asked again
+	pause    time.Duration // before MusicBrainz is
+}
+
+// New is a job without a run until Load.
+func New(s *store.Store, t *tagging.Job, sorter Sorter, log *slog.Logger) *Job {
+	return &Job{store: s, tagging: t, sorter: sorter, log: log, at: map[string]*Song{}, nonce: store.NewID(),
+		wake: make(chan struct{}, 1), patience: time.Second, pause: 20 * time.Second}
+}
+
+// WithRules is needed before Run.
+func (j *Job) WithRules(r Rules) *Job {
+	j.rules = r
+	return j
+}
+
+// Load takes up the run there was.
+func (j *Job) Load(ctx context.Context) error {
+	r, songs, err := j.store.LoadSortRun(ctx)
+	if err != nil || r == nil {
+		return err
+	}
+	var run Run
+	if err := json.Unmarshal(r.Shown, &run); err != nil {
+		return err
+	}
+	for _, row := range songs {
+		var k kept
+		if err := json.Unmarshal(row.Shown, &k); err != nil {
+			return err
+		}
+		k.Song.looked = k.Looked
+		run.Songs = append(run.Songs, &k.Song)
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.begin(&run)
+	return nil
+}
+
+// begin makes run the one there is. mu is held.
+func (j *Job) begin(run *Run) {
+	j.outdate()
+	j.run, j.at, j.nonce, j.rev = run, map[string]*Song{}, store.NewID(), 0
+	if run != nil {
+		run.Waiting = false
+		for _, s := range run.Songs {
+			j.at[s.ID] = s
+		}
+	}
+}
+
+func (j *Job) outdate() {
+	j.epoch++
+	if j.cancel != nil {
+		j.cancel()
+	}
+}
+
+func rowOf(s *Song) (store.SortRunSong, error) {
+	shown, err := json.Marshal(kept{*s, s.looked})
+	return store.SortRunSong{ID: s.ID, Shown: shown}, err
+}
+
+func runRow(r *Run) (store.SortRun, error) {
+	bare := *r
+	bare.Songs = nil
+	shown, err := json.Marshal(bare)
+	return store.SortRun{ID: r.ID, CreatedAt: r.CreatedAt, Shown: shown}, err
+}
+
+// save keeps the run and the songs changed. mu is held. In memory they are
+// changed even when the database refuses: what was written into files is so
+// either way.
+func (j *Job) save(ctx context.Context, songs ...*Song) error {
+	j.rev++
+	rows := make([]store.SortRunSong, len(songs))
+	for i, s := range songs {
+		s.rev = j.rev
+		var err error
+		if rows[i], err = rowOf(s); err != nil {
+			return err
+		}
+	}
+	run, err := runRow(j.run)
+	if err != nil {
+		return err
+	}
+	return j.store.SaveSortRun(context.WithoutCancel(ctx), run, rows)
+}
+
+func (j *Job) poke() {
+	select {
+	case j.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Writing says whether songs are being written or taken back.
+func (j *Job) Writing() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.writing()
+}
+
+func (j *Job) writing() bool {
+	return j.active || (j.run != nil && (j.run.State == Writing || j.run.State == Undoing))
+}
+
+// Start sorts the songs of an artist, in place of any run before.
+func (j *Job) Start(ctx context.Context, artistID, artist string, o Options) error {
+	if j.sorter == nil {
+		return ErrUnavailable
+	}
+	songs, err := j.store.SongsToSort(ctx, artistID, true)
+	if err != nil {
+		return err
+	}
+	if len(songs) == 0 {
+		return ErrNothing
+	}
+	run := &Run{ID: store.NewID(), CreatedAt: time.Now().Unix(), ArtistID: artistID, Artist: artist, Options: o,
+		State: Looking, Total: len(songs)}
+	rows := make([]store.SortRunSong, len(songs))
+	for i, s := range songs {
+		song := &Song{ID: s.ID}
+		song.describe(s)
+		run.Songs = append(run.Songs, song)
+		if rows[i], err = rowOf(song); err != nil {
+			return err
+		}
+	}
+	row, err := runRow(run)
+	if err != nil {
+		return err
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.writing() {
+		return ErrBusy
+	}
+	if err := j.store.ReplaceSortRun(ctx, &row, rows); err != nil {
+		return err
+	}
+	j.begin(run)
+	j.poke()
+	return nil
+}
+
+func (s *Song) describe(now store.SortSong) {
+	s.Title, s.Artist, s.AlbumID, s.Album, s.CoverArt = now.Title, now.Artist, now.AlbumID, now.Album, now.CoverArt
+	s.Duration, s.Release = now.Duration, now.Release
+}
+
+// Discard forgets the run. What it wrote stays, and is in the history.
+func (j *Job) Discard(ctx context.Context) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.writing() {
+		return ErrBusy
+	}
+	if err := j.store.ReplaceSortRun(ctx, nil, nil); err != nil {
+		return err
+	}
+	j.begin(nil)
+	return nil
+}
+
+// change is f on the run there is, if any, unless songs are being written.
+func (j *Job) change(f func(*Run) ([]*Song, error), ctx context.Context) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	switch {
+	case j.run == nil:
+		return nil
+	case j.writing():
+		return ErrBusy
+	}
+	songs, err := f(j.run)
+	if err != nil {
+		return err
+	}
+	j.poke()
+	return j.save(ctx, songs...)
+}
+
+// SetOptions sorts the songs anew that are not written.
+func (j *Job) SetOptions(ctx context.Context, o Options) error {
+	return j.change(func(r *Run) ([]*Song, error) {
+		j.outdate()
+		r.Options = o
+		if r.State == Ready {
+			r.State = Looking
+		}
+		return nil, nil
+	}, ctx)
+}
+
+// Resume goes on after Stop.
+func (j *Job) Resume(ctx context.Context) error {
+	return j.change(func(r *Run) ([]*Song, error) {
+		if r.State == Stopped {
+			r.State = Looking
+		}
+		return nil, nil
+	}, ctx)
+}
+
+// Choose says something about songs, "" to take it back.
+func (j *Job) Choose(ctx context.Context, songs []string, choice string) error {
+	return j.change(func(*Run) ([]*Song, error) {
+		var changed []*Song
+		for _, id := range songs {
+			if s := j.at[id]; s != nil && s.open() && s.Choice != choice && (choice != Take || s.Maybe != nil) {
+				s.Choice = choice
+				changed = append(changed, s)
+			}
+		}
+		return changed, nil
+	}, ctx)
+}
+
+// Write moves the songs that have somewhere to go.
+func (j *Job) Write(ctx context.Context) error {
+	return j.queue(ctx, Writing, func(s *Song) bool {
+		goal, _ := s.goal()
+		return goal != "" && s.open()
+	})
+}
+
+// Undo takes back all the run has written.
+func (j *Job) Undo(ctx context.Context) error {
+	return j.queue(ctx, Undoing, func(s *Song) bool { return s.State == Written && s.ChangeID != "" })
+}
+
+func (j *Job) queue(ctx context.Context, state string, which func(*Song) bool) error {
+	return j.change(func(r *Run) ([]*Song, error) {
+		var some []*Song
+		for _, s := range r.Songs {
+			if r.State == Ready && which(s) {
+				s.State, s.Error, s.Detail = Queued, "", ""
+				some = append(some, s)
+			}
+		}
+		if len(some) > 0 {
+			r.State, r.Done, r.Doing = state, 0, len(some)
+		}
+		return some, nil
+	}, ctx)
+}
+
+// Stop holds the looking up, or the writing after the album at hand.
+func (j *Job) Stop(ctx context.Context) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil {
+		return nil
+	}
+	var changed []*Song
+	switch j.run.State {
+	case Looking:
+		j.outdate()
+		j.run.State = Stopped
+	case Writing, Undoing:
+		if j.cancel != nil {
+			j.cancel() // only what is asked, never a file being written
+		}
+		for _, s := range j.run.Songs {
+			if s.State == Queued {
+				s.State = before(j.run.State)
+				changed = append(changed, s)
+			}
+		}
+		j.run.State = Ready
+	}
+	j.run.Waiting = false
+	return j.save(ctx, changed...)
+}
+
+// before is what a song queued in this state of the run was.
+func before(state string) string {
+	if state == Undoing {
+		return Written
+	}
+	return ""
+}
+
+// Status is the run, or only its songs changed after the state since names;
+// nil without a run.
+func (j *Job) Status(ctx context.Context, since string) (*Run, error) {
+	if err := j.followHistory(ctx); err != nil {
+		return nil, err
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil {
+		return nil, nil
+	}
+	after, full := uint64(0), true
+	if nonce, n, ok := strings.Cut(since, "."); ok && nonce == j.nonce {
+		if v, err := strconv.ParseUint(n, 10, 64); err == nil && v <= j.rev {
+			after, full = v, false
+		}
+	}
+	out := *j.run
+	out.Looked, out.Rev, out.Full, out.Songs = 0, fmt.Sprintf("%s.%d", j.nonce, j.rev), full, []*Song{}
+	for _, s := range j.run.Songs {
+		if s.looked {
+			out.Looked++
+		}
+		if full || s.rev > after {
+			shown := *s
+			out.Songs = append(out.Songs, &shown)
+		}
+	}
+	return &out, nil
+}
+
+// followHistory takes note of what was taken back there.
+func (j *Job) followHistory(ctx context.Context) error {
+	j.mu.Lock()
+	var ids []string
+	if j.run != nil && !j.writing() {
+		for _, s := range j.run.Songs {
+			if s.State == Written && s.ChangeID != "" {
+				ids = append(ids, s.ChangeID)
+			}
+		}
+	}
+	j.mu.Unlock()
+	if len(ids) == 0 {
+		return nil
+	}
+	slices.Sort(ids)
+	undone, err := j.store.TagChangesUndone(ctx, slices.Compact(ids))
+	if err != nil {
+		return err
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil || j.writing() {
+		return nil
+	}
+	var changed []*Song
+	for _, s := range j.run.Songs {
+		if s.State == Written && undone[s.ChangeID] {
+			s.State, s.ChangeID = Undone, ""
+			changed = append(changed, s)
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	return j.save(ctx, changed...)
+}
+
+// Run works until ctx ends.
+func (j *Job) Run(ctx context.Context) {
+	for ctx.Err() == nil {
+		more, wait := j.step(ctx)
+		if more {
+			continue
+		}
+		j.regroup(ctx, true)
+		if !j.ungrouped.IsZero() && wait == 0 {
+			wait = j.pause
+		}
+		var later <-chan time.Time
+		if wait > 0 {
+			later = time.After(wait)
+		}
+		select {
+		case <-ctx.Done():
+		case <-j.wake:
+		case <-later:
+		}
+	}
+}
+
+// step does the next piece of work. more: there may be another; or it is to
+// be tried again after wait, if that is not 0.
+func (j *Job) step(ctx context.Context) (more bool, wait time.Duration) {
+	j.mu.Lock()
+	if j.run == nil || j.sorter == nil || ctx.Err() != nil {
+		j.mu.Unlock()
+		return false, 0
+	}
+	asking, cancel := context.WithCancel(ctx)
+	defer cancel()
+	j.cancel = cancel
+	state, epoch := j.run.State, j.epoch
+	j.mu.Unlock()
+
+	var err error
+	switch state {
+	case Looking:
+		err = j.look(asking, epoch)
+	case Writing:
+		err = j.write(ctx, asking)
+	case Undoing:
+		err = j.undo(ctx)
+	default:
+		return false, 0
+	}
+	stopped := asking.Err() != nil
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run != nil {
+		j.run.Waiting = err != nil && !stopped
+	}
+	if err != nil && !stopped {
+		j.log.Warn("sorting an artist's songs is held up", "err", err)
+		return false, j.pause
+	}
+	return true, 0
+}
+
+// look has the next songs looked up, or all placed once they are.
+func (j *Job) look(ctx context.Context, epoch int) error {
+	var ids []string
+	j.mu.Lock()
+	for _, s := range j.run.Songs {
+		if !s.looked && len(ids) < lookedUpAtOnce {
+			ids = append(ids, s.ID)
+		}
+	}
+	j.mu.Unlock()
+	if len(ids) == 0 {
+		return j.place(ctx, epoch)
+	}
+	songs, err := j.store.SortSongs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	var ask []Asked
+	for _, s := range songs {
+		if !s.Other && s.Recording != "" {
+			ask = append(ask, asked(s))
+		}
+	}
+	if len(ask) > 0 {
+		if err := j.sorter.LookUp(ctx, ask); err != nil {
+			return err
+		}
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.epoch != epoch {
+		return nil
+	}
+	var changed []*Song
+	for _, id := range ids {
+		if s := j.at[id]; s != nil {
+			s.looked = true
+			changed = append(changed, s)
+		}
+	}
+	return j.save(ctx, changed...)
+}
+
+// place decides about all songs not written, together.
+func (j *Job) place(ctx context.Context, epoch int) error {
+	j.mu.Lock()
+	o := j.run.Options
+	var ids []string
+	for _, s := range j.run.Songs {
+		if s.State != Written {
+			ids = append(ids, s.ID)
+		}
+	}
+	j.mu.Unlock()
+	songs, err := j.store.SortSongs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	now := map[string]store.SortSong{}
+	req := PlacesRequest{Compilations: o.Compilations, Whole: o.Whole, Alone: o.Alone != ""}
+	for _, s := range songs {
+		now[s.ID] = s
+		if !s.Other {
+			req.Songs = append(req.Songs, asked(s))
+		}
+	}
+	if req.There, err = j.store.ReleaseTracks(ctx); err != nil {
+		return err
+	}
+	if req.TagPreferences, err = importing.TagPreferences(ctx, j.store); err != nil {
+		return err
+	}
+	placed := &Places{Compilations: o.Compilations}
+	if len(req.Songs) > 0 {
+		if placed, err = j.sorter.Places(ctx, req); err != nil {
+			return err
+		}
+	}
+	have := map[string]int{}
+	for _, r := range req.There {
+		if p, sorted := placed.Places[r[2]]; !sorted || p.Why != moves {
+			have[r[0]]++
+		}
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.epoch != epoch {
+		return nil
+	}
+	var changed []*Song
+	for _, id := range ids {
+		s := j.at[id]
+		n, there := now[id]
+		switch {
+		case !there:
+			s.Place = Place{Why: Gone}
+		case n.Other:
+			s.describe(n)
+			s.Place = Place{Why: Strange}
+		default:
+			s.describe(n)
+			s.Place = placed.Places[id]
+			for _, t := range []*Target{s.To, s.Maybe} {
+				if t != nil {
+					t.Have = have[t.Release]
+				}
+			}
+		}
+		if s.Choice == Take && s.Maybe == nil {
+			s.Choice = ""
+		}
+		changed = append(changed, s)
+	}
+	j.run.State, j.run.Compilations = Ready, placed.Compilations
+	j.log.Info("an artist's songs are sorted", "artist", j.run.Artist, "songs", len(ids))
+	return j.save(ctx, changed...)
+}

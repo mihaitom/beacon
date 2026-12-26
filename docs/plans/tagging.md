@@ -282,6 +282,9 @@ songs somebody tagged as one album they are not from.
   own album. An artist's best-of counts like any album (2026-12-26). One that
   has the very song already is never chosen beforehand (`song_match.Shelves`).
   Another edition of an album there is not recognised as such.
+- The library's settings order the kinds (`song_match.kind_rank`, 2026-12-26):
+  preferred ones first, avoided ones last. Where they say nothing, the artist's
+  own album comes before a compilation. Until then only avoided kinds counted.
 - An album opens to its tracks, label and format (`SongAlbumTracks.vue`), asked
   for only then: MusicBrainz takes one question a second.
 - What it does not know stays as it is, unless it is searched for by name, its
@@ -610,6 +613,37 @@ each album; it showed less, and led to this one anyway.
   was chosen lies with the song's verdict in the library
   (`sound_check.choice`), and goes with the tags it was chosen for.
 - No keys for choosing: digits and arrows are the player's everywhere.
+
+## Sorting an artist's albums
+
+Built 2026-12-26. A button on the artist's page takes all songs on their
+albums, and their songs on compilations of others, and says for each which
+album it belongs on. For songs whose tags are right and only the albums are
+scattered. "Various Artists" and "[Various Artists]" are two artists and are
+sorted apart.
+
+- `connect/core/song_sort.py` decides, by the library's settings: compilations
+  avoided are dissolved, preferred ones gather songs, otherwise they count as
+  albums do. The page can say otherwise for a run.
+- An album at least half there stays, unless "whole" is switched on. Singles
+  give their songs to an album that is there and lacks them.
+- A song on a compilation goes to an album of its artist's that is there, else
+  to the best kind it came out on, where most songs come together.
+- What came out on compilations only goes on as few of them as possible, those
+  that stay anyway first. Or, as a switch, into one album per artist: without
+  a release's id, so a later sorting leaves it alone.
+- MusicBrainz often lists a sampler's track as a recording of its own. Songs
+  without a home are therefore looked for by artist and title too, in their
+  length; with another length they are only suggested. In a sample of 208
+  songs of small samplers 29 moved by their recording alone, 97 with this and
+  the packing together.
+- Looking up takes one to two seconds a song, so `library/internal/sorting`
+  has connect do it in parts of 20, kept for 30 days, and asks for all places
+  together afterwards. The run survives a restart.
+- Written album by album through `internal/tagging`, as one entry of the
+  history. Only what is about the album changes in a file; a song whose
+  release changed since it was sorted is left alone.
+- Not done: ratings of albums that vanish do not move with their songs.
 
 ## Scattered albums
 

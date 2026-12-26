@@ -1,0 +1,559 @@
+<template>
+  <div v-if="allowed" class="sort-artist">
+    <header class="sort-artist__head">
+      <p class="eyebrow-label">{{ $t('tools.sort.title') }}</p>
+      <h1 class="page-title">{{ shownName }}</h1>
+      <p class="text-body-medium text-medium-emphasis sort-artist__intro">
+        {{ $t('tools.sort.intro') }}
+      </p>
+    </header>
+
+    <div v-if="!store.loaded && !store.failed" class="sort-artist__waiting" role="status">
+      <v-progress-circular indeterminate color="primary" :aria-label="$t('common.loading')" />
+    </div>
+    <p v-else-if="store.failed && !store.loaded" class="text-body-medium text-error" role="alert">
+      {{ $t('tools.sort.unreachable') }}
+    </p>
+    <empty-state
+      v-else-if="!store.supported"
+      icon="mdi-folder-music-outline"
+      :title="$t('tools.sort.unsupported')"
+    />
+    <empty-state
+      v-else-if="!run && !artistId"
+      icon="mdi-folder-music-outline"
+      :title="$t('tools.sort.none')"
+    />
+    <template v-else>
+      <section v-if="!(run && writing)" class="beacon-panel sort-artist__options">
+        <h2 class="eyebrow-label panel-title">{{ $t('tools.sort.options') }}</h2>
+        <div class="sort-artist__option">
+          <span class="text-body-medium">{{ $t('tools.sort.compilations') }}</span>
+          <segmented-control
+            :model-value="options.compilations || 'settings'"
+            :options="ways"
+            :label="$t('tools.sort.compilations')"
+            @update:model-value="pickWay"
+          />
+          <p class="text-body-small text-medium-emphasis">
+            {{ $t(`tools.sort.ways.${way || 'settings'}Hint`) }}
+          </p>
+        </div>
+        <v-switch
+          v-if="way === 'dissolve' || !way"
+          :model-value="Boolean(options.alone)"
+          :label="$t('tools.sort.alone')"
+          :messages="$t('tools.sort.aloneHint')"
+          color="primary"
+          density="compact"
+          @update:model-value="setOption({ alone: $event ? $t('tools.sort.aloneName') : '' })"
+        />
+        <v-text-field
+          v-if="options.alone"
+          :model-value="options.alone"
+          :label="$t('tools.sort.aloneLabel')"
+          maxlength="60"
+          variant="outlined"
+          density="compact"
+          hide-details
+          class="sort-artist__name"
+          @change="rename($event)"
+        />
+        <v-switch
+          :model-value="options.whole"
+          :label="$t('tools.sort.whole')"
+          :messages="$t('tools.sort.wholeHint')"
+          color="primary"
+          density="compact"
+          @update:model-value="setOption({ whole: Boolean($event) })"
+        />
+      </section>
+
+      <p v-if="failure" class="text-body-medium text-error" role="alert">{{ failure }}</p>
+
+      <section v-if="!run" class="beacon-panel sort-artist__start">
+        <p v-if="other" class="text-body-medium">
+          {{ $t(store.writing ? 'tools.sort.otherWrites' : 'tools.sort.other', { name: other }) }}
+        </p>
+        <p class="text-body-medium text-medium-emphasis">{{ $t('tools.sort.takes') }}</p>
+        <div class="sort-artist__buttons">
+          <v-btn
+            color="primary"
+            rounded="pill"
+            prepend-icon="mdi-magnify"
+            :disabled="store.writing"
+            :loading="sending"
+            @click="start"
+          >
+            {{ $t('tools.sort.start') }}
+          </v-btn>
+          <v-btn v-if="other" variant="text" rounded="pill" :to="{ name: 'sort-artist' }">
+            {{ $t('tools.sort.showOther', { name: other }) }}
+          </v-btn>
+        </div>
+      </section>
+
+      <template v-else>
+        <tool-progress
+          v-if="run.state !== 'ready'"
+          :title="headline"
+          :line="line"
+          :percent="percent"
+          :bar="run.state !== 'stopped'"
+        >
+          <v-btn
+            v-if="run.state === 'stopped'"
+            color="primary"
+            rounded="pill"
+            :loading="sending"
+            @click="act(() => store.resume())"
+          >
+            {{ $t('tools.sort.resume') }}
+          </v-btn>
+          <v-btn
+            v-else
+            variant="tonal"
+            rounded="pill"
+            prepend-icon="mdi-stop"
+            :loading="sending"
+            @click="act(() => store.stop())"
+          >
+            {{ $t('importing.stop') }}
+          </v-btn>
+        </tool-progress>
+
+        <template v-if="placed">
+          <div class="sort-artist__groups">
+            <v-chip
+              v-for="{ key, count } in groups"
+              :key="key"
+              :variant="key === group ? 'flat' : 'tonal'"
+              :color="key === group ? 'primary' : undefined"
+              :aria-pressed="key === group"
+              @click="openGroup(key)"
+            >
+              {{ $t(`tools.sort.groups.${key}`) }}
+              <strong class="sort-artist__count">{{ $n(count) }}</strong>
+            </v-chip>
+          </div>
+          <p v-if="hint" class="text-body-medium text-medium-emphasis sort-artist__intro">
+            {{ hint }}
+            <router-link
+              v-if="group === 'there'"
+              :to="{ name: 'tools', params: { tool: 'duplicates' } }"
+            >
+              {{ $t('tools.sort.toDuplicates') }}
+            </router-link>
+          </p>
+          <div v-if="group" class="beacon-panel beacon-panel--flush">
+            <template v-if="group === 'moves'">
+              <sort-album-row
+                v-for="album in albums.slice(0, limit)"
+                :key="album.key"
+                :album="album"
+                :alone-name="run.options.alone"
+                :locked="writing || sending"
+                @skip="skip"
+              />
+            </template>
+            <template v-else>
+              <work-row
+                v-for="song in grouped[group].slice(0, limit)"
+                :key="song.id"
+                :name="`${song.artist} - ${song.title}`"
+                :line="$t('tools.sort.on', { album: song.album })"
+                :state="stateOf(song)"
+                :refusal="refusalOf(song)"
+                :to="{ name: 'album-detail', params: { id: song.albumId } }"
+              >
+                <template v-if="group === 'maybe'" #action>
+                  <v-btn
+                    :variant="song.choice === 'take' ? 'flat' : 'tonal'"
+                    :color="song.choice === 'take' ? 'primary' : undefined"
+                    :aria-pressed="song.choice === 'take'"
+                    :disabled="writing || sending"
+                    rounded="pill"
+                    size="small"
+                    @click="choose([song.id], song.choice === 'take' ? '' : 'take')"
+                  >
+                    {{ $t(`tools.sort.${song.choice === 'take' ? 'taken' : 'take'}`) }}
+                  </v-btn>
+                </template>
+              </work-row>
+            </template>
+          </div>
+          <v-btn
+            v-if="listed > limit"
+            variant="tonal"
+            rounded="pill"
+            class="sort-artist__more"
+            @click="limit += step"
+          >
+            {{ $t('tools.sort.more', { n: $n(listed - limit) }) }}
+          </v-btn>
+        </template>
+      </template>
+
+      <footer v-if="run && placed" class="sort-artist__foot">
+        <p class="text-body-medium sort-artist__say" role="status">
+          {{
+            moving
+              ? $t('tools.sort.sum', { n: $n(moving), of: $n(run.total) }, moving)
+              : $t('tools.sort.nothing')
+          }}
+        </p>
+        <v-btn variant="text" rounded="pill" :disabled="writing || sending" @click="discard">
+          {{ $t('tools.sort.discard') }}
+        </v-btn>
+        <v-btn
+          v-if="grouped.done.length"
+          variant="text"
+          rounded="pill"
+          :disabled="writing || sending"
+          @click="undo"
+        >
+          {{ $t('tools.sort.undo') }}
+        </v-btn>
+        <v-btn
+          color="primary"
+          rounded="pill"
+          prepend-icon="mdi-content-save-outline"
+          :disabled="!moving || run.state !== 'ready' || sending"
+          :loading="writing"
+          @click="write"
+        >
+          {{ $t('tools.sort.write', { n: $n(moving) }, moving) }}
+        </v-btn>
+      </footer>
+    </template>
+    <ask-dialog ref="ask" />
+  </div>
+</template>
+
+<script lang="ts">
+import AskDialog from '@/components/AskDialog.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
+import SortAlbumRow from '@/components/tools/SortAlbumRow.vue'
+import ToolProgress from '@/components/tools/ToolProgress.vue'
+import WorkRow from '@/components/tools/WorkRow.vue'
+import type { SortOptions, SortRun, SortSong } from '@/services/connect/artistSort'
+import { describeTagError, describeTagRefusal } from '@/services/connect/tagging'
+import {
+  SORT_GROUPS,
+  isMoving,
+  sortAlbums,
+  sortGroupOf,
+  type SortAlbum,
+  type SortGroup,
+} from '@/services/library/artistSorting'
+import { formatDuration } from '@/services/library/songFormat'
+import { editsTags } from '@/services/library/tagEditing'
+import { useArtistSortStore } from '@/stores/artistSort'
+
+/** Rows shown at once: an artist can have thousands of songs. */
+const STEP = 200
+
+const DEFAULTS: SortOptions = { compilations: '', whole: false, alone: '' }
+
+/** Why a song was not written, where it is no refusal of the tag editor's. */
+const OWN_ERRORS: readonly string[] = [
+  'changed_since',
+  'track_gone',
+  'cover_unreachable',
+  'locked',
+  'gone',
+]
+
+/** The songs of one artist put onto the albums they belong on: how to, what
+ * would move where, and writing it. The library does the work; the page can be
+ * left at any time. */
+export default {
+  name: 'SortArtistView',
+  components: { AskDialog, EmptyState, SegmentedControl, SortAlbumRow, ToolProgress, WorkRow },
+  data() {
+    return {
+      draft: { ...DEFAULTS },
+      picked: null as SortGroup | null,
+      limit: STEP,
+      step: STEP,
+      sending: false,
+      failure: '',
+    }
+  },
+  computed: {
+    allowed(): boolean {
+      return editsTags()
+    },
+    store() {
+      return useArtistSortStore()
+    },
+    /** The artist it was opened for, '' for whatever is under way. */
+    artistId(): string {
+      const { artist } = this.$route.query
+      return typeof artist === 'string' ? artist : ''
+    },
+    run(): SortRun | null {
+      const run = this.store.run as SortRun | null
+      return run && (!this.artistId || run.artistId === this.artistId) ? run : null
+    },
+    /** Whose songs are being sorted instead. */
+    other(): string {
+      return this.run ? '' : (this.store.run?.artist ?? '')
+    },
+    shownName(): string {
+      const { name } = this.$route.query
+      return this.run?.artist ?? (typeof name === 'string' ? name : '')
+    },
+    options(): SortOptions {
+      return this.run?.options ?? this.draft
+    },
+    /** What becomes of compilations, '' while only the settings know. */
+    way(): SortRun['compilations'] {
+      return this.options.compilations || (this.run?.compilations ?? '')
+    },
+    ways(): SegmentedOption[] {
+      return ['settings', 'dissolve', 'equal', 'gather'].map((value) => ({
+        value,
+        title: this.$t(`tools.sort.ways.${value}`),
+      }))
+    },
+    writing(): boolean {
+      return this.store.writing
+    },
+    /** Whether there is a result to show, if an older one while it is made anew. */
+    placed(): boolean {
+      return Boolean(this.run?.songs.some(({ why }) => why))
+    },
+    grouped(): Record<SortGroup, SortSong[]> {
+      const out: Record<SortGroup, SortSong[]> = {
+        failed: [],
+        moves: [],
+        maybe: [],
+        there: [],
+        stays: [],
+        done: [],
+      }
+      for (const song of this.run?.songs ?? []) {
+        const group = sortGroupOf(song)
+        if (group) out[group].push(song)
+      }
+      return out
+    },
+    groups(): { key: SortGroup; count: number }[] {
+      return SORT_GROUPS.map((key) => ({ key, count: this.grouped[key].length })).filter(
+        ({ count }) => count,
+      )
+    },
+    /** The one picked, for as long as anything is in it. */
+    group(): SortGroup | null {
+      const { groups, picked } = this
+      return groups.some(({ key }) => key === picked) ? picked : (groups[0]?.key ?? null)
+    },
+    albums(): SortAlbum[] {
+      return sortAlbums(this.grouped.moves)
+    },
+    listed(): number {
+      if (!this.group) return 0
+      return this.group === 'moves' ? this.albums.length : this.grouped[this.group].length
+    },
+    hint(): string {
+      const key = `tools.sort.hints.${this.group}`
+      return this.$te(key) ? this.$t(key) : ''
+    },
+    moving(): number {
+      return (this.run?.songs ?? []).filter(isMoving).length
+    },
+    headline(): string {
+      const { state, looked, total, done, doing } = this.run!
+      if (state === 'writing' || state === 'undoing')
+        return this.$t(`tools.sort.${state}`, { done: this.$n(done), n: this.$n(doing) })
+      if (state === 'looking' && looked >= total) return this.$t('tools.sort.placing')
+      return this.$t(`tools.sort.${state}`, { done: this.$n(looked), n: this.$n(total) })
+    },
+    line(): string {
+      const { state, waiting } = this.run!
+      if (waiting) return this.$t('tools.sort.waiting')
+      return state === 'stopped' ? '' : this.$t('tools.sort.leave')
+    },
+    percent(): number | null {
+      const { state, looked, total, done, doing } = this.run!
+      if (state === 'writing' || state === 'undoing') return (done / Math.max(1, doing)) * 100
+      return looked >= total ? null : (looked / total) * 100
+    },
+  },
+  watch: {
+    artistId(): void {
+      this.draft = { ...DEFAULTS }
+      this.picked = null
+      this.failure = ''
+    },
+  },
+  created() {
+    if (this.allowed) this.store.watch()
+    else void this.$router.replace({ name: 'home' })
+  },
+  unmounted() {
+    if (this.allowed) this.store.unwatch()
+  },
+  methods: {
+    async act(what: () => Promise<void>): Promise<void> {
+      this.sending = true
+      this.failure = ''
+      try {
+        await what()
+      } catch (error) {
+        console.error('[sorting]', error)
+        this.failure = describeTagError(error, this.$t)
+        void this.store.load()
+      } finally {
+        this.sending = false
+      }
+    },
+    setOption(some: Partial<SortOptions>): void {
+      const options = { ...this.options, ...some }
+      if (this.run) void this.act(() => this.store.setOptions(options))
+      else this.draft = options
+    },
+    pickWay(way: string): void {
+      const compilations = way === 'settings' ? '' : (way as SortOptions['compilations'])
+      this.setOption({ compilations })
+    },
+    rename(event: Event): void {
+      const name = (event.target as HTMLInputElement).value.trim()
+      if (name) this.setOption({ alone: name })
+    },
+    start(): Promise<void> {
+      return this.act(() => this.store.start(this.artistId, this.draft))
+    },
+    openGroup(key: SortGroup): void {
+      this.picked = key
+      this.limit = STEP
+    },
+    choose(songs: string[], choice: SortSong['choice']): Promise<void> {
+      return this.act(() => this.store.choose(songs, choice))
+    },
+    skip(songs: string[], skip: boolean): Promise<void> {
+      return this.choose(songs, skip ? 'skip' : '')
+    },
+    async asked(what: 'write' | 'undo' | 'discard', n: number): Promise<boolean> {
+      const { ask } = this.$refs.ask as InstanceType<typeof AskDialog>
+      return ask({
+        title: this.$t(`tools.sort.ask.${what}`, { n: this.$n(n) }, n),
+        lines: [this.$t(`tools.sort.ask.${what}Text`)],
+        confirm: this.$t(`tools.sort.ask.${what}Yes`),
+        cancel: this.$t('common.cancel'),
+      })
+    },
+    async write(): Promise<void> {
+      if (await this.asked('write', this.moving)) await this.act(() => this.store.write())
+    },
+    async undo(): Promise<void> {
+      if (await this.asked('undo', this.grouped.done.length))
+        await this.act(() => this.store.undo())
+    },
+    async discard(): Promise<void> {
+      if (await this.asked('discard', 1)) await this.act(() => this.store.discard())
+    },
+    stateOf({ why, to, maybe, duration }: SortSong): string {
+      if (this.group === 'maybe' && maybe)
+        return this.$t('tools.sort.otherLength', {
+          album: `${maybe.albumArtist} - ${maybe.album}`,
+          length: formatDuration(maybe.length) ?? '',
+          yours: formatDuration(duration) ?? '',
+        })
+      if (this.group === 'there' && to) return `${to.albumArtist} - ${to.album}`
+      return this.group === 'stays' && why ? this.$t(`tools.sort.why.${why}`) : ''
+    },
+    refusalOf({ state, error, detail }: SortSong): string {
+      if (!error || (state !== 'failed' && state !== 'written')) return ''
+      if (OWN_ERRORS.includes(error)) return this.$t(`tools.sort.errors.${error}`)
+      return describeTagRefusal(error, detail, this.$t)
+    },
+  },
+}
+</script>
+
+<style scoped>
+.sort-artist {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px));
+  padding: 20px 24px 0;
+}
+
+.sort-artist > :not(.sort-artist__foot) {
+  width: 100%;
+  max-width: 1200px;
+}
+
+.sort-artist__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sort-artist__intro {
+  max-width: 80ch;
+}
+
+.sort-artist__waiting {
+  display: grid;
+  place-items: center;
+  padding: 48px;
+}
+
+.sort-artist__options,
+.sort-artist__start,
+.sort-artist__option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.sort-artist__option {
+  gap: 8px;
+}
+
+.sort-artist__name {
+  width: min(100%, 360px);
+  margin-top: 8px;
+}
+
+.sort-artist__buttons,
+.sort-artist__groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sort-artist__count {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sort-artist > .sort-artist__more {
+  align-self: flex-start;
+  width: auto;
+}
+
+.sort-artist__foot {
+  position: sticky;
+  bottom: var(--beacon-sticky-bottom, var(--v-layout-bottom, 0px));
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: auto -24px 0;
+  padding: 12px 28px;
+  border-top: 1px solid var(--beacon-hairline);
+  background: rgb(var(--v-theme-background));
+}
+
+.sort-artist__say {
+  flex: 1 1 200px;
+}
+</style>

@@ -1,0 +1,404 @@
+package sorting
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagbulk"
+	"github.com/mihaitom/beacon/library/internal/tagging"
+)
+
+// agreed: taking albums apart and filling others is what a run is for.
+var agreed = []string{tagging.WarnSplit, tagging.WarnMerge}
+
+var errHalted = errors.New("called off")
+
+// outcome is what became of songs; without a key they are written.
+type outcome struct {
+	songs       []string
+	change      string
+	key, detail string
+}
+
+// batch is the next songs that go to one album.
+type batch struct {
+	run     string
+	name    string // the album's
+	release string // "" for songs set aside
+	songs   []Song
+}
+
+func (j *Job) next() *batch {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil || j.run.State != Writing {
+		return nil
+	}
+	var b *batch
+	var to string
+	for _, s := range j.run.Songs {
+		if s.State != Queued {
+			continue
+		}
+		goal, target := s.goal()
+		if b == nil {
+			b, to = &batch{run: j.run.ID, name: j.run.Options.Alone}, goal
+			if target != nil {
+				b.name, b.release = target.Album, target.Release
+			}
+		}
+		if goal == to {
+			b.songs = append(b.songs, *s)
+		}
+	}
+	j.active = b != nil
+	return b
+}
+
+// write moves the songs of one album. An error is one to wait for; asking is
+// over with Stop.
+func (j *Job) write(ctx, asking context.Context) error {
+	b := j.next()
+	if b == nil {
+		j.over(ctx)
+		return nil
+	}
+	defer j.idle()
+	outcomes, err := j.move(ctx, asking, b)
+	if errors.Is(err, errHalted) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	j.record(ctx, outcomes, Written)
+	j.regroup(ctx, false)
+	return nil
+}
+
+func (j *Job) idle() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.active = false
+}
+
+// over ends a writing or an undo with nothing left to do.
+func (j *Job) over(ctx context.Context) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil || (j.run.State != Writing && j.run.State != Undoing) {
+		return
+	}
+	j.run.State = Ready
+	if err := j.save(ctx); err != nil {
+		j.log.Error("the sorting is not recorded as over", "err", err)
+	}
+}
+
+func (j *Job) record(ctx context.Context, outcomes []outcome, done string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil {
+		return
+	}
+	var changed []*Song
+	for _, o := range outcomes {
+		for _, id := range o.songs {
+			s := j.at[id]
+			if s == nil {
+				continue
+			}
+			s.Error, s.Detail = o.key, o.detail
+			switch {
+			case o.key == "" && done == Undone:
+				s.State, s.ChangeID = Undone, ""
+			case o.key == "":
+				s.State, s.ChangeID = Written, o.change
+			case done == Undone:
+				s.State = Written
+			default:
+				s.State = Failed
+			}
+			changed = append(changed, s)
+		}
+	}
+	j.run.Done += len(changed)
+	if err := j.save(ctx, changed...); err != nil {
+		j.log.Error("songs sorted are not recorded", "err", err)
+	}
+}
+
+func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
+	var ids []string
+	songs := map[string]Song{}
+	for _, s := range b.songs {
+		ids, songs[s.ID] = append(ids, s.ID), s
+	}
+	files, err := j.tagging.Read(ctx, ids, nil)
+	if err != nil {
+		return nil, err
+	}
+	there := map[string]tagging.File{}
+	for _, f := range files {
+		there[f.ID] = f
+	}
+	var out []outcome
+	refuse := func(id, key, detail string) {
+		out = append(out, outcome{songs: []string{id}, key: key, detail: detail})
+	}
+
+	chosen := map[string]Chosen{}
+	for _, s := range b.songs {
+		f, ok := there[s.ID]
+		switch _, target := s.goal(); {
+		case !ok:
+			refuse(s.ID, Gone, "")
+		case f.Locked != "":
+			refuse(s.ID, KeyLocked, f.Locked)
+		case target != nil:
+			chosen[s.ID] = Chosen{Track: target.Track, Title: s.Title, Duration: s.Duration}
+		default:
+			chosen[s.ID] = Chosen{}
+		}
+	}
+	if len(chosen) == 0 {
+		return out, nil
+	}
+
+	fields := map[string]map[string][]string{}
+	var release *Fields
+	if b.release == "" {
+		for id := range chosen {
+			fields[id] = setAside(songs[id].By, b.name, there[id].Fields)
+		}
+	} else {
+		release, err = j.sorter.Fields(asking, b.release, chosen)
+		switch {
+		case errors.Is(err, ErrGone):
+			release = &Fields{}
+		case err != nil:
+			return nil, stopped(asking, err)
+		}
+		fields = release.Fields
+	}
+
+	req := tagging.Request{Name: b.name, Confirm: agreed, Later: true, Batch: b.run}
+	moved, already := outcome{}, outcome{}
+	for _, id := range slices.Sorted(maps.Keys(chosen)) {
+		f := there[id]
+		if len(fields[id]) == 0 {
+			refuse(id, KeyTrackGone, "")
+			continue
+		}
+		changes := tagbulk.Moved(f.Fields, fields[id])
+		switch {
+		case len(changes) == 0: // written before a restart, or by hand
+			already.songs = append(already.songs, id)
+		case !strings.EqualFold(strings.Join(f.Fields["mb_release"], ""), songs[id].Release):
+			refuse(id, KeyChanged, "")
+		default:
+			moved.songs = append(moved.songs, id)
+			req.Changes = append(req.Changes, tagging.Change{ID: id, Revision: f.Revision, Fields: changes,
+				Loose: slices.Collect(maps.Keys(changes))})
+		}
+	}
+	if len(already.songs) > 0 {
+		out = append(out, already)
+	}
+	if len(moved.songs) == 0 {
+		return out, nil
+	}
+
+	// The old cover is another album's: none is better.
+	req.CoverRemove = true
+	if release != nil {
+		r := release.Release
+		picture, err := j.sorter.Cover(asking, r.ID, r.ReleaseGroup, r.Artist, r.Title)
+		if err != nil {
+			if asking.Err() != nil {
+				return nil, stopped(asking, err)
+			}
+			j.log.Warn("an album is left as its cover cannot be had now", "album", b.name, "err", err)
+			moved.key = KeyNoCover
+			return append(out, moved), nil
+		}
+		if picture != nil {
+			if req.Cover, err = j.tagging.KeepCover(picture); err != nil {
+				j.log.Warn("an album is written without its cover", "album", b.name, "err", err)
+			}
+			req.CoverRemove = req.Cover == ""
+		}
+	}
+	id, err := j.patiently(ctx, asking, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, guard, req) })
+	switch {
+	case errors.Is(err, errHalted) || ctx.Err() != nil:
+		return nil, errHalted
+	case errors.Is(err, tagging.ErrNothing):
+		return append(out, moved), nil
+	case err != nil:
+		j.log.Warn("songs not put onto their album", "album", b.name, "err", err)
+		moved.key, moved.detail = j.rules.Name(err)
+		return append(out, moved), nil
+	}
+	return append(out, j.settled(ctx, id, moved)...), nil
+}
+
+// settled is what came of a change that is over.
+func (j *Job) settled(ctx context.Context, id string, all outcome) []outcome {
+	if j.ungrouped.IsZero() {
+		j.ungrouped = time.Now()
+	}
+	all.change = id
+	c, err := j.store.TagChangeByID(ctx, id)
+	if err == nil && c.State == store.TagDone {
+		return []outcome{all}
+	}
+	var files []store.TagChangeFile
+	if err == nil {
+		files, err = j.store.TagChangeFiles(ctx, id)
+	}
+	if err != nil {
+		all.key, all.detail = j.rules.Name(err)
+		return []outcome{all}
+	}
+	written, left := outcome{change: id}, outcome{key: c.Error, detail: c.Detail}
+	if left.key == "" {
+		left.key = tagging.KeyFailed
+	}
+	done := map[string]bool{}
+	for _, f := range files {
+		done[f.SongID] = done[f.SongID] || f.Written
+	}
+	for _, song := range all.songs {
+		if done[song] {
+			written.songs = append(written.songs, song)
+		} else {
+			left.songs = append(left.songs, song)
+		}
+	}
+	return []outcome{written, left}
+}
+
+func stopped(asking context.Context, err error) error {
+	if asking.Err() != nil {
+		return errHalted
+	}
+	return err
+}
+
+// setAside are the tags of a song on the album of its artist's that holds
+// those out on compilations only.
+func setAside(artist *Artist, album string, has map[string][]string) map[string][]string {
+	out := map[string][]string{"album": {album}, "albumartist": {artist.Name}, "albumartists": {artist.Name}}
+	if artist.ID != "" {
+		out["mb_albumartist"] = []string{artist.ID}
+	}
+	if artist.Sort != "" {
+		out["albumartistsort"] = []string{artist.Sort}
+	}
+	// The year, as far as it is known: of the song, or else of the compilation.
+	for _, field := range []string{"originaldate", "date"} {
+		if len(has[field]) > 0 {
+			out["date"] = has[field]
+			break
+		}
+	}
+	return out
+}
+
+// undo takes back one change of the run, the last one first.
+func (j *Job) undo(ctx context.Context) error {
+	j.mu.Lock()
+	var o outcome
+	run := ""
+	if j.run != nil && j.run.State == Undoing {
+		run = j.run.ID
+		for _, s := range slices.Backward(j.run.Songs) {
+			if s.State == Queued && (o.change == "" || s.ChangeID == o.change) {
+				o.change, o.songs = s.ChangeID, append(o.songs, s.ID)
+			}
+		}
+	}
+	j.active = len(o.songs) > 0
+	j.mu.Unlock()
+	if len(o.songs) == 0 {
+		j.over(ctx)
+		return nil
+	}
+	defer j.idle()
+	id, err := j.patiently(ctx, ctx, func(guard tagging.Guard) (string, error) {
+		return j.tagging.Undo(ctx, ctx, guard, o.change, agreed, run, true)
+	})
+	switch {
+	case errors.Is(err, errHalted) || ctx.Err() != nil:
+		return nil
+	case errors.Is(err, tagging.ErrUndone), errors.Is(err, tagging.ErrNothingLeft), errors.Is(err, store.ErrNotFound):
+	case err != nil:
+		o.key, o.detail = j.rules.Name(err)
+	default:
+		if j.ungrouped.IsZero() {
+			j.ungrouped = time.Now()
+		}
+		if c, err := j.store.TagChangeByID(ctx, id); err != nil {
+			o.key, o.detail = j.rules.Name(err)
+		} else if c.State != store.TagDone {
+			o.key, o.detail = c.Error, c.Detail
+			if o.key == "" {
+				o.key = tagging.KeyFailed
+			}
+		}
+	}
+	j.record(ctx, []outcome{o}, Undone)
+	j.regroup(ctx, false)
+	return nil
+}
+
+// regroup makes up for what writing left for later: when due, or at once
+// with nothing more to write.
+func (j *Job) regroup(ctx context.Context, now bool) {
+	if j.ungrouped.IsZero() || ctx.Err() != nil || (!now && time.Since(j.ungrouped) < regroupWithin) {
+		return
+	}
+	switch err := j.tagging.Regroup(ctx, j.rules.Guard); {
+	case err == nil:
+		j.ungrouped = time.Time{}
+	case !j.rules.Busy(err):
+		j.log.Warn("songs sorted are not regrouped yet", "err", err)
+	}
+}
+
+// patiently starts a change once nothing else is under way, and answers when
+// it is over. A scan or a measuring can take hours, so Stop is heard
+// meanwhile.
+func (j *Job) patiently(ctx, asking context.Context, start func(tagging.Guard) (string, error)) (string, error) {
+	for {
+		over := make(chan struct{})
+		id, err := start(func(f func() error) error {
+			defer close(over)
+			return j.rules.Guard(f)
+		})
+		if err == nil {
+			<-over
+			return id, nil
+		}
+		if !j.rules.Busy(err) {
+			return "", err
+		}
+		j.mu.Lock()
+		halted := j.run == nil || (j.run.State != Writing && j.run.State != Undoing)
+		j.mu.Unlock()
+		if halted {
+			return "", errHalted
+		}
+		select {
+		case <-asking.Done():
+			return "", errHalted
+		case <-time.After(j.patience):
+		}
+	}
+}

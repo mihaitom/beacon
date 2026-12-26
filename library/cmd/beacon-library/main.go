@@ -36,6 +36,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/scrobbling"
 	"github.com/mihaitom/beacon/library/internal/similar"
+	"github.com/mihaitom/beacon/library/internal/sorting"
 	"github.com/mihaitom/beacon/library/internal/soundcheck"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/subsonic"
@@ -266,9 +267,11 @@ func run() error {
 	// measuring or writing many albums, which would wait for each scan
 	// (unlessMeasuring).
 	var bulk atomic.Pointer[tagbulk.Job]
+	var sorter atomic.Pointer[sorting.Job]
 	measuringNow := func() bool {
 		b := bulk.Load()
-		return measuring.Status().Running || (b != nil && b.Writing())
+		s := sorter.Load()
+		return measuring.Status().Running || (b != nil && b.Writing()) || (s != nil && s.Writing())
 	}
 	watcher := startWatcher(ctx, log, unlessMeasuring(measuringNow, func() { sc.StartAgain(ctx) }))
 	rewatch := func() { go watcher.watchLibraries(ctx, st) }
@@ -335,9 +338,19 @@ func run() error {
 		log.Error("the albums being tagged are not taken up again", "err", err)
 	}
 	bulk.Store(many)
+	// An artist's songs put onto the albums they belong on.
+	var places sorting.Sorter
+	if cfg.connect != "" && cfg.playsToken != "" {
+		places = sorting.Connect{Connect: importing.NewConnect(cfg.connect, cfg.playsToken)}
+	}
+	sorted := sorting.New(st, tagJob, places, logfmt.Named(log, "lib.tags"))
+	if err := sorted.Load(ctx); err != nil {
+		log.Error("the sorting of an artist's songs is not taken up again", "err", err)
+	}
+	sorter.Store(sorted)
 	// Writes into no file, so nothing has to wait for it.
 	sounds := soundcheck.New(st, matcher, logfmt.Named(log, "lib.sound"))
-	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(many).WithSoundCheck(sounds).WithImport(imports).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
+	own := ownapi.New(ctx, api, st, measuring, version, logfmt.Named(log, "lib.api")).WithDuplicates(dupes).WithTrash(trashJob).WithTakeIn(taking).WithTagging(tagJob).WithTagBulk(many).WithSorting(sorted).WithSoundCheck(sounds).WithImport(imports).WithScrobbling(scrobbler.Client).OnSettingsChanged(lookups.Wake).WithSetup(ownapi.Setup{
 		MusicRoot: cfg.musicFolder,
 		StartScan: func() {
 			sc.StartAgain(ctx)
@@ -374,6 +387,7 @@ func run() error {
 	rewatch()
 	// After the first scan has started, which it would keep out for hours.
 	go many.Run(ctx)
+	go sorted.Run(ctx)
 	go sounds.Run(ctx)
 	// After the first scan has started: emptying first would have it
 	// refused, and the scan would wait for the next hour. Refused now

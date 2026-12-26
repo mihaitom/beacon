@@ -1,0 +1,141 @@
+"""routes/library_sort.py - what the library asks when it puts an artist's
+songs onto the albums they belong on (library/internal/sorting).
+
+  POST /library-sort/look-up   what some songs came out on, to be kept
+  POST /library-sort/places    where each of all songs belongs
+  POST /library-sort/fields    a release's tags for the songs that go there
+
+MusicBrainz takes an hour for a few thousand songs, so the library has them
+looked up in small parts first. `places` then finds the answers kept
+(core/recording_cache.py), and is asked again whenever a setting changes.
+"""
+
+import asyncio
+from typing import Annotated
+
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, Field
+
+from core import song_match, song_sort, tag_match
+from routes.library_plays import check_library_token
+from routes.tagging import Files, HeardSound, SongId, Text, _files
+
+router = APIRouter(prefix="/library-sort")
+
+# The library waits three minutes for an answer.
+_MAX_LOOKED_UP = 50
+_MAX_SONGS = 50_000
+_MAX_THERE = 1_000_000
+
+
+class SortedSong(BaseModel):
+    id: SongId
+    release: Text = ""
+    recording: Text = ""
+    duration: float = Field(default=0, ge=0, allow_inf_nan=False)
+    # Only where it is what the tags say.
+    sound: HeardSound | None = None
+
+
+class LookUpRequest(BaseModel):
+    songs: list[SortedSong] = Field(min_length=1, max_length=_MAX_LOOKED_UP)
+
+
+class PlacesRequest(BaseModel):
+    songs: list[SortedSong] = Field(min_length=1, max_length=_MAX_SONGS)
+    # Everything the library has: release, track and song of each.
+    there: list[tuple[Text, Text, SongId]] = Field(default_factory=list, max_length=_MAX_THERE)
+    tagPreferences: dict = Field(default_factory=dict)
+    # "" goes by the preferences.
+    compilations: Annotated[str, Field(pattern="^(dissolve|equal|gather)?$")] = ""
+    whole: bool = False
+    alone: bool = False
+
+
+class FieldsRequest(BaseModel):
+    release: Text
+    files: Files
+    chosen: dict[SongId, Text] = Field(max_length=500)
+
+
+def _song(song: SortedSong) -> song_sort.Song:
+    recording = tag_match.mbid(song.recording)
+    recordings = [recording] if recording else []
+    if song.sound:
+        # The song may be filed under several recordings.
+        same = song_match._one_song(tag_match.Sound(**song.sound.model_dump()))
+        if recording in same:
+            recordings += sorted(same - {recording})
+    return song_sort.Song(song.id, tag_match.mbid(song.release), song.duration, tuple(recordings))
+
+
+async def _looked_up(
+    songs: list[SortedSong], preferences: tag_match.Preferences
+) -> song_sort.Found:
+    try:
+        return await song_sort.look_up([_song(song) for song in songs], preferences)
+    except tag_match.Unavailable as e:
+        raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
+
+
+@router.post("/look-up")
+async def look_up(req: LookUpRequest, x_library_token: str | None = Header(default=None)) -> dict:
+    check_library_token(x_library_token)
+    await _looked_up(req.songs, tag_match.Preferences())
+    return {"songs": len(req.songs)}
+
+
+@router.post("/places")
+async def places(req: PlacesRequest, x_library_token: str | None = Header(default=None)) -> dict:
+    check_library_token(x_library_token)
+    preferences = tag_match.Preferences.of({"tagPreferences": req.tagPreferences})
+    mode = song_sort.Compilations(req.compilations or song_sort.Compilations.of(preferences))
+    found = await _looked_up(req.songs, preferences)
+
+    def sort() -> list[song_sort.Place]:
+        shelves: dict[str, song_sort.Shelf] = {}
+        for release, track, song in req.there:
+            if release := tag_match.mbid(release):
+                shelf = shelves.setdefault(release, song_sort.Shelf())
+                shelf.songs.add(song)
+                if track := tag_match.mbid(track):
+                    shelf.tracks[track] = song
+        return song_sort.sort(
+            found.songs, found.recordings, shelves, preferences, mode, req.whole, req.alone
+        )
+
+    recordings = {song.id: song.recordings for song in found.songs}
+    out = {}
+    for place in await asyncio.to_thread(sort):
+        told: dict = {"why": place.why.value}
+        if place.option:
+            told["to"] = place.option
+        if place.there:
+            told["there"] = place.there
+        if place.why in (song_sort.Why.ALONE, song_sort.Why.BEST) and (
+            maybe := found.maybe.get(place.song)
+        ):
+            told["maybe"] = maybe
+        if place.why is song_sort.Why.ALONE:
+            told["by"] = song_sort.main_artist(found.recordings, recordings[place.song])
+        out[place.song] = told
+    return {"compilations": mode.value, "places": out}
+
+
+@router.post("/fields")
+async def fields(req: FieldsRequest, x_library_token: str | None = Header(default=None)) -> dict:
+    check_library_token(x_library_token)
+    try:
+        release = await tag_match.fetch_release(tag_match.release_id(req.release))
+    except tag_match.ReleaseNotFound as e:
+        raise HTTPException(status_code=404, detail="release_not_found") from e
+    except tag_match.Unavailable as e:
+        raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
+    match = await asyncio.to_thread(tag_match.matched, release, _files(req.files), dict(req.chosen))
+    # A track that is gone would leave its song to a guess.
+    sure = {
+        id: found
+        for id, found in match["fields"].items()
+        if found and match["pairs"][id]["track"] == req.chosen.get(id)
+    }
+    return {"release": match["release"], "fields": sure}

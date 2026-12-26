@@ -1,0 +1,110 @@
+"""Tests for routes/library_sort.py: what the library is told about the songs
+of an artist it puts in order."""
+
+# ruff: noqa: F811 - the shared fixtures imported below are named as parameters
+
+import pytest
+
+from tests.test_library_import import HEADERS, library  # noqa: F401
+from tests.test_song_match import recording
+from tests.test_song_sort import album, sampler, track
+from tests.test_tag_match import (  # noqa: F401
+    RELEASE,
+    SONGS,
+    album_files,
+    musicbrainz,
+    release,
+    uid,
+)
+
+AVOIDED = {"avoidTypes": ["Compilation"]}
+
+
+def song(n, on, **more):
+    return {"id": f"s{n}", "release": uid(on), "recording": uid(n), "duration": 200, **more}
+
+
+@pytest.fixture
+def ask(client, library):
+    def post(path, body, status=200):
+        response = client.post(f"/library-sort/{path}", json=body, headers=HEADERS)
+        assert response.status_code == status, response.text
+        return response.json()
+
+    return post
+
+
+@pytest.mark.parametrize("path", ["look-up", "places", "fields"])
+def test_only_for_the_library(client, library, path):
+    body = {"songs": [{"id": "s1"}], "release": RELEASE, "files": [{"id": "s1"}], "chosen": {}}
+    assert client.post(f"/library-sort/{path}", json=body).status_code == 401
+
+
+def test_songs_looked_up_before_are_placed_without_asking_again(ask, musicbrainz):
+    asked, answers = musicbrainz
+    of = [
+        recording(1, track(sampler(1), 1), track(album(2), 1)),
+        recording(2, track(sampler(1), 2), title="Breakwater"),
+        recording(3, track(album(2), 3)),
+    ]
+    answers["recording"] = {"recordings": of}
+    songs = [song(1, on=1), song(2, on=1)]
+    ask("look-up", {"songs": songs})
+    before = len(asked)
+    body = {
+        "songs": songs,
+        "there": [
+            [uid(1), "", "s1"],
+            [uid(1), "", "s2"],
+            [uid(2), uid(3000), "s3"],
+        ],
+        "tagPreferences": AVOIDED,
+    }
+    answer = ask("places", body)
+    assert answer["compilations"] == "dissolve"
+    assert answer["places"]["s1"]["to"]["release"] == uid(2)
+    assert answer["places"]["s2"] == {"why": "best"}
+    alone = ask("places", body | {"alone": True})["places"]["s2"]
+    assert (alone["why"], alone["by"]["name"]) == ("alone", "The Piers")
+    equal = ask("places", body | {"compilations": "equal"})
+    assert equal["compilations"] == "equal"
+    assert len(asked) == before
+
+
+def test_a_track_that_is_taken_is_named_with_its_song(ask, musicbrainz):
+    musicbrainz[1]["recording"] = {
+        "recordings": [recording(1, track(sampler(1), 1), track(album(2), 1))]
+    }
+    there = [[uid(1), "", "s1"], [uid(2), uid(1000), "s9"]]
+    body = {"songs": [song(1, on=1)], "there": there, "tagPreferences": AVOIDED}
+    place = ask("places", body)["places"]["s1"]
+    assert (place["why"], place["there"]) == ("there", "s9")
+
+
+def test_the_same_song_under_another_recording_counts(ask, musicbrainz):
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, sampler(1)), recording(2, album(2))]}
+    heard = [
+        {"id": uid(n), "title": "Harbour", "artists": [{"id": "", "name": "The Piers"}]}
+        for n in (1, 2)
+    ]
+    sound = {"id": uid(9), "sure": True, "songs": heard}
+    body = {"songs": [song(1, on=1, sound=sound)], "there": [], "tagPreferences": AVOIDED}
+    assert ask("places", body)["places"]["s1"]["to"]["release"] == uid(2)
+
+
+def test_musicbrainz_away_is_asked_again_later(ask, musicbrainz):
+    musicbrainz[1]["recording"] = lambda query: None
+    ask("look-up", {"songs": [song(1, on=1)]}, status=503)
+
+
+def test_the_tags_are_those_of_the_track_chosen(ask, musicbrainz):
+    musicbrainz[1][f"release/{RELEASE}"] = release()
+    files = [{"id": f.id, "title": f.title, "duration": f.duration} for f in album_files()[:2]]
+    first = ask("fields", {"release": RELEASE, "files": files, "chosen": {}})
+    assert first["fields"] == {}
+    ids = [t["id"] for t in release()["media"][0]["tracks"]]
+    chosen = {files[0]["id"]: ids[2], files[1]["id"]: uid(999)}
+    answer = ask("fields", {"release": RELEASE, "files": files, "chosen": chosen})
+    assert list(answer["fields"]) == [files[0]["id"]]
+    assert answer["fields"][files[0]["id"]]["track"] == ["3"]
+    assert answer["release"]["id"] == RELEASE

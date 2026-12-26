@@ -75,6 +75,22 @@ def _option(recording: dict, release: dict, track: dict) -> dict:
     }
 
 
+def kind_rank(release: dict, preferences: Preferences) -> tuple:
+    """How far back an album's kind puts it: by the library's settings, and
+    where those say nothing, the artist's own album before a compilation."""
+    types = tag_match._types(release)
+    wanted = preferences.types
+    # What sets it apart says more than being an album: a compilation is one too.
+    said = [t for t in types[1:] if t in wanted] or [t for t in types[:1] if t in wanted]
+    plain = types[1:] == [] or types[1:] == said
+    return (
+        any(t in preferences.avoid_types for t in types),
+        min(map(wanted.index, said), default=len(wanted)),
+        tag_match._is_various(release) and "Compilation" not in said,
+        not plain,
+    )
+
+
 def _off(length: float, duration: float) -> bool:
     known = length > 0 and duration > 0
     return known and abs(length - duration) > tag_match._LENGTH_TOLERANCE
@@ -106,8 +122,8 @@ def options(
     there: Mapping[str, int] | None = None,
 ) -> list[dict]:
     """The albums and singles with one of the recordings, one edition of
-    each: with a track as long as the file first, then the artist's own album
-    before a compilation, then the earliest. `shared` (_shared) keeps songs of
+    each: with a track as long as the file first, then by their kind
+    (kind_rank), then the earliest. `shared` (_shared) keeps songs of
     one album together: of its editions, the one with most of them. `there`
     are the editions the library has songs of, which come first."""
     there = there or {}
@@ -116,13 +132,10 @@ def options(
         for release, track in _tracks(recording):
             option = _option(recording, release, track)
             off = abs(option["length"] - duration) if option["length"] and duration else None
-            types = option["types"]
             rank = (
                 off is None or off > tag_match._LENGTH_TOLERANCE,
                 release.get("status") not in (None, "Official"),
-                any(t in preferences.avoid_types for t in types),
-                tag_match._is_various(release),
-                len(types) > 1,
+                *kind_rank(release, preferences),
                 # AcoustID files a remix or a radio edit with the song.
                 bool(tag_match._title_key(option["title"])[1]),
                 tag_match._type_rank(release),

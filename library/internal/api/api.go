@@ -20,6 +20,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/loginlimit"
 	"github.com/mihaitom/beacon/library/internal/measure"
+	"github.com/mihaitom/beacon/library/internal/sorting"
 	"github.com/mihaitom/beacon/library/internal/soundcheck"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagbulk"
@@ -64,6 +65,7 @@ type Server struct {
 	imports *importing.Job
 	bulk    *tagbulk.Job
 	sounds  *soundcheck.Job
+	sorting *sorting.Job
 	version string
 	log     *slog.Logger
 	setup   Setup
@@ -272,6 +274,15 @@ func (s *Server) routes() map[string]route {
 		"POST /sound-check/stop":   {adminOnly, s.soundStop},
 		"POST /sound-check/accept": {adminOnly, s.soundAccept},
 		"POST /sound-check/choose": {adminOnly, s.soundChoose},
+		"GET /sorting":             {adminOnly, s.sortingStatus},
+		"DELETE /sorting":          {adminOnly, s.sortingDiscard},
+		"POST /sorting/start":      {adminOnly, s.sortingStart},
+		"POST /sorting/options":    {adminOnly, s.sortingOptions},
+		"POST /sorting/choose":     {adminOnly, s.sortingChoose},
+		"POST /sorting/stop":       {adminOnly, s.sortingStop},
+		"POST /sorting/resume":     {adminOnly, s.sortingResume},
+		"POST /sorting/write":      {adminOnly, s.sortingWrite},
+		"POST /sorting/undo":       {adminOnly, s.sortingUndo},
 
 		"POST /take-in":     {adminOnly, s.takeInStart},
 		"GET /take-in/{id}": {adminOnly, s.takeInDownload},

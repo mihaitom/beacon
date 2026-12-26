@@ -1,0 +1,187 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+)
+
+// SortSong is a song that may belong on another album.
+type SortSong struct {
+	ID        string
+	Title     string
+	Artist    string
+	AlbumID   string
+	Album     string
+	CoverArt  string // its album's
+	Duration  float64
+	Release   string // these at MusicBrainz
+	Recording string
+	// Other: it sounds like another song than its tags say.
+	Other bool
+	// Sound is only what the tags say too.
+	Sound *Sound
+}
+
+// SongsToSort are the songs on albums of the artist, and with elsewhere those
+// by them on compilations of others.
+func (s *Store) SongsToSort(ctx context.Context, artist string, elsewhere bool) ([]SortSong, error) {
+	return s.sortSongs(ctx, `s.album_id IN (SELECT album_id FROM album_artist WHERE artist_id = ?1)
+		OR ?2 AND a.compilation AND EXISTS (SELECT 1 FROM song_artist WHERE song_id = s.id AND artist_id = ?1 AND position = 0)`,
+		artist, elsewhere)
+}
+
+// SortSongs are those named, as they are now.
+func (s *Store) SortSongs(ctx context.Context, ids []string) ([]SortSong, error) {
+	return s.sortSongs(ctx, `s.id IN (SELECT value FROM json_each(?1))`, jsonList(ids))
+}
+
+func (s *Store) sortSongs(ctx context.Context, which string, args ...any) ([]SortSong, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album_id, s.album, a.cover_version, s.duration,
+			lower(s.mbz_album_id), lower(s.mbz_recording_id), coalesce(`+soundsOther+`, 0)
+		FROM song s JOIN album a ON a.id = s.album_id LEFT JOIN sound_check c ON c.song_id = s.id
+		WHERE s.missing = 0 AND (`+which+`)
+		ORDER BY a.order_name, s.album_id, s.disc, s.track, s.path`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SortSong
+	var ids []string
+	for rows.Next() {
+		var song SortSong
+		var version string
+		if err := rows.Scan(&song.ID, &song.Title, &song.Artist, &song.AlbumID, &song.Album, &version, &song.Duration,
+			&song.Release, &song.Recording, &song.Other); err != nil {
+			return nil, err
+		}
+		song.CoverArt = albumCoverID(song.AlbumID, version)
+		out, ids = append(out, song), append(ids, song.ID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sounds, err := s.SoundsAsTagged(ctx, ids)
+	for i := range out {
+		if sound, heard := sounds[out[i].ID]; heard {
+			out[i].Sound = &sound
+		}
+	}
+	return out, err
+}
+
+// ReleaseTracks are the release and its track that every song names, and the
+// song's id, for those that name a release.
+func (s *Store) ReleaseTracks(ctx context.Context) ([][3]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT lower(mbz_album_id), lower(mbz_release_track_id), id FROM song
+		WHERE missing = 0 AND mbz_album_id != ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := [][3]string{}
+	for rows.Next() {
+		var r [3]string
+		if err := rows.Scan(&r[0], &r[1], &r[2]); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// SortRun is a run of internal/sorting as it is kept; Songs are by their id,
+// in the order listed.
+type SortRun struct {
+	ID        string
+	CreatedAt int64
+	Shown     json.RawMessage
+}
+
+type SortRunSong struct {
+	ID    string
+	Shown json.RawMessage
+}
+
+// ReplaceSortRun forgets the one before; a nil run leaves none.
+func (s *Store) ReplaceSortRun(ctx context.Context, r *SortRun, songs []SortRunSong) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM artist_sort_song; DELETE FROM artist_sort`); err != nil {
+		return err
+	}
+	if r != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO artist_sort (id, created_at, shown) VALUES (?, ?, ?)`,
+			r.ID, r.CreatedAt, string(r.Shown)); err != nil {
+			return err
+		}
+	}
+	for i, song := range songs {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO artist_sort_song (song_id, position, shown) VALUES (?, ?, ?)`,
+			song.ID, i, string(song.Shown)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// SaveSortRun keeps the run and those of its songs that changed.
+func (s *Store) SaveSortRun(ctx context.Context, r SortRun, songs []SortRunSong) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE artist_sort SET shown = ? WHERE id = ?`, string(r.Shown), r.ID); err != nil {
+		return err
+	}
+	for _, song := range songs {
+		if _, err := tx.ExecContext(ctx, `UPDATE artist_sort_song SET shown = ? WHERE song_id = ?`, string(song.Shown), song.ID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// LoadSortRun is nil without one.
+func (s *Store) LoadSortRun(ctx context.Context) (*SortRun, []SortRunSong, error) {
+	var r SortRun
+	var shown string
+	err := s.db.QueryRowContext(ctx, `SELECT id, created_at, shown FROM artist_sort`).Scan(&r.ID, &r.CreatedAt, &shown)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	r.Shown = json.RawMessage(shown)
+	rows, err := s.db.QueryContext(ctx, `SELECT song_id, shown FROM artist_sort_song ORDER BY position`)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var songs []SortRunSong
+	for rows.Next() {
+		var song SortRunSong
+		if err := rows.Scan(&song.ID, &shown); err != nil {
+			return nil, nil, err
+		}
+		song.Shown = json.RawMessage(shown)
+		songs = append(songs, song)
+	}
+	return &r, songs, rows.Err()
+}
+
+// ArtistName is ErrNotFound for none.
+func (s *Store) ArtistName(ctx context.Context, id string) (string, error) {
+	var name string
+	err := s.db.QueryRowContext(ctx, `SELECT name FROM artist WHERE id = ?`, id).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return name, err
+}

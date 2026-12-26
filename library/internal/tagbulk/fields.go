@@ -182,3 +182,16 @@ func comparable(field, value string) string {
 	}
 	return value
 }
+
+// Moved are the values that put a song onto the album of match: the album's
+// as match has them, nothing left of the one before, and what match says of
+// the song itself.
+func Moved(has, match map[string][]string) map[string][]string {
+	out := wanted(has, match, All)
+	for _, field := range asOne {
+		if len(clean(field, match[field])) == 0 && len(clean(field, has[field])) > 0 {
+			out[field] = []string{}
+		}
+	}
+	return out
+}

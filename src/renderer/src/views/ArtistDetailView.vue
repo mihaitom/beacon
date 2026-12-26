@@ -18,8 +18,16 @@
       >
         <!-- Only with more than one background to step through - with a
          - single image the button would do nothing. -->
-        <template v-if="canCycleBackground" #controls>
+        <template v-if="canCycleBackground || sortableId" #controls>
           <v-btn
+            v-if="sortableId"
+            icon="mdi-folder-music-outline"
+            variant="text"
+            :title="$t('tools.sort.button')"
+            :to="{ name: 'sort-artist', query: { artist: sortableId, name: artist.name } }"
+          />
+          <v-btn
+            v-if="canCycleBackground"
             icon="mdi-wallpaper"
             variant="text"
             :title="$t('nowPlaying.nextBackground')"
@@ -171,6 +179,7 @@ import { preloadImage } from '@/services/preloadImage'
 import { useFanartStore } from '@/stores/fanart'
 import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
 import { useTakeInStore } from '@/stores/takeIn'
+import { canEditTags } from '@/services/library/tagEditing'
 import { artistIds } from '@/services/library/mergeArtists'
 import { serverOf } from '@/services/serverIds'
 import { toExternalLinkList, type ExternalLinkKey } from '@/components/library/externalArtistLinks'
@@ -256,6 +265,11 @@ export default {
     savableId(): string {
       if (!this.artist) return ''
       return artistIds(this.artist).find((id) => canSaveToDevice([id])) ?? ''
+    },
+    /** The artist's id in the own library, for whoever may write its tags. */
+    sortableId(): string {
+      if (!this.artist) return ''
+      return artistIds(this.artist).find((id) => canEditTags([id])) ?? ''
     },
     takeInRunning(): boolean {
       return !!this.takeInId && useTakeInStore().downloadingAny([this.takeInId])

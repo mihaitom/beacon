@@ -1,0 +1,227 @@
+// An artist's songs sorted onto their albums: what would move is shown, can
+// be left out, and is only written once it is agreed to.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import { i18n } from '@/i18n'
+import type { SortRun, SortSong, SortTarget } from '@/services/connect/artistSort'
+import { useAuthStore } from '@/stores/auth'
+import { useArtistSortStore } from '@/stores/artistSort'
+import SortArtistView from '../SortArtistView.vue'
+
+const vuetify = createVuetify({ components, directives })
+const t = i18n.global.t
+const many = (key: string, n: number, more = {}) =>
+  t(`tools.sort.${key}`, { n: String(n), ...more }, n)
+
+const target = (release: string, more: Partial<SortTarget> = {}): SortTarget => ({
+  release,
+  track: `${release}-1`,
+  title: 'x',
+  length: 200,
+  album: release,
+  albumArtist: 'Patsy',
+  date: '1961',
+  types: ['Album'],
+  of: 11,
+  have: 6,
+  ...more,
+})
+const song = (id: string, more: Partial<SortSong> = {}): SortSong => ({
+  id,
+  title: id,
+  artist: 'Patsy',
+  albumId: 'hits',
+  album: 'Hits',
+  coverArt: '',
+  duration: 200,
+  why: 'moves',
+  to: target('Showcase'),
+  choice: '',
+  state: '',
+  error: '',
+  detail: '',
+  ...more,
+})
+const sortRun = (songs: SortSong[], more: Partial<SortRun> = {}): SortRun => ({
+  id: 'r',
+  artistId: 'va',
+  artist: 'Various Artists',
+  options: { compilations: '', whole: false, alone: 'Single songs' },
+  compilations: 'dissolve',
+  state: 'ready',
+  looked: songs.length,
+  total: songs.length,
+  done: 0,
+  doing: 0,
+  waiting: false,
+  rev: 'x.1',
+  full: true,
+  songs,
+  ...more,
+})
+
+let wrapper: VueWrapper
+let router: Router
+const calls = {
+  start: vi.fn(),
+  setOptions: vi.fn(),
+  choose: vi.fn(),
+  write: vi.fn(),
+  undo: vi.fn(),
+  discard: vi.fn(),
+  stop: vi.fn(),
+  resume: vi.fn(),
+}
+
+async function show(run: SortRun | null, query = '?artist=va&name=Various%20Artists') {
+  const store = useArtistSortStore()
+  store.$patch({ loaded: true, supported: true })
+  store.run = run
+  await router.push(`/tools/tags/sort${query}`)
+  wrapper = mount(SortArtistView, {
+    attachTo: document.body,
+    global: { plugins: [vuetify, i18n, router] },
+  })
+  await flushPromises()
+}
+const buttons = () => [...document.querySelectorAll<HTMLElement>('button, a')]
+async function click(text: string): Promise<void> {
+  const found = buttons().find((b) => b.textContent?.trim() === text)
+  if (!found) throw new Error(`no button "${text}"`)
+  found.click()
+  await flushPromises()
+}
+const open = async (group: string) => {
+  await wrapper
+    .findAll('.v-chip')
+    .find((chip) => chip.text().startsWith(t(`tools.sort.groups.${group}`)))!
+    .trigger('click')
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  useAuthStore().$patch({ isAdmin: true, health: { session_library_beside: true } as never })
+  const store = useArtistSortStore()
+  store.watch = vi.fn()
+  store.unwatch = vi.fn()
+  for (const call of Object.values(calls)) call.mockReset().mockResolvedValue(undefined)
+  Object.assign(store, calls)
+  const page = { template: '<div />' }
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'home', component: page },
+      { path: '/albums/:id', name: 'album-detail', component: page },
+      { path: '/tools/tags/sort', name: 'sort-artist', component: page },
+      { path: '/tools/:tool?', name: 'tools', component: page },
+    ],
+  })
+})
+afterEach(() => {
+  wrapper.unmount()
+  document.body.innerHTML = ''
+})
+
+describe('SortArtistView', () => {
+  it('starts with the options picked for the artist it was opened for', async () => {
+    await show(null)
+    expect(wrapper.text()).toContain('Various Artists')
+    await wrapper.find('input[type="checkbox"]').setValue(true)
+    await click(t('tools.sort.start'))
+    expect(calls.start).toHaveBeenCalledWith('va', {
+      compilations: '',
+      whole: false,
+      alone: t('tools.sort.aloneName'),
+    })
+  })
+
+  it("does not pass another artist's result off as this one's", async () => {
+    await show(sortRun([song('Crazy')], { artistId: 'x', artist: 'Madonna' }))
+    expect(wrapper.text()).toContain(t('tools.sort.other', { name: 'Madonna' }))
+    expect(wrapper.text()).not.toContain('Showcase')
+    expect(calls.start).not.toHaveBeenCalled()
+  })
+
+  it('shows by album what would move, and leaves out what is unticked', async () => {
+    await show(
+      sortRun([song('Crazy'), song('Strange'), song('Alone', { why: 'best', to: undefined })]),
+    )
+    expect(wrapper.text()).toContain('Patsy - Showcase')
+    expect(wrapper.text()).toContain(t('tools.sort.afterwards', { n: '8', of: '11' }))
+    await wrapper.find('.sort-album__open').trigger('click')
+    await wrapper
+      .find(`input[aria-label="${t('importing.pick', { name: 'Crazy' })}"]`)
+      .setValue(false)
+    expect(calls.choose).toHaveBeenCalledWith(['Crazy'], 'skip')
+  })
+
+  it('writes only once that is confirmed', async () => {
+    await show(sortRun([song('Crazy'), song('Strange', { choice: 'skip' })]))
+    await click(many('write', 1))
+    expect(calls.write).not.toHaveBeenCalled()
+    await click(t('common.cancel'))
+    expect(calls.write).not.toHaveBeenCalled()
+    await click(many('write', 1))
+    await click(t('tools.sort.ask.writeYes'))
+    expect(calls.write).toHaveBeenCalledOnce()
+  })
+
+  it('takes another version only when told to', async () => {
+    const maybe = target('Homework', { length: 427 })
+    await show(sortRun([song('Around', { why: 'best', to: undefined, maybe })]))
+    expect(wrapper.text()).toContain(t('tools.sort.nothing'))
+    await click(t('tools.sort.take'))
+    expect(calls.choose).toHaveBeenCalledWith(['Around'], 'take')
+  })
+
+  it('says why a song was not changed', async () => {
+    await show(
+      sortRun([
+        song('Crazy', { state: 'failed', error: 'track_gone' }),
+        song('Strange', { state: 'failed', error: 'denied', detail: 'a/b.mp3\n\n' }),
+      ]),
+    )
+    expect(wrapper.text()).toContain(t('tools.sort.errors.track_gone'))
+    expect(wrapper.text()).toContain('b.mp3')
+  })
+
+  it('takes back what was written, once that is confirmed', async () => {
+    await show(sortRun([song('Crazy', { state: 'written' })]))
+    await click(t('tools.sort.undo'))
+    await click(t('tools.sort.ask.undoYes'))
+    expect(calls.undo).toHaveBeenCalledOnce()
+  })
+
+  it('says that MusicBrainz is waited for, and can be stopped', async () => {
+    await show(
+      sortRun([song('Crazy', { why: '' })], { state: 'looking', looked: 0, waiting: true }),
+    )
+    expect(wrapper.text()).toContain(t('tools.sort.waiting'))
+    await click(t('importing.stop'))
+    expect(calls.stop).toHaveBeenCalledOnce()
+  })
+
+  it('lists thousands in parts', async () => {
+    const songs = Array.from({ length: 450 }, (_, i) =>
+      song(`s${i}`, { why: 'best', to: undefined }),
+    )
+    await show(sortRun(songs))
+    await open('stays')
+    const before = wrapper.findAll('.work-row').length
+    expect(before).toBeLessThan(450)
+    await click(many('more', 450 - before))
+    expect(wrapper.findAll('.work-row').length).toBeGreaterThan(before)
+  })
+
+  it('is not for an account that may not write tags', async () => {
+    useAuthStore().$patch({ isAdmin: false })
+    await show(null)
+    expect(wrapper.text()).toBe('')
+    expect(useArtistSortStore().watch).not.toHaveBeenCalled()
+  })
+})

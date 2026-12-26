@@ -18,13 +18,7 @@ const KeyNoMusicBrainz = "musicbrainz_unreachable"
 // WithTagBulk gives the API the run, and the run the API's rules for
 // writing into files.
 func (s *Server) WithTagBulk(j *tagbulk.Job) *Server {
-	s.bulk = j.WithRules(tagbulk.Rules{Guard: s.tagGuard, Busy: isBusy, Name: func(err error) (string, string) {
-		var refused *Error
-		if errors.As(tagRefusal(err), &refused) {
-			return refused.Key, refused.Detail
-		}
-		return KeyInternal, err.Error()
-	}})
+	s.bulk = j.WithRules(tagbulk.Rules{Guard: s.tagGuard, Busy: isBusy, Name: tagRefusalName})
 	return s
 }
 

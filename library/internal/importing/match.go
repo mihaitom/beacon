@@ -423,7 +423,8 @@ func NewConnect(address, token string) *Connect {
 }
 
 var (
-	errNone    = errors.New("not found")
+	// ErrNone: what was asked about is not there.
+	ErrNone    = errors.New("not found")
 	errRefused = errors.New("refused")
 )
 
@@ -458,10 +459,20 @@ func (c *Connect) Listen(ctx context.Context, songs []SongSound) (map[string]Sou
 func (c *Connect) Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error) {
 	body, err := c.post(ctx, CoverPath, map[string]string{"release": id, "releaseGroup": releaseGroup, "artist": artist, "album": album},
 		tagging.MaxCover)
-	if errors.Is(err, errNone) {
+	if errors.Is(err, ErrNone) {
 		return nil, nil
 	}
 	return body, err
+}
+
+// Ask posts what to a route of connect and reads its answer into out, unless
+// that is nil.
+func (c *Connect) Ask(ctx context.Context, route string, what, out any) error {
+	body, err := c.post(ctx, route, what, 64<<20)
+	if err != nil || out == nil {
+		return err
+	}
+	return json.Unmarshal(body, out)
 }
 
 func (c *Connect) post(ctx context.Context, route string, what any, most int64) ([]byte, error) {
@@ -483,7 +494,7 @@ func (c *Connect) post(ctx context.Context, route string, what any, most int64) 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, most+1))
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, fmt.Errorf("connect: %w", errNone)
+		return nil, fmt.Errorf("connect: %w", ErrNone)
 	case resp.StatusCode == http.StatusConflict:
 		return nil, fmt.Errorf("connect: %w", errRefused)
 	case resp.StatusCode != http.StatusOK:

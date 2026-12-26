@@ -59,6 +59,22 @@
         {{ $t('tagging.bulk.show') }}
       </v-btn>
     </tag-bulk-progress>
+    <tool-progress
+      v-if="sorting"
+      :title="$t('tools.sort.title')"
+      :line="sorting.artist"
+      :percent="sorting.state === 'looking' ? (sorting.looked / sorting.total) * 100 : null"
+      :bar="sorting.state !== 'ready' && sorting.state !== 'stopped'"
+    >
+      <v-btn
+        variant="tonal"
+        rounded="pill"
+        append-icon="mdi-arrow-right"
+        :to="{ name: 'sort-artist' }"
+      >
+        {{ $t('tagging.bulk.show') }}
+      </v-btn>
+    </tool-progress>
 
     <div class="tag-overview__columns">
       <section class="tag-overview__albums">
@@ -217,6 +233,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
+import type { SortRun } from '@/services/connect/artistSort'
 import { listLibraries, type OwnLibrary } from '@/services/connect/ownLibrary'
 import { isOpen, type BulkRun } from '@/services/connect/tagBulk'
 import {
@@ -228,6 +245,7 @@ import {
   type AlbumGapPage,
   type AlbumLack,
 } from '@/services/connect/tagging'
+import { useArtistSortStore } from '@/stores/artistSort'
 import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
@@ -235,6 +253,7 @@ import SoundCheckPanel from './SoundCheckPanel.vue'
 import TagBulkProgress from './TagBulkProgress.vue'
 import TagHistorySection from './TagHistorySection.vue'
 import TagSearchDialog from './TagSearchDialog.vue'
+import ToolProgress from './ToolProgress.vue'
 
 const PAGE = 60
 const TYPING_MS = 250
@@ -277,6 +296,7 @@ export default {
     TagBulkProgress,
     TagHistorySection,
     TagSearchDialog,
+    ToolProgress,
   },
   props: {
     /** Whether it is the tool shown: the address is another's otherwise. */
@@ -364,6 +384,10 @@ export default {
     bulk(): boolean {
       return useTagBulkStore().supported
     },
+    /** An artist's albums being sorted. */
+    sorting(): SortRun | null {
+      return useArtistSortStore().run as SortRun | null
+    },
     run(): BulkRun | null {
       return useTagBulkStore().run as BulkRun | null
     },
@@ -429,6 +453,7 @@ export default {
   },
   created() {
     useTagBulkStore().watch()
+    useArtistSortStore().watch()
     this.unguard = [
       this.$router.beforeEach(() => void (this.navigating = true)),
       this.$router.afterEach(() => void (this.navigating = false)),
@@ -443,6 +468,7 @@ export default {
   },
   beforeUnmount() {
     useTagBulkStore().unwatch()
+    useArtistSortStore().unwatch()
     this.$emitter.off('tagsChanged', this.reload)
     clearTimeout(this.timer)
     for (const stop of this.unguard) stop()

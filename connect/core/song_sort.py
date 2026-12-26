@@ -1,0 +1,525 @@
+"""core/song_sort.py - which album each of an artist's songs belongs on, by
+the library's settings. For songs that are tagged as what they are, only
+scattered: over compilations, singles and editions.
+
+Nothing moves without a gain. An album at least half there stays together,
+and a song goes only where the release has a track of its length. Songs that
+came out on compilations alone go on as few of them as possible.
+"""
+
+import asyncio
+import heapq
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from enum import StrEnum
+
+from core import recommendations, recording_cache, song_match, tag_match
+from core.tag_match import Preferences
+
+_COMPILATION = "Compilation"
+# Songs asked about by name in one question. In their length hardly any has
+# more than a few recordings; in any length some have a hundred by themselves.
+_NAMED_AT_ONCE = 10
+_NAMED_AT_ONCE_ANY_LENGTH = 5
+_MOST = 100  # recordings in one answer, MusicBrainz' limit
+# Around the length asked for, so that one answer does for a file a little off.
+_ABOUT_SECONDS = 10
+
+
+class Compilations(StrEnum):
+    """What becomes of songs on compilations."""
+
+    DISSOLVE = "dissolve"
+    EQUAL = "equal"
+    GATHER = "gather"
+
+    @classmethod
+    def of(cls, preferences: Preferences) -> "Compilations":
+        if _COMPILATION in preferences.avoid_types:
+            return cls.DISSOLVE
+        return cls.GATHER if _COMPILATION in preferences.types else cls.EQUAL
+
+
+class Why(StrEnum):
+    """What a song's place was decided by."""
+
+    MOVES = "moves"
+    WHOLE = "whole"  # its album is at least half there
+    BEST = "best"  # nothing better came out
+    THERE = "there"  # the better album has the song already
+    ALONE = "alone"  # out on compilations only, and to be kept with its artist
+    UNKNOWN = "unknown"  # MusicBrainz does not know the recording
+
+
+@dataclass(frozen=True)
+class Song:
+    id: str
+    release: str
+    duration: float
+    recordings: tuple[str, ...]
+
+
+@dataclass
+class Shelf:
+    """What the library has of a release."""
+
+    songs: set[str] = field(default_factory=set)
+    tracks: dict[str, str] = field(default_factory=dict)  # track -> song
+
+
+@dataclass(frozen=True)
+class Place:
+    song: str
+    why: Why
+    # Where to, or the better album that has it.
+    option: dict | None = None
+    # The song that has its place there.
+    there: str = ""
+
+
+def _with(preferences: Preferences, compilations: Compilations) -> Preferences:
+    """The settings, as if they said this about compilations."""
+    types = tuple(t for t in preferences.types if t != _COMPILATION)
+    avoid = tuple(t for t in preferences.avoid_types if t != _COMPILATION)
+    if compilations is Compilations.DISSOLVE:
+        avoid += (_COMPILATION,)
+    elif compilations is Compilations.GATHER:
+        # Where it was put, or else before all others.
+        types = preferences.types if _COMPILATION in preferences.types else (_COMPILATION, *types)
+    return replace(preferences, types=types, avoid_types=avoid)
+
+
+def _artists(credited: dict) -> list[str]:
+    return [(p.get("artist") or {}).get("id") or "" for p in tag_match._credit(credited)]
+
+
+def main_artist(recordings: Mapping[str, dict], ids: Iterable[str]) -> dict[str, str]:
+    """Whose song it is, without its guests."""
+    for id in ids:
+        for part in tag_match._credit(recordings.get(id) or {})[:1]:
+            artist = part.get("artist") or {}
+            name = artist.get("name") or part.get("name") or ""
+            return {
+                "id": artist.get("id") or "",
+                "name": name,
+                "sort": artist.get("sort-name") or name,
+            }
+    return {"id": "", "name": "", "sort": ""}
+
+
+def _by_its_artist(recording: dict, release: dict) -> bool:
+    """Not another one's album that holds the song, such as a mixtape. For a
+    sampler of various artists its kind decides."""
+    # A release names its artist only where that is another one.
+    of = set(_artists(release))
+    return not of or bool(of & set(_artists(recording))) or tag_match._is_various(release)
+
+
+def is_compilation(release: dict) -> bool:
+    """Not all samplers of various artists are filed as one."""
+    return _COMPILATION in tag_match._types(release) or tag_match._is_various(release)
+
+
+def _is_single(release: dict) -> bool:
+    return tag_match._types(release)[:1] == ["Single"]
+
+
+def _is_official(release: dict) -> bool:
+    return release.get("status") in (None, "Official")
+
+
+def has_home(song: Song, recordings: Mapping[str, dict]) -> bool:
+    """Whether it came out in its length on more than compilations."""
+    return any(
+        not is_compilation(release) and _is_official(release)
+        for release, _ in _options(song, recordings)
+    )
+
+
+def _options(song: Song, recordings: Mapping[str, dict]) -> list[tuple[dict, dict]]:
+    """Every (release, track) it is on, in its length."""
+    seen = {}
+    for id in song.recordings:
+        recording = recordings.get(id) or {}
+        for release, track in song_match._tracks(recording):
+            option = song_match._option(recording, release, track)
+            if (
+                option["length"]
+                and not song_match._off(option["length"], song.duration)
+                and _by_its_artist(recording, release)
+            ):
+                seen[release["id"], option["track"]] = (release, option)
+    return list(seen.values())
+
+
+def _fewest(
+    waiting: Mapping[str, Iterable[str]],
+    there: Callable[[str], int],
+    order: Callable[[str], tuple],
+) -> list[tuple[str, list[str]]]:
+    """Songs onto as few of their releases as possible: the one that takes the
+    most first, counting what is on it, then by `order`. A release that is
+    there costs none, so those come before all others."""
+    left = {song: set(releases) for song, releases in waiting.items()}
+    takes: dict[str, set[str]] = {}
+    for song, releases in left.items():
+        for release in releases:
+            takes.setdefault(release, set()).add(song)
+
+    def rank(release: str) -> tuple:
+        return (there(release) == 0, -(len(takes[release]) + there(release)), order(release))
+
+    # What a release takes only gets less, so an old rank is never too bad.
+    heap = [(rank(release), release) for release in takes]
+    heapq.heapify(heap)
+    out = []
+    while heap:
+        known, release = heapq.heappop(heap)
+        if not takes[release]:
+            continue
+        if (now := rank(release)) != known:
+            heapq.heappush(heap, (now, release))
+            continue
+        songs = sorted(takes[release])
+        out.append((release, songs))
+        for song in songs:
+            for other in left.pop(song):
+                takes[other].discard(song)
+    return out
+
+
+# ── finding them ────────────────────────────────────────────────────────────
+
+
+@dataclass
+class Found:
+    recordings: dict[str, dict]
+    songs: list[Song]
+    # By song, an album of its artist's that has it in another length: another
+    # version, so only a listener can say whether it will do.
+    maybe: dict[str, dict]
+
+
+async def look_up(songs: list[Song], preferences: Preferences) -> Found:
+    """What the songs came out on. MusicBrainz often lists a song on a sampler
+    as a recording of its own, so those out on nothing else are looked for by
+    artist and title as well."""
+    ids = tag_match._once([id for song in songs for id in song.recordings])
+    recordings = await song_match._recordings(ids)
+    known = {song.id: song for song in songs}
+
+    def homeless() -> dict[str, dict]:
+        out = {}
+        for song in known.values():
+            about = next((recordings[id] for id in song.recordings if id in recordings), None)
+            if about and _name(about) and not has_home(song, recordings):
+                out[song.id] = about
+        return out
+
+    asked = homeless()
+    named = {id: _named(about, known[id].duration) for id, about in asked.items()}
+    answers = await _by_name(list(named.values()), _NAMED_AT_ONCE)
+    recordings |= answers.recordings
+    for id, query in named.items():
+        same = [r for r in answers.of(query) if _is_same(recordings[r], asked[id])]
+        song = known[id]
+        more = tuple(r for r in same if r not in song.recordings)
+        known[id] = replace(song, recordings=(*song.recordings, *more))
+
+    asked = homeless()
+    named = {id: _named(about, 0) for id, about in asked.items()}
+    answers = await _by_name(list(named.values()), _NAMED_AT_ONCE_ANY_LENGTH)
+    maybe = {}
+    for id, query in named.items():
+        same = [answers.recordings[r] for r in answers.of(query)]
+        if option := _in_another_length([r for r in same if _is_same(r, asked[id])], preferences):
+            maybe[id] = option
+    return Found(recordings, list(known.values()), maybe)
+
+
+def _name(recording: dict) -> tuple[str, str] | None:
+    artist = next(iter(_artists(recording)), "")
+    title = tag_match._title_key(recording.get("title") or "")[0]
+    if not artist or artist == tag_match.VARIOUS_ARTISTS or not title:
+        return None
+    return artist, title
+
+
+def _named(recording: dict, duration: float) -> str:
+    artist, title = _name(recording) or ("", "")
+    query = f"arid:{artist} AND recording:{recommendations.phrase(title)}"
+    if duration > 0:
+        about = round(duration / _ABOUT_SECONDS) * _ABOUT_SECONDS
+        low, high = (1000 * (about + way * 1.5 * _ABOUT_SECONDS) for way in (-1, 1))
+        query += f" AND dur:[{max(0, int(low))} TO {int(high)}]"
+    return query
+
+
+def _versions(recording: dict) -> set[str]:
+    """What the title does not say: "live, 1987-07-04"."""
+    said = tag_match._title_key(recording.get("disambiguation") or "")[1]
+    return {word for word in said if word not in ("edit", "version")}
+
+
+def _is_same(recording: dict, other: dict) -> bool:
+    return (
+        _artists(recording)[:1] == _artists(other)[:1]
+        and tag_match._title_key(recording.get("title") or "")
+        == tag_match._title_key(other.get("title") or "")
+        and _versions(recording) <= _versions(other)
+    )
+
+
+@dataclass
+class _Answers:
+    ids: dict[str, list[str]]
+    recordings: dict[str, dict]
+
+    def of(self, query: str) -> list[str]:
+        return [id for id in self.ids.get(query, []) if id in self.recordings]
+
+
+async def _by_name(queries: list[str], at_once: int) -> _Answers:
+    """The recordings for each query, several asked for in one question. Kept
+    like the recordings themselves."""
+    queries = tag_match._once(queries)
+    kept = await asyncio.to_thread(recording_cache.read, queries)
+    ids = {query: (answer or {}).get("ids") or [] for query, answer in kept.items()}
+    recordings: dict[str, dict] = {}
+    missing = [query for query in queries if query not in kept]
+    waiting = [missing[i : i + at_once] for i in range(0, len(missing), at_once)]
+    while waiting:
+        some = waiting.pop()
+        query = " OR ".join(f"({one})" for one in some)
+        answer = await tag_match._ask("recording", {"query": query, "limit": str(_MOST)})
+        if answer is None:
+            continue
+        if (answer.get("count") or 0) > _MOST and len(some) > 1:
+            half = len(some) // 2
+            waiting += [some[:half], some[half:]]
+            continue
+        found = {r["id"]: r for r in answer.get("recordings") or [] if r.get("id")}
+        told = {
+            one: {"ids": [id for id, recording in found.items() if _answers(recording, one)]}
+            for one in some
+        }
+        ids |= {one: answer["ids"] for one, answer in told.items()}
+        recordings |= found
+        await asyncio.to_thread(recording_cache.write, told | found)
+    wanted = [id for some in ids.values() for id in some if id not in recordings]
+    return _Answers(ids, recordings | await song_match._recordings(tag_match._once(wanted)))
+
+
+def _answers(recording: dict, query: str) -> bool:
+    """Which of the questions put together it is an answer to."""
+    seconds = (recording.get("length") or 0) / 1000
+    return query in (_named(recording, seconds + way) for way in (0, -10, 10)) or (
+        query == _named(recording, 0)
+    )
+
+
+def _in_another_length(recordings: list[dict], preferences: Preferences) -> dict | None:
+    options = [
+        (
+            song_match.kind_rank(release, preferences),
+            tag_match._date(release),
+            option["track"],
+            option,
+        )
+        for recording in recordings
+        for release, track in song_match._tracks(recording)
+        for option in [song_match._option(recording, release, track)]
+        if option["length"]
+        and _is_official(release)
+        and not is_compilation(release)
+        and _by_its_artist(recording, release)
+    ]
+    return min(options, key=lambda o: o[:3])[3] if options else None
+
+
+# ── sorting them ────────────────────────────────────────────────────────────
+
+
+class _Sorting:
+    def __init__(self, songs, recordings, shelves, preferences, compilations, whole_too):
+        self.songs = {song.id: song for song in songs}
+        self.shelves = shelves
+        self.mode = compilations
+        self.preferences = _with(preferences, compilations)
+        self.whole_too = whole_too
+        self.releases = {
+            release["id"]: release
+            for song in songs
+            for id in song.recordings
+            for release, _ in song_match._tracks(recordings.get(id) or {})
+        }
+        self.options = {song.id: _options(song, recordings) for song in songs}
+        self.places: dict[str, Place] = {}
+        # Of each release, how many songs are there to stay.
+        self.staying: Counter = Counter({id: len(shelf.songs) for id, shelf in shelves.items()})
+        self.taken = {
+            (id, track): song
+            for id, shelf in shelves.items()
+            for track, song in shelf.tracks.items()
+        }
+
+    def rank(self, release: dict) -> tuple:
+        kind = song_match.kind_rank(release, self.preferences)
+        return (*kind, tag_match._type_rank(release))
+
+    def order(self, id: str) -> tuple:
+        release = self.releases[id]
+        # One that some are on already spares those the move.
+        here = len(self.shelves[id].songs) if id in self.shelves else 0
+        return (
+            self.rank(release),
+            -here,
+            tag_match._date(release),
+            -self.preferences.bonus(release),
+            id,
+        )
+
+    def whole(self, id: str) -> bool:
+        of = self.releases[id].get("track-count") or 0
+        return id in self.shelves and len(self.shelves[id].songs) * 2 >= of > 0
+
+    def run(self, alone: bool) -> list[Place]:
+        leaving, may_stay = [], []
+        for id, song in self.songs.items():
+            now = self.releases.get(song.release)
+            if now is None:
+                self.places[id] = Place(id, Why.UNKNOWN)
+            elif self.whole(song.release) and not self.whole_too and not _is_single(now):
+                self.places[id] = Place(id, Why.WHOLE)
+            elif is_compilation(now):
+                leaving.append(id)
+            # A single gives its songs to the album, however complete it is.
+            else:
+                may_stay.append(id)
+        for id in leaving:
+            self.leave(id)
+        homeless = self.home(leaving)
+        if alone and self.mode is Compilations.DISSOLVE:
+            self.places |= {id: Place(id, Why.ALONE) for id in homeless}
+        else:
+            self.pack(homeless)
+        for id in may_stay:
+            self.complete(id)
+        return [self.places[id] for id in self.songs]
+
+    def leave(self, id: str) -> None:
+        release = self.songs[id].release
+        self.staying[release] -= release in self.shelves
+        for place in [p for p, song in self.taken.items() if song == id and p[0] == release]:
+            del self.taken[place]
+
+    def home(self, leaving: list[str]) -> list[str]:
+        """Songs off compilations onto the albums of their artists, of the
+        best kind each came out on. Gives those without one."""
+        if self.mode is Compilations.GATHER:
+            return leaving
+        waiting: dict[str, set[str]] = {}
+        for id in leaving:
+            homes = [
+                release
+                for release, _ in self.options[id]
+                if not is_compilation(release)
+                and _is_official(release)
+                and not song_match.kind_rank(release, self.preferences)[0]
+            ]
+            there = [r for r in homes if self.staying[r["id"]] > 0]
+            if self.mode is Compilations.EQUAL:
+                homes = there
+            if homes := there or homes:
+                best = min(map(self.rank, homes))
+                waiting[id] = {r["id"] for r in homes if self.rank(r) == best}
+        self.put(waiting)
+        return [id for id in leaving if id not in waiting]
+
+    def pack(self, homeless: list[str]) -> None:
+        """Onto as few compilations as possible."""
+        waiting = {}
+        for id in homeless:
+            on = {
+                release["id"]
+                for release, _ in self.options[id]
+                if is_compilation(release) and _is_official(release)
+            }
+            waiting[id] = on | {self.songs[id].release}
+        self.put(waiting)
+
+    def put(self, waiting: Mapping[str, set[str]]) -> None:
+        for release, songs in _fewest(waiting, lambda id: max(0, self.staying[id]), self.order):
+            for id in songs:
+                self.place(id, release)
+
+    def place(self, id: str, target: str) -> None:
+        """On that release: its free track nearest in length."""
+        song = self.songs[id]
+        here = [option for release, option in self.options[id] if release["id"] == target]
+        here.sort(
+            key=lambda o: ((target, o["track"]) in self.taken, abs(o["length"] - song.duration))
+        )
+        if not here:  # where it is, in a length MusicBrainz does not have
+            self.staying[target] += 1
+            self.places[id] = Place(id, Why.BEST)
+            return
+        option = here[0]
+        if there := self.taken.get((target, option["track"])):
+            self.places[id] = Place(id, Why.THERE, option, there)
+            return
+        self.taken[target, option["track"]] = id
+        self.staying[target] += 1
+        stays = target == song.release
+        self.places[id] = Place(id, Why.BEST) if stays else Place(id, Why.MOVES, option)
+
+    def complete(self, id: str) -> None:
+        """A song that may stay: it goes only to an album that is there with
+        more of its songs, of no worse a kind, and lacks this one."""
+        song = self.songs[id]
+        now = self.releases[song.release]
+        better = [
+            (release, option)
+            for release, option in self.options[id]
+            if release["id"] != song.release
+            and _is_official(release)
+            and (release["id"], option["track"]) not in self.taken
+            and self.staying[release["id"]] > 0
+            and self.rank(release) <= self.rank(now)
+            and (self.mode is not Compilations.DISSOLVE or not is_compilation(release))
+            and (
+                self.staying[release["id"]] > self.staying[song.release]
+                or (_is_single(now) and self.rank(release) < self.rank(now))
+            )
+        ]
+        if not better:
+            self.places[id] = Place(id, Why.BEST)
+            return
+        release, _ = min(
+            better,
+            key=lambda o: (
+                self.rank(o[0]),
+                -self.staying[o[0]["id"]],
+                abs(o[1]["length"] - song.duration),
+                o[0]["id"],
+            ),
+        )
+        self.leave(id)
+        self.place(id, release["id"])
+
+
+def sort(
+    songs: list[Song],
+    recordings: Mapping[str, dict],
+    shelves: Mapping[str, Shelf],
+    preferences: Preferences,
+    compilations: Compilations,
+    whole_too: bool = False,
+    alone: bool = False,
+) -> list[Place]:
+    """Where each song belongs. `shelves` is all the library has, by release,
+    these songs included. With `whole_too` albums mostly there are taken apart
+    as well. With `alone` songs that came out on compilations only are set
+    aside for an album of their artist's, instead of packed together."""
+    return _Sorting(songs, recordings, shelves, preferences, compilations, whole_too).run(alone)

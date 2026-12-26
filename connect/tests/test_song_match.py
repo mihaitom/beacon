@@ -60,6 +60,30 @@ def test_the_artists_own_album_comes_before_a_compilation():
     assert listed(*releases) == [uid(n) for n in (5, 4, 3, 1, 2, 6)]
 
 
+@pytest.mark.parametrize(
+    ("preferences", "order"),
+    [
+        ({}, [1, 2, 3, 4, 5]),
+        ({"avoid_types": ("Compilation",)}, [1, 2, 3, 4, 5]),
+        ({"avoid_types": ("Album",)}, [2, 1, 3, 4, 5]),
+        ({"types": ("Single", "Album")}, [2, 1, 3, 4, 5]),
+        ({"types": ("Compilation",)}, [4, 5, 1, 2, 3]),
+        ({"types": ("Album", "Compilation")}, [1, 3, 4, 5, 2]),
+        ({"types": ("Live",)}, [3, 1, 2, 4, 5]),
+    ],
+)
+def test_the_librarys_settings_say_which_kind_comes_first(preferences, order):
+    various = {"artist-credit": credit(("Various Artists", "", VARIOUS_ARTISTS))}
+    releases = [
+        on(5, more=["Compilation"], date="1995", **various),
+        on(4, more=["Compilation"], date="1994"),
+        on(3, more=["Live"], date="1993"),
+        on(2, kind="Single", date="1992"),
+        on(1, date="1999"),
+    ]
+    assert listed(*releases, **preferences) == [uid(n) for n in order]
+
+
 def test_a_track_as_long_as_the_file_comes_before_all_others():
     assert listed(on(1, seconds=300), on(2, kind="Single"), seconds=203) == [uid(2), uid(1)]
 

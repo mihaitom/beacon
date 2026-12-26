@@ -1,0 +1,66 @@
+import type { SortSong, SortTarget } from '@/services/connect/artistSort'
+
+/** The songs of a sorting that go to one album. */
+export interface SortAlbum {
+  key: string
+  /** Null for the album of those out on compilations only. */
+  target: SortTarget | null
+  artist: string
+  songs: SortSong[]
+}
+
+export type SortGroup = 'failed' | 'moves' | 'maybe' | 'there' | 'stays' | 'done'
+
+export const SORT_GROUPS: readonly SortGroup[] = [
+  'failed',
+  'moves',
+  'maybe',
+  'there',
+  'stays',
+  'done',
+]
+
+/** Whether it is going to be moved: skipped ones are not. */
+export function isMoving(song: SortSong): boolean {
+  if (song.state === 'written' || song.choice === 'skip') return false
+  return (
+    song.why === 'moves' || song.why === 'alone' || (song.choice === 'take' && Boolean(song.maybe))
+  )
+}
+
+export function sortGroupOf(song: SortSong): SortGroup | null {
+  if (song.state === 'written') return 'done'
+  if (song.state === 'failed') return 'failed'
+  if (!song.why) return null
+  // A better place by itself is worth more than another version.
+  if (song.why === 'moves') return 'moves'
+  if (song.maybe) return 'maybe'
+  if (song.why === 'alone') return 'moves'
+  return song.why === 'there' ? 'there' : 'stays'
+}
+
+/** By the album they go to, the fullest first. */
+export function sortAlbums(songs: readonly SortSong[]): SortAlbum[] {
+  const albums = new Map<string, SortAlbum>()
+  for (const song of songs) {
+    const target = song.why === 'moves' ? (song.to ?? null) : null
+    const key = target ? target.release : `alone ${song.by?.id || song.by?.name}`
+    const album = albums.get(key)
+    if (album) album.songs.push(song)
+    else
+      albums.set(key, {
+        key,
+        target,
+        artist: target?.albumArtist ?? song.by?.name ?? '',
+        songs: [song],
+      })
+  }
+  const filled = ({ target, songs }: SortAlbum): number => (target?.have ?? 0) + songs.length
+  return [...albums.values()].sort(
+    (a, b) =>
+      Number(!a.target) - Number(!b.target) ||
+      filled(b) - filled(a) ||
+      a.artist.localeCompare(b.artist) ||
+      a.key.localeCompare(b.key),
+  )
+}

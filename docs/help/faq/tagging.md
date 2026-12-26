@@ -120,6 +120,17 @@ What was heard also helps with tagging: Beacon uses it for an album's matches wi
 
 Listen before you change anything. AcoustID is sometimes wrong too, for example with rare songs, medleys or titles in another script. "Tags are right" takes a song off the list. Songs AcoustID does not know are only counted: with rare music that is normal.
 
+## An artist's songs are scattered over many albums. Can Beacon sort them?
+
+Yes. Open the artist and click **Sort albums anew** beside their name. Beacon looks up every song on MusicBrainz and shows which album each one belongs on. Nothing is written until you confirm it, and you can undo it for 30 days.
+
+- Your preferred and avoided types (Settings > Tags & files) decide. With compilations avoided, songs move from them to the albums and singles of their artists. You can choose differently for one run.
+- Albums that are at least half there stay together, unless you switch that off.
+- Songs only out on compilations go on as few of them as possible. Or switch on an album of their own for each artist: that album does not really exist, and the compilation's name is lost.
+- "Another version" lists songs an album has in another length, often because yours is the radio edit. They stay unless you take them.
+
+This works for "Various Artists" too. With thousands of songs, looking them up takes hours. It goes on on the server, and Tools > Tags & files shows how far it is. Songs that sound like another one are left out: correct those first.
+
 ## What does "Sounds more like" mean?
 
 AcoustID sometimes files several songs under one sound, mostly because somebody once entered a wrong one. "+4 others" beside the song shows all of them, with how many entries each has. The more entries, the likelier it is that song. If the track on the chosen edition is hardly ever among them, Beacon says "Sounds more like" and names the likelier song. Listen to it, and compare the length.

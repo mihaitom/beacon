@@ -1,0 +1,120 @@
+import { ConnectApiError, fetchConnect } from './http'
+
+/** The songs of an artist put onto the albums they belong on
+ * (library/internal/sorting). There is one run at a time, kept by the library
+ * until it is discarded or another takes its place. */
+
+export type SortCompilations = 'dissolve' | 'equal' | 'gather'
+
+export interface SortOptions {
+  /** '' as the settings of the library say. */
+  compilations: '' | SortCompilations
+  /** Albums mostly there are taken apart as well. */
+  whole: boolean
+  /** The album for songs out on compilations only, '' to leave them there. */
+  alone: string
+}
+
+/** A track of a release at MusicBrainz. */
+export interface SortTarget {
+  release: string
+  track: string
+  title: string
+  length: number
+  album: string
+  albumArtist: string
+  date: string
+  types: string[]
+  /** Its tracks, and how many of them the library has already. */
+  of: number
+  have: number
+}
+
+export type SortWhy =
+  | 'moves'
+  | 'alone'
+  /** Why it stays: */
+  | 'whole'
+  | 'best'
+  | 'there'
+  | 'unknown'
+  | 'strange'
+  | 'gone'
+
+export interface SortSong {
+  id: string
+  title: string
+  artist: string
+  albumId: string
+  album: string
+  coverArt: string
+  duration: number
+  /** Missing until all are looked up. */
+  why: SortWhy | ''
+  /** Where it goes, or the better album that has it already. */
+  to?: SortTarget
+  /** An album of its artist's with another version of it. */
+  maybe?: SortTarget
+  /** Whose song it is, of one that is set aside. */
+  by?: { id: string; name: string }
+  choice: '' | 'skip' | 'take'
+  state: '' | 'queued' | 'written' | 'failed' | 'undone'
+  error: string
+  detail: string
+}
+
+export interface SortRun {
+  id: string
+  artistId: string
+  artist: string
+  options: SortOptions
+  /** What became of the option of that name. */
+  compilations: '' | SortCompilations
+  state: 'looking' | 'stopped' | 'ready' | 'writing' | 'undoing'
+  looked: number
+  total: number
+  done: number
+  doing: number
+  /** For an answer of MusicBrainz' that did not come. */
+  waiting: boolean
+  rev: string
+  /** False when `songs` are only those changed since the state asked about. */
+  full: boolean
+  songs: SortSong[]
+}
+
+const PATH = '/own-library/sorting'
+
+async function post(what: string, since?: string, body?: object): Promise<SortRun | null> {
+  const query = since ? `?since=${encodeURIComponent(since)}` : ''
+  const answer = await fetchConnect<{ run: SortRun | null }>(`${PATH}/${what}${query}`, {
+    method: 'POST',
+    ...(body ? { body } : {}),
+  })
+  return answer.run
+}
+
+/** Undefined for a library from before there was sorting. */
+export async function getSortRun(since?: string): Promise<SortRun | null | undefined> {
+  try {
+    const query = since ? `?since=${encodeURIComponent(since)}` : ''
+    return (await fetchConnect<{ run: SortRun | null }>(`${PATH}${query}`)).run
+  } catch (error) {
+    if (error instanceof ConnectApiError && error.status === 404) return undefined
+    throw error
+  }
+}
+
+export const startSort = (artist: string, options: SortOptions) =>
+  post('start', undefined, { artist, options })
+export const setSortOptions = (options: SortOptions, since?: string) =>
+  post('options', since, options)
+export const chooseSort = (songs: string[], choice: SortSong['choice'], since?: string) =>
+  post('choose', since, { songs, choice })
+export const stopSort = (since?: string) => post('stop', since)
+export const resumeSort = (since?: string) => post('resume', since)
+export const writeSort = (since?: string) => post('write', since)
+export const undoSort = (since?: string) => post('undo', since)
+export async function discardSort(): Promise<void> {
+  await fetchConnect(PATH, { method: 'DELETE' })
+}

@@ -3373,6 +3373,117 @@ export default {
           'Un fichier n’a pas pu être remis en place ; rien n’a changé. Le journal dit pourquoi.',
       },
     },
+    sort: {
+      button: 'Réorganiser les albums',
+      intro:
+        "Beacon cherche pour chaque titre l'album auquel il appartient selon vos réglages. Rien n'est écrit avant votre confirmation.",
+      title: 'Réorganiser les albums',
+      options: 'Comment trier',
+      compilations: 'Compilations',
+      alone:
+        'Réunir les titres sortis uniquement sur des compilations dans un album à part pour chaque artiste',
+      aloneHint:
+        "Sinon, ils vont sur le moins de compilations possible. Cet album n'existe pas vraiment, et le nom de la compilation est perdu.",
+      aloneName: 'Titres isolés',
+      aloneLabel: "Nom de l'album",
+      aloneAlbum: 'Album personnel, non publié',
+      whole: 'Défaire aussi les albums présents au moins à moitié',
+      wholeHint:
+        "Sinon, ils restent ensemble. Les titres des singles rejoignent toujours l'album s'ils y manquent.",
+      takes:
+        "Chaque titre est d'abord recherché sur MusicBrainz. Il faut en général une à deux secondes par titre, donc des heures pour des milliers. La recherche continue sur le serveur si vous fermez Beacon.",
+      start: 'Rechercher les titres',
+      other:
+        'Le résultat pour {name} est encore là. Il sera abandonné si vous commencez ici. Ce qui est déjà écrit reste.',
+      otherWrites:
+        "Les titres de {name} sont en cours d'écriture. Vous pourrez commencer ici ensuite.",
+      showOther: 'Voir {name}',
+      none: 'Ouvrez un artiste et choisissez-y « Réorganiser les albums ».',
+      unsupported: 'Le serveur a besoin d’une version plus récente de Beacon.',
+      unreachable: 'La bibliothèque est injoignable.',
+      looking: '{done} titres sur {n} recherchés',
+      stopped: 'Arrêté à {done} titres sur {n}',
+      placing: 'Répartition des titres sur les albums...',
+      writing: '{done} titres sur {n} écrits',
+      undoing: '{done} titres sur {n} rétablis',
+      waiting:
+        'Aucune réponse, le plus souvent parce que MusicBrainz est surchargé. Cela reprend tout seul.',
+      leave: 'Cela continue sur le serveur, même si vous quittez la page.',
+      resume: 'Continuer',
+      from: "Jusqu'ici sur {album}",
+      on: 'Sur {album}',
+      comes: 'un titre arrive | {n} titres arrivent',
+      afterwards: 'ensuite {n} sur {of}',
+      more: 'En afficher {n} de plus',
+      take: 'Prendre quand même',
+      taken: 'Pris',
+      otherLength: '{album} : {length} là-bas, le vôtre {yours}',
+      toDuplicates: 'Voir les doublons',
+      sum: 'Un titre sur {of} change de place | {n} titres sur {of} changent de place',
+      nothing: 'Aucun titre ne change de place',
+      discard: 'Abandonner',
+      undo: 'Tout annuler',
+      write: 'Déplacer un titre | Déplacer {n} titres',
+      written:
+        'Un titre est maintenant sur son album | {n} titres sont maintenant sur leurs albums',
+      undone:
+        'Un titre est de retour sur son ancien album | {n} titres sont de retour sur leurs anciens albums',
+      notWritten: "Un titre n'a pas été modifié | {n} titres n'ont pas été modifiés",
+      groups: {
+        failed: 'Non modifiés',
+        moves: 'Changent',
+        maybe: 'Autre version',
+        there: 'Déjà là',
+        stays: 'Restent',
+        done: 'Terminés',
+      },
+      hints: {
+        moves: 'Décochez un titre pour le laisser où il est.',
+        maybe:
+          "Ces titres sont sur un album de leur artiste, mais avec une autre durée. C'est souvent une version radio. Si vous les prenez, ils reçoivent les tags de cet album.",
+        there: 'Le meilleur album a déjà ce titre. Il reste où il est.',
+        stays: "Il n'y a pas de meilleure place pour ces titres.",
+      },
+      why: {
+        whole: "Au moins la moitié de l'album est là",
+        best: 'Rien de mieux trouvé',
+        unknown: "MusicBrainz ne connaît pas le titre ou l'album",
+        strange: 'Ressemble à un autre titre, voir la vérification par le son',
+        gone: "N'est plus dans la bibliothèque",
+      },
+      errors: {
+        changed_since: 'Les tags ont été modifiés entre-temps',
+        track_gone: "Ce titre n'est plus sur l'album chez MusicBrainz",
+        cover_unreachable: "La pochette n'a pas pu être obtenue, réessayez plus tard",
+        locked: 'Le fichier est protégé en écriture ou illisible',
+        gone: "N'est plus dans la bibliothèque",
+      },
+      ways: {
+        settings: 'Selon les réglages',
+        dissolve: 'Défaire',
+        equal: 'Équivalentes',
+        gather: 'Réunir',
+        settingsHint: "Ce qui est indiqué dans Paramètres > Tags et fichiers s'applique.",
+        dissolveHint:
+          'Les titres passent des compilations aux albums, EP et singles de leurs artistes.',
+        equalHint:
+          "Les titres ne changent que s'ils complètent un album dont des titres sont déjà là.",
+        gatherHint: 'Les titres dispersés se réunissent sur le moins de compilations possible.',
+      },
+      ask: {
+        write: 'Déplacer un titre ? | Déplacer {n} titres ?',
+        writeText:
+          "L'album, l'artiste de l'album, le numéro de piste et la pochette sont écrits dans les fichiers. Les favoris, les écoutes et les playlists restent. Vous pouvez annuler pendant 30 jours.",
+        writeYes: 'Déplacer',
+        undo: 'Rétablir un titre ? | Rétablir {n} titres ?',
+        undoText: 'Les titres retrouvent leurs anciens tags et pochettes.',
+        undoYes: 'Rétablir',
+        discard: 'Abandonner le résultat ?',
+        discardText:
+          'Ce qui est déjà écrit reste et figure dans Outils > Tags et fichiers. Beacon garde les réponses de MusicBrainz pendant 30 jours.',
+        discardYes: 'Abandonner',
+      },
+    },
     sound: {
       retryUnreadable: 'Réessayer les illisibles',
       cut: 'Voici les {n} premiers sur {of}. Les autres suivent une fois ceux-ci corrigés ou retirés de la liste.',
