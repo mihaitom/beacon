@@ -1,8 +1,7 @@
 # Pairing a desktop app with a Beacon server
 
 Status: built, released in 1.12.0 (2026-11-17), external sources shared since
-1.13.0. What is still to be run on real devices is in
-[backlog/device-link/](../backlog/device-link/control-hardware-check.md).
+1.13.0.
 
 The desktop app bundles its
 own connect, so its Stats page only knew what was played on that machine, and
@@ -35,6 +34,7 @@ Playing never waits for the network, and what was made offline goes out later.
 | Cast permissions, Hue, integration key, remote PIN   | bound to a house or an installation             |
 | Favourites, ratings, playlists, Navidrome's queue    | already on the media server                     |
 | `releaseNotesSeen`                                   | names an app version, and the two run different |
+| `tidyStepsAway`                                      | the tools are not in the desktop app            |
 
 Considered and left out for now: a queue for Jellyfin and Plex, radio stations,
 and steering the desktop through the server
@@ -477,7 +477,7 @@ these rights tells that app live what is playing.
 
 ## Control and home automation
 
-Built; the hardware check is still open (see Open). Replaces the integration
+Built. Replaces the integration
 key: Home Assistant becomes an app with a device key, and a key can be given
 the right to steer playback.
 
@@ -672,9 +672,3 @@ password, and `integration_key.py`, `integration_streams` and the old section go
 - Starting on a speaker another listener holds answers 409 and leaves it alone.
 - Revoking ends an open player stream.
 - Old Home Assistant entries keep working against this release unchanged.
-
-## Open
-
-What is still open from this plan, the control part included, is in
-[backlog/device-link/](../backlog/README.md#apps-and-home-automation), one file
-per item.

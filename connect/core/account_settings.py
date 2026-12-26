@@ -25,8 +25,8 @@ from core.store import section
 logger = logging.getLogger("connect.account_settings")
 
 # What a paired desktop app and its server share (routes/device_link.py), and
-# the only fields that public route accepts. releaseNotesSeen stays out: it
-# names an app version, and the two run different ones.
+# the only fields that public route accepts. A new setting goes here or into
+# NOT_LINKED_FIELDS (tests/test_account_settings_linked.py).
 LINKED_FIELDS = frozenset(
     {
         "locale",
@@ -49,6 +49,11 @@ LINKED_FIELDS = frozenset(
         "partyLibraryFolders",
     }
 )
+
+# What each keeps for itself: releaseNotesSeen names an app version, and the
+# two run different ones; the tools tidyStepsAway is about are not in the
+# desktop app.
+NOT_LINKED_FIELDS = frozenset({"releaseNotesSeen", "tidyStepsAway"})
 
 
 # Settings of features Beacon no longer has: forget_retired() takes them away.

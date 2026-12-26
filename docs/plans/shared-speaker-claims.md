@@ -1,8 +1,6 @@
 # Plan: speakers shared between a desktop app and its server
 
-Status: built, released in 1.12.0 (2026-11-17), not yet checked on real
-speakers: "Measure first" and "How to check it" below are still open
-([backlog](../backlog/device-link/control-hardware-check.md)). Code:
+Status: built, released in 1.12.0 (2026-11-17). Code:
 `core/claims.py` (remote holders), `core/shared_claims.py` (moving them), the
 `/device-link/claims` routes in `routes/device_link.py`.
 

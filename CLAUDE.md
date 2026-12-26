@@ -256,6 +256,26 @@ item when it is done instead of ticking it off. A finding that is not worth
 fixing right now goes here only when asked for - but then in enough detail
 that nobody has to ask again.
 
+### A desktop app paired with a server
+
+Easily forgotten: a desktop app can be paired with a Beacon server
+(device-link, `docs/plans/device-link.md`), and other apps and Home Assistant
+use its API. Ask of every new feature, while planning it:
+
+- **A setting that follows the account:** shared with the paired server? It
+  goes into `LINKED_FIELDS` or `NOT_LINKED_FIELDS` (`core/account_settings.py`);
+  a test fails until it is in one of them.
+- **Data connect keeps per account** (a history, uploads, corrections): the
+  desktop app has a connect of its own and sees none of the server's unless it
+  is synced (`core/server_link.py`, `routes/device_link.py`).
+- **Something that plays or steers:** does it belong in the API for apps
+  (`/device-link/v1/`, which may only grow) and in `home-assistant/`?
+- **Versions differ:** app and server are updated apart, so either has to do
+  without what the other does not know yet.
+
+What is deliberately not synced goes into the table in the plan, with the
+reason.
+
 ## Working agreements
 
 - Work happens on the **`development`** branch and is merged to `main`. Check
