@@ -18,6 +18,8 @@ import {
 import { bulkAlbum, bulkRun } from '@/services/connect/__tests__/bulkFixtures'
 import type { BulkRun } from '@/services/connect/tagBulk'
 import { getSoundCheck, type SoundCheckStatus } from '@/services/connect/soundCheck'
+import type { SortRun } from '@/services/connect/artistSort'
+import { useArtistSortStore } from '@/stores/artistSort'
 import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
@@ -66,6 +68,7 @@ async function mountAt(address = '/tools/tags', active = true) {
       { path: '/tools/:tool?', name: 'tools', component: { template: '<div />' } },
       { path: '/tools/tags/results', name: 'tag-bulk', component: { template: '<div />' } },
       { path: '/tools/tags/sound', name: 'sound-check', component: { template: '<div />' } },
+      { path: '/tools/tags/sort', name: 'sort-artist', component: { template: '<div />' } },
       { path: '/tools/albums/:id', name: 'tag-album', component: { template: '<div />' } },
       { path: '/settings/:tab?', name: 'settings', component: { template: '<div />' } },
     ],
@@ -110,6 +113,9 @@ beforeEach(() => {
   bulk.watch = vi.fn()
   bulk.unwatch = vi.fn()
   bulk.search = search
+  const sort = useArtistSortStore()
+  sort.watch = vi.fn()
+  sort.unwatch = vi.fn()
   search.mockReset().mockResolvedValue(undefined)
   vi.mocked(listAlbumGaps)
     .mockReset()
@@ -495,4 +501,15 @@ describe('searching for many albums', () => {
     expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
     expect(button(label(1))).toBeUndefined()
   })
+})
+
+it("shows an artist's albums being sorted only until that is through", async () => {
+  await mountAt()
+  const sort = useArtistSortStore()
+  const run = { artist: 'The Piers', looked: 1, total: 2, songs: [] }
+  for (const state of ['looking', 'stopped', 'writing', 'undoing', 'ready'] as const) {
+    sort.run = { ...run, state } as unknown as SortRun
+    await flushPromises()
+    expect(wrapper.text().includes('The Piers'), state).toBe(state !== 'ready')
+  }
 })

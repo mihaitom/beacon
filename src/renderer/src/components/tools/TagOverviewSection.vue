@@ -1,80 +1,88 @@
 <template>
   <div class="tag-overview">
-    <section class="beacon-panel tag-overview__sum">
-      <v-progress-circular
-        :model-value="percent"
-        :indeterminate="!page && !failure"
-        :size="96"
-        :width="8"
-        color="primary"
-        bg-color="rgba(var(--v-theme-on-surface), 0.08)"
-        aria-hidden="true"
-      >
-        <span v-if="page" class="tag-overview__percent">{{ percentText }}</span>
-      </v-progress-circular>
-      <div class="tag-overview__text">
-        <h2 class="text-title-medium" role="status">{{ headline }}</h2>
-        <div v-if="page?.albums" class="tag-overview__filters">
-          <template v-for="(group, index) in filters" :key="index">
-            <div class="tag-overview__kinds">
-              <v-chip
-                v-for="{ key, label, count, on } in group"
-                :key="key"
-                :variant="on ? 'flat' : 'tonal'"
-                :color="on ? 'primary' : undefined"
-                :aria-pressed="on"
-                @click="filter(key)"
-              >
-                {{ label }}
-                <strong class="tag-overview__count">{{ $n(count) }}</strong>
-              </v-chip>
-            </div>
-            <!-- No filter: they are listed by song, with what was heard. -->
-            <div v-if="index === 0 && page.other" class="tag-overview__kinds">
-              <v-chip
-                :to="{ name: 'sound-check' }"
-                variant="tonal"
-                prepend-icon="mdi-waveform"
-                append-icon="mdi-chevron-right"
-              >
-                {{ $t('tools.overview.soundsOther') }}
-                <strong class="tag-overview__count">{{ $n(page.other) }}</strong>
-              </v-chip>
-            </div>
-          </template>
+    <div class="tag-overview__top">
+      <section class="beacon-panel tag-overview__sum">
+        <v-progress-circular
+          :model-value="percent"
+          :indeterminate="!page && !failure"
+          :size="72"
+          :width="7"
+          color="primary"
+          bg-color="rgba(var(--v-theme-on-surface), 0.08)"
+          aria-hidden="true"
+        >
+          <span v-if="page" class="tag-overview__percent">{{ percentText }}</span>
+        </v-progress-circular>
+        <div class="tag-overview__text">
+          <h2 class="text-title-medium" role="status">{{ headline }}</h2>
+          <div v-if="page?.albums" class="tag-overview__filters">
+            <template v-for="(group, index) in filters" :key="index">
+              <div class="tag-overview__kinds">
+                <v-chip
+                  v-for="{ key, label, count, on } in group"
+                  :key="key"
+                  :variant="on ? 'flat' : 'tonal'"
+                  :color="on ? 'primary' : undefined"
+                  :aria-pressed="on"
+                  @click="filter(key)"
+                >
+                  {{ label }}
+                  <strong class="tag-overview__count">{{ $n(count) }}</strong>
+                </v-chip>
+              </div>
+              <!-- No filter: they are listed by song, with what was heard. -->
+              <div v-if="index === 0 && page.other" class="tag-overview__kinds">
+                <v-chip
+                  :to="{ name: 'sound-check' }"
+                  variant="tonal"
+                  prepend-icon="mdi-waveform"
+                  append-icon="mdi-chevron-right"
+                >
+                  {{ $t('tools.overview.soundsOther') }}
+                  <strong class="tag-overview__count">{{ $n(page.other) }}</strong>
+                </v-chip>
+              </div>
+            </template>
+          </div>
         </div>
-      </div>
-    </section>
-
-    <!-- In the order it is done in: the search goes by what was heard. -->
-    <sound-check-panel :waits="next === 'results'" @offered="checkOffered = $event" />
-    <tag-bulk-progress v-if="run" :run="run">
-      <v-btn
-        :variant="next === 'results' ? 'flat' : 'tonal'"
-        :color="next === 'results' ? 'primary' : undefined"
-        rounded="pill"
-        append-icon="mdi-arrow-right"
-        :to="results"
-      >
-        {{ $t('tagging.bulk.show') }}
-      </v-btn>
-    </tag-bulk-progress>
-    <tool-progress
-      v-if="sorting"
-      :title="$t('tools.sort.title')"
-      :line="sorting.artist"
-      :percent="sorting.state === 'looking' ? (sorting.looked / sorting.total) * 100 : null"
-      :bar="sorting.state !== 'ready' && sorting.state !== 'stopped'"
-    >
-      <v-btn
-        variant="tonal"
-        rounded="pill"
-        append-icon="mdi-arrow-right"
-        :to="{ name: 'sort-artist' }"
-      >
-        {{ $t('tagging.bulk.show') }}
-      </v-btn>
-    </tool-progress>
+      </section>
+      <v-row v-show="checkOffered || run || sorting" gap="12" class="tag-overview__status">
+        <!-- In the order it is done in: the search goes by what was heard. -->
+        <v-col v-show="checkOffered" cols="12" xl>
+          <sound-check-panel :waits="next === 'results'" @offered="checkOffered = $event" />
+        </v-col>
+        <v-col v-if="run" cols="12" xl>
+          <tag-bulk-progress :run="run">
+            <v-btn
+              :variant="next === 'results' ? 'flat' : 'tonal'"
+              :color="next === 'results' ? 'primary' : undefined"
+              rounded="pill"
+              append-icon="mdi-arrow-right"
+              :to="results"
+            >
+              {{ $t('tagging.bulk.show') }}
+            </v-btn>
+          </tag-bulk-progress>
+        </v-col>
+        <v-col v-if="sorting" cols="12" xxl>
+          <tool-progress
+            :title="$t('tools.sort.title')"
+            :line="sorting.artist"
+            :percent="sorting.state === 'looking' ? (sorting.looked / sorting.total) * 100 : null"
+            :bar="sorting.state !== 'stopped'"
+          >
+            <v-btn
+              variant="tonal"
+              rounded="pill"
+              append-icon="mdi-arrow-right"
+              :to="{ name: 'sort-artist' }"
+            >
+              {{ $t('tagging.bulk.show') }}
+            </v-btn>
+          </tool-progress>
+        </v-col>
+      </v-row>
+    </div>
 
     <div class="tag-overview__columns">
       <section class="tag-overview__albums">
@@ -384,9 +392,11 @@ export default {
     bulk(): boolean {
       return useTagBulkStore().supported
     },
-    /** An artist's albums being sorted. */
+    /** An artist's albums being sorted. The result belongs to the artist's
+     * page and what was written to the history, so neither is shown here. */
     sorting(): SortRun | null {
-      return useArtistSortStore().run as SortRun | null
+      const run = useArtistSortStore().run as SortRun | null
+      return run?.state === 'ready' ? null : run
     },
     run(): BulkRun | null {
       return useTagBulkStore().run as BulkRun | null
@@ -594,17 +604,34 @@ export default {
   gap: 28px;
 }
 
+.tag-overview__top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* As high as the one beside it. */
+.tag-overview__status > .v-col {
+  display: grid;
+}
+
+.tag-overview__status :deep(.tool-progress) {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding-block: 12px;
+}
+
 .tag-overview__sum {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 28px;
-  padding: 22px 26px;
+  gap: 12px 22px;
+  padding: 14px 20px;
 }
 
 .tag-overview__percent {
   color: rgb(var(--v-theme-on-surface));
-  font-size: 1.35rem;
+  font-size: 1.05rem;
   font-weight: 700;
 }
 
@@ -612,7 +639,7 @@ export default {
   display: flex;
   flex: 1 1 320px;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .tag-overview__kinds,

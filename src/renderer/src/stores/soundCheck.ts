@@ -7,6 +7,7 @@ import {
   stopSoundCheck,
   type SoundCheckStatus,
 } from '@/services/connect/soundCheck'
+import { forgetLookUps } from '@/services/library/songLookUps'
 
 export const POLL_MS = 3_000
 
@@ -90,6 +91,7 @@ export const useSoundCheckStore = defineStore('soundCheck', {
       this.status = null
       this.failed = false
       this.lastShown = ''
+      forgetLookUps()
     },
   },
 })

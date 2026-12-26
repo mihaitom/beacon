@@ -334,7 +334,8 @@ with chips that carry a count - first all albums and all incomplete ones, then
 after a hairline each thing that can be lacking. Between them a chip with an
 arrow leads to the songs that sound like another one: a link, not a filter.
 Below it come the check by sound and the search at MusicBrainz, in the order
-they are done in, and only the next step's button is filled. Then the albums
+they are done in, beside each other where there is room, and only the next
+step's button is filled. An artist's sorting joins them while it runs. Then the albums
 concerned as covers, each a link to the page it is put right on, and beside
 them renaming, which comes last, and the history by day. A tool with something to work through starts from
 what is there to do, in pictures, not from a column of buttons.

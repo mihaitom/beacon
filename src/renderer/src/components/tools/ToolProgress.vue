@@ -54,7 +54,7 @@ export default {
 }
 
 .tool-progress__text {
-  flex: 1 1 280px;
+  flex: 1 1 240px;
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }

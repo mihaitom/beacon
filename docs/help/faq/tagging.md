@@ -129,7 +129,7 @@ Yes. Open the artist and click **Sort albums anew** beside their name. Beacon lo
 - Songs only out on compilations go on as few of them as possible. Or switch on an album of their own for each artist: that album does not really exist, and the compilation's name is lost.
 - "Another version" lists songs an album has in another length or version, often because yours is the radio edit or a live recording. They do not go there unless you take them. With an album of their own for each artist switched on, they go into that one, unless you choose "Leave it".
 
-This works for "Various Artists" too. With thousands of songs, looking them up takes hours. It goes on on the server, and Tools > Tags & files shows how far it is. Songs that sound like another one are left out: correct those first.
+This works for "Various Artists" too. With thousands of songs, looking them up takes hours. It goes on on the server, and Tools > Tags & files shows how far it is. The result is behind the same button on the artist's page, until you sort another artist. Songs that sound like another one are left out: correct those first.
 
 ## What does "Sounds more like" mean?
 

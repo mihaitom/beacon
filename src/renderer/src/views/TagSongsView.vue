@@ -224,6 +224,7 @@ import {
   type TagFile,
 } from '@/services/connect/tagging'
 import { hearSongs, rememberSounds, soundsKept } from '@/services/library/heardSounds'
+import { lookUpSongs } from '@/services/library/songLookUps'
 import {
   assignSongs,
   choiceKept,
@@ -594,25 +595,21 @@ export default {
       if (this.unread.length && !this.left) await this.recognise()
     },
     /** All of them part by part, each shown once it is known what it is.
-     * After a failure it goes on where it was. */
+     * After a failure it goes on where it was, and also when the page is
+     * left: whoever comes back finds what was looked up meanwhile. */
     async gather(): Promise<void> {
-      while (this.unread.length && !this.left) {
-        const read = await readTags({ songs: this.unread.slice(0, AT_ONCE) })
-        rememberSounds(read)
-        const files = read.map((file) => matchFile(file, { album: {}, songs: {} }))
-        const sounds = await hearSongs(files, () => !this.left)
-        if (this.left) return
-        const { songs } = await findSongs(files, sounds, this.wrong)
-        if (this.left) return
-        Object.assign(this.sounds, sounds)
-        Object.assign(this.found, songs)
-        for (const { id } of read) {
-          const kept = choiceKept(this.heard[id]?.choice, songs[id])
+      while (this.unread.length) {
+        const some = await lookUpSongs(this.unread.slice(0, AT_ONCE), this.wrong)
+        for (const { file, sound, found } of some) {
+          const { id } = file
+          if (sound) this.sounds[id] = sound
+          if (found) this.found[id] = found
+          const kept = choiceKept(this.heard[id]?.choice, found)
           if (!kept) continue
           this.choices[id] = kept.choice
           if (kept.named) this.named[id] = [kept.named]
         }
-        this.files.push(...read)
+        this.files.push(...some.map(({ file }) => file))
         this.unread = this.unread.slice(AT_ONCE)
       }
     },

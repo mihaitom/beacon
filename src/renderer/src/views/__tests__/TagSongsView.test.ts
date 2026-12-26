@@ -33,6 +33,7 @@ import {
   type SoundCheckStatus,
 } from '@/services/connect/soundCheck'
 import { forgetSounds } from '@/services/library/heardSounds'
+import { forgetLookUps } from '@/services/library/songLookUps'
 import { assignSongs } from '@/services/library/songAssigning'
 import { useAuthStore } from '@/stores/auth'
 import { useSoundCheckStore } from '@/stores/soundCheck'
@@ -145,6 +146,7 @@ const assigned = () => vi.mocked(assignSongs).mock.calls.at(-1)![0]
 beforeEach(() => {
   setActivePinia(createPinia())
   forgetSounds()
+  forgetLookUps()
   useAuthStore().$patch({ isAdmin: true, health: { session_library_beside: true } as never })
   vi.mocked(readTags)
     .mockReset()
@@ -610,6 +612,49 @@ describe('TagSongsView', () => {
       const [files, , beside] = vi.mocked(findSongs).mock.lastCall!
       expect(files.map(({ id }) => id)).toEqual(ids.slice(50))
       expect(beside).toEqual(ids)
+    })
+
+    describe('left while they are looked up', () => {
+      const ids = Array.from({ length: 120 }, (_, i) => `s${i}`)
+      const lookedUp = () =>
+        vi.mocked(findSongs).mock.calls.flatMap(([files]) => files.map(({ id }) => id))
+      let answer = () => {}
+
+      beforeEach(async () => {
+        vi.mocked(findSongs).mockImplementation(
+          () => new Promise((resolve) => (answer = () => resolve({ songs: {} }))),
+        )
+        await openAll(ids)
+        wrapper.unmount()
+      })
+      const next = async () => {
+        answer()
+        await flushPromises()
+      }
+
+      it('goes on, and is found again where it is', async () => {
+        await next()
+        await openAll(ids)
+        expect(rows()).toEqual(ids.slice(0, 50))
+        await next()
+        await next()
+        expect(rows()).toEqual(ids)
+        // None twice, though two pages asked.
+        expect(lookedUp()).toEqual(ids)
+      })
+
+      it('looks them up again once tags have changed', async () => {
+        await next()
+        emitter.emit('tagsChanged', { songs: ['x'], albums: [] })
+        await openAll(ids)
+        expect(rows()).toEqual([])
+      })
+
+      it('ends with the account', async () => {
+        useSoundCheckStore().resetForLogout()
+        await next()
+        expect(lookedUp()).toEqual(ids.slice(0, 50))
+      })
     })
 
     it('shows what is written as it goes, lets others be chosen and can be stopped', async () => {
