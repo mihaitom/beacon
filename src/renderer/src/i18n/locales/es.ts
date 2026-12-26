@@ -854,7 +854,7 @@ export default {
       gathered: '{done} de {total}',
       elsewhere: 'Ya tienes esta canción, con las etiquetas correctas',
       trashAll: 'Mover una a la papelera | Mover {n} a la papelera',
-      staysOpen: 'Deja Beacon abierto mientras tanto, puedes seguir eligiendo aquí',
+      staysOpen: 'Continúa aunque salgas de esta página, solo Beacon debe seguir abierto',
       tracks: 'Lista de canciones',
       notKept: 'Tu elección no se ha guardado',
       thereHint:

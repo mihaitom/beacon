@@ -174,7 +174,7 @@
         rounded="pill"
         prepend-icon="mdi-stop"
         :loading="stopping"
-        @click="stopping = true"
+        @click="assigning.stop(page)"
       >
         {{ $t('importing.stop') }}
       </v-btn>
@@ -226,12 +226,10 @@ import {
 import { hearSongs, rememberSounds, soundsKept } from '@/services/library/heardSounds'
 import { lookUpSongs } from '@/services/library/songLookUps'
 import {
-  assignSongs,
   choiceKept,
   choiceToKeep,
   describeNotAssigned,
   suggestionFor,
-  type Assigned,
   type SongChoice,
 } from '@/services/library/songAssigning'
 import {
@@ -242,6 +240,7 @@ import {
 } from '@/services/connect/soundCheck'
 import { inTrackOrder, isWritable, matchFile, valueText } from '@/services/library/tagEditing'
 import { useAuthStore } from '@/stores/auth'
+import { useSongAssignStore, type SongSave } from '@/stores/songAssign'
 import { useSoundCheckStore } from '@/stores/soundCheck'
 
 /** So many are looked up or read at once, to show them as they come. */
@@ -311,24 +310,51 @@ export default {
       refreshing: false,
       begun: false,
       group: '' as Group | '',
-      saving: false,
-      stopping: false,
-      /** The library is busy with something else. */
-      held: false,
-      /** The songs of the save under way. The others can be chosen meanwhile. */
-      writing: [] as string[],
-      done: 0,
-      written: [] as string[],
-      failed: {} as Record<string, string>,
       /** The albums the written songs are in now. */
       albumsNow: [] as string[],
       onDeleted: null as ((gone: { songs: string[] }) => void) | null,
       left: false,
+      /** What its saves are kept under. The route is another one by the time
+       * the page is gone. */
+      page: this.all ? 'all' : `album ${String(this.$route.params.id)}`,
     }
   },
   computed: {
     allowed(): boolean {
       return useAuthStore().administersOwnLibrary
+    },
+    assigning() {
+      return useSongAssignStore()
+    },
+    kept(): SongSave | undefined {
+      return this.assigning.saves[this.page]
+    },
+    saving(): boolean {
+      return this.kept?.saving ?? false
+    },
+    stopping(): boolean {
+      return this.kept?.stopping ?? false
+    },
+    held(): boolean {
+      return this.kept?.held ?? false
+    },
+    /** The songs of the save under way. The others can be chosen meanwhile. */
+    writing(): string[] {
+      return this.kept?.writing ?? []
+    },
+    done(): number {
+      return this.kept?.done ?? 0
+    },
+    written(): string[] {
+      return this.kept?.written ?? []
+    },
+    failed(): Record<string, string> {
+      return Object.fromEntries(
+        Object.entries(this.kept?.failed ?? {}).map(([id, error]) => [
+          id,
+          describeNotAssigned(error, this.$t),
+        ]),
+      )
     },
     status(): SoundCheckStatus | null {
       return useSoundCheckStore().status
@@ -437,6 +463,9 @@ export default {
     },
   },
   watch: {
+    saving(saving: boolean) {
+      if (!saving && this.kept) void this.settle()
+    },
     /** Known only after a moment where the page is opened by its address. */
     allowed: {
       immediate: true,
@@ -444,12 +473,17 @@ export default {
         if (!allowed || this.begun) return
         this.begun = true
         void this.read().then(() => {
+          // One that ended while nobody was here.
+          if (this.kept && !this.saving) void this.settle()
           if (this.files.length || this.unread.length) void this.recognise()
         })
       },
     },
   },
   created() {
+    this.assigning.watch(this.page)
+    // As they are being written, whatever would be suggested by now.
+    this.choices = { ...this.kept?.choices }
     this.onDeleted = ({ songs }) => {
       this.files = this.files.filter(({ id }) => !songs.includes(id))
       this.beside = this.beside.filter((id) => !songs.includes(id))
@@ -460,6 +494,7 @@ export default {
   beforeUnmount() {
     // What is being written goes on.
     this.left = true
+    this.assigning.unwatch(this.page)
     if (this.all && this.current) useSoundCheckStore().lastShown = this.current.id
     if (this.onDeleted) emitter.off('songsDeleted', this.onDeleted)
   },
@@ -661,41 +696,19 @@ export default {
     },
     async save(): Promise<void> {
       if (this.saving || !this.changing.length) return
-      this.saving = true
-      this.done = 0
-      this.failed = {}
-      this.stopping = false
       const files = this.changing
-      this.writing = files.map(({ id }) => id)
-      const before = this.written
-      const show = ({ written, failed }: Assigned): void => {
-        this.written = [...before, ...written]
-        this.failed = Object.fromEntries(
-          Object.entries(failed).map(([id, error]) => [id, describeNotAssigned(error, this.$t)]),
-        )
-      }
       const choices = Object.fromEntries(files.map(({ id }) => [id, this.choiceOf(id)]))
-      try {
-        const { sounds, hardlinks } = this
-        const name = this.all ? this.$t('tagging.single.title') : this.name
-        const assigned = await assignSongs(
-          { files, choices, sounds, name, hardlinks },
-          (done, so) => {
-            this.done = done
-            show(so)
-          },
-          () => !this.stopping,
-          (held) => (this.held = held),
-        )
-        if (this.left) return
-        this.choices = { ...this.choices, ...choices }
-        show(assigned)
-        await this.findAlbums([...assigned.written, ...Object.keys(assigned.failed)])
-        if (this.all && !this.left) await this.offList(assigned.written)
-      } finally {
-        this.saving = false
-        this.writing = []
-      }
+      const { sounds, hardlinks } = this
+      const name = this.all ? this.$t('tagging.single.title') : this.name
+      await this.assigning.save(this.page, { files, choices, sounds, name, hardlinks })
+    },
+    /** A save is through, whether this page began it or the one before. */
+    async settle(): Promise<void> {
+      const { written, failed, choices } = this.kept!
+      this.choices = { ...this.choices, ...choices }
+      await this.findAlbums([...written, ...Object.keys(failed)])
+      const off = written.filter((id) => this.beside.includes(id) && !this.gone.has(id))
+      if (this.all && !this.left) await this.offList(off)
     },
     /** With the files as they are now: a second try needs their revision. */
     async findAlbums(songs: string[]): Promise<void> {
@@ -708,7 +721,9 @@ export default {
         }
         this.files = this.files.map((old) => now.get(old.id) ?? old)
         // Without an album there is no folder to move to.
-        const moved = this.files.filter(
+        // Some were off the list before this page was opened.
+        const all = new Map([...this.files.map((file) => [file.id, file] as const), ...now])
+        const moved = [...all.values()].filter(
           ({ id, fields }) => this.written.includes(id) && fields.album?.length,
         )
         this.albumsNow = [...new Set(moved.map(({ albumId }) => albumId))]

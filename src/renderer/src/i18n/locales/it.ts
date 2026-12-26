@@ -849,7 +849,7 @@ export default {
       gathered: '{done} di {total}',
       elsewhere: 'Hai già questo brano, con i tag giusti',
       trashAll: 'Sposta un brano nel cestino | Sposta {n} brani nel cestino',
-      staysOpen: 'Lascia Beacon aperto nel frattempo, qui puoi continuare a scegliere',
+      staysOpen: 'Continua anche se lasci questa pagina, solo Beacon deve restare aperto',
       tracks: 'Elenco dei brani',
       notKept: 'La tua scelta non è stata salvata',
       thereHint:

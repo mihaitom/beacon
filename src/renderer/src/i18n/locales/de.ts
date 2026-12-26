@@ -866,7 +866,7 @@ export default {
       gathered: '{done} von {total}',
       elsewhere: 'Diesen Song hast du schon, mit richtigen Tags',
       trashAll: 'Einen in den Papierkorb | {n} in den Papierkorb',
-      staysOpen: 'Lass Beacon so lange geöffnet, du kannst hier weiter auswählen',
+      staysOpen: 'Läuft weiter, auch wenn du die Seite verlässt, nur Beacon muss offen bleiben',
       tracks: 'Trackliste',
       notKept: 'Deine Auswahl wurde nicht gespeichert',
       thereHint:

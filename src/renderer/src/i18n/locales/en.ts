@@ -839,7 +839,7 @@ export default {
       gathered: '{done} of {total}',
       elsewhere: 'You already have this song, with the right tags',
       trashAll: 'Move one to the trash | Move {n} to the trash',
-      staysOpen: 'Keep Beacon open meanwhile, you can go on choosing here',
+      staysOpen: 'Goes on when you leave this page, only Beacon has to stay open',
       tracks: 'Track list',
       notKept: 'Your choice was not saved',
       thereHint:

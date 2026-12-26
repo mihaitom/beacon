@@ -36,6 +36,7 @@ import { forgetSounds } from '@/services/library/heardSounds'
 import { forgetLookUps } from '@/services/library/songLookUps'
 import { assignSongs } from '@/services/library/songAssigning'
 import { useAuthStore } from '@/stores/auth'
+import { useSongAssignStore } from '@/stores/songAssign'
 import { useSoundCheckStore } from '@/stores/soundCheck'
 import SongAssignDetail from '@/components/tagging/SongAssignDetail.vue'
 import SongAssignRow from '@/components/tagging/SongAssignRow.vue'
@@ -654,6 +655,79 @@ describe('TagSongsView', () => {
         useSoundCheckStore().resetForLogout()
         await next()
         expect(lookedUp()).toEqual(ids.slice(0, 50))
+      })
+    })
+
+    it('keeps what was chosen after one save through the next', async () => {
+      const clear = { clear: true, songs: [songOf([optionOf('r1')])] }
+      found({ a: clear, b: clear })
+      vi.mocked(assignSongs).mockResolvedValue({ written: [], failed: { a: new Error('x') } })
+      await openAll(['a', 'b'])
+      await saveButton(2)!.trigger('click')
+      await flushPromises()
+      await show(0)
+      await click(t('tools.sound.accept'), detail())
+      await saveButton(1)!.trigger('click')
+      await flushPromises()
+      expect(assigned().files.map(({ id }) => id)).toEqual(['b'])
+      expect(row(0).props('choice')).toEqual({ kind: 'keep' })
+    })
+
+    describe('left while songs are written', () => {
+      const clear = { clear: true, songs: [songOf([optionOf('r1')])] }
+      const toasts: unknown[] = []
+      const heard = (toast: unknown): void => void toasts.push(toast)
+      let end: (so: Awaited<ReturnType<typeof assignSongs>>) => void
+
+      beforeEach(async () => {
+        toasts.length = 0
+        emitter.on('toast', heard)
+        found({ a: clear, b: clear, c: clear })
+        vi.mocked(assignSongs).mockImplementation((_, onProgress) => {
+          onProgress!(1, { written: ['a'], failed: {} })
+          return new Promise((resolve) => (end = resolve))
+        })
+        await openAll(['a', 'b', 'c'])
+        await saveButton(3)!.trigger('click')
+        await flushPromises()
+        wrapper.unmount()
+      })
+      afterEach(() => emitter.off('toast', heard))
+
+      it('shows how far it is to who comes back, and can still be stopped', async () => {
+        await openAll(['b', 'c'])
+        const saving = t('tagging.single.saving', { done: '1', total: '3' })
+        expect(wrapper.text()).toContain(saving)
+        expect(saveButton(2)).toBeUndefined()
+        await click(t('importing.stop'))
+        expect(vi.mocked(assignSongs).mock.lastCall![2]!()).toBe(false)
+        end({ written: ['a', 'b'], failed: {} })
+        await flushPromises()
+        expect(wrapper.text()).not.toContain(saving)
+        expect(row(0).text()).toContain(t('tagging.written'))
+        expect(saveButton(1)).toBeDefined()
+        expect(toasts).toEqual([])
+      })
+
+      it('says how it went where nobody is there, and keeps what failed', async () => {
+        end({ written: ['a', 'b'], failed: { c: new Error('x') } })
+        await flushPromises()
+        expect(toasts).toHaveLength(1)
+        await openAll(['c'])
+        expect(row(0).props('failed')).toBe(true)
+        expect(wrapper.text()).toContain(t('tagging.rename.menu'))
+        // Seen once, it is over.
+        wrapper.unmount()
+        await openAll(['c'])
+        expect(row(0).props('failed')).toBe(false)
+      })
+
+      it('ends with the account, without a word', async () => {
+        useSongAssignStore().resetForLogout()
+        expect(vi.mocked(assignSongs).mock.lastCall![2]!()).toBe(false)
+        end({ written: ['a'], failed: {} })
+        await flushPromises()
+        expect(toasts).toEqual([])
       })
     })
 

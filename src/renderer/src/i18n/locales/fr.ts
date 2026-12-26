@@ -852,7 +852,7 @@ export default {
       gathered: '{done} sur {total}',
       elsewhere: 'Vous avez déjà ce morceau, avec les bons tags',
       trashAll: 'Mettre un morceau à la corbeille | Mettre {n} morceaux à la corbeille',
-      staysOpen: 'Laissez Beacon ouvert pendant ce temps, vous pouvez continuer à choisir ici',
+      staysOpen: 'Continue même si vous quittez cette page, seul Beacon doit rester ouvert',
       tracks: 'Liste des titres',
       notKept: 'Votre choix n’a pas été enregistré',
       thereHint:

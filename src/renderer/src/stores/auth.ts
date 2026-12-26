@@ -25,6 +25,7 @@ import { useConnectStore } from './connect'
 import { useTaggingStore } from './tagging'
 import { useSoundCheckStore } from './soundCheck'
 import { useArtistSortStore } from './artistSort'
+import { useSongAssignStore } from './songAssign'
 import { useTagBulkStore } from './tagBulk'
 import { useImportingStore } from './importing'
 import { useTakeInStore } from './takeIn'
@@ -661,6 +662,7 @@ export const useAuthStore = defineStore('auth', {
       useTagBulkStore().resetForLogout()
       useSoundCheckStore().resetForLogout()
       useArtistSortStore().resetForLogout()
+      useSongAssignStore().resetForLogout()
       this.authenticated = false
       this.password = ''
       this.userId = ''
