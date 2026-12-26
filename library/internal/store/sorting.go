@@ -71,22 +71,50 @@ func (s *Store) sortSongs(ctx context.Context, which string, args ...any) ([]Sor
 	return out, err
 }
 
-// ReleaseTracks are the release and its track that every song names, and the
-// song's id, for those that name a release.
-func (s *Store) ReleaseTracks(ctx context.Context) ([][3]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT lower(mbz_album_id), lower(mbz_release_track_id), id FROM song
-		WHERE missing = 0 AND mbz_album_id != ''`)
+// ReleaseTrack is the place a song has on the release it names. Files tagged
+// elsewhere often name no track, only its number.
+type ReleaseTrack struct {
+	Release, Track, Song string
+	Disc, Number         int
+}
+
+// ReleaseTracks are those of all songs that name a release, or this one.
+func (s *Store) ReleaseTracks(ctx context.Context, release string) ([]ReleaseTrack, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT lower(mbz_album_id), lower(mbz_release_track_id), id, disc, track FROM song
+		WHERE missing = 0 AND mbz_album_id != '' AND (?1 = '' OR lower(mbz_album_id) = lower(?1))`, release)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := [][3]string{}
+	out := []ReleaseTrack{}
 	for rows.Next() {
-		var r [3]string
-		if err := rows.Scan(&r[0], &r[1], &r[2]); err != nil {
+		var r ReleaseTrack
+		if err := rows.Scan(&r.Release, &r.Track, &r.Song, &r.Disc, &r.Number); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// TagChangesOf are the last changes of a batch that wrote each of these
+// songs and were not taken back, by the song.
+func (s *Store) TagChangesOf(ctx context.Context, batch string, songs []string) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT f.song_id, c.id FROM tag_change c JOIN tag_change_file f ON f.change_id = c.id
+		WHERE c.batch = ? AND c.kind = ? AND c.undone = 0 AND f.written = 1
+			AND f.song_id IN (SELECT value FROM json_each(?))
+		ORDER BY c.created_at, c.rowid`, batch, TagSave, jsonList(songs))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var song, change string
+		if err := rows.Scan(&song, &change); err != nil {
+			return nil, err
+		}
+		out[song] = change
 	}
 	return out, rows.Err()
 }

@@ -179,6 +179,19 @@ describe('SortArtistView', () => {
     expect(calls.choose).toHaveBeenCalledWith(['Around'], 'take')
   })
 
+  it('says where another version goes unasked, and lets it stay', async () => {
+    const more = { why: 'alone' as const, to: undefined, by: { id: 'x', name: 'X' } }
+    await show(sortRun([song('Around', { ...more, maybe: target('Homework') })]))
+    expect(wrapper.text()).toContain(t('tools.sort.elseAlone', { name: 'Single songs' }))
+    await click(t('tools.sort.keep'))
+    expect(calls.choose).toHaveBeenCalledWith(['Around'], 'skip')
+  })
+
+  it('offers no undo for what nothing was written into', async () => {
+    await show(sortRun([song('Crazy', { state: 'written' })]))
+    expect(wrapper.text()).not.toContain(t('tools.sort.undo'))
+  })
+
   it('says why a song was not changed', async () => {
     await show(
       sortRun([
@@ -191,7 +204,7 @@ describe('SortArtistView', () => {
   })
 
   it('takes back what was written, once that is confirmed', async () => {
-    await show(sortRun([song('Crazy', { state: 'written' })]))
+    await show(sortRun([song('Crazy', { state: 'written', changeId: 'c' })]))
     await click(t('tools.sort.undo'))
     await click(t('tools.sort.ask.undoYes'))
     expect(calls.undo).toHaveBeenCalledOnce()

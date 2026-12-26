@@ -127,7 +127,7 @@ Yes. Open the artist and click **Sort albums anew** beside their name. Beacon lo
 - Your preferred and avoided types (Settings > Tags & files) decide. With compilations avoided, songs move from them to the albums and singles of their artists. You can choose differently for one run.
 - Albums that are at least half there stay together, unless you switch that off.
 - Songs only out on compilations go on as few of them as possible. Or switch on an album of their own for each artist: that album does not really exist, and the compilation's name is lost.
-- "Another version" lists songs an album has in another length, often because yours is the radio edit. They stay unless you take them.
+- "Another version" lists songs an album has in another length or version, often because yours is the radio edit or a live recording. They do not go there unless you take them. With an album of their own for each artist switched on, they go into that one, unless you choose "Leave it".
 
 This works for "Various Artists" too. With thousands of songs, looking them up takes hours. It goes on on the server, and Tools > Tags & files shows how far it is. Songs that sound like another one are left out: correct those first.
 

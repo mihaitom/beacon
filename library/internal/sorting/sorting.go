@@ -50,6 +50,7 @@ const (
 	alone   = "alone"
 	Strange = "strange" // it sounds like another song than its tags say
 	Gone    = "gone"
+	Unknown = "unknown" // also connect's
 )
 
 // What the administrator can say about a song.
@@ -64,6 +65,8 @@ const (
 	KeyTrackGone = "track_gone"
 	KeyNoCover   = "cover_unreachable"
 	KeyLocked    = "locked"
+	KeyTaken     = "track_taken"
+	KeyNoAnswer  = "no_answer"
 )
 
 var (
@@ -75,6 +78,8 @@ var (
 const (
 	// connect answers within three minutes, a second or two a song.
 	lookedUpAtOnce = 20
+	// connect takes 500 files for a release at most.
+	writtenAtOnce = 500
 	// Songs written are regrouped into their albums after so long at most.
 	regroupWithin = 5 * time.Minute
 )
@@ -108,13 +113,16 @@ type Song struct {
 	ChangeID string `json:"changeId"`
 
 	looked bool
-	rev    uint64
+	// unknowable: connect fails on this one, so it is not asked about again.
+	unknowable bool
+	rev        uint64
 }
 
 // kept is a Song in the database.
 type kept struct {
 	Song
-	Looked bool `json:"looked"`
+	Looked     bool `json:"looked"`
+	Unknowable bool `json:"unknowable,omitempty"`
 }
 
 // goal is where a song goes, "" for nowhere, and the track there, nil for the
@@ -188,6 +196,7 @@ type Job struct {
 	ungrouped time.Time // since when, zero for none
 
 	wake     chan struct{}
+	atOnce   int           // songs written together
 	patience time.Duration // before the library is asked again
 	pause    time.Duration // before MusicBrainz is
 }
@@ -195,7 +204,7 @@ type Job struct {
 // New is a job without a run until Load.
 func New(s *store.Store, t *tagging.Job, sorter Sorter, log *slog.Logger) *Job {
 	return &Job{store: s, tagging: t, sorter: sorter, log: log, at: map[string]*Song{}, nonce: store.NewID(),
-		wake: make(chan struct{}, 1), patience: time.Second, pause: 20 * time.Second}
+		wake: make(chan struct{}, 1), atOnce: writtenAtOnce, patience: time.Second, pause: 20 * time.Second}
 }
 
 // WithRules is needed before Run.
@@ -219,7 +228,7 @@ func (j *Job) Load(ctx context.Context) error {
 		if err := json.Unmarshal(row.Shown, &k); err != nil {
 			return err
 		}
-		k.Song.looked = k.Looked
+		k.Song.looked, k.Song.unknowable = k.Looked, k.Unknowable
 		run.Songs = append(run.Songs, &k.Song)
 	}
 	j.mu.Lock()
@@ -248,7 +257,7 @@ func (j *Job) outdate() {
 }
 
 func rowOf(s *Song) (store.SortRunSong, error) {
-	shown, err := json.Marshal(kept{*s, s.looked})
+	shown, err := json.Marshal(kept{*s, s.looked, s.unknowable})
 	return store.SortRunSong{ID: s.ID, Shown: shown}, err
 }
 
@@ -396,18 +405,34 @@ func (j *Job) Resume(ctx context.Context) error {
 	}, ctx)
 }
 
-// Choose says something about songs, "" to take it back.
+// Choose says something about songs, "" to take it back. Of two that would
+// take the same track the last one gets it.
 func (j *Job) Choose(ctx context.Context, songs []string, choice string) error {
 	return j.change(func(*Run) ([]*Song, error) {
 		var changed []*Song
 		for _, id := range songs {
 			if s := j.at[id]; s != nil && s.open() && s.Choice != choice && (choice != Take || s.Maybe != nil) {
+				if choice == Take {
+					changed = append(changed, j.release(s.Maybe)...)
+				}
 				s.Choice = choice
 				changed = append(changed, s)
 			}
 		}
 		return changed, nil
 	}, ctx)
+}
+
+// release takes the track from the song it was to be given to. mu is held.
+func (j *Job) release(t *Target) []*Song {
+	var changed []*Song
+	for _, s := range j.run.Songs {
+		if s.Choice == Take && s.open() && s.Maybe != nil && s.Maybe.Release == t.Release && s.Maybe.Track == t.Track {
+			s.Choice = ""
+			changed = append(changed, s)
+		}
+	}
+	return changed
 }
 
 // Write moves the songs that have somewhere to go.
@@ -598,6 +623,15 @@ func (j *Job) step(ctx context.Context) (more bool, wait time.Duration) {
 	if j.run != nil {
 		j.run.Waiting = err != nil && !stopped
 	}
+	if state == Looking && !stopped && errors.Is(err, ErrFailed) && j.run != nil {
+		// All together fail: left to be tried again by hand.
+		j.log.Error("an artist's songs cannot be sorted", "err", err)
+		j.run.State, j.run.Waiting = Stopped, false
+		if err := j.save(ctx); err != nil {
+			j.log.Error("the sorting is not recorded as stopped", "err", err)
+		}
+		return true, 0
+	}
 	if err != nil && !stopped {
 		j.log.Warn("sorting an artist's songs is held up", "err", err)
 		return false, j.pause
@@ -628,10 +662,9 @@ func (j *Job) look(ctx context.Context, epoch int) error {
 			ask = append(ask, asked(s))
 		}
 	}
-	if len(ask) > 0 {
-		if err := j.sorter.LookUp(ctx, ask); err != nil {
-			return err
-		}
+	failed, err := j.lookUp(ctx, ask)
+	if err != nil {
+		return err
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -641,11 +674,33 @@ func (j *Job) look(ctx context.Context, epoch int) error {
 	var changed []*Song
 	for _, id := range ids {
 		if s := j.at[id]; s != nil {
-			s.looked = true
+			s.looked, s.unknowable = true, failed[id]
 			changed = append(changed, s)
 		}
 	}
 	return j.save(ctx, changed...)
+}
+
+// lookUp gives the songs connect fails on.
+func (j *Job) lookUp(ctx context.Context, ask []Asked) (map[string]bool, error) {
+	if len(ask) == 0 {
+		return nil, nil
+	}
+	err := j.sorter.LookUp(ctx, ask)
+	if !errors.Is(err, ErrFailed) {
+		return nil, err
+	}
+	failed := map[string]bool{}
+	for _, one := range ask {
+		switch err := j.sorter.LookUp(ctx, []Asked{one}); {
+		case errors.Is(err, ErrFailed):
+			j.log.Warn("a song cannot be looked up", "song", one.ID, "err", err)
+			failed[one.ID] = true
+		case err != nil:
+			return nil, err
+		}
+	}
+	return failed, nil
 }
 
 // place decides about all songs not written, together.
@@ -653,9 +708,11 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	j.mu.Lock()
 	o := j.run.Options
 	var ids []string
+	unknowable := map[string]bool{}
 	for _, s := range j.run.Songs {
 		if s.State != Written {
 			ids = append(ids, s.ID)
+			unknowable[s.ID] = s.unknowable
 		}
 	}
 	j.mu.Unlock()
@@ -667,12 +724,16 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	req := PlacesRequest{Compilations: o.Compilations, Whole: o.Whole, Alone: o.Alone != ""}
 	for _, s := range songs {
 		now[s.ID] = s
-		if !s.Other {
+		if !s.Other && !unknowable[s.ID] {
 			req.Songs = append(req.Songs, asked(s))
 		}
 	}
-	if req.There, err = j.store.ReleaseTracks(ctx); err != nil {
+	there, err := j.store.ReleaseTracks(ctx, "")
+	if err != nil {
 		return err
+	}
+	for _, r := range there {
+		req.There = append(req.There, There(r))
 	}
 	if req.TagPreferences, err = importing.TagPreferences(ctx, j.store); err != nil {
 		return err
@@ -684,9 +745,9 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 		}
 	}
 	have := map[string]int{}
-	for _, r := range req.There {
-		if p, sorted := placed.Places[r[2]]; !sorted || p.Why != moves {
-			have[r[0]]++
+	for _, r := range there {
+		if p, sorted := placed.Places[r.Song]; !sorted || p.Why != moves {
+			have[r.Release]++
 		}
 	}
 	j.mu.Lock()
@@ -704,6 +765,9 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 		case n.Other:
 			s.describe(n)
 			s.Place = Place{Why: Strange}
+		case unknowable[id]:
+			s.describe(n)
+			s.Place = Place{Why: Unknown}
 		default:
 			s.describe(n)
 			s.Place = placed.Places[id]

@@ -634,12 +634,17 @@ sorted apart.
   a release's id, so a later sorting leaves it alone.
 - MusicBrainz often lists a sampler's track as a recording of its own. Songs
   without a home are therefore looked for by artist and title too, in their
-  length; with another length they are only suggested. In a sample of 208
+  length; with another length, or as another version ("live, 1987"), they are
+  only suggested, and only where the track is free. In a sample of 208
   songs of small samplers 29 moved by their recording alone, 97 with this and
   the packing together.
 - Looking up takes one to two seconds a song, so `library/internal/sorting`
   has connect do it in parts of 20, kept for 30 days, and asks for all places
   together afterwards. The run survives a restart.
+- A track is taken when a song there names it, or names no track and has its
+  disc and number. Checked again when writing.
+- MusicBrainz or connect away is waited for. An answer that would not get
+  better (400, 422, 500) fails that album or song, and the rest goes on.
 - Written album by album through `internal/tagging`, as one entry of the
   history. Only what is about the album changes in a file; a song whose
   release changed since it was sorted is left alone.

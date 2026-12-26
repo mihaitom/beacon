@@ -31,6 +31,8 @@ type batch struct {
 	name    string // the album's
 	release string // "" for songs set aside
 	songs   []Song
+	// leaving are songs of the run still to be moved elsewhere.
+	leaving map[string]bool
 }
 
 func (j *Job) next() *batch {
@@ -47,12 +49,13 @@ func (j *Job) next() *batch {
 		}
 		goal, target := s.goal()
 		if b == nil {
-			b, to = &batch{run: j.run.ID, name: j.run.Options.Alone}, goal
+			b, to = &batch{run: j.run.ID, name: j.run.Options.Alone, leaving: map[string]bool{}}, goal
 			if target != nil {
 				b.name, b.release = target.Album, target.Release
 			}
 		}
-		if goal == to {
+		b.leaving[s.ID] = true
+		if goal == to && len(b.songs) < j.atOnce {
 			b.songs = append(b.songs, *s)
 		}
 	}
@@ -181,14 +184,28 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 		switch {
 		case errors.Is(err, ErrGone):
 			release = &Fields{}
+		case errors.Is(err, ErrFailed) && asking.Err() == nil:
+			j.log.Warn("songs not put onto their album", "album", b.name, "err", err)
+			for id := range chosen {
+				refuse(id, KeyNoAnswer, "")
+			}
+			return out, nil
 		case err != nil:
 			return nil, stopped(asking, err)
 		}
 		fields = release.Fields
 	}
 
+	taken, err := j.taken(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	written, err := j.store.TagChangesOf(ctx, b.run, ids)
+	if err != nil {
+		return nil, err
+	}
 	req := tagging.Request{Name: b.name, Confirm: agreed, Later: true, Batch: b.run}
-	moved, already := outcome{}, outcome{}
+	moved := outcome{}
 	for _, id := range slices.Sorted(maps.Keys(chosen)) {
 		f := there[id]
 		if len(fields[id]) == 0 {
@@ -198,17 +215,16 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 		changes := tagbulk.Moved(f.Fields, fields[id])
 		switch {
 		case len(changes) == 0: // written before a restart, or by hand
-			already.songs = append(already.songs, id)
+			out = append(out, outcome{songs: []string{id}, change: written[id]})
 		case !strings.EqualFold(strings.Join(f.Fields["mb_release"], ""), songs[id].Release):
 			refuse(id, KeyChanged, "")
+		case taken[id]:
+			refuse(id, KeyTaken, "")
 		default:
 			moved.songs = append(moved.songs, id)
 			req.Changes = append(req.Changes, tagging.Change{ID: id, Revision: f.Revision, Fields: changes,
 				Loose: slices.Collect(maps.Keys(changes))})
 		}
-	}
-	if len(already.songs) > 0 {
-		out = append(out, already)
 	}
 	if len(moved.songs) == 0 {
 		return out, nil
@@ -246,6 +262,27 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 		return append(out, moved), nil
 	}
 	return append(out, j.settled(ctx, id, moved)...), nil
+}
+
+// taken are the songs whose track another one has: since they were sorted,
+// or of the same batch.
+func (j *Job) taken(ctx context.Context, b *batch) (map[string]bool, error) {
+	if b.release == "" {
+		return nil, nil
+	}
+	there, err := j.store.ReleaseTracks(ctx, b.release)
+	if err != nil {
+		return nil, err
+	}
+	out, given := map[string]bool{}, map[string]bool{}
+	for _, s := range b.songs {
+		_, target := s.goal()
+		out[s.ID] = given[target.Track] || slices.ContainsFunc(there, func(has store.ReleaseTrack) bool {
+			return !b.leaving[has.Song] && target.held(has)
+		})
+		given[target.Track] = true
+	}
+	return out, nil
 }
 
 // settled is what came of a change that is over.

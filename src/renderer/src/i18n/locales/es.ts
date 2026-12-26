@@ -3403,6 +3403,9 @@ export default {
       afterwards: 'después {n} de {of}',
       more: 'Mostrar {n} más',
       take: 'Usar de todos modos',
+      keep: 'Dejarla',
+      kept: 'Se queda',
+      elseAlone: 'va a "{name}"',
       taken: 'Se usará',
       otherLength: '{album}: allí {length}, la tuya {yours}',
       toDuplicates: 'Ir a duplicados',
@@ -3426,7 +3429,7 @@ export default {
       hints: {
         moves: 'Quita la marca si una canción debe quedarse.',
         maybe:
-          'Estas canciones están en un álbum de su artista, pero con otra duración. A menudo es una versión de radio. Si las usas, reciben las etiquetas de ese álbum.',
+          'Estas canciones están en un álbum de su artista, pero con otra duración o en otra versión. A menudo es una versión de radio. Si las usas, reciben las etiquetas de ese álbum.',
         there: 'El álbum mejor ya tiene esta canción. Se queda donde está.',
         stays: 'No hay un lugar mejor para estas canciones.',
       },
@@ -3439,6 +3442,8 @@ export default {
       },
       errors: {
         changed_since: 'Las etiquetas se cambiaron mientras tanto',
+        track_taken: 'El álbum ya tiene una canción en ese lugar',
+        no_answer: 'No hubo una respuesta útil sobre este álbum',
         track_gone: 'Esta canción ya no está en el álbum en MusicBrainz',
         cover_unreachable: 'No se pudo obtener la carátula, inténtalo más tarde',
         locked: 'El archivo está protegido contra escritura o no se puede leer',

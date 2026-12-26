@@ -8,6 +8,9 @@ import (
 	"image/jpeg"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -15,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
@@ -33,6 +37,9 @@ type connect struct {
 	err    error
 	cover  error
 	during func()
+	// broken are the titles, or the release, connect fails on for good.
+	broken  map[string]bool
+	placing func()
 }
 
 func (c *connect) LookUp(_ context.Context, songs []Asked) error {
@@ -43,6 +50,11 @@ func (c *connect) LookUp(_ context.Context, songs []Asked) error {
 		return c.err
 	}
 	for _, s := range songs {
+		if c.broken[c.titles[s.ID]] {
+			return ErrFailed
+		}
+	}
+	for _, s := range songs {
 		c.looked = append(c.looked, c.titles[s.ID])
 	}
 	return nil
@@ -50,6 +62,9 @@ func (c *connect) LookUp(_ context.Context, songs []Asked) error {
 
 func (c *connect) Places(_ context.Context, r PlacesRequest) (*Places, error) {
 	c.asked = append(c.asked, r)
+	if c.placing != nil {
+		c.placing()
+	}
 	out := &Places{Compilations: "dissolve", Places: map[string]Place{}}
 	for _, s := range r.Songs {
 		p, ok := c.places[c.titles[s.ID]]
@@ -64,6 +79,9 @@ func (c *connect) Places(_ context.Context, r PlacesRequest) (*Places, error) {
 func (c *connect) Fields(_ context.Context, release string, songs map[string]Chosen) (*Fields, error) {
 	if c.err != nil {
 		return nil, c.err
+	}
+	if c.broken[release] {
+		return nil, ErrFailed
 	}
 	out := &Fields{Fields: map[string]map[string][]string{}}
 	out.Release.ID = release
@@ -524,5 +542,219 @@ func TestTheCoverIsThatOfTheNewAlbum(t *testing.T) {
 	}
 	if left, _ := taglib.ReadImage(filepath.Join(e.root, "Hits/2.flac")); len(left) > 0 {
 		t.Error("a song set aside keeps the compilation's cover")
+	}
+}
+
+// both has the two songs of a sampler go to one album.
+func both(t *testing.T) *env {
+	e := hits(t)
+	e.mb.places["Obscure"] = to("showcase", "t2", "Showcase")
+	e.mb.fields["t2"] = map[string][]string{"album": {"Showcase"}, "track": {"5"}, "mb_release": {"showcase"}}
+	return e
+}
+
+func (e *env) written() *Run {
+	e.t.Helper()
+	e.start("Various Artists", Options{})
+	e.ok(e.job.Write(e.ctx))
+	return e.work()
+}
+
+func (e *env) failed(run *Run, title, key string) {
+	e.t.Helper()
+	if s := run.song(title); s.State != Failed || s.Error != key {
+		e.t.Errorf("%s is %q with %q, not failed with %q", title, s.State, s.Error, key)
+	}
+}
+
+func TestAnAlbumConnectFailsOnHoldsUpNoOther(t *testing.T) {
+	e := hits(t)
+	e.mb.places["Obscure"] = to("other", "t2", "Other")
+	e.mb.fields["t2"] = map[string][]string{"album": {"Other"}, "mb_release": {"other"}}
+	e.mb.broken = map[string]bool{"showcase": true}
+	run := e.written()
+	e.failed(run, "Crazy", KeyNoAnswer)
+	if run.State != Ready || run.song("Obscure").State != Written {
+		t.Fatalf("%+v", run.song("Obscure"))
+	}
+}
+
+func TestASongConnectFailsOnHoldsUpNoOther(t *testing.T) {
+	e := hits(t)
+	e.mb.broken = map[string]bool{"Obscure": true}
+	run := e.start("Various Artists", Options{})
+	if run.State != Ready || run.song("Crazy").Why != moves || run.song("Obscure").Why != Unknown {
+		t.Fatalf("%+v %+v", run.song("Crazy"), run.song("Obscure"))
+	}
+}
+
+func TestStopsWhenAllTogetherFail(t *testing.T) {
+	e := hits(t)
+	e.mb.placing = func() { e.mb.err = ErrFailed }
+	if run := e.start("Various Artists", Options{}); run.State != Stopped || run.Waiting {
+		t.Fatalf("%+v", run)
+	}
+}
+
+func TestLargeAlbumsAreWrittenInParts(t *testing.T) {
+	e := both(t)
+	e.job.atOnce = 1
+	run := e.written()
+	a, b := run.song("Crazy"), run.song("Obscure")
+	if a.State != Written || b.State != Written || a.ChangeID == b.ChangeID {
+		t.Fatalf("%+v %+v", a, b)
+	}
+}
+
+func TestATrackIsGivenToOneSong(t *testing.T) {
+	e := both(t)
+	maybe := Place{Why: "best", Maybe: &Target{Release: "showcase", Track: "t1", Album: "Showcase"}}
+	e.mb.places["Crazy"], e.mb.places["Obscure"] = maybe, maybe
+	run := e.start("Various Artists", Options{})
+	for _, title := range []string{"Crazy", "Obscure"} {
+		e.ok(e.job.Choose(e.ctx, []string{run.song(title).ID}, Take))
+	}
+	if run = e.status(); run.song("Crazy").Choice != "" || run.song("Obscure").Choice != Take {
+		t.Fatalf("%+v %+v", run.song("Crazy"), run.song("Obscure"))
+	}
+}
+
+func TestATrackFilledSinceIsNotFilledTwice(t *testing.T) {
+	zero, one := 0, 1
+	for name, tags := range map[string]map[string][]string{
+		"by its id":     {"MUSICBRAINZ_RELEASETRACKID": {"t1"}, "TRACKNUMBER": {"9"}},
+		"by its number": {"TRACKNUMBER": {"1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := hits(t)
+			place := to("showcase", "t1", "Showcase")
+			place.To.At = []*int{&one, &zero}
+			e.mb.places["Crazy"] = place
+			e.start("Various Artists", Options{})
+			tags["TITLE"], tags["ALBUM"], tags["ARTIST"] = []string{"New"}, []string{"Showcase"}, []string{"Patsy"}
+			tags["MUSICBRAINZ_ALBUMID"] = []string{"showcase"}
+			testmusic.Write(t, e.root, "New/1.flac", tags)
+			e.scan()
+			e.ok(e.job.Write(e.ctx))
+			e.failed(e.work(), "Crazy", KeyTaken)
+			e.is("Hits/1.flac", "ALBUM", "Hits")
+		})
+	}
+}
+
+func TestAFileThatCannotBeWrittenIsLeft(t *testing.T) {
+	e := hits(t)
+	e.start("Various Artists", Options{})
+	e.ok(os.Truncate(filepath.Join(e.root, "Hits/1.flac"), 0))
+	e.ok(e.job.Write(e.ctx))
+	run := e.work()
+	e.failed(run, "Crazy", KeyLocked)
+	if run.song("Crazy").Detail == "" {
+		t.Error("it does not say why")
+	}
+}
+
+// The service ended after an album was written and before that was recorded.
+func TestWrittenButNotRecordedCanBeUndone(t *testing.T) {
+	e := hits(t)
+	change := e.written().song("Crazy").ChangeID
+	crazy := e.job.at[e.ids()["Crazy"]]
+	crazy.State, crazy.ChangeID = Queued, ""
+	e.job.run.State = Writing
+	if got := e.work().song("Crazy"); got.State != Written || got.ChangeID != change {
+		t.Fatalf("%+v, by %s", got, change)
+	}
+	e.ok(e.job.Undo(e.ctx))
+	e.work()
+	e.is("Hits/1.flac", "ALBUM", "Hits")
+}
+
+func TestOnlyWhatTheRunWroteIsUndone(t *testing.T) {
+	e := hits(t)
+	e.mb.places["Obscure"] = Place{Why: "best"}
+	e.written()
+	e.job.at[e.ids()["Crazy"]].ChangeID = ""
+	e.ok(e.job.Undo(e.ctx))
+	if run := e.status(); run.State != Ready || run.song("Crazy").State != Written {
+		t.Fatalf("%+v", run.song("Crazy"))
+	}
+}
+
+func TestSongsWrittenAreNotPlacedAnew(t *testing.T) {
+	e := hits(t)
+	e.mb.places["Obscure"] = Place{Why: "best"}
+	e.written()
+	e.mb.places["Crazy"] = Place{Why: "best"}
+	e.ok(e.job.SetOptions(e.ctx, Options{Whole: true}))
+	if run := e.work(); run.song("Crazy").State != Written || run.song("Crazy").Why != moves {
+		t.Fatalf("%+v", run.song("Crazy"))
+	}
+	if last := e.mb.asked[len(e.mb.asked)-1]; len(last.Songs) != 1 {
+		t.Errorf("asked about %+v", last.Songs)
+	}
+}
+
+func TestOtherOptionsOverrideAnAnswerStillToCome(t *testing.T) {
+	e := hits(t)
+	e.mb.placing = func() {
+		e.mb.placing = nil
+		e.ok(e.job.SetOptions(e.ctx, Options{Whole: true}))
+	}
+	e.start("Various Artists", Options{})
+	if len(e.mb.asked) != 2 || !e.mb.asked[1].Whole {
+		t.Fatalf("asked %+v", e.mb.asked)
+	}
+}
+
+func TestWhichAnswersAreWorthWaitingFor(t *testing.T) {
+	status, body := 0, ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		io.WriteString(w, body)
+	}))
+	defer server.Close()
+	c := Connect{&importing.Connect{URL: server.URL, Client: server.Client()}}
+	for _, one := range []struct {
+		status       int
+		body         string
+		failed, gone bool
+	}{
+		{200, "{}", false, false}, {200, "<html>", true, false}, {404, "", false, true}, {422, "", true, false},
+		{500, "", true, false}, {503, "", false, false}, {401, "", false, false},
+	} {
+		status, body = one.status, one.body
+		_, err := c.Fields(context.Background(), "r", nil)
+		if errors.Is(err, ErrFailed) != one.failed || errors.Is(err, ErrGone) != one.gone || (err == nil) != (one.body == "{}") {
+			t.Errorf("%d %q is %v", one.status, one.body, err)
+		}
+	}
+}
+
+func TestOfTwoSongsForATrackOneIsWritten(t *testing.T) {
+	e := both(t)
+	e.mb.places["Obscure"] = to("showcase", "t1", "Showcase")
+	run := e.written()
+	a, b := run.song("Crazy"), run.song("Obscure")
+	if a.State != Written {
+		a, b = b, a
+	}
+	if a.State != Written || b.Error != KeyTaken {
+		t.Fatalf("%+v %+v", a, b)
+	}
+}
+
+func TestATrackIsFreeWhenItsSongLeavesInTheSameRun(t *testing.T) {
+	e := hits(t)
+	e.sampler("Show", "showcase", [2]string{"Holder", "Patsy"})
+	e.scan()
+	zero, one := 0, 1
+	place := to("showcase", "t1", "Showcase")
+	place.To.At = []*int{&one, &zero}
+	e.mb.places["Crazy"], e.mb.places["Obscure"] = place, Place{Why: "best"}
+	e.mb.places["Holder"] = to("other", "t2", "Other")
+	e.mb.fields["t2"] = map[string][]string{"album": {"Other"}, "mb_release": {"other"}}
+	run := e.written()
+	if run.song("Crazy").State != Written || run.song("Holder").State != Written {
+		t.Fatalf("%+v %+v", run.song("Crazy"), run.song("Holder"))
 	}
 }

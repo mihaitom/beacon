@@ -43,8 +43,11 @@ class LookUpRequest(BaseModel):
 
 class PlacesRequest(BaseModel):
     songs: list[SortedSong] = Field(min_length=1, max_length=_MAX_SONGS)
-    # Everything the library has: release, track and song of each.
-    there: list[tuple[Text, Text, SongId]] = Field(default_factory=list, max_length=_MAX_THERE)
+    # Everything the library has: release, track and song of each, and the disc
+    # and number for those that name no track.
+    there: list[tuple[Text, Text, SongId, int, int]] = Field(
+        default_factory=list, max_length=_MAX_THERE
+    )
     tagPreferences: dict = Field(default_factory=dict)
     # "" goes by the preferences.
     compilations: Annotated[str, Field(pattern="^(dissolve|equal|gather)?$")] = ""
@@ -94,14 +97,21 @@ async def places(req: PlacesRequest, x_library_token: str | None = Header(defaul
 
     def sort() -> list[song_sort.Place]:
         shelves: dict[str, song_sort.Shelf] = {}
-        for release, track, song in req.there:
+        for release, track, song, disc, number in req.there:
             if release := tag_match.mbid(release):
                 shelf = shelves.setdefault(release, song_sort.Shelf())
                 shelf.songs.add(song)
-                if track := tag_match.mbid(track):
-                    shelf.tracks[track] = song
+                if slot := tag_match.mbid(track) or (number > 0 and (disc or 1, number)):
+                    shelf.tracks.setdefault(slot, set()).add(song)
         return song_sort.sort(
-            found.songs, found.recordings, shelves, preferences, mode, req.whole, req.alone
+            found.songs,
+            found.recordings,
+            shelves,
+            preferences,
+            mode,
+            req.whole,
+            req.alone,
+            found.maybe,
         )
 
     recordings = {song.id: song.recordings for song in found.songs}
@@ -112,10 +122,8 @@ async def places(req: PlacesRequest, x_library_token: str | None = Header(defaul
             told["to"] = place.option
         if place.there:
             told["there"] = place.there
-        if place.why in (song_sort.Why.ALONE, song_sort.Why.BEST) and (
-            maybe := found.maybe.get(place.song)
-        ):
-            told["maybe"] = maybe
+        if place.maybe:
+            told["maybe"] = place.maybe
         if place.why is song_sort.Why.ALONE:
             told["by"] = song_sort.main_artist(found.recordings, recordings[place.song])
         out[place.song] = told

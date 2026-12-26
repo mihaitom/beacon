@@ -108,7 +108,7 @@ def test_a_single_gives_its_song_to_an_album_that_lacks_it():
 
 def test_the_song_there_already_is_named():
     songs = {1: (1, [sampler(1), album(2)])}
-    shelves = {uid(1): Shelf({"1"}), uid(2): Shelf({"x"}, {uid(102): "x"})}
+    shelves = {uid(1): Shelf({"1"}), uid(2): Shelf({"x"}, {uid(102): {"x"}})}
     recordings = {uid(1): recording(1, *songs[1][1])}
     asked = [Song("1", uid(1), 200, (uid(1),))]
     [place] = sort(asked, recordings, shelves, Preferences(), DISSOLVE)
@@ -186,7 +186,7 @@ async def test_another_version_is_only_named(musicbrainz):
     long = recording(2, album(2, seconds=427))
     musicbrainz[1]["recording"] = by_name([recording(1, sampler(1)), long])
     found = await look_up([Song("a", uid(1), 200, (uid(1),))], Preferences())
-    assert found.maybe["a"]["release"] == uid(2)
+    assert found.maybe["a"][0]["release"] == uid(2)
     assert not has_home(found.songs[0], found.recordings)
 
 
@@ -235,8 +235,8 @@ def test_what_stays_there_is_filled_before_a_sampler_that_takes_more():
 def test_a_song_that_may_stay_goes_neither_to_a_taken_track_nor_to_a_worse_kind():
     both = [track(single(1), 1), track(album(2), 1)]
     shelves = {
-        uid(1): Shelf({"1"}, {uid(1000): "1"}),
-        uid(2): Shelf({"a", "b"}, {uid(1000): "a"}),
+        uid(1): Shelf({"1"}, {uid(1000): {"1"}}),
+        uid(2): Shelf({"a", "b"}, {uid(1000): {"a"}}),
     }
     recordings = {uid(1): recording(1, *both)}
     asked = [Song("1", uid(1), 200, (uid(1),))]
@@ -254,3 +254,84 @@ async def test_the_same_title_by_somebody_else_is_another_song(musicbrainz):
     found = await look_up([Song("a", uid(1), 200, (uid(1),))], Preferences())
     assert found.songs[0].recordings == (uid(1),)
     assert found.maybe == {}
+
+
+async def test_a_live_recording_is_not_the_studio_one(musicbrainz):
+    live = recording(1, sampler(1)) | {"disambiguation": "live, 1987"}
+    studio = recording(2, album(2)) | {"length": 200_000}
+    musicbrainz[1]["recording"] = lambda query: {"recordings": [live, studio]}
+    found = await look_up([Song("a", uid(1), 200, (uid(1),))], Preferences())
+    assert found.songs[0].recordings == (uid(1),)
+    assert [option["release"] for option in found.maybe["a"]] == [uid(2)]
+
+
+def test_another_version_is_only_named_where_its_track_is_free():
+    recordings = {uid(1): recording(1, sampler(1))}
+    asked = [Song("1", uid(1), 200, (uid(1),))]
+    maybe = {"1": [{"release": uid(n), "track": uid(102), "at": (1, 0)} for n in (2, 3)]}
+
+    def named(*taken):
+        shelves = {uid(1): Shelf({"1"})} | {uid(n): Shelf({"x"}, {(1, 1): {"x"}}) for n in taken}
+        [place] = sort(asked, recordings, shelves, Preferences(), DISSOLVE, maybe=maybe)
+        return place.maybe and place.maybe["release"]
+
+    assert (named(), named(2), named(2, 3)) == (uid(2), uid(3), None)
+
+
+def test_a_song_follows_onto_a_track_its_holder_leaves():
+    early, late = album(2, date="1990"), album(3, of=20)
+    recordings = {
+        uid(1): recording(1, sampler(1), track(early, 1)),
+        uid(2): recording(2, track(early, 1), track(late, 2)),
+    }
+    shelves = {
+        uid(1): Shelf({"1"}),
+        uid(2): Shelf({"2", "a"}, {uid(1000): {"2"}}),
+        uid(3): Shelf({"b", "c", "d"}),
+    }
+    asked = [Song("1", uid(1), 200, (uid(1),)), Song("2", uid(2), 200, (uid(2),))]
+    places = sort(asked, recordings, shelves, Preferences(), DISSOLVE)
+    assert [(p.why, p.option["release"]) for p in places] == [
+        (Why.MOVES, uid(2)),
+        (Why.MOVES, uid(3)),
+    ]
+
+
+def test_a_song_does_not_take_the_track_of_one_that_stays():
+    both = track(sampler(1), 1)
+    recordings = {uid(1): recording(1, both, sampler(2)), uid(2): recording(2, both)}
+    shelves = {uid(1): Shelf({"b", "x"}, {uid(1000): {"b"}}), uid(2): Shelf({"a"})}
+    asked = [Song("a", uid(2), 200, (uid(1),)), Song("b", uid(1), 200, (uid(2),))]
+    places = {p.song: p for p in sort(asked, recordings, shelves, Preferences(), DISSOLVE)}
+    assert places["b"].why is Why.BEST
+    assert (places["a"].why, places["a"].there) == (Why.THERE, "b")
+
+
+def test_a_kind_avoided_is_no_place_for_a_song():
+    avoid = Preferences(avoid_types=("Compilation", "Live"))
+    live = on(2, more=["Live"], **{"track-count": 10})
+    songs = {1: (1, [sampler(1), live])}
+    assert sorted_out(songs, {2: 3}, preferences=avoid) == {1: "best"}
+    assert sorted_out(songs, {2: 3}) == {1: uid(2)}
+
+
+def test_no_song_of_an_album_goes_onto_a_compilation_to_be_dissolved():
+    # Both are avoided, so neither kind is the worse one.
+    avoid = Preferences(avoid_types=("Compilation", "Live"))
+    live = on(1, more=["Live"], **{"track-count": 10})
+    songs = {1: (1, [live, best_of(2)])}
+    assert sorted_out(songs, {2: 5}, preferences=avoid) == {1: "best"}
+
+
+def test_a_song_that_finds_its_better_place_taken_keeps_the_one_it_has():
+    old = track(sampler(1), 1)
+    recordings = {uid(1): recording(1, old, track(album(2), 1)), uid(2): recording(2, old)}
+    shelves = {
+        uid(1): Shelf({"a"}, {uid(1000): {"a"}}),
+        uid(2): Shelf({"x"}, {uid(1000): {"x"}}),
+        uid(5): Shelf({"b"}),
+    }
+    recordings[uid(2)]["releases"].append(sampler(5))
+    asked = [Song("a", uid(1), 200, (uid(1),)), Song("b", uid(5), 200, (uid(2),))]
+    places = sort(asked, recordings, shelves, Preferences(), DISSOLVE)
+    assert [(p.why, p.there) for p in places] == [(Why.THERE, "x"), (Why.THERE, "a")]

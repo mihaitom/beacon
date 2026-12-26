@@ -54,9 +54,9 @@ def test_songs_looked_up_before_are_placed_without_asking_again(ask, musicbrainz
     body = {
         "songs": songs,
         "there": [
-            [uid(1), "", "s1"],
-            [uid(1), "", "s2"],
-            [uid(2), uid(3000), "s3"],
+            [uid(1), "", "s1", 1, 0],
+            [uid(1), "", "s2", 1, 0],
+            [uid(2), uid(3000), "s3", 1, 0],
         ],
         "tagPreferences": AVOIDED,
     }
@@ -75,10 +75,20 @@ def test_a_track_that_is_taken_is_named_with_its_song(ask, musicbrainz):
     musicbrainz[1]["recording"] = {
         "recordings": [recording(1, track(sampler(1), 1), track(album(2), 1))]
     }
-    there = [[uid(1), "", "s1"], [uid(2), uid(1000), "s9"]]
+    there = [[uid(1), "", "s1", 1, 0], [uid(2), uid(1000), "s9", 1, 0]]
     body = {"songs": [song(1, on=1)], "there": there, "tagPreferences": AVOIDED}
     place = ask("places", body)["places"]["s1"]
     assert (place["why"], place["there"]) == ("there", "s9")
+
+
+def test_a_file_that_names_no_track_has_that_of_its_number(ask, musicbrainz):
+    better = track(album(2), 1)
+    better["media"][0] |= {"position": 1, "track-offset": 3}
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, track(sampler(1), 1), better)]}
+    for disc, number, why in ((0, 4, "there"), (1, 4, "there"), (1, 3, "moves"), (2, 4, "moves")):
+        there = [[uid(1), "", "s1", 1, 1], [uid(2), "", "s9", disc, number]]
+        body = {"songs": [song(1, on=1)], "there": there, "tagPreferences": AVOIDED}
+        assert ask("places", body)["places"]["s1"]["why"] == why
 
 
 def test_the_same_song_under_another_recording_counts(ask, musicbrainz):

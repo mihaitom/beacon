@@ -3393,6 +3393,9 @@ export default {
       afterwards: 'poi {n} di {of}',
       more: 'Mostra altri {n}',
       take: 'Usa comunque',
+      keep: 'Lasciala',
+      kept: 'Resta',
+      elseAlone: 'va in "{name}"',
       taken: 'Verrà usato',
       otherLength: '{album}: lì {length}, il tuo {yours}',
       toDuplicates: 'Vai ai duplicati',
@@ -3415,7 +3418,7 @@ export default {
       hints: {
         moves: 'Togli la spunta se un brano deve restare.',
         maybe:
-          "Questi brani sono su un album del loro artista, ma con un'altra durata. Spesso è una versione radio. Se li usi, ricevono i tag di quell'album.",
+          "Questi brani sono su un album del loro artista, ma con un'altra durata o in un'altra versione. Spesso è una versione radio. Se li usi, ricevono i tag di quell'album.",
         there: "L'album migliore ha già questo brano. Resta dov'è.",
         stays: "Per questi brani non c'è un posto migliore.",
       },
@@ -3428,6 +3431,8 @@ export default {
       },
       errors: {
         changed_since: 'Nel frattempo i tag sono stati modificati',
+        track_taken: 'L’album ha già un brano in quel posto',
+        no_answer: 'Nessuna risposta utile per questo album',
         track_gone: "Su MusicBrainz questo brano non è più nell'album",
         cover_unreachable: 'Non è stato possibile ottenere la copertina, riprova più tardi',
         locked: 'Il file è protetto da scrittura o non leggibile',

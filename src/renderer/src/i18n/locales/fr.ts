@@ -3416,6 +3416,9 @@ export default {
       afterwards: 'ensuite {n} sur {of}',
       more: 'En afficher {n} de plus',
       take: 'Prendre quand même',
+      keep: 'Laisser',
+      kept: 'Reste',
+      elseAlone: 'va dans "{name}"',
       taken: 'Pris',
       otherLength: '{album} : {length} là-bas, le vôtre {yours}',
       toDuplicates: 'Voir les doublons',
@@ -3440,7 +3443,7 @@ export default {
       hints: {
         moves: 'Décochez un titre pour le laisser où il est.',
         maybe:
-          "Ces titres sont sur un album de leur artiste, mais avec une autre durée. C'est souvent une version radio. Si vous les prenez, ils reçoivent les tags de cet album.",
+          "Ces titres sont sur un album de leur artiste, mais avec une autre durée ou dans une autre version. C'est souvent une version radio. Si vous les prenez, ils reçoivent les tags de cet album.",
         there: 'Le meilleur album a déjà ce titre. Il reste où il est.',
         stays: "Il n'y a pas de meilleure place pour ces titres.",
       },
@@ -3453,6 +3456,8 @@ export default {
       },
       errors: {
         changed_since: 'Les tags ont été modifiés entre-temps',
+        track_taken: 'L’album a déjà un titre à cette place',
+        no_answer: 'Aucune réponse exploitable pour cet album',
         track_gone: "Ce titre n'est plus sur l'album chez MusicBrainz",
         cover_unreachable: "La pochette n'a pas pu être obtenue, réessayez plus tard",
         locked: 'Le fichier est protégé en écriture ou illisible',

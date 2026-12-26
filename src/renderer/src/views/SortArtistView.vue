@@ -161,7 +161,7 @@
                 v-for="song in grouped[group].slice(0, limit)"
                 :key="song.id"
                 :name="`${song.artist} - ${song.title}`"
-                :line="$t('tools.sort.on', { album: song.album })"
+                :line="lineOf(song)"
                 :state="stateOf(song)"
                 :refusal="refusalOf(song)"
                 :to="{ name: 'album-detail', params: { id: song.albumId } }"
@@ -177,6 +177,17 @@
                     @click="choose([song.id], song.choice === 'take' ? '' : 'take')"
                   >
                     {{ $t(`tools.sort.${song.choice === 'take' ? 'taken' : 'take'}`) }}
+                  </v-btn>
+                  <v-btn
+                    v-if="song.why === 'alone'"
+                    :variant="song.choice === 'skip' ? 'flat' : 'text'"
+                    :aria-pressed="song.choice === 'skip'"
+                    :disabled="writing || sending"
+                    rounded="pill"
+                    size="small"
+                    @click="choose([song.id], song.choice === 'skip' ? '' : 'skip')"
+                  >
+                    {{ $t(`tools.sort.${song.choice === 'skip' ? 'kept' : 'keep'}`) }}
                   </v-btn>
                 </template>
               </work-row>
@@ -206,7 +217,7 @@
           {{ $t('tools.sort.discard') }}
         </v-btn>
         <v-btn
-          v-if="grouped.done.length"
+          v-if="undoable"
           variant="text"
           rounded="pill"
           :disabled="writing || sending"
@@ -263,6 +274,8 @@ const OWN_ERRORS: readonly string[] = [
   'cover_unreachable',
   'locked',
   'gone',
+  'track_taken',
+  'no_answer',
 ]
 
 /** The songs of one artist put onto the albums they belong on: how to, what
@@ -324,6 +337,10 @@ export default {
     /** Whether there is a result to show, if an older one while it is made anew. */
     placed(): boolean {
       return Boolean(this.run?.songs.some(({ why }) => why))
+    },
+    /** Songs changed by hand to what they were to become are not. */
+    undoable(): number {
+      return (this.run?.songs ?? []).filter((s) => s.state === 'written' && s.changeId).length
     },
     grouped(): Record<SortGroup, SortSong[]> {
       const out: Record<SortGroup, SortSong[]> = {
@@ -449,11 +466,16 @@ export default {
       if (await this.asked('write', this.moving)) await this.act(() => this.store.write())
     },
     async undo(): Promise<void> {
-      if (await this.asked('undo', this.grouped.done.length))
-        await this.act(() => this.store.undo())
+      if (await this.asked('undo', this.undoable)) await this.act(() => this.store.undo())
     },
     async discard(): Promise<void> {
       if (await this.asked('discard', 1)) await this.act(() => this.store.discard())
+    },
+    /** Where it is, and where it goes unless something else is chosen. */
+    lineOf({ album, why, choice }: SortSong): string {
+      const on = this.$t('tools.sort.on', { album })
+      if (this.group !== 'maybe' || why !== 'alone' || choice) return on
+      return `${on} · ${this.$t('tools.sort.elseAlone', { name: this.options.alone })}`
     },
     stateOf({ why, to, maybe, duration }: SortSong): string {
       if (this.group === 'maybe' && maybe)

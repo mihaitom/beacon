@@ -3352,6 +3352,9 @@ export default {
       afterwards: 'then {n} of {of}',
       more: 'Show {n} more',
       take: 'Take it anyway',
+      keep: 'Leave it',
+      kept: 'Stays',
+      elseAlone: 'goes into "{name}"',
       taken: 'Taken',
       otherLength: '{album}: {length} there, yours {yours}',
       toDuplicates: 'Go to duplicates',
@@ -3374,7 +3377,7 @@ export default {
       hints: {
         moves: 'Untick a song to leave it where it is.',
         maybe:
-          'These songs are on an album of their artist, but in another length. Often it is a radio edit. If you take them, they get the tags of that album.',
+          'These songs are on an album of their artist, but in another length or version. Often it is a radio edit. If you take them, they get the tags of that album.',
         there: 'The better album has this song already. It stays where it is.',
         stays: 'There is no better place for these songs.',
       },
@@ -3387,6 +3390,8 @@ export default {
       },
       errors: {
         changed_since: 'The tags were changed meanwhile',
+        track_taken: 'The album has a song in this place already',
+        no_answer: 'There was no usable answer about this album',
         track_gone: 'This song is no longer on the album at MusicBrainz',
         cover_unreachable: 'The cover could not be had, try again later',
         locked: 'The file is write-protected or cannot be read',

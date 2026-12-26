@@ -3413,6 +3413,9 @@ export default {
       afterwards: 'danach {n} von {of}',
       more: '{n} weitere anzeigen',
       take: 'Trotzdem nehmen',
+      keep: 'Bleiben lassen',
+      kept: 'Bleibt',
+      elseAlone: 'kommt in "{name}"',
       taken: 'Wird genommen',
       otherLength: '{album}: dort {length}, deiner {yours}',
       toDuplicates: 'Zu den Duplikaten',
@@ -3436,7 +3439,7 @@ export default {
       hints: {
         moves: 'Nimm das Häkchen weg, wenn ein Song bleiben soll.',
         maybe:
-          'Diese Songs gibt es auf einem Album ihres Künstlers, aber in einer anderen Länge. Oft ist es eine Radioversion. Nimmst du sie, bekommen sie die Tags dieses Albums.',
+          'Diese Songs gibt es auf einem Album ihres Künstlers, aber in einer anderen Länge oder Fassung. Oft ist es eine Radioversion. Nimmst du sie, bekommen sie die Tags dieses Albums.',
         there: 'Das bessere Album hat diesen Song bereits. Er bleibt, wo er ist.',
         stays: 'Für diese Songs gibt es keinen besseren Platz.',
       },
@@ -3449,6 +3452,8 @@ export default {
       },
       errors: {
         changed_since: 'Die Tags wurden inzwischen geändert',
+        track_taken: 'Auf diesem Platz im Album liegt schon ein Song',
+        no_answer: 'Zu diesem Album kam keine brauchbare Antwort',
         track_gone: 'Dieser Song steht auf MusicBrainz nicht mehr auf dem Album',
         cover_unreachable: 'Das Cover war nicht zu bekommen, versuch es später noch einmal',
         locked: 'Die Datei ist schreibgeschützt oder nicht lesbar',

@@ -61,6 +61,8 @@ export interface SortSong {
   state: '' | 'queued' | 'written' | 'failed' | 'undone'
   error: string
   detail: string
+  /** What wrote it, for taking it back. */
+  changeId?: string
 }
 
 export interface SortRun {

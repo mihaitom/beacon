@@ -424,7 +424,10 @@ func NewConnect(address, token string) *Connect {
 
 var (
 	// ErrNone: what was asked about is not there.
-	ErrNone    = errors.New("not found")
+	ErrNone = errors.New("not found")
+	// ErrFailed: asking the same again would not help, unlike with
+	// MusicBrainz or connect away.
+	ErrFailed  = errors.New("no usable answer")
 	errRefused = errors.New("refused")
 )
 
@@ -472,7 +475,10 @@ func (c *Connect) Ask(ctx context.Context, route string, what, out any) error {
 	if err != nil || out == nil {
 		return err
 	}
-	return json.Unmarshal(body, out)
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("connect: %w: %w", ErrFailed, err)
+	}
+	return nil
 }
 
 func (c *Connect) post(ctx context.Context, route string, what any, most int64) ([]byte, error) {
@@ -497,12 +503,15 @@ func (c *Connect) post(ctx context.Context, route string, what any, most int64) 
 		return nil, fmt.Errorf("connect: %w", ErrNone)
 	case resp.StatusCode == http.StatusConflict:
 		return nil, fmt.Errorf("connect: %w", errRefused)
+	case resp.StatusCode == http.StatusBadRequest, resp.StatusCode == http.StatusUnprocessableEntity,
+		resp.StatusCode == http.StatusInternalServerError:
+		return nil, fmt.Errorf("connect answered %s: %w", resp.Status, ErrFailed)
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("connect answered %s", resp.Status)
 	case err != nil:
 		return nil, err
 	case int64(len(body)) > most:
-		return nil, errors.New("connect answered with too much")
+		return nil, fmt.Errorf("connect answered with too much: %w", ErrFailed)
 	}
 	return body, nil
 }

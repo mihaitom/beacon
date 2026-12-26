@@ -14,7 +14,8 @@ type Sorter interface {
 	LookUp(ctx context.Context, songs []Asked) error
 	Places(ctx context.Context, r PlacesRequest) (*Places, error)
 	// Fields are a release's tags for songs, by the track chosen for each.
-	// ErrGone: MusicBrainz has the release no more.
+	// ErrGone: MusicBrainz has the release no more. ErrFailed, as of all
+	// here: asking again would not help.
 	Fields(ctx context.Context, release string, songs map[string]Chosen) (*Fields, error)
 	// Cover is nil when nobody has one.
 	Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error)
@@ -45,11 +46,19 @@ func asked(s store.SortSong) Asked {
 
 type PlacesRequest struct {
 	Songs          []Asked         `json:"songs"`
-	There          [][3]string     `json:"there"`
+	There          []There         `json:"there"`
 	TagPreferences json.RawMessage `json:"tagPreferences"`
 	Compilations   string          `json:"compilations"`
 	Whole          bool            `json:"whole"`
 	Alone          bool            `json:"alone"`
+}
+
+// There is a song the library has on a release: a list of five in JSON, as
+// there can be 100,000.
+type There store.ReleaseTrack
+
+func (t There) MarshalJSON() ([]byte, error) {
+	return json.Marshal([]any{t.Release, t.Track, t.Song, t.Disc, t.Number})
 }
 
 // Places is where each song belongs, by its id.
@@ -85,8 +94,19 @@ type Target struct {
 	Types       []string `json:"types"`
 	Various     bool     `json:"various"`
 	Of          int      `json:"of"` // its tracks
+	// At is its disc and how many tracks come before it there, if known.
+	At []*int `json:"at"`
 	// Have is how many of them are there without the songs of the run.
 	Have int `json:"have"`
+}
+
+// held says whether that song has this very track.
+func (t *Target) held(by store.ReleaseTrack) bool {
+	if by.Track != "" {
+		return by.Track == t.Track
+	}
+	return len(t.At) == 2 && t.At[0] != nil && t.At[1] != nil &&
+		max(by.Disc, 1) == *t.At[0] && by.Number == *t.At[1]+1
 }
 
 type Artist struct {
@@ -114,6 +134,9 @@ type Fields struct {
 
 // ErrGone: MusicBrainz has it no more.
 var ErrGone = importing.ErrNone
+
+// ErrFailed: there was an answer, but none to wait for a better one.
+var ErrFailed = importing.ErrFailed
 
 // Connect is a Sorter that asks connect.
 type Connect struct{ *importing.Connect }
