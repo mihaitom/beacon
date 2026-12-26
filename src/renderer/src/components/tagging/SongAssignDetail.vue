@@ -59,10 +59,13 @@
     <template v-if="!locked && !written">
       <template v-if="shown && forAlbum">
         <div>
-          <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichSong') }}</h3>
+          <h3 v-if="!settled" class="eyebrow-label song-detail__step">
+            {{ $t('tagging.single.whichSong') }}
+          </h3>
           <song-choices
             :songs="songs"
             :picked="shown"
+            :settled="settled"
             :duration="file.duration"
             :disabled="busy"
             @pick="pickSong"
@@ -150,39 +153,35 @@
       <p v-if="said" class="text-body-small text-medium-emphasis" role="status">{{ said }}</p>
 
       <div class="song-detail__others">
-        <v-btn
-          v-if="songs.length && forAlbum"
-          variant="text"
-          size="small"
-          rounded="pill"
-          :append-icon="searchOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-          :aria-expanded="searchOpen"
-          @click="searchOpen = !searchOpen"
-        >
-          {{ $t('tagging.match.otherTerms') }}
-        </v-btn>
-        <v-btn
-          v-for="kind in OTHERS"
-          :key="kind"
-          size="small"
-          rounded="pill"
-          :variant="choice.kind === kind ? 'tonal' : 'text'"
-          :aria-pressed="choice.kind === kind"
-          :disabled="busy"
-          @click="$emit('choose', { kind }, true)"
-        >
-          {{ $t(labelOf(kind)) }}
-        </v-btn>
-        <v-btn
-          v-if="!found?.elsewhere"
-          variant="text"
-          size="small"
-          rounded="pill"
-          :disabled="busy"
-          @click="$emit('trash')"
-        >
-          {{ $t('tagging.single.toTrash') }}
-        </v-btn>
+        <p v-if="decided" class="text-body-medium song-detail__decided" role="status">
+          <v-icon icon="mdi-check" size="18" color="primary" />
+          {{ decided }}
+        </p>
+        <v-menu location="bottom end" max-width="460">
+          <template #activator="{ props }">
+            <v-btn
+              v-bind="props"
+              variant="text"
+              size="small"
+              rounded="pill"
+              append-icon="mdi-chevron-down"
+              class="song-detail__menu"
+              :disabled="busy"
+            >
+              {{ $t(`tagging.single.${offers ? 'noneFits' : 'otherwise'}`) }}
+            </v-btn>
+          </template>
+          <v-list density="compact">
+            <v-list-item
+              v-for="{ text, icon, run } in exceptions"
+              :key="icon"
+              :prepend-icon="icon"
+              @click="run"
+            >
+              <span class="text-body-medium">{{ text }}</span>
+            </v-list-item>
+          </v-list>
+        </v-menu>
       </div>
     </template>
   </section>
@@ -211,7 +210,12 @@ import SongOptionCard from './SongOptionCard.vue'
 import SongThere from './SongThere.vue'
 import SoundSays from './SoundSays.vue'
 
-const OTHERS = ['keep', 'clear'] as const
+/** A way out where none of what is offered is right. */
+interface Exception {
+  text: string
+  icon: string
+  run: () => void
+}
 
 /** What one of the songs could be: which song first, then which of its
  * albums. Keyed by the file, so what is typed is one file's. */
@@ -246,7 +250,6 @@ export default {
   emits: ['choose', 'next', 'trash', 'update:named'],
   data() {
     return {
-      OTHERS,
       /** The song whose albums are shown, by its name. */
       song: '',
       /** The album whose tracks are shown. */
@@ -306,13 +309,63 @@ export default {
         this.songs[0]
       )
     },
+    /** No doubt which song it is, and nobody wants another one. */
+    settled(): boolean {
+      const { songs, shown } = this
+      if (this.searchOpen || !shown) return false
+      return songs.length === 1 || (!!this.found?.clear && !this.song && shown === songs[0])
+    },
+    /** Whether there is anything above to choose from. */
+    offers(): boolean {
+      return !!this.found?.elsewhere || !!this.songs.length
+    },
+    /** Said here too, as nothing above shows it as chosen. */
+    decided(): string {
+      const { kind } = this.choice
+      if (kind === 'clear') return this.$t('tagging.single.clear')
+      if (kind !== 'keep') return ''
+      return this.$t(this.beside ? 'tools.sound.accept' : 'tagging.single.keep')
+    },
+    exceptions(): Exception[] {
+      const there = !!this.found?.elsewhere
+      const settle = (kind: 'keep' | 'clear') => () => this.$emit('choose', { kind }, true)
+      const all: (Exception & { fits: boolean })[] = [
+        {
+          fits: this.choice.kind !== 'keep',
+          text: this.$t(`tagging.single.${this.beside ? 'tagsRight' : 'toKeep'}`),
+          icon: 'mdi-check',
+          run: settle('keep'),
+        },
+        {
+          fits: there && this.keeps !== 'all',
+          text: this.$t('tagging.single.keepAll', { file: fileName(this.file.path) }),
+          icon: 'mdi-album',
+          run: () => this.keep('all'),
+        },
+        {
+          fits: this.forAlbum && !!this.songs.length && !this.searchOpen,
+          text: this.$t('tagging.single.searchOther'),
+          icon: 'mdi-magnify',
+          run: () => (this.searchOpen = true),
+        },
+        {
+          fits: this.choice.kind !== 'clear',
+          text: this.$t('tagging.single.unknown'),
+          icon: 'mdi-tag-off-outline',
+          run: settle('clear'),
+        },
+        {
+          fits: !there,
+          text: this.$t('tagging.single.toTrash'),
+          icon: 'mdi-delete-outline',
+          run: () => this.$emit('trash'),
+        },
+      ]
+      return all.filter(({ fits }) => fits)
+    },
   },
   methods: {
     songsToHear,
-    labelOf(kind: (typeof OTHERS)[number]): string {
-      if (kind === 'clear') return 'tagging.single.toClear'
-      return this.beside ? 'tools.sound.accept' : 'tagging.single.toKeep'
-    },
     keyOf({ release, track }: SongOption): string {
       return `${release}/${track}`
     },
@@ -459,8 +512,17 @@ export default {
 .song-detail__others {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--beacon-hairline);
+  align-items: center;
+  gap: 8px;
+}
+
+.song-detail__decided {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.song-detail__menu {
+  margin-left: auto;
 }
 </style>

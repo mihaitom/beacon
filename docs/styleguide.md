@@ -343,7 +343,10 @@ what is there to do, in pictures, not from a column of buttons.
 Many songs to decide on (`views/TagSongsView.vue`) are a list with the choice
 beside it, in groups picked with counting chips; settling one goes on to the
 next. What to choose from stands one below the other, all as wide, with what
-tells the entries apart on the right (`SongChoices.vue`, `SongThere.vue`). The songs that sound like another one are such a list, under the check
+tells the entries apart on the right (`SongChoices.vue`, `SongThere.vue`), and
+only what is in doubt is asked: a song that is clear is a line, not a choice. The
+exceptions are one menu below, "None of these", in whole sentences that say what
+happens, and only those that apply (`SongAssignDetail.vue`). The songs that sound like another one are such a list, under the check
 that finds them and one bar for the whole library. What a song's tags say is
 struck through, with what it sounds like below. What is chosen carries a check,
 in the list too, and says that it is written on saving. Of several files of a song

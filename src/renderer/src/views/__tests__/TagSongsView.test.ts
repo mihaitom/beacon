@@ -36,6 +36,7 @@ import {
 import { forgetSounds } from '@/services/library/heardSounds'
 import { forgetLookUps } from '@/services/library/songLookUps'
 import { assignSongs } from '@/services/library/songAssigning'
+import { fileName } from '@/services/library/tagEditing'
 import { useAuthStore } from '@/stores/auth'
 import { useSongAssignStore } from '@/stores/songAssign'
 import { useSoundCheckStore } from '@/stores/soundCheck'
@@ -141,6 +142,33 @@ async function click(text: string, within: { findAll: VueWrapper['findAll'] } = 
   await flushPromises()
 }
 
+/** One of the ways out below what is offered. */
+async function except(text: string) {
+  await detail().find('.song-detail__menu').trigger('click')
+  await flushPromises()
+  const items = [...document.querySelectorAll<HTMLElement>('.v-list-item')]
+  items
+    .filter((item) => item.textContent?.trim() === text)
+    .at(-1)!
+    .click()
+  await flushPromises()
+}
+
+const filePick = (id: string) =>
+  detail()
+    .findAll('.song-there__pick')
+    .find((pick) => pick.text().includes(`B/${id}.mp3`))!
+
+/** Keeps this file of the song shown, else the one it is about. */
+async function keepFile(id: string = detail().props('file').id) {
+  await filePick(id).trigger('click')
+  await flushPromises()
+}
+
+/** Keeps all, with the one shown on another album. */
+const keepAll = () =>
+  except(t('tagging.single.keepAll', { file: fileName(detail().props('file').path) }))
+
 const saveButton = (n: number) =>
   wrapper.findAll('button').find((b) => b.text() === t('tagging.single.save', { n }, n))
 
@@ -197,7 +225,7 @@ describe('TagSongsView', () => {
     await show(0)
     await click('Album r2', detail())
     await show(2)
-    await click(t('tagging.single.toClear'), detail())
+    await except(t('tagging.single.unknown'))
     await saveButton(2)!.trigger('click')
     expect(assigned().choices).toMatchObject({
       a: { kind: 'song', option: { release: 'r2' } },
@@ -224,6 +252,7 @@ describe('TagSongsView', () => {
       },
     })
     await open()
+    await except(t('tagging.single.searchOther'))
     await click('Artist - Other', detail())
     expect(row(0).props('choice')).toMatchObject({ option: { release: 'r5' } })
     await click('Artist - Third', detail())
@@ -305,7 +334,7 @@ describe('TagSongsView', () => {
     emitter.on('deleteSongs', asked)
     await open()
     await show(2)
-    await click(t('tagging.single.toTrash'), detail())
+    await except(t('tagging.single.toTrash'))
     expect(asked).toHaveBeenCalledWith({ songs: ['c'], name: 'Title c' })
     expect(wrapper.findAllComponents(SongAssignRow)).toHaveLength(3)
     emitter.emit('songsDeleted', { songs: ['c'], albums: [] })
@@ -450,14 +479,14 @@ describe('TagSongsView', () => {
       found({ a: twice('a'), b: twice('b'), c: twice('c') })
       await openAll(['a', 'b', 'c'])
       expect(detail().text()).not.toContain('Album r1')
-      await click(t('tagging.single.file.right'), detail())
+      await keepFile('x')
       expect(detail().props('file').id).toBe('b')
-      await click(t('tagging.single.file.this'), detail())
+      await keepFile()
       expect(detail().props('file').id).toBe('c')
       // Changing one's mind is no reason to leave the song.
       await show(0)
-      await click(t('tagging.single.file.this'), detail())
-      await click(t('tagging.single.file.right'), detail())
+      await keepFile()
+      await keepFile('x')
       expect(detail().props('file').id).toBe('a')
       await click(t('tagging.single.save', { n: 1 }, 1))
       expect(assigned().files.map(({ id }) => id)).toEqual(['a', 'b'])
@@ -471,14 +500,14 @@ describe('TagSongsView', () => {
       const files = (id: string, other: string) => twice(id, [wrong(other), copy('x')])
       found({ a: files('a', 'b'), b: files('b', 'a'), c: twice('c') })
       await openAll(['a', 'b', 'c'])
-      await click(t('tagging.single.file.right'), detail())
+      await keepFile('x')
       expect(row(1).props('choice')).toMatchObject({ kind: 'one', keep: 'x' })
       expect(detail().props('file').id).toBe('c')
       expect(chooseForSound).toHaveBeenCalledTimes(2)
       expect(wrapper.text()).toContain(t('tagging.single.dropN', { n: 2 }, 2))
       // One that gets an album of its own does not go with the others.
       await show(1)
-      await click(t('tagging.single.keepAll'), detail())
+      await keepAll()
       expect(row(0).props('choice')).toMatchObject({ kind: 'one', keep: 'x' })
       await click(t('tagging.single.dropN', { n: 1 }, 1))
       const { a } = assigned().choices
@@ -496,9 +525,9 @@ describe('TagSongsView', () => {
       const all = { a: files('a', 'b'), b: files('b', 'a') }
       found(all)
       await openAll(['a', 'b'])
-      await click(t('tagging.single.file.right'), detail())
+      await keepFile('x')
       await show(1)
-      await click(t('tagging.single.keepAll'), detail())
+      await keepAll()
       expect(row(1).props('choice').kind).toBe('open')
       const kept = Object.fromEntries(vi.mocked(chooseForSound).mock.calls) as Record<
         string,
@@ -527,7 +556,7 @@ describe('TagSongsView', () => {
       found({ a: twice('a', [wrong('b'), copy('x')]), b: alone })
       await openAll(['a', 'b'])
       expect(rows()).toEqual(['a', 'b'])
-      await click(t('tagging.single.file.right'), detail())
+      await keepFile('x')
       expect(row(1).props('choice')).toMatchObject({ kind: 'one', keep: 'x' })
       await click(t('tagging.single.dropN', { n: 2 }, 2))
       expect(Object.values(assigned().choices).map(({ kind }) => kind)).toEqual(['one', 'one'])
@@ -538,7 +567,7 @@ describe('TagSongsView', () => {
       await openAll(['a'])
       const chip = () =>
         wrapper.findAll('.v-chip').find((c) => c.text().includes(t('tagging.single.groups.there')))!
-      await click(t('tagging.single.file.this'), detail())
+      await keepFile()
       expect(chip().text()).toContain('1')
       await click('Album r1', detail())
       expect(chip().text()).toContain('0')
@@ -548,10 +577,10 @@ describe('TagSongsView', () => {
       const files = (id: string, other: string) => twice(id, [wrong(other), copy('x')])
       found({ a: files('a', 'b'), b: files('b', 'a') })
       await openAll(['a', 'b'])
-      await click(t('tagging.single.file.this'), detail())
+      await keepFile()
       expect(row(1).props('choice')).toMatchObject({ kind: 'one', keep: 'a' })
       await show(0)
-      await click(t('tagging.single.keepAll'), detail())
+      await keepAll()
       expect(row(1).props('choice').kind).toBe('there')
     })
 
@@ -565,7 +594,7 @@ describe('TagSongsView', () => {
       await openAll(['a', 'b', 'c'])
       expect(detail().text()).toContain(t('tagging.single.noneRight'))
       expect(detail().text()).not.toContain('Album r2')
-      await click(t('tagging.single.file.wrong'), detail())
+      await keepFile('b')
       expect(detail().props('file').id).toBe('a')
       expect(saveButton(0)!.attributes('disabled')).toBeDefined()
       await click('Album r2', detail())
@@ -580,10 +609,10 @@ describe('TagSongsView', () => {
       const songs = [songOf([{ ...optionOf('r1'), there }, optionOf('r2')])]
       found({ a: { ...twice('a'), clear: false, songs }, b: { ...twice('b'), songs: [] } })
       await openAll(['a', 'b'])
-      await click(t('tagging.single.keepAll'), detail())
+      await keepAll()
       expect(row(0).props('choice')).toMatchObject({ kind: 'song', option: { release: 'r2' } })
       await show(1)
-      await click(t('tagging.single.keepAll'), detail())
+      await keepAll()
       expect(detail().find('form').exists()).toBe(true)
     })
 
@@ -592,12 +621,8 @@ describe('TagSongsView', () => {
       vi.mocked(listOtherSongs).mockResolvedValue([{ id: 'a' } as OtherSong])
       vi.mocked(readTags).mockResolvedValue([{ ...fileOf('a'), locked: 'read_only' }])
       await open('', true)
-      const pick = (key: string) =>
-        detail()
-          .findAll('button')
-          .find((b) => b.text().includes(t(`tagging.single.file.${key}`)))!
-      expect(pick('this').attributes('disabled')).toBeDefined()
-      await pick('right').trigger('click')
+      expect(filePick('a').attributes('disabled')).toBeDefined()
+      await keepFile('x')
       expect(row(0).props('choice')).toMatchObject({ kind: 'one', keep: 'x' })
       await click(t('tagging.single.dropN', { n: 1 }, 1))
       expect(assigned().files.map(({ id }) => id)).toEqual(['a'])
@@ -631,10 +656,34 @@ describe('TagSongsView', () => {
       expect(detail().props('file').id).toBe('a')
     })
 
+    it('offers other songs only where there is a doubt, or when asked to', async () => {
+      const other = songOf([optionOf('r5')], { song: 'Artist - Other' })
+      const songs = [songOf([optionOf('r3')]), other]
+      found({ a: { clear: true, songs }, b: { clear: false, songs } })
+      await openAll(['a', 'b'])
+      await group('open')
+      expect(detail().text()).toContain('Artist - Other')
+      await group('clear')
+      expect(detail().text()).not.toContain('Artist - Other')
+      await except(t('tagging.single.searchOther'))
+      expect(detail().find('form').exists()).toBe(true)
+      await click('Artist - Other', detail())
+      await click('Album r5', detail())
+      expect(row(0).props('choice')).toMatchObject({ option: { release: 'r5' } })
+    })
+
+    it('tells files of the same name apart by their whole path', async () => {
+      const there = [copy('x', { path: 'One/Best/a.mp3' }), copy('y', { path: 'Two/Best/a.mp3' })]
+      found({ a: twice('a', there) })
+      await openAll(['a'])
+      expect(detail().text()).toContain('One/Best/a.mp3')
+      expect(detail().text()).toContain('Two/Best/a.mp3')
+    })
+
     it('takes a song whose tags are right off the list for good, and back', async () => {
       found({ a: doubtful, b: doubtful })
       await openAll(['a', 'b'])
-      await click(t('tools.sound.accept'), detail())
+      await except(t('tagging.single.tagsRight'))
       expect(acceptSound).toHaveBeenLastCalledWith(['a'], true)
       await show(0)
       await click('Album r3', detail())
@@ -684,7 +733,7 @@ describe('TagSongsView', () => {
         expect.objectContaining({ kind: 'song', option: optionOf('r3') }),
       )
       vi.mocked(chooseForSound).mockRejectedValue(new Error('away'))
-      await click(t('tagging.single.toClear'), detail())
+      await except(t('tagging.single.unknown'))
       expect(row(1).props('choice')).toEqual({ kind: 'open' })
       expect(said).toHaveBeenCalledOnce()
       emitter.off('toast', said)
@@ -702,7 +751,7 @@ describe('TagSongsView', () => {
       expect(toRefresh()).toHaveLength(0)
       // Off the list, which leaves nothing new to be shown.
       vi.mocked(acceptSound).mockResolvedValue(status(1))
-      await click(t('tools.sound.accept'), detail())
+      await except(t('tagging.single.tagsRight'))
       expect(toRefresh()).toHaveLength(0)
 
       vi.mocked(getSoundCheck).mockResolvedValue(status(2))
@@ -760,13 +809,13 @@ describe('TagSongsView', () => {
       let through = () => {}
       vi.mocked(chooseForSound).mockImplementationOnce(() => new Promise((ok) => (through = ok)))
       await click('Album r3', detail())
-      await click(t('tagging.single.toClear'), detail())
+      await except(t('tagging.single.unknown'))
       expect(chooseForSound).toHaveBeenCalledTimes(1)
       through()
       await flushPromises()
       expect(chooseForSound).toHaveBeenLastCalledWith('a', { kind: 'clear' })
       vi.mocked(acceptSound).mockRejectedValue(new Error('away'))
-      await click(t('tools.sound.accept'), detail())
+      await except(t('tagging.single.tagsRight'))
       expect(row(0).props('choice')).toEqual({ kind: 'clear' })
       expect(chooseForSound).toHaveBeenLastCalledWith('a', { kind: 'clear' })
     })
@@ -873,7 +922,7 @@ describe('TagSongsView', () => {
       await saveButton(2)!.trigger('click')
       await flushPromises()
       await show(0)
-      await click(t('tools.sound.accept'), detail())
+      await except(t('tagging.single.tagsRight'))
       await saveButton(1)!.trigger('click')
       await flushPromises()
       expect(assigned().files.map(({ id }) => id)).toEqual(['b'])

@@ -1,13 +1,21 @@
 <template>
   <ul class="song-choices__list">
-    <li v-for="song in songs" :key="song.song" class="song-choices__song">
+    <li v-for="song in listed" :key="song.song" class="song-choices__song">
       <listen-button
         :song-id="clips[song.song] || `clip of ${song.song}`"
         :name="song.song"
         :load="() => clipOf(song)"
         :disabled="clips[song.song] === ''"
       />
+      <div v-if="settled" class="song-choices__settled">
+        <span class="song-choices__names">
+          <span class="text-body-medium song-choices__name">{{ song.song }}</span>
+          <span class="text-body-small text-medium-emphasis">{{ about(song) }}</span>
+        </span>
+        <length-compared :length="lengthOf(song)" :file="duration" />
+      </div>
       <button
+        v-else
         type="button"
         class="song-choices__pick"
         :class="{ 'song-choices__pick--picked': song === picked }"
@@ -43,6 +51,8 @@ export default {
   props: {
     songs: { type: Array as PropType<SongAlbums[]>, required: true },
     picked: { type: Object as PropType<SongAlbums>, default: undefined },
+    /** There is no doubt which one it is: only the picked one is shown. */
+    settled: { type: Boolean, default: false },
     /** The file's. */
     duration: { type: Number, required: true },
     disabled: { type: Boolean, default: false },
@@ -57,6 +67,9 @@ export default {
     }
   },
   computed: {
+    listed(): SongAlbums[] {
+      return this.settled && this.picked ? [this.picked] : this.songs
+    },
     entries(): number {
       return this.songs.reduce((sum, { entries }) => sum + entries, 0)
     },
@@ -119,6 +132,15 @@ export default {
   text-align: left;
   cursor: pointer;
   transition: background 0.15s ease;
+}
+
+.song-choices__settled {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 14px;
 }
 
 .song-choices__pick:hover:not(:disabled) {
