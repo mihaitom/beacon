@@ -848,12 +848,19 @@ export default {
       groups: { clear: 'Chiari', there: 'Già presenti', open: 'Da scegliere' },
       gathered: '{done} di {total}',
       elsewhere: 'Hai già questo brano, con i tag giusti',
-      thereHint:
-        'Questi brani sono già nella tua libreria con il loro nome giusto, quindi i file con i tag sbagliati sono di troppo.',
       trashAll: 'Sposta un brano nel cestino | Sposta {n} brani nel cestino',
       staysOpen: 'Lascia Beacon aperto nel frattempo, qui puoi continuare a scegliere',
       tracks: 'Elenco dei brani',
       notKept: 'La tua scelta non è stata salvata',
+      thereHint:
+        'Questi brani sono già nella tua libreria con il loro nome giusto, in qualità uguale o migliore, quindi i file con i tag sbagliati sono di troppo.',
+      elsewhereWorse:
+        'Hai già questo brano, ma questo file è il migliore. Abbinalo qui sotto e salva. Poi puoi scartare l’altro in Strumenti > Duplicati, che conserva preferiti e ascolti.',
+      thisFile: 'Questo file, con i tag sbagliati',
+      otherFile: 'Già presente, con i tag giusti',
+      quality: { better: 'Migliore', worse: 'Peggiore', same: 'Equivalente' },
+      thereBetter: 'Migliore già presente',
+      thereSame: 'Equivalente già presente',
       whichSong: 'Che brano è?',
       whichAlbum: 'Di quale album?',
       entries: '{n} di {total} voce su AcoustID | {n} di {total} voci su AcoustID',

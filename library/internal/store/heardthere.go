@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -26,10 +27,10 @@ type SongThere struct {
 	Path   string `json:"path"`
 }
 
-// HeardThere finds for songs with wrong tags the file that has the right ones
+// HeardThere finds for songs with wrong tags the files that have the right ones
 // already, by the songs' ids. A file counts when it was found to be the same
 // sound, or names the recording and does not sound like another one.
-func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string]SongThere, error) {
+func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]SongThere, error) {
 	sounds, recordings := map[string][]HeardAs{}, map[string][]HeardAs{}
 	asked := map[string]bool{}
 	for _, song := range songs {
@@ -44,7 +45,7 @@ func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string]Son
 			recordings[strings.ToLower(id)] = append(recordings[strings.ToLower(id)], song)
 		}
 	}
-	out := map[string]SongThere{}
+	out := map[string][]SongThere{}
 	if len(sounds)+len(recordings) == 0 {
 		return out, nil
 	}
@@ -72,8 +73,8 @@ func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string]Son
 			same = append(same[:len(same):len(same)], sounds[*sound]...)
 		}
 		for _, song := range same {
-			if _, found := out[song.ID]; !found && math.Abs(song.Duration-duration) <= sameLength {
-				out[song.ID] = there
+			if math.Abs(song.Duration-duration) <= sameLength && !slices.Contains(out[song.ID], there) {
+				out[song.ID] = append(out[song.ID], there)
 			}
 		}
 	}

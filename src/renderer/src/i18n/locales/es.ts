@@ -853,12 +853,19 @@ export default {
       groups: { clear: 'Claras', there: 'Ya las tienes', open: 'Por elegir' },
       gathered: '{done} de {total}',
       elsewhere: 'Ya tienes esta canción, con las etiquetas correctas',
-      thereHint:
-        'Estas canciones ya están en tu biblioteca con su nombre correcto, así que los archivos con las etiquetas equivocadas sobran.',
       trashAll: 'Mover una a la papelera | Mover {n} a la papelera',
       staysOpen: 'Deja Beacon abierto mientras tanto, puedes seguir eligiendo aquí',
       tracks: 'Lista de canciones',
       notKept: 'Tu elección no se ha guardado',
+      thereHint:
+        'Estas canciones ya están en tu biblioteca con su nombre correcto, en igual o mejor calidad, así que los archivos con las etiquetas equivocadas sobran.',
+      elsewhereWorse:
+        'Ya tienes esta canción, pero este archivo es el mejor. Asígnalo abajo y guarda. Después puedes descartar el otro en Herramientas > Duplicados, que conserva favoritos y reproducciones.',
+      thisFile: 'Este archivo, con etiquetas equivocadas',
+      otherFile: 'Ya lo tienes, con las etiquetas correctas',
+      quality: { better: 'Mejor', worse: 'Peor', same: 'Igual de bueno' },
+      thereBetter: 'Ya tienes una mejor',
+      thereSame: 'Ya tienes una igual',
       whichSong: '¿Qué canción es?',
       whichAlbum: '¿De qué álbum?',
       entries: '{n} de {total} entrada en AcoustID | {n} de {total} entradas en AcoustID',

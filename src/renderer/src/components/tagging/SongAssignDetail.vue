@@ -26,17 +26,7 @@
       <p v-if="failure" class="text-body-medium text-error" role="alert">
         {{ $t('tagging.single.notChanged', { why: failure }) }}
       </p>
-      <div v-if="found?.elsewhere" class="song-detail__there">
-        <listen-button
-          :song-id="found.elsewhere.id"
-          :name="found.elsewhere.title"
-          :load="() => songToHear(found!.elsewhere!.id)"
-        />
-        <div class="song-detail__names">
-          <p class="text-body-medium song-detail__title">{{ $t('tagging.single.elsewhere') }}</p>
-          <p class="text-body-small text-medium-emphasis">{{ found.elsewhere.path }}</p>
-        </div>
-      </div>
+      <song-there v-if="found?.elsewhere" :file="file" :there="found.elsewhere" />
       <template v-if="shown">
         <div>
           <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichSong') }}</h3>
@@ -170,13 +160,14 @@ import {
   type SongOption,
   type TagFile,
 } from '@/services/connect/tagging'
-import { songsToHear, songToHear } from '@/services/library/listening'
+import { songsToHear } from '@/services/library/listening'
 import type { SongChoice } from '@/services/library/songAssigning'
 import { formatDuration } from '@/services/library/songFormat'
 import { fileName, valueText } from '@/services/library/tagEditing'
 import ListenButton from './ListenButton.vue'
 import SongAlbumTracks from './SongAlbumTracks.vue'
 import SongOptionCard from './SongOptionCard.vue'
+import SongThere from './SongThere.vue'
 import SoundSays from './SoundSays.vue'
 
 const OTHERS = ['keep', 'clear'] as const
@@ -185,7 +176,7 @@ const OTHERS = ['keep', 'clear'] as const
  * albums. Keyed by the file, so what is typed is one file's. */
 export default {
   name: 'SongAssignDetail',
-  components: { ListenButton, SongAlbumTracks, SongOptionCard, SoundSays },
+  components: { ListenButton, SongAlbumTracks, SongOptionCard, SongThere, SoundSays },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     choice: { type: Object as PropType<SongChoice>, required: true },
@@ -258,7 +249,6 @@ export default {
   },
   methods: {
     songsToHear,
-    songToHear,
     labelOf(kind: (typeof OTHERS)[number]): string {
       if (kind === 'clear') return 'tagging.single.toClear'
       return this.beside ? 'tools.sound.accept' : 'tagging.single.toKeep'
@@ -314,15 +304,6 @@ export default {
 .song-detail__names {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.song-detail__there {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px 8px 8px;
-  border-radius: 8px;
-  background: rgba(var(--v-theme-warning), 0.12);
 }
 
 .song-detail__title {

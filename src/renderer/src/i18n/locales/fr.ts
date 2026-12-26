@@ -851,12 +851,19 @@ export default {
       groups: { clear: 'Sans doute', there: 'Déjà présents', open: 'À choisir' },
       gathered: '{done} sur {total}',
       elsewhere: 'Vous avez déjà ce morceau, avec les bons tags',
-      thereHint:
-        'Ces morceaux sont déjà dans votre bibliothèque sous leur vrai nom : les fichiers aux mauvais tags sont donc en trop.',
       trashAll: 'Mettre un morceau à la corbeille | Mettre {n} morceaux à la corbeille',
       staysOpen: 'Laissez Beacon ouvert pendant ce temps, vous pouvez continuer à choisir ici',
       tracks: 'Liste des titres',
       notKept: 'Votre choix n’a pas été enregistré',
+      thereHint:
+        'Ces morceaux sont déjà dans votre bibliothèque sous leur vrai nom, en qualité égale ou meilleure : les fichiers aux mauvais tags sont donc en trop.',
+      elsewhereWorse:
+        'Vous avez déjà ce morceau, mais ce fichier est le meilleur. Associez-le ci-dessous et enregistrez. Vous pourrez ensuite écarter l’autre dans Outils > Doublons, qui conserve favoris et écoutes.',
+      thisFile: 'Ce fichier, avec les mauvais tags',
+      otherFile: 'Déjà présent, avec les bons tags',
+      quality: { better: 'Meilleur', worse: 'Moins bon', same: 'Équivalent' },
+      thereBetter: 'Meilleur déjà présent',
+      thereSame: 'Équivalent déjà présent',
       whichSong: 'Quel morceau est-ce ?',
       whichAlbum: 'De quel album ?',
       entries: '{n} entrée sur {total} chez AcoustID | {n} entrées sur {total} chez AcoustID',

@@ -41,6 +41,11 @@ func (s *Store) SongsAddedSince(ctx context.Context, since int64) ([]DuplicateCa
 	return s.candidates(ctx, `s.missing = 0 AND s.created_at >= ?`, since)
 }
 
+// CandidatesOf are these songs, to compare their quality.
+func (s *Store) CandidatesOf(ctx context.Context, songs []string) ([]DuplicateCandidate, error) {
+	return s.candidates(ctx, `s.id IN (SELECT value FROM json_each(?))`, jsonList(songs))
+}
+
 func (s *Store) candidates(ctx context.Context, where string, args ...any) ([]DuplicateCandidate, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.library_id, l.path, s.path, s.suffix, s.bitrate,
 		s.size, s.mtime, s.duration, s.artist, s.title, s.mbz_recording_id, COALESCE(h.acoustid, '')

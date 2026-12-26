@@ -592,6 +592,10 @@ Built 2026-12-26: `TagSongsView.vue` with `all` (`/tools/tags/sound/songs`), as
   sounding like another song (`store.HeardThere`). By name was not good enough
   for something that suggests the trash. It is asked only for a sound that is
   one song without a doubt, and an album that lacks the song goes first.
+  Both files are shown with format and bitrate, and only one that is no better
+  than the other is suggested for the trash (`duplicates.Quality`, as for the
+  import). A better one is matched, and the other is left to the duplicates,
+  which carry favourites and plays over.
 - The other songs with wrong tags do not count as being on the albums they
   name (`beside`): the place of the real one would seem taken.
 - Written from the page, album by album, as before. In the background of the

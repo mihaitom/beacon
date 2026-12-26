@@ -35,8 +35,10 @@ export type SongChoice =
 export function suggestionFor(found: FoundSong | undefined): SongChoice {
   if (!found) return { kind: 'keep' }
   const option = found.clear ? found.songs[0]?.options[0] : undefined
-  // An album that lacks it is worth more than a second copy less.
-  if (found.elsewhere && !option?.there) return { kind: 'there', file: found.elsewhere }
+  // An album that lacks it is worth more than a second copy less, and the
+  // better file is not the one to go.
+  if (found.elsewhere && found.elsewhere.quality <= 0 && !option?.there)
+    return { kind: 'there', file: found.elsewhere }
   return option ? { kind: 'song', option } : { kind: 'open' }
 }
 

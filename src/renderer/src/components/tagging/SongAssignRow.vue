@@ -77,7 +77,13 @@ export default {
       if (this.failed) return say('tagging.single.failed', 'text-error', 'mdi-alert-circle-outline')
       if (this.locked) return say('tagging.single.locked', 'text-error', 'mdi-lock-outline')
       if (this.choice.kind === 'open') return say('tagging.single.open', 'text-warning')
-      if (this.choice.kind === 'there') return say('tagging.single.double', 'text-warning')
+      if (this.choice.kind === 'there') {
+        const better = this.choice.file.quality < 0
+        return say(
+          better ? 'tagging.single.thereBetter' : 'tagging.single.thereSame',
+          'text-warning',
+        )
+      }
       if (this.option?.there?.double) return say('tagging.single.double', 'text-warning')
       if (this.option?.there) return say('tagging.single.completes', 'text-primary')
       return null

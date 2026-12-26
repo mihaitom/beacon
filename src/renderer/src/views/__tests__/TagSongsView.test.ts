@@ -348,7 +348,9 @@ describe('TagSongsView', () => {
   })
 
   describe('about every song that sounds like another one', () => {
-    const elsewhere = { id: 'x', title: 'Song', artist: 'Artist', album: 'Best', path: 'B/x.mp3' }
+    const low = { format: 'MP3', bitrate: 128 }
+    const about = { id: 'x', title: 'Song', artist: 'Artist', album: 'Best', path: 'B/x.mp3' }
+    const elsewhere = { ...about, format: 'FLAC', bitrate: 900, mine: low, quality: -1 }
     const group = (key: string) =>
       wrapper
         .findAllComponents({ name: 'VChip' })
@@ -380,6 +382,19 @@ describe('TagSongsView', () => {
       expect(detail().text()).toContain('B/x.mp3')
       await group('open')
       expect(rows()).toEqual(['c', 'd'])
+    })
+
+    it('does not call the better file one too many', async () => {
+      const clear = { clear: true, songs: [songOf([optionOf('r1')])] }
+      const worse = { ...about, ...low, mine: { format: 'FLAC', bitrate: 900 }, quality: 1 }
+      const same = { ...about, ...low, mine: low, quality: 0 }
+      found({ a: { ...clear, elsewhere: worse }, b: { ...clear, elsewhere: same } })
+      await openAll(['a', 'b'])
+      expect(rows()).toEqual(['a'])
+      expect(detail().text()).toContain(t('tagging.single.elsewhereWorse'))
+      expect(detail().text()).toContain('FLAC')
+      await group('there')
+      expect(rows()).toEqual(['b'])
     })
 
     it('completes an album rather than calling the song one too many', async () => {

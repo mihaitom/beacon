@@ -548,7 +548,56 @@ func (s *Server) tagsHeardThere(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	there, err := s.store.HeardThere(r.Context(), req.Songs)
-	return map[string]any{"there": there}, err
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for id, files := range there {
+		ids = append(ids, id)
+		for _, f := range files {
+			ids = append(ids, f.ID)
+		}
+	}
+	songs, err := s.store.CandidatesOf(r.Context(), ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]store.DuplicateCandidate{}
+	for _, song := range songs {
+		byID[song.ID] = song
+	}
+	out := map[string]HeardThere{}
+	for id, files := range there {
+		best := slices.MinFunc(files, func(a, b store.SongThere) int {
+			if duplicates.Better(byID[a.ID], byID[b.ID]) {
+				return -1
+			}
+			return 1
+		})
+		mine, other := byID[id], byID[best.ID]
+		out[id] = HeardThere{SongThere: best, FileQuality: qualityOf(other), Mine: qualityOf(mine), Quality: duplicates.Quality(mine, other)}
+	}
+	return map[string]any{"there": out}, nil
+}
+
+// HeardThere is the best of the files a song is there as under its right name.
+type HeardThere struct {
+	store.SongThere
+	FileQuality
+	Mine FileQuality `json:"mine"` // of the song asked about
+	// 1 where the song asked about is of better quality, -1 where it is of
+	// worse, 0 where they are about the same.
+	Quality int `json:"quality"`
+}
+
+// FileQuality is what tells how good a file sounds.
+type FileQuality struct {
+	Format  string `json:"format"`
+	Bitrate int    `json:"bitrate"`
+}
+
+func qualityOf(song store.DuplicateCandidate) FileQuality {
+	return FileQuality{Format: strings.ToUpper(song.Suffix), Bitrate: song.Bitrate}
 }
 
 type soundFile struct {

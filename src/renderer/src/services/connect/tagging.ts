@@ -569,7 +569,19 @@ export interface FoundSong {
   elsewhere?: SongElsewhere
 }
 
-export interface SongElsewhere {
+export interface FileQuality {
+  /** "MP3" */
+  format: string
+  /** kbit/s, 0 when not known. */
+  bitrate: number
+}
+
+export interface SongElsewhere extends FileQuality {
+  /** Of the file with the wrong tags. */
+  mine: FileQuality
+  /** 1 where that one is of better quality, -1 where it is of worse, 0 where
+   * they are about the same. */
+  quality: number
   id: string
   title: string
   artist: string

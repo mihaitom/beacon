@@ -838,12 +838,19 @@ export default {
       groups: { clear: 'Clear', there: 'Already there', open: 'Please choose' },
       gathered: '{done} of {total}',
       elsewhere: 'You already have this song, with the right tags',
-      thereHint:
-        'These songs are already in your library under their right name, so the files with the wrong tags are one too many.',
       trashAll: 'Move one to the trash | Move {n} to the trash',
       staysOpen: 'Keep Beacon open meanwhile, you can go on choosing here',
       tracks: 'Track list',
       notKept: 'Your choice was not saved',
+      thereHint:
+        'These songs are already in your library under their right name, in the same or better quality, so the files with the wrong tags are one too many.',
+      elsewhereWorse:
+        'You already have this song, but this file is the better one. Match it below and save. You can then sort out the other one under Tools > Duplicates, which carries over favourites and play counts.',
+      thisFile: 'This file, with the wrong tags',
+      otherFile: 'Already there, with the right tags',
+      quality: { better: 'Better', worse: 'Worse', same: 'Just as good' },
+      thereBetter: 'Better one there',
+      thereSame: 'Just as good there',
       whichSong: 'Which song is it?',
       whichAlbum: 'From which album?',
       entries: '{n} of {total} entry at AcoustID | {n} of {total} entries at AcoustID',

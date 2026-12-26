@@ -865,12 +865,19 @@ export default {
       groups: { clear: 'Eindeutig', there: 'Schon vorhanden', open: 'Bitte wählen' },
       gathered: '{done} von {total}',
       elsewhere: 'Diesen Song hast du schon, mit richtigen Tags',
-      thereHint:
-        'Diese Songs liegen unter ihrem richtigen Namen schon in deiner Bibliothek. Die Dateien mit den falschen Tags sind also überzählig.',
       trashAll: 'Einen in den Papierkorb | {n} in den Papierkorb',
       staysOpen: 'Lass Beacon so lange geöffnet, du kannst hier weiter auswählen',
       tracks: 'Trackliste',
       notKept: 'Deine Auswahl wurde nicht gespeichert',
+      thereHint:
+        'Diese Songs liegen unter ihrem richtigen Namen schon in deiner Bibliothek, in gleicher oder besserer Qualität. Die Dateien mit den falschen Tags sind also überzählig.',
+      elsewhereWorse:
+        'Du hast diesen Song schon, aber diese Datei ist die bessere. Ordne sie unten zu und speichere. Die andere kannst du danach unter Werkzeuge > Duplikate aussortieren, Favoriten und gezählte Wiedergaben ziehen dabei mit um.',
+      thisFile: 'Diese Datei, mit falschen Tags',
+      otherFile: 'Schon da, mit richtigen Tags',
+      quality: { better: 'Besser', worse: 'Schlechter', same: 'Gleich gut' },
+      thereBetter: 'Bessere schon da',
+      thereSame: 'Gleich gut schon da',
       whichSong: 'Welcher Song ist es?',
       whichAlbum: 'Von welchem Album?',
       entries: '{n} von {total} Eintrag bei AcoustID | {n} von {total} Einträgen bei AcoustID',
