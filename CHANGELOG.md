@@ -8,47 +8,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- **Edit tags in Beacon's own library.** Administrators can edit songs and whole albums, by hand or from MusicBrainz, written straight into the files. You see every change before it is made, and can undo it for 30 days
-  - Many albums can be tagged at once: you take over all clear matches together, and albums that need a look are listed separately. Only missing tags are filled in, unless you choose to replace the others too
-  - Albums that are incomplete or fell apart are recognised, and the parts can be joined into one
-  - Every edition is listed with how many of your songs it fits, and your files are shown beside its songs, with their lengths and what is missing. An edition you already have a part of is marked and comes first among those that fit as well, so the songs end up in one album
-  - Songs wrongly tagged as one album can be matched one by one: Beacon recognises them by their sound and suggests the albums they came out on
-  - Files that carry another album's tags are noticed by their lengths and, if you like, by their sound through AcoustID. AcoustIDs your files already have can be used for that, or every song is listened to again
-  - Beacon can check your whole library for songs that are not what their tags say. It listens to every song through AcoustID and lists those that sound like another one, without changing any file. All of those can then be put right together: what is clear is chosen already, of songs you have in several files you keep the best one, and only the rest needs a decision. Tagging an album later uses what was heard, and the AcoustID is added to files that are written anyway
-  - An artist's page has a button that sorts their albums anew: songs scattered over compilations, singles and editions move to the albums they belong on, by your settings. "Various Artists" can be handed out to the artists the same way. You see what would go where first, and songs only out on compilations can go into one album per artist
-  - Tools > Tags & files leads you through tidying up a whole collection in five steps: recognize songs, complete tags, sort artists, remove duplicates, rename files. Each shows what is done and what needs you, and can be skipped. What is meant to be as it is can be left that way
-  - Below them are all albums that lack a year, a cover, a genre or something else
-  - Files can be renamed to match their tags, by a path of your choice such as `artist/album/number - title`. Covers and lyrics move along, and downloads from linked servers follow the same path
-  - Preferred countries and types of release come first in the matches (Settings > Tags & files)
-- **Import new albums into Beacon's own library.** Mount a folder at `/import`, and Tools > Import lists what arrives there. Once you confirm, Beacon tags the albums, names the files and moves them into the library of your choice, with covers, booklets and lyrics
-  - Works for thousands of albums at once, for example to join two libraries, with the tags from MusicBrainz or their own. They are sorted into new ones, better ones, ones that need a look and ones you already have
-  - A better file can replace the one you have: favourites, playlists and plays stay, and the old file is kept for 30 days
-  - Songs of one album in several folders are put together
-- While tagging and importing, you can listen to a song or an album to hear whether the match is right. A song of your library can then be played whole
-- **Music on your speakers keeps playing while your media server restarts**, for example for an update. This works with Navidrome, Jellyfin, Plex and another Beacon your music comes from
-  - The next song is loaded ahead, so the change to it works too. Only during a song you started yourself can a longer outage be heard as a pause
-  - Restarting the Beacon that plays to the speakers still stops the music, also when it plays from its own library
-  - Without a speaker, Beacon now waits about half a minute for the server instead of skipping the song that is playing
-- Tools > Duplicates also finds copies that sound the same but have other names, once Beacon has listened to your songs, and leads you to their tags, since one of the names is often wrong
-- Tools > Trash also lists the copies you sorted out as duplicates, and puts their files back within 30 days
-- Tools > Duplicates marks WAV and AIFF files another program damaged while tagging, so that they end in noise, and suggests another copy
+- **Edit tags in Beacon's own library**, by hand or from MusicBrainz, for one song, an album or many albums at once. You see every change before it is made and can undo it for 30 days
+  - Tools > Tags & files leads you through a whole collection in five steps: recognize songs, complete tags, sort artists, remove duplicates, rename files
+  - Beacon can listen to your songs through AcoustID and finds those that are not what their tags say
+  - Songs scattered over compilations, singles and editions can be moved to the albums they belong on
+  - Files can be renamed to match their tags, by a path of your choice
+- **Import new albums into Beacon's own library.** Mount a folder at `/import`, and Beacon tags what arrives there, names the files and moves them into your library once you confirm
+  - Works for thousands of albums at once, for example to join two libraries
+  - Better files can replace the ones you have, and favourites, playlists and plays stay
+- **Music on your speakers keeps playing while your media server restarts**, for example for an update. Without a speaker, Beacon waits about half a minute for the server instead of skipping the song
+- Tools > Duplicates also finds copies that sound the same but have other names, and marks WAV and AIFF files that another program damaged
+- Tools > Trash also lists the duplicates you sorted out, and can put them back for 30 days
 
 ### Changed
 
-- **The Tools page is easier to find your way around:** every tool has the same layout, and some have clearer names, such as "Loudness & tempo" instead of "Measure" and "Trash" instead of "Deleted"
-- Settings say more consistently where they apply: the icon for "this device", "all accounts" or "synced" is at the section's heading when it holds for all of it, otherwise at each setting
-- The Milkdrop visual Milky Way looks better, at about the same load on the graphics card: finer strands of gas around the black hole, more colourful nebulae, neutron stars with spiralling beams, longer coronas on suns, brighter planet rings and polar lights as folded curtains
+- The Tools page is easier to find your way around: every tool has the same layout, and some have clearer names, such as "Trash" instead of "Deleted"
+- Settings show more consistently what applies to this device, to all accounts or is synced
+- The Milkdrop visual Milky Way looks better, at about the same load on the graphics card
 
 ### Fixed
 
-- Security, own library: a lyrics file that is a link to somewhere outside the music folder is no longer read. Anyone with an account could have read text files on the server through such a link
-- Own library: when two albums become one, or an artist's tags are corrected, their favourites, ratings and plays stay
-- The page of an artist with very many albums, such as "Various Artists", opens quickly and shows the most played songs
-- Own library: duplicates Beacon moved aside are no longer listed as missing files
+- Security, own library: a lyrics file that links to somewhere outside the music folder is no longer read. Anyone with an account could have read text files on the server that way
+- Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected
 - Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
-- Settings > Library no longer says Navidrome does the scanning when it is Beacon's own library
-- A song's info dialog no longer shows a BPM of 0 for songs without one
-- Milky Way: storms near a gas giant's pole are no longer cut off in straight lines
+- Own library: duplicates Beacon moved aside are no longer listed as missing files
+- The page of an artist with very many albums, such as "Various Artists", opens quickly and shows the most played songs
+- Smaller fixes: no BPM of 0 in the info dialog of songs without one, no mention of Navidrome in the own library's scan settings, and no cut-off storms in Milky Way
 
 ## [2.1.0] - 2026-12-22
 
