@@ -158,6 +158,21 @@ type Listener interface {
 	Listen(ctx context.Context, songs []SongSound) (map[string]Sound, error)
 }
 
+// HeardSong is a song's tags and what was heard in it before.
+type HeardSong struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Artist    string `json:"artist"`
+	Recording string `json:"recording"`
+	Sound     Sound  `json:"sound"`
+}
+
+// Judge holds what was heard against the tags, as Sound.Tagged, without
+// asking AcoustID. It takes MaxSounds songs at once.
+type Judge interface {
+	Judge(ctx context.Context, songs []HeardSong) (map[string]string, error)
+}
+
 // Matcher asks MusicBrainz and the cover archives.
 type Matcher interface {
 	// Match is nil for an album MusicBrainz does not have; an error says
@@ -411,6 +426,7 @@ type Connect struct {
 const (
 	MatchPath  = "/library-import/match"
 	ListenPath = "/library-import/listen"
+	JudgePath  = "/library-import/judge"
 	CoverPath  = "/library-import/cover"
 )
 
@@ -457,6 +473,14 @@ func (c *Connect) Listen(ctx context.Context, songs []SongSound) (map[string]Sou
 		Sounds map[string]Sound `json:"sounds"`
 	}
 	return answer.Sounds, json.Unmarshal(body, &answer)
+}
+
+func (c *Connect) Judge(ctx context.Context, songs []HeardSong) (map[string]string, error) {
+	var answer struct {
+		Tagged map[string]string `json:"tagged"`
+	}
+	err := c.Ask(ctx, JudgePath, map[string]any{"songs": songs}, &answer)
+	return answer.Tagged, err
 }
 
 func (c *Connect) Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error) {
