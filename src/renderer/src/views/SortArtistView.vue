@@ -220,39 +220,68 @@
           >
             {{ $t(`tools.sort.doubts.${doubt}Hint`) }}
           </p>
-          <div v-if="group" class="beacon-panel beacon-panel--flush">
-            <template v-if="group === 'moves'">
-              <sort-album-row
-                v-for="album in albums.slice(0, limit)"
-                :key="album.key"
+          <list-and-detail
+            v-if="group && current"
+            :opened="opened"
+            :current="current"
+            @close="opened = false"
+          >
+            <template #list>
+              <div class="beacon-panel beacon-panel--flush">
+                <template v-if="group === 'moves'">
+                  <sort-album-row
+                    v-for="album in albums.slice(0, limit)"
+                    :key="album.key"
+                    :album="album"
+                    :current="album.key === current"
+                    :alone-name="run.options.alone"
+                    :locked="writing || sending"
+                    @open="openRow(album.key)"
+                    @skip="skip"
+                  />
+                </template>
+                <template v-else>
+                  <sort-song-row
+                    v-for="song in shown.slice(0, limit)"
+                    :key="song.id"
+                    :song="song"
+                    :current="song.id === current"
+                    :refusal="refusalOf(song)"
+                    :rival="rivalOf(song)"
+                    @open="openRow(song.id)"
+                  />
+                </template>
+              </div>
+              <v-btn
+                v-if="listed > limit"
+                variant="tonal"
+                rounded="pill"
+                class="sort-artist__more"
+                @click="limit += step"
+              >
+                {{ $t('tools.sort.more', { n: $n(listed - limit) }) }}
+              </v-btn>
+            </template>
+            <template #detail>
+              <sort-album-detail
+                v-if="album"
                 :album="album"
+                :album-id="there[album.key] ?? ''"
                 :alone-name="run.options.alone"
                 :locked="writing || sending"
                 @skip="skip"
               />
-            </template>
-            <template v-else>
-              <sort-song-row
-                v-for="song in shown.slice(0, limit)"
-                :key="song.id"
+              <sort-song-detail
+                v-else-if="song"
                 :song="song"
                 :alone-name="run.options.alone"
                 :refusal="refusalOf(song)"
-                :rival="song.choice ? '' : (chosenFor[trackOf(song)]?.album ?? '')"
-                :locked="writing || sending"
-                @choose="choose([song.id], $event)"
+                :rival="rivalOf(song)"
+                :locked="writing"
+                @choose="decide(song.id, $event)"
               />
             </template>
-          </div>
-          <v-btn
-            v-if="listed > limit"
-            variant="tonal"
-            rounded="pill"
-            class="sort-artist__more"
-            @click="limit += step"
-          >
-            {{ $t('tools.sort.more', { n: $n(listed - limit) }) }}
-          </v-btn>
+          </list-and-detail>
         </template>
       </template>
 
@@ -322,7 +351,10 @@ import AskDialog from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
+import ListAndDetail from '@/components/tools/ListAndDetail.vue'
+import SortAlbumDetail from '@/components/tools/SortAlbumDetail.vue'
 import SortAlbumRow from '@/components/tools/SortAlbumRow.vue'
+import SortSongDetail from '@/components/tools/SortSongDetail.vue'
 import SortSongRow from '@/components/tools/SortSongRow.vue'
 import ToolProgress from '@/components/tools/ToolProgress.vue'
 import type { SortOptions, SortRun, SortSong } from '@/services/connect/artistSort'
@@ -346,7 +378,7 @@ import { editsTags } from '@/services/library/tagEditing'
 import { useArtistSortStore } from '@/stores/artistSort'
 
 /** Rows shown at once: an artist can have thousands of songs. */
-const STEP = 200
+const STEP = 100
 
 const DEFAULTS: SortOptions = { compilations: '', whole: false, fresh: false, alone: '' }
 
@@ -369,8 +401,11 @@ export default {
   components: {
     AskDialog,
     EmptyState,
+    ListAndDetail,
     SegmentedControl,
+    SortAlbumDetail,
     SortAlbumRow,
+    SortSongDetail,
     SortSongRow,
     TagHardlinks,
     ToolProgress,
@@ -385,6 +420,10 @@ export default {
       pickedDoubt: null as SortDoubt | null,
       limit: STEP,
       step: STEP,
+      /** The row clicked last. */
+      row: '',
+      /** Its detail was asked for, in a window too narrow for both. */
+      opened: false,
       sending: false,
       hardlinks: false,
       failure: '',
@@ -524,6 +563,29 @@ export default {
         ? this.doubted[this.doubt]
         : this.grouped[this.group]
     },
+    keys(): string[] {
+      return this.group === 'moves'
+        ? this.albums.map(({ key }) => key)
+        : this.shown.map(({ id }) => id)
+    },
+    /** The row with its detail beside it. */
+    current(): string {
+      return this.keys.includes(this.row) ? this.row : (this.keys[0] ?? '')
+    },
+    album(): SortAlbum | null {
+      if (this.group !== 'moves') return null
+      return this.albums.find(({ key }) => key === this.current) ?? null
+    },
+    song(): SortSong | null {
+      return this.shown.find(({ id }) => id === this.current) ?? null
+    },
+    /** The albums in the library, by their release. */
+    there(): Record<string, string> {
+      const here = (this.run?.songs ?? []).filter(
+        ({ release, state, why }) => release && state !== 'written' && why !== 'gone',
+      )
+      return Object.fromEntries(here.map(({ release, albumId }) => [release, albumId]))
+    },
     undecided(): string[] {
       return this.shown.filter(({ choice }) => !choice).map(({ id }) => id)
     },
@@ -641,13 +703,35 @@ export default {
     openGroup(key: SortGroup): void {
       this.picked = key
       this.limit = STEP
+      this.opened = false
     },
     openDoubt(doubt: SortDoubt): void {
       this.pickedDoubt = doubt
       this.limit = STEP
+      this.opened = false
     },
     choose(songs: string[], choice: SortSong['choice']): Promise<void> {
       return this.act(() => this.store.choose(songs, choice))
+    },
+    openRow(key: string): void {
+      this.row = key
+      this.opened = true
+    },
+    /** About one song, and on to the next there is something to decide about. */
+    async decide(id: string, choice: SortSong['choice']): Promise<void> {
+      if (this.sending) return
+      const at = this.keys.indexOf(id)
+      const order = [...this.keys.slice(at + 1), ...this.keys.slice(0, at)]
+      const next = choice && order.find((key) => this.undecided.includes(key))
+      this.row = id
+      await this.choose([id], choice)
+      // Not after somebody who went on by themselves.
+      if (!next || this.failure || this.row !== id) return
+      this.limit = Math.max(this.limit, this.keys.indexOf(next) + 1)
+      this.row = next
+    },
+    rivalOf(song: SortSong): string {
+      return song.choice ? '' : (this.chosenFor[this.trackOf(song)]?.album ?? '')
     },
     skip(songs: string[], skip: boolean): Promise<void> {
       return this.choose(songs, skip ? 'skip' : '')
@@ -724,7 +808,7 @@ export default {
 
 .sort-artist > :not(.sort-artist__foot) {
   width: 100%;
-  max-width: 1200px;
+  max-width: 1400px;
 }
 
 .sort-artist__head {
@@ -779,9 +863,8 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 
-.sort-artist > .sort-artist__more {
-  align-self: flex-start;
-  width: auto;
+.sort-artist__more {
+  margin-top: 12px;
 }
 
 .sort-artist__foot {

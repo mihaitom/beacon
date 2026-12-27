@@ -3579,6 +3579,8 @@ export default {
       resume: 'Fortsetzen',
       from: 'Bisher auf {album}',
       comes: 'ein Song kommt dazu | {n} Songs kommen dazu',
+      coming: 'Diese Songs kommen dazu',
+      openOld: 'Bisheriges Album öffnen',
       afterwards: 'danach {n} von {of}',
       more: '{n} weitere anzeigen',
       moveIt: 'Verschieben',
@@ -3641,7 +3643,7 @@ export default {
       hints: {
         moves: 'Nimm das Häkchen weg, wenn ein Song bleiben soll.',
         maybe:
-          'Diese Songs gibt es auch auf einem Album ihres Künstlers, es kann aber eine andere Fassung sein. Klapp einen Song auf, um zu vergleichen. Du musst hier nichts tun.',
+          'Diese Songs gibt es auch auf einem Album ihres Künstlers, es kann aber eine andere Fassung sein. Klick einen Song an, um zu vergleichen. Du musst hier nichts tun.',
         there: 'Das bessere Album hat diesen Song bereits. Er bleibt, wo er ist.',
         stays: 'Für diese Songs gibt es keinen besseren Platz.',
       },

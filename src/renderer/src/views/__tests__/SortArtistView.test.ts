@@ -21,7 +21,7 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   getOwnLibrarySettings: vi.fn(),
 }))
 
-vi.mock('@/services/library/listening', () => ({ songToHear: vi.fn() }))
+vi.mock('@/services/library/listening', () => ({ songToHear: vi.fn(), songsById: vi.fn() }))
 
 const vuetify = createVuetify({ components, directives })
 const t = i18n.global.t
@@ -106,6 +106,10 @@ async function click(text: string): Promise<void> {
   found.click()
   await flushPromises()
 }
+const rows = () => wrapper.findAll<HTMLElement>('[data-list-row]')
+const names = () => rows().map((row) => row.find('.list-row__name').text())
+/** What the detail beside the list is about. */
+const about = () => wrapper.find('.list-detail__detail h3').text()
 const open = async (group: string) => {
   await wrapper
     .findAll('.v-chip')
@@ -163,7 +167,7 @@ describe('SortArtistView', () => {
     expect(wrapper.text()).toContain(t('tools.sort.albumCounts', { before: '2', after: '1' }))
   })
 
-  it.each(['moves', 'maybe'])('plays a song without opening or choosing it: %s', async (group) => {
+  it.each(['moves', 'maybe'])('plays a song without choosing it: %s', async (group) => {
     const maybe = {
       why: 'best' as const,
       to: undefined,
@@ -171,7 +175,6 @@ describe('SortArtistView', () => {
     }
     await show(sortRun([song('Crazy', group === 'maybe' ? maybe : {})]))
     await open(group)
-    if (group === 'moves') await wrapper.find('.sort-album__open').trigger('click')
     const heard = [{ id: 'Crazy' }] as never
     vi.mocked(songToHear).mockResolvedValue(heard)
     const play = vi.fn()
@@ -181,7 +184,6 @@ describe('SortArtistView', () => {
     await flushPromises()
     expect(songToHear).toHaveBeenCalledWith('Crazy')
     expect(play).toHaveBeenCalledWith(heard)
-    expect(wrapper.find('.sort-places').exists()).toBe(false)
     expect(calls.choose).not.toHaveBeenCalled()
   })
 
@@ -250,8 +252,7 @@ describe('SortArtistView', () => {
     it('does not take a live version for the same one', async () => {
       await show(sortRun(songs))
       await kind('version')
-      expect(wrapper.text()).toContain('Patsy - Live')
-      expect(wrapper.text()).not.toContain('Patsy - Near')
+      expect(names()).toEqual(['Live'])
     })
   })
 
@@ -292,7 +293,6 @@ describe('SortArtistView', () => {
 
   it.each(['strange', 'unheard'] as const)('leads to the sound check: %s', async (why) => {
     await show(sortRun([song('Home', { why, to: undefined })]))
-    await wrapper.find('.work-row__album').trigger('click')
     expect(wrapper.find('.sort-places a').attributes('href')).toBe('/tools/tags/sound')
   })
 
@@ -307,9 +307,8 @@ describe('SortArtistView', () => {
     await show(
       sortRun([song('Crazy'), song('Strange'), song('Alone', { why: 'best', to: undefined })]),
     )
-    expect(wrapper.text()).toContain('Patsy - Showcase')
+    expect(names()).toEqual(['Showcase'])
     expect(wrapper.text()).toContain(t('tools.sort.afterwards', { n: '8', of: '11' }))
-    await wrapper.find('.sort-album__open').trigger('click')
     await wrapper
       .find(`input[aria-label="${t('importing.pick', { name: 'Crazy' })}"]`)
       .setValue(false)
@@ -353,6 +352,75 @@ describe('SortArtistView', () => {
     expect(calls.choose).toHaveBeenCalledWith(['Around'], 'skip')
   })
 
+  describe('one song after the other', () => {
+    const doubtful = (id: string, choice: SortSong['choice'] = '') =>
+      song(id, {
+        why: 'best',
+        to: undefined,
+        choice,
+        maybe: target('Showcase', { length: 300, track: id }),
+      })
+
+    it('goes on to the next that is undecided, from the end to the start', async () => {
+      await show(sortRun([doubtful('A'), doubtful('B'), doubtful('C', 'take'), doubtful('D')]))
+      await rows()[1]!.trigger('click')
+      expect(about()).toBe('B')
+      await click(t('tools.sort.moveIt'))
+      expect(calls.choose).toHaveBeenCalledWith(['B'], 'take')
+      expect(about()).toBe('D')
+      await click(t('tools.sort.moveIt'))
+      expect(about()).toBe('A')
+    })
+
+    it('stays with one whose choice is taken back', async () => {
+      await show(sortRun([doubtful('A', 'take'), doubtful('B')]))
+      await click(t('tools.sort.willMove'))
+      expect(calls.choose).toHaveBeenCalledWith(['A'], '')
+      expect(about()).toBe('A')
+    })
+
+    it('stays with one that could not be decided', async () => {
+      await show(sortRun([doubtful('A'), doubtful('B')]))
+      calls.choose.mockRejectedValue(new Error('gone'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      useArtistSortStore().load = vi.fn()
+      await click(t('tools.sort.moveIt'))
+      expect(about()).toBe('A')
+    })
+
+    it('does not leave the song somebody went on to meanwhile', async () => {
+      await show(sortRun([doubtful('A'), doubtful('B'), doubtful('C')]))
+      let written = () => {}
+      calls.choose.mockReturnValue(new Promise<void>((resolve) => (written = resolve)))
+      await click(t('tools.sort.moveIt'))
+      await rows()[2]!.trigger('click')
+      written()
+      await flushPromises()
+      expect(about()).toBe('C')
+    })
+
+    it('is gone through and heard by keyboard', async () => {
+      await show(sortRun([doubtful('A'), doubtful('B')]))
+      await rows()[0]!.trigger('keydown', { key: 'ArrowDown' })
+      expect(about()).toBe('B')
+      expect(document.activeElement).toBe(rows()[1]!.element)
+      await rows()[1]!.trigger('keydown', { key: ' ' })
+      expect(songToHear).toHaveBeenCalledWith('B')
+      await rows()[1]!.trigger('keydown', { key: 'ArrowUp' })
+      expect(about()).toBe('A')
+    })
+  })
+
+  it('leads to the album songs join, where the library has it', async () => {
+    const there = song('Fool', { release: 'Showcase', albumId: 'sc', why: 'best', to: undefined })
+    const link = () => wrapper.find('.sort-album > a').attributes('href')
+    await show(sortRun([song('Crazy', { release: 'Hits' }), there]))
+    expect(link()).toBe('/albums/sc')
+    wrapper.unmount()
+    await show(sortRun([song('Crazy', { release: 'Hits' })]))
+    expect(wrapper.find('.sort-album > a').exists()).toBe(false)
+  })
+
   it('has a song left where it is decided about again', async () => {
     const maybe = target('Homework')
     await show(sortRun([song('Around', { why: 'best', to: undefined, maybe, choice: 'skip' })]))
@@ -366,24 +434,23 @@ describe('SortArtistView', () => {
     ['listed', target('Hits', { types: ['Album', 'Compilation'] }), 'compilation'],
     ['unlisted', undefined, 'unlisted'],
     ['no_album', undefined, 'no_album'],
-  ] as const)('says on a click whether a song is right where it is', async (fits, now, said) => {
-    const maybe = target('Homework')
-    await show(sortRun([song('Around', { why: 'best', to: undefined, maybe, now, fits })]))
-    expect(wrapper.text()).not.toContain(t(`tools.sort.fits.${said}`))
-    await wrapper.find('.work-row__album').trigger('click')
-    expect(wrapper.text()).toContain(t(`tools.sort.fits.${said}`))
-    expect(wrapper.find('.sort-places').text()).toContain('Patsy - Homework')
-  })
+  ] as const)(
+    'says beside the list whether a song is right where it is',
+    async (fits, now, said) => {
+      const maybe = target('Homework')
+      await show(sortRun([song('Around', { why: 'best', to: undefined, maybe, now, fits })]))
+      expect(wrapper.text()).toContain(t(`tools.sort.fits.${said}`))
+      expect(wrapper.find('.sort-places').text()).toContain('Patsy - Homework')
+    },
+  )
 
   it.each([
     ['moves', 'free'],
     ['there', 'taken'],
   ] as const)('says whether the track there is free: %s', async (why, room) => {
     await show(sortRun([song('Crazy', { why, to: target('Showcase', { at: [2, 4] }) })]))
-    await wrapper.find(why === 'moves' ? '.sort-album__open' : '.work-row__album').trigger('click')
-    if (why === 'moves') await wrapper.find('.sort-album__songs button').trigger('click')
     const said = t(`tools.sort.room.${room}Track`, { track: '2-5' })
-    expect(wrapper.find('.sort-places').text()).toContain(said)
+    expect(wrapper.find('.list-detail__detail').text()).toContain(said)
   })
 
   it('offers no undo for what nothing was written into', async () => {
@@ -426,15 +493,15 @@ describe('SortArtistView', () => {
   })
 
   it('lists thousands in parts', async () => {
-    const songs = Array.from({ length: 450 }, (_, i) =>
+    const songs = Array.from({ length: 220 }, (_, i) =>
       song(`s${i}`, { why: 'best', to: undefined }),
     )
     await show(sortRun(songs))
     await open('stays')
-    const before = wrapper.findAll('.work-row').length
-    expect(before).toBeLessThan(450)
-    await click(many('more', 450 - before))
-    expect(wrapper.findAll('.work-row').length).toBeGreaterThan(before)
+    const before = rows().length
+    expect(before).toBeLessThan(220)
+    await click(many('more', 220 - before))
+    expect(rows().length).toBeGreaterThan(before)
   })
 
   it('is not for an account that may not write tags', async () => {

@@ -3568,6 +3568,8 @@ export default {
       resume: 'Continuar',
       from: 'Hasta ahora en {album}',
       comes: 'se añade una canción | se añaden {n} canciones',
+      coming: 'Estas canciones se añaden',
+      openOld: 'Abrir el álbum anterior',
       afterwards: 'después {n} de {of}',
       more: 'Mostrar {n} más',
       moveIt: 'Mover',
@@ -3631,7 +3633,7 @@ export default {
       hints: {
         moves: 'Quita la marca si una canción debe quedarse.',
         maybe:
-          'Estas canciones también están en un álbum de su artista, pero puede ser otra versión. Despliega una canción para comparar. No tienes que hacer nada aquí.',
+          'Estas canciones también están en un álbum de su artista, pero puede ser otra versión. Haz clic en una canción para comparar. No tienes que hacer nada aquí.',
         there: 'El álbum mejor ya tiene esta canción. Se queda donde está.',
         stays: 'No hay un lugar mejor para estas canciones.',
       },

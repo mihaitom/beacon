@@ -1,4 +1,5 @@
 import type { SortRun, SortSong, SortTarget } from '@/services/connect/artistSort'
+import { releaseTypeName } from './releaseTypes'
 import { formatDuration } from './songFormat'
 
 /** The songs of a sorting that go to one album. */
@@ -121,6 +122,82 @@ function namedDifference(song: SortSong, target: SortTarget, t: Translate): stri
   return plain(target.title) === plain(song.title)
     ? t('tools.sort.differs.edition')
     : t('tools.sort.differs.title', { title: target.title })
+}
+
+type Exists = (key: string) => boolean
+type Count = (n: number) => string
+
+/** Whether a suggestion was taken. */
+export function isSortTaken(song: SortSong): boolean {
+  return song.choice === 'take' && sortGroupOf(song) === 'maybe'
+}
+
+/** Whether somebody turned a suggestion down. */
+export function isSortLeft({ maybe, choice, state }: SortSong): boolean {
+  return Boolean(maybe) && choice === 'skip' && !state
+}
+
+const kindOf = (types: readonly string[], t: Translate, te: Exists): string =>
+  types.map((type) => releaseTypeName(type, t, te)).join(' + ')
+
+/** Whose album it is, when it came out and as what. */
+export function sortAlbumLine({ artist, target }: SortAlbum, t: Translate, te: Exists): string {
+  const about = target
+    ? [target.date.slice(0, 4), kindOf(target.types, t, te)]
+    : [t('tools.sort.aloneAlbum')]
+  return [artist, ...about].filter(Boolean).join(' · ')
+}
+
+/** When an album came out, as what, and how much of it is there. */
+export function sortTargetAbout(
+  { date, types, of, have }: SortTarget,
+  t: Translate,
+  te: Exists,
+  n: Count,
+): string {
+  const there = of ? t('tools.sort.tracks', { n: n(Math.min(have, of)), of: n(of) }) : ''
+  return [date.slice(0, 4), kindOf(types, t, te), there].filter(Boolean).join(' · ')
+}
+
+/** Why a song is where it is, or what may become of it, in a few words. */
+export function sortSongState(song: SortSong, t: Translate): string {
+  const { why, to, maybe } = song
+  if (maybe && sortGroupOf(song) === 'maybe') {
+    return song.choice === 'take'
+      ? `${t('tools.sort.willMove')}: ${maybe.album}`
+      : `${maybe.album} · ${sortDifference(song, maybe, t)}`
+  }
+  if (isSortLeft(song)) return t('tools.sort.left')
+  if (song.state) return ''
+  if (why === 'there' && to) return `${to.albumArtist} - ${to.album}`
+  return why ? t(`tools.sort.why.${why}`) : ''
+}
+
+/** Whether it is the album's fault that a song is not right where it is. */
+export function isOnCompilation({ now }: SortSong): boolean {
+  return Boolean(now && (now.various || now.types.includes('Compilation')))
+}
+
+/** Whether a song is right where it is, '' where nobody can say. */
+export function sortVerdict(song: SortSong, t: Translate): string {
+  const { fits, now, duration, why } = song
+  if (!fits || why === 'unheard') return ''
+  const what = fits === 'listed' && isOnCompilation(song) ? 'compilation' : fits
+  return t(`tools.sort.fits.${what}`, {
+    length: formatDuration(now?.length ?? 0) ?? '',
+    yours: formatDuration(duration) ?? '',
+  })
+}
+
+/** Whether its track on an album is free. */
+export function sortRoom({ why }: SortSong, { at }: SortTarget, t: Translate): string {
+  const what = why === 'there' ? 'taken' : 'free'
+  const [disc, before] = at ?? []
+  if (typeof before !== 'number') return t(`tools.sort.room.${what}`)
+  const track = String(before + 1)
+  return t(`tools.sort.room.${what}Track`, {
+    track: (disc ?? 1) > 1 ? `${disc}-${track}` : track,
+  })
 }
 
 /** By the album they go to, the fullest first. */

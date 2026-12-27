@@ -38,6 +38,14 @@ export async function songToHear(id: string): Promise<Song[]> {
   return [await useLibraryStore().client().getSong(id)]
 }
 
+/** A preview plays a few of them, and each is a question to the server. */
+const ENOUGH_TO_HEAR = 12
+
+export async function songsById(ids: string[]): Promise<Song[]> {
+  const client = useLibraryStore().client()
+  return Promise.all(ids.slice(0, ENOUGH_TO_HEAR).map((id) => client.getSong(id)))
+}
+
 export async function albumSongs(ids: string[]): Promise<Song[]> {
   const albums = await Promise.all(ids.map((id) => useLibraryStore().fetchAlbum(id)))
   return albums.flatMap(({ songs }) => songs)

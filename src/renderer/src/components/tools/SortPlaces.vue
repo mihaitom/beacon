@@ -49,9 +49,13 @@
 import type { PropType } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import type { SortSong, SortTarget } from '@/services/connect/artistSort'
-import { sortDifference } from '@/services/library/artistSorting'
-import { releaseTypeName } from '@/services/library/releaseTypes'
-import { formatDuration } from '@/services/library/songFormat'
+import {
+  isOnCompilation,
+  sortDifference,
+  sortRoom,
+  sortTargetAbout,
+  sortVerdict,
+} from '@/services/library/artistSorting'
 
 /** Where a song of a sorting is, whether it is right there, and where it
  * would go. */
@@ -73,34 +77,17 @@ export default {
     alone(): boolean {
       return this.song.why === 'alone'
     },
-    compilation(): boolean {
-      const { now } = this.song
-      return Boolean(now && (now.various || now.types.includes('Compilation')))
-    },
     right(): boolean {
-      return this.song.fits === 'listed' && !this.compilation
+      return this.song.fits === 'listed' && !isOnCompilation(this.song)
     },
     verdict(): string {
-      const { fits, now, duration } = this.song
-      if (!fits || this.song.why === 'unheard') return ''
-      const what = fits === 'listed' && this.compilation ? 'compilation' : fits
-      return this.$t(`tools.sort.fits.${what}`, {
-        length: formatDuration(now?.length ?? 0) ?? '',
-        yours: formatDuration(duration) ?? '',
-      })
+      return sortVerdict(this.song, this.$t)
     },
     taken(): boolean {
       return this.song.why === 'there'
     },
-    /** Whether its track there is free. */
     room(): string {
-      const what = this.taken ? 'taken' : 'free'
-      const [disc, before] = this.target?.at ?? []
-      if (typeof before !== 'number') return this.$t(`tools.sort.room.${what}`)
-      const track = String(before + 1)
-      return this.$t(`tools.sort.room.${what}Track`, {
-        track: (disc ?? 1) > 1 ? `${disc}-${track}` : track,
-      })
+      return this.target ? sortRoom(this.song, this.target, this.$t) : ''
     },
     difference(): string {
       const { song, target } = this
@@ -118,14 +105,8 @@ export default {
     },
   },
   methods: {
-    aboutOf({ date, types, of, have }: SortTarget): string {
-      return [
-        date.slice(0, 4),
-        types.map((type) => releaseTypeName(type, this.$t, this.$te)).join(' + '),
-        of ? this.$t('tools.sort.tracks', { n: this.$n(Math.min(have, of)), of: this.$n(of) }) : '',
-      ]
-        .filter(Boolean)
-        .join(' · ')
+    aboutOf(target: SortTarget): string {
+      return sortTargetAbout(target, this.$t, this.$te, this.$n)
     },
   },
 }

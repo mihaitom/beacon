@@ -3513,6 +3513,8 @@ export default {
       resume: 'Continue',
       from: 'So far on {album}',
       comes: 'one song joins | {n} songs join',
+      coming: 'These songs join it',
+      openOld: 'Open its old album',
       afterwards: 'then {n} of {of}',
       more: 'Show {n} more',
       moveIt: 'Move it',
@@ -3574,7 +3576,7 @@ export default {
       hints: {
         moves: 'Untick a song to leave it where it is.',
         maybe:
-          'These songs are also on an album of their artist, but it may be another version. Open a song to compare. You do not have to do anything here.',
+          'These songs are also on an album of their artist, but it may be another version. Click a song to compare. You do not have to do anything here.',
         there: 'The better album has this song already. It stays where it is.',
         stays: 'There is no better place for these songs.',
       },

@@ -3579,6 +3579,8 @@ export default {
       resume: 'Continuer',
       from: "Jusqu'ici sur {album}",
       comes: 'un titre arrive | {n} titres arrivent',
+      coming: 'Ces titres s’y ajoutent',
+      openOld: 'Ouvrir l’ancien album',
       afterwards: 'ensuite {n} sur {of}',
       more: 'En afficher {n} de plus',
       moveIt: 'Déplacer',
@@ -3642,7 +3644,7 @@ export default {
       hints: {
         moves: 'Décochez un titre pour le laisser où il est.',
         maybe:
-          'Ces titres sont aussi sur un album de leur artiste, mais ce peut être une autre version. Dépliez un titre pour comparer. Vous n’avez rien à faire ici.',
+          'Ces titres sont aussi sur un album de leur artiste, mais ce peut être une autre version. Cliquez sur un titre pour comparer. Vous n’avez rien à faire ici.',
         there: 'Le meilleur album a déjà ce titre. Il reste où il est.',
         stays: "Il n'y a pas de meilleure place pour ces titres.",
       },

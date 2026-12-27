@@ -321,10 +321,19 @@ cards. Lists are 1200px wide at most; covers and cards fill the page. While
 something runs, `ToolProgress.vue` says what and how far, with the ways to stop
 it. What came of an action is a toast, a question before one `AskDialog.vue`, with a row to tick
 for each part of it that can be left out.
-A row is `WorkRow.vue` for an album and a song alike, with its actions at the
-end: an icon alone only where it is as plain as the bin. The tool is part of
-the address
-(`/tools/missing`), every tool stays mounted, and a tab carries a count of
+A list to work through is `ListAndDetail.vue`: the list on the left, all about
+the current entry beside it, so that nothing unfolds and the list never jumps.
+Below 760px of its own width there is one at a time, the detail with a way back.
+Every row is `ListRow.vue`, in the list and for the songs in a detail alike: the
+cover, which plays it and always shows the headphones, then the name, a line of
+details and a line for what is special about it, and a tick at the end where an
+entry can be left out. It has no arrow and no buttons: a click shows the
+detail, and what can be done is there. Deciding about one goes on to the next
+undecided one. Arrow keys go through the list, space plays. Sorting an artist's
+songs (`views/SortArtistView.vue`) is built this way; the other lists here
+follow, and until then use `WorkRow.vue`, for an album and a song alike, with
+its actions at the end: an icon alone only where it is as plain as the bin.
+The tool is part of the address (`/tools/missing`), every tool stays mounted, and a tab carries a count of
 what waits on its tool, so there is a reason to open it without opening it
 first.
 

@@ -3558,6 +3558,8 @@ export default {
       resume: 'Continua',
       from: 'Finora su {album}',
       comes: 'si aggiunge un brano | si aggiungono {n} brani',
+      coming: 'Questi brani si aggiungono',
+      openOld: 'Apri l’album precedente',
       afterwards: 'poi {n} di {of}',
       more: 'Mostra altri {n}',
       moveIt: 'Sposta',
@@ -3619,7 +3621,7 @@ export default {
       hints: {
         moves: 'Togli la spunta se un brano deve restare.',
         maybe:
-          'Questi brani sono anche su un album del loro artista, ma può essere un’altra versione. Apri un brano per confrontare. Qui non devi fare nulla.',
+          'Questi brani sono anche su un album del loro artista, ma può essere un’altra versione. Fai clic su un brano per confrontare. Qui non devi fare nulla.',
         there: "L'album migliore ha già questo brano. Resta dov'è.",
         stays: "Per questi brani non c'è un posto migliore.",
       },
