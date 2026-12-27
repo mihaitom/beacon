@@ -12,6 +12,10 @@ describe('renderSize', () => {
     expect(renderSize(500, 3000, 1)).toEqual({ width: 427, height: MAX_RENDER_EDGE })
   })
 
+  it('shrinks from the limit, not from the size past it', () => {
+    expect(renderSize(1920, 1080, 2, 0.5)).toEqual({ width: 1280, height: 720 })
+  })
+
   it('never goes below one pixel, nor trusts a ratio that is no ratio', () => {
     expect(renderSize(0, 0, 1)).toEqual({ width: 1, height: 1 })
     expect(renderSize(800, 600, Number.NaN)).toEqual({ width: 800, height: 600 })

@@ -11,12 +11,14 @@ import type { MilkdropVisualizer } from 'butterchurn'
 // Of a frame's 16.7 ms at 60 steps a second: above this the GPU is near
 // its end (the rest of the page and the compositor need it too), below
 // the lower one there is room to spare. The gap keeps a step down and a
-// step up (cost goes with the pixels, the square of the scale: x0.64 and
-// x1.32) from undoing each other. A Radeon RX 9070 XT draws the heaviest
+// step up (cost goes with the pixels, the square of the scale) from
+// undoing each other. A Radeon RX 9070 XT draws the heaviest
 // moment Beacon has (the Fractal Zoom at a minibrot) at 2560x1440 in
 // 10.2 ms, below the upper mark.
 const SLOW_GPU_MS = 12
 const FAST_GPU_MS = 5
+// What a step up aims for: between the two marks, so it triggers neither.
+const TARGET_GPU_MS = 8
 // Frames this far apart are slower than 40 a second - a display's own
 // refresh rate (50 Hz is 20 ms) stays below it.
 const SLOW_FRAME_MS = 25
@@ -37,11 +39,14 @@ const QUICK_SAMPLES = 5
 const PROBE_AFTER_MS = 8000
 
 const STEP_DOWN = 0.8
+// Without the GPU's clock, which would say how much room there is.
 const STEP_UP = 1.15
 export const MIN_SCALE = 0.35
-/** Where a preset marked demanding starts: a quarter of the pixels. One
- * that a card can afford climbs back to full size - within seconds with
- * the GPU's clock, in steps of PROBE_AFTER_MS without it. */
+/** Where a preset marked demanding starts the first time on a device: a
+ * quarter of the pixels. One that a card can afford climbs back to full
+ * size - within a few frames with the GPU's clock, in steps of
+ * PROBE_AFTER_MS without it. After that it starts where it got to (see
+ * deviceLimits.ts). */
 export const DEMANDING_SCALE = 0.5
 
 function median(values: number[]): number {
@@ -70,6 +75,9 @@ export class RenderScale {
   private pending: WebGLQuery | null = null
   /** Whether the frame being drawn is the one being timed. */
   private timing = false
+  /** With the GPU's clock: a demanding preset has just started small, so
+   * a handful of samples is enough to step up, before anyone sees it. */
+  private climbing = false
   private gpuMs: number[] = []
   private frameMs: number[] = []
   private lastFrameAt: number | null = null
@@ -122,20 +130,22 @@ export class RenderScale {
     return this.decide()
   }
 
-  /** A new preset. A demanding one starts small, whatever the last one
-   * got to. Otherwise, without the GPU's clock there was no telling
+  /** A new preset. A demanding one starts at the scale it is known to run
+   * at here (`known`), or small, whatever the last one got to. Otherwise, without the GPU's clock there was no telling
    * whether the last one's scale could go up again, so the new one starts
    * at full size; with it, the scale carries over. The new scale when it
    * changed, otherwise null. */
-  presetChanged(demanding = false): number | null {
+  presetChanged(demanding = false, known: number | null = null): number | null {
     this.overloaded = false
     this.gpuMs = []
     this.frameMs = []
     this.onTimeMs = 0
     this.ceiling = 1
     this.probing = false
+    this.climbing = demanding && this.timer !== null
     let next = this.scale
-    if (demanding) next = Math.min(this.scale, DEMANDING_SCALE)
+    if (demanding && known !== null) next = Math.min(1, Math.max(MIN_SCALE, known))
+    else if (demanding) next = Math.min(this.scale, DEMANDING_SCALE)
     else if (!this.timer) next = 1
     if (next === this.scale) return null
     this.scale = next
@@ -147,17 +157,19 @@ export class RenderScale {
     const mark = this.timer ? SLOW_GPU_MS : SLOW_FRAME_MS
     if (samples.length < QUICK_SAMPLES) return null
     const took = median(samples)
+    const room = this.timer !== null && took < FAST_GPU_MS
+    this.climbing = this.climbing && room
     let next = this.scale
     if (took > mark * OVERLOAD) {
       // Cost goes with the pixels, the square of the scale.
       next = this.scale * Math.min(STEP_DOWN, Math.sqrt(mark / took))
       if (this.scale === MIN_SCALE) this.overloaded = true
-    } else if (samples.length < SAMPLES) {
+    } else if (samples.length < SAMPLES && !this.climbing) {
       return null
     } else if (took > mark) {
       next = this.scale * STEP_DOWN
-    } else if (this.timer && took < FAST_GPU_MS) {
-      next = this.scale * STEP_UP
+    } else if (room) {
+      next = took > 0 ? this.scale * Math.sqrt(TARGET_GPU_MS / took) : 1
     } else if (!this.timer) {
       this.onTimeMs += samples.reduce((sum, ms) => sum + ms, 0)
       if (this.onTimeMs >= PROBE_AFTER_MS) next = this.scale * STEP_UP

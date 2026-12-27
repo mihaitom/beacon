@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - All tools share the same layout, and some have clearer names
 - Settings show more clearly what applies to this device, to all accounts or is synced
 - The Milkdrop visual Milky Way looks better
+- Demanding Milkdrop visuals such as Fractal Zoom are sharp much sooner after opening, where they used to start blurry
 
 ### Fixed
 

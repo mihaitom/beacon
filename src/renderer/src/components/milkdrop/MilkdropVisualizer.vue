@@ -70,7 +70,13 @@ import { compilePresetShaders } from '@/services/milkdrop/shaderCompile'
 import { showBeat, type BeatNow } from '@/services/milkdrop/beatSignal'
 import { BeatSource } from '@/services/milkdrop/liveBeats'
 import { keepLoopsRolled } from '@/services/milkdrop/loops'
-import { clearStarting, markTooHeavy, noteStarting } from '@/services/milkdrop/deviceLimits'
+import {
+  clearStarting,
+  knownPixels,
+  markTooHeavy,
+  noteStarting,
+  rememberPixels,
+} from '@/services/milkdrop/deviceLimits'
 import { park, unpark } from '@/services/milkdrop/parking'
 import type { PresetShaders } from 'butterchurn'
 
@@ -311,6 +317,7 @@ export default {
     this.rt.frame = requestAnimationFrame(this.tick)
   },
   beforeUnmount() {
+    this.rememberSize()
     this.rt.coverLoad?.abort()
     this.rt.coverFade.dispose()
     this.rt.accentFade.dispose()
@@ -358,10 +365,23 @@ export default {
       analyser.getByteTimeDomainData(this.rt.heard)
       return this.rt.heard
     },
-    canvasSize(): { width: number; height: number } {
+    canvasSize(fixedScale?: number): { width: number; height: number } {
       const rect = (this.$refs.stage as HTMLElement).getBoundingClientRect()
-      const scale = this.rt.renderScale?.scale ?? 1
-      return renderSize(rect.width, rect.height, window.devicePixelRatio * scale)
+      const scale = fixedScale ?? this.rt.renderScale?.scale ?? 1
+      return renderSize(rect.width, rect.height, window.devicePixelRatio, scale)
+    },
+    /** The scale `key` ran at here the last time, in this window's size. */
+    knownScale(key: string): number | null {
+      const pixels = knownPixels(key)
+      if (pixels === null) return null
+      const { width, height } = this.canvasSize(1)
+      return Math.sqrt(pixels / (width * height))
+    },
+    /** Keeps the size the preset on screen got to, for its next start. */
+    rememberSize(): void {
+      const { presetKey, canvas, framesDrawn, gaveUp } = this.rt
+      if (!presetKey || !canvas || gaveUp || framesDrawn < STARTED_FRAMES) return
+      if (isDemandingPreset(presetKey)) rememberPixels(presetKey, canvas.width * canvas.height)
     },
     resize(): void {
       const visualizer = this.rt.visualizer
@@ -465,12 +485,15 @@ export default {
         }
         this.rt.bla.reset(this.rt.visualizer, orbits)
         this.rt.visualizer.loadPreset(loaded, blend, programs)
+        this.rememberSize()
         this.rt.presetKey = key
         this.rt.programs = programs
         this.rt.presetName = file.name
         this.rt.framesDrawn = 0
         this.rt.gaveUp = false
-        if (this.rt.renderScale?.presetChanged(isDemandingPreset(key)) != null) this.resize()
+        const demanding = isDemandingPreset(key)
+        const known = demanding ? this.knownScale(key) : null
+        if (this.rt.renderScale?.presetChanged(demanding, known) != null) this.resize()
         this.rt.presetData = preset
         this.rt.captions = file.captions
         this.rt.caption = null
@@ -524,6 +547,7 @@ export default {
     },
     /** Closed normally: not a hang. */
     pageHidden(): void {
+      this.rememberSize()
       if (this.rt.presetKey) clearStarting(this.rt.presetKey)
     },
     /** The accent, for the presets that draw in it. The waveform's colour

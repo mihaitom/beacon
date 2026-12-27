@@ -46,6 +46,18 @@ describe('deviceLimits', () => {
     expect((await pageLoad()).tooHeavyHere().has('builtin:b')).toBe(true)
   })
 
+  it('remembers the size a preset ran at, until it turns out too heavy', async () => {
+    const limits = await pageLoad()
+    expect(limits.knownPixels('builtin:a')).toBeNull()
+    limits.rememberPixels('builtin:a', 1000)
+    limits.rememberPixels('builtin:b', 2000)
+    const next = await pageLoad()
+    expect(next.knownPixels('builtin:a')).toBe(1000)
+    next.markTooHeavy('builtin:a')
+    expect(next.knownPixels('builtin:a')).toBeNull()
+    expect(next.knownPixels('builtin:b')).toBe(2000)
+  })
+
   it('survives a broken list', async () => {
     localStorage.setItem('beacon.milkdrop.tooHeavy', '{nope')
     const limits = await pageLoad()

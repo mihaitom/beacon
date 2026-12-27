@@ -12,6 +12,7 @@
 
 const TOO_HEAVY_KEY = 'beacon.milkdrop.tooHeavy'
 const STARTING_KEY = 'beacon.milkdrop.starting'
+const PIXELS_KEY = 'beacon.milkdrop.pixels'
 
 function read(): string[] {
   try {
@@ -65,6 +66,40 @@ export function drawableHere(keys: readonly string[]): string[] {
 export function markTooHeavy(key: string): void {
   const keys = read()
   if (!keys.includes(key)) write([...keys, key])
+  // Tried again, it starts small.
+  const pixels = readPixels()
+  delete pixels[key]
+  writePixels(pixels)
+}
+
+function readPixels(): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(PIXELS_KEY) ?? '{}')
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function writePixels(pixels: Record<string, unknown>): void {
+  try {
+    localStorage.setItem(PIXELS_KEY, JSON.stringify(pixels))
+  } catch {
+    // Then it starts small the next time.
+  }
+}
+
+/** How many pixels a demanding preset was last drawn in here, so it can
+ * start there. Pixels, not the scale: the window may be another size. */
+export function knownPixels(key: string): number | null {
+  const pixels = readPixels()[key]
+  return typeof pixels === 'number' && pixels > 0 ? pixels : null
+}
+
+export function rememberPixels(key: string, pixels: number): void {
+  writePixels({ ...readPixels(), [key]: pixels })
 }
 
 /** Picked by hand: the listener wants to try it again. */

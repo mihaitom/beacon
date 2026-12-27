@@ -25,7 +25,7 @@ vi.mock('@/services/milkdrop/butterchurn', () => ({
 const slowLoad = vi.hoisted(() => ({ release: () => {} }))
 
 vi.mock('@/services/milkdrop/presets', () => ({
-  isDemandingPreset: () => false,
+  isDemandingPreset: (key: string) => key === 'builtin:demanding',
   loadPresetFile: async (key: string) => {
     if (key === 'builtin:slow') {
       await new Promise<void>((resolve) => (slowLoad.release = resolve))
@@ -55,7 +55,7 @@ vi.mock('@/services/milkdrop/presets', () => ({
 const textures = vi.hoisted(() => ({ set: vi.fn() }))
 
 // What the render scale would conclude from the GPU's timings.
-const scaleState = vi.hoisted(() => ({ overloaded: false }))
+const scaleState = vi.hoisted(() => ({ overloaded: false, presetChanged: vi.fn() }))
 
 vi.mock('@/services/milkdrop/resolution', () => ({
   RenderScale: class {
@@ -67,7 +67,8 @@ vi.mock('@/services/milkdrop/resolution', () => ({
     end() {
       return null
     }
-    presetChanged() {
+    presetChanged(...args: unknown[]) {
+      scaleState.presetChanged(...args)
       return null
     }
   },
@@ -299,6 +300,21 @@ describe('MilkdropVisualizer on a device that cannot keep up', () => {
     expect(JSON.parse(localStorage.getItem(TOO_HEAVY)!)).toEqual(['builtin:other'])
     expect(label(wrapper)).toContain('Other')
     wrapper.unmount()
+  })
+
+  it('starts a demanding preset at the size it ran at the last time', async () => {
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    box.mockReturnValue(new DOMRect(0, 0, 800, 600))
+    const first = await mountPlaying('builtin:demanding')
+    expect(scaleState.presetChanged).toHaveBeenLastCalledWith(true, null)
+    await vi.advanceTimersByTimeAsync(2000)
+    first.unmount()
+    // Twice the window each way: the same pixels are half the scale.
+    box.mockReturnValue(new DOMRect(0, 0, 1600, 1200))
+    const second = await mountPlaying('builtin:demanding')
+    expect(scaleState.presetChanged).toHaveBeenLastCalledWith(true, 0.5)
+    second.unmount()
+    box.mockRestore()
   })
 
   it('gives up on the preset the context was lost under', async () => {

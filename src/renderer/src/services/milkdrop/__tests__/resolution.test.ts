@@ -96,6 +96,31 @@ describe('RenderScale, with the GPU clock', () => {
     expect(scale.scale).toBe(1)
   })
 
+  it('has a demanding preset at full size within a few frames when there is room', () => {
+    const scale = new RenderScale(visualizer(() => 1.5))
+    scale.presetChanged(true)
+    draw(scale, 15)
+    expect(scale.scale).toBe(1)
+  })
+
+  it('climbs only as far as the GPU has room for, and stays there', () => {
+    let scale: RenderScale | null = null
+    // Cost goes with the pixels: 16 ms at full size.
+    const gpu = visualizer(() => 16 * (scale?.scale ?? 1) ** 2)
+    scale = new RenderScale(gpu)
+    scale.presetChanged(true)
+    const changes = draw(scale, 2000)
+    expect(changes).toHaveLength(1)
+    expect(16 * scale.scale ** 2).toBeLessThan(12)
+  })
+
+  it('starts a demanding preset at the scale it is known to run at', () => {
+    const scale = new RenderScale(visualizer(() => 8))
+    expect(scale.presetChanged(true, 0.7)).toBe(0.7)
+    expect(scale.presetChanged(true, 1.4)).toBe(1)
+    expect(scale.presetChanged(true, 0.1)).toBe(MIN_SCALE)
+  })
+
   it('has its own measure for a new preset, so keeps its scale', () => {
     const scale = new RenderScale(visualizer(() => 15))
     draw(scale, 61)
