@@ -25,6 +25,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"github.com/mihaitom/beacon/library/internal/task"
 	"github.com/mihaitom/beacon/library/internal/tempo"
 )
 
@@ -122,6 +123,9 @@ type Job struct {
 	aside  int
 	wanted bool
 	yield  time.Time
+	// held: something else is at the files.
+	held   bool
+	failed task.Failures
 
 	// kept are the songs measured of an album that had to let go, by id. The
 	// run's own.
@@ -179,6 +183,37 @@ func (j *Job) Status() Status {
 	st.Problems = append([]Problem(nil), st.Problems...)
 	st.ReadOnly = append([]string(nil), st.ReadOnly...)
 	return st
+}
+
+// Tasks is the run under way, and those that ended with problems.
+func (j *Job) Tasks() ([]task.Task, []task.Failure) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	st := j.status
+	if !st.Running {
+		return nil, j.failed.All()
+	}
+	t := task.Task{ID: fmt.Sprintf("%s:%d", task.Measure, st.Started.UnixNano()), Kind: task.Measure, Done: st.AlbumsDone, Total: st.Albums,
+		Unit: task.Albums, State: task.Running, Can: []string{task.Pause, task.Stop}, Since: st.Started}
+	switch {
+	case st.Paused:
+		t.State, t.Can = task.Paused, []string{task.Resume, task.Stop}
+	case j.held:
+		t.Wait(task.ForFiles)
+	}
+	return []task.Task{t}, j.failed.All()
+}
+
+// tell notes how a run ended. Being stopped is no failure, what went wrong
+// before that is.
+func (j *Job) tell(st Status, err error) {
+	f := task.Failure{Kind: task.Measure, Failed: st.ProblemCount, Unit: task.Songs}
+	if err != nil && !errors.Is(err, context.Canceled) {
+		f.Error = err.Error()
+	}
+	if f.Failed > 0 || f.Error != "" {
+		j.failed.Add(f)
+	}
 }
 
 // Aside runs f with no album being measured, and none begun until it is
@@ -244,7 +279,7 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 	defer func() {
 		j.mu.Lock()
 		j.resume() // a pause asked for at the last song would hold the next run
-		j.status.Running = false
+		j.status.Running, j.held = false, false
 		j.status.Finished = time.Now()
 		if err != nil && !errors.Is(err, context.Canceled) {
 			j.status.Err = err.Error()
@@ -252,6 +287,7 @@ func (j *Job) run(ctx context.Context, req Request) (err error) {
 		st := j.status
 		j.cancel()
 		j.mu.Unlock()
+		j.tell(st, err)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			j.log.Error("measuring failed", "err", err)
 			return
@@ -333,10 +369,15 @@ func (j *Job) enter(ctx context.Context) error {
 			if free {
 				j.status.AtFiles, j.wanted = true, false
 			}
+			j.held = j.aside > 0 // and not while it only lets others go first
 			j.mu.Unlock()
 			if free {
 				return nil
 			}
+		} else {
+			j.mu.Lock()
+			j.held = true
+			j.mu.Unlock()
 		}
 		select {
 		case <-ctx.Done():

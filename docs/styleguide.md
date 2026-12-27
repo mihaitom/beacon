@@ -837,6 +837,14 @@ to its left in Electron only. The Beacon mark heads the nav rail at the bar's
 height, so the two read as one strip, and the rail's collapse toggle sits at
 the bottom with Settings - chrome, not a destination.
 
+At its right end an icon appears while Beacon's own library is working on
+something, or when something failed that nobody has looked at yet
+(`components/tasks/`). It is there for administrators only and goes away by
+itself: nothing else moves in beside it. Its badge gives the number, amber as
+everywhere and red once something failed. The list behind it is a menu, a row
+per job: what it is, what it is about and how far, the thin bar of
+`ToolProgress.vue`, and stopping as an icon.
+
 ## Overriding a child component's own styles
 
 A class you put on a child component lands on that component's **root

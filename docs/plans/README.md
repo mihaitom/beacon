@@ -21,6 +21,7 @@ built in the [backlog](../backlog/README.md).
 - [tagging.md](tagging.md) - editing tags, renaming files, importing albums, checking tags by sound, sorting an artist's songs
 - [tagging-steps.md](tagging-steps.md) - Tools > Tags & files as five steps; its wording is still to be gone through
 - [waiting-for-a-turn.md](waiting-for-a-turn.md) - changes to the library wait for a scan or a measuring instead of being refused
+- [task-list.md](task-list.md) - an icon in the top bar with a list of the library's long jobs, how far they are and what they wait for; the two jobs of connect are open
 
 ## The library and media servers
 

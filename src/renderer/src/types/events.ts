@@ -73,6 +73,9 @@ export type AppEvents = {
   // Duplicates were searched, decided on or kept apart in another place than
   // the list of them: that list and the steps read them again.
   duplicatesChanged: void
+  // Something was asked of Beacon's own library that may have begun a job
+  // there: the list of what it is working on looks at once (stores/tasks.ts).
+  ownLibraryAsked: void
   // An album was left as it is, or brought back: the albums lacking something
   // are other ones.
   albumsLeft: void

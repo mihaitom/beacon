@@ -154,6 +154,7 @@ func newEnv(t *testing.T) *env {
 		StartScan:   func() { scans.Add(1) },
 		Unavailable: sc.Unavailable,
 		Scanning:    func() bool { return busy.Load() || sc.Status().Scanning },
+		Scans:       sc.Tasks,
 		WhileIdle: func(f func() error) error {
 			if busy.Load() {
 				return scanner.ErrBusy
@@ -409,6 +410,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /sound-check/start":       {adminOnly, fixed("/sound-check/start", `{"again": false}`)},
 		"POST /sound-check/stop":        {adminOnly, fixed("/sound-check/stop", "")},
 		"POST /sound-check/choose":      {adminOnly, fixed("/sound-check/choose", `{"song": "x", "choice": null}`)},
+		"GET /tasks":                    {adminOnly, fixed("/tasks", "")},
 		"GET /sorting":                  {adminOnly, fixed("/sorting", "")},
 		"DELETE /sorting":               {adminOnly, fixed("/sorting", "")},
 		"POST /sorting/start": {adminOnly, func(e *env) (string, string) {

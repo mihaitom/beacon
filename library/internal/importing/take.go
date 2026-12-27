@@ -27,6 +27,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/tags"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/takein"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // Take is an album to be taken in.
@@ -130,7 +131,7 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 		return ErrBusy
 	}
 	if !j.takingLocked() {
-		j.through, j.inLine = 0, 0
+		j.through, j.inLine, j.unsaid, j.taking = 0, 0, 0, time.Now()
 	}
 	j.inLine++
 	next := *now
@@ -243,6 +244,8 @@ func (j *Job) take(ctx context.Context, p plan) {
 		j.mu.Lock()
 		j.change(p.album.ID, func(a *Album) { a.State, a.Error, a.Detail = Failed, ErrorKey(err), ErrorDetail(err) })
 		j.through++
+		j.unsaid, j.lastWhy, j.lastName = j.unsaid+1, ErrorKey(err), p.album.Name
+		j.tell(ctx)
 		j.mu.Unlock()
 	} else {
 		j.log.Info("album taken in", "album", t.Name, "library", p.lib.Name, "songs", t.Songs, "already there", t.Left)
@@ -253,9 +256,67 @@ func (j *Job) take(ctx context.Context, p plan) {
 		j.changes++
 		j.through++
 		j.unscanned = true
+		j.tell(ctx)
 		j.mu.Unlock()
 	}
 	j.takenOne()
+}
+
+// tell notes the albums that were not taken in, after the last one in line.
+// mu is held.
+func (j *Job) tell(ctx context.Context) {
+	if j.unsaid == 0 || len(j.queue) > 0 || ctx.Err() != nil {
+		return
+	}
+	f := task.Failure{Kind: task.Import, Failed: j.unsaid, Total: j.inLine, Unit: task.Albums}
+	if j.inLine == 1 {
+		f.Name, f.Error = j.lastName, j.lastWhy
+	}
+	j.failures.Add(f)
+	j.unsaid = 0
+}
+
+// Tasks is the taking in under way, and what of it failed. Unlike Status it
+// counts as nobody watching: the folder is not walked for it.
+func (j *Job) Tasks() ([]task.Task, []task.Failure) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var at *Album
+	for _, a := range j.albums {
+		if a.State == Taking {
+			at = a
+		}
+	}
+	if at == nil && len(j.queue) == 0 {
+		return j.replacements(), j.failures.All()
+	}
+	t := task.Task{ID: fmt.Sprintf("%s:%d", task.Import, j.taking.UnixNano()), Kind: task.Import, Done: j.through, Total: j.inLine,
+		Unit: task.Albums, State: task.Running, Can: []string{}, Since: j.taking, AtFiles: j.old.atFiles}
+	if len(j.queue) > 0 { // the one being taken in is finished
+		t.Can = []string{task.Stop}
+	}
+	if at != nil {
+		t.Name = at.Name
+		if j.inLine == 1 {
+			t.Done, t.Total, t.Unit = at.Done, at.Total, task.Songs
+		}
+	}
+	return []task.Task{t}, j.failures.All()
+}
+
+// replacements are the old songs still to be replaced, once all albums are
+// taken in: until then most wait for the scan that comes after. mu is held.
+func (j *Job) replacements() []task.Task {
+	if j.old.left == 0 {
+		return nil
+	}
+	t := task.Task{ID: fmt.Sprintf("%s:%s:%d", task.Import, task.Replacing, j.old.since.UnixNano()), Kind: task.Import, Phase: task.Replacing,
+		Done: j.old.done, Total: j.old.done + j.old.left, Unit: task.Songs, State: task.Running, Can: []string{}, Since: j.old.since,
+		AtFiles: j.old.atFiles}
+	if j.old.waits != "" {
+		t.Wait(j.old.waits)
+	}
+	return []task.Task{t}
 }
 
 // scanEvery is how often a long queue has its songs scanned on the way: a
@@ -291,6 +352,9 @@ func (j *Job) Stop() {
 	j.queue = nil
 	j.arrange(j.albums)
 	taking := j.takingLocked()
+	if !taking { // between two albums
+		j.tell(context.Background())
+	}
 	j.mu.Unlock()
 	if !taking {
 		j.takenOne()

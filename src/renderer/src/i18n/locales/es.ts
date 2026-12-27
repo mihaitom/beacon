@@ -522,6 +522,64 @@ export default {
     error: 'No se han podido cargar los detalles de esta pista.',
     empty: 'Tu servidor no tiene nada sobre esta pista más allá de lo que ya muestra la lista.',
   },
+  tasks: {
+    title: 'En qué está trabajando Beacon',
+    idle: 'Todo listo',
+    stop: 'Detener',
+    pause: 'Pausar',
+    resume: 'Reanudar',
+    paused: 'En pausa',
+    held: 'un cambio está esperando a esto | {n} cambios están esperando a esto',
+    failed: 'No ha funcionado',
+    noAnswer: 'MusicBrainz no ha respondido',
+    songs: {
+      done: '{n} canción | {n} canciones',
+      of: '{done} de {n} canción | {done} de {n} canciones',
+      failed:
+        'No ha funcionado con {failed} de {n} canción | No ha funcionado con {failed} de {n} canciones',
+      failedSome: 'No ha funcionado con {n} canción | No ha funcionado con {n} canciones',
+    },
+    albums: {
+      done: '{n} álbum | {n} álbumes',
+      of: '{done} de {n} álbum | {done} de {n} álbumes',
+      failed:
+        'No ha funcionado con {failed} de {n} álbum | No ha funcionado con {failed} de {n} álbumes',
+      failedSome: 'No ha funcionado con {n} álbum | No ha funcionado con {n} álbumes',
+    },
+    files: {
+      done: '{n} archivo | {n} archivos',
+      of: '{done} de {n} archivo | {done} de {n} archivos',
+      failed:
+        'No ha funcionado con {failed} de {n} archivo | No ha funcionado con {failed} de {n} archivos',
+      failedSome: 'No ha funcionado con {n} archivo | No ha funcionado con {n} archivos',
+    },
+    for: {
+      answer: 'Esperando una respuesta de MusicBrainz o AcoustID',
+      folder: 'Esperando a que la carpeta de la biblioteca vuelva a estar accesible',
+      download: 'Esperando a la descarga anterior',
+      other: 'En espera',
+    },
+    kind: {
+      scan: 'Escanear la biblioteca',
+      measure: 'Medir volumen y tempo',
+      sound: 'Comprobar etiquetas por el sonido',
+      import: 'Importar álbumes',
+      import_replacing: 'Reemplazar canciones antiguas por las nuevas',
+      download: 'Descargar canciones',
+      duplicates_read: 'Buscar duplicados: leer canciones',
+      duplicates_compare: 'Buscar duplicados: comparar canciones',
+      bulk_searching: 'Buscar álbumes en MusicBrainz',
+      bulk_writing: 'Escribir las etiquetas de muchos álbumes',
+      bulk_undoing: 'Deshacer las etiquetas de muchos álbumes',
+      sorting_looking: 'Reordenar álbumes: buscar canciones',
+      sorting_writing: 'Reordenar álbumes: escribir etiquetas',
+      sorting_undoing: 'Reordenar álbumes: deshacer',
+      change_tags: 'Guardar etiquetas',
+      change_paths: 'Renombrar archivos',
+      change_undo: 'Deshacer un cambio',
+      other: 'Una tarea en la biblioteca',
+    },
+  },
   turns: {
     noAnswer: 'La biblioteca no responde. Puede que se haga de todos modos.',
     title: 'Esperando para empezar',
@@ -563,7 +621,7 @@ export default {
     pickText: 'Elige una y verás qué cambiaría. No se guarda nada hasta que tú lo digas.',
     willWrite:
       'Se cambiará un archivo. El sonido queda como está. | Se cambiarán {n} archivos. El sonido queda como está.',
-    leaveHint: 'Escribiendo. Puedes salir de esta página; continúa.',
+    leaveHint: 'Escribiendo. Puedes salir de esta página: el progreso está arriba a la derecha.',
     savedHint:
       'Guardado. Puedes deshacerlo durante 30 días en Herramientas > Etiquetas y archivos.',
     written: 'Guardado',
@@ -584,7 +642,7 @@ export default {
       'Estos archivos existen además con un segundo nombre, a menudo en la carpeta de un programa de descargas. Allí se quedan como están y, a partir de entonces, ambos ocupan espacio.',
     writing: 'Escribiendo el archivo {done} de {total}',
     preparing: 'Preparando...',
-    writingHint: 'Puedes cerrar esta ventana; la escritura continúa.',
+    writingHint: 'Puedes cerrar esta ventana: el progreso está arriba a la derecha.',
     nothingWritten: 'No se escribió nada. Vuelve a leer los archivos antes de intentarlo otra vez.',
     saved: 'Etiquetas guardadas: {name}',
     notSaved: 'Etiquetas no guardadas: {name}',
@@ -621,8 +679,8 @@ export default {
         undoing: '{done} de un álbum deshecho | {done} de {n} álbumes deshechos',
       },
       searchHint:
-        'Con muchos álbumes tarda bastante. Puedes salir de la página, continúa igualmente.',
-      leaveHint: 'Puedes salir de la página, continúa igualmente.',
+        'Con muchos álbumes tarda bastante. Puedes salir de esta página: el progreso está arriba a la derecha.',
+      leaveHint: 'Puedes salir de esta página: el progreso está arriba a la derecha.',
       resume: 'Continuar',
       unread: 'No se pudieron leer los resultados. Beacon lo sigue intentando.',
       empty: {
@@ -3489,7 +3547,7 @@ export default {
       undoing: '{done} de {n} canciones revertidas',
       waiting:
         'No llegó respuesta, casi siempre porque MusicBrainz está saturado. Continúa por sí solo.',
-      leave: 'Continúa en el servidor aunque salgas de esta página.',
+      leave: 'Puedes salir de esta página: el progreso está arriba a la derecha.',
       resume: 'Continuar',
       from: 'Hasta ahora en {album}',
       comes: 'se añade una canción | se añaden {n} canciones',

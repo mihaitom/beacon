@@ -28,6 +28,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // The states of a Run.
@@ -285,6 +286,13 @@ type Job struct {
 	// unreachable: pausedTo is for a library's folder to come back.
 	unreachable bool
 	keyNeeded   bool
+	// For the list of tasks: since when it does what it does, whether a change
+	// waits for the files, and the albums that failed in this phase.
+	since  time.Time
+	held   bool
+	tally  map[string]*tally // by phase
+	atFile bool
+	failed task.Failures
 
 	// The worker's alone: albums written since the last regrouping, when the
 	// first of them was, and until when nothing is tried after a refusal.
@@ -302,7 +310,7 @@ type Job struct {
 
 // New is a job without a run until Load; matcher may be nil without connect.
 func New(s *store.Store, t *tagging.Job, matcher importing.Matcher, log *slog.Logger) *Job {
-	return &Job{store: s, tagging: t, matcher: matcher, log: log, at: map[string]int{},
+	return &Job{store: s, tagging: t, matcher: matcher, log: log, at: map[string]int{}, tally: map[string]*tally{},
 		wake: make(chan struct{}, 1), now: time.Now, patience: time.Second,
 		fingerprint: func(ctx context.Context, path string) (string, error) {
 			return duplicates.LookupFingerprint(ctx, loudness.FFmpeg(), path)
@@ -332,6 +340,7 @@ func (j *Job) begin(run *store.BulkRun, albums []*album) {
 	}
 	j.run, j.late, j.keyNeeded = run, nil, false
 	j.rev, j.progress = 0, Progress{}
+	j.since, j.held, j.tally = time.Now(), false, map[string]*tally{}
 	j.list(albums)
 }
 
@@ -508,6 +517,100 @@ func (j *Job) state() string {
 	return RunStopped
 }
 
+// Tasks is the run while something is done about it, and what failed.
+func (j *Job) Tasks() ([]task.Task, []task.Failure) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil {
+		return nil, j.failed.All()
+	}
+	t := task.Task{Kind: task.Bulk, Done: j.progress.Done, Total: j.progress.Total, Unit: task.Albums, State: task.Running,
+		Can: []string{task.Stop}, Since: j.since, AtFiles: j.atFile}
+	switch j.state() {
+	case RunWriting:
+		t.Phase = task.Writing
+	case RunUndoing:
+		t.Phase = task.Undoing
+	case RunSearching:
+		t.Phase, t.Done, t.Total = task.Searching, 0, len(j.albums)
+		next := false
+		for _, a := range j.albums {
+			if !a.unsearched() {
+				t.Done++
+			}
+			next = next || a.State == Waiting
+		}
+		// Those without an answer are asked for again minutes later.
+		if j.pausedTo.After(j.now()) || (!next && j.cancelAsk == nil) {
+			t.Wait(task.ForAnswer)
+		}
+	default:
+		return nil, j.failed.All()
+	}
+	t.ID = fmt.Sprintf("%s:%s:%s", task.Bulk, j.run.ID, t.Phase)
+	switch {
+	case j.unreachable:
+		t.Wait(task.ForFolder)
+	case j.held:
+		t.Wait(task.ForFiles)
+	}
+	return []task.Task{t}, j.failed.All()
+}
+
+// phaseOf is what a queued album's task makes the run do.
+func phaseOf(what string) string {
+	if what == taskUndo {
+		return task.Undoing
+	}
+	return task.Writing
+}
+
+// tell notes the albums that failed, once none is written any more. mu is
+// held.
+func (j *Job) tell() {
+	if slices.ContainsFunc(j.albums, (*album).busy) {
+		return
+	}
+	// Trying albums again can be both.
+	for _, phase := range []string{task.Writing, task.Undoing} {
+		if t := j.tally[phase]; t != nil && t.failed > 0 {
+			j.failed.Add(task.Failure{Kind: task.Bulk, Phase: phase, Failed: t.failed, Total: t.total, Unit: task.Albums})
+			t.failed = 0
+		}
+	}
+}
+
+// tally is how many albums a phase was about, and how many of them failed.
+type tally struct{ total, failed int }
+
+func (j *Job) count(phase string) *tally {
+	if j.tally[phase] == nil {
+		j.tally[phase] = &tally{}
+	}
+	return j.tally[phase]
+}
+
+// guard is the rules', with the list of tasks told when it lets in.
+func (j *Job) guard(f func() error) error {
+	return j.rules.Guard(func() error {
+		j.enter(true)
+		defer j.enter(false)
+		return f()
+	})
+}
+
+func (j *Job) enter(files bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.atFile, j.held = files, false
+}
+
+func (j *Job) hold(on bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.held = on
+}
+
 // followHistory: a single album can be taken back in the history too, and
 // that be taken back again.
 func (j *Job) followHistory(ctx context.Context) error {
@@ -605,16 +708,22 @@ func (j *Job) Stop(ctx context.Context) error {
 	if !j.Writing() {
 		return j.setSearching(ctx, false)
 	}
+	off := map[string]int{}
 	n, err := j.change(ctx, func(a *album) *album {
 		if a.State != Queued {
 			return nil
 		}
+		off[phaseOf(a.Task)]++
 		return a.unqueued()
 	})
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.halted = true
 	j.progress.Total -= n
+	for phase, n := range off {
+		j.count(phase).total -= n
+	}
+	j.tell()
 	return err
 }
 
@@ -635,6 +744,9 @@ func (j *Job) setSearching(ctx context.Context, on bool) error {
 		return nil
 	}
 	run := *j.run
+	if on && !run.Searching {
+		j.since = time.Now()
+	}
 	run.Searching = on
 	j.run = &run
 	j.pausedTo, j.keyNeeded = time.Time{}, false
@@ -716,7 +828,7 @@ func (j *Job) Undo(ctx context.Context) error {
 }
 
 // queue gives albums a task, refused while the opposite is under way.
-func (j *Job) queue(ctx context.Context, task, not string, which func(*album) bool) error {
+func (j *Job) queue(ctx context.Context, what, not string, which func(*album) bool) error {
 	j.changing.Lock()
 	defer j.changing.Unlock()
 	j.mu.Lock()
@@ -730,7 +842,7 @@ func (j *Job) queue(ctx context.Context, task, not string, which func(*album) bo
 			return nil
 		}
 		next := *a
-		next.State, next.Task, next.Before = Queued, task, a.State
+		next.State, next.Task, next.Before = Queued, what, a.State
 		return &next
 	})
 	if n == 0 {
@@ -739,6 +851,10 @@ func (j *Job) queue(ctx context.Context, task, not string, which func(*album) bo
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.halted = false
+	if j.progress.Total == 0 {
+		j.since, j.tally = time.Now(), map[string]*tally{}
+	}
+	j.count(phaseOf(what)).total += n
 	j.progress.Total += n
 	// Writing goes first, and MusicBrainz can take minutes.
 	if j.cancelAsk != nil {

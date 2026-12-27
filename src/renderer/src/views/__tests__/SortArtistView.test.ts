@@ -374,6 +374,13 @@ describe('SortArtistView', () => {
     expect(calls.stop).toHaveBeenCalledOnce()
   })
 
+  it('says that the folder is waited for', async () => {
+    await show(
+      sortRun([song('Crazy', { why: '' })], { state: 'writing', doing: 1, unreachable: true }),
+    )
+    expect(wrapper.text()).toContain(t('tasks.for.folder'))
+  })
+
   it('lists thousands in parts', async () => {
     const songs = Array.from({ length: 450 }, (_, i) =>
       song(`s${i}`, { why: 'best', to: undefined }),

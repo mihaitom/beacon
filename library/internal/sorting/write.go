@@ -59,7 +59,9 @@ func (j *Job) next() *batch {
 			b.songs = append(b.songs, *s)
 		}
 	}
-	j.active = b != nil
+	if j.active = b != nil; j.active {
+		j.batch = len(b.songs)
+	}
 	return b
 }
 
@@ -90,6 +92,7 @@ func (j *Job) idle() {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.active = false
+	j.tell()
 }
 
 // over ends a writing or an undo with nothing left to do, and tells the steps
@@ -109,6 +112,7 @@ func (j *Job) over(ctx context.Context) {
 		}
 	}
 	j.run.State = Ready
+	j.tell()
 	if err := j.save(ctx); err != nil {
 		j.log.Error("the sorting is not recorded as over", "err", err)
 	}
@@ -129,6 +133,9 @@ func (j *Job) record(ctx context.Context, outcomes []outcome, done string) {
 				continue
 			}
 			s.Error, s.Detail = o.key, o.detail
+			if o.key != "" {
+				j.unsaid++
+			}
 			switch {
 			case o.key == "" && done == Undone:
 				s.State, s.ChangeID = Undone, ""
@@ -160,6 +167,9 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 	songs := map[string]Song{}
 	for _, s := range b.songs {
 		ids, songs[s.ID] = append(ids, s.ID), s
+	}
+	if err := j.reached(ctx, ids); err != nil {
+		return nil, err
 	}
 	files, err := j.tagging.Read(ctx, ids, nil)
 	if err != nil {
@@ -210,7 +220,7 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 			}
 			return out, nil
 		case err != nil:
-			return nil, stopped(asking, err)
+			return nil, stopped(asking, unanswered(err))
 		}
 		fields = release.Fields
 	}
@@ -382,13 +392,16 @@ func (j *Job) undo(ctx context.Context) error {
 			}
 		}
 	}
-	j.active = len(o.songs) > 0
+	j.active, j.batch = len(o.songs) > 0, len(o.songs)
 	j.mu.Unlock()
 	if len(o.songs) == 0 {
 		j.over(ctx)
 		return nil
 	}
 	defer j.idle()
+	if err := j.reached(ctx, o.songs); err != nil {
+		return err
+	}
 	id, err := j.patiently(ctx, ctx, func(guard tagging.Guard) (string, error) {
 		return j.tagging.Undo(ctx, ctx, guard, o.change, agreed, run, true)
 	})
@@ -422,7 +435,7 @@ func (j *Job) regroup(ctx context.Context, now bool) {
 	if j.ungrouped.IsZero() || ctx.Err() != nil || (!now && time.Since(j.ungrouped) < regroupWithin) {
 		return
 	}
-	switch err := j.tagging.Regroup(ctx, j.rules.Guard); {
+	switch err := j.tagging.Regroup(ctx, j.guard); {
 	case err == nil:
 		j.ungrouped = time.Time{}
 	case !j.rules.Busy(err):
@@ -434,11 +447,12 @@ func (j *Job) regroup(ctx context.Context, now bool) {
 // it is over. A scan or a measuring can take hours, so Stop is heard
 // meanwhile.
 func (j *Job) patiently(ctx, asking context.Context, start func(tagging.Guard) (string, error)) (string, error) {
+	defer j.hold(false)
 	for {
 		over := make(chan struct{})
 		id, err := start(func(f func() error) error {
 			defer close(over)
-			return j.rules.Guard(f)
+			return j.guard(f)
 		})
 		if err == nil {
 			<-over
@@ -453,6 +467,7 @@ func (j *Job) patiently(ctx, asking context.Context, start func(tagging.Guard) (
 		if halted {
 			return "", errHalted
 		}
+		j.hold(true)
 		select {
 		case <-asking.Done():
 			return "", errHalted

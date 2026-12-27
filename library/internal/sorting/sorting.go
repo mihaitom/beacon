@@ -23,8 +23,10 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/importing"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // The states of a Run.
@@ -173,6 +175,8 @@ type Run struct {
 	Doing int `json:"doing"`
 	// Waiting for an answer that did not come.
 	Waiting bool `json:"waiting"`
+	// Unreachable: a library's folder is, and all waits for it.
+	Unreachable bool `json:"unreachable"`
 	// Rev names this state. Full is false for only what changed since one.
 	Rev   string  `json:"rev"`
 	Full  bool    `json:"full"`
@@ -205,6 +209,19 @@ type Job struct {
 	cancel context.CancelFunc
 	// active: an album is being written at this moment.
 	active bool
+	// For the list of tasks: since when the run is in its state, whether a
+	// change waits for the files, and the songs that failed in this phase.
+	since  time.Time
+	held   bool
+	phase  string
+	unsaid int
+	failed task.Failures
+	atFile bool
+	// entered is for tests only.
+	entered func()
+	batch   int    // songs of the album being written
+	stuck   string // what a step that did not work waits for
+	odd     int    // steps in a row that failed for no reason to wait for
 
 	// The worker's alone.
 	ungrouped time.Time           // since when, zero for none
@@ -256,8 +273,9 @@ func (j *Job) Load(ctx context.Context) error {
 func (j *Job) begin(run *Run) {
 	j.outdate()
 	j.run, j.at, j.nonce, j.rev = run, map[string]*Song{}, store.NewID(), 0
+	j.since, j.held, j.unsaid, j.stuck, j.odd = time.Now(), false, 0, "", 0
 	if run != nil {
-		run.Waiting = false
+		run.Waiting, run.Unreachable, j.phase = false, false, run.State
 		for _, s := range run.Songs {
 			j.at[s.ID] = s
 		}
@@ -400,9 +418,13 @@ func (j *Job) change(f func(*Run) ([]*Song, error), ctx context.Context) error {
 	case j.writing():
 		return ErrBusy
 	}
+	before := j.run.State
 	songs, err := f(j.run)
 	if err != nil {
 		return err
+	}
+	if j.run.State != before {
+		j.since, j.phase, j.unsaid = time.Now(), j.run.State, 0
 	}
 	j.poke()
 	return j.save(ctx, songs...)
@@ -517,6 +539,11 @@ func (j *Job) Stop(ctx context.Context) error {
 	if j.run == nil {
 		return nil
 	}
+	return j.save(ctx, j.halt()...)
+}
+
+// halt is Stop, and answers the songs changed. mu is held.
+func (j *Job) halt() []*Song {
 	var changed []*Song
 	switch j.run.State {
 	case Looking:
@@ -532,10 +559,14 @@ func (j *Job) Stop(ctx context.Context) error {
 				changed = append(changed, s)
 			}
 		}
-		j.run.State = Ready
+		j.run.State, j.run.Doing = Ready, j.run.Done
+		if j.active {
+			j.run.Doing += j.batch
+		}
+		j.tell()
 	}
-	j.run.Waiting = false
-	return j.save(ctx, changed...)
+	j.run.Waiting, j.run.Unreachable, j.stuck, j.odd = false, false, "", 0
+	return changed
 }
 
 // before is what a song queued in this state of the run was.
@@ -578,6 +609,78 @@ func (j *Job) Status(ctx context.Context, since string) (*Run, error) {
 		}
 	}
 	return &out, nil
+}
+
+// phases are the states listed as a task.
+var phases = map[string]string{Looking: task.Looking, Writing: task.Writing, Undoing: task.Undoing}
+
+// Tasks is the run while something is done about it, and what failed.
+func (j *Job) Tasks() ([]task.Task, []task.Failure) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil || (phases[j.run.State] == "" && !j.active) {
+		return nil, j.failed.All()
+	}
+	t := task.Task{Kind: task.Sorting, Phase: phases[j.run.State], Name: j.run.Artist, Done: j.run.Done, Total: j.run.Doing,
+		Unit: task.Songs, State: task.Running, Can: []string{task.Stop}, Since: j.since, AtFiles: j.atFile}
+	if t.Phase == "" { // stopped, and the album at hand is finished
+		t.Phase, t.Can = phases[j.phase], []string{}
+	}
+	t.ID = fmt.Sprintf("%s:%s:%s", task.Sorting, j.run.ID, t.Phase)
+	if j.run.State == Looking {
+		t.Done, t.Total = 0, j.run.Total
+		for _, s := range j.run.Songs {
+			if s.looked {
+				t.Done++
+			}
+		}
+	}
+	switch {
+	case j.held:
+		t.Wait(task.ForFiles)
+	case j.stuck != "":
+		t.Wait(j.stuck)
+	}
+	return []task.Task{t}, j.failed.All()
+}
+
+// tell notes the songs that failed, once nothing is written any more. mu is
+// held.
+func (j *Job) tell() {
+	if j.run == nil || j.active || j.writing() || j.unsaid == 0 {
+		return
+	}
+	j.failed.Add(task.Failure{Kind: task.Sorting, Phase: phases[j.phase], Name: j.run.Artist, Failed: j.unsaid, Total: j.run.Done, Unit: task.Songs})
+	j.unsaid = 0
+}
+
+func (j *Job) hold(on bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.held = on
+}
+
+// guard is the rules', with the list of tasks told when it lets in.
+func (j *Job) guard(f func() error) error {
+	return j.rules.Guard(func() error {
+		j.enter(true)
+		defer j.enter(false)
+		if j.entered != nil {
+			j.entered()
+		}
+		return f()
+	})
+}
+
+func (j *Job) enter(files bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.atFile, j.held = files, false
+	// Regrouping comes in between while an album still waits.
+	if j.active && j.run != nil {
+		j.stuck = ""
+		j.run.Waiting, j.run.Unreachable = false, false
+	}
 }
 
 // followHistory takes note of what was taken back there.
@@ -725,23 +828,83 @@ func (j *Job) step(ctx context.Context) (more bool, wait time.Duration) {
 	stopped := asking.Err() != nil
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.run != nil {
-		j.run.Waiting = err != nil && !stopped
+	if stopped {
+		err = nil
 	}
+	j.wait(err)
 	if state == Looking && !stopped && errors.Is(err, ErrFailed) && j.run != nil {
 		// All together fail: left to be tried again by hand.
 		j.log.Error("an artist's songs cannot be sorted", "err", err)
 		j.run.State, j.run.Waiting = Stopped, false
+		j.failed.Add(task.Failure{Kind: task.Sorting, Phase: task.Looking, Name: j.run.Artist, Error: KeyNoAnswer, Unit: task.Songs})
 		if err := j.save(ctx); err != nil {
 			j.log.Error("the sorting is not recorded as stopped", "err", err)
 		}
 		return true, 0
 	}
-	if err != nil && !stopped {
-		j.log.Warn("sorting an artist's songs is held up", "err", err)
-		return false, j.pause
+	if err == nil {
+		return true, 0
 	}
-	return true, 0
+	j.log.Warn("sorting an artist's songs is held up", "err", err)
+	if j.odd >= oddTries && j.run != nil {
+		// Nothing that is over by itself.
+		j.failed.Add(task.Failure{Kind: task.Sorting, Phase: phases[state], Name: j.run.Artist, Error: err.Error()})
+		if err := j.save(ctx, j.halt()...); err != nil {
+			j.log.Error("the sorting is not recorded as stopped", "err", err)
+		}
+		return true, 0
+	}
+	return false, j.pause
+}
+
+// errNoAnswer: connect or MusicBrainz did not answer.
+var errNoAnswer = errors.New("no answer")
+
+// oddTries is how often a step is tried that fails for another reason than
+// one to wait for.
+const oddTries = 3
+
+// wait notes what a step that ended with err waits for. mu is held.
+func (j *Job) wait(err error) {
+	j.stuck = ""
+	switch {
+	case err == nil:
+		j.odd = 0
+	case errors.Is(err, errNoAnswer):
+		j.stuck, j.odd = task.ForAnswer, 0
+	case errors.Is(err, ondisk.ErrOutOfReach):
+		j.stuck, j.odd = task.ForFolder, 0
+	default:
+		j.odd++
+	}
+	if j.run != nil {
+		j.run.Waiting, j.run.Unreachable = j.stuck == task.ForAnswer, j.stuck == task.ForFolder
+	}
+}
+
+// unanswered marks the error of a call to connect as one to wait for.
+func unanswered(err error) error {
+	if err == nil || errors.Is(err, ErrFailed) || errors.Is(err, ErrGone) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", errNoAnswer, err)
+}
+
+// reached: every library with some of the songs can be looked into. What is
+// not found there says nothing otherwise.
+func (j *Job) reached(ctx context.Context, ids []string) error {
+	songs, err := j.store.TagSongs(ctx, ids, nil)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, s := range songs {
+		if !seen[s.LibraryPath] && !ondisk.Reachable(s.LibraryPath) {
+			return ondisk.ErrOutOfReach
+		}
+		seen[s.LibraryPath] = true
+	}
+	return nil
 }
 
 // look has the next songs looked up, or all placed once they are.
@@ -793,7 +956,7 @@ func (j *Job) lookUp(ctx context.Context, ask []Asked) (map[string]bool, error) 
 	}
 	err := j.sorter.LookUp(ctx, ask)
 	if !errors.Is(err, ErrFailed) {
-		return nil, err
+		return nil, unanswered(err)
 	}
 	failed := map[string]bool{}
 	for _, one := range ask {
@@ -802,7 +965,7 @@ func (j *Job) lookUp(ctx context.Context, ask []Asked) (map[string]bool, error) 
 			j.log.Warn("a song cannot be looked up", "song", one.ID, "err", err)
 			failed[one.ID] = true
 		case err != nil:
-			return nil, err
+			return nil, unanswered(err)
 		}
 	}
 	return failed, nil
@@ -849,7 +1012,7 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	placed := &Places{Compilations: o.Compilations}
 	if len(req.Songs) > 0 {
 		if placed, err = j.sorter.Places(ctx, req); err != nil {
-			return err
+			return unanswered(err)
 		}
 	}
 	left, err := j.store.SortedLeft(ctx)

@@ -22,6 +22,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // AudioSuffixes are the files the scanner reads, lowercase without the dot.
@@ -52,7 +53,10 @@ type Scanner struct {
 
 	mu      sync.Mutex
 	running bool
-	again   bool // one more scan once this one ends
+	// since when a scan runs, zero without one: running is a change in
+	// WhileIdle too.
+	since time.Time
+	again bool // one more scan once this one ends
 	// runs counts the scans loop started; only the tests read it, to tell
 	// one scan from two that left the same result.
 	runs     atomic.Int64
@@ -111,6 +115,26 @@ func (s *Scanner) Status() Status {
 		st.LastScan = time.Unix(t, 0)
 	}
 	return st
+}
+
+// Tasks is the scan under way; a change in WhileIdle is none. One that failed
+// is not told of: with a share that is away that is every hour, and the
+// settings say so (Unavailable).
+func (s *Scanner) Tasks() ([]task.Task, []task.Failure) {
+	s.mu.Lock()
+	since := s.since
+	s.mu.Unlock()
+	if since.IsZero() {
+		return nil, nil
+	}
+	return []task.Task{{ID: fmt.Sprintf("%s:%d", task.Scan, since.UnixNano()), Kind: task.Scan, Done: int(s.count.Load()),
+		Unit: task.Songs, State: task.Running, Can: []string{}, Since: since}}, nil
+}
+
+func (s *Scanner) begun() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.since = time.Now()
 }
 
 // Start runs a scan in the background unless one is already running, and
@@ -174,6 +198,7 @@ func (s *Scanner) WhileIdle(ctx context.Context, f func() error) error {
 }
 
 func (s *Scanner) loop(ctx context.Context) {
+	s.begun()
 	for {
 		s.runs.Add(1)
 		if err := s.scanned(s.scanAll(ctx)); err != nil && !errors.Is(err, context.Canceled) {
@@ -186,6 +211,9 @@ func (s *Scanner) loop(ctx context.Context) {
 		s.again = false
 		if !again {
 			s.running = false
+		}
+		if !again {
+			s.since = time.Time{}
 		}
 		s.mu.Unlock()
 		if !again {
@@ -203,13 +231,14 @@ func (s *Scanner) Run(ctx context.Context) error {
 	}
 	s.running = true
 	s.mu.Unlock()
+	s.begun()
 	defer s.finish()
 	return s.scanned(s.scanAll(ctx))
 }
 
 func (s *Scanner) finish() {
 	s.mu.Lock()
-	s.running = false
+	s.running, s.since = false, time.Time{}
 	s.mu.Unlock()
 }
 

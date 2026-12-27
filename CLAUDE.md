@@ -63,6 +63,7 @@ scan.
 | `library/internal/playreport` | Plays other apps reported, handed to connect's play history (Beacon writes its own there itself) |
 | `library/internal/scrobbling` | Plays sent to ListenBrainz or a service with its API (Maloja, ...), kept until taken |
 | `library/internal/similar`   | Similar songs, top songs, similar artists and artist pictures from Deezer, ListenBrainz and Fanart.tv (through connect), matched onto the library |
+| `library/internal/task`      | What a long job says about itself for the list of tasks in the top bar: from memory, as it is asked for every few seconds |
 | `library/internal/smart`     | Smart playlists: Navidrome's rules JSON read and turned into SQL                               |
 | `library/internal/audiomuse` | Sonic similarity for other apps through AudioMuse-AI, with the address and key connect lends   |
 | `library/internal/loginlimit` | Wrong passwords on `/rest/` counted per address and per account, as connect counts its own sign-in |

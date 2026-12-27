@@ -1,3 +1,4 @@
+import { emitter } from '@/emitter'
 import { useAuthStore } from '@/stores/auth'
 import { isConnectError } from './types'
 import { noteResponseStatus } from './pollGate'
@@ -59,6 +60,8 @@ interface FetchConnectOptions {
   signal?: AbortSignal
   /** Outlives the page, for a request sent while it goes away. */
   keepalive?: boolean
+  /** Handed the headers of an answer that went well. */
+  onHeaders?: (headers: Headers) => void
 }
 
 export async function fetchConnect<T>(
@@ -75,6 +78,7 @@ export async function fetchConnect<T>(
     blob = false,
     keepalive = false,
     signal,
+    onHeaders,
   } = options
 
   const headers: Record<string, string> = {
@@ -89,6 +93,11 @@ export async function fetchConnect<T>(
     headers['Content-Type'] = 'application/json'
   }
 
+  // Both when it is sent and when it is answered: some calls answer once the
+  // work is done, others once it has begun.
+  const mayStartWork = method !== 'GET' && path.startsWith('/own-library/')
+  if (mayStartWork) emitter.emit('ownLibraryAsked')
+
   let response: Response
   try {
     response = await fetch(`${auth.apiUrl}${path}`, {
@@ -101,6 +110,7 @@ export async function fetchConnect<T>(
   } catch (cause) {
     throw new ConnectUnreachableError(`Connect backend unreachable at ${auth.apiUrl}`, cause)
   }
+  if (mayStartWork) emitter.emit('ownLibraryAsked')
 
   // Without a session to have ended, a 401 is the login being tried: adding
   // a second server with a wrong password must not sign out of Beacon.
@@ -158,6 +168,7 @@ export async function fetchConnect<T>(
   }
 
   noteResponseStatus(response.status, response.headers, null)
+  onHeaders?.(response.headers)
 
   if (blob) return (await response.blob()) as T
   const data = (await response.json()) as T

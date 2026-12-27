@@ -10,6 +10,8 @@ here.
   song while measuring.
 - **Importing** ([plan](../plans/tagging.md)): the pages against the real
   service with the library on an SMB share, and in the image with `PUID` set.
+- **The list of tasks** ([plan](../plans/task-list.md)): a measuring, an import
+  and a save at once, then a restart of the server in the middle.
 - **AcoustID** with a real account's key.
 - **Tags & files in five steps** ([plan](../plans/tagging-steps.md)): somebody
   who does not know Beacon, watched while using it.

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // What keeps a song through a power cut: a file's name can still be on its
@@ -207,6 +209,9 @@ func (j *Job) rescue(ctx context.Context, lib store.Library, abs string) error {
 func (j *Job) replaceOld(ctx context.Context) {
 	open, err := j.store.ImportReplacements(ctx)
 	if err != nil || len(open) == 0 || j.copies == nil {
+		if err == nil {
+			j.replacing(0)
+		}
 		j.setWaiting(false, false)
 		return
 	}
@@ -219,6 +224,8 @@ func (j *Job) replaceOld(ctx context.Context) {
 		return
 	}
 	waiting, refused, changed := false, false, false
+	waits := task.ForFolder // unless one waits for something else
+	j.replacing(len(open))
 	for _, r := range open {
 		var lib store.Library
 		for _, l := range libs {
@@ -238,20 +245,28 @@ func (j *Job) replaceOld(ctx context.Context) {
 		}
 		if _, err := os.Lstat(ondisk.Path(lib.Path, r.Path)); errors.Is(err, os.ErrNotExist) {
 			j.forgetReplacement(ctx, r) // it was taken back
+			j.oneLess(0)
 			continue
 		}
 		song, err := j.store.ImportReplacementSong(ctx, r)
 		if err != nil || song == "" {
 			waiting = true
+			if waits == task.ForFolder {
+				waits = task.ForScan
+			}
 			continue
 		}
-		at, err := j.copies.Replace(ctx, song, r.OldSongID, j.whileIdle)
+		at, err := j.copies.Replace(ctx, song, r.OldSongID, j.replacingIdle)
 		switch {
 		case errors.Is(err, scanner.ErrBusy), errors.Is(err, duplicates.ErrRunning):
-			waiting, refused = true, true
+			waiting, refused, waits = true, true, task.ForFiles
 			continue
 		case err != nil:
 			j.log.Warn("an old song stays beside the one that came in for it", "path", r.Path, "err", err)
+			// With the old one gone there is nothing to replace.
+			if ctx.Err() == nil && !errors.Is(err, duplicates.ErrGone) {
+				j.staysBeside(err)
+			}
 		default:
 			changed = true
 			j.log.Info("an old song was replaced", "path", at)
@@ -264,11 +279,71 @@ func (j *Job) replaceOld(ctx context.Context) {
 			j.mu.Unlock()
 		}
 		j.forgetReplacement(ctx, r)
+		j.oneLess(1)
 	}
+	j.replaced(waits)
 	j.setWaiting(waiting, refused)
 	if changed {
 		j.written()
 	}
+}
+
+// replacing notes how many old songs there are to replace.
+func (j *Job) replacing(n int) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.old.left == 0 && n > 0 {
+		j.old = replacing{since: time.Now()}
+	}
+	j.old.left = n
+}
+
+// replacingIdle is whileIdle, with the list of tasks told when it lets in.
+func (j *Job) replacingIdle(f func() error) error {
+	at := func(files bool) {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		if j.old.atFiles = files; files {
+			j.old.waits = ""
+		}
+	}
+	return j.whileIdle(func() error {
+		at(true)
+		defer at(false)
+		if j.afterEntering != nil {
+			j.afterEntering()
+		}
+		return f()
+	})
+}
+
+func (j *Job) oneLess(done int) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.old.left, j.old.done = j.old.left-1, j.old.done+done
+}
+
+func (j *Job) staysBeside(err error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.old.failed, j.old.why = j.old.failed+1, ErrorKey(err)
+}
+
+// replaced is after a round: what those left wait for, and the failures once
+// there is nothing more to come soon.
+func (j *Job) replaced(waits string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.old.waits = waits
+	if j.old.failed == 0 || (j.old.left > 0 && waits != task.ForFolder) {
+		return
+	}
+	f := task.Failure{Kind: task.Import, Phase: task.Replacing, Failed: j.old.failed, Total: j.old.done, Unit: task.Songs}
+	if f.Failed == 1 {
+		f.Error = j.old.why
+	}
+	j.failures.Add(f)
+	j.old.failed = 0
 }
 
 func (j *Job) setWaiting(on, refused bool) {

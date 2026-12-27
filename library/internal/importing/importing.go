@@ -24,6 +24,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/takein"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // Folder holds the copies until they are named, at the top of their library:
@@ -233,6 +234,16 @@ type Job struct {
 	queue   []plan
 	// Status's.
 	through, inLine int
+	// For the list of tasks: since when albums are taken in, and how many of
+	// them were not, with the last reason.
+	taking   time.Time
+	unsaid   int
+	lastWhy  string
+	lastName string
+	old      replacing
+	// afterEntering is for tests only.
+	afterEntering func()
+	failures      task.Failures
 	// unscanned: songs were put in place since a scan was last asked for.
 	unscanned bool
 	scanAsked time.Time
@@ -272,6 +283,17 @@ type Job struct {
 
 	// The looker's own: every file as it was last seen.
 	seen map[string]*file
+}
+
+// replacing is what the list of tasks says of old songs being replaced.
+type replacing struct {
+	since time.Time
+	// Of those that left it, failed stay beside the new one; why is the last
+	// reason.
+	left, done, failed int
+	why                string
+	waits              string
+	atFiles            bool
 }
 
 // New is the job for the import folder at root. matcher may be nil: albums

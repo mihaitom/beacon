@@ -122,7 +122,9 @@
           <nav-history-controls v-if="isElectron" />
         </div>
         <top-bar-search />
-        <div class="app-bar__end" />
+        <div class="app-bar__end">
+          <task-button v-if="authStore.administersOwnLibrary" />
+        </div>
       </div>
     </v-app-bar>
 
@@ -171,6 +173,7 @@
 import PlayerBar from '@/components/player/PlayerBar.vue'
 import QueueDrawer from '@/components/queue/QueueDrawer.vue'
 import CastTakeoverConfirmDialog from '@/components/connect/CastTakeoverConfirmDialog.vue'
+import TaskButton from '@/components/tasks/TaskButton.vue'
 import TopBarSearch from '@/components/TopBarSearch.vue'
 import NavHistoryControls from '@/components/NavHistoryControls.vue'
 import { usePlaybackStore } from '@/stores/playback'
@@ -203,6 +206,7 @@ export default {
     PlayerBar,
     QueueDrawer,
     CastTakeoverConfirmDialog,
+    TaskButton,
     TopBarSearch,
     NavHistoryControls,
     LibraryFolderMenu,
@@ -365,6 +369,12 @@ export default {
 .app-bar__start {
   display: flex;
   align-items: center;
+}
+
+.app-bar__end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .beacon-app-bar {

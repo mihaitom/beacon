@@ -23,6 +23,7 @@ import { clearPersistedPlayback, usePlaybackStore } from './playback'
 import { useLibraryStore } from './library'
 import { useConnectStore } from './connect'
 import { useTaggingStore } from './tagging'
+import { useTasksStore } from './tasks'
 import { useTurnsStore } from './turns'
 import { useSoundCheckStore } from './soundCheck'
 import { useArtistSortStore } from './artistSort'
@@ -665,6 +666,7 @@ export const useAuthStore = defineStore('auth', {
       useSoundCheckStore().resetForLogout()
       useArtistSortStore().resetForLogout()
       useSongAssignStore().resetForLogout()
+      useTasksStore().resetForLogout()
       this.authenticated = false
       this.password = ''
       this.userId = ''
