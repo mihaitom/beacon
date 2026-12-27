@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from core import acoustid, cover_art, media_login, tag_match
+from core import acoustid, cover_art, media_login, recording_cache, tag_match
 from tests.test_tag_match import (  # noqa: F401
     GROUP,
     RELEASE,
@@ -55,6 +55,57 @@ async def test_a_complete_album_is_a_clear_match(musicbrainz):
     assert (found["clear"], found["doubts"]) == (True, [])
     assert found["release"]["id"] == RELEASE
     assert all(fields["album"] == ["Low Tide"] for fields in found["fields"].values())
+
+
+def test_an_album_looked_up_again_is_not_asked_about_again(client, library, musicbrainz):
+    asked, answers = musicbrainz
+    answers["release"] = {"releases": [hit(RELEASE)]}
+    answers[f"release/{RELEASE}"] = release()
+    body = {"files": sent(album_files(album="Low Tide"))}
+
+    def match():
+        # As after a restart: only what is on disk is left.
+        tag_match._releases.clear()
+        tag_match._searches.clear()
+        return client.post("/library-import/match", json=body, headers=HEADERS).json()
+
+    first = match()
+    assert first["match"]["release"]["id"] == RELEASE
+    requests = len(asked)
+    assert match() == first
+    assert len(asked) == requests
+
+
+async def test_what_was_not_found_is_asked_about_again_the_next_day(musicbrainz, monkeypatch):
+    asked, answers = musicbrainz
+    answers["release"] = {"releases": []}
+    with tag_match.from_disk():
+        assert await tag_match._ask("release", {"query": "a"}) is None
+        assert await tag_match._ask("release", {"query": "a"}) is None
+        assert len(asked) == 1
+        now = recording_cache.time.time()
+        monkeypatch.setattr(recording_cache.time, "time", lambda: now + 25 * 3600)
+        answers["release"] = {"releases": [hit(RELEASE)]}
+        assert await tag_match._ask("release", {"query": "a"}) == answers["release"]
+
+
+async def test_no_answer_is_not_kept(musicbrainz):
+    _, answers = musicbrainz
+    answers["release"] = None
+    with tag_match.from_disk():
+        with pytest.raises(tag_match.Unavailable):
+            await tag_match._ask("release", {"query": "a"})
+        answers["release"] = {"releases": [hit(RELEASE)]}
+        assert await tag_match._ask("release", {"query": "a"}) == answers["release"]
+
+
+async def test_a_search_by_hand_gets_what_musicbrainz_says_now(musicbrainz):
+    asked, answers = musicbrainz
+    answers["release"] = {"releases": [hit(RELEASE)]}
+    with tag_match.from_disk():
+        await tag_match._ask("release", {"query": "a"})
+    await tag_match._ask("release", {"query": "a"})
+    assert len(asked) == 2
 
 
 async def _verdict_on(musicbrainz, files, on=None):

@@ -505,6 +505,12 @@ all: with two libraries joined, album by album takes too long.
 
 - **One run at a time**, kept in the database (migration 0038) until it is
   discarded or another search replaces it. A restart goes on where it was.
+- **What MusicBrainz answered outlasts the run** (since 2026-12-27): connect
+  keeps it for 30 days, and for a day that it found nothing
+  (`tag_match.from_disk`, `core/recording_cache.py`), for the import as well.
+  A run of 2,469 albums was once replaced by accident, and hours with it. The
+  matches themselves are worked out anew, as the files and preferences change.
+  A search by hand always asks MusicBrainz.
 - **Only what is missing** is the default. A field that belongs to another is
   filled only when that one agrees with the match: a sort name beside another
   artist, or a barcode beside another edition, would be worse than none.

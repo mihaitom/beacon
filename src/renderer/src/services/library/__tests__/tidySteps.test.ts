@@ -60,6 +60,16 @@ it('does not wait for matches of albums that lack nothing', () => {
   expect(states(tidySteps({ tags: { open: 1 } }), work).tags).toBe('found')
 })
 
+it('puts matches that are waiting before anything else', () => {
+  const steps = tidySteps({ sound: { open: 7 }, tags: { open: 2 } })
+  const next = (bulk: TidyWork['bulk'], from = steps) => nextTidyStep(views(from, { bulk }), bulk)
+  expect(next(bulkRun([bulkAlbum('1')]))).toBe('tags')
+  expect(next(null)).toBe('sound')
+  expect(next(bulkRun([bulkAlbum('1')], { state: 'searching' }))).toBe('sound')
+  expect(next(bulkRun([bulkAlbum('1', { state: 'written' })]))).toBe('sound')
+  expect(next(bulkRun([bulkAlbum('1')]), { ...steps, skipped: ['tags'] })).toBe('sound')
+})
+
 it('counts a skipped step as settled', () => {
   const steps = tidySteps({ artists: { open: 97 }, skipped: ['artists'] })
   expect(settled(steps)).toBe(true)

@@ -96,13 +96,16 @@ async def match(req: ImportedAlbum, x_library_token: str | None = Header(default
     check_library_token(x_library_token)
     preferences = tag_match.Preferences.of({"tagPreferences": req.tagPreferences})
     try:
-        files = _files(req.files)
-        if req.editions:
-            editions = [id for text in req.editions if (id := tag_match.mbid(text))]
-            found = await tag_match.best_of(editions, files, req.artist, req.album, req.complete)
-        else:
-            look = tag_match.best_together if req.together else tag_match.best
-            found = await look(files, req.artist, req.album, preferences, _sounds(req.sounds))
+        with tag_match.from_disk():
+            files = _files(req.files)
+            if req.editions:
+                editions = [id for text in req.editions if (id := tag_match.mbid(text))]
+                found = await tag_match.best_of(
+                    editions, files, req.artist, req.album, req.complete
+                )
+            else:
+                look = tag_match.best_together if req.together else tag_match.best
+                found = await look(files, req.artist, req.album, preferences, _sounds(req.sounds))
     except tag_match.ReleaseNotFound:
         found = None  # merged or removed since the search listed it
     except tag_match.Unavailable as e:

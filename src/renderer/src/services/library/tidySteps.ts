@@ -26,6 +26,11 @@ export interface TidyWork {
   searching: boolean
 }
 
+/** How many matches of a search for tags that is over wait for somebody. */
+export function waitingMatches(bulk: BulkRun | null): number {
+  return bulk?.state === 'ready' ? bulk.albums.filter(isOpen).length : 0
+}
+
 /** A run that is not over; `ready` waits with its results. */
 function underWay(run: { state: string } | null): 'running' | 'stopped' | null {
   if (!run || run.state === 'ready') return null
@@ -85,9 +90,15 @@ export function tidyStepViews(steps: TidySteps, work: TidyWork): TidyStepView[] 
   })
 }
 
-/** The one whose button stands out: the first that waits for somebody. */
-export function nextTidyStep(views: TidyStepView[]): TidyStepKey | null {
+/** The one whose button stands out: the first that waits for somebody, or the
+ * tags once their search, which can take a night, has brought something. */
+export function nextTidyStep(
+  views: TidyStepView[],
+  bulk: BulkRun | null = null,
+): TidyStepKey | null {
   const waits = ({ state, skipped }: TidyStepView) =>
     !skipped && (state === 'idle' || state === 'found' || state === 'stopped')
+  const found = views.find(({ key, state }) => key === 'tags' && state === 'found')
+  if (found && !found.skipped && waitingMatches(bulk)) return found.key
   return views.find(waits)?.key ?? null
 }

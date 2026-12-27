@@ -3605,6 +3605,8 @@ export default {
           'Beacon looks up on MusicBrainz what incomplete albums lack: year, genre, cover, track numbers. You see everything before it is saved.',
         running: 'Working on the albums',
         open: 'One album is incomplete | {n} albums are incomplete',
+        waiting:
+          'Search finished: one match is waiting for you | Search finished: {n} matches are waiting for you',
         lookUp: 'Look up the album | Look up {n} albums',
         see: 'Look at the album | Look at {n} albums',
         fill: 'Add {what}',

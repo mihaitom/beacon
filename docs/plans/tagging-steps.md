@@ -31,6 +31,9 @@ are examples.
 
 - The next step that makes sense is open and stands out. What is done shrinks
   to one line with a tick.
+- Matches that are waiting go first, and the closed step says so: a search can
+  take a night, and its results were once not found the next day. Searching
+  anew, which replaces them, is then the lesser button.
 - Nothing is locked: steps can be skipped, and opened at any time. A skipped
   one counts as settled, so "All tidy" does not wait for it.
 - What is running shows its progress in its step. Today's separate cards go.

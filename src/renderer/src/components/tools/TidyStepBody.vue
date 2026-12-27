@@ -119,7 +119,7 @@
         v-for="(action, index) in actions"
         :key="action.label"
         :color="main && !index ? 'primary' : undefined"
-        :variant="main && !index ? 'flat' : 'tonal'"
+        :variant="action.quiet ? 'text' : main && !index ? 'flat' : 'tonal'"
         rounded="pill"
         :to="action.to"
         :disabled="action.disabled"
@@ -195,7 +195,7 @@ import {
   type DuplicateSearch,
 } from '@/services/connect/ownLibrary'
 import { isOutcomeUnknown } from '@/services/connect/patiently'
-import { bulkGroup, isOpen, type BulkAlbum, type BulkRun } from '@/services/connect/tagBulk'
+import { bulkGroup, type BulkAlbum, type BulkRun } from '@/services/connect/tagBulk'
 import { describeTagError, describeTagRefusal, type AlbumGap } from '@/services/connect/tagging'
 import {
   findTidyArtists,
@@ -208,7 +208,7 @@ import {
   type TidyStepKey,
   type TidySteps,
 } from '@/services/connect/tidySteps'
-import type { TidyStepView } from '@/services/library/tidySteps'
+import { waitingMatches, type TidyStepView } from '@/services/library/tidySteps'
 import { useArtistSortStore } from '@/stores/artistSort'
 import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
@@ -229,6 +229,8 @@ interface Action {
   to?: RouteLocationRaw
   act?: () => void
   disabled?: boolean
+  /** Not what to do next. */
+  quiet?: boolean
 }
 
 interface Find {
@@ -318,7 +320,7 @@ export default {
       return ['idle', 'found', 'stopped'].includes(this.view.state)
     },
     matches(): number {
-      return this.bulk?.state === 'ready' ? this.bulk.albums.filter(isOpen).length : 0
+      return waitingMatches(this.bulk)
     },
     finds(): Find[] {
       if (this.halfway) return []
@@ -368,18 +370,22 @@ export default {
           return open ? [{ label: count('sound.see', open), to: { name: 'sound-check' } }] : []
         case 'tags': {
           const { supported, writing } = useTagBulkStore()
+          // It takes the place of the matches there are.
+          const again = this.matches > 0
           const lookUp: Action[] =
             open && supported
               ? [
                   {
-                    label: count('tags.lookUp', open),
+                    label: again
+                      ? this.$t('tagging.bulk.replace.confirm')
+                      : count('tags.lookUp', open),
                     act: () => this.$emit('search'),
                     disabled: writing,
+                    quiet: again,
                   },
                 ]
               : []
-          if (this.matches)
-            return [{ label: count('tags.see', this.matches), to: this.results }, ...lookUp]
+          if (again) return [{ label: this.$t('tagging.bulk.show'), to: this.results }, ...lookUp]
           // Looked up already: what is left is put right by hand.
           const byHand = open
             ? [{ label: count('tags.see', open), act: () => this.$emit('wall') }]

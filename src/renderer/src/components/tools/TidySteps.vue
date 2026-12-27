@@ -113,7 +113,12 @@ import {
 import type { BulkRun } from '@/services/connect/tagBulk'
 import { describeTagError, getAcoustId, type AcoustIdLink } from '@/services/connect/tagging'
 import { setTidyThrough, type TidyStepKey } from '@/services/connect/tidySteps'
-import { nextTidyStep, tidyStepViews, type TidyStepView } from '@/services/library/tidySteps'
+import {
+  nextTidyStep,
+  tidyStepViews,
+  waitingMatches,
+  type TidyStepView,
+} from '@/services/library/tidySteps'
 import { useArtistSortStore } from '@/stores/artistSort'
 import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
@@ -196,7 +201,7 @@ export default {
       })
     },
     next(): TidyStepKey | null {
-      return nextTidyStep(this.views)
+      return nextTidyStep(this.views, this.bulk)
     },
     /** Files are compared by themselves: nothing anybody started. */
     running(): TidyStepKey | null {
@@ -329,7 +334,9 @@ export default {
         const { failure, stays } = steps!.names
         const some = stays ? this.count('names.stays', stays) : this.$t('tools.steps.names.missed')
         parts.push(failure ? this.$t('tools.steps.names.unavailable') : some)
-      } else if (open) parts.push(this.count(`${key}.open`, open))
+      } else if (key === 'tags' && waitingMatches(this.bulk))
+        parts.push(this.count('tags.waiting', waitingMatches(this.bulk)))
+      else if (open) parts.push(this.count(`${key}.open`, open))
       else parts.push(this.$t(`tools.steps.${key}.idle`))
       if (skipped) parts.push(this.$t('tools.steps.skipped'))
       return parts.filter(Boolean).join(' · ')

@@ -3647,6 +3647,8 @@ export default {
           'Beacon cerca su MusicBrainz ciò che manca agli album incompleti: anno, genere, copertina, numeri di traccia. Vedi tutto prima di salvare.',
         running: 'Elaborazione degli album',
         open: 'Un album è incompleto | {n} album sono incompleti',
+        waiting:
+          'Ricerca terminata: un risultato ti aspetta | Ricerca terminata: {n} risultati ti aspettano',
         lookUp: 'Cerca l’album | Cerca {n} album',
         see: 'Guarda l’album | Guarda {n} album',
         fill: 'Aggiungi: {what}',

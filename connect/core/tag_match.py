@@ -13,16 +13,19 @@ used as it comes: nothing is asked per candidate.
 """
 
 import asyncio
+import json
 import re
 import time
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from functools import lru_cache
 from weakref import WeakValueDictionary
 
-from core import deezer, recommendations
+from core import deezer, recommendations, recording_cache
 
 
 class ReleaseNotFound(Exception):
@@ -327,8 +330,37 @@ _fetching: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 _BUSY_PAUSES = (2.0, 4.0, 8.0)
 
 
+_from_disk: ContextVar[bool] = ContextVar("from_disk", default=False)
+
+
+@contextmanager
+def from_disk() -> Iterator[None]:
+    """Takes answers from recording_cache in here, and keeps new ones there.
+    For looking up many albums, which takes hours. Whoever searches for one by
+    hand may just have corrected it at MusicBrainz, and gets it as it is now."""
+    token = _from_disk.set(True)
+    try:
+        yield
+    finally:
+        _from_disk.reset(token)
+
+
 async def _ask(path: str, params: dict[str, str]) -> dict | None:
     """None when there is no such entity."""
+    if not _from_disk.get():
+        return await _ask_now(path, params)
+    key = f"{path}?{json.dumps(params, sort_keys=True)}"
+    kept = await asyncio.to_thread(recording_cache.read, [key])
+    if key in kept:
+        return kept[key]
+    answer = await _ask_now(path, params)
+    if answer and (answer.get("releases") == [] or answer.get("recordings") == []):
+        answer = None  # a search that found nothing
+    await asyncio.to_thread(recording_cache.write, {key: answer})
+    return answer
+
+
+async def _ask_now(path: str, params: dict[str, str]) -> dict | None:
     for pause in (*_BUSY_PAUSES, None):
         try:
             data = await recommendations.mb_get(path, params)

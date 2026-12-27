@@ -3661,6 +3661,8 @@ export default {
           'Beacon busca en MusicBrainz lo que falta en los álbumes incompletos: año, género, portada, números de pista. Lo ves todo antes de guardarlo.',
         running: 'Trabajando en los álbumes',
         open: 'Un álbum está incompleto | {n} álbumes están incompletos',
+        waiting:
+          'Búsqueda terminada: un resultado te espera | Búsqueda terminada: {n} resultados te esperan',
         lookUp: 'Buscar el álbum | Buscar {n} álbumes',
         see: 'Ver el álbum | Ver {n} álbumes',
         fill: 'Añadir: {what}',

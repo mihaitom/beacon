@@ -3667,6 +3667,8 @@ export default {
           'Beacon sucht für unvollständige Alben bei MusicBrainz, was fehlt: Jahr, Genre, Cover, Titelnummern. Du siehst alles, bevor es gespeichert wird.',
         running: 'Alben werden bearbeitet',
         open: 'Ein Album ist unvollständig | {n} Alben sind unvollständig',
+        waiting:
+          'Fertig gesucht: Ein Treffer wartet auf dich | Fertig gesucht: {n} Treffer warten auf dich',
         lookUp: 'Album nachschlagen | {n} Alben nachschlagen',
         see: 'Album ansehen | {n} Alben ansehen',
         fill: '{what} ergänzen',

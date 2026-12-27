@@ -217,6 +217,18 @@ it('fills in a clear match with a click, and leads to the page for the others', 
   expect(button(s('tags.byHand'))!.attributes('href')).toBe('/albums/3')
 })
 
+it('says that matches are waiting, and leads to them rather than to a new search', async () => {
+  const bulk = useTagBulkStore()
+  bulk.supported = true
+  bulk.run = bulkRun([bulkAlbum('1'), bulkAlbum('2')])
+  await show(tidySteps({ sound: { open: 7 }, tags: { open: 5 } }))
+  expect(opened()).toContain(s('tags.waiting', 2))
+  expect(outstanding()).toEqual([t('tagging.bulk.show')])
+  expect(button(t('tagging.bulk.show'))!.attributes('href')).toBe('/results')
+  await click(t('tagging.bulk.replace.confirm'))
+  expect(wrapper.emitted('search')).toHaveLength(1)
+})
+
 it('leaves something as it is, and brings it back', async () => {
   const finds = [{ id: 'ar', name: 'Björk', coverArt: '', albums: 60, single: 45 }]
   await show(tidySteps({ artists: { open: 1, finds } }))
