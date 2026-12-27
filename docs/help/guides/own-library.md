@@ -460,7 +460,8 @@ a look, and its row says why: open it to choose another edition or to edit its
 tags by hand, or add it as it is. "Keep tags" leaves all albums as they are,
 and then nothing has to wait for MusicBrainz, which takes hours for thousands of
 albums. Then only an album whose files lack a title, artist or album name needs
-a look. A row also says when the songs join an album you have already. The headphones beside a song or an album play a short excerpt.
+a look. A row also says when the songs join an album you have already, and
+the arrow shows which of its tracks they are. The headphones beside a song or an album play a short excerpt.
 
 **Joining two libraries:** mount the second one at `/import`, choose "Keep
 tags" if its tags are fine, and add everything under "New". Then replace what is

@@ -472,7 +472,7 @@ func TestTheAlbumThatWouldBeJoinedIsNamed(t *testing.T) {
 	}
 	a := e.only()
 	// The other "Low Tide" is by somebody else.
-	if got := into(a); got != (Into{Matched: "High Tide"}) {
+	if got := into(a); got.Matched.Name != "High Tide" || got.Matched.ID == "" || got.Own.Name != "" {
 		t.Errorf("%+v", got)
 	}
 	before := len(e.albums())
@@ -493,7 +493,7 @@ func TestAnAlbumAddedJustNowCanBeJoinedBeforeAnyScan(t *testing.T) {
 	testmusic.Write(t, e.in, "later/two.flac", tagged("Two", "A", "Low Tide", 2, "1999"))
 	a = e.only()
 	out, err := e.job.Into(e.ctx, []Album{a}, nil)
-	if err != nil || out[e.lib.ID][a.ID].Own != "Low Tide" {
+	if err != nil || out[e.lib.ID][a.ID].Own != (AlbumIn{Name: "Low Tide"}) {
 		t.Errorf("%v %v", out, err)
 	}
 }

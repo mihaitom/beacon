@@ -64,11 +64,17 @@ type ImportAlbum struct {
 	Match    *ImportMatch `json:"match"`
 }
 
-// ImportInto are the names of the albums a library has that the songs would
-// join, with their own tags and with the match's; "" for none.
+// ImportInto are the albums a library has that the songs would join, with
+// their own tags and with the match's; without a name there is none.
 type ImportInto struct {
-	Own     string `json:"own"`
-	Matched string `json:"matched"`
+	Own     ImportAlbumIn `json:"own"`
+	Matched ImportAlbumIn `json:"matched"`
+}
+
+// ImportAlbumIn is an importing.AlbumIn.
+type ImportAlbumIn struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // ImportAkin is an album another may belong with.
@@ -197,7 +203,7 @@ func importAlbumOf(a importing.Album, present map[int64]map[string]importing.The
 	}
 	for library, albums := range into {
 		if i, joins := albums[a.ID]; joins {
-			out.Into[library] = ImportInto(i)
+			out.Into[library] = ImportInto{Own: ImportAlbumIn(i.Own), Matched: ImportAlbumIn(i.Matched)}
 		}
 	}
 	if m := a.Match; m != nil {

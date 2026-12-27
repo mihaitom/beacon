@@ -1,33 +1,54 @@
 <template>
-  <work-row
-    :name="name"
-    :line="line"
-    :state="state"
-    :refusal="refusal"
-    :to="canOpen ? { name: 'import-album', params: { id: album.id } } : null"
-    :tickable="tickable"
-    :ticked="ticked"
-    @tick="$emit('tick', $event)"
-  >
-    <template #cover>
-      <edition-image :release="album.match?.release" />
-    </template>
-    <template v-if="canOpen" #action>
-      <preview-button
-        compact
-        class="text-medium-emphasis"
-        size="small"
-        :load="() => waitingAlbumSongs(album.id)"
-        :song-count="album.songs - album.unreadable"
-      />
-    </template>
-  </work-row>
+  <div>
+    <work-row
+      :name="name"
+      :line="line"
+      :state="state"
+      :refusal="refusal"
+      :to="canOpen ? { name: 'import-album', params: { id: album.id } } : null"
+      :tickable="tickable"
+      :ticked="ticked"
+      @tick="$emit('tick', $event)"
+    >
+      <template #cover>
+        <edition-image :release="album.match?.release" />
+      </template>
+      <template v-if="canOpen" #action>
+        <v-btn
+          v-if="target?.id"
+          :icon="open ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          variant="text"
+          size="small"
+          :title="$t('tagging.single.tracks')"
+          :aria-label="`${$t('tagging.single.tracks')}: ${target.name}`"
+          :aria-expanded="open"
+          @click="$emit('open', !open)"
+        />
+        <preview-button
+          compact
+          class="text-medium-emphasis"
+          size="small"
+          :load="() => waitingAlbumSongs(album.id)"
+          :song-count="album.songs - album.unreadable"
+        />
+      </template>
+    </work-row>
+    <import-joined-tracks
+      v-if="open && target?.id"
+      :key="`${album.revision} ${library} ${target.id} ${release}`"
+      :album="album.id"
+      :library="library"
+      :into="target.id"
+      :release="release"
+    />
+  </div>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
 import EditionImage from './EditionImage.vue'
+import ImportJoinedTracks from './ImportJoinedTracks.vue'
 import WorkRow from '@/components/tools/WorkRow.vue'
 import { waitingAlbumSongs } from '@/services/library/listening'
 import {
@@ -37,6 +58,7 @@ import {
   isSearched,
   songsToTake,
   type ImportAlbum,
+  type ImportAlbumIn,
   type ImportTags,
 } from '@/services/connect/importing'
 import { formatSize } from '@/services/library/songFormat'
@@ -45,7 +67,7 @@ import { formatSize } from '@/services/library/songFormat'
  * is special about it. Everything else is on its page. */
 export default {
   name: 'ImportAlbumRow',
-  components: { EditionImage, PreviewButton, WorkRow },
+  components: { EditionImage, ImportJoinedTracks, PreviewButton, WorkRow },
   props: {
     album: { type: Object as PropType<ImportAlbum>, required: true },
     /** The library it would go to, 0 while that is not known. */
@@ -56,8 +78,13 @@ export default {
     refused: { type: String, default: '' },
     tickable: { type: Boolean, default: false },
     ticked: { type: Boolean, default: false },
+    /** The tracks of the album it joins are shown. */
+    open: { type: Boolean, default: false },
   },
-  emits: { tick: (on: boolean) => typeof on === 'boolean' },
+  emits: {
+    tick: (on: boolean) => typeof on === 'boolean',
+    open: (on: boolean) => typeof on === 'boolean',
+  },
   computed: {
     name(): string {
       return this.album.name || this.album.folder || this.$t('tagging.unnamed')
@@ -108,15 +135,24 @@ export default {
           return ''
       }
     },
+    /** The edition whose tags it gets, '' where it keeps its own. */
+    release(): string {
+      const { match } = this.album
+      return this.tags === 'musicbrainz' && (match?.clear || match?.incomplete) ? match.release : ''
+    },
     /** The library's album it becomes a part of. */
-    joins(): string {
+    target(): ImportAlbumIn | null {
       const { album, library, tags } = this
-      const into = album.into?.[library]
-      const { clear, incomplete } = album.match ?? {}
+      const group = importGroup(album, library, tags)
+      if (group !== 'new' && group !== 'check') return null
       // Not known before MusicBrainz has answered.
-      if (tags === 'musicbrainz' && isSearched(album)) return ''
-      const name = tags === 'musicbrainz' && (clear || incomplete) ? into?.matched : into?.own
-      return name ? this.$t('importing.state.joins', { name }) : ''
+      if (tags === 'musicbrainz' && isSearched(album)) return null
+      const into = album.into?.[library]
+      const joined = this.release ? into?.matched : into?.own
+      return joined?.name ? joined : null
+    },
+    joins(): string {
+      return this.target ? this.$t('importing.state.joins', { name: this.target.name }) : ''
     },
     untagged(): string {
       const { untagged } = this.album

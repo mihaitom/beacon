@@ -44,6 +44,12 @@ export interface ImportAkin {
   songs?: Pick<TagFile, 'id' | 'path' | 'fields'>[]
 }
 
+/** An album of a library: no name for none, no id until a scan has read it. */
+export interface ImportAlbumIn {
+  id: string
+  name: string
+}
+
 export interface ImportAlbum {
   id: string
   /** Another one once a file in it changed. */
@@ -75,9 +81,9 @@ export interface ImportAlbum {
   /** How many of those are of better quality in the folder. */
   better: Record<string, number>
   /** The album of a library its songs would join, by the library's id: with
-   * their own tags, and with those of the match. '' for none; absent from an
-   * older library. */
-  into?: Record<string, { own: string; matched: string }>
+   * their own tags, and with those of the match. Absent from an older
+   * library. */
+  into?: Record<string, { own: ImportAlbumIn; matched: ImportAlbumIn }>
   unreadable: number
   /** How many name no title, artist or album. */
   untagged: number

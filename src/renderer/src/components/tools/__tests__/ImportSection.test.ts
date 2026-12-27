@@ -43,7 +43,7 @@ function album(id: string, change: Partial<ImportAlbum> = {}): ImportAlbum {
     untagged: 0,
     matching: 'found',
     match: {
-      release: '',
+      release: 'r1',
       clear: true,
       incomplete: false,
       doubts: [],
@@ -183,11 +183,37 @@ describe('adding', () => {
 
   it('names the album it joins with the tags it gets', async () => {
     const joins = (name: string) => t('importing.state.joins', { name })
-    await show({ albums: [album('a', { into: { 1: { own: 'Mine', matched: 'Theirs' } } })] })
+    await show({
+      albums: [
+        album('a', {
+          into: { 1: { own: { id: 'm', name: 'Mine' }, matched: { id: 't', name: 'Theirs' } } },
+        }),
+      ],
+    })
     expect(wrapper.text()).toContain(joins('Theirs'))
     await button(t('importing.tags.own'))!.trigger('click')
     expect(wrapper.text()).toContain(joins('Mine'))
     expect(wrapper.text()).not.toContain(joins('Theirs'))
+  })
+
+  it('opens to the tracks of the album it joins, one at a time', async () => {
+    const joins = (id: string) => ({ 1: { own: { id: '', name: '' }, matched: { id, name: 'X' } } })
+    await show({
+      albums: [
+        album('a', { into: joins('x') }),
+        album('b', { into: joins('y') }),
+        // Just added, and not read by a scan yet.
+        album('c', { into: joins('') }),
+      ],
+    })
+    const arrows = wrapper.findAll('[aria-expanded]')
+    expect(arrows).toHaveLength(2)
+    await arrows[0]!.trigger('click')
+    await arrows[1]!.trigger('click')
+    const open = wrapper.findAllComponents({ name: 'ImportJoinedTracks' })
+    expect(open.map((one) => one.props())).toMatchObject([{ album: 'b', into: 'y', release: 'r1' }])
+    await arrows[1]!.trigger('click')
+    expect(wrapper.findComponent({ name: 'ImportJoinedTracks' }).exists()).toBe(false)
   })
 
   it('adds only those ticked', async () => {

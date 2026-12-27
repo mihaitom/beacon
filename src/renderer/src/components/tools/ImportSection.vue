@@ -104,6 +104,8 @@
             :refused="refused[album.id]"
             :tickable="!!action"
             :ticked="ticked"
+            :open="opened === album.id"
+            @open="opened = $event ? album.id : ''"
             @tick="tick"
             @contextmenu.prevent="openMenu($event, album)"
           />
@@ -219,6 +221,8 @@ export default {
       chosen: '' as Tab | '',
       /** Where the tags of new albums come from. */
       tags: 'musicbrainz' as ImportTags,
+      /** The album whose tracks are shown. */
+      opened: '',
       sending: false,
       stopping: false,
       /** Albums are being joined, or kept apart. */

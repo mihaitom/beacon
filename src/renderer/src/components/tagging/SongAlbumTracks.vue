@@ -9,34 +9,7 @@
     <v-skeleton-loader v-else-if="!match" type="text@6" color="transparent" />
     <template v-else>
       <p v-if="about" class="text-body-small text-medium-emphasis">{{ about }}</p>
-      <ol class="album-tracks__list">
-        <li
-          v-for="track in match.tracks"
-          :key="track.id"
-          class="text-body-small album-tracks__track"
-          :class="{ 'album-tracks__track--this': track.id === option.track }"
-          :aria-current="track.id === option.track || undefined"
-        >
-          <span class="text-medium-emphasis album-tracks__number">{{ numberOf(track) }}</span>
-          <span class="album-tracks__title">{{ track.title }}</span>
-          <span class="text-medium-emphasis album-tracks__artist">
-            {{ track.artist || match.release.artist }}
-          </span>
-          <span class="album-tracks__there">
-            <v-icon
-              v-if="match.there[track.id]"
-              icon="mdi-check"
-              size="16"
-              color="success"
-              :title="$t('tagging.fit.say.there')"
-              :aria-label="$t('tagging.fit.say.there')"
-            />
-          </span>
-          <span class="text-medium-emphasis album-tracks__time">
-            {{ formatDuration(track.length || null) }}
-          </span>
-        </li>
-      </ol>
+      <track-rows :rows="rows" />
     </template>
   </div>
 </template>
@@ -47,28 +20,33 @@ import {
   describeTagError,
   loadRelease,
   type ReleaseMatch,
-  type ReleaseTrack,
   type SongOption,
   type TagFile,
 } from '@/services/connect/tagging'
 import { countryName } from '@/services/library/releaseCountries'
-import { formatDuration } from '@/services/library/songFormat'
 import { matchFile } from '@/services/library/tagEditing'
+import { releaseRows, type TrackRow } from '@/services/library/trackRows'
+import TrackRows from './TrackRows.vue'
 
 /** What else is on an album a song could be from: its tracks, with the song
  * marked and those ticked the library has. Asked for only once it is opened,
  * as MusicBrainz answers one question a second. */
 export default {
   name: 'SongAlbumTracks',
+  components: { TrackRows },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     option: { type: Object as PropType<SongOption>, required: true },
     beside: { type: Array as PropType<string[]>, default: () => [] },
   },
   data() {
-    return { match: null as ReleaseMatch | null, failure: '' }
+    return { match: null as ReleaseMatch | null, error: null as unknown }
   },
   computed: {
+    // Not put into words as it comes: closed by then, there is no $t.
+    failure(): string {
+      return this.error ? describeTagError(this.error, this.$t) : ''
+    },
     about(): string {
       const { date, country, formats, label, catalogNumber } = this.match!.release
       const from = country && countryName(country, this.$i18n.locale, this.$t)
@@ -76,20 +54,20 @@ export default {
         .filter(Boolean)
         .join(' · ')
     },
-    discs(): number {
-      return new Set(this.match?.tracks.map(({ disc }) => disc)).size
+    rows(): TrackRow[] {
+      return releaseRows(
+        this.match!,
+        ({ id }) => id === this.option.track,
+        ({ id }) => !!this.match!.there[id],
+      )
     },
   },
   created() {
     void this.load()
   },
   methods: {
-    formatDuration,
-    numberOf({ disc, number }: ReleaseTrack): string {
-      return this.discs > 1 ? `${disc}-${number}` : number
-    },
     async load(): Promise<void> {
-      this.failure = ''
+      this.error = null
       const { file, option, beside } = this
       try {
         this.match = await loadRelease({
@@ -99,7 +77,7 @@ export default {
           beside,
         })
       } catch (error) {
-        this.failure = describeTagError(error, this.$t)
+        this.error = error
       }
     },
   },
@@ -121,60 +99,5 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-}
-
-.album-tracks__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.album-tracks__track {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-
-.album-tracks__track--this {
-  background: rgba(var(--v-theme-primary), 0.14);
-  font-weight: 600;
-}
-
-.album-tracks__number {
-  flex: none;
-  min-width: 2.2em;
-  text-align: right;
-}
-
-.album-tracks__title {
-  flex: 3 1 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* A column of its own: at a glance it tells a sampler from a best-of. */
-.album-tracks__artist {
-  flex: 2 1 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* Kept free, or the columns beside it would not line up. */
-.album-tracks__there {
-  flex: none;
-  width: 16px;
-}
-
-.album-tracks__time {
-  flex: none;
-  min-width: 3em;
-  text-align: right;
-}
-
-.album-tracks__number,
-.album-tracks__time {
-  font-variant-numeric: tabular-nums;
 }
 </style>
