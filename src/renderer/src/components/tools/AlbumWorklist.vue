@@ -56,29 +56,34 @@
             class="library-search"
           />
         </div>
-        <div class="beacon-panel beacon-panel--flush">
-          <v-virtual-scroll
-            :key="group"
-            renderless
-            :items="shown"
-            :item-height="ROW_ESTIMATE"
-            :overscan="SPARE_ROWS"
-          >
-            <template #default="{ item: album, itemRef }">
-              <div :ref="itemRef">
-                <slot
-                  name="row"
-                  :album="album"
-                  :ticked="ticked.has(album.id)"
-                  :tick="(on: boolean) => tick(album.id, on)"
-                />
-              </div>
-            </template>
-          </v-virtual-scroll>
-          <p v-if="!shown.length" class="text-body-medium album-worklist__none">
-            {{ $t('importing.noHits') }}
-          </p>
-        </div>
+        <p v-if="!shown.length" class="text-body-medium">{{ $t('importing.noHits') }}</p>
+        <list-and-detail v-else :opened="opened" :current="current!.id" @close="opened = false">
+          <template #list>
+            <div class="beacon-panel beacon-panel--flush">
+              <v-virtual-scroll
+                :key="group"
+                renderless
+                :items="shown"
+                :item-height="ROW_ESTIMATE"
+                :overscan="SPARE_ROWS"
+              >
+                <template #default="{ item: album, itemRef }">
+                  <div :ref="itemRef" class="album-worklist__row">
+                    <slot
+                      name="row"
+                      :album="album"
+                      :current="album.id === current!.id"
+                      :open="() => openRow(album.id)"
+                      :ticked="ticked.has(album.id)"
+                      :tick="(on: boolean) => tick(album.id, on)"
+                    />
+                  </div>
+                </template>
+              </v-virtual-scroll>
+            </div>
+          </template>
+          <template #detail><slot name="detail" :album="current!" /></template>
+        </list-and-detail>
       </template>
     </section>
   </div>
@@ -86,6 +91,7 @@
 
 <script lang="ts">
 import type { PropType, SlotsType } from 'vue'
+import ListAndDetail from './ListAndDetail.vue'
 
 export interface WorkGroup {
   key: string
@@ -98,7 +104,7 @@ export interface WorkGroup {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Album = any
 
-const ROW_ESTIMATE = 65
+const ROW_ESTIMATE = 72
 // Beyond the screen on both sides. What stands above the list comes and goes
 // (progress, hints), which v-virtual-scroll only notices when scrolled.
 const SPARE_ROWS = 5
@@ -106,12 +112,14 @@ const SEARCH_FROM = 12
 
 /**
  * Albums something is done to many of at once, thousands if need be: one
- * group at a time, a search, a tick at each, and only the rows on screen.
+ * group at a time, a search, a tick at each, and only the rows on screen, with
+ * all about the current one beside them.
  * What is done to them is its user's (ImportSection.vue, TagBulkView.vue),
  * which gets those ticked and those shown.
  */
 export default {
   name: 'AlbumWorklist',
+  components: { ListAndDetail },
   props: {
     label: { type: String, required: true },
     tabs: { type: Array as PropType<WorkGroup[]>, required: true },
@@ -129,10 +137,27 @@ export default {
     beside: object
     controls: { picked: Album[]; shown: Album[] }
     instead: object
-    row: { album: Album; ticked: boolean; tick: (on: boolean) => void }
+    row: {
+      album: Album
+      current: boolean
+      open: () => void
+      ticked: boolean
+      tick: (on: boolean) => void
+    }
+    detail: { album: Album }
   }>,
   data() {
-    return { ROW_ESTIMATE, SPARE_ROWS, words: '' as string | null, ticked: new Set<string>() }
+    return {
+      ROW_ESTIMATE,
+      SPARE_ROWS,
+      words: '' as string | null,
+      ticked: new Set<string>(),
+      /** The album clicked last, and where it stood in the list. */
+      row: '',
+      at: 0,
+      /** Its detail was asked for, in a window too narrow for both. */
+      opened: false,
+    }
   },
   computed: {
     searchable(): boolean {
@@ -143,6 +168,12 @@ export default {
       const words = this.searchable ? (this.words ?? '').trim().toLocaleLowerCase() : ''
       if (!words) return albums
       return albums.filter((album) => this.textOf(album).toLocaleLowerCase().includes(words))
+    },
+    /** The one with its detail beside it. Once it has left the list, the one
+     * that took its place. */
+    current(): Album | undefined {
+      const { shown } = this
+      return shown.find(({ id }) => id === this.row) ?? shown[Math.min(this.at, shown.length - 1)]
     },
     /** Also those the search hides: what is done must not turn from them to
      * whatever is shown. */
@@ -157,9 +188,22 @@ export default {
     group() {
       this.clear()
       this.words = ''
+      this.row = ''
+      this.at = 0
+      this.opened = false
+    },
+    shown(shown: Album[]) {
+      const at = shown.findIndex(({ id }) => id === this.row)
+      if (at >= 0) this.at = at
+      else this.opened = false
     },
   },
   methods: {
+    openRow(id: string): void {
+      this.row = id
+      this.at = this.shown.findIndex((album) => album.id === id)
+      this.opened = true
+    },
     clear(): void {
       this.ticked = new Set()
     },
@@ -234,16 +278,13 @@ export default {
   gap: 8px 24px;
 }
 
-/* The rows' ticks stand below this one. */
-.album-worklist__all {
-  margin-inline-start: 13px;
-}
-
 .album-worklist__all {
   flex: none;
 }
 
-.album-worklist__none {
-  padding: 18px;
+/* Each row is alone in the box it is measured by. Not a border: the panel's
+ * edge clips it under the last one. */
+.album-worklist__row {
+  box-shadow: 0 1px var(--beacon-hairline);
 }
 </style>

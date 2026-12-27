@@ -13,14 +13,15 @@
 
 <script lang="ts">
 import TrackRows from '@/components/tagging/TrackRows.vue'
+import { SETTLED_MS } from '@/components/tools/settled'
 import { describeImportError, getImportAlbum } from '@/services/connect/importing'
 import { loadRelease, readTags } from '@/services/connect/tagging'
 import { matchFile } from '@/services/library/tagEditing'
 import { joinedRows, releaseRows, type TrackRow } from '@/services/library/trackRows'
 
 /** The library's album that one in the import folder becomes a part of: its
- * tracks, with the new songs marked. Asked for only once it is opened, as
- * MusicBrainz answers one question a second. */
+ * tracks, with the new songs marked. Asked for only once it is looked at,
+ * as MusicBrainz answers one question a second. */
 export default {
   name: 'ImportJoinedTracks',
   components: { TrackRows },
@@ -34,7 +35,11 @@ export default {
     release: { type: String, default: '' },
   },
   data() {
-    return { rows: null as TrackRow[] | null, error: null as unknown }
+    return {
+      rows: null as TrackRow[] | null,
+      error: null as unknown,
+      timer: undefined as ReturnType<typeof setTimeout> | undefined,
+    }
   },
   computed: {
     // Not put into words as it comes: closed by then, there is no $t.
@@ -43,7 +48,10 @@ export default {
     },
   },
   created() {
-    void this.load()
+    this.timer = setTimeout(() => void this.load(), SETTLED_MS)
+  },
+  beforeUnmount() {
+    clearTimeout(this.timer)
   },
   methods: {
     async load(): Promise<void> {
@@ -84,12 +92,6 @@ export default {
 </script>
 
 <style scoped>
-.joined-tracks {
-  /* Under the text of the row, beside its tick and cover. */
-  padding: 4px 18px 12px 100px;
-  box-shadow: 0 1px var(--beacon-hairline);
-}
-
 .joined-tracks__failure {
   display: flex;
   flex-wrap: wrap;

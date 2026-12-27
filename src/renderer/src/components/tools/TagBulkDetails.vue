@@ -1,5 +1,13 @@
 <template>
   <div class="bulk-details">
+    <header>
+      <h3 class="text-title-large bulk-details__title">
+        {{ album.name || $t('tagging.unnamed') }}
+      </h3>
+      <p class="text-body-medium text-medium-emphasis">{{ bulkLine(album, $t, $n) }}</p>
+    </header>
+    <p v-if="refusal" class="text-body-medium text-error">{{ refusal }}</p>
+    <p v-if="stage" class="text-body-medium">{{ stage }}</p>
     <dl class="bulk-details__sides">
       <div class="bulk-details__side">
         <dt class="eyebrow-label">{{ $t('tagging.bulk.yours') }}</dt>
@@ -25,13 +33,14 @@
       </div>
     </dl>
     <div v-if="reasons.length" class="bulk-details__about">
-      <h3 class="eyebrow-label">{{ $t('tagging.bulk.against') }}</h3>
+      <p class="eyebrow-label">{{ $t('tagging.bulk.against') }}</p>
       <ul class="text-body-small bulk-details__reasons">
         <li v-for="reason in reasons" :key="reason">{{ reason }}</li>
       </ul>
     </div>
     <p v-if="changes" class="text-body-small">
       {{ $t('tagging.bulk.changes', { fields: changes }) }}
+      <template v-if="inSongs">({{ inSongs }})</template>
     </p>
     <div class="bulk-details__buttons">
       <v-btn
@@ -39,13 +48,23 @@
         :to="{ name: 'tag-songs', params: { id: album.id } }"
         variant="text"
         rounded="pill"
-        size="small"
         class="bulk-details__single"
       >
         {{ $t('tagging.single.title') }}
       </v-btn>
-      <v-btn :to="page" variant="tonal" rounded="pill" size="small" class="bulk-details__page">
+      <v-btn :to="page" variant="tonal" rounded="pill" class="bulk-details__page">
         {{ $t('tagging.bulk.openPage') }}
+      </v-btn>
+      <v-btn
+        v-if="splittable"
+        variant="text"
+        rounded="pill"
+        prepend-icon="mdi-call-split"
+        class="bulk-details__split"
+        :disabled="busy"
+        @click="$emit('split')"
+      >
+        {{ $t('tagging.bulk.split') }}
       </v-btn>
     </div>
   </div>
@@ -55,9 +74,17 @@
 import type { PropType } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { getBulkRelease, type BulkAlbum, type BulkMode } from '@/services/connect/tagBulk'
-import { tagFieldLabel, type ReleaseCandidate } from '@/services/connect/tagging'
+import type { ReleaseCandidate } from '@/services/connect/tagging'
+import {
+  bulkAgainst,
+  bulkChanges,
+  bulkInSongs,
+  bulkLine,
+  bulkRefusal,
+  bulkStage,
+} from '@/services/library/bulkTelling'
 import { releaseTypeName } from '@/services/library/releaseTypes'
-import { groupsOf } from '@/services/library/tagEditing'
+import { SETTLED_MS } from './settled'
 
 /** An album of the run beside what was found for it, everything that speaks
  * against that, and what would change. */
@@ -66,14 +93,49 @@ export default {
   props: {
     album: { type: Object as PropType<BulkAlbum>, required: true },
     mode: { type: String as PropType<BulkMode>, required: true },
-    /** Where it can be looked at song by song. */
-    page: { type: Object as PropType<RouteLocationRaw>, required: true },
-    reasons: { type: Array as PropType<string[]>, default: () => [] },
+    /** Something is being written or sent. */
+    busy: { type: Boolean, default: false },
   },
+  emits: { split: () => true },
   data() {
-    return { release: null as ReleaseCandidate | null, loading: false, failed: false }
+    return {
+      release: null as ReleaseCandidate | null,
+      loading: false,
+      failed: false,
+      timer: undefined as ReturnType<typeof setTimeout> | undefined,
+    }
   },
   computed: {
+    refusal(): string {
+      return bulkRefusal(this.album, this.$t)
+    },
+    stage(): string {
+      return bulkStage(this.album, this.mode, this.$t)
+    },
+    reasons(): string[] {
+      return bulkAgainst(this.album, this.mode, this.$t, this.$n)
+    },
+    inSongs(): string {
+      return bulkInSongs(this.album, this.mode, this.$t, this.$n)
+    },
+    /** Where it can be looked at song by song. */
+    page(): RouteLocationRaw {
+      const { album, mode } = this
+      // Once written they are one album, and the others are gone.
+      const others =
+        album.state === 'written'
+          ? []
+          : (album.parts ?? []).map(({ id }) => id).filter((id) => id !== album.id)
+      const query = {
+        ...(mode === 'all' ? { mode } : {}),
+        ...(others.length ? { with: others } : {}),
+      }
+      return { name: 'tag-album', params: { id: album.id }, query }
+    },
+    splittable(): boolean {
+      const { parts, state } = this.album
+      return (parts?.length ?? 0) > 1 && (state === 'found' || state === 'failed')
+    },
     /** Whose songs may be from somewhere else: nothing sure was found. */
     searched(): boolean {
       const { state, clear } = this.album
@@ -94,25 +156,32 @@ export default {
     /** What a match would change; nothing to say once that is done. */
     changes(): string {
       const { album, mode } = this
-      if (album.state !== 'found') return ''
-      const names = groupsOf(album[mode].fields).map((field) => tagFieldLabel(field, this.$t))
-      if (album[mode].cover) names.push(this.$t('tagging.cover.title'))
-      return names.join(', ')
+      return album.state === 'found' ? bulkChanges(album, mode, this.$t).join(', ') : ''
     },
   },
   watch: {
-    'album.release': { immediate: true, handler: 'load' },
+    'album.release': {
+      immediate: true,
+      handler(release: string): void {
+        clearTimeout(this.timer)
+        this.release = null
+        this.failed = false
+        this.loading = Boolean(release)
+        // Not for each one the arrow keys pass by.
+        if (release) this.timer = setTimeout(() => void this.load(), SETTLED_MS)
+      },
+    },
+  },
+  beforeUnmount() {
+    clearTimeout(this.timer)
   },
   methods: {
+    bulkLine,
     songs(n: number): string {
       return this.$t('tagging.match.songCount', { n: this.$n(n) }, n)
     },
     async load(): Promise<void> {
       const { id, release } = this.album
-      this.release = null
-      this.failed = false
-      this.loading = Boolean(release)
-      if (!release) return
       const still = (): boolean => this.album.id === id && this.album.release === release
       try {
         const found = await getBulkRelease(id)
@@ -132,7 +201,11 @@ export default {
 .bulk-details {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
+}
+
+.bulk-details__title {
+  overflow-wrap: anywhere;
 }
 
 .bulk-details__sides {
@@ -168,7 +241,8 @@ export default {
 }
 
 /* What is mostly wanted comes first. */
-.bulk-details__single {
+.bulk-details__single,
+.bulk-details__split {
   order: 1;
 }
 </style>

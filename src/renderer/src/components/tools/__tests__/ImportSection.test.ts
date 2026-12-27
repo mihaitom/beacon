@@ -206,14 +206,14 @@ describe('adding', () => {
         album('c', { into: joins('') }),
       ],
     })
-    const arrows = wrapper.findAll('[aria-expanded]')
-    expect(arrows).toHaveLength(2)
-    await arrows[0]!.trigger('click')
-    await arrows[1]!.trigger('click')
-    const open = wrapper.findAllComponents({ name: 'ImportJoinedTracks' })
-    expect(open.map((one) => one.props())).toMatchObject([{ album: 'b', into: 'y', release: 'r1' }])
-    await arrows[1]!.trigger('click')
-    expect(wrapper.findComponent({ name: 'ImportJoinedTracks' }).exists()).toBe(false)
+    const joined = () => wrapper.findAllComponents({ name: 'ImportJoinedTracks' })
+    const rows = wrapper.findAll('[data-list-row]')
+    await rows[1]!.trigger('click')
+    expect(joined().map((one) => one.props())).toMatchObject([
+      { album: 'b', into: 'y', release: 'r1' },
+    ])
+    await rows[2]!.trigger('click')
+    expect(joined()).toHaveLength(0)
   })
 
   it('adds only those ticked', async () => {
@@ -431,7 +431,7 @@ describe('listening', () => {
       albums: [album('a', { folders: ['one', 'two'] }), album('b', { state: 'reading' })],
     })
     const row = (name: string) =>
-      wrapper.findAll('.work-row').find((found) => found.text().includes(name))!
+      wrapper.findAll('.list-row').find((found) => found.text().includes(name))!
     ;(wrapper.vm.$refs.menu as typeof menu).open = menu.open
     await row('Album a').trigger('contextmenu')
     expect(menu.open.mock.calls[0]![1]).toMatchObject({

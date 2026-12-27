@@ -119,3 +119,20 @@ it('stays silent when the page was left meanwhile', async () => {
   expect(play).not.toHaveBeenCalled()
   window.location.hash = ''
 })
+
+it('shows which album is playing, also in a row drawn anew', async () => {
+  const playback = usePlaybackStore()
+  playback.startPreview = vi.fn(async (songs: Song[]) => {
+    playback.preview = { songs, picks: [1], index: 0, resumeAt: 0, whole: true }
+  })
+  const load = async () => [{ id: 's1' }, { id: 's2' }] as Song[]
+  const show = (songId: string) =>
+    mount(ListenButton, {
+      props: { songId, name: 'A', load },
+      global: { plugins: [vuetify, i18n] },
+    })
+  await show('album').find('button').trigger('click')
+  await flushPromises()
+  expect(show('album').attributes('title')).toBe(i18n.global.t('library.previewStop'))
+  expect(show('other').attributes('title')).toBe(i18n.global.t('library.preview'))
+})

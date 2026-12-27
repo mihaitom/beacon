@@ -710,7 +710,7 @@ export default {
           'Estas coincidencias son seguras, aunque a algunos álbumes les falten canciones. No se escribe nada hasta que lo confirmes.',
         join: 'Partes de un álbum que MusicBrainz encontró juntas. Reciben los mismos datos del álbum, también donde ahora hay otros. Al deshacerlo se vuelven a separar.',
         check:
-          'Despliega un álbum para ver qué habla en contra o selecciona los que son correctos de todos modos.',
+          'Haz clic en un álbum para ver qué habla en contra o selecciona los que son correctos de todos modos.',
         loose:
           'Estas canciones están juntas, pero no son de un mismo álbum. Beacon puede buscar cada una por separado.',
         failed: 'El motivo aparece junto al álbum.',
@@ -1137,6 +1137,7 @@ export default {
     },
   },
   importing: {
+    albumThen: 'El álbum después',
     copyPath: 'Copiar la ruta',
     title: 'Importar',
     add: 'Añadir a la biblioteca',

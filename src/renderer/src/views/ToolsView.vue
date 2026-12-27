@@ -192,6 +192,7 @@ export default {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 24px 24px 32px;
+  --list-detail-top: 12px;
 }
 
 /* A list of rows stretched over a wide screen puts what is said about an
@@ -243,6 +244,7 @@ export default {
     position: static;
     overflow: visible;
     padding: 0;
+    --list-detail-top: calc(var(--v-layout-top, 0px) + 12px);
   }
 }
 </style>

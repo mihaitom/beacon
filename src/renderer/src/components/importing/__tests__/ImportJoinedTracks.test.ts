@@ -31,7 +31,8 @@ async function show(release = '') {
     props: { album: 'x', library: 1, into: 'y', release },
     global: { plugins: [createVuetify({ components }), i18n] },
   })
-  await flushPromises()
+  // It waits a moment for whoever only passes by.
+  await vi.waitFor(() => expect(wrapper.attributes('aria-busy')).toBe('false'))
   return wrapper
 }
 

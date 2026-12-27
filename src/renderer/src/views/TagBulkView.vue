@@ -104,16 +104,25 @@
             </v-btn>
           </template>
         </template>
-        <template #row="{ album, ticked, tick }">
+        <template #row="{ album, current, open: show, ticked, tick }">
           <tag-bulk-row
             :album="album"
             :mode="mode"
             :tickable="acts"
             :ticked="ticked"
-            :busy="writing || sending"
+            :current="current"
+            @open="show"
             @tick="tick"
-            @split="split(album)"
             @contextmenu.prevent="openMenu($event, album.id)"
+          />
+        </template>
+        <template #detail="{ album }">
+          <tag-bulk-details
+            :key="album.id"
+            :album="album"
+            :mode="mode"
+            :busy="writing || sending"
+            @split="split(album)"
           />
         </template>
       </album-worklist>
@@ -137,6 +146,7 @@ import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
 import AlbumWorklist, { type WorkGroup } from '@/components/tools/AlbumWorklist.vue'
+import TagBulkDetails from '@/components/tools/TagBulkDetails.vue'
 import TagBulkProgress from '@/components/tools/TagBulkProgress.vue'
 import TagBulkRow from '@/components/tools/TagBulkRow.vue'
 import {
@@ -181,6 +191,7 @@ export default {
     EmptyState,
     LibraryItemMenu,
     SegmentedControl,
+    TagBulkDetails,
     TagBulkProgress,
     TagBulkRow,
     TagHardlinks,
@@ -424,16 +435,19 @@ export default {
   flex-direction: column;
   gap: 20px;
   height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px));
+  /* v-virtual-scroll measures how far down its list begins from here. */
+  position: relative;
   padding: 16px 24px 32px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  --list-detail-top: 12px;
 }
 
 /* A column with a height would squeeze the list rather than scroll. */
 .tag-bulk > * {
   flex: none;
   width: 100%;
-  max-width: 1200px;
+  max-width: 1400px;
 }
 
 .tag-bulk__head {

@@ -329,10 +329,12 @@ cover, which plays it and always shows the headphones, then the name, a line of
 details and a line for what is special about it, and a tick at the end where an
 entry can be left out. It has no arrow and no buttons: a click shows the
 detail, and what can be done is there. Deciding about one goes on to the next
-undecided one. Arrow keys go through the list, space plays. Sorting an artist's
-songs (`views/SortArtistView.vue`) is built this way; the other lists here
-follow, and until then use `WorkRow.vue`, for an album and a song alike, with
-its actions at the end: an icon alone only where it is as plain as the bin.
+undecided one. Arrow keys go through the list, space plays; what a detail has to
+load waits until an entry is settled on (`settled.ts`). Sorting an artist's songs
+(`views/SortArtistView.vue`), the matches of many albums and the import are built
+this way. The lists that are not yet use `WorkRow.vue`, for an album and a song
+alike, with its actions at the end: an icon alone only where it is as plain as
+the bin.
 The tool is part of the address (`/tools/missing`), every tool stays mounted, and a tab carries a count of
 what waits on its tool, so there is a reason to open it without opening it
 first.
@@ -375,17 +377,17 @@ import folder. It shows one group at a time, by what there is to do about its
 albums, picked with chips that carry a count: a first import can be thousands
 of albums, and five lists below each other were too much to start with. Each
 group has one filled button that acts on all of it or on what is ticked, and
-says how many that is. A row has no buttons: a tick, the album, and in a few
-words what sets it apart ("8 new, 4 already there"), the whole of it a link to
-the album's page. The list is virtual, on the page's own scroll. On that page a
+says how many that is. A row says in a few words what sets the album apart
+("8 new, 4 already there"); beside the list are the reasons one by one, the
+tracks of the album it joins, and the way to its page. On that page a
 song the library has says under its row how the two files compare, with a tick
 to replace the old one; what Beacon suggests is in `primary`, never ticked by
 itself.
 
 A list for acting on many albums is `components/tools/AlbumWorklist.vue` with
-`WorkRow.vue`, for the import and for what a search at MusicBrainz found alike
+`ListRow.vue`, for the import and for what a search at MusicBrainz found alike
 (`views/TagBulkView.vue`): groups as chips, one filled button that names its
-count, ticks, search, a virtual list. A choice that sorts the albums into other
+count, ticks, search, a virtual list on the page's own scroll, the detail beside it. A choice that sorts the albums into other
 groups sits beside the chips. Doubtful ones are never part of "all". On the
 overview's covers the ticks show on hover, on focus and once one is set, and
 always on touch.

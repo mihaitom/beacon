@@ -67,7 +67,10 @@ const open = (group: string) =>
     .find((chip) => chip.text().startsWith(t(`tagging.bulk.groups.${group}`)))!
     .trigger('click')
     .then(flushPromises)
-const expand = () => wrapper.find('.work-row__album').trigger('click').then(flushPromises)
+const rows = () => wrapper.findAll('[data-list-row]')
+const expand = (n = 0) => rows()[n]!.trigger('click').then(flushPromises)
+/** What the detail beside the list is about. */
+const about = () => wrapper.find('.bulk-details h3').text()
 const tick = (name: string) =>
   wrapper.find(`input[aria-label="${t('importing.pick', { name })}"]`).setValue(true)
 
@@ -244,7 +247,7 @@ describe('writing', () => {
   })
 })
 
-describe('an album opened', () => {
+describe('the album beside the list', () => {
   const doubts = [
     { kind: 'score' as const, have: 65, of: 100 },
     { kind: 'pairs' as const, have: 10, of: 11 },
@@ -252,7 +255,7 @@ describe('an album opened', () => {
   const said = ({ kind, have, of }: (typeof doubts)[number]) =>
     t(`importing.doubt.${kind}`, { have: String(have), of: String(of) }, have)
 
-  it('shows the match and all that speaks against it, closed only what weighs most', async () => {
+  it('shows the match and all that speaks against it, its row only what weighs most', async () => {
     vi.mocked(getBulkRelease).mockResolvedValue({
       title: 'The Match',
       artist: 'Band',
@@ -262,29 +265,39 @@ describe('an album opened', () => {
       trackCount: 13,
     } as never)
     await show([bulkAlbum('a', { clear: false, doubts })])
-    expect(wrapper.text()).toContain(said(doubts[1]!))
-    expect(wrapper.text()).not.toContain(said(doubts[0]!))
-    expect(getBulkRelease).not.toHaveBeenCalled()
-    await expand()
+    expect(rows()[0]!.text()).toContain(said(doubts[1]!))
+    expect(rows()[0]!.text()).not.toContain(said(doubts[0]!))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('The Match'))
     expect(getBulkRelease).toHaveBeenCalledWith('a')
-    expect(wrapper.text()).toContain('The Match')
-    expect(wrapper.text()).toContain(said(doubts[0]!))
+    expect(wrapper.find('.bulk-details').text()).toContain(said(doubts[0]!))
   })
 
-  it('closes for the next one that takes its row', async () => {
-    await show([bulkAlbum('a', { clear: false, doubts }), bulkAlbum('b', { clear: false, doubts })])
-    await expand()
-    expect(wrapper.find('.bulk-details').exists()).toBe(true)
-    useTagBulkStore().run = bulkRun([bulkAlbum('b', { clear: false, doubts })])
+  it('asks for no match the arrow keys only pass by', async () => {
+    await show(['a', 'b', 'c'].map((id) => bulkAlbum(id)))
+    await rows()[0]!.trigger('keydown', { key: 'ArrowDown' })
+    await rows()[1]!.trigger('keydown', { key: 'ArrowDown' })
+    expect(about()).toBe('Album c')
+    await vi.waitFor(() => expect(getBulkRelease).toHaveBeenCalled())
+    expect(vi.mocked(getBulkRelease).mock.calls).toEqual([['c']])
+  })
+
+  it('makes way for the one that takes its place once it is done', async () => {
+    const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map((id) => bulkAlbum(id))
+    await show([a!, b!, c!, d!, e!])
+    await expand(2)
+    // One before it goes first, so its place is another one.
+    useTagBulkStore().run = bulkRun([b!, c!, d!, e!])
     await flushPromises()
-    expect(wrapper.find('.bulk-details').exists()).toBe(false)
+    expect(about()).toBe('Album c')
+    useTagBulkStore().run = bulkRun([b!, { ...c!, state: 'written' }, d!, e!])
+    await flushPromises()
+    expect(about()).toBe('Album d')
   })
 
   it('says when the match cannot be read', async () => {
     vi.mocked(getBulkRelease).mockRejectedValue(new Error('gone'))
     await show([bulkAlbum('a', { clear: false, doubts })])
-    await expand()
-    expect(wrapper.text()).toContain(t('tagging.bulk.matchUnread'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain(t('tagging.bulk.matchUnread')))
   })
 })
 
@@ -344,7 +357,7 @@ describe('parts of one album', () => {
 
   it('can be separated, but not while something is written', async () => {
     await show([joined])
-    const split = () => wrapper.find(`button[title="${t('tagging.bulk.split')}"]`)
+    const split = () => wrapper.find('.bulk-details__split')
     await split().trigger('click')
     await flushPromises()
     expect(calls.split).toHaveBeenCalledWith('j')

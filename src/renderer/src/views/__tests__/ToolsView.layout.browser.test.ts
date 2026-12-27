@@ -46,7 +46,9 @@ const pane = () => wrapper.find('.tools-view__pane:not([style*="none"])').elemen
 
 /** Whether rows cover the list, from its top on screen to the end of the page. */
 function covered(): boolean {
-  const rows = wrapper.findAll('.work-row').map(({ element }) => element.getBoundingClientRect())
+  const rows = wrapper
+    .findAll('.list-detail__list .list-row')
+    .map(({ element }) => element.getBoundingClientRect())
   if (!rows.length) return false
   const list = wrapper.find('.beacon-panel--flush').element.getBoundingClientRect()
   const border = 2

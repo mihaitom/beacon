@@ -712,7 +712,7 @@ export default {
           'Queste corrispondenze sono sicure, anche se ad alcuni album mancano brani. Non viene scritto nulla prima della tua conferma.',
         join: 'Parti di un album che MusicBrainz ha trovato insieme. Ricevono gli stessi dati dell’album, anche dove ora ce ne sono altri. Annullando si separano di nuovo.',
         check:
-          'Espandi un album per vedere cosa parla contro, o seleziona quelli che vanno bene comunque.',
+          'Fai clic su un album per vedere cosa parla contro, o seleziona quelli che vanno bene comunque.',
         loose:
           'Questi brani sono insieme, ma non vengono da un unico album. Beacon può cercarli uno per uno.',
         failed: 'Il motivo è accanto all’album.',
@@ -1132,6 +1132,7 @@ export default {
     },
   },
   importing: {
+    albumThen: 'L’album dopo',
     copyPath: 'Copia il percorso',
     title: 'Importa',
     add: 'Aggiungi alla libreria',

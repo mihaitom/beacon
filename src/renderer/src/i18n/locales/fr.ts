@@ -710,7 +710,7 @@ export default {
           'Ces résultats sont sûrs, même s’il manque des morceaux à certains albums. Rien n’est écrit avant ta confirmation.',
         join: 'Des parties d’un album que MusicBrainz a trouvées ensemble. Elles reçoivent les mêmes informations d’album, même là où il y en a d’autres. Annuler les sépare à nouveau.',
         check:
-          'Déplie un album pour voir ce qui parle contre, ou sélectionne ceux qui conviennent quand même.',
+          'Clique sur un album pour voir ce qui parle contre, ou sélectionne ceux qui conviennent quand même.',
         loose:
           'Ces morceaux sont rangés ensemble, mais ne viennent pas d’un même album. Beacon peut chercher chacun séparément.',
         failed: 'La raison est indiquée à côté de l’album.',
@@ -1136,6 +1136,7 @@ export default {
     },
   },
   importing: {
+    albumThen: 'L’album ensuite',
     copyPath: 'Copier le chemin',
     title: 'Importer',
     add: 'Ajouter à la bibliothèque',

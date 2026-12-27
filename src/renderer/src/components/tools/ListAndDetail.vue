@@ -28,6 +28,12 @@
 </template>
 
 <script lang="ts">
+function scrollerOf(element: HTMLElement): Element {
+  for (let at = element.parentElement; at; at = at.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at
+  return document.scrollingElement ?? document.documentElement
+}
+
 /** A list of ListRow with all about the current one beside it. Where that is
  * too narrow there is one of them at a time: the detail once `opened`. */
 export default {
@@ -38,25 +44,34 @@ export default {
     current: { type: String, default: '' },
   },
   emits: { close: () => true },
+  data() {
+    return { left: 0 }
+  },
   watch: {
     async opened(opened: boolean): Promise<void> {
-      await this.$nextTick()
       const { list, detail } = this.$refs as Record<string, HTMLElement>
+      const page = scrollerOf(list!)
+      // Read before the page gets shorter. A long list has only the rows on
+      // screen, so it takes the place to find the row again.
+      if (opened) this.left = page.scrollTop
+      await this.$nextTick()
       if (opened && !this.shows(list!)) {
         detail!.focus({ preventScroll: true })
         detail!.scrollIntoView?.({ block: 'start' })
       } else if (!opened && !this.shows(detail!)) {
-        const row = this.row()
-        row?.focus({ preventScroll: true })
-        row?.scrollIntoView?.({ block: 'center' })
+        page.scrollTop = this.left
+        await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
+        this.row()?.focus({ preventScroll: true })
+        this.row()?.scrollIntoView?.({ block: 'nearest' })
       }
     },
     async current(): Promise<void> {
       await this.$nextTick()
       const { list, detail } = this.$refs as Record<string, HTMLElement>
-      detail!.scrollTop = 0
+      if (!detail) return
+      detail.scrollTop = 0
       if (this.shows(list!)) this.row()?.scrollIntoView?.({ block: 'nearest' })
-      else detail!.scrollIntoView?.({ block: 'start' })
+      else detail.scrollIntoView?.({ block: 'start' })
     },
   },
   methods: {
@@ -64,7 +79,9 @@ export default {
       return getComputedStyle(pane).display !== 'none'
     },
     row(): HTMLElement | null {
-      return (this.$refs.list as HTMLElement).querySelector('[data-list-row][aria-current]')
+      // Gone once the page was left meanwhile.
+      const list = this.$refs.list as HTMLElement | null
+      return list?.querySelector<HTMLElement>('[data-list-row][aria-current]') ?? null
     },
     step(event: KeyboardEvent, by: number): void {
       const rows = [
@@ -102,11 +119,12 @@ export default {
 /* Stays beside a long list; one longer than the window scrolls by itself. */
 .list-detail__detail {
   position: sticky;
-  top: calc(var(--v-layout-top, 0px) + 12px);
+  /* A page that scrolls by itself begins below the bar: it sets its own. */
+  top: var(--list-detail-top, calc(var(--v-layout-top, 0px) + 12px));
   max-height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px) - 96px);
   overflow-y: auto;
   outline: none;
-  scroll-margin: calc(var(--v-layout-top, 0px) + 12px) 0 80px;
+  scroll-margin: var(--list-detail-top, calc(var(--v-layout-top, 0px) + 12px)) 0 80px;
 }
 
 .list-detail__back {

@@ -19,19 +19,24 @@
 </template>
 
 <script lang="ts">
-import type { PropType } from 'vue'
+import { shallowReactive, type PropType } from 'vue'
 import { emitter } from '@/emitter'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
 import { loadForPreview } from '@/services/playback/previewLoading'
 import { usePlaybackStore } from '@/stores/playback'
 import type { Song } from '@/types/library'
 
+/** What was started last. An album's songs are only known once loaded, and its
+ * row in a long list comes and goes with the scrolling. */
+const started = shallowReactive({ by: '', songs: [] as string[] })
+
 /** Plays an excerpt of one song, or of a few of many, over the queue, which
  * waits; a second click ends it. */
 export default {
   name: 'ListenButton',
   props: {
-    /** As the player knows it, to tell whether it is the one playing. */
+    /** As the player knows it, to tell whether it is the one playing. Of an
+     * album its own id will do. */
     songId: { type: [String, Array] as PropType<string | string[]>, required: true },
     name: { type: String, required: true },
     load: { type: Function as PropType<() => Promise<Song[]>>, required: true },
@@ -49,7 +54,9 @@ export default {
     playing(): boolean {
       const playback = usePlaybackStore()
       const { preview, currentSong } = playback
-      return !!preview && !!currentSong && [this.songId].flat().includes(currentSong.id)
+      if (!preview || !currentSong) return false
+      const songs = started.by === String(this.songId) ? started.songs : []
+      return [this.songId, songs].flat().includes(currentSong.id)
     },
   },
   methods: {
@@ -57,9 +64,12 @@ export default {
       if (this.playing) return usePlaybackStore().endPreview()
       if (this.loading) return
       this.loading = true
+      // A row can be given another album meanwhile.
+      const by = String(this.songId)
       try {
         const songs = await loadForPreview(this.load)
         if (!songs?.length) return
+        Object.assign(started, { by, songs: songs.map(({ id }) => id) })
         const playback = usePlaybackStore()
         await (songs.length > 1 ? playback.startPreview(songs) : playback.startTracksPreview(songs))
       } catch (error) {

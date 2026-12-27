@@ -702,7 +702,7 @@ export default {
           'These matches are sure, even where songs of an album are missing. Nothing is written before you confirm.',
         join: 'Parts of one album that MusicBrainz found together. They get the same album details, also where they have others now. Undoing it separates them again.',
         check:
-          'Expand an album to see what speaks against it, or select those that are right anyway.',
+          'Click an album to see what speaks against it, or select those that are right anyway.',
         loose:
           'These songs are filed together but are not from one album. Beacon can look for each of them by itself.',
         failed: 'The reason is beside each album.',
@@ -1118,6 +1118,7 @@ export default {
     },
   },
   importing: {
+    albumThen: 'The album afterwards',
     copyPath: 'Copy path',
     title: 'Import',
     add: 'Add to library',

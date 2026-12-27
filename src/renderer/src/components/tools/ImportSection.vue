@@ -81,7 +81,7 @@
             </v-btn>
           </template>
         </template>
-        <template #row="{ album, ticked, tick }">
+        <template #row="{ album, current: isCurrent, open: show, ticked, tick }">
           <div v-if="blocks.has(album.id)" class="import-section__block">
             <p class="text-title-small">
               {{ $t('importing.parts.block', { n: $n(blocks.get(album.id)!) }) }}
@@ -101,40 +101,44 @@
             :album="album"
             :library="library"
             :tags="tags"
-            :refused="refused[album.id]"
+            :refusal="refusalOf(album)"
+            :current="isCurrent"
             :tickable="!!action"
             :ticked="ticked"
-            :open="opened === album.id"
-            @open="opened = $event ? album.id : ''"
+            @open="show"
             @tick="tick"
             @contextmenu.prevent="openMenu($event, album)"
           />
         </template>
+        <template #detail="{ album }">
+          <import-album-detail
+            :album="album"
+            :library="library"
+            :tags="tags"
+            :refusal="refusalOf(album)"
+          />
+        </template>
         <template #instead>
-          <ul class="beacon-panel beacon-panel--flush import-section__list">
-            <li
+          <div class="beacon-panel beacon-panel--flush">
+            <list-row
               v-for="entry in folder.taken"
               :key="`${entry.id}@${entry.at}`"
-              class="import-section__taken"
+              :name="entry.name || $t('tagging.unnamed')"
+              :line="takenLine(entry)"
+              :state="when(entry.at)"
+              :hears="entry.albumId"
+              :load="entry.albumId ? () => albumSongs([entry.albumId]) : null"
               @contextmenu.prevent="openTaken($event, entry.albumId)"
             >
-              <div class="import-section__text">
-                <component
-                  :is="entry.albumId ? 'router-link' : 'span'"
-                  v-bind="
-                    entry.albumId
-                      ? { to: { name: 'album-detail', params: { id: entry.albumId } } }
-                      : {}
-                  "
-                  class="import-section__name"
-                >
-                  {{ entry.name || $t('tagging.unnamed') }}
-                </component>
-                <p class="text-body-small text-medium-emphasis">{{ takenLine(entry) }}</p>
-              </div>
-              <span class="text-body-small text-medium-emphasis">{{ when(entry.at) }}</span>
-            </li>
-          </ul>
+              <router-link
+                v-if="entry.albumId"
+                :to="{ name: 'album-detail', params: { id: entry.albumId } }"
+                class="text-body-small import-section__open"
+              >
+                {{ $t('tools.sort.openAlbum') }}
+              </router-link>
+            </list-row>
+          </div>
           <p v-if="folder.kept" class="text-body-small text-medium-emphasis">
             {{ $t('importing.kept', { n: $n(folder.kept) }, folder.kept) }}
           </p>
@@ -159,12 +163,14 @@ import AskDialog, { type Question } from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import AlbumWorklist, { type WorkGroup } from './AlbumWorklist.vue'
+import ListRow from './ListRow.vue'
 import ToolProgress from './ToolProgress.vue'
+import ImportAlbumDetail from '@/components/importing/ImportAlbumDetail.vue'
 import ImportAlbumRow from '@/components/importing/ImportAlbumRow.vue'
 import ImportCompareDialog from '@/components/importing/ImportCompareDialog.vue'
 import ImportItemMenu from '@/components/importing/ImportItemMenu.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
-import { waitingAlbumSongs } from '@/services/library/listening'
+import { albumSongs, waitingAlbumSongs } from '@/services/library/listening'
 import ImportLibrarySelect from '@/components/importing/ImportLibrarySelect.vue'
 import {
   describeImportError,
@@ -208,11 +214,13 @@ export default {
     AlbumWorklist,
     AskDialog,
     EmptyState,
+    ImportAlbumDetail,
     ImportAlbumRow,
     ImportCompareDialog,
     ImportItemMenu,
     ImportLibrarySelect,
     LibraryItemMenu,
+    ListRow,
     SegmentedControl,
     ToolProgress,
   },
@@ -221,8 +229,6 @@ export default {
       chosen: '' as Tab | '',
       /** Where the tags of new albums come from. */
       tags: 'musicbrainz' as ImportTags,
-      /** The album whose tracks are shown. */
-      opened: '',
       sending: false,
       stopping: false,
       /** Albums are being joined, or kept apart. */
@@ -394,6 +400,11 @@ export default {
     void useImportingStore().loadLibraries()
   },
   methods: {
+    albumSongs,
+    refusalOf({ id, state, error, detail }: ImportAlbum): string {
+      if (this.refused[id]) return this.refused[id]
+      return state === 'failed' ? describeImportRefusal(error, detail, this.$t) : ''
+    },
     openMenu(event: MouseEvent, album: ImportAlbum): void {
       const { id, state, songs, unreadable } = album
       const read = state === 'ready' || state === 'failed'
@@ -587,11 +598,6 @@ export default {
   padding: 48px;
 }
 
-.import-section__text {
-  flex: 1 1 280px;
-  min-width: 0;
-}
-
 .import-section__library {
   flex: 0 1 200px;
 }
@@ -606,35 +612,7 @@ export default {
   background: rgba(var(--v-theme-on-surface), 0.05);
 }
 
-.import-section__list {
-  list-style: none;
-  margin: 0;
-}
-
-.import-section__taken {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 18px;
-}
-
-.import-section__taken + .import-section__taken {
-  border-top: 1px solid var(--beacon-hairline);
-}
-
-.import-section__name {
-  color: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-a.import-section__name:hover {
-  text-decoration: underline;
-}
-
-a.import-section__name:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 2px;
+.import-section__open {
+  color: rgb(var(--v-theme-primary));
 }
 </style>

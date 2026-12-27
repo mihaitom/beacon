@@ -721,7 +721,7 @@ export default {
           'Diese Treffer sind sicher, auch wenn bei manchen Alben Songs fehlen. Geschrieben wird erst, wenn du es bestätigst.',
         join: 'Teile eines Albums, die MusicBrainz zusammen gefunden hat. Sie bekommen dieselben Albumangaben, auch wo jetzt andere stehen. Rückgängig machen trennt sie wieder.',
         check:
-          'Klapp ein Album auf, um zu sehen, was dagegen spricht, oder wähle aus, was trotzdem passt.',
+          'Klick ein Album an, um zu sehen, was dagegen spricht, oder wähle aus, was trotzdem passt.',
         loose:
           'Diese Songs liegen zusammen, sind aber nicht von einem Album. Beacon kann jeden einzeln suchen.',
         failed: 'Der Grund steht beim Album.',
@@ -1152,6 +1152,7 @@ export default {
     },
   },
   importing: {
+    albumThen: 'Das Album danach',
     copyPath: 'Pfad kopieren',
     title: 'Import',
     add: 'Zur Bibliothek hinzufügen',
