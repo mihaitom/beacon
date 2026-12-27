@@ -131,22 +131,28 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 	if err != nil {
 		return err
 	}
-	remembered, err := s.albumsGone(ctx, libraryID)
+	rememberedAlbums, err := s.remembered(ctx, ItemAlbum, libraryID)
 	if err != nil {
 		return err
 	}
-	albumIDFor, albumMarks := passOn(keys, func(k string) string {
+	existingAlbum := func(k string) string {
 		if a, ok := oldAlbumByKey[k]; ok {
 			return a.id
 		}
 		return ""
-	}, goneAlbums, remembered)
-	var back []string
-	for _, k := range keys {
-		if id := albumIDFor[k]; id == remembered[k] {
-			back = append(back, id)
+	}
+	albumSongs := map[string][]string{}
+	for k := range rememberedAlbums {
+		for _, sg := range byKey[k] {
+			albumSongs[k] = append(albumSongs[k], sg.id)
 		}
 	}
+	returningAlbums, err := s.returning(ctx, ItemAlbum, rememberedAlbums, existingAlbum, albumSongs)
+	if err != nil {
+		return err
+	}
+	albumIDFor, albumMarks := passOn(keys, existingAlbum, goneAlbums, returningAlbums, rememberedAlbums)
+	albumsBack := broughtBack(albumIDFor, rememberedAlbums)
 
 	// Artists, across the songs' own credits and their album artists.
 	type artistUse struct {
@@ -229,28 +235,50 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 	for k, u := range artistUses {
 		artistNames[k] = u.row.name
 	}
+	creditsOf := func(sg *groupSong, k string) []credited {
+		var albumArtists []string
+		if a, ok := oldAlbumByID[sg.albumID]; ok {
+			albumArtists = a.artistIDs
+		}
+		return []credited{{oldSongArtists[sg.id], songArtistKeys[sg.id]}, {albumArtists, albumArtistKeys[k]}}
+	}
+	rememberedArtists, err := s.remembered(ctx, ItemArtist, 0)
+	if err != nil {
+		return err
+	}
 	artistMoves := departures{}
+	artistSongs := map[string][]string{}
 	for _, k := range keys {
 		for _, sg := range byKey[k] {
-			var albumArtists []string
-			if a, ok := oldAlbumByID[sg.albumID]; ok {
-				albumArtists = a.artistIDs
+			credits := creditsOf(sg, k)
+			countGoneArtists(artistMoves, oldArtistByID, artistNames, credits...)
+			for _, c := range credits {
+				for _, ak := range c.now {
+					if rememberedArtists[ak] != "" {
+						artistSongs[ak] = append(artistSongs[ak], sg.id)
+					}
+				}
 			}
-			countGoneArtists(artistMoves, oldArtistByID, artistNames,
-				credited{oldSongArtists[sg.id], songArtistKeys[sg.id]},
-				credited{albumArtists, albumArtistKeys[k]})
 		}
 	}
 	goneArtists, err := s.goneArtists(ctx, libraryID, artistMoves, oldArtistByID, artistNames)
 	if err != nil {
 		return err
 	}
-	artistIDFor, artistMarks := passOn(artistKeys, func(k string) string {
+	existingArtist := func(k string) string {
 		if a, ok := oldArtistByKey[k]; ok {
 			return a.id
 		}
 		return ""
-	}, goneArtists, nil)
+	}
+	returningArtists, err := s.returning(ctx, ItemArtist, rememberedArtists, existingArtist, artistSongs)
+	if err != nil {
+		return err
+	}
+	// Only one that gets its songs back: after a corrected name, a new album
+	// with the old spelling must not take the marks from the right artist.
+	artistIDFor, artistMarks := passOn(artistKeys, existingArtist, goneArtists, returningArtists, nil)
+	artistsBack := broughtBack(artistIDFor, rememberedArtists)
 
 	// The new state.
 	newAlbums := map[string]*albumRow{}
@@ -282,6 +310,16 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 			songArtists[sg.id] = append(songArtists[sg.id], artistIDFor[ak])
 		}
 	}
+	var albums, artists crossings
+	for _, k := range keys {
+		for _, sg := range byKey[k] {
+			if sg.albumID != "" && sg.albumID != songAlbum[sg.id] {
+				albums.left = append(albums.left, leaving{item: sg.albumID, song: sg.id})
+				albums.back = append(albums.back, leaving{item: songAlbum[sg.id], song: sg.id})
+			}
+			artists.credits(sg.id, creditsOf(sg, k), oldArtistByID, artistNames, artistIDFor)
+		}
+	}
 	return s.writeGroups(ctx, groupChange{
 		libraryID:      libraryID,
 		songs:          songs,
@@ -293,9 +331,54 @@ func (s *Store) Regroup(ctx context.Context, libraryID int64, findCover CoverFin
 		songArtists:    songArtists,
 		oldSongArtists: oldSongArtists,
 		albumMarks:     albumMarks,
-		albumsBack:     back,
 		artistMarks:    artistMarks,
+		albumsBack:     albumsBack,
+		artistsBack:    artistsBack,
+		albumSongs:     albums,
+		artistSongs:    artists,
 	})
+}
+
+// crossings are the songs that left an album or artist, and those that came
+// to one.
+type crossings struct{ left, back []leaving }
+
+// credits adds what one song's credits say.
+func (c *crossings) credits(song string, credits []credited, old map[string]*artistRow, names, idFor map[string]string) {
+	var before, now []string
+	for _, cr := range credits {
+		before = appendNew(before, cr.before...)
+		for _, k := range cr.now {
+			now = appendNew(now, idFor[k])
+		}
+	}
+	if len(before) == 0 {
+		return // new: it was nowhere
+	}
+	for _, id := range before {
+		if _, ok := old[id]; !ok || slices.Contains(now, id) {
+			continue
+		}
+		i := slices.IndexFunc(credits, func(cr credited) bool { return slices.Contains(cr.before, id) })
+		c.left = append(c.left, leaving{id, song, idFor[replacedBy(id, credits[i], old, names)]})
+	}
+	for _, id := range now {
+		if !slices.Contains(before, id) {
+			c.back = append(c.back, leaving{item: id, song: song})
+		}
+	}
+}
+
+// broughtBack are the remembered ids given out again.
+func broughtBack(idFor, remembered map[string]string) []string {
+	var out []string
+	for k, id := range remembered {
+		if idFor[k] == id {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // departures counts, for each album or artist no present song of the library
@@ -339,16 +422,16 @@ func (g departed) mostWent() bool { return 2*g.songs >= g.of }
 // markMove says whose marks go to which id.
 type markMove struct{ from, to string }
 
-// passOn gives every key an id: the one it already had; otherwise that of
-// the album or artist it takes the place of, the one most songs come from
-// when several became one; otherwise the one remembered for it, or a new
-// one. The marks of those whose id
-// is not kept go to the one that took their place. One previous id is never
+// passOn gives every key an id: the one it already had; otherwise its own of
+// before, if it is returning; otherwise that of the album or artist it takes
+// the place of, the one most songs come from when several became one;
+// otherwise the one remembered for it, or a new one. The marks of those whose
+// id is not kept go to the one that took their place. One previous id is never
 // handed to two keys.
-func passOn(keys []string, existing func(string) string, gone []departed, remembered map[string]string) (map[string]string, []markMove) {
+func passOn(keys []string, existing func(string) string, gone []departed, returning, remembered map[string]string) (map[string]string, []markMove) {
 	out := make(map[string]string, len(keys))
 	for _, k := range keys {
-		if id := existing(k); id != "" {
+		if id := cmp.Or(existing(k), returning[k]); id != "" {
 			out[k] = id
 		}
 	}
@@ -380,13 +463,26 @@ func passOn(keys []string, existing func(string) string, gone []departed, rememb
 // come back; fewer are leftovers that must not hold it back.
 func (s *Store) goneAlbums(ctx context.Context, keys []string, byKey map[string][]*groupSong, old map[string]*albumRow) ([]departed, error) {
 	moves := departures{}
+	keyOf := map[string]string{}
 	for _, k := range keys {
 		for _, sg := range byKey[k] {
+			keyOf[sg.id] = k
 			if a, ok := old[sg.albumID]; ok {
 				if _, there := byKey[a.key]; !there {
 					moves.add(a.id, k)
 				}
 			}
+		}
+	}
+	// Those that left before count as well, wherever they are now: otherwise
+	// the last few songs would decide who gets the marks of all.
+	left, err := s.songsLeft(ctx, ItemAlbum, slices.Collect(maps.Keys(moves)))
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range left {
+		if k, ok := keyOf[l.song]; ok {
+			moves.add(l.item, k)
 		}
 	}
 	missing, err := s.countFor(ctx, moves, `SELECT album_id, count(*) FROM song
@@ -487,6 +583,18 @@ func standIn(name string) bool {
 // the marks are shared only with the same name (it got a MusicBrainz id
 // here), or when more songs moved on than stayed.
 func (s *Store) goneArtists(ctx context.Context, libraryID int64, moves departures, old map[string]*artistRow, names map[string]string) ([]departed, error) {
+	// As with albums, those that left before count as well.
+	left, err := s.songsLeft(ctx, ItemArtist, slices.Collect(maps.Keys(moves)))
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range left {
+		to := ""
+		if a, ok := old[l.into]; ok && names[a.key] != "" {
+			to = a.key
+		}
+		moves.add(l.item, to)
+	}
 	// Each side starts from the artist, through its index.
 	elsewhere, err := s.countFor(ctx, moves, `SELECT artist_id, count(*) FROM (
 			SELECT sa.artist_id, s.id FROM song_artist sa JOIN song s ON s.id = sa.song_id

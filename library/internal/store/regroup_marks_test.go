@@ -338,13 +338,13 @@ func TestAnAlbumGoneLongAgoIsANewOne(t *testing.T) {
 	e.retag(track("Stays", "Ada"), joins...)
 	e.regroup(e.lib)
 	e.albumOf(append(joins, stays...)...)
-	e.exec(`UPDATE album_gone SET gone_at = gone_at - 31 * 86400`)
+	e.exec(`UPDATE mark_gone SET gone_at = gone_at - 31 * 86400`)
 	e.retag(track("Joins", "Ada"), joins...)
 	e.regroup(e.lib)
 	if e.albumOf(joins...) == from {
 		t.Error("remembered for good")
 	}
-	if n := e.one(`SELECT count(*) FROM album_gone`); n != "0" {
+	if n := e.one(`SELECT count(*) FROM mark_gone`); n != "0" {
 		t.Errorf("%s kept", n)
 	}
 }
@@ -736,5 +736,180 @@ func TestThePreviewNamesAlbumsThatFallApartOrMeet(t *testing.T) {
 			t.Errorf("%s: %+v, want split %q, merge %q", x.name, got, x.split, x.merge)
 		}
 	}
+	e.settled(e.lib)
+}
+
+func TestAScatteredAlbumPutBackHasItsMarks(t *testing.T) {
+	// Onto albums that are there, and onto one of its own as well, whose
+	// songs must not bring back that one's id instead.
+	for _, last := range []string{"Album 2", "New"} {
+		e := newRegroupEnv(t)
+		songs := e.add(e.lib, 6, track("Mixed bag", "Ada"))
+		for i := range 3 {
+			e.add(e.lib, 5, track(fmt.Sprint("Album ", i), "Ada"))
+		}
+		e.regroup(e.lib)
+		id := e.albumOf(songs...)
+		marks := Annotation{StarredAt: 5, Rating: 4, PlayCount: 2, PlayedAt: 9}
+		e.mark(e.ann, ItemAlbum, id, marks)
+		for i, to := range []string{"Album 0", "Album 0", "Album 1", "Album 1", last, last} {
+			e.retag(track(to, "Ada"), songs[i])
+		}
+		e.regroup(e.lib)
+		for _, s := range songs {
+			e.has(last+": scattered", e.ann, ItemAlbum, e.albumOf(s), Annotation{})
+		}
+		e.settled(e.lib)
+		// One by one, as a run is undone.
+		for i := len(songs) - 1; i >= 0; i-- {
+			e.retag(track("Mixed bag", "Ada"), songs[i])
+			e.regroup(e.lib)
+			if got := e.albumOf(songs[i]); got != id {
+				t.Fatalf("%s: song %d is back on %s, want %s", last, i, got, id)
+			}
+		}
+		e.has(last+": put back", e.ann, ItemAlbum, id, marks)
+		e.settled(e.lib)
+	}
+}
+
+func TestTheLastSongsDoNotDecideForAnAlbum(t *testing.T) {
+	for _, between := range []bool{false, true} {
+		e := newRegroupEnv(t)
+		songs := e.add(e.lib, 10, track("Mixed bag", "Ada"))
+		for _, to := range []string{"X", "Y", "Z"} {
+			e.add(e.lib, 5, track(to, "Ada"))
+		}
+		e.regroup(e.lib)
+		e.mark(e.ann, ItemAlbum, e.albumOf(songs...), Annotation{Rating: 1})
+		e.retag(track("Y", "Ada"), songs[:4]...)
+		e.retag(track("Z", "Ada"), songs[4:8]...)
+		if between {
+			e.regroup(e.lib)
+		}
+		e.retag(track("X", "Ada"), songs[8:]...)
+		e.regroup(e.lib)
+		for _, s := range songs {
+			e.has(fmt.Sprint("regrouped between: ", between), e.ann, ItemAlbum, e.albumOf(s), Annotation{})
+		}
+	}
+}
+
+func TestMostOfAnAlbumDecidesAlsoWhenItLeftFirst(t *testing.T) {
+	e := newRegroupEnv(t)
+	songs := e.add(e.lib, 5, track("Old", "Ada"))
+	most, few := e.add(e.lib, 1, track("Most", "Ada")), e.add(e.lib, 1, track("Few", "Ada"))
+	e.regroup(e.lib)
+	e.mark(e.ann, ItemAlbum, e.albumOf(songs...), Annotation{Rating: 4})
+	e.retag(track("Most", "Ada"), songs[:4]...)
+	e.regroup(e.lib)
+	e.retag(track("Few", "Ada"), songs[4])
+	e.regroup(e.lib)
+	e.has("most", e.ann, ItemAlbum, e.albumOf(most...), Annotation{Rating: 4})
+	e.has("few", e.ann, ItemAlbum, e.albumOf(few...), Annotation{})
+}
+
+func TestTheLastSongsDoNotDecideForAnArtist(t *testing.T) {
+	e := newRegroupEnv(t)
+	songs := e.add(e.lib, 10, track("A", "Ada"))
+	bea := e.add(e.lib, 1, track("B", "Bea"))
+	e.add(e.lib, 1, track("C", "Cy"))
+	e.add(e.lib, 1, track("D", "Dee"))
+	e.regroup(e.lib)
+	e.mark(e.ann, ItemArtist, e.artistOf(songs[0]), Annotation{Rating: 1})
+	e.retag(track("A", "Cy"), songs[:4]...)
+	e.retag(track("A", "Dee"), songs[4:8]...)
+	e.regroup(e.lib)
+	e.retag(track("A", "Bea"), songs[8:]...)
+	e.regroup(e.lib)
+	e.has("Bea", e.ann, ItemArtist, e.artistOf(bea[0]), Annotation{})
+}
+
+func TestAnArtistPutBackHasItsMarks(t *testing.T) {
+	e := newRegroupEnv(t)
+	ada, bea := e.add(e.lib, 3, track("A", "Ada")), e.add(e.lib, 1, track("B", "Bea"))
+	e.regroup(e.lib)
+	id, beaID := e.artistOf(ada[0]), e.artistOf(bea[0])
+	e.mark(e.ann, ItemArtist, id, Annotation{StarredAt: 5, Rating: 4, PlayCount: 3, PlayedAt: 9})
+	e.mark(e.ann, ItemArtist, beaID, Annotation{PlayCount: 1, PlayedAt: 2})
+	e.mark(e.bob, ItemArtist, id, Annotation{Rating: 2})
+	e.retag(track("A", "Bea"), ada...)
+	e.regroup(e.lib)
+	e.has("as Bea", e.ann, ItemArtist, beaID, Annotation{StarredAt: 5, Rating: 4, PlayCount: 4, PlayedAt: 9})
+	e.settled(e.lib)
+
+	e.retag(track("A", "Ada"), ada...)
+	e.regroup(e.lib)
+	if got := e.artistOf(ada[0]); got != id {
+		t.Errorf("back as %s, want %s", got, id)
+	}
+	e.has("Ada", e.ann, ItemArtist, id, Annotation{StarredAt: 5, Rating: 4, PlayCount: 3, PlayedAt: 9})
+	e.has("Bea", e.ann, ItemArtist, beaID, Annotation{PlayCount: 1, PlayedAt: 2})
+	e.has("Ada, bob", e.bob, ItemArtist, id, Annotation{Rating: 2})
+	e.has("Bea, bob", e.bob, ItemArtist, beaID, Annotation{})
+	e.settled(e.lib)
+}
+
+func TestADuoPutBackHasItsMarks(t *testing.T) {
+	e := newRegroupEnv(t)
+	songs := e.add(e.lib, 2, track("A", "Ada & Bea"))
+	e.regroup(e.lib)
+	id := e.artistOf(songs[0])
+	e.mark(e.ann, ItemArtist, id, Annotation{StarredAt: 5})
+	e.retag(track("A", "Ada", "Bea"), songs...)
+	e.regroup(e.lib)
+	e.retag(track("A", "Ada & Bea"), songs...)
+	e.regroup(e.lib)
+	if got := e.artistOf(songs[0]); got != id {
+		t.Errorf("back as %s, want %s", got, id)
+	}
+	e.has("the duo", e.ann, ItemArtist, id, Annotation{StarredAt: 5})
+}
+
+func TestSongsThatLeftAreForgottenInTime(t *testing.T) {
+	e := newRegroupEnv(t)
+	songs := e.add(e.lib, 3, track("A", "Ada"))
+	e.regroup(e.lib)
+	e.retag(track("B", "Bea"), songs[0])
+	e.regroup(e.lib)
+	if n := e.one(`SELECT count(*) FROM mark_left`); n != "2" {
+		t.Fatalf("%s noted, want the album and the artist it left", n)
+	}
+	e.exec(`UPDATE mark_left SET left_at = left_at - 31 * 86400`)
+	e.regroup(e.lib)
+	if n := e.one(`SELECT count(*) FROM mark_left`); n != "0" {
+		t.Errorf("%s kept", n)
+	}
+}
+
+func TestANewSongByTheOldNameTakesNoMarksBack(t *testing.T) {
+	e := newRegroupEnv(t)
+	wrong, right := e.add(e.lib, 2, track("A", "Adah")), e.add(e.lib, 1, track("B", "Ada"))
+	e.regroup(e.lib)
+	e.mark(e.ann, ItemArtist, e.artistOf(wrong[0]), Annotation{StarredAt: 5})
+	e.retag(track("A", "Ada"), wrong...)
+	e.regroup(e.lib)
+	other := e.add(e.lib, 1, track("C", "Adah"))
+	e.regroup(e.lib)
+	e.has("the corrected one", e.ann, ItemArtist, e.artistOf(right[0]), Annotation{StarredAt: 5})
+	e.has("the new one", e.ann, ItemArtist, e.artistOf(other[0]), Annotation{})
+}
+
+func TestAnAlbumPutBackAtOnceIsNotTheOneItsSongsWereOn(t *testing.T) {
+	e := newRegroupEnv(t)
+	songs := e.add(e.lib, 5, track("Old", "Ada"))
+	e.add(e.lib, 1, track("There", "Ada"))
+	e.regroup(e.lib)
+	id := e.albumOf(songs...)
+	e.mark(e.ann, ItemAlbum, id, Annotation{StarredAt: 5, Rating: 4})
+	e.retag(track("There", "Ada"), songs[:3]...)
+	e.retag(track("New", "Ada"), songs[3:]...)
+	e.regroup(e.lib)
+	e.retag(track("Old", "Ada"), songs...)
+	e.regroup(e.lib)
+	if got := e.albumOf(songs...); got != id {
+		t.Errorf("back as %s, want %s", got, id)
+	}
+	e.has("put back", e.ann, ItemAlbum, id, Annotation{StarredAt: 5, Rating: 4})
 	e.settled(e.lib)
 }

@@ -227,7 +227,7 @@ func removeSongs(ctx context.Context, tx *sql.Tx, gone []string) error {
 			return err
 		}
 	}
-	if err := deleteOrphanArtists(ctx, tx); err != nil {
+	if _, err := deleteOrphanArtists(ctx, tx); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM annotation WHERE item_type = 'artist'

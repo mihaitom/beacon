@@ -203,8 +203,15 @@ Song ids do not depend on the tags. Album and artist ids can change
 (`carryID` in `store/regroup.go`):
 
 - Two albums that become one keep the id most songs come from, with the
-  marks of both. What each had is remembered for 30 days (`album_gone`):
-  taken apart again, they are the albums they were.
+  marks of both. What each had is remembered for 30 days (`mark_gone`):
+  taken apart again, they are the albums they were. The same goes for an
+  album scattered over others, whose marks go nowhere meanwhile, and for
+  artists.
+- An album or artist is judged by all songs that left it within 30 days
+  (`mark_left`), not by the last ones: a long run regroups in between, and
+  the last two songs of a compilation would hand its rating to their album.
+- An artist only comes back with its marks when one of its songs does. A new
+  album with the old, wrong spelling takes nothing from the corrected artist.
 - An artist who gets a MusicBrainz id can get a new one, if another library
   still lists them without it.
 
@@ -746,7 +753,8 @@ sorted apart.
   as changed and are only looked up again when asked, and every row leads to
   the album a song is on now. With nothing left to move it is done, and no
   longer in the way of another artist.
-- Not done: ratings of albums that vanish do not move with their songs.
+- An album scattered so that no other gets most of its songs hands its rating
+  to none of them; undone, it has it again.
 
 ## Scattered albums
 

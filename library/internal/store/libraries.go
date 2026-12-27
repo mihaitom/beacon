@@ -226,7 +226,7 @@ func (s *Store) DeleteLibrary(ctx context.Context, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	if err := deleteOrphanArtists(ctx, tx); err != nil {
+	if _, err := deleteOrphanArtists(ctx, tx); err != nil {
 		return err
 	}
 	// Artist marks only for artists that went with it.
