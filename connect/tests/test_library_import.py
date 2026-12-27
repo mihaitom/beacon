@@ -7,7 +7,17 @@ from dataclasses import replace
 
 import pytest
 
-from core import acoustid, cover_art, media_login, recording_cache, tag_match
+from core import (
+    acoustid,
+    cover_art,
+    mb_ask,
+    mb_release,
+    media_login,
+    recommendations,
+    recording_cache,
+    song_sound,
+    tag_match,
+)
 from tests.test_tag_match import (  # noqa: F401
     GROUP,
     RELEASE,
@@ -65,7 +75,7 @@ def test_an_album_looked_up_again_is_not_asked_about_again(client, library, musi
 
     def match():
         # As after a restart: only what is on disk is left.
-        tag_match._releases.clear()
+        mb_ask.releases_kept.clear()
         tag_match._searches.clear()
         return client.post("/library-import/match", json=body, headers=HEADERS).json()
 
@@ -79,32 +89,32 @@ def test_an_album_looked_up_again_is_not_asked_about_again(client, library, musi
 async def test_what_was_not_found_is_asked_about_again_the_next_day(musicbrainz, monkeypatch):
     asked, answers = musicbrainz
     answers["release"] = {"releases": []}
-    with tag_match.from_disk():
-        assert await tag_match._ask("release", {"query": "a"}) is None
-        assert await tag_match._ask("release", {"query": "a"}) is None
+    with mb_ask.from_disk():
+        assert await mb_ask.ask("release", {"query": "a"}) is None
+        assert await mb_ask.ask("release", {"query": "a"}) is None
         assert len(asked) == 1
         now = recording_cache.time.time()
         monkeypatch.setattr(recording_cache.time, "time", lambda: now + 25 * 3600)
         answers["release"] = {"releases": [hit(RELEASE)]}
-        assert await tag_match._ask("release", {"query": "a"}) == answers["release"]
+        assert await mb_ask.ask("release", {"query": "a"}) == answers["release"]
 
 
 async def test_no_answer_is_not_kept(musicbrainz):
     _, answers = musicbrainz
     answers["release"] = None
-    with tag_match.from_disk():
-        with pytest.raises(tag_match.Unavailable):
-            await tag_match._ask("release", {"query": "a"})
+    with mb_ask.from_disk():
+        with pytest.raises(mb_ask.Unavailable):
+            await mb_ask.ask("release", {"query": "a"})
         answers["release"] = {"releases": [hit(RELEASE)]}
-        assert await tag_match._ask("release", {"query": "a"}) == answers["release"]
+        assert await mb_ask.ask("release", {"query": "a"}) == answers["release"]
 
 
 async def test_a_search_by_hand_gets_what_musicbrainz_says_now(musicbrainz):
     asked, answers = musicbrainz
     answers["release"] = {"releases": [hit(RELEASE)]}
-    with tag_match.from_disk():
-        await tag_match._ask("release", {"query": "a"})
-    await tag_match._ask("release", {"query": "a"})
+    with mb_ask.from_disk():
+        await mb_ask.ask("release", {"query": "a"})
+    await mb_ask.ask("release", {"query": "a"})
     assert len(asked) == 2
 
 
@@ -175,7 +185,7 @@ def test_half_of_the_songs_is_not_most_of_them(off, doubted):
 
 def sound(id, title, artist="The Piers", artist_id="", sure=True):
     song = {"id": id, "title": title, "artists": [{"id": artist_id, "name": artist}]}
-    return tag_match.Sound(id=uid(0xF1), sure=sure, songs=[song])
+    return song_sound.Sound(id=uid(0xF1), sure=sure, songs=[song])
 
 
 async def _heard_as(musicbrainz, heard, files=None, credited=True):
@@ -210,7 +220,7 @@ async def test_another_song_by_its_sound_is_a_doubt(musicbrainz, heard, agrees):
 @pytest.mark.parametrize(
     "heard",
     [
-        tag_match.Sound(),
+        song_sound.Sound(),
         sound(uid(77), "Lover Lover Lover", sure=False),
         sound(uid(77), ""),
     ],
@@ -343,7 +353,7 @@ def test_the_route_says_none_and_away_apart(client, library, monkeypatch):
         return None
 
     async def away(*args, **kwargs):
-        raise tag_match.Unavailable("busy")
+        raise mb_ask.Unavailable("busy")
 
     body = {"files": [{"id": "s1", "title": "Harbour"}], "tagPreferences": {"types": ["Album"]}}
     monkeypatch.setattr(tag_match, "best", none)
@@ -432,7 +442,7 @@ async def test_a_song_no_edition_has_keeps_the_parts_apart(musicbrainz):
 async def test_no_answer_about_parts_is_no_verdict(musicbrainz):
     _, answers = musicbrainz
     answers["release"] = None
-    with pytest.raises(tag_match.Unavailable):
+    with pytest.raises(mb_ask.Unavailable):
         await tag_match.best_together(album_files()[:2])
 
 
@@ -485,7 +495,7 @@ async def test_all_pages_of_editions_are_looked_through(musicbrainz):
         page = [second] if params.get("offset") == "1" else [first]
         return {"releases": page, "release-count": 2}
 
-    tag_match.recommendations.mb_get = paged
+    recommendations.mb_get = paged
     found = await tag_match.best_together([replace(f, mb_release=BARE) for f in album_files()[:3]])
     assert found["release"]["id"] == DELUXE
 
@@ -538,8 +548,8 @@ def shelf(monkeypatch, *releases):
             return {"releases": on, "release-count": len(on)}
         return next(r for r in releases if path == f"release/{r['id']}")
 
-    monkeypatch.setattr(tag_match.recommendations, "mb_get", get)
-    monkeypatch.setattr(tag_match, "_releases", {})
+    monkeypatch.setattr(recommendations, "mb_get", get)
+    monkeypatch.setattr(mb_ask, "releases_kept", {})
     monkeypatch.setattr(tag_match, "_searches", {})
     return asked
 
@@ -561,7 +571,7 @@ async def test_the_album_is_found_behind_the_single_of_its_name(monkeypatch):
 
 
 async def test_songs_without_an_album_go_to_the_artists_own_not_a_compilation(monkeypatch):
-    various = credit(("Various Artists", "", tag_match.VARIOUS_ARTISTS))
+    various = credit(("Various Artists", "", mb_release.VARIOUS_ARTISTS))
     sampler = edition(
         SAMPLER,
         SONGS[1:3],
@@ -662,19 +672,19 @@ async def test_files_without_an_artist_are_found_but_not_sure(monkeypatch):
         found = await tag_match.best(some)
         assert found["release"]["id"] == BARE
         assert not found["clear"] and not found["incomplete"]
-    assert not any(tag_match.VARIOUS_ARTISTS in params.get("query", "") for _, params in asked)
+    assert not any(mb_release.VARIOUS_ARTISTS in params.get("query", "") for _, params in asked)
 
 
 async def test_an_edition_removed_since_leaves_the_next_one(monkeypatch):
     shelf(monkeypatch, edition(BARE, SONGS), edition(DELUXE, [*SONGS, ("Afterglow", 222)]))
-    found = tag_match.fetch_release
+    found = mb_ask.fetch_release
 
     async def removed(id):
         if id == BARE:
-            raise tag_match.ReleaseNotFound(id)
+            raise mb_ask.ReleaseNotFound(id)
         return await found(id)
 
-    monkeypatch.setattr(tag_match, "fetch_release", removed)
+    monkeypatch.setattr(mb_ask, "fetch_release", removed)
     files = album_files()[:2]
     assert (await tag_match.best(files))["release"]["id"] == DELUXE
     assert (await tag_match.best_together(files))["release"]["id"] == DELUXE

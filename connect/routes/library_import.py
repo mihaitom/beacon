@@ -16,7 +16,7 @@ import logging
 from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from core import acoustid, cover_art, media_login, tag_match
+from core import acoustid, cover_art, mb_ask, media_login, song_sound, tag_match
 from routes.library_plays import check_library_token
 from routes.tagging import (
     ACOUSTID_KEY_NEEDED,
@@ -96,19 +96,19 @@ async def match(req: ImportedAlbum, x_library_token: str | None = Header(default
     check_library_token(x_library_token)
     preferences = tag_match.Preferences.of({"tagPreferences": req.tagPreferences})
     try:
-        with tag_match.from_disk():
+        with mb_ask.from_disk():
             files = _files(req.files)
             if req.editions:
-                editions = [id for text in req.editions if (id := tag_match.mbid(text))]
+                editions = [id for text in req.editions if (id := mb_ask.mbid(text))]
                 found = await tag_match.best_of(
                     editions, files, req.artist, req.album, req.complete
                 )
             else:
                 look = tag_match.best_together if req.together else tag_match.best
                 found = await look(files, req.artist, req.album, preferences, _sounds(req.sounds))
-    except tag_match.ReleaseNotFound:
+    except mb_ask.ReleaseNotFound:
         found = None  # merged or removed since the search listed it
-    except tag_match.Unavailable as e:
+    except mb_ask.Unavailable as e:
         raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
     return {"match": found}
 
@@ -116,7 +116,7 @@ async def match(req: ImportedAlbum, x_library_token: str | None = Header(default
 @router.post("/listen")
 async def listen(req: SoundRequest, x_library_token: str | None = Header(default=None)) -> dict:
     check_library_token(x_library_token)
-    songs = [{**song.model_dump(), "acoustid": tag_match.mbid(song.acoustid)} for song in req.songs]
+    songs = [{**song.model_dump(), "acoustid": mb_ask.mbid(song.acoustid)} for song in req.songs]
     try:
         heard = await acoustid.listen(media_login.own_library_url(), songs)
     except acoustid.KeyNeeded as e:
@@ -127,13 +127,13 @@ async def listen(req: SoundRequest, x_library_token: str | None = Header(default
     told = _told(heard)
     for song in req.songs:
         if song.title and (sound := told.get(song.id)):
-            sound["tagged"] = _tagged(song, tag_match.Sound(**sound))
+            sound["tagged"] = _tagged(song, song_sound.Sound(**sound))
     return {"sounds": told}
 
 
-def _tagged(song: SongSound | KnownSong, sound: tag_match.Sound) -> str:
-    tags = tag_match.File(song.id, song.title, song.artist, mb_recording=song.recording)
-    return tag_match.heard_against_tags(tags, sound)
+def _tagged(song: SongSound | KnownSong, sound: song_sound.Sound) -> str:
+    tags = song_sound.File(song.id, song.title, song.artist, mb_recording=song.recording)
+    return song_sound.heard_against_tags(tags, sound)
 
 
 # Not async: it only compares, which many songs would hold everything up with.
@@ -147,10 +147,10 @@ def judge(req: JudgeRequest, x_library_token: str | None = Header(default=None))
 @router.post("/cover")
 async def cover(req: CoverRequest, x_library_token: str | None = Header(default=None)) -> Response:
     check_library_token(x_library_token)
-    id = tag_match.release_id(req.release)
+    id = mb_ask.release_id(req.release)
     if not id:
         raise HTTPException(status_code=404, detail="release_not_found")
-    group = tag_match.mbid(req.releaseGroup)
+    group = mb_ask.mbid(req.releaseGroup)
     try:
         image, _, source = await cover_art.find(
             id, group, req.artist, req.album, req.country, with_thumbnail=False

@@ -4,6 +4,7 @@
 
 import pytest
 
+from core.mb_release import VARIOUS_ARTISTS
 from core.song_sort import (
     Compilations,
     Fits,
@@ -15,7 +16,8 @@ from core.song_sort import (
     look_up,
     sort,
 )
-from core.tag_match import VARIOUS_ARTISTS, Preferences, Sound
+from core.song_sound import Sound
+from core.tag_match import Preferences
 from tests.test_song_match import on, recording
 from tests.test_tag_match import credit, musicbrainz, uid  # noqa: F401
 

@@ -18,8 +18,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +26,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/tagrun"
 	"github.com/mihaitom/beacon/library/internal/task"
 )
 
@@ -256,11 +255,7 @@ type found struct {
 
 // Rules are the API's: when files may be written, and how a refusal is
 // named to the app.
-type Rules struct {
-	Guard tagging.Guard
-	Busy  func(error) bool
-	Name  func(error) (key, detail string)
-}
+type Rules = tagrun.Rules
 
 // Job is the run and the worker on it.
 type Job struct {
@@ -268,7 +263,7 @@ type Job struct {
 	tagging *tagging.Job
 	matcher importing.Matcher
 	log     *slog.Logger
-	rules   Rules
+	turn    tagrun.Turn
 
 	// changing is held for as long as albums are changed in the database
 	// and then in memory; mu only for the memory, so a page is answered
@@ -279,8 +274,7 @@ type Job struct {
 	albums   []*album
 	at       map[string]int
 	late     []*question
-	rev      uint64
-	nonce    string
+	rev      tagrun.Revision
 	progress Progress
 	// halted: Stop came while an album waited for its turn.
 	halted    bool
@@ -290,12 +284,10 @@ type Job struct {
 	// unreachable: pausedTo is for a library's folder to come back.
 	unreachable bool
 	keyNeeded   bool
-	// For the list of tasks: since when it does what it does, whether a change
-	// waits for the files, and the albums that failed in this phase.
+	// For the list of tasks: since when it does what it does, and the
+	// albums that failed in this phase.
 	since  time.Time
-	held   bool
 	tally  map[string]*tally // by phase
-	atFile bool
 	failed task.Failures
 	ends   task.Ends
 
@@ -307,8 +299,6 @@ type Job struct {
 
 	wake chan struct{}
 	now  func() time.Time
-	// How long a change waits for others to be over before it tries again.
-	patience time.Duration
 	// fingerprint is what AcoustID looks a file up by.
 	fingerprint func(ctx context.Context, path string) (string, error)
 }
@@ -316,7 +306,7 @@ type Job struct {
 // New is a job without a run until Load; matcher may be nil without connect.
 func New(s *store.Store, t *tagging.Job, matcher importing.Matcher, log *slog.Logger) *Job {
 	return &Job{store: s, tagging: t, matcher: matcher, log: log, at: map[string]int{}, tally: map[string]*tally{},
-		wake: make(chan struct{}, 1), now: time.Now, patience: time.Second,
+		wake: make(chan struct{}, 1), now: time.Now, turn: tagrun.Turn{Patience: time.Second},
 		fingerprint: func(ctx context.Context, path string) (string, error) {
 			return duplicates.LookupFingerprint(ctx, loudness.FFmpeg(), path)
 		}}
@@ -324,7 +314,7 @@ func New(s *store.Store, t *tagging.Job, matcher importing.Matcher, log *slog.Lo
 
 // WithRules is needed before Run.
 func (j *Job) WithRules(r Rules) *Job {
-	j.rules = r
+	j.turn.Rules = r
 	return j
 }
 
@@ -344,8 +334,9 @@ func (j *Job) begin(run *store.BulkRun, albums []*album) {
 		j.cancelAsk()
 	}
 	j.run, j.late, j.keyNeeded = run, nil, false
-	j.rev, j.progress = 0, Progress{}
-	j.since, j.held, j.tally = time.Now(), false, map[string]*tally{}
+	j.rev.N, j.progress = 0, Progress{}
+	j.turn.Hold(false)
+	j.since, j.tally = time.Now(), map[string]*tally{}
 	j.list(albums)
 }
 
@@ -353,17 +344,14 @@ func (j *Job) begin(run *store.BulkRun, albums []*album) {
 // only, not of any that are gone, so it gets all of them the next time. mu
 // is held.
 func (j *Job) list(albums []*album) {
-	j.albums, j.at, j.nonce = albums, make(map[string]int, len(albums)), store.NewID()
+	j.albums, j.at, j.rev.Nonce = albums, make(map[string]int, len(albums)), store.NewID()
 	for i, a := range albums {
 		j.at[a.ID] = i
 	}
 }
 
 func (j *Job) poke() {
-	select {
-	case j.wake <- struct{}{}:
-	default:
-	}
+	tagrun.Poke(j.wake)
 }
 
 func row(a *album, f *found) (store.BulkAlbum, error) {
@@ -405,9 +393,9 @@ func (j *Job) put(ctx context.Context, f *found, albums ...*album) error {
 	renamed := false
 	for _, a := range albums {
 		if i, ok := j.at[cmp.Or(a.was, a.ID)]; ok {
-			j.rev++
+			j.rev.N++
 			renamed = renamed || a.was != ""
-			a.rev, a.was = j.rev, ""
+			a.rev, a.was = j.rev.N, ""
 			j.albums[i] = a
 		}
 	}
@@ -459,14 +447,9 @@ func (j *Job) Status(ctx context.Context, since string) (*Run, error) {
 	if j.run == nil {
 		return nil, nil
 	}
-	after, full := uint64(0), true
-	if nonce, n, ok := strings.Cut(since, "."); ok && nonce == j.nonce {
-		if v, err := strconv.ParseUint(n, 10, 64); err == nil && v <= j.rev {
-			after, full = v, false
-		}
-	}
+	after, full := j.rev.Since(since)
 	out := &Run{ID: j.run.ID, CreatedAt: j.run.CreatedAt, State: j.state(), Total: len(j.albums),
-		Rev: fmt.Sprintf("%s.%d", j.nonce, j.rev), Full: full, Listen: j.run.Listen, Hardlinks: j.run.Hardlinks, KeyNeeded: j.keyNeeded, Albums: []Album{}}
+		Rev: j.rev.String(), Full: full, Listen: j.run.Listen, Hardlinks: j.run.Hardlinks, KeyNeeded: j.keyNeeded, Albums: []Album{}}
 	out.Unreachable = j.unreachable && out.State != RunReady && out.State != RunStopped
 	if out.State == RunWriting || out.State == RunUndoing {
 		out.Writing = j.progress
@@ -533,8 +516,9 @@ func (j *Job) Tasks() ([]task.Task, []task.Failure) {
 	if j.run == nil {
 		return nil, j.failed.All()
 	}
+	held, atFiles := j.turn.State()
 	t := task.Task{Kind: task.Bulk, Done: j.progress.Done, Total: j.progress.Total, Unit: task.Albums, State: task.Running,
-		Can: []string{task.Stop}, Since: j.since, AtFiles: j.atFile}
+		Can: []string{task.Stop}, Since: j.since, AtFiles: atFiles}
 	switch j.state() {
 	case RunWriting:
 		t.Phase = task.Writing
@@ -560,7 +544,7 @@ func (j *Job) Tasks() ([]task.Task, []task.Failure) {
 	switch {
 	case j.unreachable:
 		t.Wait(task.ForFolder)
-	case j.held:
+	case held:
 		t.Wait(task.ForFiles)
 	}
 	return []task.Task{t}, j.failed.All()
@@ -606,27 +590,6 @@ func (j *Job) count(phase string) *tally {
 		j.tally[phase] = &tally{}
 	}
 	return j.tally[phase]
-}
-
-// guard is the rules', with the list of tasks told when it lets in.
-func (j *Job) guard(f func() error) error {
-	return j.rules.Guard(func() error {
-		j.enter(true)
-		defer j.enter(false)
-		return f()
-	})
-}
-
-func (j *Job) enter(files bool) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.atFile, j.held = files, false
-}
-
-func (j *Job) hold(on bool) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.held = on
 }
 
 // followHistory: a single album can be taken back in the history too, and

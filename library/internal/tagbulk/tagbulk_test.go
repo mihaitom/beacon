@@ -136,7 +136,7 @@ func (e *env) restart() {
 		},
 	})
 	e.job.now = func() time.Time { return e.clock }
-	e.job.patience = time.Millisecond
+	e.job.turn.Patience = time.Millisecond
 	if err := e.job.Load(e.ctx); err != nil {
 		e.t.Fatal(err)
 	}
@@ -842,8 +842,8 @@ func TestStopFinishesTheAlbumItIsAt(t *testing.T) {
 	e.mb.match["One"], e.mb.match["Two"] = says("r1", year), says("r2", year)
 	e.search()
 	e.write(Missing, "One", "Two")
-	guard := e.job.rules.Guard
-	e.job.rules.Guard = func(f func() error) error {
+	guard := e.job.turn.Rules.Guard
+	e.job.turn.Rules.Guard = func(f func() error) error {
 		if err := e.job.Stop(e.ctx); err != nil {
 			t.Error(err)
 		}
@@ -1114,14 +1114,14 @@ func TestAnUndoThatFailedIsTriedAgainAsOne(t *testing.T) {
 	e.search()
 	e.write(Missing, "One")
 	e.work()
-	real := e.job.rules.Guard
-	e.job.rules.Guard = func(func() error) error { return errors.New("no") }
+	real := e.job.turn.Rules.Guard
+	e.job.turn.Rules.Guard = func(func() error) error { return errors.New("no") }
 	e.undo()
 	e.work()
 	if a := e.of("One"); a.State != Failed || a.Retry != RetryUndo {
 		t.Fatalf("%+v", a)
 	}
-	e.job.rules.Guard = real
+	e.job.turn.Rules.Guard = real
 	e.write(Missing, "One")
 	e.work()
 	e.is("One", Undone, "")
@@ -1159,7 +1159,7 @@ func TestOnlyWhatChangedIsAnswered(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	e.restart()
-	for _, rev := range []string{r.Rev, "x", e.job.nonce + ".999", e.job.nonce + ".-1"} {
+	for _, rev := range []string{r.Rev, "x", e.job.rev.Nonce + ".999", e.job.rev.Nonce + ".-1"} {
 		if got := since(rev); !got.Full || len(got.Albums) != 2 {
 			t.Errorf("%s: %+v", rev, got)
 		}

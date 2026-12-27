@@ -19,7 +19,16 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
-from core import deezer, recommendations, recording_cache, song_match, tag_match
+from core import (
+    deezer,
+    mb_ask,
+    mb_release,
+    recommendations,
+    recording_cache,
+    song_match,
+    song_names,
+    song_sound,
+)
 from core.tag_match import Preferences
 
 _COMPILATION = "Compilation"
@@ -95,7 +104,7 @@ class Song:
     duration: float
     recordings: tuple[str, ...]
     # What AcoustID hears in it, where that is what its tags say.
-    sound: tag_match.Sound | None = None
+    sound: song_sound.Sound | None = None
 
 
 @dataclass
@@ -138,13 +147,13 @@ def _with(preferences: Preferences, compilations: Compilations) -> Preferences:
 
 
 def _artists(credited: dict) -> list[str]:
-    return [(p.get("artist") or {}).get("id") or "" for p in tag_match._credit(credited)]
+    return [(p.get("artist") or {}).get("id") or "" for p in mb_release.credit_of(credited)]
 
 
 def main_artist(recordings: Mapping[str, dict], ids: Iterable[str]) -> dict[str, str]:
     """Whose song it is, without its guests."""
     for id in ids:
-        for part in tag_match._credit(recordings.get(id) or {})[:1]:
+        for part in mb_release.credit_of(recordings.get(id) or {})[:1]:
             artist = part.get("artist") or {}
             name = artist.get("name") or part.get("name") or ""
             return {
@@ -160,16 +169,16 @@ def _by_its_artist(recording: dict, release: dict) -> bool:
     sampler of various artists its kind decides."""
     # A release names its artist only where that is another one.
     of = set(_artists(release))
-    return not of or bool(of & set(_artists(recording))) or tag_match._is_various(release)
+    return not of or bool(of & set(_artists(recording))) or mb_release.is_various(release)
 
 
 def is_compilation(release: dict) -> bool:
     """Not all samplers of various artists are filed as one."""
-    return _COMPILATION in tag_match._types(release) or tag_match._is_various(release)
+    return _COMPILATION in mb_release.types_of(release) or mb_release.is_various(release)
 
 
 def _is_single(release: dict) -> bool:
-    return tag_match._types(release)[:1] == ["Single"]
+    return mb_release.types_of(release)[:1] == ["Single"]
 
 
 def _is_official(release: dict) -> bool:
@@ -229,16 +238,16 @@ def _is_sure(option: dict, now: dict | None, recording: dict) -> bool:
 def _sounds_other(song: Song, option: dict, recording: dict) -> bool:
     """Whether AcoustID hears another song or version in the file than this
     track is. Judged by it again once the file has the track's tags
-    (tag_match.heard_against_tags), so it is better said before."""
+    (song_sound.heard_against_tags), so it is better said before."""
     if not song.sound or not song.sound.sure:
         return False
-    credit = {"artist-credit": tag_match._credit(recording)}
+    credit = {"artist-credit": mb_release.credit_of(recording)}
     heard = [
-        tag_match._sounds_like(
+        song_sound.sounds_like(
             song.sound,
-            tag_match.Track("", 0, 0, "", title, "", 0, recording["id"], {}, credit),
+            mb_release.Track("", 0, 0, "", title, "", 0, recording["id"], {}, credit),
         )
-        for title in tag_match._once([option["title"], *option["title"].split(" / ")])
+        for title in mb_release.once([option["title"], *option["title"].split(" / ")])
     ]
     return False in heard and not any(heard)
 
@@ -329,7 +338,7 @@ async def look_up(songs: list[Song], preferences: Preferences) -> Found:
     as a recording of its own, so those out on nothing else are looked for by
     artist and title as well: in their length wherever they are, and then in
     any length on an album."""
-    ids = tag_match._once([id for song in songs for id in song.recordings])
+    ids = mb_release.once([id for song in songs for id in song.recordings])
     recordings = await song_match._recordings(ids)
     known = {song.id: song for song in songs}
 
@@ -424,7 +433,7 @@ class _Question:
 def _name(recording: dict) -> tuple[str, str] | None:
     artist = next(iter(_artists(recording)), "")
     title = recording.get("title") or ""
-    if not artist or artist == tag_match.VARIOUS_ARTISTS or not _bare_key(title):
+    if not artist or artist == mb_release.VARIOUS_ARTISTS or not _bare_key(title):
         return None
     return artist, _bare(title)
 
@@ -439,7 +448,7 @@ def _bare(title: str) -> str:
 
 
 def _bare_key(title: str) -> str:
-    return tag_match._title_key(_bare(title))[0]
+    return song_names.title_key(_bare(title))[0]
 
 
 def _without_mix(title: str) -> str:
@@ -449,14 +458,14 @@ def _without_mix(title: str) -> str:
 def _is_same_title(title: str, other: str) -> bool:
     """The same song, mixed by the same one: a radio edit and a club mix of it
     are told apart by their length."""
-    if tag_match._title_key(_without_mix(title)) != tag_match._title_key(_without_mix(other)):
+    if song_names.title_key(_without_mix(title)) != song_names.title_key(_without_mix(other)):
         return False
     return _is_same_mix(_mixed_by(title), _mixed_by(other))
 
 
 def _versions(recording: dict) -> set[str]:
     """What the title does not say: "live, 1987-07-04"."""
-    said = tag_match._title_key(recording.get("disambiguation") or "")[1]
+    said = song_names.title_key(recording.get("disambiguation") or "")[1]
     return set(said) - _MIXES
 
 
@@ -497,7 +506,7 @@ async def _by_name(questions: list[_Question], at_once: int) -> _Answers:
     while waiting:
         some = waiting.pop()
         query = " OR ".join(f"({one})" for one in some)
-        answer = await tag_match._ask("recording", {"query": query, "limit": str(_MOST)})
+        answer = await mb_ask.ask("recording", {"query": query, "limit": str(_MOST)})
         if answer is None:
             continue
         if (answer.get("count") or 0) > _MOST and len(some) > 1:
@@ -517,7 +526,7 @@ async def _by_name(questions: list[_Question], at_once: int) -> _Answers:
         recordings |= found
         await asyncio.to_thread(recording_cache.write, told | found)
     wanted = [id for some in ids.values() for id in some if id not in recordings]
-    return _Answers(ids, recordings | await song_match._recordings(tag_match._once(wanted)))
+    return _Answers(ids, recordings | await song_match._recordings(mb_release.once(wanted)))
 
 
 def _other_versions(song: Song, recordings: list[dict], preferences: Preferences) -> list[dict]:
@@ -525,7 +534,7 @@ def _other_versions(song: Song, recordings: list[dict], preferences: Preferences
         (
             nth,
             song_match.kind_rank(release, preferences),
-            tag_match._date(release),
+            mb_release.date_of(release),
             option["track"],
             option | {"otherSound": _sounds_other(song, option, recording)},
         )
@@ -619,7 +628,7 @@ class _Sorting:
 
     def rank(self, release: dict) -> tuple:
         kind = song_match.kind_rank(release, self.preferences)
-        return (*kind, tag_match._type_rank(release))
+        return (*kind, mb_release.type_rank(release))
 
     def here(self, id: str) -> int:
         """Those on it already, whom it spares the move."""
@@ -630,7 +639,7 @@ class _Sorting:
         return (
             self.rank(release),
             -self.here(id),
-            tag_match._date(release),
+            mb_release.date_of(release),
             -self.preferences.bonus(release),
             id,
         )
@@ -897,7 +906,7 @@ class _Sorting:
                 on := {
                     release["id"]
                     for release, _ in self.options[id]
-                    if not tag_match._is_various(release) and _is_official(release)
+                    if not mb_release.is_various(release) and _is_official(release)
                     if is_compilation(release)
                 }
             )
@@ -909,7 +918,7 @@ class _Sorting:
         """Onto as few compilations as possible. One of a film stays there."""
         waiting = {}
         for id in homeless:
-            if "Soundtrack" in tag_match._types(self.releases[self.songs[id].release]):
+            if "Soundtrack" in mb_release.types_of(self.releases[self.songs[id].release]):
                 waiting[id] = {self.songs[id].release}
                 continue
             on = {

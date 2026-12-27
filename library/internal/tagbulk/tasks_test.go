@@ -102,8 +102,8 @@ func TestAlbumsThatFailedAreTold(t *testing.T) {
 	e.scan()
 	e.mb.match["One"], e.mb.match["Two"] = says("r1", year), says("r2", year)
 	e.search()
-	real := e.job.rules.Guard
-	e.job.rules.Guard = func(func() error) error { e.job.rules.Guard = real; return errors.New("no") }
+	real := e.job.turn.Rules.Guard
+	e.job.turn.Rules.Guard = func(func() error) error { e.job.turn.Rules.Guard = real; return errors.New("no") }
 	e.write(Missing, "One", "Two")
 	e.step()
 	if _, failed := e.job.Tasks(); len(failed) != 0 {
@@ -139,8 +139,8 @@ func (e *env) waiting() (done chan struct{}) {
 }
 
 func (e *env) failsOnce() {
-	real := e.job.rules.Guard
-	e.job.rules.Guard = func(func() error) error { e.job.rules.Guard = real; return errors.New("no") }
+	real := e.job.turn.Rules.Guard
+	e.job.turn.Rules.Guard = func(func() error) error { e.job.turn.Rules.Guard = real; return errors.New("no") }
 }
 
 func TestAnotherTryCalledOffIsNoFailure(t *testing.T) {
@@ -183,7 +183,7 @@ func TestWritingAndUndoingTogetherAreToldApart(t *testing.T) {
 	e.write(Missing, "One")
 	e.work()
 	_, before := e.job.Tasks()
-	e.job.rules.Guard = func(func() error) error { return errors.New("no") }
+	e.job.turn.Rules.Guard = func(func() error) error { return errors.New("no") }
 	e.write(Missing, "One", "Two")
 	e.work()
 	failed := e.idle()
@@ -202,7 +202,7 @@ func TestARunIsAtTheFilesOnlyWhileItWrites(t *testing.T) {
 	if e.task().AtFiles {
 		t.Error("before it was let in")
 	}
-	if err := e.job.guard(func() error {
+	if err := e.job.turn.Guard(func() error {
 		if !e.task().AtFiles {
 			t.Error("not while it is let in")
 		}
@@ -277,9 +277,9 @@ func TestAWritingThatWasStoppedIsNotFinished(t *testing.T) {
 	e.search()
 	e.write(Missing, "One", "Two")
 	e.longAgo()
-	real := e.job.rules.Guard
-	e.job.rules.Guard = func(f func() error) error {
-		e.job.rules.Guard = real
+	real := e.job.turn.Rules.Guard
+	e.job.turn.Rules.Guard = func(f func() error) error {
+		e.job.turn.Rules.Guard = real
 		if err := e.job.Stop(e.ctx); err != nil {
 			t.Error(err)
 		}

@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from core import recording_cache, song_match, tag_match
+from core import mb_ask, recording_cache, song_match
 from core.paths import cache_dir
 from core.tag_match import Preferences
 from tests.test_song_match import on, recording, sound
@@ -44,7 +44,7 @@ async def test_after_a_while_it_is_asked_again(musicbrainz, monkeypatch):
 async def test_a_failure_is_not_kept(musicbrainz):
     _, answers = musicbrainz
     answers["recording"] = None
-    with pytest.raises(tag_match.Unavailable):
+    with pytest.raises(mb_ask.Unavailable):
         await look_up(1)
     answers["recording"] = {"recordings": [recording(1, on(1))]}
     assert set(await look_up(1)) == {"1"}

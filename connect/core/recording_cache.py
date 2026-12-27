@@ -1,5 +1,5 @@
 """core/recording_cache.py - what MusicBrainz says about recordings, and its
-answers about whole albums (tag_match.from_disk), kept on disk: with one
+answers about whole albums (mb_ask.from_disk), kept on disk: with one
 question a second, looking up hundreds of songs takes minutes, and had to be
 done again after every restart.
 

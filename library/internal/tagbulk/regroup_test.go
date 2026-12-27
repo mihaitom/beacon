@@ -258,11 +258,11 @@ func TestAFailedRegroupingIsTriedAgain(t *testing.T) {
 	if err := e.job.Stop(e.ctx); err != nil {
 		t.Fatal(err)
 	}
-	e.job.rules.Guard = func(func() error) error { return errors.New("broken") }
+	e.job.turn.Rules.Guard = func(func() error) error { return errors.New("broken") }
 	if wait := e.job.catchUp(e.ctx, time.Hour); wait != regroupWithin || e.shown() != 0 {
 		t.Errorf("waits %v, %d albums", wait, e.shown())
 	}
-	e.job.rules.Guard = e.guard
+	e.job.turn.Rules.Guard = e.guard
 	e.clock = e.clock.Add(regroupWithin)
 	if e.job.catchUp(e.ctx, time.Hour); e.shown() != 1 {
 		t.Errorf("%d albums", e.shown())

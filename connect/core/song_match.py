@@ -13,8 +13,17 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
 from typing import NamedTuple
 
-from core import recommendations, recording_cache, tag_match
-from core.tag_match import File, Preferences, Sound
+from core import (
+    mb_ask,
+    mb_release,
+    recommendations,
+    recording_cache,
+    song_names,
+    song_sound,
+    tag_match,
+)
+from core.song_sound import File, Sound
+from core.tag_match import Preferences
 
 # Of the song it likely is, and of each other one filed under the sound.
 _MAX_HEARD = 6
@@ -28,7 +37,7 @@ _MAX_OPTIONS = 12
 _ALONE_SHARE = 0.9
 _IN_BRACKETS = re.compile(r"\s*[(\[][^()\[\]]*[)\]]")
 # What makes a longer title a version of the song, not another one.
-_VERSIONS = tag_match._VERSION_WORDS | {"version", "radio", "remaster", "remastered"}
+_VERSIONS = song_names.VERSION_WORDS | {"version", "radio", "remaster", "remastered"}
 # Seconds between two cuts of a song, less than between two editions.
 _SAME_CUT = 3
 _LIMIT = {"limit": "100"}
@@ -47,7 +56,7 @@ class Shelves(NamedTuple):
 
 def _tracks(recording: dict) -> list[tuple[dict, dict]]:
     """(release, track) for every one the recording is on. A video is no
-    track a file could be, see tag_match.tracks_of."""
+    track a file could be, see mb_release.tracks_of."""
     if recording.get("video"):
         return []
     return [
@@ -61,20 +70,20 @@ def _tracks(recording: dict) -> list[tuple[dict, dict]]:
 
 def _option(recording: dict, release: dict, track: dict) -> dict:
     # A release names its artist only where that is another one.
-    credit = tag_match._credit(release) or tag_match._credit(recording)
+    credit = mb_release.credit_of(release) or mb_release.credit_of(recording)
     return {
         "title": track.get("title") or recording.get("title") or "",
-        "artist": tag_match._printed(tag_match._credit(recording)),
-        "by": next(map(tag_match._credit_name, tag_match._credit(recording)), ""),
+        "artist": mb_release.printed(mb_release.credit_of(recording)),
+        "by": next(map(mb_release.credit_name, mb_release.credit_of(recording)), ""),
         "length": (track.get("length") or recording.get("length") or 0) / 1000,
         "track": track["id"],
         "release": release["id"],
         "album": release.get("title") or "",
-        "albumArtist": tag_match._printed(credit),
+        "albumArtist": mb_release.printed(credit),
         "date": release.get("date") or "",
-        "types": tag_match._types(release),
+        "types": mb_release.types_of(release),
         "of": release.get("track-count") or 0,
-        "various": tag_match._is_various(release),
+        "various": mb_release.is_various(release),
         "at": track.get("at"),
     }
 
@@ -82,7 +91,7 @@ def _option(recording: dict, release: dict, track: dict) -> dict:
 def kind_rank(release: dict, preferences: Preferences) -> tuple:
     """How far back an album's kind puts it: by the library's settings, and
     where those say nothing, the artist's own album before a compilation."""
-    types = tag_match._types(release)
+    types = mb_release.types_of(release)
     wanted = preferences.types
     # What sets it apart says more than being an album: a compilation is one too.
     said = [t for t in types[1:] if t in wanted] or [t for t in types[:1] if t in wanted]
@@ -90,14 +99,14 @@ def kind_rank(release: dict, preferences: Preferences) -> tuple:
     return (
         any(t in preferences.avoid_types for t in types),
         min(map(wanted.index, said), default=len(wanted)),
-        tag_match._is_various(release) and "Compilation" not in said,
+        mb_release.is_various(release) and "Compilation" not in said,
         not plain,
     )
 
 
 def _off(length: float, duration: float) -> bool:
     known = length > 0 and duration > 0
-    return known and abs(length - duration) > tag_match._LENGTH_TOLERANCE
+    return known and abs(length - duration) > song_sound.LENGTH_TOLERANCE
 
 
 def _group(release: dict) -> str:
@@ -137,14 +146,14 @@ def options(
             option = _option(recording, release, track)
             off = abs(option["length"] - duration) if option["length"] and duration else None
             rank = (
-                off is None or off > tag_match._LENGTH_TOLERANCE,
+                off is None or off > song_sound.LENGTH_TOLERANCE,
                 release.get("status") not in (None, "Official"),
                 *kind_rank(release, preferences),
                 # AcoustID files a remix or a radio edit with the song.
-                bool(tag_match._title_key(option["title"])[1]),
-                tag_match._type_rank(release),
+                bool(song_names.title_key(option["title"])[1]),
+                mb_release.type_rank(release),
                 int(off or 0) // _SAME_CUT,
-                tag_match._date(release),
+                mb_release.date_of(release),
                 -preferences.bonus(release),
                 release["id"],
             )
@@ -154,7 +163,7 @@ def options(
     for rank, album, option, release in ranked:
         files = (shared or {}).get(release["id"], 0)
         # Nothing of the song in here, or the files would part at a draw.
-        together = (tag_match._date(release), -preferences.bonus(release), release["id"])
+        together = (mb_release.date_of(release), -preferences.bonus(release), release["id"])
         edition = (
             rank[0],
             release["id"] not in there,
@@ -184,7 +193,7 @@ def _is_ours(option: dict, there: Mapping[str, int]) -> bool:
 
 
 async def _editions_there(recordings: list[dict], library: Shelves | None) -> dict[str, int]:
-    releases = tag_match._once([r["id"] for found in recordings for r, _ in _tracks(found)])
+    releases = mb_release.once([r["id"] for found in recordings for r, _ in _tracks(found)])
     if not library or not releases:
         return {}
     return {edition.release: edition.songs for edition in await library.editions(releases, [])}
@@ -202,7 +211,7 @@ async def _with_shelves(
 ) -> list[dict]:
     """The options with what the library has of their album, and which file of
     the very song. Those it lacks the song of come first."""
-    owned = tag_match._once([o["release"] for o in listed if o["release"] in there])
+    owned = mb_release.once([o["release"] for o in listed if o["release"] in there])
     found = await asyncio.gather(*(library.songs(id) for id in owned)) if library else []
     songs = dict(zip(owned, found, strict=False))
     out = []
@@ -243,17 +252,17 @@ def _as_song(name: str, entries: int, listed: list[dict], duration: float) -> di
 
 
 def _song_key(option: dict) -> str:
-    return tag_match._title_key(option["title"])[0]
+    return song_names.title_key(option["title"])[0]
 
 
 def _same_song(title: str, other: str) -> bool:
     """Whether the other title is the song's, or a version of it: "One More
     Time" is none of "One"."""
-    if tag_match._same_title(title, other):
+    if song_names.same_title(title, other):
         return True
     # What is in brackets is about the version, whatever it says.
     for one, two in ((title, other), (_bare(title), _bare(other))):
-        song, key = tag_match._title_key(one)[0], tag_match._title_key(two)[0]
+        song, key = song_names.title_key(one)[0], song_names.title_key(two)[0]
         if key == song:
             return True
         if key.startswith(f"{song} ") and not _VERSIONS.isdisjoint(key[len(song) :].split()):
@@ -279,7 +288,7 @@ def _by_song(sound: Sound) -> list[list[dict]]:
                 for s in left
                 if s is not one
                 and _same_song(one["title"], s["title"])
-                and tag_match._share_artist(one, s)
+                and song_sound.share_artist(one, s)
             ]
             for one in left
         ]
@@ -298,7 +307,7 @@ def _is_one_song(sound: Sound, songs: list[list[dict]]) -> bool:
     if not songs or not sound.sure:
         return False
     most, *others = map(len, songs)
-    return most > sum(others) and most >= tag_match._STRAY * max(others, default=0)
+    return most > sum(others) and most >= song_sound.STRAY * max(others, default=0)
 
 
 def _one_song(sound: Sound) -> set[str]:
@@ -315,9 +324,9 @@ def _songs_of(sound: Sound) -> list[tuple[str, int, list[str]]]:
         songs = songs[:1]
     out = []
     for at, entries in enumerate(songs[:_MAX_SONGS]):
-        ids = tag_match._once([id for s in entries if (id := tag_match.mbid(s["id"]))])
+        ids = mb_release.once([id for s in entries if (id := mb_ask.mbid(s["id"]))])
         if ids:
-            name = tag_match._name_of(entries[0]) if entries[0].get("title") else ""
+            name = song_sound.name_of(entries[0]) if entries[0].get("title") else ""
             out.append((name, len(ids), ids[: _MAX_HEARD_OTHER if at else _MAX_HEARD]))
     return out
 
@@ -327,9 +336,7 @@ async def _recordings(ids: list[str]) -> dict[str, dict]:
     missing = [id for id in ids if id not in kept]
     for start in range(0, len(missing), _AT_ONCE):
         some = missing[start : start + _AT_ONCE]
-        answer = await tag_match._ask(
-            "recording", {"query": f"rid:({' OR '.join(some)})", **_LIMIT}
-        )
+        answer = await mb_ask.ask("recording", {"query": f"rid:({' OR '.join(some)})", **_LIMIT})
         if answer is None:
             continue
         found = {r["id"]: r for r in answer.get("recordings") or [] if r.get("id")}
@@ -349,7 +356,7 @@ async def heard(
     is on, whether there is no doubt which song it is (`one`), and whether the
     first album can be taken unseen too (`clear`)."""
     maybe = {id: _songs_of(sound) for id, sound in sounds.items()}
-    wanted = tag_match._once([id for songs in maybe.values() for *_, ids in songs for id in ids])
+    wanted = mb_release.once([id for songs in maybe.values() for *_, ids in songs for id in ids])
     found = await _recordings(wanted)
     known = {
         f.id: [found[id] for *_, ids in maybe.get(f.id, []) for id in ids if id in found]
@@ -397,8 +404,8 @@ async def _elsewhere(
 
 
 def _as_long(duration: float) -> str:
-    shortest = max(0, round((duration - tag_match._LENGTH_TOLERANCE) * 1000))
-    return f"dur:[{shortest} TO {round((duration + tag_match._LENGTH_TOLERANCE) * 1000)}]"
+    shortest = max(0, round((duration - song_sound.LENGTH_TOLERANCE) * 1000))
+    return f"dur:[{shortest} TO {round((duration + song_sound.LENGTH_TOLERANCE) * 1000)}]"
 
 
 async def called(
@@ -410,7 +417,7 @@ async def called(
 ) -> list[dict]:
     """The songs of a name with their albums; one written differently is
     looked for by its words."""
-    phrase, words = recommendations.phrase, tag_match._words
+    phrase, words = recommendations.phrase, mb_ask.words_query
     if not words(title):
         return []
     queries = [f"recording:{phrase(title)}", f"recording:({words(title)})"]
@@ -422,7 +429,7 @@ async def called(
         # Those as long as the file by themselves: a well-known song has more
         # recordings than one answer holds.
         for asked in ([f"{query} AND {_as_long(duration)}"] if duration > 0 else []) + [query]:
-            answer = await tag_match._ask("recording", {"query": asked, **_LIMIT}) or {}
+            answer = await mb_ask.ask("recording", {"query": asked, **_LIMIT}) or {}
             found |= {r["id"]: r for r in answer.get("recordings") or [] if r.get("id")}
         there = await _editions_there(list(found.values()), library)
         if listed := options(list(found.values()), duration, preferences, there=there):

@@ -151,7 +151,7 @@ func (e *env) restart() {
 		Busy: func(err error) bool { return errors.Is(err, scanner.ErrBusy) },
 		Name: func(err error) (string, string) { return tagging.ErrorKey(err), tagging.Detail(err) },
 	})
-	e.job.patience = time.Millisecond
+	e.job.turn.Patience = time.Millisecond
 	if err := e.job.Load(e.ctx); err != nil {
 		e.t.Fatal(err)
 	}
@@ -521,7 +521,7 @@ func TestTakenBackInTheHistoryIsNoted(t *testing.T) {
 	e.start("Various Artists", Options{})
 	e.ok(e.job.Write(e.ctx, false))
 	s := e.work().song("Crazy")
-	_, err := e.job.patiently(e.ctx, e.ctx, func(g tagging.Guard) (string, error) {
+	_, err := e.job.patiently(e.ctx, func(g tagging.Guard) (string, error) {
 		// The run is over, so nothing halts it but its state.
 		return e.tags.Undo(e.ctx, e.ctx, g, s.ChangeID, agreed, "", false)
 	})
@@ -1010,8 +1010,8 @@ func TestAFileThatFailsAsItIsWrittenHoldsUpNoOther(t *testing.T) {
 	e.start("Various Artists", Options{})
 	e.ok(e.job.Write(e.ctx, false))
 	linked := false
-	guard := e.job.rules.Guard
-	e.job.rules.Guard = func(f func() error) error {
+	guard := e.job.turn.Rules.Guard
+	e.job.turn.Rules.Guard = func(f func() error) error {
 		linked = linked || os.Link(filepath.Join(e.root, "Hits/1.flac"), filepath.Join(t.TempDir(), "seed.flac")) == nil
 		return guard(f)
 	}

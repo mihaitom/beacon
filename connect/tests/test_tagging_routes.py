@@ -9,7 +9,7 @@ import json
 import httpx
 import pytest
 
-from core import acoustid, cover_art, recommendations, tag_match
+from core import acoustid, cover_art, mb_ask, recommendations
 from routes import tagging
 from routes.own_library import NOT_OWN_LIBRARY, UNREACHABLE
 
@@ -658,7 +658,7 @@ def test_the_release_group_is_known_from_the_release(
     client.post(f"{URL}/release", json={"files": FILES, "release": RELEASE})
     client.post(f"{URL}/cover", json={"release": RELEASE})
     assert archive[0][-1] == art("release-group", GROUP, 1200)
-    assert tag_match.kept_release_group(RELEASE) == GROUP
+    assert mb_ask.kept_release_group(RELEASE) == GROUP
 
 
 async def test_a_redirect_to_nowhere_is_no_cover(monkeypatch):

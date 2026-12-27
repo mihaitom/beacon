@@ -11,13 +11,12 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagbulk"
 	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/tagrun"
 	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // agreed: taking albums apart and filling others is what a run is for.
 var agreed = []string{tagging.WarnSplit, tagging.WarnMerge}
-
-var errHalted = errors.New("called off")
 
 // outcome is what became of songs; without a key they are written.
 type outcome struct {
@@ -80,7 +79,7 @@ func (j *Job) write(ctx, asking context.Context) error {
 	j.fetchAhead(ctx, b)
 	outcomes, err := j.move(ctx, asking, b)
 	j.forgetAlbum(b.release) // refused before its cover was wanted
-	if errors.Is(err, errHalted) {
+	if errors.Is(err, tagrun.ErrHalted) {
 		return nil
 	}
 	if err != nil {
@@ -175,7 +174,7 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 	for _, s := range b.songs {
 		ids, songs[s.ID] = append(ids, s.ID), s
 	}
-	if err := j.reached(ctx, ids); err != nil {
+	if err := tagrun.Reached(ctx, j.store, ids, nil); err != nil {
 		return nil, err
 	}
 	files, err := j.tagging.Read(ctx, ids, nil)
@@ -289,15 +288,15 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 			req.CoverRemove = req.Cover == ""
 		}
 	}
-	id, err := j.patiently(ctx, asking, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, ctx, guard, req) })
+	id, err := j.patiently(asking, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, ctx, guard, req) })
 	switch {
-	case errors.Is(err, errHalted) || ctx.Err() != nil:
-		return nil, errHalted
+	case errors.Is(err, tagrun.ErrHalted) || ctx.Err() != nil:
+		return nil, tagrun.ErrHalted
 	case errors.Is(err, tagging.ErrNothing):
 		return append(out, moved), nil
 	case err != nil:
 		j.log.Warn("songs not put onto their album", "album", b.name, "err", err)
-		moved.key, moved.detail = j.rules.Name(err)
+		moved.key, moved.detail = j.turn.Name(err)
 		return append(out, moved), nil
 	}
 	return append(out, j.settled(ctx, id, moved)...), nil
@@ -339,7 +338,7 @@ func (j *Job) settled(ctx context.Context, id string, all outcome) []outcome {
 		files, err = j.store.TagChangeFiles(ctx, id)
 	}
 	if err != nil {
-		all.key, all.detail = j.rules.Name(err)
+		all.key, all.detail = j.turn.Name(err)
 		return []outcome{all}
 	}
 	written, left := outcome{change: id}, outcome{key: c.Error, detail: c.Detail}
@@ -366,7 +365,7 @@ func (j *Job) settled(ctx context.Context, id string, all outcome) []outcome {
 
 func stopped(asking context.Context, err error) error {
 	if asking.Err() != nil {
-		return errHalted
+		return tagrun.ErrHalted
 	}
 	return err
 }
@@ -411,24 +410,24 @@ func (j *Job) undo(ctx context.Context) error {
 		return nil
 	}
 	defer j.idle()
-	if err := j.reached(ctx, o.songs); err != nil {
+	if err := tagrun.Reached(ctx, j.store, o.songs, nil); err != nil {
 		return err
 	}
-	id, err := j.patiently(ctx, ctx, func(guard tagging.Guard) (string, error) {
+	id, err := j.patiently(ctx, func(guard tagging.Guard) (string, error) {
 		return j.tagging.Undo(ctx, ctx, guard, o.change, agreed, run, true)
 	})
 	switch {
-	case errors.Is(err, errHalted) || ctx.Err() != nil:
+	case errors.Is(err, tagrun.ErrHalted) || ctx.Err() != nil:
 		return nil
 	case errors.Is(err, tagging.ErrUndone), errors.Is(err, tagging.ErrNothingLeft), errors.Is(err, store.ErrNotFound):
 	case err != nil:
-		o.key, o.detail = j.rules.Name(err)
+		o.key, o.detail = j.turn.Name(err)
 	default:
 		if j.ungrouped.IsZero() {
 			j.ungrouped = time.Now()
 		}
 		if c, err := j.store.TagChangeByID(ctx, id); err != nil {
-			o.key, o.detail = j.rules.Name(err)
+			o.key, o.detail = j.turn.Name(err)
 		} else if c.State != store.TagDone {
 			o.key, o.detail = c.Error, c.Detail
 			if o.key == "" {
@@ -447,43 +446,19 @@ func (j *Job) regroup(ctx context.Context, now bool) {
 	if j.ungrouped.IsZero() || ctx.Err() != nil || (!now && time.Since(j.ungrouped) < regroupWithin) {
 		return
 	}
-	switch err := j.tagging.Regroup(ctx, j.guard); {
+	switch err := j.tagging.Regroup(ctx, j.turn.Guard); {
 	case err == nil:
 		j.ungrouped = time.Time{}
-	case !j.rules.Busy(err):
+	case !j.turn.Busy(err):
 		j.log.Warn("songs sorted are not regrouped yet", "err", err)
 	}
 }
 
-// patiently starts a change once nothing else is under way, and answers when
-// it is over. A scan or a measuring can take hours, so Stop is heard
-// meanwhile.
-func (j *Job) patiently(ctx, asking context.Context, start func(tagging.Guard) (string, error)) (string, error) {
-	defer j.hold(false)
-	for {
-		over := make(chan struct{})
-		id, err := start(func(f func() error) error {
-			defer close(over)
-			return j.guard(f)
-		})
-		if err == nil {
-			<-over
-			return id, nil
-		}
-		if !j.rules.Busy(err) {
-			return "", err
-		}
+// patiently is the turn's, given up with Stop.
+func (j *Job) patiently(asking context.Context, start func(tagging.Guard) (string, error)) (string, error) {
+	return j.turn.Take(asking, func() bool {
 		j.mu.Lock()
-		halted := j.run == nil || (j.run.State != Writing && j.run.State != Undoing)
-		j.mu.Unlock()
-		if halted {
-			return "", errHalted
-		}
-		j.hold(true)
-		select {
-		case <-asking.Done():
-			return "", errHalted
-		case <-time.After(j.patience):
-		}
-	}
+		defer j.mu.Unlock()
+		return j.run == nil || (j.run.State != Writing && j.run.State != Undoing)
+	}, start)
 }

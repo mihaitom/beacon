@@ -28,7 +28,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 
-from core import acoustid, cover_art, song_match, tag_match
+from core import acoustid, cover_art, mb_ask, mb_release, song_match, song_sound, tag_match
 from core.auth import require_token
 from core.session import SessionState, require_authenticated_session
 
@@ -206,12 +206,12 @@ async def _administrator(
     return session
 
 
-def _files(files: list[TaggedFile]) -> list[tag_match.File]:
-    return [tag_match.File(**file.model_dump()) for file in files]
+def _files(files: list[TaggedFile]) -> list[song_sound.File]:
+    return [song_sound.File(**file.model_dump()) for file in files]
 
 
-def _sounds(sounds: dict[str, HeardSound]) -> dict[str, tag_match.Sound]:
-    return {id: tag_match.Sound(**sound.model_dump()) for id, sound in sounds.items()}
+def _sounds(sounds: dict[str, HeardSound]) -> dict[str, song_sound.Sound]:
+    return {id: song_sound.Sound(**sound.model_dump()) for id, sound in sounds.items()}
 
 
 def _told(heard: dict[str, acoustid.Heard]) -> dict[str, dict]:
@@ -222,7 +222,7 @@ def _told(heard: dict[str, acoustid.Heard]) -> dict[str, dict]:
 
 
 def _musicbrainz_refusal(e: Exception) -> HTTPException:
-    if isinstance(e, tag_match.ReleaseNotFound):
+    if isinstance(e, mb_ask.ReleaseNotFound):
         return HTTPException(status_code=404, detail=RELEASE_NOT_FOUND)
     return HTTPException(status_code=502, detail=MUSICBRAINZ_UNREACHABLE)
 
@@ -296,7 +296,7 @@ async def match(
             beside=True,
             library=_library_of(session, [f.id for f in req.files]),
         )
-    except (tag_match.ReleaseNotFound, tag_match.Unavailable) as e:
+    except (mb_ask.ReleaseNotFound, mb_ask.Unavailable) as e:
         raise _musicbrainz_refusal(e) from e
     return {"candidates": found}
 
@@ -304,13 +304,13 @@ async def match(
 @router.post("/release")
 async def release(req: ReleaseRequest, session: SessionState = Depends(_administrator)):
     try:
-        found = await tag_match.fetch_release(tag_match.release_id(req.release))
-    except (tag_match.ReleaseNotFound, tag_match.Unavailable) as e:
+        found = await mb_ask.fetch_release(mb_ask.release_id(req.release))
+    except (mb_ask.ReleaseNotFound, mb_ask.Unavailable) as e:
         raise _musicbrainz_refusal(e) from e
     shown = await asyncio.to_thread(
         tag_match.compared, found, _files(req.files), req.chosen, _sounds(req.sounds)
     )
-    without = tag_match._once([f.id for f in req.files] + req.beside)
+    without = mb_release.once([f.id for f in req.files] + req.beside)
     songs = await _songs_there(session, found["id"], without)
     return shown | {"there": tag_match.tracks_there(found, songs)}
 
@@ -318,8 +318,8 @@ async def release(req: ReleaseRequest, session: SessionState = Depends(_administ
 @router.post("/fit")
 async def fit(req: ReleaseRequest, session: SessionState = Depends(_administrator)):
     try:
-        found = await tag_match.fetch_release(tag_match.release_id(req.release))
-    except (tag_match.ReleaseNotFound, tag_match.Unavailable) as e:
+        found = await mb_ask.fetch_release(mb_ask.release_id(req.release))
+    except (mb_ask.ReleaseNotFound, mb_ask.Unavailable) as e:
         raise _musicbrainz_refusal(e) from e
     return await asyncio.to_thread(tag_match.fitting, found, _files(req.files), _sounds(req.sounds))
 
@@ -333,9 +333,9 @@ async def songs(
     preferences = tag_match.Preferences.of(settings)
     try:
         files, sounds = _files(req.files), _sounds(req.sounds)
-        shelves = _shelves(session, tag_match._once([f.id for f in files] + req.beside))
+        shelves = _shelves(session, mb_release.once([f.id for f in files] + req.beside))
         found = await song_match.heard(files, sounds, preferences, shelves)
-    except tag_match.Unavailable as e:
+    except mb_ask.Unavailable as e:
         raise _musicbrainz_refusal(e) from e
     return {"songs": found}
 
@@ -348,9 +348,9 @@ async def search_song(
 ):
     preferences = tag_match.Preferences.of(settings)
     try:
-        shelves = _shelves(session, tag_match._once([req.file, *req.beside]))
+        shelves = _shelves(session, mb_release.once([req.file, *req.beside]))
         found = await song_match.called(req.title, req.artist, req.duration, preferences, shelves)
-    except tag_match.Unavailable as e:
+    except mb_ask.Unavailable as e:
         raise _musicbrainz_refusal(e) from e
     return {"songs": found}
 
@@ -399,10 +399,10 @@ async def _keep_sounds(session: SessionState, songs: list[dict], sounds: dict[st
 
 @router.post("/cover")
 async def cover(req: CoverRequest, session: SessionState = Depends(_administrator)):
-    id = tag_match.release_id(req.release)
+    id = mb_ask.release_id(req.release)
     if not id:
         raise HTTPException(status_code=404, detail=RELEASE_NOT_FOUND)
-    group = tag_match.mbid(req.releaseGroup) or tag_match.kept_release_group(id)
+    group = mb_ask.mbid(req.releaseGroup) or mb_ask.kept_release_group(id)
     try:
         image, thumbnail, source = await cover_art.find(
             id, group, req.artist, req.album, req.country
@@ -418,7 +418,7 @@ async def cover(req: CoverRequest, session: SessionState = Depends(_administrato
 
 @router.post("/edition-cover")
 async def edition_cover(req: EditionRequest, session: SessionState = Depends(_administrator)):
-    id = tag_match.release_id(req.release)
+    id = mb_ask.release_id(req.release)
     if not id:
         raise HTTPException(status_code=404, detail=RELEASE_NOT_FOUND)
     try:

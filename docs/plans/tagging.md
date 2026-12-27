@@ -538,7 +538,7 @@ all: with two libraries joined, album by album takes too long.
   discarded or another search replaces it. A restart goes on where it was.
 - **What MusicBrainz answered outlasts the run** (since 2026-12-27): connect
   keeps it for 30 days, and for a day that it found nothing
-  (`tag_match.from_disk`, `core/recording_cache.py`), for the import as well.
+  (`mb_ask.from_disk`, `core/recording_cache.py`), for the import as well.
   A run of 2,469 albums was once replaced by accident, and hours with it. The
   matches themselves are worked out anew, as the files and preferences change.
   A search by hand always asks MusicBrainz.
@@ -592,7 +592,7 @@ MusicBrainz, so it is not part of measuring and nothing has to wait for it.
 
 - Every song is heard anew by its fingerprint. The AcoustID in a file is not
   used: a wrong one would hide the very mistake that is looked for.
-- connect judges (`tag_match.heard_against_tags`), as on the page of an album.
+- connect judges (`song_sound.heard_against_tags`), as on the page of an album.
   Only a sound AcoustID is sure of speaks against the tags.
 - 24 songs are asked about at a time, three files read at once. AcoustID's limit
   of three a second is what takes the time, not the network share.

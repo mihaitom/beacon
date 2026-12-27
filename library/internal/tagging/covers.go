@@ -1,15 +1,24 @@
 package tagging
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"time"
+
+	"github.com/mihaitom/beacon/library/internal/ondisk"
+	"github.com/mihaitom/beacon/library/internal/scanner"
+	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagedit"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 // MaxCover is the largest picture taken.
@@ -120,4 +129,86 @@ func (j *Job) Cover(id string) ([]byte, error) {
 		err = ErrNoCover
 	}
 	return data, err
+}
+
+// picture is an album folder's image to replace.
+type picture struct {
+	library store.Library
+	path    string
+	abs     string
+	expect  tagwrite.Expect
+	links   uint64
+	cover   tagedit.Cover
+}
+
+// folderImages are the images that would win over the new embedded cover.
+// One in a folder other albums' songs are in too stays: it is theirs as
+// well.
+func (j *Job) folderImages(ctx context.Context, req Request) ([]picture, error) {
+	data, err := j.covers.load(req.Cover)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(req.Changes))
+	for i, c := range req.Changes {
+		ids[i] = c.ID
+	}
+	songs, err := j.store.TagSongs(ctx, ids, nil)
+	if err != nil {
+		return nil, err
+	}
+	dirs := map[int64][]string{}
+	for _, s := range songs {
+		if d := path.Dir(s.Path); !slices.Contains(dirs[s.LibraryID], d) {
+			dirs[s.LibraryID] = append(dirs[s.LibraryID], d)
+		}
+	}
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []picture
+	for _, lib := range libs {
+		shared, err := j.store.SongFoldersShared(ctx, lib.ID, dirs[lib.ID], ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, dir := range dirs[lib.ID] {
+			if shared[dir] {
+				continue
+			}
+			rel, err := scanner.CoverFile(lib.Path, []string{dir})
+			if err != nil {
+				return nil, err
+			}
+			if rel == "" {
+				continue
+			}
+			img, same, err := imageAt(lib, rel, idOf(data))
+			if err != nil {
+				return nil, &FileError{rel, err}
+			}
+			if !same {
+				if img.links > 1 && !req.Hardlinks {
+					return nil, &FileError{rel, tagwrite.ErrHardlinked}
+				}
+				img.cover.Data = data
+				out = append(out, img)
+			}
+		}
+	}
+	return out, nil
+}
+
+// imageAt is an image file as it is, and whether it is the picture id.
+func imageAt(lib store.Library, rel, id string) (picture, bool, error) {
+	img := picture{library: lib, path: rel, abs: ondisk.Path(lib.Path, rel)}
+	fi, err := os.Lstat(img.abs)
+	if err != nil {
+		return img, false, err
+	}
+	img.expect = tagwrite.Expect{ModTime: fi.ModTime(), Size: fi.Size()}
+	img.links = tagwrite.Links(fi)
+	now, err := os.ReadFile(img.abs)
+	return img, idOf(now) == id, err
 }

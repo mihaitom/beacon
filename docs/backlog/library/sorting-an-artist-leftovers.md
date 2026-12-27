@@ -19,4 +19,4 @@ Better: compare title and length with the tracks of the edition that is there.
 
 connect knows only the ids and numbers of the tracks that are there, no titles
 or lengths, so it has to get that edition's track list from MusicBrainz
-(`tag_match.fetch_release`), for these songs only.
+(`mb_ask.fetch_release`), for these songs only.

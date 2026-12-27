@@ -177,7 +177,7 @@ func (s *Store) KeepTagsHeard(ctx context.Context, songs []string) error {
 // SettleSounds gives songs tagged anew their verdict without hearing them
 // again, where that takes no comparing of names (SongsToJudge): the tags name a
 // recording that was surely heard in the file, which is "same" to connect too
-// (heard_against_tags in tag_match.py), or AcoustID does not know the sound or
+// (heard_against_tags in song_sound.py), or AcoustID does not know the sound or
 // is not sure of it, which no tag changes.
 func (s *Store) SettleSounds(ctx context.Context) error {
 	if err := s.keepUnsure(ctx); err != nil {

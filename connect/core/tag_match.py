@@ -7,193 +7,53 @@ Three steps, each asked for by the tagging dialog (routes/tagging.py):
   pair()        a release's tracks handed to the files, doubtful ones marked
   fields()      the tags MusicBrainz has for one track of it
 
-Everything goes through recommendations.mb_get(), which keeps to
-MusicBrainz' one request a second for all of connect. So a search result is
-used as it comes: nothing is asked per candidate.
+MusicBrainz answers one request a second for all of connect (core/mb_ask.py).
+So a search result is used as it comes: nothing is asked per candidate.
 """
 
 import asyncio
-import json
 import re
 import time
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import contextmanager
-from contextvars import ContextVar
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
-from difflib import SequenceMatcher
-from functools import lru_cache
-from weakref import WeakValueDictionary
 
-from core import deezer, recommendations, recording_cache
-
-
-class ReleaseNotFound(Exception):
-    """MusicBrainz has no such release, or the text names none."""
-
-
-class Unavailable(Exception):
-    """MusicBrainz did not answer."""
-
-
-@dataclass(frozen=True)
-class File:
-    id: str
-    title: str = ""
-    artist: str = ""
-    album: str = ""
-    albumartist: str = ""
-    track: str = ""
-    disc: str = ""
-    duration: float = 0
-    mb_release: str = ""
-    mb_recording: str = ""
-    mb_releasetrack: str = ""
-
-
-@dataclass(frozen=True)
-class Sound:
-    """What AcoustID knows a file's sound as (acoustid.Heard)."""
-
-    # AcoustID's own id, not a recording's.
-    id: str = ""
-    sure: bool = False
-    # {id, title, artists: [{id, name}]}
-    songs: list[dict] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class Track:
-    id: str
-    disc: int
-    position: int
-    # As printed: "A1" on a record.
-    number: str
-    title: str
-    artist: str
-    # In seconds, 0 where MusicBrainz does not know it.
-    length: float
-    recording: str
-    medium: dict = field(repr=False, compare=False)
-    raw: dict = field(repr=False, compare=False)
+from core import (
+    deezer,
+    mb_ask,
+    mb_release,
+    recommendations,
+    song_names,
+    song_sound,
+)
 
 
 @dataclass
 class Pair:
-    track: Track | None = None
+    track: mb_release.Track | None = None
     confidence: str = "none"
     notes: list[str] = field(default_factory=list)
     # Without a track: the one it would be, had another file not got it.
     given: str = ""
 
 
-# ── ids ─────────────────────────────────────────────────────────────────────
-
-_MBID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-_MBID_RE = re.compile(_MBID)
-_RELEASE_LINK_RE = re.compile(
-    rf"(?:https?://)?(?:[a-z]+\.)?musicbrainz\.org/release/({_MBID})(?:[/?#].*)?"
-)
-
-VARIOUS_ARTISTS = "89ad4ac3-39f7-470e-963a-56509c546377"
-
-
-def mbid(text: str) -> str:
-    """`text` as an MBID, '' if it is none. What goes into a URL passes here."""
-    text = text.strip().lower()
-    return text if _MBID_RE.fullmatch(text) else ""
-
-
-def release_id(text: str) -> str:
-    """The release a pasted link or id names, '' if it names none."""
-    link = _RELEASE_LINK_RE.fullmatch(text.strip().lower())
-    return link.group(1) if link else mbid(text)
-
-
 # ── comparing ───────────────────────────────────────────────────────────────
 
-# From here on two titles are taken for the same.
-_SAME_TITLE = 0.75
-# Rips and editions of one song differ by a few seconds of silence.
-_LENGTH_TOLERANCE = 7.0
 
-_FEATURING = re.compile(
-    r"\s*(?:\((?:feat|ft|featuring)\b[^()]*\)|\[(?:feat|ft|featuring)\b[^\[\]]*\]"
-    r"|\s(?:feat\.|ft\.|featuring)\s.*$)",
-    re.IGNORECASE,
-)
-_PLAIN_VERSION = re.compile(r"\s*[(\[](?:album|original) version[)\]]", re.IGNORECASE)
-# What a ripper names a track it knows nothing about.
-_NO_TITLE = re.compile(
-    r"(?:audio ?track|track|titel|piste|spur|pista|traccia)? ?\d*", re.IGNORECASE
-)
-# Another recording of the song, however alike the rest of the title is.
-_VERSION_WORDS = frozenset(
-    [
-        "live",
-        "demo",
-        "remix",
-        "mix",
-        "edit",
-        "instrumental",
-        "acoustic",
-        "karaoke",
-        "unplugged",
-        "reprise",
-        "dub",
-        "extended",
-    ]
-)
-_ROMAN = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9"}
-
-
-@lru_cache(maxsize=8192)
-def _title_key(title: str) -> tuple[str, frozenset, frozenset]:
-    """(folded title, its version words, its numbers)."""
-    bare = _PLAIN_VERSION.sub("", _FEATURING.sub("", title[:300]))
-    # plain() leaves nothing of a title that is all punctuation.
-    text = deezer.plain(deezer.without_edition(bare)) or title[:300].strip().casefold()
-    words = text.split()
-    numbers = frozenset(_ROMAN.get(word, word.lstrip("0")) for word in words if _is_number(word))
-    # "Part I" and "Part 1" are the same, and so is no number at all.
-    return text, _VERSION_WORDS.intersection(words), numbers - {"1", ""}
-
-
-def _is_number(word: str) -> bool:
-    return word in _ROMAN or (word.isascii() and word.isdigit())
-
-
-def _ratio(a: str, b: str) -> float:
-    if a == b:
-        return 1.0
-    return SequenceMatcher(None, a, b, autojunk=False).ratio()
-
-
-def similar(a: str, b: str) -> float:
-    """0..1. "Song (Live)" and "Song", or "Part 1" and "Part 2", stay below
-    what counts as the same title."""
-    text_a, versions_a, numbers_a = _title_key(a)
-    text_b, versions_b, numbers_b = _title_key(b)
-    ratio = _ratio(text_a, text_b)
-    if versions_a != versions_b or numbers_a != numbers_b:
-        return min(ratio, _SAME_TITLE - 0.05)
-    return ratio
-
-
-def _title_match(file: File, track: Track) -> float | None:
+def _title_match(file: song_sound.File, track: mb_release.Track) -> float | None:
     """None where the file, or MusicBrainz, has no title to compare."""
-    if _NO_TITLE.fullmatch(file.title.strip()) and file.title.strip() != track.title:
+    if song_names.NO_TITLE.fullmatch(file.title.strip()) and file.title.strip() != track.title:
         return None
-    return similar(file.title, track.title) if track.title else None
+    return song_names.similar(file.title, track.title) if track.title else None
 
 
-def _length_match(file: File, track: Track) -> bool | None:
+def _length_match(file: song_sound.File, track: mb_release.Track) -> bool | None:
     if file.duration <= 0 or track.length <= 0:
         return None
-    return abs(file.duration - track.length) <= _LENGTH_TOLERANCE
+    return abs(file.duration - track.length) <= song_sound.LENGTH_TOLERANCE
 
 
-def _evidence(file: File, track: Track) -> float:
+def _evidence(file: song_sound.File, track: mb_release.Track) -> float:
     """How much speaks for the pair, 0..2; what is unknown counts half."""
     title, length = _title_match(file, track), _length_match(file, track)
     return (0.5 if title is None else title) + (0.5 if length is None else float(length))
@@ -203,206 +63,6 @@ def _number(text: str) -> int | None:
     """ "3", "03" and "3/12"."""
     match = re.match(r"\s*(\d{1,5})\s*(?:/|$)", text)
     return int(match.group(1)) if match else None
-
-
-# ── reading a release ───────────────────────────────────────────────────────
-
-# MusicBrainz' names for what has none. Written into a file they would read
-# as if they were one.
-_PLACEHOLDERS = frozenset(
-    [
-        "[unknown]",
-        "[none]",
-        "[untitled]",
-        "[no artist]",
-        "[no label]",
-        "[anonymous]",
-        "[traditional]",
-        "[data track]",
-        "[data]",
-    ]
-)
-
-
-def _value(value) -> str:
-    text = value.strip() if isinstance(value, str) else ""
-    return "" if text.casefold() in _PLACEHOLDERS else text
-
-
-def _credit(entity: dict) -> list[dict]:
-    return [part for part in entity.get("artist-credit") or [] if isinstance(part, dict)]
-
-
-def _credit_name(part: dict) -> str:
-    return part.get("name") or (part.get("artist") or {}).get("name") or ""
-
-
-def _printed(credit: list[dict]) -> str:
-    return "".join(_credit_name(p) + (p.get("joinphrase") or "") for p in credit).strip()
-
-
-def _playable(medium: dict) -> list[dict]:
-    """The medium's own tracks. MusicBrainz lists data tracks apart from
-    them, but older entries name one "[data track]" instead."""
-    return [
-        track
-        for track in medium.get("tracks") or []
-        if (track.get("title") or "").strip().casefold() not in ("[data track]", "[data]")
-    ]
-
-
-def tracks_of(release: dict) -> list[Track]:
-    """Every track a file could be, in order. The hidden track before the
-    first is one, at position 0. Data tracks are not, and neither are videos,
-    unless the release is nothing else: the DVD beside a CD repeats its
-    titles."""
-    tracks = []
-    videos = set()
-    for index, medium in enumerate(release.get("media") or [], 1):
-        disc = medium.get("position") or index
-        pregap = medium.get("pregap")
-        for raw in ([pregap] if isinstance(pregap, dict) else []) + _playable(medium):
-            recording = raw.get("recording") or {}
-            length = raw.get("length") or recording.get("length") or 0
-            credit = _credit(raw) or _credit(recording) or _credit(release)
-            track = Track(
-                id=raw.get("id") or "",
-                disc=disc,
-                position=0 if raw is pregap else raw.get("position") or 0,
-                number=str(raw.get("number") or raw.get("position") or 0),
-                title=(raw.get("title") or recording.get("title") or "").strip(),
-                artist=_printed(credit),
-                length=length / 1000,
-                recording=recording.get("id") or "",
-                medium=medium,
-                raw=raw,
-            )
-            tracks.append(track)
-            if recording.get("video"):
-                videos.add(track.id)
-    return [t for t in tracks if t.id not in videos] or tracks
-
-
-def _ripped_from(release: dict) -> bool:
-    """Whether files are likely from it, by its medium: of two editions that
-    fit alike the CD or the download, not the first pressing on vinyl."""
-    formats = [m.get("format") or "" for m in release.get("media") or []]
-    return bool(formats) and all("CD" in f or f == "Digital Media" for f in formats)
-
-
-def _formats(release: dict) -> str:
-    """ "2×CD + DVD"."""
-    counted = Counter(medium.get("format") or "" for medium in release.get("media") or [])
-    counted.pop("", None)
-    return " + ".join(f"{n}×{name}" if n > 1 else name for name, n in counted.items())
-
-
-def _label(release: dict) -> tuple[list[str], list[str]]:
-    """(labels, catalogue numbers), each once."""
-    info = [entry for entry in release.get("label-info") or [] if isinstance(entry, dict)]
-    labels = [_value((entry.get("label") or {}).get("name")) for entry in info]
-    numbers = [_value(entry.get("catalog-number")) for entry in info]
-    return _once(labels), _once(numbers)
-
-
-def _once(values: list[str]) -> list[str]:
-    return list(dict.fromkeys(value for value in values if value))
-
-
-def _is_various(release: dict) -> bool:
-    return any((p.get("artist") or {}).get("id") == VARIOUS_ARTISTS for p in _credit(release))
-
-
-# ── asking MusicBrainz ──────────────────────────────────────────────────────
-
-_RELEASE_INC = "artist-credits+recordings+labels+release-groups+isrcs+media+genres"
-# The dialog asks for the same release at every changed pairing.
-_KEPT_SECONDS = 10 * 60
-# All a page lists (_MAX_CANDIDATES), which are looked at one after another
-# and then opened, and a few more.
-_KEPT_RELEASES = 32
-_releases: dict[str, tuple[float, dict]] = {}
-_fetching: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
-
-
-# MusicBrainz refuses every other request at busy times, for longer than
-# mb_get() goes on asking. Here somebody is waiting for just this answer.
-_BUSY_PAUSES = (2.0, 4.0, 8.0)
-
-
-_from_disk: ContextVar[bool] = ContextVar("from_disk", default=False)
-
-
-@contextmanager
-def from_disk() -> Iterator[None]:
-    """Takes answers from recording_cache in here, and keeps new ones there.
-    For looking up many albums, which takes hours. Whoever searches for one by
-    hand may just have corrected it at MusicBrainz, and gets it as it is now."""
-    token = _from_disk.set(True)
-    try:
-        yield
-    finally:
-        _from_disk.reset(token)
-
-
-async def _ask(path: str, params: dict[str, str]) -> dict | None:
-    """None when there is no such entity."""
-    if not _from_disk.get():
-        return await _ask_now(path, params)
-    key = f"{path}?{json.dumps(params, sort_keys=True)}"
-    kept = await asyncio.to_thread(recording_cache.read, [key])
-    if key in kept:
-        return kept[key]
-    answer = await _ask_now(path, params)
-    if answer and (answer.get("releases") == [] or answer.get("recordings") == []):
-        answer = None  # a search that found nothing
-    await asyncio.to_thread(recording_cache.write, {key: answer})
-    return answer
-
-
-async def _ask_now(path: str, params: dict[str, str]) -> dict | None:
-    for pause in (*_BUSY_PAUSES, None):
-        try:
-            data = await recommendations.mb_get(path, params)
-        except recommendations.MbNotFound:
-            return None
-        if isinstance(data, dict):
-            return data
-        if pause is not None:
-            await asyncio.sleep(pause)
-    raise Unavailable(path)
-
-
-def _kept(id: str) -> dict | None:
-    at, release = _releases.get(id, (0.0, None))
-    return release if release and time.monotonic() - at < _KEPT_SECONDS else None
-
-
-async def fetch_release(id: str) -> dict:
-    """The release with everything fields() needs. Raises ReleaseNotFound."""
-    if not mbid(id):
-        raise ReleaseNotFound(id)
-    # A second question for the same one waits, and finds it kept.
-    lock = _fetching.setdefault(id, asyncio.Lock())
-    async with lock:
-        kept = _kept(id)
-        if kept:
-            return kept
-        release = await _ask(f"release/{id}", {"inc": _RELEASE_INC})
-        if release is None or not release.get("id"):
-            raise ReleaseNotFound(id)
-        # Also by the id it has now, if it was merged into another.
-        for name in {id, release["id"]}:
-            _releases.pop(name, None)
-            _releases[name] = (time.monotonic(), release)
-        while len(_releases) > _KEPT_RELEASES:
-            del _releases[next(iter(_releases))]
-        return release
-
-
-def kept_release_group(id: str) -> str:
-    """The release group of a release asked for a moment ago, or ''."""
-    return ((_kept(id) or {}).get("release-group") or {}).get("id") or ""
 
 
 # ── the releases it could be ────────────────────────────────────────────────
@@ -435,7 +95,7 @@ def _album_name(album: str) -> str:
     return _DISC_SUFFIX.sub("", album).strip() or album.strip()
 
 
-def wanted(files: list[File], artist: str = "", album: str = "") -> Wanted:
+def wanted(files: list[song_sound.File], artist: str = "", album: str = "") -> Wanted:
     artist = artist.strip() or _most_common([f.albumartist for f in files])[0]
     various = deezer.plain(artist) in _VARIOUS_NAMES
     if not artist:
@@ -444,22 +104,22 @@ def wanted(files: list[File], artist: str = "", album: str = "") -> Wanted:
         if artist and times * 2 < len(files):
             artist, various = "", True
         # A guest on the song is rarely one on the album.
-        artist = _FEATURING.sub("", artist).strip() or artist
+        artist = song_names.FEATURING.sub("", artist).strip() or artist
     album = album.strip() or _most_common([f.album for f in files])[0]
     return Wanted("" if various else artist, _album_name(album), various, len(files))
 
 
-def _ranked_as(want: Wanted, files: list[File], preferences: "Preferences") -> Wanted:
+def _ranked_as(want: Wanted, files: list[song_sound.File], preferences: "Preferences") -> Wanted:
     """What the list is ordered by. Songs of one artist that were taken from a
     compilation say "Various Artists", which would put other compilations
     before the artist's own albums, against what was asked for."""
     if not want.various or "Compilation" not in preferences.avoid_types:
         return want
-    names = {deezer.plain(_FEATURING.sub("", f.artist)): f.artist for f in files}
+    names = {deezer.plain(song_names.FEATURING.sub("", f.artist)): f.artist for f in files}
     if len(names) != 1 or not next(iter(names)):
         return want
     [artist] = names.values()
-    return replace(want, artist=_FEATURING.sub("", artist).strip(), various=False)
+    return replace(want, artist=song_names.FEATURING.sub("", artist).strip(), various=False)
 
 
 def _base(album: str) -> str:
@@ -471,26 +131,27 @@ def _title_score(release: dict, album: str) -> float | None:
         return None
     title, more = release.get("title") or "", release.get("disambiguation") or ""
     exact = max(
-        _ratio(deezer.plain(name), deezer.plain(album)) for name in (title, f"{title} {more}")
+        song_names.ratio_of(deezer.plain(name), deezer.plain(album))
+        for name in (title, f"{title} {more}")
     )
     # The same album in another edition.
-    return max(exact, 0.9 * _ratio(_base(title), _base(album)))
+    return max(exact, 0.9 * song_names.ratio_of(_base(title), _base(album)))
 
 
 def _artist_score(release: dict, want: Wanted) -> float | None:
-    credit = _credit(release)
+    credit = mb_release.credit_of(release)
     if want.various:
-        return 1.0 if _is_various(release) else 0.3
+        return 1.0 if mb_release.is_various(release) else 0.3
     if not credit:
         return None
     # Unknown counts half: too little to be sure without somebody looking.
     if not want.artist:
         return 0.5
     artist = deezer.plain(want.artist)
-    names = [_credit_name(p) for p in credit]
+    names = [mb_release.credit_name(p) for p in credit]
     names += [(p.get("artist") or {}).get("name") or "" for p in credit]
-    whole = _ratio(deezer.plain(_printed(credit)), artist)
-    single = max(_ratio(deezer.plain(name), artist) for name in names)
+    whole = song_names.ratio_of(deezer.plain(mb_release.printed(credit)), artist)
+    single = max(song_names.ratio_of(deezer.plain(name), artist) for name in names)
     return max(whole, single if len(credit) == 1 else 0.9 * single)
 
 
@@ -501,8 +162,8 @@ def _count_score(tracks: int, files: int) -> float | None:
     return files / tracks if files <= tracks else (tracks / files) ** 3
 
 
-def _length_score(release: dict, files: list[File]) -> float | None:
-    if not tracks_of(release):
+def _length_score(release: dict, files: list[song_sound.File]) -> float | None:
+    if not mb_release.tracks_of(release):
         return None
     measured = [f for f in files if f.duration > 0]
     if not measured:
@@ -520,26 +181,18 @@ def _length_score(release: dict, files: list[File]) -> float | None:
     return sum(agree) / len(agree) if agree else None
 
 
-def _track_count(release: dict) -> int:
-    tracks = tracks_of(release)
-    if tracks:
-        return sum(1 for t in tracks if t.position > 0)
-    media = release.get("media") or []
-    return release.get("track-count") or sum(m.get("track-count") or 0 for m in media)
-
-
 # Two files of one recording, whatever their formats, are as long to within this.
 _SAME_FILE_SECONDS = 2.0
 
 
-def _songs(files: list[File]) -> list[File]:
+def _songs(files: list[song_sound.File]) -> list[song_sound.File]:
     """The files without second ones of the same song, as an album has that is
     there as WAV and MP3: counted twice, a longer edition would fit better."""
-    songs: list[File] = []
-    titled: dict[tuple, list[File]] = {}
+    songs: list[song_sound.File] = []
+    titled: dict[tuple, list[song_sound.File]] = {}
     for file in files:
-        if file.duration > 0 and not _NO_TITLE.fullmatch(file.title.strip()):
-            alike = titled.setdefault(_title_key(file.title), [])
+        if file.duration > 0 and not song_names.NO_TITLE.fullmatch(file.title.strip()):
+            alike = titled.setdefault(song_names.title_key(file.title), [])
             if any(_same_song(file, other) for other in alike):
                 continue
             alike.append(file)
@@ -547,7 +200,7 @@ def _songs(files: list[File]) -> list[File]:
     return songs
 
 
-def _same_song(a: File, b: File) -> bool:
+def _same_song(a: song_sound.File, b: song_sound.File) -> bool:
     """Of two with the same title."""
     numbers = ((_number(a.disc), _number(b.disc)), (_number(a.track), _number(b.track)))
     if any(None not in pair and pair[0] != pair[1] for pair in numbers):
@@ -555,7 +208,9 @@ def _same_song(a: File, b: File) -> bool:
     return abs(a.duration - b.duration) <= _SAME_FILE_SECONDS
 
 
-def score(release: dict, files: list[File], want: Wanted, heard: float | None = None) -> int:
+def score(
+    release: dict, files: list[song_sound.File], want: Wanted, heard: float | None = None
+) -> int:
     """0..100, over what is known. `heard`: the share of the files whose
     recording AcoustID heard on this release."""
     songs = _songs(files)
@@ -563,7 +218,7 @@ def score(release: dict, files: list[File], want: Wanted, heard: float | None = 
     parts = [
         (30, _title_score(release, want.album)),
         (25, _artist_score(release, want)),
-        (25, _count_score(_track_count(release), count)),
+        (25, _count_score(mb_release.track_count(release), count)),
         (20, _length_score(release, songs)),
         (40, heard),
     ]
@@ -609,8 +264,8 @@ class Preferences:
         return cls(names("types"), names("avoidTypes"), names("countries"))
 
     def bonus(self, release: dict) -> float:
-        types = _types(release)
-        points = _PREFERRED_COUNTRY * _rank(self.countries, _countries(release))
+        types = mb_release.types_of(release)
+        points = _PREFERRED_COUNTRY * _rank(self.countries, mb_release.countries_of(release))
         if any(t in self.avoid_types for t in types):
             return points + _AVOIDED
         return points + _PREFERRED_TYPE * _rank(self.types, types)
@@ -624,45 +279,31 @@ def _rank(preferred: tuple[str, ...], values: list[str]) -> float:
     return 0.0
 
 
-def _types(release: dict) -> list[str]:
-    """The primary type, then the secondary ones: "Album", "Live"."""
-    group = release.get("release-group") or {}
-    return _once([group.get("primary-type"), *(group.get("secondary-types") or [])])
-
-
-def _countries(release: dict) -> list[str]:
-    """Everywhere it came out: one release can have several countries."""
-    events = release.get("release-events") or []
-    areas = [(event.get("area") or {}) for event in events if isinstance(event, dict)]
-    codes = [code for area in areas for code in area.get("iso-3166-1-codes") or []]
-    return _once(codes) or _once([release.get("country")])
-
-
 def candidate(release: dict, points: int, own: bool) -> dict:
-    labels, numbers = _label(release)
+    labels, numbers = mb_release.labels_of(release)
     return {
         "id": release.get("id") or "",
         "title": release.get("title") or "",
-        "artist": _printed(_credit(release)),
+        "artist": mb_release.printed(mb_release.credit_of(release)),
         "date": release.get("date") or "",
         "country": release.get("country") or "",
-        "countries": _countries(release),
-        "types": _types(release),
-        "formats": _formats(release),
+        "countries": mb_release.countries_of(release),
+        "types": mb_release.types_of(release),
+        "formats": mb_release.formats_of(release),
         "label": ", ".join(labels),
         "catalogNumber": ", ".join(numbers),
-        "trackCount": _track_count(release),
+        "trackCount": mb_release.track_count(release),
         "disambiguation": release.get("disambiguation") or "",
         "score": points,
         "own": own,
     }
 
 
-def _own_releases(files: list[File]) -> set[str]:
+def _own_releases(files: list[song_sound.File]) -> set[str]:
     """The releases the files name, also by the id one has now if it was
     merged into another and asked for a moment ago."""
-    named = {id for f in files if (id := mbid(f.mb_release))}
-    return named | {release["id"] for id in named if (release := _kept(id))}
+    named = {id for f in files if (id := mb_ask.mbid(f.mb_release))}
+    return named | {release["id"] for id in named if (release := mb_ask.kept_release(id))}
 
 
 def _heard_on(found: list[dict], heard: dict[str, list[str]]) -> dict[str, tuple[dict, float]]:
@@ -697,23 +338,12 @@ def _heard_on(found: list[dict], heard: dict[str, list[str]]) -> dict[str, tuple
 async def _by_recordings(heard: dict[str, list[str]]) -> dict[str, tuple[dict, float]]:
     # The likeliest recording of every file before anybody's second.
     ranked = sorted((i, r) for recordings in heard.values() for i, r in enumerate(recordings))
-    ids = _once([mbid(recording) for _, recording in ranked])[:_MAX_RECORDINGS]
+    ids = mb_release.once([mb_ask.mbid(recording) for _, recording in ranked])[:_MAX_RECORDINGS]
     if not ids:
         return {}
     query = {"query": f"rid:({' OR '.join(ids)})", "limit": str(_SEARCH_LIMIT)}
-    found = await _ask("recording", query)
+    found = await mb_ask.ask("recording", query)
     return _heard_on((found or {}).get("recordings") or [], heard)
-
-
-def _words(text: str) -> str:
-    """The words of a name, all wanted but in any order, longer ones also
-    with a letter wrong: a misspelt album is just what needs correcting.
-    Folded to letters and digits, which leaves nothing of the query language
-    in them."""
-    words = deezer.plain(text).split()[:20]
-    return " AND ".join(
-        f"{word}~1" if len(word) > 3 else recommendations.phrase(word) for word in words
-    )
 
 
 # The search for a few songs' album starts with what was just asked.
@@ -724,7 +354,7 @@ _searches: dict[tuple, tuple[float, list[dict]]] = {}
 async def _by_name(want: Wanted) -> list[dict]:
     key = (want.artist, want.album, want.various)
     at, found = _searches.pop(key, (0.0, None))
-    if found is None or time.monotonic() - at >= _KEPT_SECONDS:
+    if found is None or time.monotonic() - at >= mb_ask.KEPT_SECONDS:
         at, found = time.monotonic(), await _search(want)
     _searches[key] = (at, found)
     while len(_searches) > _KEPT_SEARCHES:
@@ -737,19 +367,19 @@ async def _search(want: Wanted) -> list[dict]:
     if not album:
         return []
     phrase = recommendations.phrase
-    artist = f" AND arid:{VARIOUS_ARTISTS}" if want.various else ""
+    artist = f" AND arid:{mb_release.VARIOUS_ARTISTS}" if want.various else ""
     if want.artist:
         artist = f" AND artist:{phrase(want.artist)}"
     limit = {"limit": str(_SEARCH_LIMIT)}
-    found = await _ask("release", {"query": f"release:{phrase(album)}{artist}", **limit})
+    found = await mb_ask.ask("release", {"query": f"release:{phrase(album)}{artist}", **limit})
     releases = (found or {}).get("releases") or []
-    if releases or not _words(album):
+    if releases or not mb_ask.words_query(album):
         return releases
     # Written differently: once more by the words alone.
-    query = f"release:({_words(album)})"
-    if _words(want.artist):
-        query += f" AND artist:({_words(want.artist)})"
-    found = await _ask("release", {"query": query, **limit})
+    query = f"release:({mb_ask.words_query(album)})"
+    if mb_ask.words_query(want.artist):
+        query += f" AND artist:({mb_ask.words_query(want.artist)})"
+    found = await mb_ask.ask("release", {"query": query, **limit})
     return (found or {}).get("releases") or []
 
 
@@ -778,16 +408,16 @@ def _group_of(release: dict) -> str:
     return (release.get("release-group") or {}).get("id") or ""
 
 
-def _there(release: dict, files: list[File], songs: int) -> dict | None:
+def _there(release: dict, files: list[song_sound.File], songs: int) -> dict | None:
     if not songs:
         return None
-    return {"songs": songs, "completes": songs + len(files) <= _track_count(release)}
+    return {"songs": songs, "completes": songs + len(files) <= mb_release.track_count(release)}
 
 
 async def _in_library(
     library: Library | None,
     found: dict[str, tuple[dict, float | None]],
-    files: list[File],
+    files: list[song_sound.File],
     want: Wanted,
 ) -> dict[str, int]:
     """How many songs the library has of each release found. Other editions
@@ -799,13 +429,13 @@ async def _in_library(
         by_score = sorted(
             found.values(), key=lambda f: score(f[0], files, want, f[1]), reverse=True
         )
-        return _once([_group_of(entry) for entry, _ in by_score])[:_LIKELY_GROUPS]
+        return mb_release.once([_group_of(entry) for entry, _ in by_score])[:_LIKELY_GROUPS]
 
     there = await library(list(found), await asyncio.to_thread(likeliest))
     for edition in [e for e in there if e.release not in found][:_MAX_ADDED]:
         try:
-            release = await fetch_release(edition.release)
-        except (ReleaseNotFound, Unavailable):
+            release = await mb_ask.fetch_release(edition.release)
+        except (mb_ask.ReleaseNotFound, mb_ask.Unavailable):
             continue
         # Merged into another since: its songs would not join that one's.
         if release["id"] == edition.release:
@@ -814,7 +444,7 @@ async def _in_library(
 
 
 async def candidates(
-    files: list[File],
+    files: list[song_sound.File],
     artist: str = "",
     album: str = "",
     release: str = "",
@@ -835,10 +465,10 @@ async def candidates(
     want = wanted(files, artist, album)
     own = _own_releases(files)
     if release:
-        id = release_id(release)
+        id = mb_ask.release_id(release)
         if not id:
-            raise ReleaseNotFound(release)
-        named = await fetch_release(id)
+            raise mb_ask.ReleaseNotFound(release)
+        named = await mb_ask.fetch_release(id)
         points = await asyncio.to_thread(score, named, files, want)
         songs = await library([named["id"]], []) if library else []
         shape = candidate(named, points, id in own or named["id"] in own)
@@ -846,13 +476,13 @@ async def candidates(
 
     typed = bool(artist.strip() or album.strip())
     found: dict[str, tuple[dict, float | None]] = {}
-    named_by_files = _most_common([mbid(f.mb_release) for f in files])[0]
+    named_by_files = _most_common([mb_ask.mbid(f.mb_release) for f in files])[0]
     if named_by_files:
         try:
-            named = await fetch_release(named_by_files)
+            named = await mb_ask.fetch_release(named_by_files)
             found[named["id"]] = (named, None)
             own.add(named["id"])  # merged into another since
-        except ReleaseNotFound:
+        except mb_ask.ReleaseNotFound:
             pass
     if heard:
         for id, entry in (await _by_recordings(heard)).items():
@@ -861,7 +491,7 @@ async def candidates(
     if typed or beside or not found:
         try:
             named_alike = await _by_name(want)
-        except Unavailable:
+        except mb_ask.Unavailable:
             if typed or not found:
                 raise
             named_alike = []  # the files' own is better than nothing
@@ -883,7 +513,7 @@ async def candidates(
             rank = fits + preferences.bonus(entry)
             if there and there["completes"]:
                 rank += _COMPLETES
-            order = (id not in own, -rank, not official, not _ripped_from(entry), date)
+            order = (id not in own, -rank, not official, not mb_release.ripped_from(entry), date)
             shape = candidate(entry, points, id in own) | {"there": there}
             # The app shows only the first of many countries.
             shape["countries"].sort(key=lambda code: code not in preferences.countries)
@@ -897,7 +527,9 @@ async def candidates(
 # ── which file is which track ───────────────────────────────────────────────
 
 
-def _by_position(files: list[File], tracks: list[Track]) -> dict[str, Track]:
+def _by_position(
+    files: list[song_sound.File], tracks: list[mb_release.Track]
+) -> dict[str, mb_release.Track]:
     """Disc and track number as they are on the release."""
     places = {(t.disc, t.position): t for t in tracks}
     discs = {t.disc for t in tracks}
@@ -916,17 +548,21 @@ def _by_position(files: list[File], tracks: list[Track]) -> dict[str, Track]:
     return found
 
 
-def _by_running_number(files: list[File], tracks: list[Track]) -> dict[str, Track]:
+def _by_running_number(
+    files: list[song_sound.File], tracks: list[mb_release.Track]
+) -> dict[str, mb_release.Track]:
     """Numbers that run on over all discs."""
     running = dict(enumerate((t for t in tracks if t.position > 0), 1))
     return {f.id: running[n] for f in files if (n := _number(f.track)) in running}
 
 
-def _numbering(files: list[File], tracks: list[Track]) -> dict[str, Track]:
+def _numbering(
+    files: list[song_sound.File], tracks: list[mb_release.Track]
+) -> dict[str, mb_release.Track]:
     """The track every file's number names. Whether the numbers run on over
     the discs is decided for the album: one file alone cannot tell."""
 
-    def fit(places: dict[str, Track]) -> float:
+    def fit(places: dict[str, mb_release.Track]) -> float:
         best: dict[str, float] = {}
         for file in files:
             if track := places.get(file.id):
@@ -939,17 +575,17 @@ def _numbering(files: list[File], tracks: list[Track]) -> dict[str, Track]:
 
 
 class _Pairing:
-    def __init__(self, files: list[File]):
+    def __init__(self, files: list[song_sound.File]):
         self.files = files
-        self.of: dict[str, Track] = {}
+        self.of: dict[str, mb_release.Track] = {}
         self.taken: set[str] = set()
         # Left without a track by the administrator.
         self.left_out: set[str] = set()
 
-    def open(self) -> list[File]:
+    def open(self) -> list[song_sound.File]:
         return [f for f in self.files if f.id not in self.of and f.id not in self.left_out]
 
-    def take(self, options: list[tuple[float, File, Track]]) -> None:
+    def take(self, options: list[tuple[float, song_sound.File, mb_release.Track]]) -> None:
         """The best option first; each file and each track once."""
         for _, file, track in sorted(options, key=lambda option: -option[0]):
             if file.id not in self.of and track.id not in self.taken:
@@ -957,7 +593,9 @@ class _Pairing:
                 self.taken.add(track.id)
 
 
-def _recorded_as(file: File, tracks: list[Track], heard: list[str]) -> list[Track]:
+def _recorded_as(
+    file: song_sound.File, tracks: list[mb_release.Track], heard: list[str]
+) -> list[mb_release.Track]:
     """The tracks with the recording heard, else those the file's ids name.
     A release can hold one recording twice."""
     if by_ear := [t for t in tracks if t.recording and t.recording in heard]:
@@ -968,25 +606,27 @@ def _recorded_as(file: File, tracks: list[Track], heard: list[str]) -> list[Trac
     return [t for t in tracks if t.recording and t.recording == file.mb_recording.lower()]
 
 
-def _alike(file: File, track: Track) -> bool:
+def _alike(file: song_sound.File, track: mb_release.Track) -> bool:
     """Whether title and length alone make them the same."""
     title, length = _title_match(file, track), _length_match(file, track)
     if title is None:
         return length is True and abs(file.duration - track.length) <= 2
-    return title >= (0.5 if length else _SAME_TITLE)
+    return title >= (0.5 if length else song_names.SAME_TITLE)
 
 
-def _tagged_as(file: File, track: Track) -> bool:
+def _tagged_as(file: song_sound.File, track: mb_release.Track) -> bool:
     """The file's tags name this very track, by its id and its title."""
     title = _title_match(file, track)
     named = bool(track.id) and track.id == file.mb_releasetrack.lower()
-    return named and title is not None and title >= _SAME_TITLE
+    return named and title is not None and title >= song_names.SAME_TITLE
 
 
-def _notes(file: File, track: Track, numbered: dict[str, Track]) -> list[str]:
+def _notes(
+    file: song_sound.File, track: mb_release.Track, numbered: dict[str, mb_release.Track]
+) -> list[str]:
     notes = []
     title = _title_match(file, track)
-    if title is not None and title < _SAME_TITLE:
+    if title is not None and title < song_names.SAME_TITLE:
         notes.append("title")
     if _length_match(file, track) is False:
         notes.append("length")
@@ -1001,7 +641,9 @@ def _notes(file: File, track: Track, numbered: dict[str, Track]) -> list[str]:
     return notes
 
 
-def _confidence(file: File, track: Track, notes: list[str], by_recording: bool) -> str:
+def _confidence(
+    file: song_sound.File, track: mb_release.Track, notes: list[str], by_recording: bool
+) -> str:
     if notes == ["length"] and _tagged_as(file, track):
         return "high"  # still noted, for whoever looks
     if notes:
@@ -1011,14 +653,16 @@ def _confidence(file: File, track: Track, notes: list[str], by_recording: bool) 
     return "high" if known or by_recording else "check"
 
 
-def _given_away(file: File, tracks: list[Track], heard: dict[str, list[str]]) -> Track | None:
+def _given_away(
+    file: song_sound.File, tracks: list[mb_release.Track], heard: dict[str, list[str]]
+) -> mb_release.Track | None:
     """The track of a file that got none, which another file then has: every
     free one that fits is taken by now. A title that is only alike is no
     reason to say so."""
 
-    def fits(track: Track) -> bool:
+    def fits(track: mb_release.Track) -> bool:
         title = _title_match(file, track)
-        return _alike(file, track) and (title is None or title >= _SAME_TITLE)
+        return _alike(file, track) and (title is None or title >= song_names.SAME_TITLE)
 
     fitting = _recorded_as(file, tracks, heard.get(file.id, [])) or [t for t in tracks if fits(t)]
     return max(fitting, key=lambda t: _evidence(file, t), default=None)
@@ -1026,14 +670,14 @@ def _given_away(file: File, tracks: list[Track], heard: dict[str, list[str]]) ->
 
 def pair(
     release: dict,
-    files: list[File],
+    files: list[song_sound.File],
     chosen: dict[str, str | None] | None = None,
     heard: dict[str, list[str]] | None = None,
 ) -> dict[str, Pair]:
     """A track for every file, each at most once: the administrator's choice,
     then the recording, then the number unless title and length both speak
     against it, then title and length."""
-    tracks = tracks_of(release)
+    tracks = mb_release.tracks_of(release)
     chosen, heard = chosen or {}, heard or {}
     pairing = _Pairing(files)
 
@@ -1056,7 +700,11 @@ def pair(
         if track is None:
             continue
         title = _title_match(file, track)
-        if title is not None and title < _SAME_TITLE and _length_match(file, track) is False:
+        if (
+            title is not None
+            and title < song_names.SAME_TITLE
+            and _length_match(file, track) is False
+        ):
             continue
         options.append((_evidence(file, track), file, track))
     pairing.take(options)
@@ -1117,18 +765,18 @@ def _genres(release: dict) -> list[str]:
 def _credit_fields(credit: list[dict], names: tuple[str, str, str, str]) -> dict[str, list[str]]:
     """The credit as printed, its single names, their sort name and ids. All
     or nothing: names and ids have to stay the same number."""
-    if not credit or not all(_value(_credit_name(part)) for part in credit):
+    if not credit or not all(mb_release.value_of(mb_release.credit_name(part)) for part in credit):
         return {}
     ids = [(part.get("artist") or {}).get("id") or "" for part in credit]
     sort = "".join(
-        ((part.get("artist") or {}).get("sort-name") or _credit_name(part))
+        ((part.get("artist") or {}).get("sort-name") or mb_release.credit_name(part))
         + (part.get("joinphrase") or "")
         for part in credit
     ).strip()
     printed, single, sorted_as, mb = names
     fields = {
-        printed: [_printed(credit)],
-        single: [_credit_name(part).strip() for part in credit],
+        printed: [mb_release.printed(credit)],
+        single: [mb_release.credit_name(part).strip() for part in credit],
         sorted_as: [sort],
     }
     if all(ids):
@@ -1136,25 +784,29 @@ def _credit_fields(credit: list[dict], names: tuple[str, str, str, str]) -> dict
     return fields
 
 
-def fields(release: dict, track: Track) -> dict[str, list[str]]:
+def fields(release: dict, track: mb_release.Track) -> dict[str, list[str]]:
     """The tags for a file that is `track`, by the library's field names,
     only those MusicBrainz has a value for."""
     group = release.get("release-group") or {}
-    credit = _credit(track.raw) or _credit(track.raw.get("recording") or {}) or _credit(release)
-    labels, numbers = _label(release)
+    credit = (
+        mb_release.credit_of(track.raw)
+        or mb_release.credit_of(track.raw.get("recording") or {})
+        or mb_release.credit_of(release)
+    )
+    labels, numbers = mb_release.labels_of(release)
     types = [group.get("primary-type"), *(group.get("secondary-types") or [])]
     one = {
         "title": track.title,
         "album": release.get("title"),
         "track": str(track.position),
-        "tracktotal": str(len(_playable(track.medium)) or ""),
+        "tracktotal": str(len(mb_release.playable(track.medium)) or ""),
         "disc": str(track.disc),
         "disctotal": str(len(release.get("media") or []) or ""),
         "discsubtitle": track.medium.get("title"),
         "date": release.get("date"),
         "originaldate": group.get("first-release-date"),
         "albumversion": release.get("disambiguation"),
-        "compilation": "1" if _is_various(release) else "",
+        "compilation": "1" if mb_release.is_various(release) else "",
         "media": track.medium.get("format"),
         "catalognumber": numbers[0] if numbers else "",
         "barcode": release.get("barcode"),
@@ -1168,15 +820,15 @@ def fields(release: dict, track: Track) -> dict[str, list[str]]:
     several = {
         "genre": _genres(release),
         "label": labels,
-        "isrc": _once((track.raw.get("recording") or {}).get("isrcs") or []),
+        "isrc": mb_release.once((track.raw.get("recording") or {}).get("isrcs") or []),
         "releasetype": [kind.lower() for kind in types if kind],
     }
     return {
-        **{name: [value] for name, text in one.items() if (value := _value(text))},
+        **{name: [value] for name, text in one.items() if (value := mb_release.value_of(text))},
         **{name: values for name, values in several.items() if values},
         **_credit_fields(credit, ("artist", "artists", "artistsort", "mb_artist")),
         **_credit_fields(
-            _credit(release),
+            mb_release.credit_of(release),
             ("albumartist", "albumartists", "albumartistsort", "mb_albumartist"),
         ),
     }
@@ -1184,7 +836,7 @@ def fields(release: dict, track: Track) -> dict[str, list[str]]:
 
 def matched(
     release: dict,
-    files: list[File],
+    files: list[song_sound.File],
     chosen: dict[str, str | None] | None = None,
     heard: dict[str, list[str]] | None = None,
     want: Wanted | None = None,
@@ -1210,7 +862,7 @@ def matched(
                 "artist": t.artist,
                 "length": t.length,
             }
-            for t in tracks_of(release)
+            for t in mb_release.tracks_of(release)
         ],
         "pairs": {
             id: {
@@ -1228,7 +880,12 @@ def matched(
 # ── how well it fits, for whoever looks ─────────────────────────────────────
 
 
-def _fit(file: File, paired: Pair, given: Track | None, sound: Sound | None) -> str:
+def _fit(
+    file: song_sound.File,
+    paired: Pair,
+    given: mb_release.Track | None,
+    sound: song_sound.Sound | None,
+) -> str:
     """What the file itself says about its pair, whatever its tags do:
 
     fits    as long as the track, or heard to be it
@@ -1240,7 +897,7 @@ def _fit(file: File, paired: Pair, given: Track | None, sound: Sound | None) -> 
     """
     track = paired.track
     beside = track or given
-    alike = _sounds_like(sound, beside) if sound and beside else None
+    alike = song_sound.sounds_like(sound, beside) if sound and beside else None
     another = alike is False and sound is not None and sound.sure
     if track is None:
         same = given and not another and _length_match(file, given) is not False
@@ -1251,28 +908,35 @@ def _fit(file: File, paired: Pair, given: Track | None, sound: Sound | None) -> 
     if length is not None:
         return "fits" if length else "length"
     title = _title_match(file, track)
-    return "fits" if alike or (title is not None and title >= _SAME_TITLE) else "unsure"
+    return "fits" if alike or (title is not None and title >= song_names.SAME_TITLE) else "unsure"
 
 
 def fits(
-    release: dict, files: list[File], pairs: dict[str, Pair], sounds: dict[str, Sound]
+    release: dict,
+    files: list[song_sound.File],
+    pairs: dict[str, Pair],
+    sounds: dict[str, song_sound.Sound],
 ) -> dict[str, str]:
-    tracks = {t.id: t for t in tracks_of(release)}
+    tracks = {t.id: t for t in mb_release.tracks_of(release)}
     return {
         f.id: _fit(f, pairs[f.id], tracks.get(pairs[f.id].given), sounds.get(f.id)) for f in files
     }
 
 
-def heard_in(sounds: dict[str, Sound]) -> dict[str, list[str]]:
+def heard_in(sounds: dict[str, song_sound.Sound]) -> dict[str, list[str]]:
     """The recordings of each file's sound, as pair() wants them."""
-    found = {id: [i for s in sound.songs if (i := mbid(s["id"]))] for id, sound in sounds.items()}
+    found = {
+        id: [i for s in sound.songs if (i := mb_ask.mbid(s["id"]))] for id, sound in sounds.items()
+    }
     return {id: recordings for id, recordings in found.items() if recordings}
 
 
-def _heard_here(release: dict, files: list[File], sounds: dict[str, Sound]) -> dict[str, list[str]]:
+def _heard_here(
+    release: dict, files: list[song_sound.File], sounds: dict[str, song_sound.Sound]
+) -> dict[str, list[str]]:
     """heard_in() without what is on this release by mistake: a song hardly
     ever filed under the sound, and of another length than the file."""
-    heard, tracks = heard_in(sounds), tracks_of(release)
+    heard, tracks = heard_in(sounds), mb_release.tracks_of(release)
     for file in files:
         if file.id not in heard:
             continue
@@ -1281,13 +945,15 @@ def _heard_here(release: dict, files: list[File], sounds: dict[str, Sound]) -> d
             for t in tracks
             if t.recording in heard[file.id]
             and _length_match(file, t) is False
-            and _is_stray(sounds[file.id], t)
+            and song_sound.is_stray(sounds[file.id], t)
         }
         heard[file.id] = [id for id in heard[file.id] if id not in stray]
     return heard
 
 
-def fitting(release: dict, files: list[File], sounds: dict[str, Sound]) -> dict:
+def fitting(
+    release: dict, files: list[song_sound.File], sounds: dict[str, song_sound.Sound]
+) -> dict:
     """How many of the files the release fits, and how many are on one of its
     tracks although they are not it."""
     pairs = pair(release, files, heard=_heard_here(release, files, sounds))
@@ -1301,9 +967,9 @@ def fitting(release: dict, files: list[File], sounds: dict[str, Sound]) -> dict:
 
 def compared(
     release: dict,
-    files: list[File],
+    files: list[song_sound.File],
     chosen: dict[str, str | None] | None = None,
-    sounds: dict[str, Sound] | None = None,
+    sounds: dict[str, song_sound.Sound] | None = None,
 ) -> dict:
     """matched() with what each file says about its pair, for the page."""
     sounds = sounds or {}
@@ -1314,16 +980,17 @@ def compared(
         shown["pairs"][id]["fit"] = fit
     for file in files:
         # Without a track the tags are all there is to hold a sound against.
-        if said := heard_against_tags(file, sounds.get(file.id, Sound())):
+        if said := song_sound.heard_against_tags(file, sounds.get(file.id, song_sound.Sound())):
             shown["pairs"][file.id]["tagged"] = said
         sound, track = sounds.get(file.id), pairs[file.id].track
-        if sound and len(songs := _filed_under(sound)) > 1:
+        if sound and len(songs := song_sound.filed_under(sound)) > 1:
             shown["pairs"][file.id]["sounds"] = [
-                {"song": _name_of(entries[0]), "entries": len(entries)} for entries in songs
+                {"song": song_sound.name_of(entries[0]), "entries": len(entries)}
+                for entries in songs
             ]
-        if name := _heard_as(sound, track):
-            stray = _is_stray(sound, track)
-            shown["pairs"][file.id]["heard"] = _name_of(songs[0][0]) if stray else name
+        if name := song_sound.heard_as(sound, track):
+            stray = song_sound.is_stray(sound, track)
+            shown["pairs"][file.id]["heard"] = song_sound.name_of(songs[0][0]) if stray else name
             shown["pairs"][file.id]["stray"] = stray
     shown["fields"] = _with_sound(shown["fields"], pairs, sounds)
     return shown
@@ -1332,7 +999,7 @@ def compared(
 def tracks_there(release: dict, songs: list[dict]) -> dict[str, dict]:
     """Which tracks the library has already, from what it says of the songs
     it has of this release: by the track they name, or else by their number."""
-    tracks = tracks_of(release)
+    tracks = mb_release.tracks_of(release)
     by_id = {track.id: track.id for track in tracks}
     by_number = {(track.disc, track.position): track.id for track in tracks}
     there: dict[str, dict] = {}
@@ -1361,179 +1028,16 @@ _LIKELY_SCORE = 50
 _FEWEST_OFF = 3
 
 
-def _other_lengths(files: list[File], pairs: dict[str, Pair]) -> tuple[int, int]:
+def _other_lengths(files: list[song_sound.File], pairs: dict[str, Pair]) -> tuple[int, int]:
     """How many songs are of another length than their track, of how many."""
     same = [_length_match(f, track) for f in files if (p := pairs.get(f.id)) and (track := p.track)]
     known = [s for s in same if s is not None]
     return known.count(False), len(known)
 
 
-def _sounds_like(sound: Sound, track: Track) -> bool | None:
-    """Whether AcoustID hears the track in a file, None where it cannot say."""
-    if track.recording and any(song.get("id") == track.recording for song in sound.songs):
-        return True
-    # The same song is there as several recordings, some without a name.
-    named = [song for song in sound.songs if song.get("title")]
-    if not named or not track.title:
-        return None
-    return any(_same_named(song, track) for song in named)
-
-
-def _heard_as(sound: Sound | None, track: Track | None) -> str:
-    """The track as AcoustID names it, "" where it does not hear it. It may
-    file another song under the same sound, which would be named instead."""
-    if not sound or not track:
-        return ""
-    named = [song for song in sound.songs if song.get("title")]
-    ours = [s for s in named if track.recording and s.get("id") == track.recording]
-    ours += [s for s in named if track.title and _same_named(s, track)]
-    if not ours:
-        return ""
-    return _name_of(ours[0])
-
-
-def _name_of(song: dict) -> str:
-    artists = ", ".join(a["name"] for a in song.get("artists") or [] if a.get("name"))
-    return " - ".join(part for part in (artists, song["title"]) if part)
-
-
-def _same_recorded_song(a: dict, b: dict) -> bool:
-    """By the title and one of the artists: Madonna and The Hangovers both
-    have a "Sorry"."""
-    return _same_title(a["title"], b["title"]) and _share_artist(a, b)
-
-
-def _share_artist(a: dict, b: dict) -> bool:
-    """Whether they have one of the artists in common, or one names none."""
-    ours, theirs = a.get("artists") or [], b.get("artists") or []
-    return (
-        not ours
-        or not theirs
-        or any(
-            (one.get("id") and one["id"] == other.get("id"))
-            or _same_artist(one.get("name") or "", other.get("name") or "")
-            for one in ours
-            for other in theirs
-        )
-    )
-
-
-def _filed_under(sound: Sound) -> list[list[dict]]:
-    """The songs AcoustID has the sound as, each with its recordings, the one
-    with the most first. Of 35,000 songs a quarter had more than one, mostly
-    a single recording filed wrongly beside many of the right song."""
-    songs: list[list[dict]] = []
-    # Two sounds alike may both list it.
-    for song in {s["id"]: s for s in reversed(sound.songs) if s.get("title")}.values():
-        for others in songs:
-            if _same_recorded_song(song, others[0]):
-                others.insert(0, song)
-                break
-        else:
-            songs.insert(0, [song])
-    return sorted(songs, key=len, reverse=True)
-
-
-# So many times as often another song has to be there.
-_STRAY = 3
-
-
-def _is_stray(sound: Sound, track: Track) -> bool:
-    """Whether the track is among the songs of the sound, but likely filed
-    there by mistake."""
-    songs = _filed_under(sound)
-    ours = [
-        len(entries)
-        for entries in songs
-        if any(
-            (track.recording and s["id"] == track.recording)
-            or (track.title and _same_named(s, track))
-            for s in entries
-        )
-    ]
-    return bool(ours) and len(songs[0]) >= _STRAY * max(ours)
-
-
-_BETWEEN_ARTISTS = re.compile(
-    r"[;,&/+•]|\s(?:presents?|pres\.?|with|mit|vs\.?|versus|and|und|et|y|e|x|meets)\s",
-    re.IGNORECASE,
-)
-
-
-def heard_against_tags(file: File, sound: Sound) -> str:
-    """Whether AcoustID surely hears the song a file's tags name: "same",
-    "other", or "" where one of them does not say."""
-    if not sound.sure or _NO_TITLE.fullmatch(file.title.strip()):
-        return ""
-    # Several are one text by now, and may each be the one it knows. "&" may
-    # stand between two of them or in one's name.
-    names = [file.artist]
-    for artist in file.artist.split(";"):
-        names += [artist, *_BETWEEN_ARTISTS.split(_FEATURING.sub("", artist))]
-    credit = [{"name": name} for name in _once([name.strip() for name in names])]
-    recording = mbid(file.mb_recording)
-    # A medley is known by one of its songs.
-    alike = [
-        _sounds_like(
-            sound,
-            Track("", 0, 0, "", title, file.artist, 0, recording, {}, {"artist-credit": credit}),
-        )
-        for title in _once([file.title, *file.title.split(" / ")])
-        if title.strip()
-    ]
-    if any(alike):
-        return "same"
-    return "other" if False in alike else ""
-
-
-# Where a title goes on to say which part or version of the song it is.
-_ADDITION = re.compile(r"\s*[(\[:,/]|\s+-\s")
-
-
-def _named_within(title: str, longer: str) -> bool:
-    """Whether `longer` is the title with something added: "Song (Live)" is
-    "Song", and "One More Time" is not "One"."""
-    key, (whole, _, _) = _title_key(title)[0], _title_key(longer)
-    if any(_title_key(longer[: m.start()])[0] == key for m in _ADDITION.finditer(longer)):
-        return True
-    added = whole.removeprefix(f"{key} ")
-    return added != whole and _VERSION_WORDS.issuperset(added.split())
-
-
-def _same_artist(a: str, b: str) -> bool:
-    """Spaces aside: similar() takes the 2 of "2 Eivissa" for a number that
-    "2Eivissa" lacks."""
-    joined = [_title_key(name)[0].replace(" ", "") for name in (a, b)]
-    return joined[0] == joined[1] or similar(a, b) >= _SAME_TITLE
-
-
-def _same_title(a: str, b: str) -> bool:
-    """Also "Song (Live)" and "Song", which MusicBrainz often files under one
-    sound."""
-    return (
-        _ratio(_title_key(a)[0], _title_key(b)[0]) >= _SAME_TITLE
-        or _named_within(a, b)
-        or _named_within(b, a)
-    )
-
-
-def _same_named(song: dict, track: Track) -> bool:
-    if not _same_title(song["title"], track.title):
-        return False
-    credit = _credit(track.raw) or _credit(track.raw.get("recording") or {})
-    ids = {(part.get("artist") or {}).get("id") for part in credit}
-    names = [name for part in credit if (name := _credit_name(part))]
-    artists = song.get("artists") or []
-    if not artists or not names:
-        return True
-    return any(
-        (artist.get("id") and artist["id"] in ids)
-        or any(_same_artist(artist.get("name") or "", name) for name in names)
-        for artist in artists
-    )
-
-
-def _against(files: list[File], pairs: dict[str, Pair], sounds: dict[str, Sound]) -> list[dict]:
+def _against(
+    files: list[song_sound.File], pairs: dict[str, Pair], sounds: dict[str, song_sound.Sound]
+) -> list[dict]:
     """The doubts that hold whatever the tags say: they may all be right for
     the album, and on the files of another one."""
     found = []
@@ -1541,7 +1045,7 @@ def _against(files: list[File], pairs: dict[str, Pair], sounds: dict[str, Sound]
     if off >= _FEWEST_OFF and off * 2 > of:
         found.append({"kind": "lengths", "have": off, "of": of})
     said = [
-        (sound, _sounds_like(sound, track))
+        (sound, song_sound.sounds_like(sound, track))
         for f in files
         if (sound := sounds.get(f.id)) and (p := pairs.get(f.id)) and (track := p.track)
     ]
@@ -1552,19 +1056,28 @@ def _against(files: list[File], pairs: dict[str, Pair], sounds: dict[str, Sound]
 
 
 def _with_sound(
-    shown: dict[str, dict], pairs: dict[str, Pair], sounds: dict[str, Sound]
+    shown: dict[str, dict], pairs: dict[str, Pair], sounds: dict[str, song_sound.Sound]
 ) -> dict[str, dict]:
     """The tags with AcoustID's id, where it hears that very song."""
     out = {}
     for id, values in shown.items():
         sound, track = sounds.get(id), pairs[id].track
-        if values and sound and track and sound.sure and sound.id and _sounds_like(sound, track):
+        if (
+            values
+            and sound
+            and track
+            and sound.sure
+            and sound.id
+            and song_sound.sounds_like(sound, track)
+        ):
             values = {**values, "acoustid": [sound.id]}
         out[id] = values
     return out
 
 
-def _by_ear(files: list[File], sounds: dict[str, Sound]) -> dict[str, list[str]]:
+def _by_ear(
+    files: list[song_sound.File], sounds: dict[str, song_sound.Sound]
+) -> dict[str, list[str]]:
     """The recordings of files whose tags say nothing. For all others the
     sound only confirms: a recording is on many releases, and cannot say
     which one somebody has."""
@@ -1573,15 +1086,15 @@ def _by_ear(files: list[File], sounds: dict[str, Sound]) -> dict[str, list[str]]
         for f in files
         if (sound := sounds.get(f.id))
         and sound.songs
-        and _NO_TITLE.fullmatch(f.title.strip())
-        and not (mbid(f.mb_recording) or mbid(f.mb_releasetrack))
+        and song_names.NO_TITLE.fullmatch(f.title.strip())
+        and not (mb_ask.mbid(f.mb_recording) or mb_ask.mbid(f.mb_releasetrack))
     }
 
 
 def doubts(release: dict, pairs: dict[str, Pair], points: int) -> list[dict]:
     """Why somebody should look before the files are taken for this release;
     empty for a clear match. Each with how many of how many."""
-    songs, tracks = len(pairs), _track_count(release)
+    songs, tracks = len(pairs), mb_release.track_count(release)
     unsure = sum(p.confidence != "high" for p in pairs.values())
     found = [
         ("missing", songs, tracks, songs < tracks),
@@ -1593,7 +1106,10 @@ def doubts(release: dict, pairs: dict[str, Pair], points: int) -> list[dict]:
 
 
 def _verdict(
-    release: dict, files: list[File], want: Wanted, sounds: dict[str, Sound] | None = None
+    release: dict,
+    files: list[song_sound.File],
+    want: Wanted,
+    sounds: dict[str, song_sound.Sound] | None = None,
 ) -> dict | None:
     """A release for files nobody has looked at yet, None for one that is
     more likely another album; one the files name is never that. `incomplete` is an album of which songs are
@@ -1626,11 +1142,11 @@ def _verdict(
 
 
 async def best(
-    files: list[File],
+    files: list[song_sound.File],
     artist: str = "",
     album: str = "",
     preferences: Preferences = Preferences(),
-    sounds: dict[str, Sound] | None = None,
+    sounds: dict[str, song_sound.Sound] | None = None,
 ) -> dict | None:
     """The likeliest release with the tags that follow, for files nobody has
     looked at yet. `artist` and `album` are for files that name neither.
@@ -1650,7 +1166,7 @@ async def best(
 
 async def best_of(
     editions: list[str],
-    files: list[File],
+    files: list[song_sound.File],
     artist: str = "",
     album: str = "",
     complete: bool = False,
@@ -1674,8 +1190,8 @@ async def best_of(
 async def _still_there(id: str) -> dict | None:
     """The release, None if it was removed since the search listed it."""
     try:
-        return await fetch_release(id)
-    except ReleaseNotFound:
+        return await mb_ask.fetch_release(id)
+    except mb_ask.ReleaseNotFound:
         return None
 
 
@@ -1683,15 +1199,14 @@ async def _still_there(id: str) -> dict | None:
 
 # Songs looked for one by one; the others are then compared with the album.
 _MAX_SOUGHT = 3
-_PRIMARY_TYPES = ("Album", "EP", "Single")
 
 
 async def _part_of(
-    files: list[File],
+    files: list[song_sound.File],
     artist: str,
     album: str,
     preferences: Preferences,
-    sounds: dict[str, Sound] | None = None,
+    sounds: dict[str, song_sound.Sound] | None = None,
 ) -> dict | None:
     """The album the songs are surely from, where the likeliest release is
     not it: a single is often called like its album, and fits a few songs
@@ -1710,10 +1225,10 @@ async def _part_of(
 
 async def _surely_on(
     groups: list[str],
-    files: list[File],
+    files: list[song_sound.File],
     want: Wanted,
     preferences: Preferences,
-    sounds: dict[str, Sound] | None = None,
+    sounds: dict[str, song_sound.Sound] | None = None,
 ) -> dict | None:
     unnumbered = [replace(f, track="", disc="") for f in files]
     for group in groups:
@@ -1726,19 +1241,26 @@ async def _surely_on(
     return None
 
 
-async def _groups_named(files: list[File], want: Wanted, preferences: Preferences) -> list[str]:
+async def _groups_named(
+    files: list[song_sound.File], want: Wanted, preferences: Preferences
+) -> list[str]:
     """The albums (release groups) called what the files say, an album before
     the single of that name."""
     named = await _by_name(want)
     uncounted = replace(want, count=0)
 
     def order(entry: dict) -> tuple:
-        return (-score(entry, files, uncounted) - preferences.bonus(entry), _type_rank(entry))
+        return (
+            -score(entry, files, uncounted) - preferences.bonus(entry),
+            mb_release.type_rank(entry),
+        )
 
-    return _groups(sorted(named, key=order))[:_MAX_GROUPS]
+    return mb_release.groups_of(sorted(named, key=order))[:_MAX_GROUPS]
 
 
-async def _groups_with(files: list[File], want: Wanted, preferences: Preferences) -> list[str]:
+async def _groups_with(
+    files: list[song_sound.File], want: Wanted, preferences: Preferences
+) -> list[str]:
     """The artist's own albums with these songs, for files that name none.
     Compilations are left out: a song belongs on the album it came out on."""
     artist = want.artist
@@ -1751,13 +1273,13 @@ async def _groups_with(files: list[File], want: Wanted, preferences: Preferences
         entries = [
             release
             for recording in await _recordings_named(file, artist)
-            if similar(file.title, recording.get("title") or "") >= _SAME_TITLE
+            if song_names.similar(file.title, recording.get("title") or "") >= song_names.SAME_TITLE
             for release in recording.get("releases") or []
-            if _is_own_album(release)
+            if mb_release.is_own_album(release)
         ]
         for entry in entries:
             id = entry["release-group"]["id"]
-            if id not in by_id or _date(entry) < _date(by_id[id]):
+            if id not in by_id or mb_release.date_of(entry) < mb_release.date_of(by_id[id]):
                 by_id[id] = entry
         ids = {entry["release-group"]["id"] for entry in entries}
         # One not found may be written differently: all are compared with the
@@ -1770,49 +1292,24 @@ async def _groups_with(files: list[File], want: Wanted, preferences: Preferences
 
     def order(id: str) -> tuple:
         entry = by_id[id]
-        avoided = any(t in preferences.avoid_types for t in _types(entry))
-        preferred = _rank(preferences.types, _types(entry))
-        return avoided, -preferred, _type_rank(entry), _date(entry), id
+        avoided = any(t in preferences.avoid_types for t in mb_release.types_of(entry))
+        preferred = _rank(preferences.types, mb_release.types_of(entry))
+        return avoided, -preferred, mb_release.type_rank(entry), mb_release.date_of(entry), id
 
     return sorted(common or (), key=order)[:_MAX_GROUPS]
 
 
-async def _recordings_named(file: File, artist: str) -> list[dict]:
+async def _recordings_named(file: song_sound.File, artist: str) -> list[dict]:
     phrase = recommendations.phrase
-    title = _FEATURING.sub("", file.title).strip() or file.title
-    shortest = max(0, round((file.duration - _LENGTH_TOLERANCE) * 1000))
-    longest = round((file.duration + _LENGTH_TOLERANCE) * 1000)
+    title = song_names.FEATURING.sub("", file.title).strip() or file.title
+    shortest = max(0, round((file.duration - song_sound.LENGTH_TOLERANCE) * 1000))
+    longest = round((file.duration + song_sound.LENGTH_TOLERANCE) * 1000)
     # By length too: a well-known song has hundreds of live recordings.
     query = (
         f"recording:{phrase(title)} AND artist:{phrase(artist)} AND dur:[{shortest} TO {longest}]"
     )
-    found = await _ask("recording", {"query": query, "limit": str(_SEARCH_LIMIT)})
+    found = await mb_ask.ask("recording", {"query": query, "limit": str(_SEARCH_LIMIT)})
     return (found or {}).get("recordings") or []
-
-
-def _is_own_album(release: dict) -> bool:
-    """Neither by various artists nor a compilation, live album or the like."""
-    group = release.get("release-group") or {}
-    return bool(
-        group.get("id")
-        and group.get("primary-type") in _PRIMARY_TYPES
-        and not group.get("secondary-types")
-        and release.get("status") in (None, "Official")
-        and not _is_various(release)
-    )
-
-
-def _type_rank(release: dict) -> int:
-    primary = (release.get("release-group") or {}).get("primary-type")
-    return _PRIMARY_TYPES.index(primary) if primary in _PRIMARY_TYPES else len(_PRIMARY_TYPES)
-
-
-def _date(release: dict) -> str:
-    return release.get("date") or "9999"
-
-
-def _groups(releases: list[dict]) -> list[str]:
-    return _once([(release.get("release-group") or {}).get("id") or "" for release in releases])
 
 
 # ── parts that may be one album ─────────────────────────────────────────────
@@ -1826,15 +1323,15 @@ _MAX_HOLDING = 3
 _EDITIONS_INC = "recordings+media+release-groups"
 
 
-async def _groups_of(files: list[File], want: Wanted) -> tuple[list[str], set[str]]:
+async def _groups_of(files: list[song_sound.File], want: Wanted) -> tuple[list[str], set[str]]:
     """The albums (release groups) the files could be of, the likeliest first,
     and the releases the files name, by the ids those have now."""
-    own = Counter(id for f in files if (id := mbid(f.mb_release)))
+    own = Counter(id for f in files if (id := mb_ask.mbid(f.mb_release)))
     groups, named_now = [], set()
     for id, _ in own.most_common(_MAX_OWN_RELEASES):
         try:
-            release = await fetch_release(id)
-        except ReleaseNotFound:
+            release = await mb_ask.fetch_release(id)
+        except mb_ask.ReleaseNotFound:
             continue
         named_now.add(release["id"])
         groups.append((release.get("release-group") or {}).get("id") or "")
@@ -1842,7 +1339,7 @@ async def _groups_of(files: list[File], want: Wanted) -> tuple[list[str], set[st
         named = await _by_name(want)
         named.sort(key=lambda entry: -score(entry, files, want))
         groups = [(entry.get("release-group") or {}).get("id") or "" for entry in named]
-    return _once([group for group in groups if group])[:_MAX_GROUPS], named_now
+    return mb_release.once([group for group in groups if group])[:_MAX_GROUPS], named_now
 
 
 async def _editions(group: str) -> list[dict]:
@@ -1854,7 +1351,7 @@ async def _editions(group: str) -> list[dict]:
         query = {"release-group": group, "inc": _EDITIONS_INC, "limit": str(_SEARCH_LIMIT)}
         if offset:
             query["offset"] = str(offset)
-        answer = await _ask("release", query) or {}
+        answer = await mb_ask.ask("release", query) or {}
         page = answer.get("releases") or []
         found.update({release["id"]: release for release in page if release.get("id")})
         offset += len(page)
@@ -1863,11 +1360,11 @@ async def _editions(group: str) -> list[dict]:
     return list(found.values())
 
 
-def _all_on(release: dict, files: list[File]) -> list[File] | None:
+def _all_on(release: dict, files: list[song_sound.File]) -> list[song_sound.File] | None:
     """The files if each surely is a track of its own on the release, with
     their numbers or without: another edition counts differently."""
 
-    def sure(file: File, paired: Pair) -> bool:
+    def sure(file: song_sound.File, paired: Pair) -> bool:
         if paired.track is None:
             return False
         if paired.confidence == "high":
@@ -1886,11 +1383,11 @@ def _all_on(release: dict, files: list[File]) -> list[File] | None:
 
 async def _holding_all(
     group: str,
-    files: list[File],
+    files: list[song_sound.File],
     own: set[str],
     preferences: Preferences,
     by_number: bool = False,
-) -> AsyncIterator[tuple[dict, list[File]]]:
+) -> AsyncIterator[tuple[dict, list[song_sound.File]]]:
     """The editions of an album with all of the files, and the files as they
     are found on it: one they name themselves, then a preferred one, then the
     one with the fewest songs besides. `by_number` puts those before it that
@@ -1905,8 +1402,8 @@ async def _holding_all(
             misnumbered(release) if by_number else 0,
             -preferences.bonus(release),
             release.get("status") not in (None, "Official"),
-            _track_count(release),
-            _date(release),
+            mb_release.track_count(release),
+            mb_release.date_of(release),
             release["id"],
         )
 
@@ -1923,11 +1420,11 @@ async def _holding_all(
 
 
 async def best_together(
-    files: list[File],
+    files: list[song_sound.File],
     artist: str = "",
     album: str = "",
     preferences: Preferences = Preferences(),
-    sounds: dict[str, Sound] | None = None,
+    sounds: dict[str, song_sound.Sound] | None = None,
 ) -> dict | None:
     """As best(), for the files of several albums that may be parts of one:
     the edition that holds all of them, however many songs are missing. None

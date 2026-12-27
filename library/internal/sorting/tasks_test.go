@@ -177,9 +177,10 @@ func TestAnAnswerThatCameIsNotWaitedForWhileItIsWritten(t *testing.T) {
 	}
 	e.mb.err = nil
 	var during task.Task
-	e.job.entered = func() {
-		e.job.entered = nil
-		during = e.listed()
+	e.job.turn.Entered = func() {
+		during = e.listed() // before the run itself takes note
+		e.job.turn.Entered = e.job.entered
+		e.job.entered()
 	}
 	e.work()
 	if during.State != task.Running || !during.AtFiles {
@@ -193,8 +194,9 @@ func TestAStoppedRunIsListedUntilTheAlbumAtHandIsDone(t *testing.T) {
 	delete(e.mb.fields, "t1")
 	e.ok(e.job.Write(e.ctx, false))
 	var during task.Task
-	e.job.entered = func() {
-		e.job.entered = nil
+	e.job.turn.Entered = func() {
+		e.job.entered()
+		e.job.turn.Entered = e.job.entered
 		if err := e.job.Stop(e.ctx); err != nil {
 			t.Error(err)
 		}
@@ -243,7 +245,8 @@ func TestAnAlbumIsCountedOnceWhenStoppedWhileRegrouping(t *testing.T) {
 	e.job.ungrouped = time.Now().Add(-2 * regroupWithin)
 	var during task.Task
 	entered := 0
-	e.job.entered = func() {
+	e.job.turn.Entered = func() {
+		e.job.entered()
 		if entered++; entered == 2 { // the first is the writing
 			if err := e.job.Stop(e.ctx); err != nil {
 				t.Error(err)

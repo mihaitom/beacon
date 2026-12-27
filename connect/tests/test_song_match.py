@@ -7,9 +7,11 @@ import os
 
 import pytest
 
-from core import song_match, tag_match
+from core import mb_ask, song_match, tag_match
+from core.mb_release import VARIOUS_ARTISTS
 from core.paths import cache_dir
-from core.tag_match import VARIOUS_ARTISTS, Preferences, Sound
+from core.song_sound import Sound
+from core.tag_match import Preferences
 from tests.test_tag_match import credit, file, musicbrainz, uid  # noqa: F401
 
 
@@ -270,7 +272,7 @@ def test_a_video_is_no_song_to_choose():
 
 async def test_no_answer_is_not_no_song(musicbrainz):
     musicbrainz[1]["recording"] = None
-    with pytest.raises(tag_match.Unavailable):
+    with pytest.raises(mb_ask.Unavailable):
         await song_match.called("Harbour", "", 0, Preferences())
 
 

@@ -16,7 +16,7 @@ from typing import Annotated
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from core import song_match, song_sort, tag_match
+from core import mb_ask, song_match, song_sort, song_sound, tag_match
 from routes.library_plays import check_library_token
 from routes.tagging import Files, HeardSound, SongId, Text, _files
 
@@ -66,9 +66,9 @@ class FieldsRequest(BaseModel):
 
 
 def _song(song: SortedSong) -> song_sort.Song:
-    recording = tag_match.mbid(song.recording)
+    recording = mb_ask.mbid(song.recording)
     recordings = [recording] if recording else []
-    sound = tag_match.Sound(**song.sound.model_dump()) if song.sound else None
+    sound = song_sound.Sound(**song.sound.model_dump()) if song.sound else None
     if sound:
         # The song may be filed under several recordings.
         same = song_match._one_song(sound)
@@ -78,7 +78,7 @@ def _song(song: SortedSong) -> song_sort.Song:
         if not recording or recording in same:
             recordings += sorted(same - {recording})
     return song_sort.Song(
-        song.id, tag_match.mbid(song.release), song.duration, tuple(recordings), sound
+        song.id, mb_ask.mbid(song.release), song.duration, tuple(recordings), sound
     )
 
 
@@ -87,7 +87,7 @@ async def _looked_up(
 ) -> song_sort.Found:
     try:
         return await song_sort.look_up([_song(song) for song in songs], preferences)
-    except tag_match.Unavailable as e:
+    except mb_ask.Unavailable as e:
         raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
 
 
@@ -108,14 +108,14 @@ async def places(req: PlacesRequest, x_library_token: str | None = Header(defaul
     def sort() -> list[song_sort.Place]:
         shelves: dict[str, song_sort.Shelf] = {}
         for release, track, song, disc, number in req.there:
-            if release := tag_match.mbid(release):
+            if release := mb_ask.mbid(release):
                 shelf = shelves.setdefault(release, song_sort.Shelf())
                 shelf.songs.add(song)
-                if slot := tag_match.mbid(track) or (number > 0 and (disc or 1, number)):
+                if slot := mb_ask.mbid(track) or (number > 0 and (disc or 1, number)):
                     shelf.tracks.setdefault(slot, set()).add(song)
         for release, group in req.groups.items():
-            if shelf := shelves.get(tag_match.mbid(release)):
-                shelf.group = tag_match.mbid(group)
+            if shelf := shelves.get(mb_ask.mbid(release)):
+                shelf.group = mb_ask.mbid(group)
         return song_sort.sort(
             found.songs,
             found.recordings,
@@ -150,10 +150,10 @@ async def places(req: PlacesRequest, x_library_token: str | None = Header(defaul
 async def fields(req: FieldsRequest, x_library_token: str | None = Header(default=None)) -> dict:
     check_library_token(x_library_token)
     try:
-        release = await tag_match.fetch_release(tag_match.release_id(req.release))
-    except tag_match.ReleaseNotFound as e:
+        release = await mb_ask.fetch_release(mb_ask.release_id(req.release))
+    except mb_ask.ReleaseNotFound as e:
         raise HTTPException(status_code=404, detail="release_not_found") from e
-    except tag_match.Unavailable as e:
+    except mb_ask.Unavailable as e:
         raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
     match = await asyncio.to_thread(tag_match.matched, release, _files(req.files), dict(req.chosen))
     # A track that is gone would leave its song to a guess.

@@ -49,6 +49,7 @@ scan.
 | `library/internal/tagedit`   | Editing any tag and the cover: a checked copy through TagLib, swapped in by `tagwrite`         |
 | `library/internal/tagging`   | Saving edited tags as one change, and moving files to where the library's pattern puts them (`paths.go`): history and undo for 30 days |
 | `library/internal/tagbulk`   | Many albums matched with MusicBrainz and tagged at once: one run, kept over a restart, each album saved through `tagging` |
+| `library/internal/tagrun`    | What `tagbulk` and `sorting` share: waiting for their turn at the files, and what changed since a page asked last |
 | `library/internal/soundcheck` | Whether every song sounds like what its tags say, by AcoustID through connect: writes into no file, results kept per song |
 | `library/internal/sorting`   | An artist's songs put onto the albums they belong on: looked up and placed by connect (`core/song_sort.py`), one run kept over a restart, each album saved through `tagging` |
 | `library/internal/albumparts` | Which albums are likely parts of one, scattered over folders or tagged as several editions: one set of rules for `tagbulk` and `importing` |

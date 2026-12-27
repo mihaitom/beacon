@@ -13,6 +13,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/tagrun"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 	"github.com/mihaitom/beacon/library/internal/task"
 )
@@ -296,7 +297,7 @@ func (j *Job) fail(a *album, err error) {
 	if errors.As(err, &no) {
 		a.Error, a.Detail = string(no), ""
 	} else {
-		a.Error, a.Detail = j.rules.Name(err)
+		a.Error, a.Detail = j.turn.Name(err)
 	}
 	j.log.Warn("an album is not written with the others", "album", a.Name, "err", err)
 }
@@ -316,16 +317,8 @@ func (j *Job) awaitFolder(a *album) {
 
 // reached: every library with songs of an album can be looked into.
 func (j *Job) reached(ctx context.Context, a *album) error {
-	songs, err := j.store.TagSongs(ctx, a.songs(), a.ids())
-	if err != nil {
+	if err := tagrun.Reached(ctx, j.store, a.songs(), a.ids()); err != nil {
 		return err
-	}
-	seen := map[string]bool{}
-	for _, s := range songs {
-		if !seen[s.LibraryPath] && !ondisk.Reachable(s.LibraryPath) {
-			return ondisk.ErrOutOfReach
-		}
-		seen[s.LibraryPath] = true
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -639,11 +632,11 @@ func (j *Job) regroup(ctx context.Context, at *album) {
 	if len(j.ungrouped) == 0 {
 		return
 	}
-	err := j.tagging.Regroup(ctx, j.guard)
+	err := j.tagging.Regroup(ctx, j.turn.Guard)
 	switch {
 	case ctx.Err() != nil:
 		return // the scan at the next start does it
-	case err != nil && j.rules.Busy(err):
+	case err != nil && j.turn.Busy(err):
 		j.regroupAfter = j.now().Add(regroupAgain)
 		return
 	case err != nil:
@@ -710,7 +703,7 @@ func (j *Job) do(ctx context.Context, a *album) (became *album, halted bool) {
 			id, err = j.patiently(ctx, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, ctx, guard, req) })
 		}
 	}
-	if errors.Is(err, errHalted) {
+	if errors.Is(err, tagrun.ErrHalted) {
 		return a.unqueued(), true
 	}
 	next := *a
@@ -819,37 +812,11 @@ func (j *Job) cover(ctx context.Context, release json.RawMessage) (string, error
 	return j.tagging.KeepCover(data)
 }
 
-var errHalted = errors.New("called off")
-
-// patiently starts a change once nothing else is under way, and answers when
-// it is over. A scan of a large library or a measuring can take hours, so
-// Stop is heard meanwhile.
+// patiently is the turn's, given up with Stop.
 func (j *Job) patiently(ctx context.Context, start func(tagging.Guard) (string, error)) (string, error) {
-	defer j.hold(false)
-	for {
-		over := make(chan struct{})
-		id, err := start(func(f func() error) error {
-			defer close(over)
-			return j.guard(f)
-		})
-		if err == nil {
-			<-over
-			return id, nil
-		}
-		if !j.rules.Busy(err) {
-			return "", err
-		}
+	return j.turn.Take(ctx, func() bool {
 		j.mu.Lock()
-		halted := j.halted
-		j.mu.Unlock()
-		if halted {
-			return "", errHalted
-		}
-		j.hold(true)
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case <-time.After(j.patience):
-		}
-	}
+		defer j.mu.Unlock()
+		return j.halted
+	}, start)
 }
