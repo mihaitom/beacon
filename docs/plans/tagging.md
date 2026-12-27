@@ -682,6 +682,11 @@ sorted apart.
 - What there is to decide is parted by the doubt (`sortDoubtOf`): 7 to 20
   seconds off is mostly another fade-out and can be moved at once. In that run
   those were 166 of 1,834, and 1,184 were more than a minute longer.
+- A track AcoustID hears another version in the file than is only suggested as
+  well, and says so (`_sounds_other`, 2026-12-27). Before, "Hello (club mix)"
+  became "Hello (T.M.O. remix edit)" by itself, being as long, and then turned
+  up under "Recognize songs". What is written, whoever chose it, counts as
+  decided there (`KeepTagsHeard`).
 - A song left where it is stays so in later runs, for that release
   (`sort_left`).
 - Looking up takes one to two seconds a song, so `library/internal/sorting`

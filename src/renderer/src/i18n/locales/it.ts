@@ -3442,7 +3442,7 @@ export default {
         lengthHint:
           'Quasi sempre una versione più corta o più lunga, come il singolo su una raccolta. Nel dubbio lascia questi brani dove sono.',
         versionHint:
-          'Dal vivo, con un altro titolo o su un’altra edizione di un album che hai. Nel dubbio lascia questi brani dove sono.',
+          'Con un altro suono, dal vivo, con un altro titolo o su un’altra edizione di un album che hai. Nel dubbio lascia questi brani dove sono.',
       },
       keepAll: 'Lascia qui tutti i {n}',
       moveAll: 'Sposta tutti i {n}',
@@ -3519,6 +3519,7 @@ export default {
         live: 'Un album dal vivo',
         title: 'Lì si chiama "{title}"',
         edition: 'Altra edizione o versione',
+        sound: 'Suona come un’altra versione',
       },
       toDuplicates: 'Vai ai duplicati',
       sum: 'Si sposta un brano di {of} | Si spostano {n} brani di {of}',

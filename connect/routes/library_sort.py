@@ -68,15 +68,18 @@ class FieldsRequest(BaseModel):
 def _song(song: SortedSong) -> song_sort.Song:
     recording = tag_match.mbid(song.recording)
     recordings = [recording] if recording else []
-    if song.sound:
+    sound = tag_match.Sound(**song.sound.model_dump()) if song.sound else None
+    if sound:
         # The song may be filed under several recordings.
-        same = song_match._one_song(tag_match.Sound(**song.sound.model_dump()))
+        same = song_match._one_song(sound)
         # Without one in the tags the sound alone says what it is: it comes
         # only where title and artist agree with it.
-        same |= song_sort.heard_as([s.model_dump() for s in song.sound.songs], recording)
+        same |= song_sort.heard_as(sound.songs, recording)
         if not recording or recording in same:
             recordings += sorted(same - {recording})
-    return song_sort.Song(song.id, tag_match.mbid(song.release), song.duration, tuple(recordings))
+    return song_sort.Song(
+        song.id, tag_match.mbid(song.release), song.duration, tuple(recordings), sound
+    )
 
 
 async def _looked_up(

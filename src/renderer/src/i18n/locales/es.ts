@@ -3451,7 +3451,7 @@ export default {
         lengthHint:
           'Casi siempre una versión más corta o más larga, como el sencillo en una recopilación. En caso de duda, deja estas canciones donde están.',
         versionHint:
-          'En directo, con otro título o en otra edición de un álbum que tienes. En caso de duda, deja estas canciones donde están.',
+          'Con otro sonido, en directo, con otro título o en otra edición de un álbum que tienes. En caso de duda, deja estas canciones donde están.',
       },
       keepAll: 'Dejar aquí las {n}',
       moveAll: 'Mover las {n}',
@@ -3530,6 +3530,7 @@ export default {
         live: 'Un álbum en directo',
         title: 'Allí se llama "{title}"',
         edition: 'Otra edición o versión',
+        sound: 'Suena a otra versión',
       },
       toDuplicates: 'Ir a duplicados',
       sum: 'Se mueve una canción de {of} | Se mueven {n} canciones de {of}',

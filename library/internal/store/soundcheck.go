@@ -133,7 +133,7 @@ func (s *Store) saveSoundChecks(ctx context.Context, checks []SoundCheck, heard 
 			SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM song WHERE id = ?
 			ON CONFLICT (song_id) DO UPDATE SET
 				accepted = accepted AND title = excluded.title AND artist = excluded.artist
-					AND abs(duration - excluded.duration) < 1,
+					AND abs(duration - excluded.duration) < 1 AND (? OR excluded.verdict <> 'same'),
 				choice = CASE WHEN title = excluded.title AND artist = excluded.artist
 					AND abs(duration - excluded.duration) < 1 THEN choice ELSE '' END,
 				title = excluded.title, artist = excluded.artist, artists = excluded.artists,
@@ -142,7 +142,7 @@ func (s *Store) saveSoundChecks(ctx context.Context, checks []SoundCheck, heard 
 				verdict = excluded.verdict, heard_title = excluded.heard_title,
 				heard_artist = excluded.heard_artist, checked_at = excluded.checked_at, again = again AND NOT ?`,
 			c.Song.shownTitle, c.Song.Artist, c.Song.credits, c.Song.Recording, c.Song.Duration,
-			c.Song.mtime, c.Song.size, c.Verdict, c.HeardTitle, c.HeardArtist, time.Now().Unix(), c.Song.ID, heard); err != nil {
+			c.Song.mtime, c.Song.size, c.Verdict, c.HeardTitle, c.HeardArtist, time.Now().Unix(), c.Song.ID, heard, heard); err != nil {
 			return err
 		}
 		if !heard {
@@ -153,6 +153,25 @@ func (s *Store) saveSoundChecks(ctx context.Context, checks []SoundCheck, heard 
 		}
 	}
 	return tx.Commit()
+}
+
+// KeepTagsHeard says that the tags songs have just been given are right,
+// whatever they sound like: that was decided before they were written. Those
+// not judged yet get their verdict all the same, and one of "same" needs no
+// saying so.
+func (s *Store) KeepTagsHeard(ctx context.Context, songs []string) error {
+	if len(songs) == 0 {
+		return nil
+	}
+	// What was accepted holds for a title and artist (saveSoundChecks), and no
+	// recording is called "?", so that the verdict is still to come.
+	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET accepted = 1, title = n.title, artist = n.artist,
+			recording = CASE WHEN n.judged THEN recording ELSE '?' END
+		FROM (SELECT s.id, s.title, s.artist, `+judged+` AS judged, c.verdict
+			FROM song s JOIN sound_check c ON c.song_id = s.id
+			WHERE s.id IN (SELECT value FROM json_each(?))) n
+		WHERE song_id = n.id AND (NOT n.judged OR n.verdict = 'other')`, jsonList(songs))
+	return err
 }
 
 // SettleSounds gives songs tagged anew their verdict without hearing them

@@ -3462,7 +3462,7 @@ export default {
         lengthHint:
           'Le plus souvent une version plus courte ou plus longue, comme le single sur une compilation. Dans le doute, laissez ces titres où ils sont.',
         versionHint:
-          'En concert, sous un autre titre ou sur une autre édition d’un album que vous avez. Dans le doute, laissez ces titres où ils sont.',
+          'Un autre son, en concert, sous un autre titre ou sur une autre édition d’un album que vous avez. Dans le doute, laissez ces titres où ils sont.',
       },
       keepAll: 'Laisser les {n} ici',
       moveAll: 'Déplacer les {n}',
@@ -3541,6 +3541,7 @@ export default {
         live: 'Un album live',
         title: 'S’y appelle « {title} »',
         edition: 'Autre édition ou version',
+        sound: 'Semble être une autre version à l’écoute',
       },
       toDuplicates: 'Voir les doublons',
       sum: 'Un titre sur {of} change de place | {n} titres sur {of} changent de place',

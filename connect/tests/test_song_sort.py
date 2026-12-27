@@ -15,7 +15,7 @@ from core.song_sort import (
     look_up,
     sort,
 )
-from core.tag_match import VARIOUS_ARTISTS, Preferences
+from core.tag_match import VARIOUS_ARTISTS, Preferences, Sound
 from tests.test_song_match import on, recording
 from tests.test_tag_match import credit, musicbrainz, uid  # noqa: F401
 
@@ -199,6 +199,17 @@ async def test_another_version_is_only_named(musicbrainz):
     found = await look_up([Song("a", uid(1), 200, (uid(1),))], Preferences())
     assert found.maybe["a"][0]["release"] == uid(2)
     assert not has_home(found.songs[0], found.recordings)
+
+
+@pytest.mark.parametrize(("sure", "other"), [(True, True), (False, False)])
+async def test_a_longer_version_says_whether_it_sounds_like_another(musicbrainz, sure, other):
+    title = "Harbour (club version edit)"
+    long = recording(2, titled(album(2, seconds=427), title), title=title)
+    musicbrainz[1]["recording"] = by_name([recording(1, sampler(1)), long])
+    heard = [{"id": uid(1), "title": "Harbour (extended mix)", "artists": []}]
+    song = Song("a", uid(1), 200, (uid(1),), Sound(uid(9), sure, heard))
+    found = await look_up([song], Preferences())
+    assert found.maybe["a"][0]["otherSound"] is other
 
 
 async def test_one_with_a_home_is_not_looked_for_by_name(musicbrainz):

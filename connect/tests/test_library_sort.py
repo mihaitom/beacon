@@ -7,7 +7,7 @@ import pytest
 
 from tests.test_library_import import HEADERS, library  # noqa: F401
 from tests.test_song_match import recording
-from tests.test_song_sort import album, sampler, track
+from tests.test_song_sort import album, sampler, titled, track
 from tests.test_tag_match import (  # noqa: F401
     RELEASE,
     SONGS,
@@ -115,6 +115,38 @@ def test_the_same_song_under_another_recording_counts(ask, musicbrainz):
     assert ask("places", body)["places"]["s1"]["to"]["release"] == uid(2)
     body["songs"] = [song(1, on=1, sound=sound, recording=uid(7))]
     assert ask("places", body)["places"]["s1"]["why"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("title", "artist", "other"),
+    [
+        ("Harbour (extended mix)", ("The Piers", uid(50)), True),
+        ("Harbour (radio edit)", ("The Piers", uid(50)), False),
+        # By another name, but the same one at MusicBrainz.
+        ("Harbour (radio edit)", ("Piers & Friends", "same"), False),
+    ],
+)
+def test_what_sounds_like_another_version_is_only_suggested(ask, musicbrainz, title, artist, other):
+    sampled = recording(1, track(sampler(1), 1), title=title)
+    named = "Harbour (club version edit)" if other else "Harbour"
+    mixed = recording(2, titled(track(album(2), 1), named), title=named)
+    musicbrainz[1]["recording"] = lambda query: {"recordings": [sampled, mixed]}
+    name, of = artist
+    if of == "same":
+        of = sampled["artist-credit"][0]["artist"]["id"]
+    heard = [{"id": uid(1), "title": title, "artists": [{"id": of, "name": name}]}]
+    sound = {"id": uid(9), "sure": True, "songs": heard}
+    body = {"songs": [song(1, on=1, sound=sound)], "there": [], "tagPreferences": AVOIDED}
+    place = ask("places", body)["places"]["s1"]
+    if other:
+        assert (place["why"], place["maybe"]["release"]) == ("best", uid(2))
+        assert place["maybe"]["otherSound"]
+    else:
+        assert (place["why"], place["to"]["release"]) == ("moves", uid(2))
+    # Nothing is known of a sound that is not sure.
+    body["songs"][0]["sound"]["sure"] = False
+    place = ask("places", body)["places"]["s1"]
+    assert not (place.get("maybe") or place.get("to"))["otherSound"]
 
 
 def test_musicbrainz_away_is_asked_again_later(ask, musicbrainz):

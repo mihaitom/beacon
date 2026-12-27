@@ -3400,7 +3400,7 @@ export default {
         lengthHint:
           'Mostly a shorter or longer version, such as the single on a compilation. When in doubt, leave these songs where they are.',
         versionHint:
-          'Live, by another title, or on another edition of an album you have. When in doubt, leave these songs where they are.',
+          'Another sound, live, by another title, or on another edition of an album you have. When in doubt, leave these songs where they are.',
       },
       keepAll: 'Leave all {n} here',
       moveAll: 'Move all {n}',
@@ -3477,6 +3477,7 @@ export default {
         live: 'A live album',
         title: 'Called "{title}" there',
         edition: 'Another edition or version',
+        sound: 'Sounds like another version',
       },
       toDuplicates: 'Go to duplicates',
       sum: 'One song of {of} moves | {n} songs of {of} move',

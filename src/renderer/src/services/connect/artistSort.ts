@@ -34,6 +34,8 @@ export interface SortTarget {
   have: number
   /** Its disc, and how many tracks come before it there, where known. */
   at?: [number | null, number | null] | null
+  /** AcoustID hears another version in the file. */
+  otherSound?: boolean
 }
 
 export type SortWhy =

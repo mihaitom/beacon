@@ -106,6 +106,8 @@ type Target struct {
 	At []*int `json:"at"`
 	// Have is how many of them are there without the songs of the run.
 	Have int `json:"have"`
+	// OtherSound: AcoustID hears another version in the file.
+	OtherSound bool `json:"otherSound,omitempty"`
 }
 
 // held says whether that song has this very track.

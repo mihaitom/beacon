@@ -3461,7 +3461,7 @@ export default {
         lengthHint:
           'Meist eine kürzere oder längere Fassung, etwa die Single auf einer Compilation. Lass diese Songs im Zweifel, wo sie sind.',
         versionHint:
-          'Live, mit anderem Titel oder auf einer anderen Ausgabe eines Albums, das du hast. Lass diese Songs im Zweifel, wo sie sind.',
+          'Mit anderem Klang, live, mit anderem Titel oder auf einer anderen Ausgabe eines Albums, das du hast. Lass diese Songs im Zweifel, wo sie sind.',
       },
       keepAll: 'Alle {n} hier lassen',
       moveAll: 'Alle {n} verschieben',
@@ -3539,6 +3539,7 @@ export default {
         live: 'Ein Livealbum',
         title: 'Heißt dort „{title}“',
         edition: 'Andere Ausgabe oder Fassung',
+        sound: 'Klingt nach einer anderen Fassung',
       },
       toDuplicates: 'Zu den Duplikaten',
       sum: 'Ein Song von {of} zieht um | {n} Songs von {of} ziehen um',

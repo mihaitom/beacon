@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { emitter } from '@/emitter'
 import { getSortRun, writeSort, type SortRun, type SortSong } from '@/services/connect/artistSort'
-import { isMoving, sortAlbums, sortDifference, sortGroupOf } from '@/services/library/artistSorting'
+import {
+  isMoving,
+  sortAlbums,
+  sortDifference,
+  sortDoubtOf,
+  sortGroupOf,
+} from '@/services/library/artistSorting'
 import { useTaggingStore } from '@/stores/tagging'
 import { POLL_MS, useArtistSortStore } from '../artistSort'
 
@@ -104,6 +110,15 @@ describe('what becomes of the songs', () => {
     expect(sortGroupOf({ ...moves, state: 'written' })).toBe('done')
   })
 
+  it('keeps what sounds different out of what can all be moved at once', () => {
+    const doubt = (length: number, otherSound: boolean): string =>
+      sortDoubtOf(
+        song('a', { duration: 200, maybe: { length, types: ['Album'], otherSound } as never }),
+      )
+    expect([doubt(212, false), doubt(212, true)]).toEqual(['near', 'version'])
+    expect(doubt(400, true)).toBe('length')
+  })
+
   it('names what sets the other version apart', () => {
     const mine = song("Don't Stop", { duration: 200 })
     const said = (more: object): string =>
@@ -116,5 +131,7 @@ describe('what becomes of the songs', () => {
     expect(said({ types: ['Album', 'Live'] })).toBe('live')
     expect(said({ title: 'Go' })).toBe('title')
     expect(said({})).toBe('edition')
+    expect(said({ title: 'Go', otherSound: true })).toBe('title · sound')
+    expect(said({ length: 400, otherSound: true })).toBe('length')
   })
 })

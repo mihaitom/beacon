@@ -121,6 +121,7 @@ func (j *Job) record(ctx context.Context, outcomes []outcome, done string) {
 		return
 	}
 	var changed []*Song
+	var decided []string
 	for _, o := range outcomes {
 		for _, id := range o.songs {
 			s := j.at[id]
@@ -139,7 +140,14 @@ func (j *Job) record(ctx context.Context, outcomes []outcome, done string) {
 				s.State = Failed
 			}
 			changed = append(changed, s)
+			if o.key == "" {
+				decided = append(decided, s.ID)
+			}
 		}
+	}
+	// Whether the song sounds like its new place was said before.
+	if err := j.store.KeepTagsHeard(ctx, decided); err != nil {
+		j.log.Warn("songs sorted may be asked about again by their sound", "err", err)
 	}
 	j.run.Done += len(changed)
 	if err := j.save(ctx, changed...); err != nil {

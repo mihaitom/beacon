@@ -62,18 +62,26 @@ const NEAR_SECONDS = 20
 export function sortDoubtOf({ duration, maybe }: SortSong): SortDoubt {
   const off = Math.abs((maybe?.length ?? 0) - duration)
   if (maybe?.types.includes('Live') || off <= SURE_SECONDS) return 'version'
-  return off <= NEAR_SECONDS ? 'near' : 'length'
+  if (off > NEAR_SECONDS) return 'length'
+  // Not among those that can all be moved at once.
+  return maybe?.otherSound ? 'version' : 'near'
 }
 
 /** Seconds two versions may differ in length and still count as one. */
 const SAME_LENGTH = 5
 
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
 /** What sets the version on another album apart from the song, in a few words. */
-export function sortDifference(
-  song: SortSong,
-  target: SortTarget,
-  t: (key: string, values?: Record<string, unknown>) => string,
-): string {
+export function sortDifference(song: SortSong, target: SortTarget, t: Translate): string {
+  const difference = namedDifference(song, target, t)
+  // Of a much longer one that says nothing new.
+  if (!target.otherSound || Math.abs(target.length - song.duration) > NEAR_SECONDS)
+    return difference
+  return `${difference} · ${t('tools.sort.differs.sound')}`
+}
+
+function namedDifference(song: SortSong, target: SortTarget, t: Translate): string {
   if (Math.abs(target.length - song.duration) >= SAME_LENGTH)
     return t('tools.sort.differs.length', {
       length: formatDuration(target.length) ?? '',

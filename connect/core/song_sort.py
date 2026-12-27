@@ -94,6 +94,8 @@ class Song:
     release: str
     duration: float
     recordings: tuple[str, ...]
+    # What AcoustID hears in it, where that is what its tags say.
+    sound: tag_match.Sound | None = None
 
 
 @dataclass
@@ -224,6 +226,23 @@ def _is_sure(option: dict, now: dict | None, recording: dict) -> bool:
     return not remixes or _COMPILATION in types or option["various"] or bool(known & _MIXES)
 
 
+def _sounds_other(song: Song, option: dict, recording: dict) -> bool:
+    """Whether AcoustID hears another song or version in the file than this
+    track is. Judged by it again once the file has the track's tags
+    (tag_match.heard_against_tags), so it is better said before."""
+    if not song.sound or not song.sound.sure:
+        return False
+    credit = {"artist-credit": tag_match._credit(recording)}
+    heard = [
+        tag_match._sounds_like(
+            song.sound,
+            tag_match.Track("", 0, 0, "", title, "", 0, recording["id"], {}, credit),
+        )
+        for title in tag_match._once([option["title"], *option["title"].split(" / ")])
+    ]
+    return False in heard and not any(heard)
+
+
 def _options(song: Song, recordings: Mapping[str, dict]) -> list[tuple[dict, dict, bool]]:
     """Every (release, track) it is on, in its length, and whether that is
     surely the same version."""
@@ -237,12 +256,18 @@ def _options(song: Song, recordings: Mapping[str, dict]) -> list[tuple[dict, dic
                 and not song_match._off(option["length"], song.duration)
                 and _by_its_artist(recording, release)
             ):
+                option["otherSound"] = _sounds_other(song, option, recording)
                 seen[release["id"], option["track"]] = (release, option, recording)
     now = next(
         (option for release, option, _ in seen.values() if release["id"] == song.release), None
     )
     return [
-        (release, option, release["id"] == song.release or _is_sure(option, now, recording))
+        (
+            release,
+            option,
+            release["id"] == song.release
+            or (not option["otherSound"] and _is_sure(option, now, recording)),
+        )
         for release, option, recording in seen.values()
     ]
 
@@ -339,7 +364,7 @@ async def look_up(songs: list[Song], preferences: Preferences) -> Found:
         same = [r for r in same if _is_same(r, asked[id])]
         # A stable sort: those that are only longer or shorter come first.
         same.sort(key=lambda r: not _is_same_version(r, asked[id]))
-        if options := _other_versions(same, preferences):
+        if options := _other_versions(known[id], same, preferences):
             maybe[id] = options
         add(id, [r["id"] for r in same if _is_same_version(r, asked[id])])
     return Found(recordings, list(known.values()), maybe)
@@ -495,14 +520,14 @@ async def _by_name(questions: list[_Question], at_once: int) -> _Answers:
     return _Answers(ids, recordings | await song_match._recordings(tag_match._once(wanted)))
 
 
-def _other_versions(recordings: list[dict], preferences: Preferences) -> list[dict]:
+def _other_versions(song: Song, recordings: list[dict], preferences: Preferences) -> list[dict]:
     options = [
         (
             nth,
             song_match.kind_rank(release, preferences),
             tag_match._date(release),
             option["track"],
-            option,
+            option | {"otherSound": _sounds_other(song, option, recording)},
         )
         for nth, recording in enumerate(recordings)
         for release, track in song_match._tracks(recording)

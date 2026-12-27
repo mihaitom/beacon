@@ -896,3 +896,71 @@ func TestAnArtistIsSortedOnceSomethingWasWritten(t *testing.T) {
 		t.Error("still sorted after the undo")
 	}
 }
+
+// heard has a verdict on Crazy, as the sound check does once AcoustID answered.
+func (e *env) heard(title, artist, verdict string, anew bool) {
+	e.t.Helper()
+	songs, err := e.store.SongsToHear(e.ctx)
+	e.ok(err)
+	songs = slices.DeleteFunc(songs, func(s store.SoundSong) bool { return s.Title != title })
+	if len(songs) != 1 {
+		e.t.Fatalf("%q is not to be judged", title)
+	}
+	check := []store.SoundCheck{{Song: songs[0], Verdict: verdict, HeardTitle: "Crazy", HeardArtist: artist}}
+	if anew {
+		e.ok(e.store.SaveVerdicts(e.ctx, check))
+	} else {
+		e.ok(e.store.SaveSoundChecks(e.ctx, check))
+	}
+}
+
+func TestASongMovedIsNotAskedAboutAgainByItsSound(t *testing.T) {
+	for _, verdict := range []string{store.SoundOther, store.SoundSame} {
+		t.Run(verdict, func(t *testing.T) {
+			e := hits(t)
+			count := func() store.TidyCount {
+				n, _, _, err := e.store.TidySoundCount(e.ctx, 0)
+				e.ok(err)
+				return n
+			}
+			// Put right once, which it is to stay.
+			e.heard("Crazy", "Patsy", store.SoundOther, false)
+			count()
+			e.ok(e.store.HearAgain(e.ctx, true))
+			e.heard("Crazy", "Patsy", store.SoundSame, false)
+			e.start("Various Artists", Options{})
+			track := e.job.run.song("Crazy").To.Track
+			e.mb.fields[track]["title"] = []string{"Crazy (club version)"}
+			e.ok(e.job.Write(e.ctx))
+			e.work()
+
+			// Its new tags are still judged, and what they come to is known.
+			e.heard("Crazy (club version)", "Patsy", verdict, true)
+			left := 0
+			if verdict == store.SoundOther {
+				left = 1
+			}
+			if n := count(); n.Open != 0 || n.Left != left || n.Right != 1-left {
+				t.Fatalf("%+v", n)
+			}
+
+			e.ok(e.job.Undo(e.ctx))
+			e.work()
+			e.heard("Crazy", "Patsy", store.SoundSame, true)
+			if n := count(); n.Open != 0 || n.Left != 0 || n.Right != 1 {
+				t.Fatalf("%+v", n)
+			}
+		})
+	}
+}
+
+func TestASongJudgedBeforeItsMoveIsNotedIsLeftToo(t *testing.T) {
+	e := hits(t)
+	e.heard("Crazy", "Patsy", store.SoundOther, false)
+	e.ok(e.store.KeepTagsHeard(e.ctx, []string{e.ids()["Crazy"]}))
+	n, _, _, err := e.store.TidySoundCount(e.ctx, 0)
+	e.ok(err)
+	if n.Open != 0 || n.Left != 1 {
+		t.Fatalf("%+v", n)
+	}
+}
