@@ -111,6 +111,19 @@ device still holding the old value hears it was undone. The renderer keeps
 reading localStorage, and brings it in step at login: the account wins for
 songs it knows, and what only this device knows goes up.
 
+## Lyrics sheets
+
+Which sheet a song shows (source and id, `core/lyrics_sheets.py`), since two
+devices looking it up by themselves can end at differently timed ones (#121),
+and a correction only fits the sheet it was made for. The first one found
+stands, one picked by hand replaces any other. Lyrics in the file itself come
+before a found sheet, not before a picked one.
+
+Asked per song (`GET /device-link/lyrics-sheets?song_id=`), not as a whole:
+there is one for nearly every song ever played. What the desktop has and the
+server lacks goes up when its song is next shown. A server from before this
+answers 404, and the desktop keeps to its own.
+
 ## Custom themes
 
 The list follows the account as `customThemes` in the settings, whole, since a

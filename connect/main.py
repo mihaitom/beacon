@@ -105,6 +105,7 @@ from routes.log_level import router as log_level_router
 from routes.loudness import router as loudness_router
 from routes.lyrics import router as lyrics_router
 from routes.lyrics_offsets import router as lyrics_offsets_router
+from routes.lyrics_sheets import router as lyrics_sheets_router
 from routes.media_gate import router as media_gate_router
 from routes.milkdrop_presets import router as milkdrop_presets_router
 from routes.navidrome import router as navidrome_router
@@ -613,6 +614,7 @@ app.include_router(audiomuse_router)
 app.include_router(pairing_router)
 app.include_router(lyrics_router)
 app.include_router(lyrics_offsets_router)
+app.include_router(lyrics_sheets_router)
 app.include_router(milkdrop_presets_router)
 app.include_router(now_playing_router)
 app.include_router(waveform_router)

@@ -23,6 +23,7 @@ import {
   writeLyrics,
   writeManyLyrics,
 } from '@/services/lyrics/lyricsStore'
+import { fetchAccountSheet, reportSheet, type AccountSheet } from '@/services/lyrics/lyricsSheets'
 import { isExternalSong } from '@/services/playback/preview'
 import type { Song } from '@/types/library'
 
@@ -84,6 +85,12 @@ interface CachedPositive {
   // written before this existed, which is treated as "long ago" so they
   // get their one re-check.
   cachedAt?: number
+  /** Chosen by hand, here or on another device: neither the file's own
+   * lyrics nor another match replaces it. */
+  picked?: boolean
+  /** A pick the account has not heard of yet, so its older sheet must not
+   * take it back. */
+  pickUnsent?: boolean
 }
 
 interface CachedNegative {
@@ -233,9 +240,10 @@ function isExpiredNegative(entry: CachedNegative): boolean {
 
 /** Whether a cached hit is worth asking the file about again. Only ever
  * true for lyrics that came from a provider: the file's own are already
- * the best answer there is, so those are never re-checked. */
+ * the best answer there is, so those are never re-checked, and neither is
+ * a match somebody picked by hand. */
 export function shouldRecheckFile(entry: CachedPositive, now = Date.now()): boolean {
-  if (entry.source === FILE_SOURCE) return false
+  if (entry.source === FILE_SOURCE || entry.picked) return false
   return now - (entry.cachedAt ?? 0) > PROVIDER_RECHECK_MS
 }
 
@@ -317,6 +325,28 @@ async function fetchFileLyrics(song: Song): Promise<CachedPositive | null> {
   }
 }
 
+/** The words of a sheet the account names, or null where they cannot be
+ * had: a provider switched off in Settings is not asked for them either. */
+async function fetchSheet(sheet: AccountSheet): Promise<CachedPositive | null> {
+  if (!useLyricsProvidersStore().enabled.some((source) => source === sheet.source)) return null
+  try {
+    const raw = await getLyricsByRemoteId(sheet.source, sheet.id)
+    const parsed = raw ? parseLyrics(raw) : null
+    if (!parsed || parsed.lines.length === 0) return null
+    return {
+      synced: parsed.synced,
+      lines: parsed.lines,
+      credits: parsed.credits,
+      source: sheet.source,
+      remoteId: sheet.id,
+      picked: sheet.picked,
+    }
+  } catch (error) {
+    console.error('[lyrics] Failed to fetch the account’s sheet:', error)
+    return null
+  }
+}
+
 export const useLyricsStore = defineStore('lyrics', {
   state: (): LyricsState => ({
     songId: null,
@@ -363,11 +393,57 @@ export const useLyricsStore = defineStore('lyrics', {
       // this call is the *next* play either way, not overwriting whatever
       // is on screen now.
       if (!fromFile || this.songId !== song.id) return
-      this.synced = fromFile.synced
-      this.lines = fromFile.lines
-      this.credits = fromFile.credits ?? []
-      this.source = fromFile.source
-      this.remoteId = fromFile.remoteId
+      this.show(fromFile)
+    },
+
+    show(entry: CachedPositive): void {
+      this.synced = entry.synced
+      this.lines = entry.lines
+      this.credits = entry.credits ?? []
+      this.source = entry.source
+      this.remoteId = entry.remoteId
+    },
+
+    /** Brings what this device has for `song` in step with the account's
+     * sheet: takes over another device's, or reports its own where the
+     * account has none. The file's own lyrics only give way to a pick. */
+    async followAccountSheet(song: Song): Promise<void> {
+      const startedAt = generation
+      const entry = sessionCache.get(song.id)
+      const own = entry && !('negative' in entry) ? entry : null
+      let sheet = own?.pickUnsent ? null : await fetchAccountSheet(song.id)
+      if (sheet === null && own?.remoteId) {
+        sheet = await reportSheet(song.id, {
+          source: own.source,
+          id: own.remoteId,
+          picked: own.picked ?? false,
+        })
+      }
+      // Changed while the account was being asked, by a pick say: that is
+      // the newer word.
+      const superseded = () => startedAt !== generation || sessionCache.get(song.id) !== entry
+      if (!sheet || superseded()) return
+      if (own && own.source === sheet.source && own.remoteId === sheet.id) {
+        if (own.pickUnsent || !!own.picked !== sheet.picked) {
+          writeCacheEntry(song.id, { ...own, picked: sheet.picked, pickUnsent: false }, startedAt)
+        }
+        return
+      }
+      if (own?.source === FILE_SOURCE && !sheet.picked) return
+      const theirs = await fetchSheet(sheet)
+      if (!theirs || superseded()) return
+      writeCacheEntry(song.id, theirs, startedAt)
+      if (this.songId === song.id) this.show(theirs)
+    },
+
+    /** What is still to be asked about lyrics already on screen. In this
+     * order, since a sheet picked on another device settles the second. */
+    async refreshCached(song: Song): Promise<void> {
+      await this.followAccountSheet(song)
+      const entry = sessionCache.get(song.id)
+      if (entry && !('negative' in entry) && shouldRecheckFile(entry)) {
+        await this.recheckFileLyrics(song, entry)
+      }
     },
 
     async ensureLoaded(song: Song): Promise<void> {
@@ -400,18 +476,12 @@ export const useLyricsStore = defineStore('lyrics', {
           this.source = null
           this.remoteId = null
         } else {
-          this.synced = cached.synced
-          this.lines = withPlainSpaces(cached.lines)
-          this.credits = cached.credits ?? []
-          this.source = cached.source
-          this.remoteId = cached.remoteId
-          // Shown first, checked after: whatever is cached is displayed
-          // immediately, and the file is asked in the background only when
-          // it's due (see shouldRecheckFile()). Nothing waits on it, so a
-          // song whose lyrics haven't changed costs exactly what it did
-          // before.
-          if (shouldRecheckFile(cached)) void this.recheckFileLyrics(song, cached)
+          this.show({ ...cached, lines: withPlainSpaces(cached.lines) })
         }
+        // Shown first, checked after: whatever is cached is displayed
+        // immediately, and nothing waits on the account's sheet or on the
+        // file, which is asked only when it's due (see shouldRecheckFile()).
+        void this.refreshCached(song)
         return
       }
       if (inFlightSongId === song.id) return // already fetching this one
@@ -426,7 +496,12 @@ export const useLyricsStore = defineStore('lyrics', {
       this.remoteId = null
       inFlightSongId = song.id
       try {
-        let positive = await fetchFileLyrics(song)
+        const [sheet, fromFile] = await Promise.all([
+          fetchAccountSheet(song.id),
+          fetchFileLyrics(song),
+        ])
+        let positive = fromFile
+        if (sheet && (sheet.picked || !fromFile)) positive = (await fetchSheet(sheet)) ?? fromFile
         // Only actually asked once something is enabled — every provider,
         // by default (see stores/lyricsProviders.ts's own comment), but
         // Settings can empty that out. `queriedProviders` (not just
@@ -462,6 +537,8 @@ export const useLyricsStore = defineStore('lyrics', {
         if (positive || queriedProviders) {
           writeCacheEntry(song.id, positive ?? { negative: true, cachedAt: Date.now() }, startedAt)
         }
+        // Found here first, or by another device in the meantime.
+        if (positive && !sheet && startedAt === generation) void this.followAccountSheet(song)
         // A newer song may have started while this was in flight — don't
         // let a slower, stale response overwrite what's actually playing now.
         if (this.songId !== song.id) return
@@ -559,9 +636,12 @@ export const useLyricsStore = defineStore('lyrics', {
               credits: parsed.credits,
               source,
               remoteId: id,
+              picked: true,
+              pickUnsent: true,
             }
           : null
         writeCacheEntry(song.id, positive ?? { negative: true, cachedAt: Date.now() }, startedAt)
+        if (positive && startedAt === generation) void this.followAccountSheet(song)
         if (this.songId !== song.id) return
         this.synced = positive?.synced ?? false
         this.lines = positive?.lines ?? []

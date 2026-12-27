@@ -1,0 +1,89 @@
+"""core/lyrics_sheets.py - which lyrics sheet an account sees for a song.
+
+Every device looks lyrics up by itself and keeps what it found, and two
+lookups can end at different sheets, timed for different versions of the
+song: the same song was then in time on one device and seconds off on the
+other. The timing corrections (core/lyrics_offsets.py) are per song as well
+and only fit the sheet they were made for.
+
+The first sheet found stands, and one picked by hand replaces any other.
+Only the source and its id are kept, not the words.
+
+Lives in the play-history database for the sake of its `accounts`.
+"""
+
+import sqlite3
+from typing import TypedDict
+
+from core import play_history
+from core.play_history import Account
+from lyrics import ACTIVE_SOURCES
+
+# One row per song ever shown with lyrics; as in core/lyrics_offsets.py, the
+# bound is against a runaway script.
+MAX_PER_ACCOUNT = 100_000
+
+_ACCOUNT = "server_type = ? AND server_url = ? AND username = ?"
+
+
+class Sheet(TypedDict):
+    source: str
+    id: str
+    picked: bool
+
+
+def _sheet(row: sqlite3.Row) -> Sheet:
+    return {"source": row["source"], "id": row["remote_id"], "picked": bool(row["picked"])}
+
+
+def load(account: Account) -> dict[str, Sheet]:
+    with play_history.transaction() as conn:
+        rows = conn.execute(
+            "SELECT song_id, source, remote_id, picked FROM lyrics_sheets"
+            f" JOIN accounts ON accounts.id = account_id WHERE {_ACCOUNT}",
+            account,
+        ).fetchall()
+    return {row["song_id"]: _sheet(row) for row in rows}
+
+
+def sheet_of(account: Account, song_id: str) -> Sheet | None:
+    with play_history.transaction() as conn:
+        row = conn.execute(
+            "SELECT source, remote_id, picked FROM lyrics_sheets"
+            f" JOIN accounts ON accounts.id = account_id WHERE {_ACCOUNT} AND song_id = ?",
+            (*account, song_id),
+        ).fetchone()
+    return _sheet(row) if row else None
+
+
+def _stands(current: Sheet, new: Sheet) -> bool:
+    if new["picked"]:
+        return False
+    # A source Beacon no longer asks cannot give its sheet to anybody.
+    return current["source"] in {source.value for source in ACTIVE_SOURCES}
+
+
+def save(account: Account, sheets: dict[str, Sheet], replace: bool = False) -> None:
+    """`replace` for a copy of what the paired server has, whose word it is."""
+    with play_history.transaction() as conn:
+        account_id = play_history.account_row(conn, account)
+        count = conn.execute(
+            "SELECT COUNT(*) FROM lyrics_sheets WHERE account_id = ?", (account_id,)
+        ).fetchone()[0]
+        for song_id, sheet in sheets.items():
+            row = conn.execute(
+                "SELECT source, remote_id, picked FROM lyrics_sheets"
+                " WHERE account_id = ? AND song_id = ?",
+                (account_id, song_id),
+            ).fetchone()
+            if row is None:
+                if count >= MAX_PER_ACCOUNT:
+                    continue
+                count += 1
+            elif not replace and _stands(_sheet(row), sheet):
+                continue
+            conn.execute(
+                "INSERT OR REPLACE INTO lyrics_sheets"
+                " (account_id, song_id, source, remote_id, picked) VALUES (?, ?, ?, ?, ?)",
+                (account_id, song_id, sheet["source"], sheet["id"], sheet["picked"]),
+            )

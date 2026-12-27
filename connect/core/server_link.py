@@ -24,7 +24,7 @@ import socket
 import threading
 import time
 from typing import BinaryIO
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 
@@ -34,6 +34,7 @@ from core import (
     audiomuse,
     external_source,
     lyrics_offsets,
+    lyrics_sheets,
     milkdrop_presets,
     play_history,
 )
@@ -75,11 +76,13 @@ _PENDING_FIELDS = (
     "pending_settings",
     "pending_milestones",
     "pending_lyrics_offsets",
+    "pending_lyrics_sheets",
     "pending_milkdrop_presets",
 )
 
 _BATCH_SIZE = 500
 _OFFSET_BATCH_SIZE = 500
+_SHEET_BATCH_SIZE = 100
 # Milkdrop presets go a few at a time: each can be up to
 # milkdrop_presets.MAX_PRESET_BYTES, and the Docker image's nginx takes 4 MB
 # per request under /device-link/ (ng.conf.template).
@@ -396,6 +399,7 @@ def pair(
                 "pending_settings": pending,
                 "pending_milestones": {},
                 "pending_lyrics_offsets": pending_offsets,
+                "pending_lyrics_sheets": {},
                 "pending_milkdrop_presets": pending_presets,
                 "linked_servers": servers,
                 "backfill": True,
@@ -613,6 +617,51 @@ def pull_lyrics_offsets(account: Account) -> dict[str, float] | None:
     return {**(remote.get("offsets") or {}), **(link.get("pending_lyrics_offsets") or {})}
 
 
+def note_lyrics_sheets(account: Account, sheets: dict[str, lyrics_sheets.Sheet]) -> None:
+    with _lock:
+        link = _read()
+        if link is None or _account_of(link) != account:
+            return
+        link.setdefault("pending_lyrics_sheets", {}).update(sheets)
+        _write(link)
+    wake()
+
+
+def pull_lyrics_sheet(account: Account, song_id: str) -> lyrics_sheets.Sheet | None:
+    """The sheet the server has for this song, or None when the local copy
+    has to answer. One the server lacks and this desktop has goes up, which
+    is also how those from before the pairing get there."""
+    link = _read()
+    # Asked for every song, with its lyrics waiting on the answer: a server
+    # known to be away is left to the sync to find again.
+    if link is None or _account_of(link) != account or _failures:
+        return None
+    pending = (link.get("pending_lyrics_sheets") or {}).get(song_id)
+    if pending and pending["picked"]:
+        return None
+    try:
+        remote = _call(
+            link["url"],
+            link["key"],
+            "GET",
+            f"/lyrics-sheets?{urlencode({'song_id': song_id})}",
+            timeout=_SETTINGS_TIMEOUT,
+        )
+    except LinkError as e:
+        if e.state != SERVER_TOO_OLD:
+            _note(e.state)
+        return None
+    _note_answered()
+    sheet = remote.get("sheet")
+    if sheet:
+        return sheet
+    if not pending:
+        own = lyrics_sheets.sheet_of(account, song_id)
+        if own:
+            note_lyrics_sheets(account, {song_id: own})
+    return None
+
+
 def _remote_preset_index(url: str, key: str) -> dict[str, float] | None:
     """Each of the server's presets with its stamp, or None for a server
     from before presets were shared."""
@@ -732,6 +781,21 @@ def _send_lyrics_offsets(link: dict) -> None:
         sent = dict(items[start : start + _OFFSET_BATCH_SIZE])
         _call(link["url"], link["key"], "PATCH", "/lyrics-offsets", {"offsets": sent})
         _forget_sent(link, "pending_lyrics_offsets", sent)
+
+
+def _send_lyrics_sheets(link: dict) -> None:
+    """What a server from before sheets were shared does not take stays
+    pending, as with the presets below."""
+    items = list((link.get("pending_lyrics_sheets") or {}).items())
+    for start in range(0, len(items), _SHEET_BATCH_SIZE):
+        sent = dict(items[start : start + _SHEET_BATCH_SIZE])
+        try:
+            _call(link["url"], link["key"], "PATCH", "/lyrics-sheets", {"sheets": sent})
+        except LinkError as e:
+            if e.state != SERVER_TOO_OLD:
+                raise
+            return
+        _forget_sent(link, "pending_lyrics_sheets", sent)
 
 
 def _send_milkdrop_presets(link: dict, account: Account) -> None:
@@ -888,6 +952,7 @@ def send_once(now: float | None = None) -> bool:
         _send_listens(link, _account_of(link))
         _send_settings(link)
         _send_lyrics_offsets(link)
+        _send_lyrics_sheets(link)
         _send_milkdrop_presets(link, _account_of(link))
         _send_milestones(link)
         _adopt_api_keys(link)

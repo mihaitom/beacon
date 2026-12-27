@@ -32,6 +32,7 @@ from core import (
     external_source,
     linked_servers,
     lyrics_offsets,
+    lyrics_sheets,
     media_login,
     milkdrop_presets,
     now_playing,
@@ -497,6 +498,8 @@ class FakeServer:
         self.username = "Alice"
         self.fail: httpx.Response | Exception | None = None
         self.on_request = None
+        # None is a server from before sheets were shared.
+        self.sheets: dict | None = {}
         # What POST /pair answers: a key made for a sign-in.
         self.pair_answer = httpx.Response(200, json={"key": "made-key"})
 
@@ -543,6 +546,12 @@ class FakeServer:
             return httpx.Response(200, json=self.linked)
         if path == "/lyrics-offsets" and request.method == "GET":
             return httpx.Response(200, json={"offsets": self.offsets})
+        if path == "/lyrics-sheets":
+            if self.sheets is None:
+                return httpx.Response(404, json={"detail": "Not Found"})
+            if request.method == "GET":
+                sheet = self.sheets.get(request.url.params["song_id"])
+                return httpx.Response(200, json={"sheet": sheet})
         if path.startswith("/milkdrop-presets") and self.presets is None:
             return httpx.Response(404, json={"detail": "Not Found"})
         if path == "/milkdrop-presets" and request.method == "GET":
@@ -1380,6 +1389,110 @@ def test_a_pairing_made_before_this_feature_keeps_working(paired):
     server_link.note_lyrics_offsets(ALICE, {"s1": 1.5})
     server_link.send_once(now=NOW)
     assert paired.sent("PATCH", "/lyrics-offsets") == [{"offsets": {"s1": 1.5}}]
+
+
+# ── lyrics sheets ────────────────────────────────────────────────────────
+
+
+FOUND = {"source": "NetEase", "id": "1", "picked": False}
+OTHER = {"source": "lrclib.net", "id": "2", "picked": False}
+PICKED = {"source": "lrclib.net", "id": "3", "picked": True}
+
+
+def put_sheet(client, sheet, song="s1"):
+    return client.put("/lyrics-sheets", json={"song_id": song, **sheet}).json()["sheet"]
+
+
+def get_sheet(client, song="s1"):
+    return client.get("/lyrics-sheets", params={"song_id": song}).json()["sheet"]
+
+
+def test_the_first_sheet_found_stands_until_one_is_picked(client, signed_in):
+    assert get_sheet(client) is None
+    assert put_sheet(client, FOUND) == FOUND
+    assert put_sheet(client, OTHER) == FOUND
+    assert put_sheet(client, PICKED) == PICKED
+    assert put_sheet(client, OTHER) == PICKED
+    assert put_sheet(client, {**PICKED, "id": "4"})["id"] == "4"
+    assert lyrics_sheets.load(BOB) == {}
+
+
+def test_a_sheet_of_a_source_no_longer_asked_gives_way(client, signed_in):
+    lyrics_sheets.save(ALICE, {"s1": {"source": "SimpMusic", "id": "9", "picked": True}})
+    assert put_sheet(client, FOUND) == FOUND
+
+
+def test_sheets_stop_at_the_limit_but_known_ones_still_change(monkeypatch):
+    monkeypatch.setattr(lyrics_sheets, "MAX_PER_ACCOUNT", 1)
+    lyrics_sheets.save(ALICE, {"s1": FOUND, "s2": FOUND})
+    lyrics_sheets.save(ALICE, {"s1": PICKED})
+    assert lyrics_sheets.load(ALICE) == {"s1": PICKED}
+
+
+def test_sheets_need_a_verified_session_or_a_key(client, public):
+    assert client.get("/lyrics-sheets", params={"song_id": "s1"}).status_code == 401
+    assert client.put("/lyrics-sheets", json={"song_id": "s1", **FOUND}).status_code == 401
+    assert public.get("/device-link/lyrics-sheets?song_id=s1").status_code == 401
+    assert public.patch("/device-link/lyrics-sheets").status_code == 401
+
+
+def test_the_server_files_sheets_under_the_key(public):
+    key = key_for()
+    body = {"sheets": {"s1": PICKED}}
+    assert (
+        public.patch("/device-link/lyrics-sheets", headers=auth(key), json=body).status_code == 200
+    )
+    assert lyrics_sheets.load(ALICE) == {"s1": PICKED}
+    answer = public.get("/device-link/lyrics-sheets?song_id=s1", headers=auth(key))
+    assert answer.json() == {"sheet": PICKED}
+
+
+def test_a_sheet_goes_to_the_server_once(client, signed_in, paired):
+    put_sheet(client, FOUND)
+    server_link.send_once(now=NOW)
+    server_link.send_once(now=NOW)
+    assert paired.sent("PATCH", "/lyrics-sheets") == [{"sheets": {"s1": FOUND}}]
+
+
+def test_the_servers_sheet_wins_and_stays_with_the_server_away(client, signed_in, paired):
+    put_sheet(client, FOUND)
+    paired.sheets = {"s1": OTHER}
+    assert get_sheet(client) == OTHER
+    paired.fail = httpx.ConnectError("down")
+    assert get_sheet(client) == OTHER
+
+
+def test_a_pick_not_sent_yet_beats_the_servers_sheet(client, signed_in, paired):
+    paired.sheets = {"s1": {**PICKED, "id": "older"}}
+    put_sheet(client, PICKED)
+    assert get_sheet(client) == PICKED
+
+
+def test_a_sheet_from_before_the_pairing_goes_up_when_its_song_plays(client, signed_in, paired):
+    lyrics_sheets.save(ALICE, {"s1": PICKED})
+    assert get_sheet(client) == PICKED
+    server_link.send_once(now=NOW)
+    assert paired.sent("PATCH", "/lyrics-sheets") == [{"sheets": {"s1": PICKED}}]
+
+
+def test_an_older_server_without_sheets_does_not_hold_up_the_sync(client, signed_in, paired):
+    paired.sheets = None
+    put_sheet(client, PICKED)
+    assert server_link.send_once(now=NOW) is True
+    assert get_sheet(client) == PICKED
+    assert server_link.status(ALICE)["state"] == server_link.CONNECTED
+    paired.sheets = {}
+    paired.requests.clear()
+    server_link.send_once(now=NOW)
+    assert paired.sent("PATCH", "/lyrics-sheets") == [{"sheets": {"s1": PICKED}}]
+
+
+def test_a_server_known_to_be_away_is_not_asked_for_every_song(client, signed_in, paired):
+    paired.fail = httpx.ConnectError("down")
+    server_link.send_once(now=NOW)
+    paired.requests.clear()
+    get_sheet(client)
+    assert paired.requests == []
 
 
 def test_custom_themes_are_shared_settings(public):
@@ -2709,6 +2822,16 @@ def test_a_correction_of_another_account_does_not_count(
 def test_lyrics_work_for_what_a_window_reports(public, sheet):
     now_playing.store_report("session:a", ALICE, report())
     assert lyrics(public).json()["song_id"] == "s1"
+
+
+def test_apps_get_the_sheet_the_account_sees(public, default_session, at_position, sheet):
+    cast(default_session)
+    lyrics_sheets.save(ALICE, {"s1": PICKED})
+    with patch("lyrics.lookup.by_remote_id", AsyncMock(return_value="[00:07.00]Picked")) as asked:
+        assert lyrics(public).json()["lines"] == [{"time": 7.0, "text": "Picked"}]
+    asked.assert_awaited_once_with("lrclib.net", "3")
+    with patch("lyrics.lookup.by_remote_id", AsyncMock(return_value=None)):
+        assert lyrics(public).json()["lines"][0]["text"] == "First"
 
 
 def test_a_song_without_lyrics_says_so(public, default_session, at_position):

@@ -10,6 +10,11 @@ vi.mock('@/services/connect/lyrics', () => ({
   searchLyrics: vi.fn(),
 }))
 
+vi.mock('@/services/lyrics/lyricsSheets', () => ({
+  fetchAccountSheet: vi.fn(async () => null),
+  reportSheet: vi.fn(async (_songId: string, sheet: unknown) => sheet),
+}))
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Lyrics found at a provider are cached, and used to be cached forever.
@@ -30,6 +35,10 @@ describe('shouldRecheckFile', () => {
     const fileHit = { ...providerHit, source: FILE_SOURCE, cachedAt: 0 }
 
     expect(shouldRecheckFile(fileHit)).toBe(false)
+  })
+
+  it('leaves a match picked by hand alone, however old', () => {
+    expect(shouldRecheckFile({ ...providerHit, cachedAt: 0, picked: true })).toBe(false)
   })
 
   it('leaves a fresh provider hit alone', () => {

@@ -24,6 +24,7 @@ from core import (
     account_settings,
     cast_permissions,
     lyrics_offsets,
+    lyrics_sheets,
     milkdrop_presets,
     play_history,
     server_link,
@@ -121,13 +122,13 @@ def _find(session: SessionState, key: str, kind: str, name: str, addresses: set[
         held.songs |= play_history.song_ids(account)
         offsets = _corrected(account)
         held.lyrics += len(offsets)
-        held.songs |= offsets
+        held.songs |= offsets | _picked(account)
     held.plays = play_history.count_to_adopt(own, held.accounts)
     held.presets = len(_new_presets(own, held.accounts))
     # Through the linked server, while signed in to the library.
     offsets = _through(key, _corrected(own))
     held.lyrics += len(offsets)
-    held.songs |= offsets | _through(key, play_history.song_ids(own))
+    held.songs |= offsets | _through(key, play_history.song_ids(own) | _picked(own))
     target = settings_identity_of(session)
     if target:
         held.settings = len(_missing_settings(held.identities, target))
@@ -159,6 +160,23 @@ def _new_offsets(own: Account, held: Held, song_ids: dict[str, str]) -> dict[str
     return offsets
 
 
+def _new_sheets(own: Account, held: Held, song_ids: dict[str, str]) -> dict[str, dict]:
+    """The lyrics sheets by the library's song, for the timing above to fit.
+    One the account already has in the library stays."""
+    have = set(lyrics_sheets.load(own))
+    sheets: dict[str, dict] = {}
+    for account in (own, *held.accounts):
+        for ref, sheet in lyrics_sheets.load(account).items():
+            server, plain = server_ids.split(ref)
+            # As in _new_offsets().
+            if server not in ("", held.key) or (account == own) != (server == held.key):
+                continue
+            song = song_ids.get(plain)
+            if song and song not in have:
+                sheets.setdefault(song, sheet)
+    return sheets
+
+
 async def matched(held: Held, song_ids: dict[str, str]) -> None:
     """Counts again once the library has said which songs it has: a timing
     taken by an earlier move is not new."""
@@ -174,6 +192,10 @@ async def matched(held: Held, song_ids: dict[str, str]) -> None:
 def _corrected(account: Account) -> set[str]:
     """The songs whose lyrics the account moved; zero is one put back."""
     return {song for song, seconds in lyrics_offsets.load(account).items() if seconds}
+
+
+def _picked(account: Account) -> set[str]:
+    return {song for song, sheet in lyrics_sheets.load(account).items() if sheet["picked"]}
 
 
 def _through(key: str, songs: set[str]) -> set[str]:
@@ -356,6 +378,10 @@ def _take_settings(
         lyrics_offsets.save(own, offsets)
         server_link.note_lyrics_offsets(own, offsets)
     report["lyrics"] = len(offsets)
+    sheets = _new_sheets(own, held, song_ids)
+    if sheets:
+        lyrics_sheets.save(own, sheets)
+        server_link.note_lyrics_sheets(own, sheets)
 
     report["presets"] = _take_presets(own, held.accounts)
 

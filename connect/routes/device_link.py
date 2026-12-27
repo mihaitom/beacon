@@ -33,6 +33,7 @@ from core import (
     external_source,
     linked_servers,
     lyrics_offsets,
+    lyrics_sheets,
     mdns,
     media_login,
     milkdrop_presets,
@@ -48,7 +49,7 @@ from core.party import RateLimiter
 from core.server_link import INVALID_KEY_DETAIL, KEY_HEADER
 from core.session import SessionState, require_authenticated_session, session_account
 from core.trusted_proxies import client_ip
-from lyrics.lookup import auto_for_party
+from lyrics.lookup import auto_for_party, sheet_for_apps
 from lyrics.shared import CONNECT_VERSION
 from media import http_client
 from media.base import UnknownServer
@@ -59,6 +60,7 @@ from routes import device_link_schema as schema
 from routes import player_desktop, player_server
 from routes.coverart import cover_image
 from routes.lyrics_offsets import OffsetsPatch
+from routes.lyrics_sheets import SheetsPatch, SongIdQuery
 from routes.milkdrop_presets import PRESET_ID_PATTERN, PresetRow
 from routes.now_playing import NowPlayingReport, accept
 from routes.play_history import (
@@ -111,6 +113,7 @@ _MAX_LISTENS_BODY = 4 * 1024 * 1024
 _MAX_SETTINGS_BODY = 64 * 1024
 _MAX_MILESTONES_BODY = 1024
 _MAX_OFFSETS_BODY = 256 * 1024
+_MAX_SHEETS_BODY = 256 * 1024
 # A batch of core/server_link.py's _PRESET_BATCH_SIZE presets at their
 # largest, as far as the Docker image's nginx lets through anyway.
 _MAX_PRESETS_BODY = 4 * 1024 * 1024
@@ -621,7 +624,9 @@ async def get_now_playing_lyrics(owner: KeyOwner = _reading(device_keys.LYRICS))
     if song is None:
         raise HTTPException(status_code=404, detail="No song is playing")
     try:
-        found = await auto_for_party(song)
+        # The sheet the account sees, which is the one its correction fits.
+        sheet = await asyncio.to_thread(lyrics_sheets.sheet_of, owner.account, song["id"])
+        found = await sheet_for_apps(sheet) or await auto_for_party(song)
     except Exception as e:
         logger.warning(f"[device-link] Lyrics lookup failed: {e}")
         found = None
@@ -1203,6 +1208,18 @@ def get_lyrics_offsets(owner: KeyOwner = _syncing) -> dict:
 async def patch_lyrics_offsets(request: Request, owner: KeyOwner = _syncing) -> dict:
     patch = await _parsed(request, OffsetsPatch, _MAX_OFFSETS_BODY)
     await asyncio.to_thread(lyrics_offsets.save, owner.account, patch.offsets)
+    return {"status": "ok"}
+
+
+@router.get("/lyrics-sheets")
+def get_lyrics_sheet(song_id: SongIdQuery, owner: KeyOwner = _syncing) -> dict:
+    return {"sheet": lyrics_sheets.sheet_of(owner.account, song_id)}
+
+
+@router.patch("/lyrics-sheets")
+async def patch_lyrics_sheets(request: Request, owner: KeyOwner = _syncing) -> dict:
+    patch = await _parsed(request, SheetsPatch, _MAX_SHEETS_BODY)
+    await asyncio.to_thread(lyrics_sheets.save, owner.account, patch.rows())
     return {"status": "ok"}
 
 

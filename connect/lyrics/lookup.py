@@ -41,6 +41,7 @@ from . import (
 from .shared import parse_lyrics
 
 if TYPE_CHECKING:
+    from core.lyrics_sheets import Sheet
     from core.mix_engine import MixItem
 
 logger = logging.getLogger("connect.lyrics")
@@ -494,6 +495,18 @@ async def auto_for_party(song: dict) -> dict | None:
     if not lines:
         return None
     return {"synced": synced, "lines": lines}
+
+
+async def sheet_for_apps(sheet: Sheet | None) -> dict | None:
+    """A sheet an account has settled on (core/lyrics_sheets.py), in
+    auto_for_party()'s shape."""
+    if sheet is None:
+        return None
+    raw = await by_remote_id(sheet["source"], sheet["id"])
+    if raw is UNAVAILABLE or not raw:
+        return None
+    synced, lines = parse_lyrics(raw)
+    return {"synced": synced, "lines": lines} if lines else None
 
 
 async def first_sung_line(item: MixItem) -> float | None:

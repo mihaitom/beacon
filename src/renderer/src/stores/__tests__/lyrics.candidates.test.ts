@@ -12,6 +12,11 @@ vi.mock('@/services/connect/lyrics', () => ({
   searchLyrics: vi.fn(),
 }))
 
+vi.mock('@/services/lyrics/lyricsSheets', () => ({
+  fetchAccountSheet: vi.fn(async () => null),
+  reportSheet: vi.fn(async (_songId: string, sheet: unknown) => sheet),
+}))
+
 function result(id: string): LyricSearchResult {
   return {
     id,

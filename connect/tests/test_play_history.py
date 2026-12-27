@@ -22,6 +22,7 @@ ELSEWHERE = Account("subsonic", "https://other.example", "alice")
 
 NOW = 1_800_000_000
 DAY = 86_400
+BEFORE_JOINING_TWINS = play_history._MIGRATIONS.index(play_history._join_imported_twins)
 
 
 def listen(song_id="s1", **over) -> dict:
@@ -947,7 +948,7 @@ def test_what_an_earlier_import_held_twice_is_joined_once(tmp_path):
             " VALUES ('own2', ?, ?, 'beacon', 'Mine', 'Artist')",
             (account_id, NOW),
         )
-        conn.execute(f"PRAGMA user_version = {len(play_history._MIGRATIONS) - 1}")
+        conn.execute(f"PRAGMA user_version = {BEFORE_JOINING_TWINS}")
     conn.close()
 
     summary = play_history.summary(ALICE, now=NOW)
@@ -970,7 +971,7 @@ def test_joining_earlier_twins_keeps_accounts_apart_and_copes_with_many(tmp_path
             " VALUES (?, ?, ?, 'listenbrainz', ?, 'Artist')",
             [row[:4] for row in rows],
         )
-        conn.execute(f"PRAGMA user_version = {len(play_history._MIGRATIONS) - 1}")
+        conn.execute(f"PRAGMA user_version = {BEFORE_JOINING_TWINS}")
     conn.close()
 
     assert play_history.summary(ALICE, now=NOW)["total"] == 1 + 700

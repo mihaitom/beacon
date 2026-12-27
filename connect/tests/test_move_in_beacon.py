@@ -14,6 +14,7 @@ from core import (
     accounts,
     cast_permissions,
     lyrics_offsets,
+    lyrics_sheets,
     milkdrop_presets,
     move_in_beacon,
     play_history,
@@ -193,6 +194,18 @@ async def test_lyrics_timing_follows_the_song(session, linked):
         "s4": 0.7,
     }
     assert report["lyrics"] == 2
+
+
+async def test_the_lyrics_sheet_follows_the_song(session, linked):
+    def pick(sheet_id):
+        return {"source": "NetEase", "id": sheet_id, "picked": True}
+
+    lyrics_sheets.save(OLD, {"o1": pick("1"), "o2": pick("2"), "gone": pick("3")})
+    lyrics_sheets.save(NEW, {"s2": pick("here"), "srv:old1:o4": pick("4")})
+    await move(session, linked, {"o1": "s1", "o2": "s2", "o4": "s4"})
+    got = lyrics_sheets.load(NEW)
+    assert {k: got[k]["id"] for k in ("s1", "s2", "s4")} == {"s1": "1", "s2": "here", "s4": "4"}
+    assert "gone" not in got
 
 
 async def test_timing_put_back_through_the_linked_server_stays_back(session, linked):

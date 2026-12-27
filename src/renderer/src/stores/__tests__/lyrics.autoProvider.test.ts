@@ -12,6 +12,11 @@ vi.mock('@/services/connect/lyrics', () => ({
   searchLyrics: vi.fn(),
 }))
 
+vi.mock('@/services/lyrics/lyricsSheets', () => ({
+  fetchAccountSheet: vi.fn(async () => null),
+  reportSheet: vi.fn(async (_songId: string, sheet: unknown) => sheet),
+}))
+
 /** ensureLoaded()'s use of stores/lyricsProviders.ts — the third-party
  * fallback used to run unconditionally; it now only fires for whatever is
  * currently enabled there (every provider, by default — see that store's

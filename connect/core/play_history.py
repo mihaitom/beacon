@@ -96,6 +96,17 @@ _LYRICS_OFFSETS_SCHEMA = (
     )""",
 )
 
+_LYRICS_SHEETS_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS lyrics_sheets (
+        account_id INTEGER NOT NULL REFERENCES accounts (id),
+        song_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        remote_id TEXT NOT NULL,
+        picked INTEGER NOT NULL,
+        PRIMARY KEY (account_id, song_id)
+    )""",
+)
+
 # Noted when the key is made: a device has no session to ask later.
 _KEY_RIGHTS_SCHEMA = (
     "ALTER TABLE device_keys ADD COLUMN may_read_api_keys INTEGER NOT NULL DEFAULT 0",
@@ -310,6 +321,11 @@ def _add_lyrics_offsets(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _add_lyrics_sheets(conn: sqlite3.Connection) -> None:
+    for statement in _LYRICS_SHEETS_SCHEMA:
+        conn.execute(statement)
+
+
 def _add_key_rights(conn: sqlite3.Connection) -> None:
     for statement in _KEY_RIGHTS_SCHEMA:
         conn.execute(statement)
@@ -401,6 +417,7 @@ _MIGRATIONS = (
     _add_milkdrop_presets,
     _add_key_library_password,
     _join_imported_twins,
+    _add_lyrics_sheets,
 )
 
 
@@ -434,7 +451,7 @@ def _database() -> Iterator[sqlite3.Connection]:
 @contextmanager
 def transaction() -> Iterator[sqlite3.Connection]:
     """For the other tables in this database (core/device_keys.py,
-    core/lyrics_offsets.py)."""
+    core/lyrics_offsets.py, core/lyrics_sheets.py)."""
     with _lock, _database() as conn:
         yield conn
 
