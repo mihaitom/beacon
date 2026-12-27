@@ -1136,6 +1136,9 @@ export default {
       arriving: 'Aún llegando',
       some: 'Una nueva, {there} ya están | {n} nuevas, {there} ya están',
       better: 'Una canción mejor | {n} canciones mejores',
+      joins: 'Se añade a tu álbum «{name}»',
+      untagged:
+        'A una canción le falta el título, el artista o el álbum | A {n} canciones les falta el título, el artista o el álbum',
     },
     searching:
       'Beacon aún busca uno en MusicBrainz; después se podrá añadir. | Beacon aún busca {n} en MusicBrainz; después se podrán añadir.',

@@ -708,7 +708,7 @@ func (j *Job) read(ctx context.Context, f *file) *song {
 func songAs(s *song, t tags.Track) store.AlbumSong {
 	return store.AlbumSong{DuplicateCandidate: store.DuplicateCandidate{ID: s.ID, LibraryPath: strings.TrimSuffix(s.abs, "/"+s.rel),
 		Path: s.rel, Suffix: strings.ToLower(s.Format), Bitrate: s.Bitrate, Size: s.size, Mtime: s.mod.UnixNano(), Duration: s.Duration,
-		Artist: t.DisplayArtist, Title: t.Title, Recording: t.MBRecordingID}, Album: t.Album, Track: t.Track, Disc: t.Disc}
+		Artist: t.DisplayArtist, Title: t.Title, Recording: t.MBRecordingID}, Album: t.Album, Track: t.Track, Disc: t.Disc, Key: store.AlbumKey(t)}
 }
 
 func format(rel string) string { return strings.ToUpper(strings.TrimPrefix(path.Ext(rel), ".")) }

@@ -455,9 +455,13 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   The page sends the id of the song it showed, and another one is refused. A
   file that cannot be read is "unheard", never damaged and never another song.
 - **Many at once** (2026-12-23, for joining two libraries): the page shows one
-  group at a time, with one button for all or those ticked. A doubtful match
-  only needs a look when the files do not name themselves, else the album keeps
-  its own tags. Replacing in bulk goes by format and bitrate; damage is not
+  group at a time, with one button for all or those ticked. With tags from
+  MusicBrainz, an album without a sure match needs a look (changed 2026-12-27:
+  well-tagged ones were under "New", where nothing said that MusicBrainz does
+  not know them). With "Keep tags", only one whose files do not name themselves
+  does. The row names the library's album the songs would join, told by the key
+  the regroup uses, for the tags chosen, and opens to that album's tracks
+  with the new songs marked. Replacing in bulk goes by format and bitrate; damage is not
   looked for, since that means playing every file. A long line of albums is
   scanned every five minutes and at its end, and the folder is not walked
   meanwhile. Measured on local disk: 1,500 albums with 18,000 songs are

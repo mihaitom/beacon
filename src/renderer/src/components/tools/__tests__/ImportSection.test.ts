@@ -43,7 +43,7 @@ function album(id: string, change: Partial<ImportAlbum> = {}): ImportAlbum {
     untagged: 0,
     matching: 'found',
     match: {
-      release: '',
+      release: 'r1',
       clear: true,
       incomplete: false,
       doubts: [],
@@ -113,9 +113,10 @@ describe('adding', () => {
     await show({
       albums: [
         album('a'),
-        // Well tagged, a doubtful match is no reason to stop at it.
-        album('b', { match: unclear as ImportAlbum['match'] }),
+        album('b', { match: { ...unclear, incomplete: true } as ImportAlbum['match'] }),
         album('c', { there: { 1: 10 } }),
+        // Well tagged, but not with the tags from MusicBrainz asked for.
+        album('f', { match: null, matching: 'none' }),
         album('d', { match: unclear as ImportAlbum['match'], untagged: 3 }),
         album('e', { matching: 'waiting', match: null }),
       ],
@@ -125,7 +126,7 @@ describe('adding', () => {
     await agree()
     expect(sent().map(({ id, matched, better }) => [id, matched, better])).toEqual([
       ['a', true, false],
-      ['b', false, false],
+      ['b', true, false],
     ])
     expect(sent()[0]).toMatchObject({ revision: 'rev-a', library: 1, files: null, changes: [] })
   })
@@ -133,26 +134,22 @@ describe('adding', () => {
   it.each([true, false])('tags incomplete albums as the switch says: %s', async (on) => {
     const missing = { ...unclear, incomplete: true } as ImportAlbum['match']
     await show({
-      albums: [
-        album('a'),
-        album('b', { match: missing, untagged: 7 }),
-        album('c', { match: unclear as ImportAlbum['match'] }),
-      ],
+      albums: [album('a'), album('b', { match: missing, untagged: 7 }), album('c')],
     })
     await act('new', 3)!.trigger('click')
     await flushPromises()
     const line = (n: number) => t('importing.tagged', { n: String(n) }, n)
-    expect(document.body.textContent).toContain(line(2))
+    expect(document.body.textContent).not.toContain(line(2))
     if (!on) {
       document.querySelector<HTMLInputElement>('.v-dialog input[type="checkbox"]')!.click()
       await flushPromises()
-      expect(document.body.textContent).toContain(line(1))
+      expect(document.body.textContent).toContain(line(2))
     }
     await agree()
     expect(sent().map(({ id, matched }) => [id, matched])).toEqual([
       ['a', true],
       ['b', on],
-      ['c', false],
+      ['c', true],
     ])
   })
 
@@ -169,6 +166,54 @@ describe('adding', () => {
     await act('new', 2)!.trigger('click')
     await agree()
     expect(sent().map(({ matched }) => matched)).toEqual([false, false])
+  })
+
+  it('has a look at one MusicBrainz does not know, unless the tags are kept', async () => {
+    const unknown = album('a', { matching: 'none', match: null })
+    await show({ albums: [unknown, album('b')] })
+    await tab('check')!.trigger('click')
+    expect(wrapper.text()).toContain(t('importing.matching.none'))
+    await tab('new')!.trigger('click')
+    await button(t('importing.tags.own'))!.trigger('click')
+    expect(tab('check')).toBeUndefined()
+    await act('new', 2)!.trigger('click')
+    await agree()
+    expect(sent().map(({ matched }) => matched)).toEqual([false, false])
+  })
+
+  it('names the album it joins with the tags it gets', async () => {
+    const joins = (name: string) => t('importing.state.joins', { name })
+    await show({
+      albums: [
+        album('a', {
+          into: { 1: { own: { id: 'm', name: 'Mine' }, matched: { id: 't', name: 'Theirs' } } },
+        }),
+      ],
+    })
+    expect(wrapper.text()).toContain(joins('Theirs'))
+    await button(t('importing.tags.own'))!.trigger('click')
+    expect(wrapper.text()).toContain(joins('Mine'))
+    expect(wrapper.text()).not.toContain(joins('Theirs'))
+  })
+
+  it('opens to the tracks of the album it joins, one at a time', async () => {
+    const joins = (id: string) => ({ 1: { own: { id: '', name: '' }, matched: { id, name: 'X' } } })
+    await show({
+      albums: [
+        album('a', { into: joins('x') }),
+        album('b', { into: joins('y') }),
+        // Just added, and not read by a scan yet.
+        album('c', { into: joins('') }),
+      ],
+    })
+    const arrows = wrapper.findAll('[aria-expanded]')
+    expect(arrows).toHaveLength(2)
+    await arrows[0]!.trigger('click')
+    await arrows[1]!.trigger('click')
+    const open = wrapper.findAllComponents({ name: 'ImportJoinedTracks' })
+    expect(open.map((one) => one.props())).toMatchObject([{ album: 'b', into: 'y', release: 'r1' }])
+    await arrows[1]!.trigger('click')
+    expect(wrapper.findComponent({ name: 'ImportJoinedTracks' }).exists()).toBe(false)
   })
 
   it('adds only those ticked', async () => {

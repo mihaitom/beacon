@@ -60,6 +60,7 @@ type shelf struct {
 
 	mu     sync.Mutex
 	named  map[string][]string // album ids by name
+	keyed  map[string]AlbumIn  // albums by key
 	songs  map[string][]store.AlbumSong
 	known  map[string]*There            // what was found, by song and match
 	placed map[string][]store.AlbumSong // by album name
@@ -96,10 +97,11 @@ func (j *Job) shelf(ctx context.Context, lib store.Library) (*shelf, error) {
 	if err != nil {
 		return nil, err
 	}
-	x = &shelf{job: j, lib: lib, named: map[string][]string{}, songs: map[string][]store.AlbumSong{}, known: map[string]*There{},
+	x = &shelf{job: j, lib: lib, named: map[string][]string{}, keyed: map[string]AlbumIn{}, songs: map[string][]store.AlbumSong{}, known: map[string]*There{},
 		placed: map[string][]store.AlbumSong{}}
-	for id, name := range names {
-		x.named[albumKey(name)] = append(x.named[albumKey(name)], id)
+	for id, a := range names {
+		x.named[albumKey(a.Name)] = append(x.named[albumKey(a.Name)], id)
+		x.keyed[a.Key] = AlbumIn{ID: id, Name: a.Name}
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -291,6 +293,71 @@ func (j *Job) Present(ctx context.Context, albums []Album, closer bool) (map[int
 		}
 	}
 	return out, nil
+}
+
+// AlbumIn is an album of a library; ID is "" until a scan has read it.
+type AlbumIn struct{ ID, Name string }
+
+// Into are the albums a library has that an album's songs would join: with
+// the tags they have, and with those of the match. Without a Name there is
+// none, and it becomes an album of its own.
+type Into struct{ Own, Matched AlbumIn }
+
+// Into says so for each library, by the album's id, where there is one to
+// join. Songs that are present stay out and join nothing.
+func (j *Job) Into(ctx context.Context, albums []Album, present map[int64]map[string]There) (map[int64]map[string]Into, error) {
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]map[string]Into{}
+	for _, lib := range libs {
+		x, err := j.shelf(ctx, lib)
+		if err != nil {
+			return nil, err
+		}
+		out[lib.ID] = map[string]Into{}
+		for _, a := range albums {
+			var into Into
+			for _, s := range a.songs {
+				if _, there := present[lib.ID][s.ID]; there {
+					continue
+				}
+				as := a.described(s)
+				if into.Own.Name == "" {
+					into.Own = x.joined(as[0])
+				}
+				if into.Matched.Name == "" && len(as) > 1 {
+					into.Matched = x.joined(as[1])
+				}
+			}
+			if into != (Into{}) {
+				out[lib.ID][a.ID] = into
+			}
+		}
+	}
+	return out, nil
+}
+
+// joined is the album a song would be grouped into.
+func (x *shelf) joined(s store.AlbumSong) AlbumIn {
+	if s.Key == "" {
+		return AlbumIn{}
+	}
+	if a, there := x.keyed[s.Key]; there {
+		return a
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	for _, p := range x.placed[albumKey(s.Album)] {
+		if p.Key != s.Key {
+			continue
+		}
+		if _, err := os.Lstat(ondisk.Path(x.lib.Path, p.Path)); err == nil {
+			return AlbumIn{Name: p.Album}
+		}
+	}
+	return AlbumIn{}
 }
 
 // described is a song by its own tags, and by those its match would give it.

@@ -44,6 +44,12 @@ export interface ImportAkin {
   songs?: Pick<TagFile, 'id' | 'path' | 'fields'>[]
 }
 
+/** An album of a library: no name for none, no id until a scan has read it. */
+export interface ImportAlbumIn {
+  id: string
+  name: string
+}
+
 export interface ImportAlbum {
   id: string
   /** Another one once a file in it changed. */
@@ -74,6 +80,10 @@ export interface ImportAlbum {
   there: Record<string, number>
   /** How many of those are of better quality in the folder. */
   better: Record<string, number>
+  /** The album of a library its songs would join, by the library's id: with
+   * their own tags, and with those of the match. Absent from an older
+   * library. */
+  into?: Record<string, { own: ImportAlbumIn; matched: ImportAlbumIn }>
   unreadable: number
   /** How many name no title, artist or album. */
   untagged: number
@@ -276,18 +286,32 @@ export function isJoined({ folders }: ImportAlbum): boolean {
   return (folders?.length ?? 0) > 1
 }
 
-/** What there is to do about an album, null while it is being added. A
- * doubtful match is no reason to look at it when its files name themselves:
- * then it keeps its own tags. One that may be only a part is looked at before
- * it is filed; with nothing to file, that makes no difference. */
-export function importGroup(album: ImportAlbum, library: number): ImportGroup | null {
+/** Where the tags of new albums come from. */
+export type ImportTags = 'musicbrainz' | 'own'
+
+/** MusicBrainz has not answered about it yet. */
+export function isSearched({ matching }: ImportAlbum): boolean {
+  return matching === 'waiting' || matching === 'unavailable'
+}
+
+/** What there is to do about an album, null while it is being added. With
+ * tags wanted from MusicBrainz, one without a sure match is looked at; with
+ * its own tags, only one whose files do not name themselves. One that may be
+ * only a part is looked at before it is filed; with nothing to file, that
+ * makes no difference. */
+export function importGroup(
+  album: ImportAlbum,
+  library: number,
+  tags: ImportTags = 'musicbrainz',
+): ImportGroup | null {
   const { state, match, untagged, better, there } = album
   if (state === 'queued' || state === 'taking') return null
   if (state === 'arriving' || state === 'reading') return 'preparing'
   if (state === 'failed') return state
   if (songsToTake(album, library)) {
     if (album.akin?.length && !isJoined(album)) return 'together'
-    return match?.clear || match?.incomplete || !untagged ? 'new' : 'check'
+    if (match?.clear || match?.incomplete) return 'new'
+    return !untagged && (tags === 'own' || isSearched(album)) ? 'new' : 'check'
   }
   if (better[library]) return 'better'
   return there[library] ? 'there' : 'check'

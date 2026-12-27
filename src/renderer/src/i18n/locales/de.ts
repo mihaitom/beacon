@@ -1152,6 +1152,9 @@ export default {
       arriving: 'Kommt noch an',
       some: 'Einer neu, {there} schon da | {n} neu, {there} schon da',
       better: 'Ein besserer Song | {n} bessere Songs',
+      joins: 'Kommt zu deinem Album „{name}“',
+      untagged:
+        'Einem Song fehlt Titel, Künstler oder Album | {n} Songs fehlt Titel, Künstler oder Album',
     },
     searching:
       'Eines sucht Beacon noch auf MusicBrainz, danach lässt es sich hinzufügen. | {n} sucht Beacon noch auf MusicBrainz, danach lassen sie sich hinzufügen.',
