@@ -97,6 +97,8 @@ class ImportedAlbum(BaseModel):
     complete: bool = False
     # Whether a shop's album will do where MusicBrainz has none.
     shops: bool = False
+    # One is known from before, so they need not be asked again.
+    shopFound: bool = False
     # The library's setting of that name.
     tagPreferences: dict = Field(default_factory=dict)
     # By file, where the songs were listened to.
@@ -107,6 +109,7 @@ class ImportedAlbum(BaseModel):
 async def match(req: ImportedAlbum, x_library_token: str | None = Header(default=None)) -> dict:
     check_library_token(x_library_token)
     preferences = tag_match.Preferences.of({"tagPreferences": req.tagPreferences})
+    away = False
     try:
         with mb_ask.from_disk():
             files = _files(req.files)
@@ -120,12 +123,18 @@ async def match(req: ImportedAlbum, x_library_token: str | None = Header(default
                 sounds = _sounds(req.sounds)
                 found = await look(files, req.artist, req.album, preferences, sounds)
                 if req.shops and not req.together:
-                    found = await shop_match.best(found, files, req.artist, req.album, sounds)
+                    # Nobody is here whose country it could be. MusicBrainz' own
+                    # codes, such as XE for Europe, are no store's.
+                    country = next((c for c in preferences.countries if c[:1] != "X"), "").lower()
+                    found, away = await shop_match.best(
+                        found, files, req.artist, req.album, sounds, country, not req.shopFound
+                    )
     except mb_ask.ReleaseNotFound:
         found = None  # merged or removed since the search listed it
     except mb_ask.Unavailable as e:
         raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
-    return {"match": found}
+    # shopsAway: one that did not answer may have a better one.
+    return {"match": found, "shopsAway": away}
 
 
 @router.post("/listen")

@@ -12,6 +12,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/mihaitom/beacon/library/internal/playreport"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -33,6 +36,10 @@ type Match struct {
 	// Joins: asked Together, one release has a track of its own for every
 	// file.
 	Joins bool `json:"joins"`
+	// Unlikely: it can hardly be the album, but no shop has one either.
+	Unlikely bool `json:"unlikely,omitempty"`
+	// Shops: they were asked as well, had MusicBrainz none.
+	Shops bool `json:"shops,omitempty"`
 	// Judged is the Judging it was found by.
 	Judged int `json:"judged,omitempty"`
 
@@ -94,6 +101,9 @@ func (m *Match) release() release {
 // fromShop: only Deezer or the iTunes Store has it, so it has no ids.
 func (m *Match) fromShop() bool { return m != nil && m.release().Source != "" }
 
+// passing: MusicBrainz may soon have the album, or a better one.
+func (m *Match) passing() bool { return m == nil || m.fromShop() || m.Unlikely }
+
 // ReleaseID is the release's id at MusicBrainz, or in the shop it is from.
 func (m *Match) ReleaseID() string { return m.release().ID }
 
@@ -127,6 +137,9 @@ type MatchRequest struct {
 	Complete bool     `json:"complete,omitempty"`
 	// Shops: Deezer and the iTunes Store are asked where MusicBrainz has none.
 	Shops bool `json:"shops,omitempty"`
+	// ShopFound: one of theirs is known, so only MusicBrainz is asked, and
+	// what it has said to be Unlikely or not.
+	ShopFound bool `json:"shopFound,omitempty"`
 	// Sounds are what a Listener heard in the files, by their id.
 	Sounds map[string]Sound `json:"sounds,omitempty"`
 }
@@ -182,8 +195,8 @@ type Judge interface {
 
 // Matcher asks MusicBrainz and the cover archives.
 type Matcher interface {
-	// Match is nil for an album nobody asked has; an error says
-	// nothing about it.
+	// Match is nil for an album nobody asked has; an error says nothing about
+	// it, but for ErrShopsAway.
 	Match(ctx context.Context, r MatchRequest) (*Match, error)
 	// Cover is nil when nobody has one.
 	Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error)
@@ -192,8 +205,16 @@ type Matcher interface {
 // MaxMatched is how many files connect takes (routes/tagging.py).
 const MaxMatched = 500
 
-// askAgain is how long after no answer an album is asked for again.
-const askAgain = 5 * time.Minute
+// askAgain is how long after no answer an album is asked for again, and
+// askShopsAgain how long after only a shop gave none.
+const (
+	askAgain      = 5 * time.Minute
+	askShopsAgain = 24 * time.Hour
+)
+
+// ErrShopsAway comes with what was found without them, which is not the last
+// word.
+var ErrShopsAway = errors.New("a shop did not answer")
 
 func (j *Job) runMatches(ctx context.Context) {
 	for ctx.Err() == nil {
@@ -226,11 +247,19 @@ func (j *Job) matchNext(ctx context.Context) bool {
 	if ctx.Err() != nil {
 		return false
 	}
+	partial := errors.Is(err, ErrShopsAway)
+	if partial {
+		err = nil
+	}
 	if err != nil {
 		j.log.Info("no answer about an album in the import folder yet", "album", a.Name, "err", err)
 	}
+	// What a shop has holds until MusicBrainz has the album.
+	if err == nil && q.key == "" && a.Match.fromShop() && (match == nil || match.Unlikely) {
+		match = a.Match
+	}
 	// Not where nobody was asked: that costs nothing to find out again.
-	keeps := err == nil && (match != nil || j.asks(a))
+	keeps := err == nil && !partial && (match != nil || j.asks(a))
 	if keeps && q.key != "" {
 		j.keepAnswer(ctx, q.key, idsOf(a.each()), match)
 	} else if keeps {
@@ -239,7 +268,7 @@ func (j *Job) matchNext(ctx context.Context) bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if keeps && q.key == "" && j.matched != nil {
-		j.matched[keyOf([]*Album{a})] = match
+		j.matched[keyOf([]*Album{a})] = known{match, j.now()}
 	}
 	if q.key != "" {
 		j.answeredTogether(q, a.parts, match, err)
@@ -253,12 +282,19 @@ func (j *Job) matchNext(ctx context.Context) bool {
 	}
 	next := *now
 	switch {
+	case err != nil && (now.Matching == MatchFound || now.Matching == MatchNone):
+		next.againAt = j.now().Add(askAgain) // what was found before still holds
 	case err != nil:
 		next.Matching, next.awayAt = MatchUnavailable, j.now()
 	case match == nil && len(a.songs) > MaxMatched:
 		next.Matching = MatchTooMany
 	default:
 		next = *now.answered(match)
+		if partial {
+			next.againAt = j.now().Add(askShopsAgain)
+		} else if keeps && match.passing() {
+			next.againAt = j.now().Add(noneKept)
+		}
 	}
 	j.albums[a.ID] = &next
 	if match != nil {
@@ -298,7 +334,8 @@ func (j *Job) nextToMatch() (inquiry, bool) {
 		if (a.State != Ready && a.State != Failed) || j.held[a.ID] {
 			continue
 		}
-		waits := a.Matching == MatchWaiting || (a.Matching == MatchUnavailable && due(a.awayAt))
+		waits := a.Matching == MatchWaiting || (a.Matching == MatchUnavailable && due(a.awayAt)) ||
+			(!a.againAt.IsZero() && j.now().After(a.againAt))
 		if waits && (next == nil || name(a) < name(next)) {
 			next = a
 		}
@@ -343,7 +380,7 @@ func (j *Job) asks(a *Album) bool {
 }
 
 func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) {
-	req := MatchRequest{Together: together, Shops: !together}
+	req := MatchRequest{Together: together, Shops: !together, ShopFound: !together && a.Match.fromShop()}
 	named := false
 	for _, s := range a.songs {
 		if s.Locked == tagging.LockedUnreadable {
@@ -363,16 +400,16 @@ func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) 
 	if req.TagPreferences, err = TagPreferences(ctx, j.store); err != nil {
 		return nil, err
 	}
-	m, err := j.matcher.Match(ctx, req)
-	if err != nil || m == nil {
-		return nil, err
+	m, away := j.matcher.Match(ctx, req)
+	if (away != nil && !errors.Is(away, ErrShopsAway)) || m == nil {
+		return nil, away
 	}
 	if m, err = j.asThere(ctx, req, m); err != nil {
 		return nil, err
 	}
-	m.Judged = Judging
+	m.Judged, m.Shops = Judging, req.Shops
 	m.describe(a.songs)
-	return m, nil
+	return m, away
 }
 
 // asThere is the match with the edition the library has the album in, where
@@ -390,7 +427,7 @@ func (j *Job) asThere(ctx context.Context, req MatchRequest, m *Match) (*Match, 
 	if len(editions) == 0 || slices.Contains(editions, strings.ToLower(r.ID)) {
 		return m, nil
 	}
-	req.Together, req.Editions, req.Complete = false, editions[:min(len(editions), maxEditions)], m.Clear
+	req.Together, req.Shops, req.Editions, req.Complete = false, false, editions[:min(len(editions), maxEditions)], m.Clear
 	there, err := j.matcher.Match(ctx, req)
 	if err != nil || there == nil {
 		return m, err
@@ -409,12 +446,66 @@ func (m *Match) describe(songs []*song) {
 	}
 	m.as = map[string]store.AlbumSong{}
 	for _, s := range songs {
-		if fields := m.Fields[s.ID]; len(fields) > 0 && s.Locked == "" {
+		if fields := m.fieldsOf(s); len(fields) > 0 && s.Locked == "" {
 			if after, err := tagedit.Result(s.abs, s.raw, tagedit.Edit{Fields: fitted(s, fields)}); err == nil {
 				m.as[s.ID] = songAs(s, tags.Parse(after))
 			}
 		}
 	}
+}
+
+// ofNames are the ids and sort names that go with names, which no shop has.
+// Those of other names would go on counting: the library tells artists by
+// their ids.
+var ofNames = []struct{ names, with []string }{
+	{[]string{"artist"}, []string{"artistsort", "mb_artist"}},
+	{[]string{"albumartist"}, []string{"albumartistsort", "mb_albumartist"}},
+	{[]string{"title"}, []string{"titlesort"}},
+	{[]string{"album"}, []string{"albumsort"}},
+	{[]string{"title", "artist"}, []string{"mb_recording"}},
+	{[]string{"album", "albumartist"}, []string{"mb_releasegroup"}},
+	{nil, []string{"mb_release", "mb_releasetrack"}},
+}
+
+// fieldsOf are a song's new values, nil for one that is not on the release.
+// What a shop does not say and is of another song or album is taken away, as
+// the page does it (services/library/tagEditing.ts, withoutOldIds).
+func (m *Match) fieldsOf(s *song) map[string][]string {
+	fields := m.Fields[s.ID]
+	if len(fields) == 0 || !m.fromShop() {
+		return fields
+	}
+	fields = maps.Clone(fields)
+	for _, o := range ofNames {
+		same := func(name string) bool {
+			return len(fields[name]) == 0 || sameName(one(s.Fields, name), one(fields, name))
+		}
+		if len(o.names) > 0 && !slices.ContainsFunc(o.names, func(name string) bool { return !same(name) }) {
+			continue
+		}
+		for _, field := range o.with {
+			if len(fields[field]) == 0 && len(s.Fields[field]) > 0 {
+				fields[field] = []string{}
+			}
+		}
+	}
+	return fields
+}
+
+// sameName: "JAY Z" is "Jay-Z".
+func sameName(a, b string) bool {
+	bare := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsNumber(r) {
+				return unicode.ToLower(r)
+			}
+			return -1
+		}, norm.NFKD.String(s))
+	}
+	if x, y := bare(a), bare(b); x != "" || y != "" {
+		return x == y
+	}
+	return a == b
 }
 
 // fitted are a match's fields as far as the song's format holds them.
@@ -460,10 +551,14 @@ func (c *Connect) Match(ctx context.Context, r MatchRequest) (*Match, error) {
 		return nil, err
 	}
 	var answer struct {
-		Match *Match `json:"match"`
+		Match     *Match `json:"match"`
+		ShopsAway bool   `json:"shopsAway"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return nil, err
+	}
+	if answer.ShopsAway {
+		return answer.Match, ErrShopsAway
 	}
 	return answer.Match, nil
 }

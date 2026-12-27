@@ -411,8 +411,9 @@ def without_edition(title: str) -> str:
 def album_base(title: str) -> str:
     """without_edition(), folded the way plain() folds: "Random Access
     Memories (10th Anniversary Edition)" and "Random Access Memories" are the
-    same album."""
-    return plain(without_edition(title))
+    same album. "÷" is one of nothing else plain() keeps nothing of."""
+    base = without_edition(title)
+    return plain(base) or base.strip().casefold()
 
 
 def pick_album(entries: list, artist: str, title: str) -> dict | None:

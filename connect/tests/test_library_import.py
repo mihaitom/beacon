@@ -358,7 +358,7 @@ def test_the_route_says_none_and_away_apart(client, library, monkeypatch):
     body = {"files": [{"id": "s1", "title": "Harbour"}], "tagPreferences": {"types": ["Album"]}}
     monkeypatch.setattr(tag_match, "best", none)
     r = client.post("/library-import/match", json=body, headers=HEADERS)
-    assert (r.status_code, r.json()) == (200, {"match": None})
+    assert (r.status_code, r.json()) == (200, {"match": None, "shopsAway": False})
     monkeypatch.setattr(tag_match, "best", away)
     assert client.post("/library-import/match", json=body, headers=HEADERS).status_code == 503
 
@@ -478,7 +478,7 @@ def test_the_route_asks_for_parts_together(client, library, monkeypatch):
     for sent_as, answer in ((False, {"clear": True}), (True, {"joins": True})):
         body = {"files": [{"id": "s1"}], "together": sent_as}
         shown = client.post("/library-import/match", json=body, headers=HEADERS).json()
-        assert shown == {"match": answer}
+        assert shown["match"] == answer
 
 
 async def test_all_pages_of_editions_are_looked_through(musicbrainz):
@@ -765,4 +765,8 @@ def test_the_route_asks_about_the_editions_there(client, library, monkeypatch):
     monkeypatch.setattr(tag_match, "best_of", best_of)
     body = {"files": [{"id": "s1"}], "editions": [BARE, "../x"], "complete": True}
     r = client.post("/library-import/match", json=body, headers=HEADERS)
-    assert (r.status_code, r.json(), asked) == (200, {"match": None}, [([BARE], ["s1"], True)])
+    assert (r.status_code, r.json(), asked) == (
+        200,
+        {"match": None, "shopsAway": False},
+        [([BARE], ["s1"], True)],
+    )

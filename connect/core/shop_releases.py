@@ -33,6 +33,9 @@ _DEEZER_TYPES = {"single": ["Single"], "ep": ["EP"], "compile": ["Album", "Compi
 # The store has the kind of a release only in its name.
 _ITUNES_TYPE = re.compile(r"\s+-\s+(Single|EP)$")
 
+# Deezer's fifty requests in five seconds are spent by one long album.
+_BUSY_PAUSES = (3.0, 6.0)
+
 _KEPT_SECONDS = 10 * 60
 _MAX_KEPT = 32
 _MAX_COVERS = 500
@@ -102,6 +105,26 @@ def _remember_cover(id: str, url: str) -> str:
 # ── Deezer ──────────────────────────────────────────────────────────────────
 
 
+async def _patiently(ask, id: int):
+    for pause in (*_BUSY_PAUSES, None):
+        try:
+            return await ask(id)
+        except deezer.DeezerError as e:
+            if not e.busy or pause is None:
+                raise
+        await asyncio.sleep(pause)
+
+
+def _makers(entry: dict) -> list[str]:
+    """Everybody it is by. Only an album or a track asked for by itself lists
+    more than one."""
+    artist = (entry.get("artist") or {}).get("name") or ""
+    if _is_various(artist):
+        return [artist]
+    more = [c.get("name") or "" for c in entry.get("contributors") or [] if c.get("role") == "Main"]
+    return [artist, *more]
+
+
 def _deezer_release(album: dict) -> dict:
     artist = (album.get("artist") or {}).get("name") or ""
     id = f"deezer:{album['id']}"
@@ -113,7 +136,7 @@ def _deezer_release(album: dict) -> dict:
         "id": id,
         "title": (album.get("title") or "").strip(),
         "date": album.get("release_date") or "",
-        "artist-credit": _credit(artist),
+        "artist-credit": _credit(*_makers(album)),
         "release-group": _group(artist, *types),
         "track-count": album.get("nb_tracks") or 0,
         "label-info": [{"label": {"name": album.get("label") or ""}}],
@@ -125,18 +148,14 @@ def _deezer_release(album: dict) -> dict:
 
 
 def _deezer_track(entry: dict) -> dict:
-    # Guests are in the title. Only a track asked for by itself lists the
-    # others who made it.
-    makers = [
-        c.get("name") or "" for c in entry.get("contributors") or [] if c.get("role") == "Main"
-    ]
+    # Guests are in the title.
     return {
         "id": f"deezer:{entry['id']}",
         "title": (entry.get("title") or "").strip(),
         "position": entry.get("track_position") or 0,
         "disc": entry.get("disk_number") or 1,
         "length": (entry.get("duration") or 0) * 1000,
-        "artist-credit": _credit((entry.get("artist") or {}).get("name") or "", *makers),
+        "artist-credit": _credit(*_makers(entry)),
         "isrcs": mb_release.once([entry.get("isrc") or ""]),
     }
 
@@ -176,19 +195,20 @@ async def _search_deezer(title: str, artist: str, duration: float, _: str) -> li
 
 async def _fetch_deezer(album_id: int, _: str, chosen: list[str], whole: bool) -> dict:
     album, entries = await asyncio.gather(
-        deezer.get_release(album_id), deezer.get_release_tracks(album_id)
+        _patiently(deezer.get_release, album_id),
+        _patiently(deezer.get_release_tracks, album_id),
     )
     own = {f"deezer:{e['id']}": e for e in entries if e.get("id")}
     wanted = [id for id in own if whole or id in chosen]
     if len(wanted) <= _MAX_TRACKS_ASKED:
-        asked = (deezer.get_track(own[id]["id"]) for id in wanted)
-        for id, track in zip(
-            wanted, await asyncio.gather(*asked, return_exceptions=True), strict=True
-        ):
-            if isinstance(track, dict):
-                own[id] = track
-            elif not isinstance(track, deezer.DeezerError):
-                raise track
+        # One after the other, not to burden Deezer more than somebody
+        # browsing it would.
+        for id in wanted:
+            try:
+                own[id] = await _patiently(deezer.get_track, own[id]["id"])
+            except deezer.DeezerError as e:
+                if not e.not_found:
+                    raise  # else its other artists would be missing unnoticed
     return _with_tracks(_deezer_release(album), [_deezer_track(e) for e in own.values()])
 
 
@@ -342,20 +362,21 @@ async def search(title: str, artist: str, duration: float, country: str) -> list
 
 async def _albums_at_deezer(artist: str, title: str, _: str) -> list[dict]:
     if not (await deezer.status())["available"]:
-        return []
+        raise Unavailable("Deezer is away")
     found = await deezer.search_albums(artist, title)
     return [_deezer_release(album) for album in found if album.get("id")]
 
 
 async def _albums_at_itunes(artist: str, title: str, country: str) -> list[dict]:
     if not itunes.available():
-        return []
+        raise Unavailable("the iTunes Store is away")
     found, store = await itunes.find_albums(artist, title, country)
     return [_itunes_release(album, store) for album in found if album.get("collectionId")]
 
 
 async def search_albums(shop: str, artist: str, title: str, country: str) -> list[dict]:
-    """What a shop finds for the words, without the tracks."""
+    """What a shop finds for the words, without the tracks. Raises
+    Unavailable."""
     ask = {"deezer": _albums_at_deezer, "itunes": _albums_at_itunes}[shop]
     try:
         return await ask(artist, title, country)

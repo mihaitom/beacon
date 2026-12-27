@@ -179,7 +179,7 @@ func (j *Job) planned(t Take, a *Album) (plan, error) {
 	}
 	if t.Matched {
 		for _, s := range p.songs {
-			if fields := a.Match.Fields[s.ID]; len(fields) > 0 && s.Locked == "" {
+			if fields := a.Match.fieldsOf(s); len(fields) > 0 && s.Locked == "" {
 				p.fields[s.ID] = fitted(s, fields)
 			}
 		}

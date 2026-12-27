@@ -623,7 +623,8 @@ func (j *Job) join(parts []*Album, was map[string]*Album) *Album {
 
 // carry has what was found for the same files hold on.
 func (a *Album) carry(old *Album) {
-	a.Matching, a.Match, a.awayAt, a.Revision, a.found = old.Matching, old.Match, old.awayAt, old.Revision, old.found
+	a.Matching, a.Match, a.awayAt, a.againAt = old.Matching, old.Match, old.awayAt, old.againAt
+	a.Revision, a.found = old.Revision, old.found
 }
 
 func joinedID(parts []*Album) string {

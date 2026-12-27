@@ -2,6 +2,7 @@ package importing
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -134,7 +135,8 @@ func TestAlbumsOfAnEarlierJudgingAreAskedForAgain(t *testing.T) {
 	if len(e.matcher.asked) != 0 {
 		t.Fatalf("%+v", e.matcher.asked)
 	}
-	for key, m := range e.job.matched {
+	for key, k := range e.job.matched {
+		m := k.match
 		if m.Judged = 0; m.Clear || m.Incomplete {
 			m.Judged = Judging
 		}
@@ -147,7 +149,8 @@ func TestAlbumsOfAnEarlierJudgingAreAskedForAgain(t *testing.T) {
 			t.Fatalf("%+v", e.matcher.asked)
 		}
 	}
-	for key, m := range e.job.matched {
+	for key, k := range e.job.matched {
+		m := k.match
 		m.Judged = 2
 		e.job.keepAnswer(e.ctx, key, nil, m)
 	}
@@ -227,6 +230,138 @@ func TestAnAlbumOnlyAShopHasIsAskedForAgainInAWhile(t *testing.T) {
 	e.restart()
 	if a := e.only(); a.Match.fromShop() {
 		t.Errorf("%+v", a)
+	}
+}
+
+// The week also ends while Beacon runs, and what is shown stays until there
+// is another answer.
+func TestWhatMayBeAddedIsAskedForAgainWithoutARestart(t *testing.T) {
+	for name, first := range map[string]*Match{
+		"none":     nil,
+		"shop":     {Release: json.RawMessage(`{"id":"deezer:1","source":"deezer"}`)},
+		"unlikely": {Release: json.RawMessage(`{"id":"single"}`), Unlikely: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.album()
+			e.matcher.match = func(MatchRequest) (*Match, error) { return first, nil }
+			before := e.only()
+			e.restart() // the week counts from the asking
+			e.matcher.asked = nil
+			if e.only(); len(e.matcher.asked) != 0 {
+				t.Fatal("asked again at once")
+			}
+			e.now = e.now.Add(noneKept + time.Hour)
+			e.matcher.match = func(MatchRequest) (*Match, error) { return nil, errors.New("away") }
+			if a := e.only(); len(e.matcher.asked) != 1 || a.Matching != before.Matching || a.Revision != before.Revision {
+				t.Fatalf("asked %d times, %+v", len(e.matcher.asked), a)
+			}
+			e.found()
+			e.now = e.now.Add(askAgain + time.Minute)
+			if a := e.only(); a.Match == nil || a.Match.ReleaseID() != "r-Low Tide" {
+				t.Fatalf("%+v", a)
+			}
+			e.matcher.asked = nil
+			e.now = e.now.Add(noneKept + time.Hour)
+			if e.only(); len(e.matcher.asked) != 0 {
+				t.Error("a sure one was asked for again")
+			}
+		})
+	}
+}
+
+func TestAShopIsNotAskedAgainAboutAnAlbumItHas(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	e.matcher.match = func(r MatchRequest) (*Match, error) {
+		m := matchOf(r, map[string][]string{"genre": {"Rock"}})
+		m.Clear = false
+		m.Release = json.RawMessage(`{"id":"deezer:1","source":"deezer"}`)
+		return m, nil
+	}
+	e.only()
+	for i, other := range []*Match{nil, {Release: json.RawMessage(`{"id":"single"}`), Unlikely: true}} {
+		e.matcher.match = func(MatchRequest) (*Match, error) { return other, nil }
+		e.matcher.asked = nil
+		e.now = e.now.Add(noneKept + time.Hour)
+		if i == 1 {
+			e.restart()
+		}
+		a := e.only()
+		if len(e.matcher.asked) != 1 || !e.matcher.asked[0].ShopFound || a.Match.ReleaseID() != "deezer:1" {
+			t.Fatalf("%+v, asked %+v", a, e.matcher.asked)
+		}
+	}
+	// The week begins anew.
+	e.matcher.asked = nil
+	e.restart()
+	if e.only(); len(e.matcher.asked) != 0 {
+		t.Error("asked again at once")
+	}
+}
+
+func TestWhatWasFoundWithAShopAwayIsNotKept(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	e.matcher.match = func(r MatchRequest) (*Match, error) {
+		m := matchOf(r, map[string][]string{"genre": {"Rock"}})
+		m.Clear = false
+		return m, ErrShopsAway
+	}
+	if a := e.only(); a.Matching != MatchFound || e.kept() != 0 {
+		t.Fatalf("%+v, %d kept", a, e.kept())
+	}
+	e.found()
+	e.now = e.now.Add(askShopsAgain + time.Minute)
+	if a := e.only(); a.Match.ReleaseID() != "r-Low Tide" || e.kept() != 1 {
+		t.Fatalf("%+v, %d kept", a, e.kept())
+	}
+}
+
+func TestADoubtfulMatchFromBeforeTheShopsIsAskedForOnceMore(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	e.matcher.match = func(r MatchRequest) (*Match, error) {
+		m := matchOf(r, map[string][]string{"genre": {"Rock"}})
+		m.Clear = false
+		return m, nil
+	}
+	e.only()
+	for key, k := range e.job.matched {
+		k.match.Shops = false
+		e.job.keepAnswer(e.ctx, key, nil, k.match)
+	}
+	e.matcher.asked = nil
+	for range 2 {
+		e.restart()
+		e.only()
+	}
+	if len(e.matcher.asked) != 1 {
+		t.Errorf("asked %d times", len(e.matcher.asked))
+	}
+}
+
+func TestAShopsAlbumLeavesNoIdsOfAnotherArtist(t *testing.T) {
+	const id = "0000000a-0000-4000-8000-00000000000a"
+	s := &song{}
+	s.ID = "s"
+	s.Fields = map[string][]string{"artist": {"Jay-Z"}, "artistsort": {"Z"}, "mb_artist": {id}, "albumartist": {"Gull"},
+		"mb_albumartist": {id}, "albumartistsort": {"Gull"}, "title": {"One"}, "mb_recording": {id}, "mb_release": {id}}
+	m := &Match{Release: json.RawMessage(`{"id":"deezer:1","source":"deezer"}`), Fields: map[string]map[string][]string{
+		"s": {"artist": {"JAY Z"}, "albumartist": {"Piers"}, "title": {"One"}}}}
+	var gone []string
+	for field, values := range m.fieldsOf(s) {
+		if len(values) == 0 {
+			gone = append(gone, field)
+		}
+	}
+	slices.Sort(gone)
+	if want := []string{"albumartistsort", "mb_albumartist", "mb_release"}; !slices.Equal(gone, want) {
+		t.Errorf("%v, want %v", gone, want)
+	}
+	m.Release = json.RawMessage(`{"id":"r1"}`)
+	if n := len(m.fieldsOf(s)); n != 3 {
+		t.Errorf("%d fields of MusicBrainz' album", n)
 	}
 }
 

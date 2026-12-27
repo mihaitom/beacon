@@ -246,6 +246,37 @@ describe('withCredits', () => {
 })
 
 describe('fileChanges', () => {
+  describe("with a shop's album, which has no ids", () => {
+    const old = {
+      id: 'a',
+      fields: {
+        artist: ['Jay-Z'],
+        mb_artist: ['1'],
+        albumartist: ['Gull'],
+        mb_albumartist: ['2'],
+        mb_release: ['3'],
+      },
+    } as unknown as Parameters<typeof fileChanges>[0]
+    const matched = { a: { artist: ['JAY Z'], albumartist: ['The Piers'] } }
+    const change = (more: object = {}) =>
+      fileChanges(old, edits({ matched, fromShop: true, ...more }), NOBODY)
+
+    it('takes away the ids of another artist and those of the edition', () => {
+      expect(change()).toEqual({
+        artist: ['JAY Z'],
+        albumartist: ['The Piers'],
+        mb_albumartist: [],
+        mb_release: [],
+      })
+      expect(change({ fromShop: false })).not.toHaveProperty('mb_release')
+    })
+
+    it('leaves what was unticked or typed', () => {
+      expect(change({ unticked: new Set(['albumartist', 'mbids']) })).toEqual({ artist: ['JAY Z'] })
+      expect(change({ songs: { a: { mb_release: ['4'] } } })).toMatchObject({ mb_release: ['4'] })
+    })
+  })
+
   const old = file('a', {
     title: ['Old'],
     genre: ['Pop'],

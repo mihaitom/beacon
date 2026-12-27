@@ -834,7 +834,21 @@ nothing that fits:
   and the store could not keep up. Both use `/library-import/match`; only the
   import sets `shops`.
 
-A shop that fails is left out, and the album counts as not found for a week.
+"Has no album of that name" includes a single called like the album: a shop's
+album goes before it, and where no shop has one it is kept for a week too. The
+week also ends while Beacon runs. A shop that does not answer is asked again
+a day later, and nothing found without it outlasts a restart.
+
+The shops are to notice as little of Beacon as possible: only albums
+MusicBrainz lacks get there, one shop after the other, and an album found at
+one is asked about at MusicBrainz only from then on. Deezer's tracks, a request
+each, wait until the album is chosen and are asked for one after the other,
+with a pause when it is busy. The store is that of the country preferred most in
+the library's settings, the American one without any.
+
+A shop has no ids and no sort names. Those in the files stay where the name
+stays the same and go where it changes, as the library tells artists by their
+ids; the ids of the edition always go.
 
 - **A shop's album comes in the shape of a MusicBrainz release**
   (`core/shop_releases.py`), with an id like `deezer:<album>` or

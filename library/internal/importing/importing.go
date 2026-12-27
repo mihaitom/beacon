@@ -122,6 +122,9 @@ type Album struct {
 	files string
 	// awayAt is when Matching became MatchUnavailable.
 	awayAt time.Time
+	// againAt is when what was found, or that nothing was, is asked for once
+	// more; zero for never.
+	againAt time.Time
 
 	dir string // Folder, as the disk writes it
 	// parts are the albums it was joined of, nil for one of a single folder;
@@ -275,7 +278,7 @@ type Job struct {
 	// matched are the answers about single albums, by keyOf them, nil for not
 	// found; the map itself is nil until they were read (recall). forgotten
 	// are keys to be dropped from the database.
-	matched   map[string]*Match
+	matched   map[string]known
 	forgotten []string
 	proven    map[string]string
 	// Of the last arrange: what was worked out, what to ask together, and

@@ -24,8 +24,12 @@ def _is_named(release: dict, want: Wanted) -> bool:
     """Whether it is called what the files say. The score alone would take
     another album of the artist with as many songs."""
     title = tag_match._title_score(release, want.album)
-    artist = tag_match._artist_score(release, want)
-    return min(title or 0, artist or 0) >= song_names.SAME_TITLE
+    artist = tag_match._artist_score(release, want) or 0
+    # A shop's list names only one of several artists.
+    printed = mb_release.printed(mb_release.credit_of(release))
+    if want.artist and song_names.is_by(want.artist, printed):
+        artist = 1
+    return min(title or 0, artist) >= song_names.SAME_TITLE
 
 
 def _as_release(shape: dict) -> dict:
@@ -71,24 +75,46 @@ async def best(
     artist: str = "",
     album: str = "",
     sounds: dict[str, song_sound.Sound] | None = None,
-) -> dict | None:
+    country: str = "",
+    ask: bool = True,
+) -> tuple[dict | None, bool]:
     """`found` is what tag_match.best() has for the files; a shop's album
-    instead where that cannot be it. A shop's is never clear: without ids
-    somebody is to look at it first."""
+    instead where that cannot be it, and `found` as "unlikely" where no shop
+    has one either. A shop's is never clear: without ids somebody is to look
+    at it first. Also whether a shop did not answer that may have a better
+    one. Without `ask` no shop is asked, for somebody who has its album."""
     want = tag_match.wanted(files, artist, album)
-    if _is_likely(found, want) or not _is_searchable(want):
-        return found
-    likeliest = None
-    # One after the other: the store allows few questions, and there may be
-    # thousands of albums.
+    if _is_likely(found, want):
+        return found, False
+    if found:
+        found = found | {"unlikely": True}
+    if not ask or not _is_searchable(want):
+        return found, False
+    away = False
+    verdicts = []
+    # One after the other: Deezer says more, and the store allows few questions.
     for shop in shop_releases.SHOPS:
-        verdict = await _verdict_in(shop, files, want, sounds)
-        if verdict and (verdict["clear"] or verdict["incomplete"]):
-            return _to_look_at(verdict, shop)
-        if verdict and (not likeliest or _points(verdict) > _points(likeliest[0])):
-            likeliest = verdict, shop
-    # Of two in doubt MusicBrainz' is the better one.
-    return found or (_to_look_at(*likeliest) if likeliest else None)
+        try:
+            verdict = await _verdict_in(shop, files, want, sounds, country)
+        except shop_releases.Unavailable as e:
+            logger.warning(f"[shop-match] {shop} is left out: {e}")
+            away = True
+            continue
+        if verdict and _is_sure(verdict):
+            return _to_look_at(verdict, shop), False
+        if verdict:
+            verdicts.append((verdict, shop))
+    if not verdicts:
+        return found, away
+    # The first of those that are alike, which is Deezer's.
+    verdict, shop = max(verdicts, key=lambda one: (_is_likely(one[0], want), _points(one[0])))
+    if found and not _is_likely(verdict, want):
+        return found, away
+    return _to_look_at(verdict, shop), away
+
+
+def _is_sure(verdict: dict) -> bool:
+    return verdict["clear"] or verdict["incomplete"]
 
 
 def _points(verdict: dict) -> int:
@@ -109,22 +135,27 @@ async def _verdict_in(
     files: list[song_sound.File],
     want: Wanted,
     sounds: dict[str, song_sound.Sound] | None,
+    country: str,
 ) -> dict | None:
+    async def judged(id: str, whole: bool) -> dict | None:
+        try:
+            release = await shop_releases.fetch(id, whole=whole)
+        except shop_releases.NotFound:
+            return None
+        return await asyncio.to_thread(tag_match._verdict, release, files, want, sounds)
+
     likeliest = None
-    try:
-        for listed in (await _named_in(shop, want, files, ""))[:_MAX_COMPARED]:
-            try:
-                release = await shop_releases.fetch(listed["id"], whole=True)
-            except shop_releases.NotFound:
-                continue
-            verdict = await asyncio.to_thread(tag_match._verdict, release, files, want, sounds)
-            if verdict and (verdict["clear"] or verdict["incomplete"]):
-                return verdict
-            if verdict and (not likeliest or _points(verdict) > _points(likeliest)):
-                likeliest = verdict
-    except shop_releases.Unavailable as e:
-        logger.warning(f"[shop-match] {shop} is left out: {e}")
-    return likeliest
+    for listed in (await _named_in(shop, want, files, country))[:_MAX_COMPARED]:
+        verdict = await judged(listed["id"], False)
+        if verdict and (
+            not likeliest
+            or (_is_sure(verdict), _points(verdict)) > (_is_sure(likeliest), _points(likeliest))
+        ):
+            likeliest = verdict
+        if verdict and _is_sure(verdict):
+            break
+    # Everybody who made each track costs a question a track: only for the one.
+    return await judged(likeliest["release"]["id"], True) if likeliest else None
 
 
 # ── for somebody to choose from ─────────────────────────────────────────────

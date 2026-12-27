@@ -124,13 +124,15 @@ def _ranked_as(want: Wanted, files: list[song_sound.File], preferences: "Prefere
 
 
 def _base(album: str) -> str:
-    return deezer.plain(deezer.without_edition(album))
+    return deezer.album_base(album)
 
 
 def _title_score(release: dict, album: str) -> float | None:
     if not album:
         return None
     title, more = release.get("title") or "", release.get("disambiguation") or ""
+    if not deezer.plain(_base(title)) or not deezer.plain(_base(album)):
+        return float(_base(title) == _base(album))  # "÷"
     exact = max(
         song_names.ratio_of(deezer.plain(name), deezer.plain(album))
         for name in (title, f"{title} {more}")

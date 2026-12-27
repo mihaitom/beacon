@@ -3,9 +3,11 @@ shops, for the import folder and for the list of editions."""
 
 # ruff: noqa: F811 - the shared fixtures imported below are named as parameters
 
+from unittest.mock import AsyncMock
+
 import pytest
 
-from core import cover_art, deezer, itunes, shop_match, tag_match
+from core import cover_art, deezer, itunes, shop_match, shop_releases, tag_match
 from tests.test_library_import import HEADERS, library, sent  # noqa: F401
 from tests.test_own_library import library_api, own_library  # noqa: F401
 from tests.test_shop_releases import (  # noqa: F401
@@ -56,9 +58,15 @@ def kinds(found):
     return [doubt["kind"] for doubt in found["doubts"]]
 
 
+async def best(*args, **more):
+    found, away = await shop_match.best(*args, **more)
+    assert not away
+    return found
+
+
 async def test_an_album_only_a_shop_has_is_to_be_looked_at(sold):
     at_deezer(sold)
-    found = await shop_match.best(None, files())
+    found = await best(None, files())
     assert found["release"]["id"] == "deezer:10"
     assert (found["clear"], found["incomplete"], kinds(found)) == (False, False, ["deezer"])
     assert found["fields"]["f2"]["title"] == ["Lanterns"]
@@ -69,25 +77,32 @@ async def test_an_album_only_a_shop_has_is_to_be_looked_at(sold):
 async def test_the_store_steps_in_for_deezer(sold):
     at_deezer(sold, title="Another Album")
     in_the_store(sold)
-    found = await shop_match.best(None, files())
+    found = await best(None, files())
     assert (found["release"]["id"], kinds(found)) == ("itunes:us:50", ["itunes"])
     # Also where that is gone.
     sold["away"] = {"deezer": deezer.DeezerError("closed")}
-    assert (await shop_match.best(None, files()))["release"]["id"] == "itunes:us:50"
+    assert (await best(None, files()))["release"]["id"] == "itunes:us:50"
     sold["away"]["itunes"] = itunes.ItunesError("busy")
-    assert await shop_match.best(None, files()) is None
+    assert await shop_match.best(None, files()) == (None, True)
+
+
+async def test_what_is_found_with_a_shop_away_is_not_the_last_word(sold, monkeypatch):
+    in_the_store(sold, n=2)
+    monkeypatch.setattr(deezer, "status", AsyncMock(return_value={"available": False}))
+    found, away = await shop_match.best(None, files())
+    assert (found["release"]["id"], away) == ("itunes:us:50", True)
 
 
 async def test_the_album_is_found_behind_the_single_of_its_name(sold):
     at_deezer(sold, 11, n=1, kind="single")
     at_deezer(sold, 10)
-    assert (await shop_match.best(None, files()))["release"]["id"] == "deezer:10"
-    assert (await shop_match.best(None, files(1)))["release"]["id"] == "deezer:11"
+    assert (await best(None, files()))["release"]["id"] == "deezer:10"
+    assert (await best(None, files(1)))["release"]["id"] == "deezer:11"
 
 
 async def test_a_song_missing_is_said_beside_the_shop(sold):
     at_deezer(sold)
-    found = await shop_match.best(None, files(3))
+    found = await best(None, files(3))
     assert (found["incomplete"], kinds(found)) == (False, ["deezer", "missing"])
 
 
@@ -95,13 +110,13 @@ async def test_all_who_made_a_song_are_named(sold):
     at_deezer(sold)
     makers = [{"name": name, "role": "Main"} for name in (ARTIST, "Gull")]
     sold["tracks"][1]["contributors"] = makers
-    found = await shop_match.best(None, files())
+    found = await best(None, files())
     assert found["fields"]["f2"]["artists"] == [ARTIST, "Gull"]
 
 
 @pytest.mark.parametrize(("artist", "album"), [("", ""), (ARTIST, "")])
 async def test_without_a_name_nobody_is_asked(sold, artist, album):
-    assert await shop_match.best(None, files(album=album, artist=artist)) is None
+    assert await best(None, files(album=album, artist=artist)) is None
     assert sold["asked"] == []
 
 
@@ -117,10 +132,10 @@ async def test_an_album_musicbrainz_has_is_not_exchanged(musicbrainz, sold):
     own = album_files(album="Low Tide")
     clear = await known(musicbrainz, own)
     assert clear["clear"]
-    assert await shop_match.best(clear, own) is clear
+    assert await best(clear, own) is clear
     # Nor one that only needs a look, whatever the shops have.
     doubtful = clear | {"clear": False, "doubts": [{"kind": "score", "have": 85, "of": 100}]}
-    assert await shop_match.best(doubtful, own) is doubtful
+    assert await best(doubtful, own) is doubtful
     assert sold["asked"] == []
 
 
@@ -142,13 +157,76 @@ async def test_the_single_musicbrainz_has_makes_way_for_the_album(musicbrainz, s
         "incomplete": False,
         "doubts": against.get("doubts", []),
     }
-    # Nothing better there: MusicBrainz' stays.
-    assert await shop_match.best(wrong, files()) is wrong
+    # Nothing better there: MusicBrainz' stays, for now.
+    assert await best(wrong, files()) == wrong | {"unlikely": True}
     at_deezer(sold)
-    assert (await shop_match.best(wrong, files()))["release"]["id"] == "deezer:10"
+    assert (await best(wrong, files()))["release"]["id"] == "deezer:10"
     # One the files name is theirs.
     named = wrong | {"release": wrong["release"] | {"own": True}}
-    assert await shop_match.best(named, files()) is named
+    assert await best(named, files()) is named
+
+
+async def test_a_doubtful_album_of_a_shop_goes_before_the_single(sold):
+    single = {"title": "Low Tide", "artist": ARTIST, "own": False, "score": 60}
+    doubts = [{"kind": "extra", "have": 4, "of": 1}]
+    wrong = {"release": single, "clear": False, "incomplete": False, "doubts": doubts}
+    at_deezer(sold)
+    sold["tracks"][0]["duration"] = 300
+    others = files()
+    others[1] = file("f2", "Something Else", 2, 150, artist=ARTIST, album="Low Tide")
+    found = await best(wrong, others)
+    assert found["release"]["id"] == "deezer:10"
+    # One with too few songs is no better than what MusicBrainz has.
+    sold["albums"], sold["tracks"] = [], []
+    at_deezer(sold, 11, n=1)
+    assert await best(wrong, others) == wrong | {"unlikely": True}
+
+
+async def test_deezers_limit_in_the_middle_of_an_album_is_waited_out(sold, monkeypatch):
+    at_deezer(sold)
+    for track in sold["tracks"]:
+        track["contributors"] = [{"name": n, "role": "Main"} for n in (ARTIST, "Gull")]
+    monkeypatch.setattr(shop_releases, "_BUSY_PAUSES", (0, 0))
+    ask, left = deezer.get_track, {"busy": 2}
+
+    async def get_track(id):
+        if left["busy"]:
+            left["busy"] -= 1
+            raise deezer.DeezerError("Quota limit exceeded", busy=True)
+        return await ask(id)
+
+    monkeypatch.setattr(deezer, "get_track", get_track)
+    found = await best(None, files())
+    assert all(found["fields"][f"f{n}"]["artists"] == [ARTIST, "Gull"] for n in (1, 2, 3, 4))
+    # Busy for longer: rather none than one with artists missing.
+    shop_releases._kept.clear()
+    left["busy"] = 1000
+    assert await shop_match.best(None, files()) == (None, True)
+
+
+async def test_tracks_are_asked_for_only_of_the_album_chosen(sold):
+    at_deezer(sold, 11, n=3)
+    at_deezer(sold, 10)
+    await best(None, files())
+    asked = {what for _, what in sold["asked"] if what.startswith("track ")}
+    assert asked == {f"track {n}" for n in (1001, 1002, 1003, 1004)}
+
+
+async def test_an_album_of_two_artists_names_both(sold, monkeypatch):
+    both = [{"name": name, "role": "Main"} for name in (ARTIST, "Gull")]
+    at_deezer(sold, contributors=both)
+    # As the search lists it.
+    listed = [{k: v for k, v in sold["albums"][0].items() if k != "contributors"}]
+    monkeypatch.setattr(deezer, "search_albums", AsyncMock(return_value=listed))
+    found = await best(None, files(artist=f"{ARTIST} & Gull"))
+    assert found["fields"]["f1"]["albumartists"] == [ARTIST, "Gull"]
+
+
+async def test_names_of_signs_alone_are_told_apart(sold):
+    at_deezer(sold, title="×")
+    assert await best(None, files(album="÷")) is None
+    at_deezer(sold, 11, title="÷")
+    assert (await best(None, files(album="÷ (Deluxe Edition)")))["release"]["id"] == "deezer:11"
 
 
 # ── the list of editions ────────────────────────────────────────────────────
@@ -224,6 +302,19 @@ def test_the_import_asks_the_shops_only_where_told(client, library, musicbrainz,
     assert match(shops=True, together=True) == (200, None)
     assert sold["asked"] == []
     assert match(shops=True)[1]["release"]["source"] == "deezer"
+    # One is known already.
+    sold["asked"].clear()
+    assert match(shops=True, shopFound=True) == (200, None)
+    assert sold["asked"] == []
+    # The store is that of the country preferred, and says when it is away.
+    sold["albums"] = []
+    in_the_store(sold)
+    preferred = {"countries": ["XE", "AT", "DE"]}
+    found = match(shops=True, tagPreferences=preferred)[1]
+    assert found["release"]["id"] == "itunes:at:50"
+    sold["away"] = {"itunes": itunes.ItunesError("busy")}
+    r = client.post("/library-import/match", json=body | {"shops": True}, headers=HEADERS)
+    assert r.json() == {"match": None, "shopsAway": True}
 
 
 def test_an_album_waits_while_musicbrainz_is_away(client, library, musicbrainz, sold):

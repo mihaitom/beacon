@@ -12,11 +12,17 @@ import (
 // must not cost again.
 
 const (
-	// Albums are added to MusicBrainz all the time: what only a shop has is
-	// kept no longer than nothing.
+	// Albums are added to MusicBrainz all the time: noneKept is also for what
+	// only a shop has (Match.passing).
 	noneKept  = 7 * 24 * time.Hour
 	matchKept = 30 * 24 * time.Hour
 )
+
+// known is an answer about a single album, match being nil for not found.
+type known struct {
+	match *Match
+	asked time.Time
+}
 
 // recall reads the answers from before the start, once.
 func (j *Job) recall(ctx context.Context) error {
@@ -26,14 +32,14 @@ func (j *Job) recall(ctx context.Context) error {
 	if done {
 		return nil
 	}
-	known, err := j.store.ImportAnswers(ctx, j.now().Add(-noneKept), j.now().Add(-matchKept))
+	all, err := j.store.ImportAnswers(ctx, j.now().Add(-noneKept), j.now().Add(-matchKept))
 	if err != nil {
 		return err
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.matched = map[string]*Match{}
-	for _, k := range known {
+	j.matched = map[string]known{}
+	for _, k := range all {
 		var match *Match
 		if k.Match != nil {
 			if err := store.Unpack(k.Match, &match); err != nil {
@@ -41,11 +47,16 @@ func (j *Job) recall(ctx context.Context) error {
 				continue
 			}
 		}
-		if match.Outdated() || (match.fromShop() && k.Asked.Before(j.now().Add(-noneKept))) {
+		// A shop's stays, to be asked about at MusicBrainz only.
+		if match.Outdated() || (match.passing() && !match.fromShop() && k.Asked.Before(j.now().Add(-noneKept))) {
+			continue
+		}
+		// From before the shops were asked.
+		if k.Parts == nil && match != nil && !match.Shops && !match.Clear && !match.Incomplete {
 			continue
 		}
 		if k.Parts == nil {
-			j.matched[k.Key] = match
+			j.matched[k.Key] = known{match, k.Asked}
 			continue
 		}
 		j.verdicts[k.Key] = &verdict{parts: k.Parts, joins: match != nil && match.Joins, match: match}
@@ -78,12 +89,16 @@ func (j *Job) recalled(a *Album) *Album {
 	if a.Matching != MatchWaiting {
 		return a
 	}
-	match, known := j.matched[keyOf([]*Album{a})]
-	if !known {
+	k, found := j.matched[keyOf([]*Album{a})]
+	if !found {
 		return a
 	}
-	match.describe(a.songs)
-	return a.answered(match)
+	k.match.describe(a.songs)
+	next := a.answered(k.match)
+	if k.match.passing() {
+		next.againAt = k.asked.Add(noneKept)
+	}
+	return next
 }
 
 // recallParts has parts shown to be one album compared by the release that
@@ -114,12 +129,12 @@ func (j *Job) recallParts(albums map[string]*Album) {
 func (a *Album) answered(match *Match) *Album {
 	if match == nil {
 		next := *a
-		next.Matching = MatchNone
+		next.Matching, next.Match, next.againAt = MatchNone, nil, time.Time{}
 		return &next
 	}
 	r := match.release()
 	next := a.withFound(r)
-	next.Matching, next.Match = MatchFound, match
+	next.Matching, next.Match, next.againAt = MatchFound, match, time.Time{}
 	next.Revision = revisionOf(next.files, r.ID)
 	return next
 }

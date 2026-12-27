@@ -484,6 +484,7 @@ export default {
         songs: this.songEdits,
         matched: this.shownMatch?.fields ?? {},
         unticked: new Set(this.unticked),
+        fromShop: !!this.shownMatch?.release.source,
       }
     },
     changes(): FileChange[] {

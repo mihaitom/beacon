@@ -283,16 +283,60 @@ export interface TagEdits {
   matched: Record<string, TagFields>
   /** Groups of the match that are not taken. */
   unticked: ReadonlySet<string>
+  /** The match is a shop's album, which has no ids and no sort names. */
+  fromShop?: boolean
 }
 
 /** What is taken from the match for a file. An empty list is a value
  * MusicBrainz lacks, not one to remove. */
 function takenFields(file: TagFile, edits: TagEdits): TagFields {
-  return Object.fromEntries(
+  const taken = Object.fromEntries(
     Object.entries(edits.matched[file.id] ?? {}).filter(
       ([field, values]) => values.length > 0 && !edits.unticked.has(groupOf(field)),
     ),
   )
+  return edits.fromShop && edits.matched[file.id] ? withoutOldIds(file, taken, edits) : taken
+}
+
+/** The ids and sort names that go with names. */
+const OF_NAMES: readonly { names: readonly string[]; with: readonly string[] }[] = [
+  { names: ['artist'], with: ['artistsort', 'mb_artist'] },
+  { names: ['albumartist'], with: ['albumartistsort', 'mb_albumartist'] },
+  { names: ['title'], with: ['titlesort'] },
+  { names: ['album'], with: ['albumsort'] },
+  { names: ['title', 'artist'], with: ['mb_recording'] },
+  { names: ['album', 'albumartist'], with: ['mb_releasegroup'] },
+  { names: [], with: ['mb_release', 'mb_releasetrack'] },
+]
+
+/** "JAY Z" is "Jay-Z". */
+function sameName(a: string, b: string): boolean {
+  const bare = (name: string): string =>
+    name
+      .normalize('NFKD')
+      .replace(/[^\p{L}\p{N}]/gu, '')
+      .toLowerCase()
+  return bare(a) || bare(b) ? bare(a) === bare(b) : a === b
+}
+
+/** Also takes away what a shop does not say and is of another song or album:
+ * the library tells artists by their ids. The import does the same
+ * (library/internal/importing/match.go, fieldsOf). */
+function withoutOldIds(file: TagFile, taken: TagFields, edits: TagEdits): TagFields {
+  // A file none of whose songs is on the album has nothing to take.
+  if (!Object.keys(taken).length) return taken
+  const typed = { ...edits.album, ...edits.songs[file.id] }
+  const out = { ...taken }
+  for (const { names, with: fields } of OF_NAMES) {
+    const isOther = (name: string): boolean =>
+      !!taken[name] && !sameName(valueText(file.fields[name]), valueText(taken[name]))
+    if (names.length && !names.some(isOther)) continue
+    for (const field of fields) {
+      const keeps = field in out || field in typed || edits.unticked.has(groupOf(field))
+      if (!keeps && file.fields[field]?.length) out[field] = []
+    }
+  }
+  return out
 }
 
 /** A file's new values. What MusicBrainz has goes over what was typed; a

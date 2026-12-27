@@ -104,12 +104,26 @@ def same_title(a: str, b: str) -> bool:
     )
 
 
+# What stands between the names of a credit.
+_BETWEEN = re.compile(
+    r"\s*[,;/&+]\s*|\s+(?:and|und|y|et|e|x|with|vs\.?|feat\.?|ft\.?|featuring)\s+", re.IGNORECASE
+)
+
+
 def is_by(wanted: str, artist: str) -> bool:
-    """Whether a song's artist is the one wanted, also together with others."""
+    """Whether a song's artist is the one wanted, also together with others.
+    Whole names count: "Queen" is not "Queen Latifah"."""
     if same_artist(wanted, artist):
         return True
-    one, other = set(deezer.plain(wanted).split()), set(deezer.plain(artist).split())
-    return bool(one and other) and (one <= other or other <= one)
+    words = [sorted(deezer.plain(name).split()) for name in (wanted, artist)]
+    if words[0] and words[0] == words[1]:
+        return True  # "Bowie, David"
+    one, other = ([n for n in _BETWEEN.split(name) if n.strip()] for name in (wanted, artist))
+    return _all_among(one, other) or _all_among(other, one)
+
+
+def _all_among(names: list[str], others: list[str]) -> bool:
+    return bool(names) and all(any(same_artist(n, o) for o in others) for n in names)
 
 
 def same_song(title: str, other: str) -> bool:
