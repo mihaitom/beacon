@@ -299,6 +299,14 @@ def fake_zeroconf(monkeypatch):
     monkeypatch.setattr(mdns, "_info", None)
     # A lock one test's event loop waited on cannot be used from the next one's.
     monkeypatch.setattr(mdns, "_lock", asyncio.Lock())
+
+    async def not_running() -> None:
+        return None
+
+    # Nor can two at once: a test with two clients runs the app twice, each in
+    # a loop of its own. When one shut down while the other's first check held
+    # the lock, nothing woke it again, and the test hung (CI, 2026-12-27).
+    monkeypatch.setattr(mdns, "keep_announced", not_running)
     return _FakeZeroconf
 
 
