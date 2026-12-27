@@ -3438,6 +3438,19 @@ export default {
       options: 'So wird sortiert',
       compilations: 'Songs auf Compilations',
       rule: 'Jeder Song kommt auf das Album, auf dem er erschienen ist, am liebsten auf eins, von dem du schon Songs hast.',
+      doubts: {
+        near: 'Fast gleich lang',
+        length: 'Andere Länge',
+        version: 'Andere Fassung',
+        nearHint:
+          'Meist dieselbe Fassung, nur anders ausgeblendet. Hör in ein paar hinein, dann kannst du alle auf einmal verschieben.',
+        lengthHint:
+          'Meist eine kürzere oder längere Fassung, etwa die Single auf einer Compilation. Lass diese Songs im Zweifel, wo sie sind.',
+        versionHint:
+          'Live, mit anderem Titel oder auf einer anderen Ausgabe eines Albums, das du hast. Lass diese Songs im Zweifel, wo sie sind.',
+      },
+      keepAll: 'Alle {n} hier lassen',
+      moveAll: 'Alle {n} verschieben',
       ruleFresh:
         'Alle Songs werden von ihren Alben gelöst und neu verteilt, sodass möglichst vollständige Alben entstehen. Das gilt auch für Alben, die schon zum großen Teil da sind.',
       hows: { fill: 'Alben auffüllen', fresh: 'Alles neu zusammenstellen' },

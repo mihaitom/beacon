@@ -3439,6 +3439,19 @@ export default {
       options: 'Comment trier',
       compilations: 'Titres sur des compilations',
       rule: "Chaque titre va sur l'album sur lequel il est sorti, de préférence un album dont des titres sont déjà là.",
+      doubts: {
+        near: 'Presque la même durée',
+        length: 'Autre durée',
+        version: 'Autre version',
+        nearHint:
+          'Le plus souvent la même version, avec une autre fin. Écoutez-en quelques-uns, puis vous pourrez tous les déplacer en une fois.',
+        lengthHint:
+          'Le plus souvent une version plus courte ou plus longue, comme le single sur une compilation. Dans le doute, laissez ces titres où ils sont.',
+        versionHint:
+          'En concert, sous un autre titre ou sur une autre édition d’un album que vous avez. Dans le doute, laissez ces titres où ils sont.',
+      },
+      keepAll: 'Laisser les {n} ici',
+      moveAll: 'Déplacer les {n}',
       ruleFresh:
         'Tous les titres sont détachés de leurs albums et répartis à nouveau pour obtenir des albums aussi complets que possible. Cela vaut aussi pour les albums déjà présents en grande partie.',
       hows: { fill: 'Compléter les albums', fresh: 'Tout recomposer' },

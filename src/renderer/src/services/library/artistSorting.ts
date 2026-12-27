@@ -50,6 +50,21 @@ export function sortGroupOf(song: SortSong): SortGroup | null {
   return song.why === 'there' ? 'there' : 'stays'
 }
 
+/** In what the version suggested differs, the likeliest to be the same first. */
+export type SortDoubt = 'near' | 'length' | 'version'
+export const SORT_DOUBTS: readonly SortDoubt[] = ['near', 'length', 'version']
+
+/** Up to here a song is taken for the same one by itself (connect). */
+const SURE_SECONDS = 7
+/** Up to here it is mostly the same version, only faded out elsewhere. */
+const NEAR_SECONDS = 20
+
+export function sortDoubtOf({ duration, maybe }: SortSong): SortDoubt {
+  const off = Math.abs((maybe?.length ?? 0) - duration)
+  if (maybe?.types.includes('Live') || off <= SURE_SECONDS) return 'version'
+  return off <= NEAR_SECONDS ? 'near' : 'length'
+}
+
 /** Seconds two versions may differ in length and still count as one. */
 const SAME_LENGTH = 5
 

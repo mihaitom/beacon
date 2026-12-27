@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
-from core import recommendations, recording_cache, song_match, tag_match
+from core import deezer, recommendations, recording_cache, song_match, tag_match
 from core.tag_match import Preferences
 
 _COMPILATION = "Compilation"
@@ -39,10 +39,16 @@ _MIXES = frozenset(["mix", "remix", "rmx", "edit", "version"])
 # Beside the name of whoever mixed it.
 _OF_ANY_MIX = _MIXES | frozenset(
     ["radio", "club", "vocal", "video", "single", "album", "extended", "short", "long", "full"]
-    + ["main", "special", "exclusive", "the", "and", "vs", "feat", "7", "12", "inch"]
+    + ["main", "special", "exclusive", "original", "the", "and", "vs", "feat", "dj", "mc", "re"]
+    + ["7", "12", "inch"]
 )
 _WORDS = re.compile(r"[^\W_]+")
 _IN_BRACKETS = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
+# Samplers aside, which is all that songs without a home came out on.
+_ON_AN_ALBUM = (
+    "(primarytype:single OR primarytype:ep"
+    " OR (primarytype:album AND NOT secondarytype:compilation))"
+)
 
 
 class Compilations(StrEnum):
@@ -187,7 +193,16 @@ def _mixed_by(title: str) -> set[str]:
         for said in map(_words, _IN_BRACKETS.findall(title))
         if said & _MIXES
         for word in said - _OF_ANY_MIX
+        # Of "Ann's mix" the "s" is nobody's name.
+        if len(word) > 1 or word.isdigit()
     }
+
+
+def _is_same_mix(by: set[str], other: set[str]) -> bool:
+    """By the words _mixed_by() gives. One may leave some out, or misspell them."""
+    if {w for w in by if w.isdigit()} != {w for w in other if w.isdigit()}:
+        return False
+    return by == other or 2 * len(by & other) >= min(len(by), len(other)) > 0
 
 
 def _is_sure(option: dict, now: dict | None, recording: dict) -> bool:
@@ -198,7 +213,7 @@ def _is_sure(option: dict, now: dict | None, recording: dict) -> bool:
     if (there - said) & _TELLING:
         return False
     by, by_there = _mixed_by(title), _mixed_by(option["title"])
-    if by and by_there and not by & by_there:
+    if by and by_there and not _is_same_mix(by, by_there):
         return False
     types = option["types"]
     known = said | _words(recording.get("disambiguation") or "")
@@ -287,7 +302,8 @@ class Found:
 async def look_up(songs: list[Song], preferences: Preferences) -> Found:
     """What the songs came out on. MusicBrainz often lists a song on a sampler
     as a recording of its own, so those out on nothing else are looked for by
-    artist and title as well."""
+    artist and title as well: in their length wherever they are, and then in
+    any length on an album."""
     ids = tag_match._once([id for song in songs for id in song.recordings])
     recordings = await song_match._recordings(ids)
     known = {song.id: song for song in songs}
@@ -301,57 +317,134 @@ async def look_up(songs: list[Song], preferences: Preferences) -> Found:
         return out
 
     asked = homeless()
-    named = {id: _named(about, known[id].duration) for id, about in asked.items()}
+    named = {id: _question(about, known[id].duration) for id, about in asked.items()}
     answers = await _by_name(list(named.values()), _NAMED_AT_ONCE)
-    recordings |= answers.recordings
-    for id, query in named.items():
-        same = [r for r in answers.of(query) if _is_same_version(recordings[r], asked[id])]
+
+    def add(id: str, same: list[str]) -> None:
         song = known[id]
         more = tuple(r for r in same if r not in song.recordings)
         known[id] = replace(song, recordings=(*song.recordings, *more))
 
+    recordings |= answers.recordings
+    for id, question in named.items():
+        add(id, [r for r in answers.of(question) if _is_same_version(recordings[r], asked[id])])
+
     asked = homeless()
-    named = {id: _named(about, 0) for id, about in asked.items()}
+    named = {id: _question(about) for id, about in asked.items()}
     answers = await _by_name(list(named.values()), _NAMED_AT_ONCE_ANY_LENGTH)
+    recordings |= answers.recordings
     maybe = {}
-    for id, query in named.items():
-        same = [answers.recordings[r] for r in answers.of(query)]
+    for id, question in named.items():
+        same = [recordings[r] for r in answers.of(question)]
         same = [r for r in same if _is_same(r, asked[id])]
         # A stable sort: those that are only longer or shorter come first.
         same.sort(key=lambda r: not _is_same_version(r, asked[id]))
         if options := _other_versions(same, preferences):
             maybe[id] = options
+        add(id, [r["id"] for r in same if _is_same_version(r, asked[id])])
     return Found(recordings, list(known.values()), maybe)
+
+
+def heard_as(sound: Iterable[dict], recording: str) -> set[str]:
+    """The other recordings AcoustID has for a sound that are the version
+    `recording` is. Samplers often have one of their own for the same audio."""
+    sound = list(sound)
+    tagged = next((song for song in sound if song["id"] == recording), None)
+    if not tagged:
+        return set()
+
+    def by(song: dict) -> str:
+        return deezer.plain(next((a["name"] for a in song["artists"]), ""))
+
+    return {
+        song["id"]
+        for song in sound
+        if by(song) == by(tagged) and _is_same_title(song["title"], tagged["title"])
+    }
+
+
+@dataclass(frozen=True)
+class _Question:
+    """Recordings of an artist by their title, without what is in brackets:
+    that is written in too many ways. `about` 0 is for those on albums."""
+
+    artist: str
+    title: str
+    about: int = 0
+
+    @property
+    def query(self) -> str:
+        # As it is written: MusicBrainz finds "Can't" by neither "Cant" nor "Can t".
+        query = f"arid:{self.artist} AND recording:{recommendations.phrase(self.title)}"
+        if not self.about:
+            return f"{query} AND {_ON_AN_ALBUM}"
+        low, high = self.within
+        return f"{query} AND dur:[{max(0, int(1000 * low))} TO {int(1000 * high)}]"
+
+    @property
+    def within(self) -> tuple[float, float]:
+        return self.about - 1.5 * _ABOUT_SECONDS, self.about + 1.5 * _ABOUT_SECONDS
+
+    def is_answered_by(self, recording: dict) -> bool:
+        """Which of the questions put together it is an answer to."""
+        seconds = (recording.get("length") or 0) / 1000
+        low, high = self.within
+        return (
+            _artists(recording)[:1] == [self.artist]
+            and _bare_key(recording.get("title") or "") == _bare_key(self.title)
+            and (not self.about or low <= seconds <= high)
+        )
 
 
 def _name(recording: dict) -> tuple[str, str] | None:
     artist = next(iter(_artists(recording)), "")
-    title = tag_match._title_key(recording.get("title") or "")[0]
-    if not artist or artist == tag_match.VARIOUS_ARTISTS or not title:
+    title = recording.get("title") or ""
+    if not artist or artist == tag_match.VARIOUS_ARTISTS or not _bare_key(title):
         return None
-    return artist, title
+    return artist, _bare(title)
 
 
-def _named(recording: dict, duration: float) -> str:
+def _question(recording: dict, duration: float = 0) -> _Question:
     artist, title = _name(recording) or ("", "")
-    query = f"arid:{artist} AND recording:{recommendations.phrase(title)}"
-    if duration > 0:
-        about = round(duration / _ABOUT_SECONDS) * _ABOUT_SECONDS
-        low, high = (1000 * (about + way * 1.5 * _ABOUT_SECONDS) for way in (-1, 1))
-        query += f" AND dur:[{max(0, int(low))} TO {int(high)}]"
-    return query
+    return _Question(artist, title, round(duration / _ABOUT_SECONDS) * _ABOUT_SECONDS)
+
+
+def _bare(title: str) -> str:
+    return " ".join(_IN_BRACKETS.sub(" ", title).split()) or title
+
+
+def _bare_key(title: str) -> str:
+    return tag_match._title_key(_bare(title))[0]
+
+
+def _without_mix(title: str) -> str:
+    return _IN_BRACKETS.sub(lambda m: "" if _words(m[1]) & _MIXES else m[0], title).strip()
+
+
+def _is_same_title(title: str, other: str) -> bool:
+    """The same song, mixed by the same one: a radio edit and a club mix of it
+    are told apart by their length."""
+    if tag_match._title_key(_without_mix(title)) != tag_match._title_key(_without_mix(other)):
+        return False
+    return _is_same_mix(_mixed_by(title), _mixed_by(other))
 
 
 def _versions(recording: dict) -> set[str]:
     """What the title does not say: "live, 1987-07-04"."""
     said = tag_match._title_key(recording.get("disambiguation") or "")[1]
-    return {word for word in said if word not in ("edit", "version")}
+    return set(said) - _MIXES
 
 
 def _is_same(recording: dict, other: dict) -> bool:
-    return _artists(recording)[:1] == _artists(other)[:1] and tag_match._title_key(
-        recording.get("title") or ""
-    ) == tag_match._title_key(other.get("title") or "")
+    return _artists(recording)[:1] == _artists(other)[:1] and _is_same_title(
+        _full_title(recording), _full_title(other)
+    )
+
+
+def _full_title(recording: dict) -> str:
+    """With the mix, where only the note beside the title names it."""
+    title, note = recording.get("title") or "", recording.get("disambiguation") or ""
+    return f"{title} ({note})" if _words(note) & _MIXES and not _mixed_by(title) else title
 
 
 def _is_same_version(recording: dict, other: dict) -> bool:
@@ -363,18 +456,18 @@ class _Answers:
     ids: dict[str, list[str]]
     recordings: dict[str, dict]
 
-    def of(self, query: str) -> list[str]:
-        return [id for id in self.ids.get(query, []) if id in self.recordings]
+    def of(self, question: _Question) -> list[str]:
+        return [id for id in self.ids.get(question.query, []) if id in self.recordings]
 
 
-async def _by_name(queries: list[str], at_once: int) -> _Answers:
+async def _by_name(questions: list[_Question], at_once: int) -> _Answers:
     """The recordings for each query, several asked for in one question. Kept
     like the recordings themselves."""
-    queries = tag_match._once(queries)
-    kept = await asyncio.to_thread(recording_cache.read, queries)
+    asked = {question.query: question for question in questions}
+    kept = await asyncio.to_thread(recording_cache.read, list(asked))
     ids = {query: (answer or {}).get("ids") or [] for query, answer in kept.items()}
     recordings: dict[str, dict] = {}
-    missing = [query for query in queries if query not in kept]
+    missing = [query for query in asked if query not in kept]
     waiting = [missing[i : i + at_once] for i in range(0, len(missing), at_once)]
     while waiting:
         some = waiting.pop()
@@ -388,7 +481,11 @@ async def _by_name(queries: list[str], at_once: int) -> _Answers:
             continue
         found = {r["id"]: r for r in answer.get("recordings") or [] if r.get("id")}
         told = {
-            one: {"ids": [id for id, recording in found.items() if _answers(recording, one)]}
+            one: {
+                "ids": [
+                    id for id, recording in found.items() if asked[one].is_answered_by(recording)
+                ]
+            }
             for one in some
         }
         ids |= {one: answer["ids"] for one, answer in told.items()}
@@ -396,14 +493,6 @@ async def _by_name(queries: list[str], at_once: int) -> _Answers:
         await asyncio.to_thread(recording_cache.write, told | found)
     wanted = [id for some in ids.values() for id in some if id not in recordings]
     return _Answers(ids, recordings | await song_match._recordings(tag_match._once(wanted)))
-
-
-def _answers(recording: dict, query: str) -> bool:
-    """Which of the questions put together it is an answer to."""
-    seconds = (recording.get("length") or 0) / 1000
-    return query in (_named(recording, seconds + way) for way in (0, -10, 10)) or (
-        query == _named(recording, 0)
-    )
 
 
 def _other_versions(recordings: list[dict], preferences: Preferences) -> list[dict]:

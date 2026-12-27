@@ -232,3 +232,44 @@ func (s *Store) ArtistName(ctx context.Context, id string) (string, error) {
 	}
 	return name, err
 }
+
+// SortPlace is a song and the release it was suggested for.
+type SortPlace struct{ Song, Release string }
+
+// LeaveSorted remembers of songs whether they are to be left where they are
+// instead of going to that release.
+func (s *Store) LeaveSorted(ctx context.Context, places []SortPlace, left bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	query := `DELETE FROM sort_left WHERE song_id = ? AND release = ?`
+	if left {
+		query = `INSERT OR IGNORE INTO sort_left (song_id, release) VALUES (?, ?)`
+	}
+	for _, p := range places {
+		if _, err := tx.ExecContext(ctx, query, p.Song, p.Release); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// SortedLeft are all of them.
+func (s *Store) SortedLeft(ctx context.Context) (map[SortPlace]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT song_id, release FROM sort_left`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[SortPlace]bool{}
+	for rows.Next() {
+		var p SortPlace
+		if err := rows.Scan(&p.Song, &p.Release); err != nil {
+			return nil, err
+		}
+		out[p] = true
+	}
+	return out, rows.Err()
+}

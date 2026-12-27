@@ -354,6 +354,29 @@ func TestOnlySongsWithAPlaceAreWritten(t *testing.T) {
 	e.is("Hits/2.flac", "ALBUM", "Long")
 }
 
+func TestWhatIsLeftWhereItIsStaysSoInALaterRun(t *testing.T) {
+	e := hits(t)
+	e.mb.places["Obscure"] = Place{Why: "best", Maybe: &Target{Release: "long", Track: "t2", Album: "Long"}}
+	run := e.start("Various Artists", Options{})
+	ids := []string{run.song("Crazy").ID, run.song("Obscure").ID}
+	e.ok(e.job.Choose(e.ctx, ids, Skip))
+	run = e.start("Various Artists", Options{})
+	if run.song("Crazy").Choice != Skip || run.song("Obscure").Choice != Skip {
+		t.Fatalf("asked again: %+v", run)
+	}
+	// Decided anew, and that is kept as well.
+	e.ok(e.job.Choose(e.ctx, ids[1:], ""))
+	run = e.start("Various Artists", Options{})
+	if run.song("Crazy").Choice != Skip || run.song("Obscure").Choice != "" {
+		t.Fatalf("%+v", run)
+	}
+	// Another album is another question.
+	e.mb.places["Crazy"] = Place{Why: moves, To: &Target{Release: "other", Track: "t9", Album: "Other"}}
+	if run = e.start("Various Artists", Options{}); run.song("Crazy").Choice != "" {
+		t.Fatalf("%+v", run.song("Crazy"))
+	}
+}
+
 func TestARestartGoesOn(t *testing.T) {
 	e := hits(t)
 	e.ok(e.job.Start(e.ctx, e.artist("Various Artists"), "Various Artists", Options{Alone: "Single songs"}))

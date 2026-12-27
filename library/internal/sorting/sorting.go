@@ -146,6 +146,14 @@ func (s *Song) goal() (string, *Target) {
 	return "", nil
 }
 
+// suggested is where it would go, nil where that is no release.
+func (s *Song) suggested() *Target {
+	if s.Why == moves {
+		return s.To
+	}
+	return s.Maybe
+}
+
 func (s *Song) open() bool { return s.State != Queued && s.State != Written }
 
 // Run is all of it.
@@ -437,7 +445,8 @@ func (r *Run) lookAgain() []*Song {
 // Choose says something about songs, "" to take it back. Of two that would
 // take the same track the last one gets it.
 func (j *Job) Choose(ctx context.Context, songs []string, choice string) error {
-	return j.change(func(*Run) ([]*Song, error) {
+	var places []store.SortPlace
+	err := j.change(func(*Run) ([]*Song, error) {
 		var changed []*Song
 		for _, id := range songs {
 			if s := j.at[id]; s != nil && s.open() && s.Choice != choice && (choice != Take || s.Maybe != nil) {
@@ -446,10 +455,17 @@ func (j *Job) Choose(ctx context.Context, songs []string, choice string) error {
 				}
 				s.Choice = choice
 				changed = append(changed, s)
+				if t := s.suggested(); t != nil {
+					places = append(places, store.SortPlace{Song: s.ID, Release: t.Release})
+				}
 			}
 		}
 		return changed, nil
 	}, ctx)
+	if err != nil || len(places) == 0 {
+		return err
+	}
+	return j.store.LeaveSorted(ctx, places, choice == Skip)
 }
 
 // release takes the track from the song it was to be given to. mu is held.
@@ -834,6 +850,10 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 			return err
 		}
 	}
+	left, err := j.store.SortedLeft(ctx)
+	if err != nil {
+		return err
+	}
 	have := map[string]int{}
 	for _, r := range there {
 		if p, sorted := placed.Places[r.Song]; !sorted || p.Why != moves {
@@ -869,6 +889,9 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 		}
 		if s.Choice == Take && s.Maybe == nil {
 			s.Choice = ""
+		}
+		if t := s.suggested(); s.Choice == "" && t != nil && left[store.SortPlace{Song: s.ID, Release: t.Release}] {
+			s.Choice = Skip
 		}
 		changed = append(changed, s)
 	}

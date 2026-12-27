@@ -4,7 +4,17 @@
 
 import pytest
 
-from core.song_sort import Compilations, Fits, Shelf, Song, Why, has_home, look_up, sort
+from core.song_sort import (
+    Compilations,
+    Fits,
+    Shelf,
+    Song,
+    Why,
+    has_home,
+    heard_as,
+    look_up,
+    sort,
+)
 from core.tag_match import VARIOUS_ARTISTS, Preferences
 from tests.test_song_match import on, recording
 from tests.test_tag_match import credit, musicbrainz, uid  # noqa: F401
@@ -608,3 +618,67 @@ class TestAfresh:
             for n, (_, on) in songs.items()
         }
         assert set(self.afresh(now).values()) == {"best"}
+
+
+def on_an_album(query):
+    return "primarytype" in query
+
+
+@pytest.mark.parametrize(
+    ("title", "other", "seconds", "found"),
+    [
+        ("Harbour (Ann remix)", "Harbour (Ann radio edit)", 201, "sure"),
+        ("Harbour (club mix)", "Harbour", 201, "sure"),
+        ("Harbour (Ann remix)", "Harbour (Ann radio edit)", 300, "maybe"),
+        ("Harbour (Ann remix)", "Harbour (Ben remix)", 201, None),
+        ("Harbour (DJ Ann remix)", "Harbour (DJ Ben remix)", 201, None),
+        ("Harbour (Ann’s mix)", "Harbour (Ben’s mix)", 201, None),
+        ("Harbour (Ann & De Donnatis mix)", "Harbour (De Donatis mix)", 201, "sure"),
+        ("Harbour (Ann & Ben Page Dub remix)", "Harbour (Ben & Zero Gravity remix)", 201, None),
+        ("Harbour (Ann 2010 remix)", "Harbour (Ann 2014 remix)", 201, None),
+        ("Harbour (Ann remix)", "Harbour", 201, None),
+        ("Harbour (Part 1)", "Harbour (Part 2)", 201, None),
+        ("Harbour", "Harbour (live)", 201, None),
+    ],
+)
+async def test_the_same_mix_is_found_however_it_is_written(
+    musicbrainz, title, other, seconds, found
+):
+    own = recording(2, titled(album(2, seconds=seconds), other), title=other)
+    own |= {"length": seconds * 1000}
+    of = recording(1, titled(sampler(1), title), title=title)
+    musicbrainz[1]["recording"] = lambda query: {
+        "recordings": [of] if "rid:(" in query else [own] if on_an_album(query) else []
+    }
+    answer = await look_up([Song("a", uid(1), 200, (uid(1),))], Preferences())
+    assert has_home(answer.songs[0], answer.recordings) == (found == "sure")
+    [place] = sort(answer.songs, answer.recordings, {}, Preferences(), DISSOLVE, maybe=answer.maybe)
+    assert (place.why is Why.MOVES) == (found == "sure")
+    assert bool(place.maybe) == (found == "maybe")
+
+
+async def test_a_title_is_asked_for_as_it_is_written(musicbrainz):
+    asked = []
+
+    def answer(query):
+        asked.append(query)
+        return {"recordings": [recording(1, sampler(1), title="Can’t Get Over (Ann remix)")]}
+
+    musicbrainz[1]["recording"] = answer
+    await look_up([Song("a", uid(1), 200, (uid(1),))], Preferences())
+    assert len(asked) == 3
+    assert all('recording:"Can’t Get Over"' in query for query in asked[1:])
+
+
+def test_a_sound_names_the_other_recordings_of_the_same_version():
+    def said(n, title, artist="The Piers"):
+        return {"id": uid(n), "title": title, "artists": [{"id": "", "name": artist}]}
+
+    sound = [
+        said(1, "Harbour (Ann remix)"),
+        said(2, "Harbour (Ann radio edit)"),
+        said(3, "Harbour (Ben remix)"),
+        said(4, "Harbour (Ann remix)", "Somebody"),
+    ]
+    assert heard_as(sound, uid(1)) == {uid(1), uid(2)}
+    assert heard_as(sound, uid(9)) == set()

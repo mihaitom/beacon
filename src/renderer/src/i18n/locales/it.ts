@@ -3419,6 +3419,19 @@ export default {
       options: 'Come ordinare',
       compilations: 'Brani su raccolte',
       rule: "Ogni brano va nell'album in cui è uscito, preferibilmente in uno di cui ci sono già brani.",
+      doubts: {
+        near: 'Quasi la stessa durata',
+        length: 'Altra durata',
+        version: 'Altra versione',
+        nearHint:
+          'Quasi sempre la stessa versione, solo con un altro finale. Ascoltane alcuni, poi puoi spostarli tutti insieme.',
+        lengthHint:
+          'Quasi sempre una versione più corta o più lunga, come il singolo su una raccolta. Nel dubbio lascia questi brani dove sono.',
+        versionHint:
+          'Dal vivo, con un altro titolo o su un’altra edizione di un album che hai. Nel dubbio lascia questi brani dove sono.',
+      },
+      keepAll: 'Lascia qui tutti i {n}',
+      moveAll: 'Sposta tutti i {n}',
       ruleFresh:
         'Tutti i brani vengono staccati dai loro album e distribuiti di nuovo, per ottenere album il più possibile completi. Vale anche per gli album già presenti in gran parte.',
       hows: { fill: 'Completa gli album', fresh: 'Ricomponi tutto' },

@@ -3428,6 +3428,19 @@ export default {
       options: 'Cómo se ordena',
       compilations: 'Canciones en recopilaciones',
       rule: 'Cada canción va al álbum en el que salió, preferiblemente a uno del que ya tienes canciones.',
+      doubts: {
+        near: 'Casi igual de largas',
+        length: 'Otra duración',
+        version: 'Otra versión',
+        nearHint:
+          'Casi siempre la misma versión, solo con otro final. Escucha algunas y luego puedes mover todas a la vez.',
+        lengthHint:
+          'Casi siempre una versión más corta o más larga, como el sencillo en una recopilación. En caso de duda, deja estas canciones donde están.',
+        versionHint:
+          'En directo, con otro título o en otra edición de un álbum que tienes. En caso de duda, deja estas canciones donde están.',
+      },
+      keepAll: 'Dejar aquí las {n}',
+      moveAll: 'Mover las {n}',
       ruleFresh:
         'Todas las canciones se separan de sus álbumes y se reparten de nuevo para que queden los álbumes más completos posibles. También las de álbumes que ya están en gran parte.',
       hows: { fill: 'Completar álbumes', fresh: 'Recomponer todo' },

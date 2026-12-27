@@ -180,6 +180,47 @@ describe('SortArtistView', () => {
     expect(calls.choose).not.toHaveBeenCalled()
   })
 
+  describe('deciding about many at once', () => {
+    const doubtful = (id: string, length: number, more: Partial<SortSong> = {}) =>
+      song(id, { why: 'best', to: undefined, maybe: target('Showcase', { length }), ...more })
+    const songs = [
+      doubtful('Near', 212),
+      doubtful('Nearer', 209),
+      doubtful('Taken', 212, { choice: 'take' }),
+      doubtful('Long', 300),
+      doubtful('Longer', 320),
+      doubtful('Live', 212, {
+        maybe: target('On Stage', { length: 212, types: ['Album', 'Live'] }),
+      }),
+    ]
+    const kind = (key: string) =>
+      wrapper
+        .findAll('[role="radio"]')
+        .find((radio) => radio.text().startsWith(t(`tools.sort.doubts.${key}`)))!
+        .trigger('click')
+
+    it('moves those nearly as long, but none decided before', async () => {
+      await show(sortRun(songs))
+      await click(t('tools.sort.moveAll', { n: '2' }))
+      expect(calls.choose).toHaveBeenCalledWith(['Near', 'Nearer'], 'take')
+    })
+
+    it('only leaves those of another length where they are', async () => {
+      await show(sortRun(songs))
+      await kind('length')
+      expect(wrapper.find('.sort-artist__move-all').exists()).toBe(false)
+      await click(t('tools.sort.keepAll', { n: '2' }))
+      expect(calls.choose).toHaveBeenCalledWith(['Long', 'Longer'], 'skip')
+    })
+
+    it('does not take a live version for the same one', async () => {
+      await show(sortRun(songs))
+      await kind('version')
+      expect(wrapper.text()).toContain('Patsy - Live')
+      expect(wrapper.text()).not.toContain('Patsy - Near')
+    })
+  })
+
   it('puts everything together anew when told to', async () => {
     await show(sortRun([song('Crazy')]))
     await click(t('tools.sort.hows.fresh'))

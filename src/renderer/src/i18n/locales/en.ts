@@ -3378,6 +3378,19 @@ export default {
       options: 'How to sort',
       compilations: 'Songs on compilations',
       rule: 'Each song goes to the album it came out on, preferably one you already have songs of.',
+      doubts: {
+        near: 'Nearly as long',
+        length: 'Another length',
+        version: 'Another version',
+        nearHint:
+          'Mostly the same version, only faded out differently. Listen to a few of them, then you can move all at once.',
+        lengthHint:
+          'Mostly a shorter or longer version, such as the single on a compilation. When in doubt, leave these songs where they are.',
+        versionHint:
+          'Live, by another title, or on another edition of an album you have. When in doubt, leave these songs where they are.',
+      },
+      keepAll: 'Leave all {n} here',
+      moveAll: 'Move all {n}',
       ruleFresh:
         'All songs are taken off their albums and shared out anew, so that the albums get as full as possible. That includes albums that are mostly there.',
       hows: { fill: 'Fill up albums', fresh: 'Put everything together anew' },

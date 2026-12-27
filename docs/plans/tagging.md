@@ -658,6 +658,22 @@ sorted apart.
   only suggested, and only where the track is free. In a sample of 208
   songs of small samplers 29 moved by their recording alone, 97 with this and
   the packing together.
+- The search by name (rebuilt 2026-12-27) asks for the title as it is written
+  and without what is in brackets, and compares the mix here (`_is_same_title`).
+  Before, the folded title with its mix was asked for: of 6,371 songs of a real
+  run that found nothing, 915 of these questions did not even find the song
+  itself ("cant" for "Can't"), and "(Ann remix)" never found "(Ann radio edit)".
+  What is still without a home is then asked for on singles, EPs and albums
+  only, as a popular title has more than 100 recordings on samplers alone.
+- Other recordings AcoustID has for the same sound count too, if they are the
+  same version by title and artist (`heard_as`).
+- Many are out on samplers only as far as MusicBrainz knows: dance remixes and
+  edits made for them. No search helps there.
+- What there is to decide is parted by the doubt (`sortDoubtOf`): 7 to 20
+  seconds off is mostly another fade-out and can be moved at once. In that run
+  those were 166 of 1,834, and 1,184 were more than a minute longer.
+- A song left where it is stays so in later runs, for that release
+  (`sort_left`).
 - Looking up takes one to two seconds a song, so `library/internal/sorting`
   has connect do it in parts of 20, kept for 30 days, and asks for all places
   together afterwards. The run survives a restart.

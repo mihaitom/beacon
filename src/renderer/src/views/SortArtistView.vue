@@ -176,6 +176,42 @@
               {{ $t('tools.sort.toDuplicates') }}
             </router-link>
           </p>
+          <div v-if="group === 'maybe' && doubt" class="sort-artist__doubts">
+            <segmented-control
+              :model-value="doubt"
+              :options="doubts"
+              :label="$t('tools.sort.groups.maybe')"
+              dense
+              @update:model-value="openDoubt($event as SortDoubt)"
+            />
+            <template v-if="undecided.length > 1">
+              <v-btn
+                variant="text"
+                rounded="pill"
+                :disabled="writing || sending"
+                class="sort-artist__keep-all"
+                @click="choose(undecided, 'skip')"
+              >
+                {{ $t('tools.sort.keepAll', { n: $n(undecided.length) }) }}
+              </v-btn>
+              <v-btn
+                v-if="doubt === 'near'"
+                variant="tonal"
+                rounded="pill"
+                :disabled="writing || sending"
+                class="sort-artist__move-all"
+                @click="choose(undecided, 'take')"
+              >
+                {{ $t('tools.sort.moveAll', { n: $n(undecided.length) }) }}
+              </v-btn>
+            </template>
+          </div>
+          <p
+            v-if="group === 'maybe' && doubt"
+            class="text-body-medium text-medium-emphasis sort-artist__intro"
+          >
+            {{ $t(`tools.sort.doubts.${doubt}Hint`) }}
+          </p>
           <div v-if="group" class="beacon-panel beacon-panel--flush">
             <template v-if="group === 'moves'">
               <sort-album-row
@@ -189,7 +225,7 @@
             </template>
             <template v-else>
               <sort-song-row
-                v-for="song in grouped[group].slice(0, limit)"
+                v-for="song in shown.slice(0, limit)"
                 :key="song.id"
                 :song="song"
                 :alone-name="run.options.alone"
@@ -281,6 +317,7 @@ import type { SortOptions, SortRun, SortSong } from '@/services/connect/artistSo
 import { getOwnLibrarySettings } from '@/services/connect/ownLibrary'
 import { describeTagError, describeTagRefusal } from '@/services/connect/tagging'
 import {
+  SORT_DOUBTS,
   SORT_GROUPS,
   isMoving,
   isSortOpen,
@@ -289,6 +326,8 @@ import {
   sortGroupOf,
   type SortAlbum,
   type SortGroup,
+  sortDoubtOf,
+  type SortDoubt,
 } from '@/services/library/artistSorting'
 import { editsTags } from '@/services/library/tagEditing'
 import { useArtistSortStore } from '@/stores/artistSort'
@@ -322,6 +361,7 @@ export default {
       /** What the settings say about compilations, '' until that is known. */
       usual: '' as SortRun['compilations'],
       picked: null as SortGroup | null,
+      pickedDoubt: null as SortDoubt | null,
       limit: STEP,
       step: STEP,
       sending: false,
@@ -434,7 +474,33 @@ export default {
     },
     listed(): number {
       if (!this.group) return 0
-      return this.group === 'moves' ? this.albums.length : this.grouped[this.group].length
+      return this.group === 'moves' ? this.albums.length : this.shown.length
+    },
+    /** Those to decide about, by what the doubt is. */
+    doubted(): Record<SortDoubt, SortSong[]> {
+      const out: Record<SortDoubt, SortSong[]> = { near: [], length: [], version: [] }
+      for (const song of this.grouped.maybe) out[sortDoubtOf(song)].push(song)
+      return out
+    },
+    doubt(): SortDoubt | null {
+      const { doubted, pickedDoubt } = this
+      if (pickedDoubt && doubted[pickedDoubt].length) return pickedDoubt
+      return SORT_DOUBTS.find((doubt) => doubted[doubt].length) ?? null
+    },
+    doubts(): SegmentedOption[] {
+      return SORT_DOUBTS.filter((value) => this.doubted[value].length).map((value) => ({
+        value,
+        title: `${this.$t(`tools.sort.doubts.${value}`)} ${this.$n(this.doubted[value].length)}`,
+      }))
+    },
+    shown(): SortSong[] {
+      if (!this.group) return []
+      return this.group === 'maybe' && this.doubt
+        ? this.doubted[this.doubt]
+        : this.grouped[this.group]
+    },
+    undecided(): string[] {
+      return this.shown.filter(({ choice }) => !choice).map(({ id }) => id)
     },
     hint(): string {
       const key = `tools.sort.hints.${this.group}`
@@ -525,6 +591,10 @@ export default {
       this.picked = key
       this.limit = STEP
     },
+    openDoubt(doubt: SortDoubt): void {
+      this.pickedDoubt = doubt
+      this.limit = STEP
+    },
     choose(songs: string[], choice: SortSong['choice']): Promise<void> {
       return this.act(() => this.store.choose(songs, choice))
     },
@@ -565,6 +635,13 @@ export default {
 </script>
 
 <style scoped>
+.sort-artist__doubts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
 .sort-artist {
   display: flex;
   flex-direction: column;
