@@ -3661,6 +3661,10 @@ export default {
         gatherHint: 'Verstreute Songs sammeln sich auf möglichst wenigen Compilations.',
       },
       ask: {
+        take: '{n} Songs trotzdem verschieben?',
+        takeText:
+          'Deine Dateien sind eine andere Fassung als die auf den Alben, etwa eine kürzere. Danach tragen sie trotzdem deren Tags. Geschrieben wird noch nichts: Die Songs bleiben in dieser Liste, und du kannst einzelne wieder herausnehmen.',
+        takeYes: 'Alle vormerken',
         write: 'Einen Song verschieben? | {n} Songs verschieben?',
         writeText:
           'Album, Albumkünstler, Tracknummer und Cover werden in die Dateien geschrieben. Favoriten, Wiedergaben und Playlists bleiben. Du kannst es 30 Tage lang rückgängig machen.',

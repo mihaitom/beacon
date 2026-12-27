@@ -205,10 +205,20 @@ describe('SortArtistView', () => {
       expect(calls.choose).toHaveBeenCalledWith(['Near', 'Nearer'], 'take')
     })
 
-    it('only leaves those of another length where they are', async () => {
+    it('moves those of another length only once that is confirmed', async () => {
       await show(sortRun(songs))
       await kind('length')
-      expect(wrapper.find('.sort-artist__move-all').exists()).toBe(false)
+      await click(t('tools.sort.moveAll', { n: '2' }))
+      await click(t('common.cancel'))
+      expect(calls.choose).not.toHaveBeenCalled()
+      await click(t('tools.sort.moveAll', { n: '2' }))
+      await click(t('tools.sort.ask.takeYes'))
+      expect(calls.choose).toHaveBeenCalledWith(['Long', 'Longer'], 'take')
+    })
+
+    it('leaves those of another length where they are', async () => {
+      await show(sortRun(songs))
+      await kind('length')
       await click(t('tools.sort.keepAll', { n: '2' }))
       expect(calls.choose).toHaveBeenCalledWith(['Long', 'Longer'], 'skip')
     })

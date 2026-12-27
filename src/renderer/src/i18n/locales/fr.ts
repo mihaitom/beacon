@@ -3664,6 +3664,10 @@ export default {
         gatherHint: 'Les titres dispersés se réunissent sur le moins de compilations possible.',
       },
       ask: {
+        take: 'Déplacer quand même {n} titres ?',
+        takeText:
+          'Vos fichiers sont une autre version que celles des albums, par exemple plus courte. Ils en porteront quand même les tags. Rien n’est encore écrit : les titres restent dans cette liste, et vous pouvez en retirer.',
+        takeYes: 'Tout sélectionner',
         write: 'Déplacer un titre ? | Déplacer {n} titres ?',
         writeText:
           "L'album, l'artiste de l'album, le numéro de piste et la pochette sont écrits dans les fichiers. Les favoris, les écoutes et les playlists restent. Vous pouvez annuler pendant 30 jours.",

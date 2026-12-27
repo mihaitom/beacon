@@ -3595,6 +3595,10 @@ export default {
         gatherHint: 'Scattered songs gather on as few compilations as possible.',
       },
       ask: {
+        take: 'Move {n} songs anyway?',
+        takeText:
+          'Your files are another version than the ones on the albums, a shorter one for example. They will carry those tags all the same. Nothing is written yet: the songs stay in this list, and you can take single ones out again.',
+        takeYes: 'Mark all',
         write: 'Move one song? | Move {n} songs?',
         writeText:
           'Album, album artist, track number and cover are written into the files. Favourites, plays and playlists stay. You can undo it for 30 days.',

@@ -3653,6 +3653,10 @@ export default {
           'Las canciones dispersas se reúnen en la menor cantidad posible de recopilaciones.',
       },
       ask: {
+        take: '¿Mover {n} canciones de todos modos?',
+        takeText:
+          'Tus archivos son otra versión que las de los álbumes, por ejemplo una más corta. Aun así llevarán esas etiquetas. Todavía no se escribe nada: las canciones siguen en esta lista y puedes volver a quitar algunas.',
+        takeYes: 'Marcar todas',
         write: '¿Mover una canción? | ¿Mover {n} canciones?',
         writeText:
           'El álbum, el artista del álbum, el número de pista y la carátula se escriben en los archivos. Los favoritos, las reproducciones y las listas se conservan. Puedes deshacerlo durante 30 días.',

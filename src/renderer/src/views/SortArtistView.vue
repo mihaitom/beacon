@@ -195,12 +195,11 @@
                 {{ $t('tools.sort.keepAll', { n: $n(undecided.length) }) }}
               </v-btn>
               <v-btn
-                v-if="doubt === 'near'"
-                variant="tonal"
+                :variant="doubt === 'near' ? 'tonal' : 'text'"
                 rounded="pill"
                 :disabled="writing || sending"
                 class="sort-artist__move-all"
-                @click="choose(undecided, 'take')"
+                @click="moveAll"
               >
                 {{ $t('tools.sort.moveAll', { n: $n(undecided.length) }) }}
               </v-btn>
@@ -604,7 +603,7 @@ export default {
     skip(songs: string[], skip: boolean): Promise<void> {
       return this.choose(songs, skip ? 'skip' : '')
     },
-    async asked(what: 'write' | 'undo' | 'discard', n: number): Promise<boolean> {
+    async asked(what: 'write' | 'undo' | 'discard' | 'take', n: number): Promise<boolean> {
       const { ask } = this.$refs.ask as InstanceType<typeof AskDialog>
       return ask({
         title: this.$t(`tools.sort.ask.${what}`, { n: this.$n(n) }, n),
@@ -612,6 +611,12 @@ export default {
         confirm: this.$t(`tools.sort.ask.${what}Yes`),
         cancel: this.$t('common.cancel'),
       })
+    },
+    /** Those nearly as long are mostly the same version. The others are not. */
+    async moveAll(): Promise<void> {
+      const songs = this.undecided
+      if (this.doubt === 'near' || (await this.asked('take', songs.length)))
+        await this.choose(songs, 'take')
     },
     async write(): Promise<void> {
       if (await this.asked('write', this.moving)) await this.act(() => this.store.write())

@@ -134,6 +134,7 @@ counts as lacking: a hole in the numbers is a song that is not there, and a
 missing album artist is not kept in the database, as the first artist stands
 in for it. A record's numbers ("A1") count as numbers. Coming back from an
 album finds the same filter and the same place.
+
 - The search takes 6 to 16 s on a real server (measured 2026-12-25): several
   questions to MusicBrainz, one a second, many refused with a 503 at first.
   Reading the files takes 0.1 s. So the edition all files name is opened at
@@ -681,7 +682,9 @@ sorted apart.
   edits made for them. No search helps there.
 - What there is to decide is parted by the doubt (`sortDoubtOf`): 7 to 20
   seconds off is mostly another fade-out and can be moved at once. In that run
-  those were 166 of 1,834, and 1,184 were more than a minute longer.
+  those were 166 of 1,834, and 1,184 were more than a minute longer. The others
+  can be moved at once too (2026-12-27), after a question: the files then carry
+  the tags of a version they are not.
 - A track AcoustID hears another version in the file than is only suggested as
   well, and says so (`_sounds_other`, 2026-12-27). Before, "Hello (club mix)"
   became "Hello (T.M.O. remix edit)" by itself, being as long, and then turned

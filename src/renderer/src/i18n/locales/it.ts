@@ -3640,6 +3640,10 @@ export default {
         gatherHint: 'I brani sparsi si raccolgono sul minor numero possibile di raccolte.',
       },
       ask: {
+        take: 'Spostare comunque {n} brani?',
+        takeText:
+          'I tuoi file sono un’altra versione rispetto a quelle degli album, per esempio più corta. Avranno comunque quei tag. Non viene ancora scritto nulla: i brani restano in questo elenco e puoi toglierne alcuni.',
+        takeYes: 'Seleziona tutti',
         write: 'Spostare un brano? | Spostare {n} brani?',
         writeText:
           "Album, artista dell'album, numero di traccia e copertina vengono scritti nei file. Preferiti, ascolti e playlist restano. Puoi annullare per 30 giorni.",
