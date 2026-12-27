@@ -280,7 +280,7 @@ def test_another_version_is_only_named_where_its_track_is_free():
 
 
 def test_a_song_follows_onto_a_track_its_holder_leaves():
-    early, late = album(2, date="1990"), album(3, of=20)
+    early, late = album(2, date="1990"), album(3, of=12)
     recordings = {
         uid(1): recording(1, sampler(1), track(early, 1)),
         uid(2): recording(2, track(early, 1), track(late, 2)),
@@ -463,7 +463,7 @@ def test_a_song_without_an_album_goes_to_one_of_its_artists_only(mode):
 
 
 def test_a_song_without_an_album_follows_onto_a_track_that_gets_free():
-    early, late = track(album(2), 1), track(album(3, of=20), 2)
+    early, late = track(album(2), 1), track(album(3, of=12), 2)
     recordings = {uid(1): recording(1, early), uid(2): recording(2, early, late)}
     shelves = {
         uid(2): Shelf({"2", "a"}, {uid(1000): {"2"}}),
@@ -485,3 +485,31 @@ def test_it_says_whether_a_song_is_right_where_it_is():
         (Why.UNLISTED, Fits.UNLISTED),
         (Why.UNKNOWN, Fits.UNKNOWN),
     ]
+
+
+def test_a_song_goes_where_it_makes_an_album_fuller():
+    def goes(now, then):
+        """From an album of so many songs to another, each as (there, of)."""
+        (here, of), (others, of_other) = now, then
+        came_out_on = [track(album(2, of=of), 1), track(album(3, of=of_other), 1)]
+        return sorted_out({1: (2, came_out_on)}, {2: here - 1, 3: others})[1] == uid(3)
+
+    # Not where most songs are: this one makes it complete.
+    assert goes((5, 20), (4, 5))
+    assert goes((2, 12), (9, 12))
+    # As full as its own now, and fuller with it.
+    assert goes((3, 12), (3, 12))
+    assert not goes((4, 10), (3, 20))
+    assert not goes((3, 12), (2, 12))
+    # Half there, so it stays together.
+    assert not goes((6, 12), (11, 12))
+
+
+def test_a_song_off_a_compilation_fills_the_fuller_album():
+    songs = {1: (1, [sampler(1), track(album(2, of=40), 1), track(album(3, of=8), 1)])}
+    assert sorted_out(songs, {2: 9, 3: 7}) == {1: uid(3)}
+
+
+def test_a_song_of_which_nothing_says_what_it_is_stays():
+    [place] = sort([Song("1", uid(1), 200, ())], {}, {}, Preferences(), DISSOLVE)
+    assert place.why is Why.UNHEARD

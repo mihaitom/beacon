@@ -82,7 +82,7 @@ export default {
     },
     verdict(): string {
       const { fits, now, duration } = this.song
-      if (!fits) return ''
+      if (!fits || this.song.why === 'unheard') return ''
       const what = fits === 'listed' && this.compilation ? 'compilation' : fits
       return this.$t(`tools.sort.fits.${what}`, {
         length: formatDuration(now?.length ?? 0) ?? '',
@@ -109,7 +109,7 @@ export default {
     page(): { to: RouteLocationRaw; title: string } | null {
       const { why, albumId } = this.song
       if (why === 'gone') return null
-      if (why === 'strange')
+      if (why === 'strange' || why === 'unheard')
         return { to: { name: 'sound-check' }, title: this.$t('tools.sort.openCheck') }
       return {
         to: { name: 'album-detail', params: { id: albumId } },

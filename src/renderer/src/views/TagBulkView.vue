@@ -138,6 +138,7 @@ const GROUPS = [
   'clear',
   'join',
   'check',
+  'loose',
   'failed',
   'searching',
   'unchanged',

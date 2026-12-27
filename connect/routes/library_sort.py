@@ -69,7 +69,9 @@ def _song(song: SortedSong) -> song_sort.Song:
     if song.sound:
         # The song may be filed under several recordings.
         same = song_match._one_song(tag_match.Sound(**song.sound.model_dump()))
-        if recording in same:
+        # Without one in the tags the sound alone says what it is: it comes
+        # only where title and artist agree with it.
+        if not recording or recording in same:
             recordings += sorted(same - {recording})
     return song_sort.Song(song.id, tag_match.mbid(song.release), song.duration, tuple(recordings))
 

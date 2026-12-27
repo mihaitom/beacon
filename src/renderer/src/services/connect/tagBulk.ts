@@ -154,15 +154,33 @@ export async function getBulkRelease(album: string): Promise<ReleaseCandidate | 
 }
 
 export type BulkGroup =
-  'clear' | 'join' | 'check' | 'failed' | 'searching' | 'unchanged' | 'none' | 'written'
+  'clear' | 'join' | 'check' | 'loose' | 'failed' | 'searching' | 'unchanged' | 'none' | 'written'
 
 export function hasEffect({ fields, cover }: BulkEffect): boolean {
   return fields.length > 0 || cover
 }
 
+/** What songs that are on no album together are filed under: by the library,
+ * by Picard and by rippers. */
+const NO_ALBUM = new Set([
+  '',
+  '[unknown album]',
+  'unknown album',
+  '[standalone recordings]',
+  '[non-album tracks]',
+])
+
+/** Single songs rather than an album. A folder of an album nobody tagged looks
+ * the same, so a match that is sure counts more than the name. */
+export function isLoose({ name, state, clear, incomplete, joins }: BulkAlbum): boolean {
+  if (!NO_ALBUM.has(name.trim().toLowerCase())) return false
+  return state === 'none' || (state === 'found' && !clear && !incomplete && !joins)
+}
+
 /** What there is to do about an album, null while it is being written. One
  * that joins others replaces values too, so it is never among the clear. */
 export function bulkGroup(album: BulkAlbum, mode: BulkMode): BulkGroup | null {
+  if (isLoose(album)) return 'loose'
   switch (album.state) {
     case 'queued':
     case 'writing':

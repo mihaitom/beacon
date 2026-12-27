@@ -66,6 +66,7 @@ class Why(StrEnum):
     ALONE = "alone"  # out on compilations only, and to be kept with its artist
     UNKNOWN = "unknown"  # MusicBrainz does not know the recording
     UNLISTED = "unlisted"  # MusicBrainz does not have it on its album
+    UNHEARD = "unheard"  # neither its tags nor its sound say which recording
 
 
 class Fits(StrEnum):
@@ -232,10 +233,12 @@ def _fewest(
     waiting: Mapping[str, Iterable[str]],
     there: Callable[[str], int],
     order: Callable[[str], tuple],
+    share: Callable[[str, int], float] = lambda release, songs: 0,
 ) -> list[tuple[str, list[str]]]:
     """Songs onto as few of their releases as possible: the one that takes the
     most first, counting what is on it, then by `order`. A release that is
-    there costs none, so those come before all others."""
+    there costs none, so those come before all others, and with `share` first
+    the one that gets fullest."""
     left = {song: set(releases) for song, releases in waiting.items()}
     takes: dict[str, set[str]] = {}
     for song, releases in left.items():
@@ -243,7 +246,9 @@ def _fewest(
             takes.setdefault(release, set()).add(song)
 
     def rank(release: str) -> tuple:
-        return (there(release) == 0, -(len(takes[release]) + there(release)), order(release))
+        has = there(release)
+        then = has + len(takes[release])
+        return (has == 0, -share(release, then) if has else 0, -then, order(release))
 
     # What a release takes only gets less, so an old rank is never too bad.
     heap = [(rank(release), release) for release in takes]
@@ -512,6 +517,11 @@ class _Sorting:
             id,
         )
 
+    def share(self, id: str, songs: int) -> float:
+        """How full a release is with so many songs."""
+        of = self.releases[id].get("track-count") or 0
+        return min(1.0, songs / of) if of else 0
+
     def whole(self, id: str) -> bool:
         of = self.releases[id].get("track-count") or 0
         return id in self.shelves and len(self.shelves[id].songs) * 2 >= of > 0
@@ -520,7 +530,9 @@ class _Sorting:
         leaving, loose, may_stay = [], [], []
         for id, song in self.songs.items():
             now = self.releases.get(song.release)
-            if not any(r in self.recordings for r in song.recordings):
+            if not song.recordings:
+                self.places[id] = Place(id, Why.UNHEARD)
+            elif not any(r in self.recordings for r in song.recordings):
                 self.places[id] = Place(id, Why.UNKNOWN)
             elif not song.release:
                 loose.append(id)
@@ -638,7 +650,7 @@ class _Sorting:
             if releases:
                 best = min(map(self.rank, releases))
                 waiting[id] = {r["id"] for r in releases if self.rank(r) == best}
-        self.put(waiting, self.order)
+        self.put(waiting, self.order, self.share)
         return [id for id in homes if id not in waiting]
 
     def home_on_best_of(self, homeless: list[str]) -> list[str]:
@@ -676,8 +688,16 @@ class _Sorting:
         # whatever their kinds.
         self.put(waiting, lambda id: (-self.here(id), self.order(id)))
 
-    def put(self, waiting: Mapping[str, set[str]], order: Callable[[str], tuple]) -> None:
-        for release, songs in _fewest(waiting, lambda id: max(0, self.staying[id]), order):
+    def put(
+        self,
+        waiting: Mapping[str, set[str]],
+        order: Callable[[str], tuple],
+        *share: Callable[[str, int], float],
+    ) -> None:
+        def there(id: str) -> int:
+            return max(0, self.staying[id])
+
+        for release, songs in _fewest(waiting, there, order, *share):
             # Those on it first, before another gets the track they have.
             for id in sorted(songs, key=lambda id: self.songs[id].release != release):
                 self.place(id, release)
@@ -702,9 +722,9 @@ class _Sorting:
         self.places[id] = Place(id, Why.BEST) if stays else Place(id, Why.MOVES, option)
 
     def complete(self, id: str) -> bool:
-        """A song that may stay: it goes only to an album that is there with
-        more of its songs, of no worse a kind, and lacks this one. Whether it
-        did."""
+        """A song that may stay: it goes only to an album that is there, of no
+        worse a kind, lacks this one and is fuller with it than the one it is
+        on. Whether it did."""
         song = self.songs[id]
         now = self.releases[song.release]
         better = [
@@ -717,7 +737,8 @@ class _Sorting:
             and self.rank(release) <= self.rank(now)
             and (self.mode is not Compilations.DISSOLVE or not is_compilation(release))
             and (
-                self.staying[release["id"]] > self.staying[song.release]
+                self.share(release["id"], self.staying[release["id"]] + 1)
+                > self.share(song.release, self.staying[song.release])
                 or (_is_single(now) and self.rank(release) < self.rank(now))
             )
         ]
@@ -728,6 +749,7 @@ class _Sorting:
             better,
             key=lambda o: (
                 self.rank(o[0]),
+                -self.share(o[0]["id"], self.staying[o[0]["id"]] + 1),
                 -self.staying[o[0]["id"]],
                 abs(o[1]["length"] - song.duration),
                 o[0]["id"],

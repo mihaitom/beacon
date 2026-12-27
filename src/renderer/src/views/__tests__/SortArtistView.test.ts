@@ -182,8 +182,8 @@ describe('SortArtistView', () => {
     expect(wrapper.text()).toContain(t('tools.sort.ways.dissolveHint'))
   })
 
-  it('leads from a song that sounds like another to the sound check', async () => {
-    await show(sortRun([song('Home', { why: 'strange', to: undefined })]))
+  it.each(['strange', 'unheard'] as const)('leads to the sound check: %s', async (why) => {
+    await show(sortRun([song('Home', { why, to: undefined })]))
     await wrapper.find('.work-row__album').trigger('click')
     expect(wrapper.find('.sort-places a').attributes('href')).toBe('/tools/tags/sound')
   })

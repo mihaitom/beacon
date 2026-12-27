@@ -526,6 +526,11 @@ all: with two libraries joined, album by album takes too long.
   album found, on top of MusicBrainz' own pace. The
   page gets 0.9 MB once, then only what changed. Tried once with a real album
   through connect and MusicBrainz, written and taken back.
+- **Loose songs** are a group of their own (2026-12-27): "[Unknown Album]",
+  "[standalone recordings]" and the like without a sure match are single songs,
+  and no one release is right for them. They lead to being assigned one by one.
+  Told by the name and the match (`isLoose`), as a folder of an album nobody
+  tagged is called the same.
 - **The history shows a run as one entry**, its undos as another. Each album
   stays a change of its own below it, so one can fail or be taken back alone;
   the failed ones can be shown by themselves.
@@ -665,6 +670,11 @@ sorted apart.
   per artist look just the same and are to be left alone.
 - Songs that stay are looked at again after the moves, until none moves any
   more: an album may have got more songs than the one they are on.
+- What counts is how full an album gets, not how many songs it has: a song goes
+  from an album with 5 of 20 to one it completes. An album at least half there
+  is still not taken apart for that, unless "whole" is on.
+- A song whose tags name no recording is sorted by its sound, where AcoustID is
+  sure of it and title and artist agree. One not heard yet says so.
 - Every song opens to where it is, whether MusicBrainz has it there (`fits`),
   and where it would go. What is not decided stays, and the page says so.
 - One recording at MusicBrainz can be several versions by the names it has.

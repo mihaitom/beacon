@@ -43,6 +43,8 @@ export type SortWhy =
   | 'unknown'
   /** MusicBrainz does not have it on its album. */
   | 'unlisted'
+  /** Neither its tags nor its sound say what it is. */
+  | 'unheard'
   | 'strange'
   | 'gone'
   /** Its tags are others since it was looked up. */

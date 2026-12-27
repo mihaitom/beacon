@@ -101,6 +101,11 @@ def test_the_same_song_under_another_recording_counts(ask, musicbrainz):
     sound = {"id": uid(9), "sure": True, "songs": heard}
     body = {"songs": [song(1, on=1, sound=sound)], "there": [], "tagPreferences": AVOIDED}
     assert ask("places", body)["places"]["s1"]["to"]["release"] == uid(2)
+    # Its tags name no recording at all, or one the sound is not.
+    body["songs"] = [song(1, on=1, sound=sound, recording="", release="")]
+    assert ask("places", body)["places"]["s1"]["to"]["release"] == uid(2)
+    body["songs"] = [song(1, on=1, sound=sound, recording=uid(7))]
+    assert ask("places", body)["places"]["s1"]["why"] == "unknown"
 
 
 def test_musicbrainz_away_is_asked_again_later(ask, musicbrainz):

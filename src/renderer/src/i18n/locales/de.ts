@@ -644,6 +644,7 @@ export default {
         clear: 'Eindeutig',
         join: 'Zusammenlegen',
         check: 'Braucht einen Blick',
+        loose: 'Lose Songs',
         failed: 'Nicht fertig',
         searching: 'Wird noch gesucht',
         unchanged: 'Nichts zu ändern',
@@ -656,6 +657,8 @@ export default {
         join: 'Teile eines Albums, die MusicBrainz zusammen gefunden hat. Sie bekommen dieselben Albumangaben, auch wo jetzt andere stehen. Rückgängig machen trennt sie wieder.',
         check:
           'Klapp ein Album auf, um zu sehen, was dagegen spricht, oder wähle aus, was trotzdem passt.',
+        loose:
+          'Diese Songs liegen zusammen, sind aber nicht von einem Album. Beacon kann jeden einzeln suchen.',
         failed: 'Der Grund steht beim Album.',
         searching: 'Beacon sucht sie der Reihe nach.',
         unchanged: 'Diese Alben haben schon alles.',
@@ -733,6 +736,9 @@ export default {
       changes: 'Würde sich ändern: {fields}',
       openPage: 'Album prüfen',
       moreReasons: 'ein weiterer Grund | {n} weitere Gründe',
+      loose: 'Kein gemeinsames Album',
+      looseText:
+        'Kein Album passt zu diesen Songs zusammen. Beacon kann jeden Song einzeln suchen: was er ist und auf welchem Album er erschienen ist. Du siehst alles, bevor es geschrieben wird.',
     },
     rename: {
       menu: 'Dateien umbenennen',
@@ -3536,6 +3542,7 @@ export default {
         best: 'Nichts Besseres gefunden',
         unknown: 'MusicBrainz kennt den Song nicht',
         unlisted: 'Laut MusicBrainz nicht auf seinem Album',
+        unheard: 'Noch nicht erkannt, erst am Klang prüfen',
         strange: 'Klingt nach einem anderen Song, siehe Klangprüfung',
         gone: 'Nicht mehr in der Bibliothek',
         changed: 'Seitdem geändert',

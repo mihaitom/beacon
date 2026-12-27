@@ -635,6 +635,7 @@ export default {
         clear: 'Chiari',
         join: 'Unire',
         check: 'Da controllare',
+        loose: 'Brani sciolti',
         failed: 'Non completati',
         searching: 'In ricerca',
         unchanged: 'Niente da cambiare',
@@ -647,6 +648,8 @@ export default {
         join: 'Parti di un album che MusicBrainz ha trovato insieme. Ricevono gli stessi dati dell’album, anche dove ora ce ne sono altri. Annullando si separano di nuovo.',
         check:
           'Espandi un album per vedere cosa parla contro, o seleziona quelli che vanno bene comunque.',
+        loose:
+          'Questi brani sono insieme, ma non vengono da un unico album. Beacon può cercarli uno per uno.',
         failed: 'Il motivo è accanto all’album.',
         searching: 'Beacon li cerca uno dopo l’altro.',
         unchanged: 'Questi album hanno già tutto.',
@@ -722,6 +725,9 @@ export default {
       changes: 'Cambierebbe: {fields}',
       openPage: 'Controlla album',
       moreReasons: 'un altro motivo | altri {n} motivi',
+      loose: 'Nessun album in comune',
+      looseText:
+        'Nessun album corrisponde a tutti questi brani. Beacon può cercare ogni brano da solo: qual è e in quale album è uscito. Vedi tutto prima che venga scritto.',
     },
     rename: {
       menu: 'Rinomina i file',
@@ -3515,6 +3521,7 @@ export default {
         best: 'Non è stato trovato nulla di meglio',
         unknown: 'MusicBrainz non conosce il brano',
         unlisted: 'Secondo MusicBrainz non è sul suo album',
+        unheard: 'Non ancora riconosciuto, controllalo prima dal suono',
         strange: 'Suona come un altro brano, vedi il controllo del suono',
         gone: 'Non è più nella libreria',
         changed: 'Modificato nel frattempo',

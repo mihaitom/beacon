@@ -634,6 +634,7 @@ export default {
         clear: 'Claros',
         join: 'Unir',
         check: 'Necesita un vistazo',
+        loose: 'Canciones sueltas',
         failed: 'Sin terminar',
         searching: 'Buscando',
         unchanged: 'Nada que cambiar',
@@ -646,6 +647,8 @@ export default {
         join: 'Partes de un álbum que MusicBrainz encontró juntas. Reciben los mismos datos del álbum, también donde ahora hay otros. Al deshacerlo se vuelven a separar.',
         check:
           'Despliega un álbum para ver qué habla en contra o selecciona los que son correctos de todos modos.',
+        loose:
+          'Estas canciones están juntas, pero no son de un mismo álbum. Beacon puede buscar cada una por separado.',
         failed: 'El motivo aparece junto al álbum.',
         searching: 'Beacon los busca uno tras otro.',
         unchanged: 'Estos álbumes ya lo tienen todo.',
@@ -723,6 +726,9 @@ export default {
       changes: 'Cambiaría: {fields}',
       openPage: 'Revisar álbum',
       moreReasons: 'un motivo más | {n} motivos más',
+      loose: 'Sin álbum en común',
+      looseText:
+        'Ningún álbum encaja con todas estas canciones. Beacon puede buscar cada canción por separado: cuál es y en qué álbum salió. Lo ves todo antes de que se escriba.',
     },
     rename: {
       menu: 'Renombrar archivos',
@@ -3527,6 +3533,7 @@ export default {
         best: 'No se encontró nada mejor',
         unknown: 'MusicBrainz no conoce la canción',
         unlisted: 'Según MusicBrainz, no está en su álbum',
+        unheard: 'Aún sin reconocer, compruébala primero por el sonido',
         strange: 'Suena como otra canción, consulta la comprobación por sonido',
         gone: 'Ya no está en la biblioteca',
         changed: 'Modificada desde entonces',

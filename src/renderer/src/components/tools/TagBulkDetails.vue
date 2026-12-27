@@ -1,48 +1,74 @@
 <template>
   <div class="bulk-details">
-    <dl class="bulk-details__sides">
-      <div class="bulk-details__side">
-        <dt class="eyebrow-label">{{ $t('tagging.bulk.yours') }}</dt>
-        <dd class="bulk-details__about">
-          <span class="bulk-details__name">{{ album.name || $t('tagging.unnamed') }}</span>
-          <span class="text-body-small text-medium-emphasis">{{ yours }}</span>
-        </dd>
-      </div>
-      <div class="bulk-details__side">
-        <dt class="eyebrow-label">{{ $t('tagging.bulk.match') }}</dt>
-        <dd class="bulk-details__about">
-          <template v-if="release">
-            <span class="bulk-details__name">{{ release.title }}</span>
-            <span class="text-body-small text-medium-emphasis">{{ theirs }}</span>
-            <span v-if="edition" class="text-body-small text-medium-emphasis">{{ edition }}</span>
-          </template>
-          <span v-else class="text-body-small text-medium-emphasis" role="status">
-            {{
-              $t(loading ? 'common.loading' : `tagging.bulk.${failed ? 'matchUnread' : 'noMatch'}`)
-            }}
-          </span>
-        </dd>
-      </div>
-    </dl>
-    <div v-if="reasons.length" class="bulk-details__about">
-      <h3 class="eyebrow-label">{{ $t('tagging.bulk.against') }}</h3>
-      <ul class="text-body-small bulk-details__reasons">
-        <li v-for="reason in reasons" :key="reason">{{ reason }}</li>
-      </ul>
-    </div>
-    <p v-if="changes" class="text-body-small">
-      {{ $t('tagging.bulk.changes', { fields: changes }) }}
+    <p v-if="loose" class="text-body-medium bulk-details__loose">
+      {{ $t('tagging.bulk.looseText') }}
     </p>
-    <v-btn :to="page" variant="tonal" rounded="pill" size="small" class="bulk-details__page">
-      {{ $t('tagging.bulk.openPage') }}
-    </v-btn>
+    <template v-else>
+      <dl class="bulk-details__sides">
+        <div class="bulk-details__side">
+          <dt class="eyebrow-label">{{ $t('tagging.bulk.yours') }}</dt>
+          <dd class="bulk-details__about">
+            <span class="bulk-details__name">{{ album.name || $t('tagging.unnamed') }}</span>
+            <span class="text-body-small text-medium-emphasis">{{ yours }}</span>
+          </dd>
+        </div>
+        <div class="bulk-details__side">
+          <dt class="eyebrow-label">{{ $t('tagging.bulk.match') }}</dt>
+          <dd class="bulk-details__about">
+            <template v-if="release">
+              <span class="bulk-details__name">{{ release.title }}</span>
+              <span class="text-body-small text-medium-emphasis">{{ theirs }}</span>
+              <span v-if="edition" class="text-body-small text-medium-emphasis">{{ edition }}</span>
+            </template>
+            <span v-else class="text-body-small text-medium-emphasis" role="status">
+              {{
+                $t(
+                  loading ? 'common.loading' : `tagging.bulk.${failed ? 'matchUnread' : 'noMatch'}`,
+                )
+              }}
+            </span>
+          </dd>
+        </div>
+      </dl>
+      <div v-if="reasons.length" class="bulk-details__about">
+        <h3 class="eyebrow-label">{{ $t('tagging.bulk.against') }}</h3>
+        <ul class="text-body-small bulk-details__reasons">
+          <li v-for="reason in reasons" :key="reason">{{ reason }}</li>
+        </ul>
+      </div>
+      <p v-if="changes" class="text-body-small">
+        {{ $t('tagging.bulk.changes', { fields: changes }) }}
+      </p>
+    </template>
+    <div class="bulk-details__buttons">
+      <v-btn
+        v-if="searched"
+        :to="{ name: 'tag-songs', params: { id: album.id } }"
+        :variant="loose ? 'flat' : 'text'"
+        :color="loose ? 'primary' : undefined"
+        rounded="pill"
+        size="small"
+        class="bulk-details__single"
+      >
+        {{ $t('tagging.single.title') }}
+      </v-btn>
+      <v-btn
+        :to="page"
+        :variant="loose ? 'text' : 'tonal'"
+        rounded="pill"
+        size="small"
+        class="bulk-details__page"
+      >
+        {{ $t('tagging.bulk.openPage') }}
+      </v-btn>
+    </div>
   </div>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { getBulkRelease, type BulkAlbum, type BulkMode } from '@/services/connect/tagBulk'
+import { getBulkRelease, isLoose, type BulkAlbum, type BulkMode } from '@/services/connect/tagBulk'
 import { tagFieldLabel, type ReleaseCandidate } from '@/services/connect/tagging'
 import { releaseTypeName } from '@/services/library/releaseTypes'
 import { groupsOf } from '@/services/library/tagEditing'
@@ -62,6 +88,14 @@ export default {
     return { release: null as ReleaseCandidate | null, loading: false, failed: false }
   },
   computed: {
+    loose(): boolean {
+      return isLoose(this.album)
+    },
+    /** Whose songs may be from somewhere else: nothing sure was found. */
+    searched(): boolean {
+      const { state, clear } = this.album
+      return this.loose || state === 'none' || (state === 'found' && !clear)
+    },
     yours(): string {
       return [this.album.artist, this.songs(this.album.songs)].filter(Boolean).join(' · ')
     },
@@ -94,8 +128,9 @@ export default {
       const { id, release } = this.album
       this.release = null
       this.failed = false
-      this.loading = Boolean(release)
-      if (!release) return
+      const wanted = Boolean(release) && !this.loose
+      this.loading = wanted
+      if (!wanted) return
       const still = (): boolean => this.album.id === id && this.album.release === release
       try {
         const found = await getBulkRelease(id)
@@ -144,7 +179,18 @@ export default {
   padding-inline-start: 18px;
 }
 
-.bulk-details__page {
-  align-self: flex-start;
+.bulk-details__loose {
+  max-width: 70ch;
+}
+
+.bulk-details__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* What is mostly wanted comes first. */
+.bulk-details__single.v-btn--variant-text {
+  order: 1;
 }
 </style>

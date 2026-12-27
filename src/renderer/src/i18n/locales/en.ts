@@ -628,6 +628,7 @@ export default {
         clear: 'Clear',
         join: 'Join',
         check: 'Needs a look',
+        loose: 'Loose songs',
         failed: 'Not finished',
         searching: 'Still looking',
         unchanged: 'Nothing to change',
@@ -640,6 +641,8 @@ export default {
         join: 'Parts of one album that MusicBrainz found together. They get the same album details, also where they have others now. Undoing it separates them again.',
         check:
           'Expand an album to see what speaks against it, or select those that are right anyway.',
+        loose:
+          'These songs are filed together but are not from one album. Beacon can look for each of them by itself.',
         failed: 'The reason is beside each album.',
         searching: 'Beacon looks them up one after the other.',
         unchanged: 'These albums have everything already.',
@@ -715,6 +718,9 @@ export default {
       changes: 'Would change: {fields}',
       openPage: 'Check album',
       moreReasons: 'one more reason | {n} more reasons',
+      loose: 'No album in common',
+      looseText:
+        'No album fits these songs together. Beacon can look for each song by itself: what it is and which album it came out on. You see everything before it is written.',
     },
     rename: {
       menu: 'Rename files',
@@ -3474,6 +3480,7 @@ export default {
         best: 'Nothing better found',
         unknown: 'MusicBrainz does not know the song',
         unlisted: 'MusicBrainz does not have it on its album',
+        unheard: 'Not recognized yet, check it by sound first',
         strange: 'Sounds like another song, see the sound check',
         gone: 'No longer in the library',
         changed: 'Changed since',

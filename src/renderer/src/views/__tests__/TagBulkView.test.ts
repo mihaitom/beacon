@@ -83,6 +83,7 @@ beforeEach(() => {
     routes: [
       { path: '/tools/tags/results', name: 'tag-bulk', component: { template: '<p />' } },
       { path: '/tools/:tool?', name: 'tools', component: { template: '<p />' } },
+      { path: '/tools/albums/:id/songs', name: 'tag-songs', component: { template: '<p />' } },
       { path: '/tools/albums/:id', name: 'tag-album', component: { template: '<p />' } },
     ],
   })
@@ -272,6 +273,36 @@ describe('an album opened', () => {
     await show([bulkAlbum('a', { clear: false, doubts })])
     await expand()
     expect(wrapper.text()).toContain(t('tagging.bulk.matchUnread'))
+  })
+})
+
+describe('songs that are on no album together', () => {
+  const doubts = [{ kind: 'pairs' as const, have: 10, of: 11 }]
+  const loose = (more: Partial<BulkAlbum> = {}) =>
+    bulkAlbum('u', { name: '[Unknown Album]', clear: false, doubts, ...more })
+
+  it('are looked for one by one, not held against an album', async () => {
+    await show([loose()])
+    expect(wrapper.text()).toContain(t('tagging.bulk.groups.loose'))
+    expect(find(many('write', 1))).toBeUndefined()
+    await expand()
+    expect(getBulkRelease).not.toHaveBeenCalled()
+    await wrapper.find('.bulk-details a').trigger('click')
+    await flushPromises()
+    const { name, params } = router.currentRoute.value
+    expect([name, params.id]).toEqual(['tag-songs', 'u'])
+  })
+
+  it.each([
+    ['nothing found', { state: 'none' as const, release: '' }, 'loose'],
+    ['taken for one by the name alone', { akin: [{ id: 'x', name: 'Other' }] }, 'loose'],
+    ['an album nobody tagged', { clear: true, doubts: [] }, 'clear'],
+    ['one with songs missing', { incomplete: true }, 'clear'],
+    ['a name of its own', { name: 'Debut' }, 'check'],
+    ['written', { state: 'written' as const }, 'written'],
+  ])('are told from albums: %s', async (_, more, group) => {
+    await show([loose(more)])
+    expect(wrapper.find('.v-chip').text()).toContain(t(`tagging.bulk.groups.${group}`))
   })
 })
 
