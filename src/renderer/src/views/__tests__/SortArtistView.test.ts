@@ -10,14 +10,18 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { getOwnLibrarySettings } from '@/services/connect/ownLibrary'
 import type { SortRun, SortSong, SortTarget } from '@/services/connect/artistSort'
+import { songToHear } from '@/services/library/listening'
 import { useAuthStore } from '@/stores/auth'
 import { useArtistSortStore } from '@/stores/artistSort'
+import { usePlaybackStore } from '@/stores/playback'
 import SortArtistView from '../SortArtistView.vue'
 
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
   getOwnLibrarySettings: vi.fn(),
 }))
+
+vi.mock('@/services/library/listening', () => ({ songToHear: vi.fn() }))
 
 const vuetify = createVuetify({ components, directives })
 const t = i18n.global.t
@@ -152,6 +156,28 @@ describe('SortArtistView', () => {
       fresh: false,
       alone: t('tools.sort.aloneName'),
     })
+  })
+
+  it.each(['moves', 'maybe'])('plays a song without opening or choosing it: %s', async (group) => {
+    const maybe = {
+      why: 'best' as const,
+      to: undefined,
+      maybe: target('Showcase', { length: 300 }),
+    }
+    await show(sortRun([song('Crazy', group === 'maybe' ? maybe : {})]))
+    await open(group)
+    if (group === 'moves') await wrapper.find('.sort-album__open').trigger('click')
+    const heard = [{ id: 'Crazy' }] as never
+    vi.mocked(songToHear).mockResolvedValue(heard)
+    const play = vi.fn()
+    usePlaybackStore().startTracksPreview = play
+    usePlaybackStore().startPreview = play
+    await wrapper.find(`button[aria-label="${t('library.preview')}: Crazy"]`).trigger('click')
+    await flushPromises()
+    expect(songToHear).toHaveBeenCalledWith('Crazy')
+    expect(play).toHaveBeenCalledWith(heard)
+    expect(wrapper.find('.sort-places').exists()).toBe(false)
+    expect(calls.choose).not.toHaveBeenCalled()
   })
 
   it('puts everything together anew when told to', async () => {

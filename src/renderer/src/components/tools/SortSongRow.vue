@@ -12,6 +12,12 @@
       <cover-art :cover-art-id="song.coverArt" :size="44" />
     </template>
     <template #action>
+      <listen-button
+        v-if="song.why !== 'gone'"
+        :song-id="song.id"
+        :name="song.title"
+        :load="() => songToHear(song.id)"
+      />
       <div v-if="deciding" class="sort-song__buttons">
         <v-btn
           variant="text"
@@ -53,8 +59,10 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import CoverArt from '@/components/library/CoverArt.vue'
+import ListenButton from '@/components/tagging/ListenButton.vue'
 import type { SortSong } from '@/services/connect/artistSort'
 import { sortDifference, sortGroupOf } from '@/services/library/artistSorting'
+import { songToHear } from '@/services/library/listening'
 import SortPlaces from './SortPlaces.vue'
 import WorkRow from './WorkRow.vue'
 
@@ -63,7 +71,7 @@ import WorkRow from './WorkRow.vue'
  * where there is one. */
 export default {
   name: 'SortSongRow',
-  components: { CoverArt, SortPlaces, WorkRow },
+  components: { CoverArt, ListenButton, SortPlaces, WorkRow },
   props: {
     song: { type: Object as PropType<SortSong>, required: true },
     /** What the album of those out on compilations only is called. */
@@ -108,6 +116,7 @@ export default {
       return why ? this.$t(`tools.sort.why.${why}`) : ''
     },
   },
+  methods: { songToHear },
 }
 </script>
 

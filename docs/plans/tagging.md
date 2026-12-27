@@ -675,6 +675,8 @@ sorted apart.
 - What counts is how full an album gets, not how many songs it has: a song goes
   from an album with 5 of 20 to one it completes. An album at least half there
   is still not taken apart for that, unless "whole" is on.
+- Every song can be listened to in the list. The version suggested cannot: a clip
+  is only found by name (`core/previews.py`), so it may be any other one.
 - **Everything anew** (`afresh`, 2026-12-27), a choice beside "fill up": no song
   is held by the album it is on, and albums are picked one after the other,
   each time the one that gets fullest: songs times the square of the share, so

@@ -47,6 +47,7 @@
             <span class="text-body-small text-medium-emphasis">{{ length(song.duration) }}</span>
             <v-icon :icon="shown === song.id ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="20" />
           </button>
+          <listen-button :song-id="song.id" :name="song.title" :load="() => songToHear(song.id)" />
         </div>
         <sort-places
           v-if="shown === song.id"
@@ -61,7 +62,9 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import ListenButton from '@/components/tagging/ListenButton.vue'
 import { isMoving, type SortAlbum } from '@/services/library/artistSorting'
+import { songToHear } from '@/services/library/listening'
 import { releaseTypeName } from '@/services/library/releaseTypes'
 import { formatDuration } from '@/services/library/songFormat'
 import type { SortSong } from '@/services/connect/artistSort'
@@ -71,7 +74,7 @@ import SortPlaces from './SortPlaces.vue'
  * songs with where they come from. Any of them can be left where it is. */
 export default {
   name: 'SortAlbumRow',
-  components: { SortPlaces },
+  components: { ListenButton, SortPlaces },
   props: {
     album: { type: Object as PropType<SortAlbum>, required: true },
     /** What the album of those out on compilations only is called. */
@@ -114,6 +117,7 @@ export default {
     },
   },
   methods: {
+    songToHear,
     length(seconds: number): string {
       return formatDuration(seconds) ?? ''
     },
