@@ -66,6 +66,9 @@ export interface SortSong {
   album: string
   coverArt: string
   duration: number
+  /** What its tags named when it was looked up, '' for none. Stays that when
+   * the song is written. */
+  release?: string
   /** Missing until all are looked up. */
   why: SortWhy | ''
   /** Where it goes, or the better album that has it already. */

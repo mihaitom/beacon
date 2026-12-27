@@ -148,6 +148,14 @@
         <template v-if="placed">
           <div v-if="run.state === 'ready'" class="sort-artist__result">
             <h2 class="section-title">{{ sum }}</h2>
+            <p v-if="counts" class="text-body-large">
+              {{
+                $t('tools.sort.albumCounts', {
+                  before: $n(counts.before),
+                  after: $n(counts.after),
+                })
+              }}
+            </p>
             <p v-if="grouped.maybe.length" class="text-body-medium text-medium-emphasis">
               {{
                 $t('tools.sort.decideSum', { n: $n(grouped.maybe.length) }, grouped.maybe.length)
@@ -326,6 +334,7 @@ import {
   isMoving,
   isSortOpen,
   isSortStale,
+  sortAlbumCounts,
   sortAlbums,
   sortGroupOf,
   type SortAlbum,
@@ -484,6 +493,9 @@ export default {
     },
     albums(): SortAlbum[] {
       return sortAlbums(this.grouped.moves)
+    },
+    counts(): { before: number; after: number } | null {
+      return sortAlbumCounts(this.run?.songs ?? [])
     },
     listed(): number {
       if (!this.group) return 0

@@ -3564,6 +3564,7 @@ export default {
       keepIt: 'Lascia qui',
       willMove: 'Verrà spostato',
       decide: 'Decidi di nuovo',
+      albumCounts: 'Album: {before} prima, {after} dopo',
       decideSum: 'Puoi decidere per un brano | Puoi decidere per {n} brani',
       left: 'Lasciato qui da te',
       unchosen: 'Se non fai nulla, resta su {album}',

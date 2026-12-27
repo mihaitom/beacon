@@ -158,6 +158,11 @@ describe('SortArtistView', () => {
     })
   })
 
+  it('says how many albums there are before and after', async () => {
+    await show(sortRun([song('Crazy', { release: 'a' }), song('Sweet', { release: 'b' })]))
+    expect(wrapper.text()).toContain(t('tools.sort.albumCounts', { before: '2', after: '1' }))
+  })
+
   it.each(['moves', 'maybe'])('plays a song without opening or choosing it: %s', async (group) => {
     const maybe = {
       why: 'best' as const,

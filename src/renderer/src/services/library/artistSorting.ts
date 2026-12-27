@@ -29,6 +29,35 @@ export function isMoving(song: SortSong): boolean {
   )
 }
 
+/** The album a song is given by the run, '' where it stays. */
+function goalOf(song: SortSong): string {
+  if (song.state !== 'written' && !isMoving(song)) return ''
+  if (song.choice === 'take' && song.maybe) return song.maybe.release
+  if (song.why === 'moves' && song.to) return song.to.release
+  return song.why === 'alone' ? aloneKey(song) : ''
+}
+
+const aloneKey = ({ by }: SortSong): string => `alone ${by?.id || by?.name}`
+
+/** On how many albums the songs of a run were, and are once it is written.
+ * Null where none moves. */
+export function sortAlbumCounts(
+  songs: readonly SortSong[],
+): { before: number; after: number } | null {
+  const before = new Set<string>()
+  const after = new Set<string>()
+  let moves = false
+  for (const song of songs) {
+    if (song.why === 'gone') continue
+    const was = song.release || `album ${song.albumId}`
+    const goal = goalOf(song)
+    before.add(was)
+    after.add(goal || was)
+    moves ||= Boolean(goal)
+  }
+  return moves ? { before: before.size, after: after.size } : null
+}
+
 /** Whether a run has anything left to decide or to do. */
 export function isSortOpen({ state, songs }: SortRun): boolean {
   return state !== 'ready' || songs.some(isMoving)
@@ -99,7 +128,7 @@ export function sortAlbums(songs: readonly SortSong[]): SortAlbum[] {
   const albums = new Map<string, SortAlbum>()
   for (const song of songs) {
     const target = song.why === 'moves' ? (song.to ?? null) : null
-    const key = target ? target.release : `alone ${song.by?.id || song.by?.name}`
+    const key = target ? target.release : aloneKey(song)
     const album = albums.get(key)
     if (album) album.songs.push(song)
     else
