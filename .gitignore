@@ -85,3 +85,6 @@ __screenshots__/
 .opencode/
 scripts/edge-fill/.cache/
 connect/radio_station_info_cache.json
+
+# Notes for the next days of work, on this machine only
+docs/todo/

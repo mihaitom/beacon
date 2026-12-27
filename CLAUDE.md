@@ -258,6 +258,14 @@ item when it is done instead of ticking it off. A finding that is not worth
 fixing right now goes here only when asked for - but then in enough detail
 that nobody has to ask again.
 
+### docs/todo/
+
+What is up next, for the coming days only: gitignored, so it exists on the
+maintainer's machine and not in a worktree or a fresh clone. One file per
+topic, detailed enough to start from. It is temporary: take a point out as
+soon as it is done, and delete the file with its last one. What is to be kept
+for longer belongs in `docs/backlog/`.
+
 ### A desktop app paired with a server
 
 Easily forgotten: a desktop app can be paired with a Beacon server
