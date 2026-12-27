@@ -15,33 +15,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Moves scattered songs to the albums they belong on, and renames files to match their tags
 - **Import new albums into Beacon's own library.** Beacon tags and names what arrives in a folder mounted at `/import`, and adds it once you confirm
   - Better files can replace the ones you have, and favourites, playlists and plays stay
-- **See what your library is working on** from an icon in the top bar, and pause or stop it there (administrators only)
-- **Music on your speakers keeps playing while your media server restarts**
+- See what your library is working on from an icon in the top bar, and pause or stop it there (administrators only)
+- Music on your speakers keeps playing while your media server restarts
 - The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
 - Tools > Duplicates also finds copies with other names and marks damaged WAV and AIFF files
 - Tools > Trash can also put back duplicates you sorted out
 
 ### Changed
 
-- **The Remote Control can do nearly everything the phone view can.** New there are adding songs to playlists and taking them out, clearing the queue and saving it on the server, a song's image and details, and with AudioMuse-AI Discovery Radio, the path to a song and the mixes on Home
-- On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist. On the phone it was only reachable by a long press in the queue (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
-- The Tools page is easier to find your way around: every tool has the same layout, and some have clearer names, such as "Trash" instead of "Deleted"
-- Settings show more consistently what applies to this device, to all accounts or is synced
-- The Milkdrop visual Milky Way looks better, at about the same load on the graphics card
+- The Remote Control can do nearly everything the phone view can, such as editing playlists, managing the queue and starting Discovery Radio
+- On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
+- All tools share the same layout, and some have clearer names
+- Settings show more clearly what applies to this device, to all accounts or is synced
+- The Milkdrop visual Milky Way looks better
 
 ### Fixed
 
-- Security, own library: a lyrics file that links to somewhere outside the music folder is no longer read. Anyone with an account could have read text files on the server that way
-- Every device on your account now shows the same lyrics for a song. Before, a phone and a computer could each find a different version, so that the lyrics were in time on one and seconds off on the other. A match you pick by hand now applies everywhere too, and is no longer replaced later by lyrics in the file (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
-- Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected, and are back where they were when you undo the change
-- Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
-- Own library: duplicates Beacon moved aside are no longer listed as missing files
-- Own library: a paused measuring no longer holds up scans, and pausing at the very last song no longer blocks the next measuring
-- Own library: a deleted song no longer comes back after a restart in the rare case that its file was in use while it was measured
-- Own library: songs added from another server get the permissions of the folder they go into, so other programs can edit them too
+- Security, own library: a lyrics file that links to somewhere outside the music folder is no longer read
+- Every device on your account now shows the same lyrics for a song, and a match you pick by hand stays (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
+- Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected
 - Own library: "Remove all" under missing songs and deleting an album only take the songs you were shown
-- The page of an artist with very many albums, such as "Various Artists", opens quickly and shows the most played songs
-- Smaller fixes: the queue on the phone no longer says it is empty below its songs, no BPM of 0 in the info dialog of songs without one, no mention of Navidrome in the own library's scan settings, and no cut-off storms in Milky Way
+- Own library: a deleted song no longer comes back after a restart
+- Own library: a paused measuring no longer holds up scans or the next measuring
+- Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
+- Own library: songs added from another server can be edited by other programs too
+- Own library: duplicates Beacon moved aside are no longer listed as missing files
+- The page of an artist with very many albums opens quickly and shows the most played songs
+- Smaller display fixes in the phone's queue, the info dialog, the scan settings and Milky Way
 
 ## [2.1.0] - 2026-12-22
 
