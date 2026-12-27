@@ -1101,6 +1101,8 @@ export default {
       arriving: 'Still arriving',
       some: 'One new, {there} already there | {n} new, {there} already there',
       better: 'One better song | {n} better songs',
+      joins: 'Joins your album “{name}”',
+      untagged: 'One song lacks a title, artist or album | {n} songs lack a title, artist or album',
     },
     searching:
       'Beacon is still looking for one on MusicBrainz; it can be added after that. | Beacon is still looking for {n} on MusicBrainz; they can be added after that.',

@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"slices"
+
+	"github.com/mihaitom/beacon/library/internal/tags"
 )
 
 // The states of an ImportFile (migration 0036).
@@ -97,22 +99,38 @@ type AlbumSong struct {
 	Disc  int
 	// Untitled: its title is the file's name.
 	Untitled bool
+	// Key is the album's it would be grouped into (AlbumKey), only for a song
+	// that is not in the library yet.
+	Key string
 }
 
-// AlbumNames are a library's albums, their names by their ids.
-func (s *Store) AlbumNames(ctx context.Context, libraryID int64) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name FROM album WHERE library_id = ? AND missing = 0`, libraryID)
+// AlbumKey tells albums apart as the next regroup would, "" for tags that
+// name none.
+func AlbumKey(t tags.Track) string {
+	if t.Album == "" && t.MBAlbumID == "" {
+		return ""
+	}
+	return albumKey((&groupSong{}).withTags(t))
+}
+
+// AlbumName is an album's name, and what its songs are grouped by.
+type AlbumName struct{ Name, Key string }
+
+// AlbumNames are a library's albums by their ids.
+func (s *Store) AlbumNames(ctx context.Context, libraryID int64) (map[string]AlbumName, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, key FROM album WHERE library_id = ? AND missing = 0`, libraryID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]string{}
+	out := map[string]AlbumName{}
 	for rows.Next() {
-		var id, name string
-		if err := rows.Scan(&id, &name); err != nil {
+		var id string
+		var a AlbumName
+		if err := rows.Scan(&id, &a.Name, &a.Key); err != nil {
 			return nil, err
 		}
-		out[id] = name
+		out[id] = a
 	}
 	return out, rows.Err()
 }

@@ -448,6 +448,56 @@ func TestASongThatIsThereStaysAndIsNotOverwritten(t *testing.T) {
 	}
 }
 
+// Whether an album joins one of the library's depends on the tags it gets, and
+// has to be what the scan then makes of it.
+func TestTheAlbumThatWouldBeJoinedIsNamed(t *testing.T) {
+	e := newEnv(t)
+	e.have("x/01.flac", tagged("Zero", "A", "High Tide", 9, "2001"))
+	e.have("y/01.flac", tagged("Other", "Somebody else", "Low Tide", 9, "1999"))
+	e.album()
+	e.matcher.match = func(r MatchRequest) (*Match, error) {
+		return matchOf(r, map[string][]string{"album": {"High Tide"}}), nil
+	}
+	into := func(a Album) Into {
+		t.Helper()
+		there, err := e.job.Present(e.ctx, []Album{a}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := e.job.Into(e.ctx, []Album{a}, there)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out[e.lib.ID][a.ID]
+	}
+	a := e.only()
+	// The other "Low Tide" is by somebody else.
+	if got := into(a); got != (Into{Matched: "High Tide"}) {
+		t.Errorf("%+v", got)
+	}
+	before := len(e.albums())
+	e.take(Take{ID: a.ID, Revision: a.Revision, Matched: true})
+	if err := e.sc.Run(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if after := len(e.albums()); after != before {
+		t.Errorf("%d albums, were %d", after, before)
+	}
+}
+
+func TestAnAlbumAddedJustNowCanBeJoinedBeforeAnyScan(t *testing.T) {
+	e := newEnv(t)
+	testmusic.Write(t, e.in, "drop/one.flac", tagged("One", "A", "Low Tide", 1, "1999"))
+	a := e.only()
+	e.take(Take{ID: a.ID, Revision: a.Revision})
+	testmusic.Write(t, e.in, "later/two.flac", tagged("Two", "A", "Low Tide", 2, "1999"))
+	a = e.only()
+	out, err := e.job.Into(e.ctx, []Album{a}, nil)
+	if err != nil || out[e.lib.ID][a.ID].Own != "Low Tide" {
+		t.Errorf("%v %v", out, err)
+	}
+}
+
 func TestTheSameSongOnAnotherAlbumIsNotThere(t *testing.T) {
 	e := newEnv(t)
 	same := tagged("One", "A", "Best Of", 1, "")

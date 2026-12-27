@@ -100,6 +100,7 @@
           <import-album-row
             :album="album"
             :library="library"
+            :tags="tags"
             :refused="refused[album.id]"
             :tickable="!!action"
             :ticked="ticked"
@@ -167,11 +168,13 @@ import {
   describeImportError,
   describeImportRefusal,
   importGroup,
+  isSearched,
   songsToTake,
   togetherWith,
   type ImportAlbum,
   type ImportFolder,
   type ImportGroup,
+  type ImportTags,
   type ImportTaken,
 } from '@/services/connect/importing'
 import { useImportingStore } from '@/stores/importing'
@@ -215,7 +218,7 @@ export default {
     return {
       chosen: '' as Tab | '',
       /** Where the tags of new albums come from. */
-      tags: 'musicbrainz',
+      tags: 'musicbrainz' as ImportTags,
       sending: false,
       stopping: false,
       /** Albums are being joined, or kept apart. */
@@ -297,7 +300,7 @@ export default {
           .flatMap(togetherWith),
       )
       for (const album of albums) {
-        const own = importGroup(album, this.library)
+        const own = importGroup(album, this.library, this.tags)
         if (!own) continue
         const key = asked.has(album.id) ? 'together' : own
         const group = groups.get(key)
@@ -352,7 +355,7 @@ export default {
     },
     /** New albums that wait for MusicBrainz before they can be added. */
     searching(): number {
-      return this.group === 'new' ? this.of.filter(this.isSearched).length : 0
+      return this.group === 'new' ? this.of.filter(this.isAwaited).length : 0
     },
     hint(): string {
       const { group, searching } = this
@@ -413,8 +416,8 @@ export default {
     open(tab: string): void {
       this.chosen = tab as Tab
     },
-    isSearched({ matching }: ImportAlbum): boolean {
-      return this.tags === 'musicbrainz' && (matching === 'waiting' || matching === 'unavailable')
+    isAwaited(album: ImportAlbum): boolean {
+      return this.tags === 'musicbrainz' && isSearched(album)
     },
     wordsOf({ artist, name, folder, folders = [folder] }: ImportAlbum): string {
       return [artist, name, ...folders].join(' ')
@@ -446,7 +449,7 @@ export default {
     /** What the button is for: those ticked, else all shown. */
     acting(picked: ImportAlbum[], shown: ImportAlbum[]): ImportAlbum[] {
       const albums = picked.length ? picked : shown
-      if (this.group === 'new') return albums.filter((album) => !this.isSearched(album))
+      if (this.group === 'new') return albums.filter((album) => !this.isAwaited(album))
       // Some are only there for the others, and the library has them.
       if (this.group === 'together') {
         return albums.filter((album) => songsToTake(album, this.library) > 0)

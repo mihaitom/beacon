@@ -1114,6 +1114,9 @@ export default {
       arriving: 'Ancora in arrivo',
       some: 'Uno nuovo, {there} già presenti | {n} nuovi, {there} già presenti',
       better: 'Un brano migliore | {n} brani migliori',
+      joins: 'Si aggiunge al tuo album «{name}»',
+      untagged:
+        'A un brano manca il titolo, l’artista o l’album | A {n} brani manca il titolo, l’artista o l’album',
     },
     searching:
       'Beacon ne sta ancora cercando uno su MusicBrainz; poi si potrà aggiungere. | Beacon ne sta ancora cercando {n} su MusicBrainz; poi si potranno aggiungere.',

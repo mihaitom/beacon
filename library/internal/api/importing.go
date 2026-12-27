@@ -53,12 +53,22 @@ type ImportAlbum struct {
 	// There is how many of its songs each library has, by the library's id.
 	There map[int64]int `json:"there"`
 	// Better is how many of those are of better quality here.
-	Better     map[int64]int `json:"better"`
-	Unreadable int           `json:"unreadable"`
+	Better map[int64]int `json:"better"`
+	// Into are the albums it would join, by the library's id, without those
+	// where it joins none.
+	Into       map[int64]ImportInto `json:"into"`
+	Unreadable int                  `json:"unreadable"`
 	// Untagged is how many name no title, artist or album.
 	Untagged int          `json:"untagged"`
 	Matching string       `json:"matching"`
 	Match    *ImportMatch `json:"match"`
+}
+
+// ImportInto are the names of the albums a library has that the songs would
+// join, with their own tags and with the match's; "" for none.
+type ImportInto struct {
+	Own     string `json:"own"`
+	Matched string `json:"matched"`
 }
 
 // ImportAkin is an album another may belong with.
@@ -140,8 +150,12 @@ func (s *Server) importStatus(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	into, err := s.imports.Into(r.Context(), st.Albums, present)
+	if err != nil {
+		return nil, err
+	}
 	for _, a := range st.Albums {
-		out.Albums = append(out.Albums, importAlbumOf(a, present))
+		out.Albums = append(out.Albums, importAlbumOf(a, present, into))
 	}
 	for _, t := range st.Taken {
 		album, err := s.store.AlbumAt(r.Context(), t.LibraryID, t.Path)
@@ -154,12 +168,12 @@ func (s *Server) importStatus(r *http.Request, _ *caller) (any, error) {
 	return out, nil
 }
 
-func importAlbumOf(a importing.Album, present map[int64]map[string]importing.There) ImportAlbum {
+func importAlbumOf(a importing.Album, present map[int64]map[string]importing.There, into map[int64]map[string]importing.Into) ImportAlbum {
 	songs := a.Songs()
 	out := ImportAlbum{ID: a.ID, Revision: a.Revision, Folder: a.Folder, Name: a.Name, Artist: a.Artist, Year: a.Year,
 		Songs: len(songs), Formats: []string{}, State: a.State, Done: a.Done, Total: a.Total, Error: a.Error, Detail: a.Detail,
 		Folders: append([]string{}, a.Folders...), Akin: []ImportAkin{},
-		There: map[int64]int{}, Better: map[int64]int{}, Matching: a.Matching, Untagged: a.Untagged()}
+		There: map[int64]int{}, Better: map[int64]int{}, Into: map[int64]ImportInto{}, Matching: a.Matching, Untagged: a.Untagged()}
 	for _, o := range a.Akin {
 		out.Akin = append(out.Akin, ImportAkin{ID: o.ID, Name: o.Name, Folder: o.Folder})
 	}
@@ -179,6 +193,11 @@ func importAlbumOf(a importing.Album, present map[int64]map[string]importing.The
 					out.Better[library]++
 				}
 			}
+		}
+	}
+	for library, albums := range into {
+		if i, joins := albums[a.ID]; joins {
+			out.Into[library] = ImportInto(i)
 		}
 	}
 	if m := a.Match; m != nil {
@@ -229,6 +248,10 @@ func (s *Server) importAlbum(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	into, err := s.imports.Into(r.Context(), []importing.Album{a}, present)
+	if err != nil {
+		return nil, err
+	}
 	files := []ImportFile{}
 	for _, song := range a.Songs() {
 		f := ImportFile{Format: song.Format, Bitrate: song.Bitrate, There: []ImportThere{}, TagFile: TagFile{ID: song.ID, AlbumID: a.ID, Path: song.Path, Revision: song.Revision,
@@ -249,7 +272,7 @@ func (s *Server) importAlbum(r *http.Request, _ *caller) (any, error) {
 	if a.Match != nil {
 		release = a.Match.Release
 	}
-	album := importAlbumOf(a, present)
+	album := importAlbumOf(a, present, into)
 	for i := range album.Akin {
 		album.Akin[i].Songs = s.akinSongs(album.Akin[i].ID)
 	}

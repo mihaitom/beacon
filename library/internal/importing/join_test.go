@@ -467,7 +467,11 @@ func (e *env) albums() map[string]string {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	return names
+	out := map[string]string{}
+	for id, a := range names {
+		out[id] = a.Name
+	}
+	return out
 }
 
 func TestAJoinedAlbumIsTakenInAsOne(t *testing.T) {

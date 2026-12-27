@@ -163,7 +163,7 @@ func TestAlbumsAreJoinedAndTakenApart(t *testing.T) {
 }
 
 func TestAnIncompleteAlbumIsNamedAsOne(t *testing.T) {
-	out := importAlbumOf(importing.Album{Match: &importing.Match{Release: json.RawMessage(`{"id": "r1"}`), Incomplete: true}}, nil)
+	out := importAlbumOf(importing.Album{Match: &importing.Match{Release: json.RawMessage(`{"id": "r1"}`), Incomplete: true}}, nil, nil)
 	if m := out.Match; m == nil || m.Clear || !m.Incomplete || m.Release != "r1" {
 		t.Errorf("%+v", m)
 	}

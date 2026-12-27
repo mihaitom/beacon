@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - A change you make during a scan waits for its turn and then begins by itself, instead of being refused
 - **Import new albums into Beacon's own library.** Mount a folder at `/import`, and Beacon tags what arrives there, names the files and moves them into your library once you confirm
   - Works for thousands of albums at once, for example to join two libraries
+  - Beacon says which albums are new, which join an album you have, and which need a look because MusicBrainz does not know them for sure
   - Better files can replace the ones you have, and favourites, playlists and plays stay
 - **Music on your speakers keeps playing while your media server restarts**, for example for an update. Without a speaker, Beacon waits about half a minute for the server instead of skipping the song
 - Tools > Duplicates also finds copies that sound the same but have other names, and marks WAV and AIFF files that another program damaged

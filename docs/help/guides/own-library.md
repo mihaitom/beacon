@@ -455,12 +455,12 @@ administrators:
    you select. Nothing is moved before you confirm. "Stop" leaves the albums
    that still wait in the import folder.
 
-New albums get the tags from MusicBrainz where everything fits, and otherwise
-keep their own. "Keep tags" leaves them all as they are, and then nothing has
-to wait for MusicBrainz, which takes hours for thousands of albums. Only an
-album whose files lack a title, artist or album name and that has no clear
-match needs a look. Open it to choose another edition or to edit its tags by
-hand. The headphones beside a song or an album play a short excerpt.
+New albums get the tags from MusicBrainz. One without a clear match there needs
+a look, and its row says why: open it to choose another edition or to edit its
+tags by hand, or add it as it is. "Keep tags" leaves all albums as they are,
+and then nothing has to wait for MusicBrainz, which takes hours for thousands of
+albums. Then only an album whose files lack a title, artist or album name needs
+a look. A row also says when the songs join an album you have already. The headphones beside a song or an album play a short excerpt.
 
 **Joining two libraries:** mount the second one at `/import`, choose "Keep
 tags" if its tags are fine, and add everything under "New". Then replace what is

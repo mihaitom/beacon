@@ -34,8 +34,10 @@ import {
   describeImportRefusal,
   importGroup,
   isJoined,
+  isSearched,
   songsToTake,
   type ImportAlbum,
+  type ImportTags,
 } from '@/services/connect/importing'
 import { formatSize } from '@/services/library/songFormat'
 
@@ -48,6 +50,8 @@ export default {
     album: { type: Object as PropType<ImportAlbum>, required: true },
     /** The library it would go to, 0 while that is not known. */
     library: { type: Number, required: true },
+    /** Where the tags of new albums come from. */
+    tags: { type: String as PropType<ImportTags>, default: 'musicbrainz' },
     /** Why it was refused just now. */
     refused: { type: String, default: '' },
     tickable: { type: Boolean, default: false },
@@ -78,14 +82,18 @@ export default {
     },
     /** What sets it apart from the others in its group. */
     state(): string {
-      const { album, library } = this
+      const { album, library, tags } = this
       const there = album.there[library] ?? 0
       const better = album.better[library] ?? 0
-      switch (importGroup(album, library)) {
+      switch (importGroup(album, library, tags)) {
         case 'new': {
           const n = songsToTake(album, library)
-          if (there) return this.$t('importing.state.some', { n: this.$n(n), there }, n)
-          return album.match?.incomplete ? this.doubts : ''
+          return this.together([
+            there ? this.$t('importing.state.some', { n: this.$n(n), there }, n) : '',
+            this.joins,
+            // Their own tags stay, whatever MusicBrainz says.
+            tags === 'own' ? this.unread : this.doubts,
+          ])
         }
         case 'better':
           return this.$t('importing.state.better', { n: this.$n(better) }, better)
@@ -93,22 +101,37 @@ export default {
         case 'together':
           return this.unread
         case 'check':
-          return this.doubts
+          return this.together([this.joins, this.untagged, this.doubts])
         case 'preparing':
           return this.$t(`importing.state.${album.state === 'reading' ? 'reading' : 'arriving'}`)
         default:
           return ''
       }
     },
+    /** The library's album it becomes a part of. */
+    joins(): string {
+      const { album, library, tags } = this
+      const into = album.into?.[library]
+      const { clear, incomplete } = album.match ?? {}
+      // Not known before MusicBrainz has answered.
+      if (tags === 'musicbrainz' && isSearched(album)) return ''
+      const name = tags === 'musicbrainz' && (clear || incomplete) ? into?.matched : into?.own
+      return name ? this.$t('importing.state.joins', { name }) : ''
+    },
+    untagged(): string {
+      const { untagged } = this.album
+      if (!untagged) return ''
+      return this.$t('importing.state.untagged', { n: this.$n(untagged) }, untagged)
+    },
     doubts(): string {
       const { matching, match } = this.album
       const lines =
-        matching === 'found'
+        matching === 'found' && !match?.clear
           ? (match?.doubts ?? []).map(({ kind, have, of }) =>
               this.$t(`importing.doubt.${kind}`, { have: this.$n(have), of: this.$n(of) }, have),
             )
           : [this.$t(`importing.matching.${matching}`)]
-      return [...lines, this.unread].filter(Boolean).join(' · ')
+      return this.together([...lines, this.unread])
     },
     unread(): string {
       const { unreadable } = this.album
@@ -123,6 +146,9 @@ export default {
   },
   methods: {
     waitingAlbumSongs,
+    together(lines: string[]): string {
+      return lines.filter(Boolean).join(' · ')
+    },
   },
 }
 </script>
