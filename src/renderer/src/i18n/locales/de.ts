@@ -654,7 +654,8 @@ export default {
         clear:
           'Diese Treffer sind sicher, auch wenn bei manchen Alben Songs fehlen. Geschrieben wird erst, wenn du es bestätigst.',
         join: 'Teile eines Albums, die MusicBrainz zusammen gefunden hat. Sie bekommen dieselben Albumangaben, auch wo jetzt andere stehen. Rückgängig machen trennt sie wieder.',
-        check: 'Öffne ein Album, um es zu prüfen, oder wähle aus, was trotzdem passt.',
+        check:
+          'Klapp ein Album auf, um zu sehen, was dagegen spricht, oder wähle aus, was trotzdem passt.',
         failed: 'Der Grund steht beim Album.',
         searching: 'Beacon sucht sie der Reihe nach.',
         unchanged: 'Diese Alben haben schon alles.',
@@ -724,6 +725,14 @@ export default {
         title: 'Abgleich verwerfen?',
         text: 'Die Ergebnisse verschwinden. Geschriebene Tags bleiben, wie sie sind.',
       },
+      yours: 'Dein Album',
+      match: 'Bei MusicBrainz',
+      noMatch: 'Nichts Passendes gefunden',
+      matchUnread: 'Der Treffer ließ sich nicht laden',
+      against: 'Was dagegen spricht',
+      changes: 'Würde sich ändern: {fields}',
+      openPage: 'Album prüfen',
+      moreReasons: 'ein weiterer Grund | {n} weitere Gründe',
     },
     rename: {
       menu: 'Dateien umbenennen',
@@ -3471,7 +3480,12 @@ export default {
       now: 'Jetzt',
       there: 'Vorschlag',
       goes: 'Kommt auf',
-      has: 'Dort ist der Song schon',
+      room: {
+        free: 'Der Platz ist dort frei',
+        freeTrack: 'Titel {track} ist dort noch frei',
+        taken: 'Der Platz ist dort schon besetzt',
+        takenTrack: 'Titel {track} ist dort schon besetzt',
+      },
       tracks: '{n} von {of} Songs da',
       openAlbum: 'Album öffnen',
       openCheck: 'Klangprüfung öffnen',

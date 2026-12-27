@@ -22,10 +22,11 @@
         <dd class="sort-places__about">
           <span class="sort-places__album">{{ target.albumArtist }} - {{ target.album }}</span>
           <span class="text-body-small text-medium-emphasis">{{ aboutOf(target) }}</span>
-          <span v-if="song.why === 'there'" class="text-body-small">
-            {{ $t('tools.sort.has') }}
+          <span class="text-body-small sort-places__verdict">
+            <v-icon :icon="taken ? 'mdi-information-outline' : 'mdi-check'" size="16" />
+            {{ room }}
           </span>
-          <span v-else-if="suggested" class="text-body-small">{{ difference }}</span>
+          <span v-if="suggested && !taken" class="text-body-small">{{ difference }}</span>
         </dd>
       </template>
       <template v-else-if="alone">
@@ -86,6 +87,19 @@ export default {
       return this.$t(`tools.sort.fits.${what}`, {
         length: formatDuration(now?.length ?? 0) ?? '',
         yours: formatDuration(duration) ?? '',
+      })
+    },
+    taken(): boolean {
+      return this.song.why === 'there'
+    },
+    /** Whether its track there is free. */
+    room(): string {
+      const what = this.taken ? 'taken' : 'free'
+      const [disc, before] = this.target?.at ?? []
+      if (typeof before !== 'number') return this.$t(`tools.sort.room.${what}`)
+      const track = String(before + 1)
+      return this.$t(`tools.sort.room.${what}Track`, {
+        track: (disc ?? 1) > 1 ? `${disc}-${track}` : track,
       })
     },
     difference(): string {

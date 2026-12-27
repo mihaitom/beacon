@@ -1,24 +1,17 @@
 <template>
-  <div class="sort-song">
-    <div class="sort-song__head">
-      <button type="button" class="sort-song__open" :aria-expanded="open" @click="open = !open">
-        <span class="sort-song__cover">
-          <cover-art v-if="song.coverArt" :cover-art-id="song.coverArt" :size="44" />
-          <v-icon v-else icon="mdi-music-note" size="20" />
-        </span>
-        <span class="sort-song__text">
-          <span class="sort-song__name">{{ song.artist }} - {{ song.title }}</span>
-          <span class="text-body-small text-medium-emphasis">{{ line }}</span>
-        </span>
-        <span
-          class="text-body-small sort-song__state"
-          :class="refusal ? 'text-error' : 'text-medium-emphasis'"
-          :role="refusal ? 'alert' : undefined"
-        >
-          {{ refusal || state }}
-        </span>
-        <v-icon :icon="open ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="20" />
-      </button>
+  <work-row
+    :name="`${song.artist} - ${song.title}`"
+    :line="line"
+    :state="state"
+    :refusal="refusal"
+    expandable
+    :open="open"
+    @toggle="open = !open"
+  >
+    <template v-if="song.coverArt" #cover>
+      <cover-art :cover-art-id="song.coverArt" :size="44" />
+    </template>
+    <template #action>
       <div v-if="deciding" class="sort-song__buttons">
         <v-btn
           variant="text"
@@ -52,9 +45,9 @@
       >
         {{ $t('tools.sort.decide') }}
       </v-btn>
-    </div>
-    <sort-places v-if="open" :song="song" :alone-name="aloneName" class="sort-song__places" />
-  </div>
+    </template>
+    <template #details><sort-places :song="song" :alone-name="aloneName" /></template>
+  </work-row>
 </template>
 
 <script lang="ts">
@@ -63,13 +56,14 @@ import CoverArt from '@/components/library/CoverArt.vue'
 import type { SortSong } from '@/services/connect/artistSort'
 import { sortDifference, sortGroupOf } from '@/services/library/artistSorting'
 import SortPlaces from './SortPlaces.vue'
+import WorkRow from './WorkRow.vue'
 
 /** A song of a sorting that does not move by itself: what there is to know in
  * a few words, on a click where it is and where it could go, and the choice
  * where there is one. */
 export default {
   name: 'SortSongRow',
-  components: { CoverArt, SortPlaces },
+  components: { CoverArt, SortPlaces, WorkRow },
   props: {
     song: { type: Object as PropType<SortSong>, required: true },
     /** What the album of those out on compilations only is called. */
@@ -118,88 +112,9 @@ export default {
 </script>
 
 <style scoped>
-.sort-song {
-  /* Not a border: the panel's edge clips it under the last row. */
-  box-shadow: 0 1px var(--beacon-hairline);
-}
-
-.sort-song__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0 8px;
-  min-height: 64px;
-  padding-inline: 18px;
-}
-
-.sort-song__head:hover {
-  background: var(--beacon-hover);
-}
-
-.sort-song__open {
-  display: flex;
-  flex: 1 1 420px;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-  padding: 8px 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.sort-song__open:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: -2px;
-}
-
-.sort-song__cover {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: rgba(var(--v-theme-on-surface), 0.06);
-  color: rgba(var(--v-theme-on-surface), 0.35);
-}
-
-.sort-song__text {
-  display: flex;
-  flex: 1 1 50%;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.sort-song__text > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sort-song__name {
-  font-weight: 600;
-}
-
-.sort-song__state {
-  flex: 0 1 auto;
-  max-width: 50%;
-  text-align: end;
-  overflow-wrap: anywhere;
-}
-
 .sort-song__buttons {
   display: flex;
   flex: none;
   gap: 4px;
-}
-
-.sort-song__places {
-  padding: 4px 18px 18px 76px;
 }
 </style>

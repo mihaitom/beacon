@@ -4,7 +4,9 @@
     :line="line"
     :state="state"
     :refusal="refusal"
-    :to="page"
+    expandable
+    :open="open"
+    @toggle="opened = open ? '' : album.id"
     :tickable="tickable"
     :ticked="ticked"
     @tick="$emit('tick', $event)"
@@ -29,6 +31,9 @@
         @click="$emit('split')"
       />
     </template>
+    <template #details>
+      <tag-bulk-details :album="album" :mode="mode" :page="page" :reasons="against" />
+    </template>
   </work-row>
 </template>
 
@@ -49,15 +54,19 @@ import {
 import { describeAkin } from '@/services/connect/importing'
 import { tagFieldLabel } from '@/services/connect/tagging'
 import { groupsOf } from '@/services/library/tagEditing'
+import TagBulkDetails from './TagBulkDetails.vue'
 import WorkRow from './WorkRow.vue'
 
 /** More of them say no more. */
 const FIELDS_NAMED = 3
 
+/** Doubts, those that rather mean another album first. */
+const WEIGHTS = ['sound', 'lengths', 'pairs', 'extra', 'missing', 'score']
+
 /** One album of the run: what would change, or what speaks against it. */
 export default {
   name: 'TagBulkRow',
-  components: { CoverArt, PreviewButton, WorkRow },
+  components: { CoverArt, PreviewButton, TagBulkDetails, WorkRow },
   props: {
     album: { type: Object as PropType<BulkAlbum>, required: true },
     mode: { type: String as PropType<BulkMode>, required: true },
@@ -67,7 +76,14 @@ export default {
     busy: { type: Boolean, default: false },
   },
   emits: { tick: (on: boolean) => typeof on === 'boolean', split: () => true },
+  data() {
+    /** The album that is open: the list puts another one into the row. */
+    return { opened: '' }
+  },
   computed: {
+    open(): boolean {
+      return this.opened === this.album.id
+    },
     page(): RouteLocationRaw {
       const { album, mode } = this
       // Once written they are one album, and the others are gone.
@@ -107,7 +123,7 @@ export default {
         case 'join':
           return this.changes
         case 'check':
-          return this.doubts
+          return this.gist
         case 'searching':
           return album.state === 'unavailable' ? this.$t('importing.matching.unavailable') : ''
         case 'written':
@@ -140,20 +156,27 @@ export default {
       return isUnheardOf(this.album) ? this.$t('tagging.bulk.listen.unknown') : ''
     },
     reasons(): string[] {
-      return this.album.doubts.map(({ kind, have, of }) =>
+      const weight = (kind: string): number => WEIGHTS.indexOf(kind)
+      const doubts = [...this.album.doubts].sort((a, b) => weight(a.kind) - weight(b.kind))
+      return doubts.map(({ kind, have, of }) =>
         this.$t(`importing.doubt.${kind}`, { have: this.$n(have), of: this.$n(of) }, have),
       )
     },
-    doubts(): string {
+    /** All that speaks against it, what weighs most first. */
+    against(): string[] {
       return [
+        this.album[this.mode].regroups ? this.$t('tagging.bulk.regroups') : '',
         describeAkin(this.album.akin, this.$t),
         ...this.reasons,
-        this.album[this.mode].regroups ? this.$t('tagging.bulk.regroups') : '',
         this.unheardOf,
         this.locked,
-      ]
-        .filter(Boolean)
-        .join(' · ')
+      ].filter(Boolean)
+    },
+    gist(): string {
+      const [first = '', ...others] = this.against
+      return others.length
+        ? `${first} · ${this.$t('tagging.bulk.moreReasons', { n: this.$n(others.length) }, others.length)}`
+        : first
     },
     locked(): string {
       const { locked } = this.album

@@ -645,7 +645,8 @@ export default {
         clear:
           'Ces résultats sont sûrs, même s’il manque des morceaux à certains albums. Rien n’est écrit avant ta confirmation.',
         join: 'Des parties d’un album que MusicBrainz a trouvées ensemble. Elles reçoivent les mêmes informations d’album, même là où il y en a d’autres. Annuler les sépare à nouveau.',
-        check: 'Ouvre un album pour le vérifier, ou sélectionne ceux qui conviennent quand même.',
+        check:
+          'Déplie un album pour voir ce qui parle contre, ou sélectionne ceux qui conviennent quand même.',
         failed: 'La raison est indiquée à côté de l’album.',
         searching: 'Beacon les recherche l’un après l’autre.',
         unchanged: 'Ces albums ont déjà tout.',
@@ -714,6 +715,14 @@ export default {
         title: 'Abandonner les résultats ?',
         text: 'Les résultats disparaissent. Les tags déjà écrits restent tels quels.',
       },
+      yours: 'Ton album',
+      match: 'Sur MusicBrainz',
+      noMatch: 'Rien trouvé qui corresponde',
+      matchUnread: 'Le résultat n’a pas pu être lu',
+      against: 'Ce qui parle contre',
+      changes: 'Changerait : {fields}',
+      openPage: 'Vérifier l’album',
+      moreReasons: 'une autre raison | {n} autres raisons',
     },
     rename: {
       menu: 'Renommer les fichiers',
@@ -3473,7 +3482,12 @@ export default {
       now: 'Actuellement',
       there: 'Suggestion',
       goes: 'Va sur',
-      has: 'Le titre y est déjà',
+      room: {
+        free: 'Sa place y est libre',
+        freeTrack: 'La piste {track} y est libre',
+        taken: 'Sa place y est déjà prise',
+        takenTrack: 'La piste {track} y est déjà prise',
+      },
       tracks: '{n} titres sur {of} présents',
       openAlbum: 'Ouvrir l’album',
       openCheck: 'Ouvrir la vérification par le son',

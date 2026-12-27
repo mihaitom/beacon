@@ -9,12 +9,17 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { bulkAlbum, bulkRun, effect } from '@/services/connect/__tests__/bulkFixtures'
-import type { BulkAlbum, BulkRun } from '@/services/connect/tagBulk'
+import { getBulkRelease, type BulkAlbum, type BulkRun } from '@/services/connect/tagBulk'
 import { useAuthStore } from '@/stores/auth'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import TagBulkRow from '@/components/tools/TagBulkRow.vue'
 import { useLibraryStore } from '@/stores/library'
 import TagBulkView from '../TagBulkView.vue'
+
+vi.mock('@/services/connect/tagBulk', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/tagBulk')>()),
+  getBulkRelease: vi.fn(),
+}))
 
 const vuetify = createVuetify({ components, directives })
 const t = i18n.global.t
@@ -60,6 +65,7 @@ const open = (group: string) =>
     .find((chip) => chip.text().startsWith(t(`tagging.bulk.groups.${group}`)))!
     .trigger('click')
     .then(flushPromises)
+const expand = () => wrapper.find('.work-row__album').trigger('click').then(flushPromises)
 const tick = (name: string) =>
   wrapper.find(`input[aria-label="${t('importing.pick', { name })}"]`).setValue(true)
 
@@ -69,6 +75,7 @@ beforeEach(() => {
   const store = useTagBulkStore()
   store.watch = vi.fn()
   store.unwatch = vi.fn()
+  vi.mocked(getBulkRelease).mockReset().mockResolvedValue(null)
   for (const call of Object.values(calls)) call.mockReset().mockResolvedValue(undefined)
   Object.assign(store, calls)
   router = createRouter({
@@ -224,6 +231,50 @@ describe('writing', () => {
   })
 })
 
+describe('an album opened', () => {
+  const doubts = [
+    { kind: 'score' as const, have: 65, of: 100 },
+    { kind: 'pairs' as const, have: 10, of: 11 },
+  ]
+  const said = ({ kind, have, of }: (typeof doubts)[number]) =>
+    t(`importing.doubt.${kind}`, { have: String(have), of: String(of) }, have)
+
+  it('shows the match and all that speaks against it, closed only what weighs most', async () => {
+    vi.mocked(getBulkRelease).mockResolvedValue({
+      title: 'The Match',
+      artist: 'Band',
+      date: '1999-01-01',
+      types: ['Album'],
+      formats: 'CD',
+      trackCount: 13,
+    } as never)
+    await show([bulkAlbum('a', { clear: false, doubts })])
+    expect(wrapper.text()).toContain(said(doubts[1]!))
+    expect(wrapper.text()).not.toContain(said(doubts[0]!))
+    expect(getBulkRelease).not.toHaveBeenCalled()
+    await expand()
+    expect(getBulkRelease).toHaveBeenCalledWith('a')
+    expect(wrapper.text()).toContain('The Match')
+    expect(wrapper.text()).toContain(said(doubts[0]!))
+  })
+
+  it('closes for the next one that takes its row', async () => {
+    await show([bulkAlbum('a', { clear: false, doubts }), bulkAlbum('b', { clear: false, doubts })])
+    await expand()
+    expect(wrapper.find('.bulk-details').exists()).toBe(true)
+    useTagBulkStore().run = bulkRun([bulkAlbum('b', { clear: false, doubts })])
+    await flushPromises()
+    expect(wrapper.find('.bulk-details').exists()).toBe(false)
+  })
+
+  it('says when the match cannot be read', async () => {
+    vi.mocked(getBulkRelease).mockRejectedValue(new Error('gone'))
+    await show([bulkAlbum('a', { clear: false, doubts })])
+    await expand()
+    expect(wrapper.text()).toContain(t('tagging.bulk.matchUnread'))
+  })
+})
+
 describe('parts of one album', () => {
   const part = (id: string) => ({ id, name: id, artist: '', coverArt: '', songs: 5 })
   const joined = bulkAlbum('j', { joins: true, parts: [part('j'), part('k')] })
@@ -276,7 +327,8 @@ describe('parts of one album', () => {
 
   it('are opened together', async () => {
     await show([joined])
-    await wrapper.find('.work-row__album').trigger('click')
+    await expand()
+    await wrapper.find('.bulk-details a').trigger('click')
     await flushPromises()
     const { params, query } = router.currentRoute.value
     expect([params.id, query.with]).toEqual(['j', ['k']])

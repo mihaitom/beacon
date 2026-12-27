@@ -29,6 +29,8 @@ export interface SortTarget {
   /** Its tracks, and how many of them the library has already. */
   of: number
   have: number
+  /** Its disc, and how many tracks come before it there, where known. */
+  at?: [number | null, number | null] | null
 }
 
 export type SortWhy =

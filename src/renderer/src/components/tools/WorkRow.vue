@@ -1,32 +1,40 @@
 <template>
-  <div class="work-row">
-    <v-checkbox-btn
-      v-if="tickable"
-      :model-value="ticked"
-      :aria-label="$t('importing.pick', { name })"
-      color="primary"
-      density="compact"
-      class="work-row__tick"
-      @update:model-value="$emit('tick', !!$event)"
-    />
-    <component :is="to ? 'router-link' : 'div'" v-bind="to ? { to } : {}" class="work-row__album">
-      <span class="work-row__cover"
-        ><slot name="cover"><v-icon icon="mdi-music-note" size="20" /></slot
-      ></span>
-      <span class="work-row__text">
-        <span class="work-row__name">{{ name }}</span>
-        <span class="text-body-small text-medium-emphasis">{{ line }}</span>
-      </span>
-      <span
-        class="text-body-small work-row__state"
-        :class="refusal ? 'text-error' : 'text-medium-emphasis'"
-        :role="refusal ? 'alert' : undefined"
+  <div class="work-row" :class="{ 'work-row--tickable': tickable }">
+    <div class="work-row__main">
+      <v-checkbox-btn
+        v-if="tickable"
+        :model-value="ticked"
+        :aria-label="$t('importing.pick', { name })"
+        color="primary"
+        density="compact"
+        class="work-row__tick"
+        @update:model-value="$emit('tick', !!$event)"
+      />
+      <component
+        :is="expandable ? 'button' : to ? 'router-link' : 'div'"
+        v-bind="main"
+        class="work-row__album"
+        @click="expandable && $emit('toggle')"
       >
-        {{ refusal || state }}
-      </span>
-      <v-icon v-if="to" icon="mdi-chevron-right" size="20" class="work-row__open" />
-    </component>
-    <slot name="action" />
+        <span class="work-row__cover"
+          ><slot name="cover"><v-icon icon="mdi-music-note" size="20" /></slot
+        ></span>
+        <span class="work-row__text">
+          <span class="work-row__name">{{ name }}</span>
+          <span class="text-body-small text-medium-emphasis">{{ line }}</span>
+        </span>
+        <span
+          class="text-body-small work-row__state"
+          :class="refusal ? 'text-error' : 'text-medium-emphasis'"
+          :role="refusal ? 'alert' : undefined"
+        >
+          {{ refusal || state }}
+        </span>
+        <v-icon v-if="icon" :icon="icon" size="20" class="work-row__open" />
+      </component>
+      <slot name="action" />
+    </div>
+    <div v-if="expandable && open" class="work-row__details"><slot name="details" /></div>
   </div>
 </template>
 
@@ -47,25 +55,50 @@ export default {
     refusal: { type: String, default: '' },
     /** Its page; without one the row leads nowhere. */
     to: { type: Object as PropType<RouteLocationRaw | null>, default: null },
+    /** A click opens the row (`details`) instead of leading to its page. */
+    expandable: { type: Boolean, default: false },
+    open: { type: Boolean, default: false },
     tickable: { type: Boolean, default: false },
     ticked: { type: Boolean, default: false },
   },
-  emits: { tick: (on: boolean) => typeof on === 'boolean' },
+  emits: { tick: (on: boolean) => typeof on === 'boolean', toggle: () => true },
+  computed: {
+    main(): Record<string, unknown> {
+      if (this.expandable) return { type: 'button', 'aria-expanded': this.open }
+      return this.to ? { to: this.to } : {}
+    },
+    icon(): string {
+      if (this.expandable) return this.open ? 'mdi-chevron-up' : 'mdi-chevron-down'
+      return this.to ? 'mdi-chevron-right' : ''
+    },
+  },
 }
 </script>
 
 <style scoped>
 .work-row {
+  /* Not a border: the panel's edge clips it under the last row. */
+  box-shadow: 0 1px var(--beacon-hairline);
+}
+
+.work-row__main {
   display: flex;
   align-items: center;
   gap: 4px;
   min-height: 64px;
   padding-inline: 12px 18px;
-  /* Not a border: the panel's edge clips it under the last row. */
-  box-shadow: 0 1px var(--beacon-hairline);
 }
 
-.work-row:hover {
+.work-row__details {
+  /* Below the name. */
+  padding: 4px 18px 18px 76px;
+}
+
+.work-row--tickable .work-row__details {
+  padding-inline-start: 108px;
+}
+
+.work-row__main:hover {
   background: var(--beacon-hover);
 }
 
@@ -79,8 +112,12 @@ export default {
   align-items: center;
   gap: 14px;
   min-width: 0;
-  padding-block: 8px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
   color: inherit;
+  font: inherit;
+  text-align: start;
   text-decoration: none;
 }
 

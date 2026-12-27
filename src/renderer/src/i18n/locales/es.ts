@@ -644,7 +644,8 @@ export default {
         clear:
           'Estas coincidencias son seguras, aunque a algunos álbumes les falten canciones. No se escribe nada hasta que lo confirmes.',
         join: 'Partes de un álbum que MusicBrainz encontró juntas. Reciben los mismos datos del álbum, también donde ahora hay otros. Al deshacerlo se vuelven a separar.',
-        check: 'Abre un álbum para revisarlo o selecciona los que son correctos de todos modos.',
+        check:
+          'Despliega un álbum para ver qué habla en contra o selecciona los que son correctos de todos modos.',
         failed: 'El motivo aparece junto al álbum.',
         searching: 'Beacon los busca uno tras otro.',
         unchanged: 'Estos álbumes ya lo tienen todo.',
@@ -714,6 +715,14 @@ export default {
         title: '¿Descartar los resultados?',
         text: 'Los resultados desaparecen. Las etiquetas ya escritas se quedan como están.',
       },
+      yours: 'Tu álbum',
+      match: 'En MusicBrainz',
+      noMatch: 'No se encontró nada que encaje',
+      matchUnread: 'No se pudo leer el resultado',
+      against: 'Lo que habla en contra',
+      changes: 'Cambiaría: {fields}',
+      openPage: 'Revisar álbum',
+      moreReasons: 'un motivo más | {n} motivos más',
     },
     rename: {
       menu: 'Renombrar archivos',
@@ -3461,7 +3470,12 @@ export default {
       now: 'Ahora',
       there: 'Sugerencia',
       goes: 'Va a',
-      has: 'La canción ya está allí',
+      room: {
+        free: 'Su lugar allí está libre',
+        freeTrack: 'La pista {track} está libre allí',
+        taken: 'Su lugar allí ya está ocupado',
+        takenTrack: 'La pista {track} ya está ocupada allí',
+      },
       tracks: '{n} de {of} canciones presentes',
       openAlbum: 'Abrir álbum',
       openCheck: 'Abrir la comprobación por sonido',

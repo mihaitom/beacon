@@ -645,7 +645,8 @@ export default {
         clear:
           'Queste corrispondenze sono sicure, anche se ad alcuni album mancano brani. Non viene scritto nulla prima della tua conferma.',
         join: 'Parti di un album che MusicBrainz ha trovato insieme. Ricevono gli stessi dati dell’album, anche dove ora ce ne sono altri. Annullando si separano di nuovo.',
-        check: 'Apri un album per controllarlo, o seleziona quelli che vanno bene comunque.',
+        check:
+          'Espandi un album per vedere cosa parla contro, o seleziona quelli che vanno bene comunque.',
         failed: 'Il motivo è accanto all’album.',
         searching: 'Beacon li cerca uno dopo l’altro.',
         unchanged: 'Questi album hanno già tutto.',
@@ -713,6 +714,14 @@ export default {
         title: 'Scartare i risultati?',
         text: 'I risultati spariscono. I tag già scritti restano come sono.',
       },
+      yours: 'Il tuo album',
+      match: 'Su MusicBrainz',
+      noMatch: 'Non è stato trovato nulla di adatto',
+      matchUnread: 'Impossibile leggere il risultato',
+      against: 'Cosa parla contro',
+      changes: 'Cambierebbe: {fields}',
+      openPage: 'Controlla album',
+      moreReasons: 'un altro motivo | altri {n} motivi',
     },
     rename: {
       menu: 'Rinomina i file',
@@ -3451,7 +3460,12 @@ export default {
       now: 'Ora',
       there: 'Suggerimento',
       goes: 'Va su',
-      has: 'Il brano è già lì',
+      room: {
+        free: 'Il suo posto lì è libero',
+        freeTrack: 'La traccia {track} lì è libera',
+        taken: 'Il suo posto lì è già occupato',
+        takenTrack: 'La traccia {track} lì è già occupata',
+      },
       tracks: '{n} brani su {of} presenti',
       openAlbum: 'Apri album',
       openCheck: 'Apri il controllo del suono',

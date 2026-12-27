@@ -184,7 +184,7 @@ describe('SortArtistView', () => {
 
   it('leads from a song that sounds like another to the sound check', async () => {
     await show(sortRun([song('Home', { why: 'strange', to: undefined })]))
-    await wrapper.find('.sort-song__open').trigger('click')
+    await wrapper.find('.work-row__album').trigger('click')
     expect(wrapper.find('.sort-places a').attributes('href')).toBe('/tools/tags/sound')
   })
 
@@ -252,9 +252,20 @@ describe('SortArtistView', () => {
     const maybe = target('Homework')
     await show(sortRun([song('Around', { why: 'best', to: undefined, maybe, now, fits })]))
     expect(wrapper.text()).not.toContain(t(`tools.sort.fits.${said}`))
-    await wrapper.find('.sort-song__open').trigger('click')
+    await wrapper.find('.work-row__album').trigger('click')
     expect(wrapper.text()).toContain(t(`tools.sort.fits.${said}`))
     expect(wrapper.find('.sort-places').text()).toContain('Patsy - Homework')
+  })
+
+  it.each([
+    ['moves', 'free'],
+    ['there', 'taken'],
+  ] as const)('says whether the track there is free: %s', async (why, room) => {
+    await show(sortRun([song('Crazy', { why, to: target('Showcase', { at: [2, 4] }) })]))
+    await wrapper.find(why === 'moves' ? '.sort-album__open' : '.work-row__album').trigger('click')
+    if (why === 'moves') await wrapper.find('.sort-album__songs button').trigger('click')
+    const said = t(`tools.sort.room.${room}Track`, { track: '2-5' })
+    expect(wrapper.find('.sort-places').text()).toContain(said)
   })
 
   it('offers no undo for what nothing was written into', async () => {
@@ -295,10 +306,10 @@ describe('SortArtistView', () => {
     )
     await show(sortRun(songs))
     await open('stays')
-    const before = wrapper.findAll('.sort-song').length
+    const before = wrapper.findAll('.work-row').length
     expect(before).toBeLessThan(450)
     await click(many('more', 450 - before))
-    expect(wrapper.findAll('.sort-song').length).toBeGreaterThan(before)
+    expect(wrapper.findAll('.work-row').length).toBeGreaterThan(before)
   })
 
   it('is not for an account that may not write tags', async () => {

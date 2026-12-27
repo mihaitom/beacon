@@ -638,7 +638,8 @@ export default {
         clear:
           'These matches are sure, even where songs of an album are missing. Nothing is written before you confirm.',
         join: 'Parts of one album that MusicBrainz found together. They get the same album details, also where they have others now. Undoing it separates them again.',
-        check: 'Open an album to check it, or select those that are right anyway.',
+        check:
+          'Expand an album to see what speaks against it, or select those that are right anyway.',
         failed: 'The reason is beside each album.',
         searching: 'Beacon looks them up one after the other.',
         unchanged: 'These albums have everything already.',
@@ -706,6 +707,14 @@ export default {
         title: 'Discard the results?',
         text: 'The results disappear. Tags already written stay as they are.',
       },
+      yours: 'Your album',
+      match: 'At MusicBrainz',
+      noMatch: 'Nothing that fits was found',
+      matchUnread: 'The match could not be read',
+      against: 'What speaks against it',
+      changes: 'Would change: {fields}',
+      openPage: 'Check album',
+      moreReasons: 'one more reason | {n} more reasons',
     },
     rename: {
       menu: 'Rename files',
@@ -3410,7 +3419,12 @@ export default {
       now: 'Now',
       there: 'Suggestion',
       goes: 'Goes to',
-      has: 'The song is there already',
+      room: {
+        free: 'Its place there is free',
+        freeTrack: 'Track {track} is free there',
+        taken: 'Its place there is taken',
+        takenTrack: 'Track {track} is taken there already',
+      },
       tracks: '{n} of {of} songs there',
       openAlbum: 'Open album',
       openCheck: 'Open sound check',
