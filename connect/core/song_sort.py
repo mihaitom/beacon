@@ -571,6 +571,8 @@ def _other_versions(song: Song, recordings: list[dict], preferences: Preferences
 
 # One song's move frees the track for the next; long chains are rare.
 _ROUNDS = 10
+# From here on an album is more there than not.
+_MOSTLY = 0.5
 
 
 class _Sorting:
@@ -807,11 +809,14 @@ class _Sorting:
             then = self.staying[release] + gains(release)
             known = self.releases[release]
             group = self.editions[song_match._group(known)]
+            second = any(self.staying[other] > 0 for other in group if other != release)
             return (
+                # The start of an album that is there already comes last of all.
+                second and self.share(release, then) < _MOSTLY,
                 # A song goes to an album rather than fill up a single.
                 (self.kind(known)[1], _is_single(known), self.kind(known)[2]),
                 # Another edition only for what the first does not have.
-                any(self.staying[other] > 0 for other in group if other != release),
+                second,
                 # Four of four before eight of twelve, but not two of two
                 # before eleven of twelve.
                 -then * self.share(release, then) ** 2,

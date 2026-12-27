@@ -674,6 +674,35 @@ class TestAfresh:
         songs = {1: (8, [bootleg, album(7)]), 2: (8, [bootleg])}
         assert self.afresh(songs) == {1: uid(7), 2: "best"}
 
+    def test_a_second_copy_starts_no_other_edition(self):
+        def edition(n):
+            return album(n, of=10, group=500)
+
+        def out(*more):
+            on = [track(r, 1) for r in (edition(8), edition(9), *more)]
+            songs = [Song(id, uid(8), 200, (uid(1),)) for id in "ab"]
+            shelves = {uid(8): Shelf({"a", "b"})}
+            recordings = {uid(1): recording(1, *on)}
+            places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
+            return {p.option["release"] for p in places if p.why is Why.MOVES}
+
+        assert out(best_of(7)) == {uid(7)}
+        assert out(single(6)) == {uid(6)}
+        # With nowhere else to go it does.
+        assert out() == {uid(9)}
+
+    def test_a_second_edition_mostly_there_stays_whole(self):
+        def edition(n):
+            return album(n, of=4, group=500)
+
+        # Everything twice, on two editions, and all of it on a best-of too.
+        on = {n: [track(r, n) for r in (edition(8), edition(9), best_of(7))] for n in range(1, 5)}
+        songs = [Song(f"{r}-{n}", uid(r), 200, (uid(n),)) for n in on for r in (8, 9)]
+        shelves = {uid(r): Shelf({f"{r}-{n}" for n in on}) for r in (8, 9)}
+        recordings = {uid(n): recording(n, *releases) for n, releases in on.items()}
+        places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
+        assert {p.why for p in places} == {Why.BEST}
+
     def test_compilations_as_the_settings_say(self):
         songs = {n: (1, [sampler(1, of=4), album(n + 10, of=10)]) for n in range(1, 5)}
         assert self.afresh(songs) == {n: uid(n + 10) for n in songs}
