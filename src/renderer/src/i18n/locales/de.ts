@@ -2633,6 +2633,12 @@ export default {
     sourceRadio: 'Mix rund um einen Künstler',
     sourceMyTop: 'Meine meistgehörten',
     sourceRecommended: 'Für mich empfohlen',
+    sourceMine: 'Meine Playlists und die für mich erstellten',
+    sourcePlaylist: 'Eine ListenBrainz-Playlist',
+    playlistSearch: 'Name der Playlist',
+    playlistPlaceholder: 'rock, trip hop… oder ein Link',
+    playlistHint: 'Suchen mit der Eingabetaste. ListenBrainz braucht etwa 20 Sekunden.',
+    noPlaylists: 'Keine Playlists gefunden',
     username: 'ListenBrainz-Benutzername',
     usernameHint: 'Dein öffentlicher ListenBrainz-Name. Kein Passwort nötig.',
     period: 'Zeitraum',
@@ -2972,9 +2978,9 @@ export default {
       listenbrainz: {
         name: 'ListenBrainz',
         purpose:
-          'Ähnliche Künstler für „Neue Künstler entdecken“ vorschlagen und eine Playlist aus ListenBrainz-Charts, den Top-Titeln eines Künstlers, einem Mix rund um einen Künstler oder deinem eigenen Hörverlauf füllen.',
+          'Ähnliche Künstler für „Neue Künstler entdecken“ vorschlagen und eine Playlist aus ListenBrainz-Charts, den Top-Titeln eines Künstlers, einem Mix rund um einen Künstler, deinem eigenen Hörverlauf oder einer öffentlichen Playlist füllen.',
         sends:
-          'Für ähnliche Künstler die MusicBrainz-Kennungen der Ausgangskünstler. Für den Playlist-Baukasten das, wonach du gefragt hast - einen Künstlernamen oder den eingegebenen öffentlichen ListenBrainz-Namen. Nichts aus deiner Bibliothek wird gesendet; der Abgleich passiert auf deinem Gerät. Für das Hörjahr auf der Statistikseite wird außerdem einmalig dein öffentliches Hörprotokoll des letzten Jahres gelesen.',
+          'Für ähnliche Künstler die MusicBrainz-Kennungen der Ausgangskünstler. Für den Playlist-Baukasten das, wonach du gefragt hast - einen Künstlernamen, die Suchwörter für Playlists oder den eingegebenen öffentlichen ListenBrainz-Namen. Nichts aus deiner Bibliothek wird gesendet; der Abgleich passiert auf deinem Gerät. Für das Hörjahr auf der Statistikseite wird außerdem einmalig dein öffentliches Hörprotokoll des letzten Jahres gelesen.',
       },
       acoustid: {
         name: 'AcoustID',

@@ -797,3 +797,101 @@ async def test_musicbrainz_being_busy_is_not_an_unknown_artist():
         with pytest.raises(listenbrainz.ListenbrainzError) as e:
             await listenbrainz.get_artist_radio("A", 10)
     assert not e.value.not_found
+
+
+# ── playlists ────────────────────────────────────────────────────────────────
+
+_MBID = "2202f93b-c2fa-486f-8c68-7b993d6946ca"
+
+
+def _jspf(title: str, mbid: str = _MBID, **more) -> dict:
+    return {
+        "playlist": {
+            "identifier": f"https://listenbrainz.org/playlist/{mbid}",
+            "title": title,
+            "creator": "rob",
+            "date": "2026-08-30",
+            **more,
+        }
+    }
+
+
+def test_playlists_are_searched_by_name(client):
+    with _patch_request(200, {"playlists": [_jspf("Trip Hop"), {"playlist": None}]}) as request:
+        resp = client.get("/listenbrainz/playlists", params={"q": " trip hop "})
+    assert resp.json()["playlists"] == [
+        {"id": _MBID, "title": "Trip Hop", "owner": "rob", "changed": "2026-08-30"}
+    ]
+    assert request.await_args.kwargs["params"]["query"] == "trip hop"
+    # A search takes longer than any other request may.
+    assert request.await_args.kwargs["timeout"] > 30
+
+
+def test_a_search_listenbrainz_would_refuse_is_not_sent(client):
+    with _patch_request(400) as request:
+        assert client.get("/listenbrainz/playlists", params={"q": "ab"}).json() == {"playlists": []}
+    request.assert_not_awaited()
+
+
+@pytest.mark.parametrize("tail", ["", "/", "?x=1"])
+def test_a_pasted_link_is_that_playlist(client, tail):
+    with _patch_request(200, _jspf("Mine")) as request:
+        link = f"https://listenbrainz.org/playlist/{_MBID}{tail}"
+        resp = client.get("/listenbrainz/playlists", params={"q": link})
+    assert [p["title"] for p in resp.json()["playlists"]] == ["Mine"]
+    assert request.await_args.args[1].endswith(f"/1/playlist/{_MBID}")
+
+
+def test_a_users_playlists_start_with_those_made_for_them(client):
+    async def answer(method, path, **kwargs):
+        made_for = path.endswith("/createdfor")
+        return _response(200, {"playlists": [_jspf("Weekly Jams" if made_for else "My own")]})
+
+    with patch.object(listenbrainz._client, "request", AsyncMock(side_effect=answer)) as request:
+        resp = client.get("/listenbrainz/playlists", params={"username": "a/b"})
+    assert [p["title"] for p in resp.json()["playlists"]] == ["Weekly Jams", "My own"]
+    assert all("/1/user/a%2Fb/playlists" in call.args[1] for call in request.await_args_list)
+
+
+def test_a_playlists_tracks_come_in_its_order(client):
+    tracks = [
+        {
+            "title": "Blurred",
+            "creator": "Kiasmos",
+            "album": "Blurred",
+            "duration": 305000,
+            "identifier": ["https://musicbrainz.org/recording/rec-1"],
+            "extension": {
+                "https://musicbrainz.org/doc/jspf#track": {
+                    "additional_metadata": {"caa_id": 7, "caa_release_mbid": "rel"}
+                }
+            },
+        },
+        {"title": "Nobody's"},
+        {"title": "Particles", "creator": "Ólafur Arnalds"},
+    ]
+    with _patch_request(200, _jspf("Jams", track=tracks)):
+        resp = client.get("/listenbrainz/songs", params={"op": "playlist", "playlist": _MBID})
+    first, second = resp.json()["tracks"]
+    assert first == {
+        "title": "Blurred",
+        "artist": "Kiasmos",
+        "mbid": "rec-1",
+        "album": "Blurred",
+        "coverArtUrl": "https://coverartarchive.org/release/rel/7-250.jpg",
+        "duration": 305,
+    }
+    assert second["title"] == "Particles"
+
+
+def test_a_playlist_that_is_gone_is_a_404_that_says_so(client):
+    with _patch_request(404):
+        resp = client.get("/listenbrainz/songs", params={"op": "playlist", "playlist": _MBID})
+    assert resp.status_code == 404
+    assert "playlist" in resp.json()["detail"]
+
+
+@pytest.mark.parametrize("playlist", [None, "../user/rob"])
+def test_the_playlist_op_needs_a_playlist_id(client, playlist):
+    params = {"op": "playlist"} | ({"playlist": playlist} if playlist else {})
+    assert client.get("/listenbrainz/songs", params=params).status_code == 422

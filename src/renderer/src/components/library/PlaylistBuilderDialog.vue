@@ -18,7 +18,7 @@
       <v-card-text>
         <!-- Step 1: what to fetch. Stays mounted behind the result list so
          - going back doesn't lose what was typed. -->
-        <div v-if="step === 'form'" class="form">
+        <div v-show="step === 'form'" class="form">
           <segmented-control
             v-model="source"
             :options="providerOptions"
@@ -92,7 +92,7 @@
           <!-- A search box that starts out listing Deezer's popular
            - playlists, and takes a pasted Deezer link as well as a name. -->
           <v-autocomplete
-            v-if="op === 'playlist'"
+            v-if="source === 'deezer' && op === 'playlist'"
             v-model="deezerPlaylist"
             :search="playlistQuery"
             :items="playlistOptions"
@@ -128,6 +128,17 @@
               </v-list-item>
             </template>
           </v-autocomplete>
+
+          <listenbrainz-playlist-picker
+            v-if="source === 'listenbrainz' && op === 'playlist'"
+            v-model="lbFoundPlaylist"
+          />
+          <listenbrainz-playlist-picker
+            v-if="source === 'listenbrainz' && op === 'mine'"
+            v-model="lbMyPlaylist"
+            v-model:username="username"
+            mine
+          />
 
           <!-- The seed is picked from the library rather than typed, so
            - what the service is asked about is always a song this server
@@ -218,7 +229,7 @@
         </div>
 
         <!-- Step 2: what the library turned out to have. -->
-        <div v-else class="result">
+        <div v-if="step === 'result'" class="result">
           <div v-if="busy" class="progress">
             <p class="progress__label text-medium-emphasis">{{ progressLabel }}</p>
             <v-progress-linear
@@ -460,6 +471,7 @@ import { useLibraryStore } from '@/stores/library'
 import CoverArt from './CoverArt.vue'
 import SongContextMenu from './SongContextMenu.vue'
 import LibrarySongPicker from './LibrarySongPicker.vue'
+import ListenbrainzPlaylistPicker from './ListenbrainzPlaylistPicker.vue'
 import { serverOf } from '@/services/serverIds'
 import { ConnectApiError } from '@/services/connect/http'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
@@ -477,7 +489,7 @@ import { getLocale } from '@/i18n'
 import { findPreview } from '@/services/connect/previews'
 import { previewSong } from '@/services/playback/preview'
 import { previewHeardByGuests } from '@/services/playback/previewAvailability'
-import type { ListenbrainzPeriod } from '@/services/connect/listenbrainz'
+import type { ListenbrainzPeriod, ListenbrainzPlaylist } from '@/services/connect/listenbrainz'
 import { matchedSongs, playlistSongIds, type ResolvedTrack } from '@/services/library/trackMatcher'
 import {
   GENRE_SUGGESTIONS,
@@ -485,6 +497,7 @@ import {
   PROVIDER_NAMES,
   canSearch,
   defaultName,
+  isPlaylistOp,
   loadProvider,
   maxLimit,
   opsFor,
@@ -516,7 +529,13 @@ import { copyToClipboard } from '@/services/clipboard'
  */
 export default {
   name: 'PlaylistBuilderDialog',
-  components: { CoverArt, LibrarySongPicker, SegmentedControl, SongContextMenu },
+  components: {
+    CoverArt,
+    LibrarySongPicker,
+    ListenbrainzPlaylistPicker,
+    SegmentedControl,
+    SongContextMenu,
+  },
   data() {
     return {
       GENRE_SUGGESTIONS,
@@ -562,6 +581,10 @@ export default {
       previewLoadingIndex: -1,
       /** Rows Deezer has no preview for, so their button says so. */
       noPreview: [] as number[],
+      // One each, so that switching between the two does not send a pick
+      // that is not on screen.
+      lbFoundPlaylist: null as ListenbrainzPlaylist | null,
+      lbMyPlaylist: null as ListenbrainzPlaylist | null,
       username: '',
       lbPeriod: 'month' as ListenbrainzPeriod,
       limit: 50,
@@ -639,7 +662,7 @@ export default {
       return this.source === 'audiomuse'
     },
     showLimit(): boolean {
-      return this.op !== 'playlist'
+      return !isPlaylistOp(this.op)
     },
     moodItems(): { title: string; value: string }[] {
       return MOODS.filter((mood) => this.sonicMoods.includes(mood)).map((mood) => ({
@@ -710,6 +733,7 @@ export default {
         limit: this.shownLimit,
         deezerGenre: this.deezerGenre,
         deezerPlaylist: this.deezerPlaylist,
+        listenbrainzPlaylist: this.op === 'mine' ? this.lbMyPlaylist : this.lbFoundPlaylist,
         chartCountry: this.chartCountry,
         tag: this.tag,
         artist: this.artist,
@@ -779,10 +803,8 @@ export default {
     },
   },
   watch: {
-    /** The picker is not empty before anything is typed: it opens on
-     * Deezer's popular playlists. */
-    op(op: BuilderOp) {
-      if (op === 'playlist' && !this.playlistOptions.length) void this.searchPlaylists()
+    op() {
+      this.showPopularPlaylists()
     },
     /** Switching service keeps what was typed but drops what the new one
      * cannot do, and brings in that service's own username. */
@@ -793,6 +815,7 @@ export default {
       }
       if (source === 'listenbrainz') this.username = this.listenbrainzStore.username
       if (source === 'deezer') void this.loadDeezerGenres()
+      this.showPopularPlaylists()
       if (source === 'audiomuse') void this.loadSonicLists()
       saveProvider(source)
     },
@@ -824,6 +847,8 @@ export default {
       this.seedSong = null
       this.pathEnd = null
       this.deezerPlaylist = null
+      this.lbFoundPlaylist = null
+      this.lbMyPlaylist = null
       this.playlistQuery = ''
       this.updateMode = 'append'
       this.username = this.source === 'listenbrainz' ? this.listenbrainzStore.username : ''
@@ -861,6 +886,12 @@ export default {
       } finally {
         this.deezerGenresLoading = false
       }
+    },
+
+    /** Deezer's playlist picker is not empty before anything is typed. */
+    showPopularPlaylists(): void {
+      if (this.source !== 'deezer' || this.op !== 'playlist') return
+      if (!this.playlistOptions.length) void this.searchPlaylists()
     },
 
     /** Same pattern as the song picker (LibrarySongPicker): typing over a picked playlist

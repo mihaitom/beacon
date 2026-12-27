@@ -2576,6 +2576,12 @@ export default {
     sourceRadio: 'Mix around an artist',
     sourceMyTop: 'My most listened',
     sourceRecommended: 'Recommended for me',
+    sourceMine: 'My playlists, and those made for me',
+    sourcePlaylist: 'A ListenBrainz playlist',
+    playlistSearch: 'Name of the playlist',
+    playlistPlaceholder: 'rock, trip hop… or a link',
+    playlistHint: 'Press Enter to search. ListenBrainz takes about 20 seconds.',
+    noPlaylists: 'No playlists found',
     username: 'ListenBrainz username',
     usernameHint: 'Your public ListenBrainz name. No password needed.',
     period: 'Period',
@@ -2915,9 +2921,9 @@ export default {
       listenbrainz: {
         name: 'ListenBrainz',
         purpose:
-          'Suggesting similar artists for "New artists to explore", and filling a playlist from ListenBrainz charts, an artist\'s top recordings, a mix around an artist or your own listening history.',
+          'Suggesting similar artists for "New artists to explore", and filling a playlist from ListenBrainz charts, an artist\'s top recordings, a mix around an artist, your own listening history or a public playlist.',
         sends:
-          'For similar artists, the MusicBrainz ids of the artists being started from. For the playlist builder, what you asked for - an artist name, or the public ListenBrainz name you entered. Nothing about your library is sent; the matching happens on your own device. To fill the listening year on the Stats page, your public listens of the past year are also read once.',
+          'For similar artists, the MusicBrainz ids of the artists being started from. For the playlist builder, what you asked for - an artist name, the words you search playlists with, or the public ListenBrainz name you entered. Nothing about your library is sent; the matching happens on your own device. To fill the listening year on the Stats page, your public listens of the past year are also read once.',
       },
       acoustid: {
         name: 'AcoustID',

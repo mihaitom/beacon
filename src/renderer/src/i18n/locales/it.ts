@@ -2610,6 +2610,12 @@ export default {
     sourceRadio: 'Mix attorno a un artista',
     sourceMyTop: 'I miei più ascoltati',
     sourceRecommended: 'Consigliati per me',
+    sourceMine: 'Le mie playlist e quelle create per me',
+    sourcePlaylist: 'Una playlist di ListenBrainz',
+    playlistSearch: 'Nome della playlist',
+    playlistPlaceholder: 'rock, trip hop… o un link',
+    playlistHint: 'Premi Invio per cercare. ListenBrainz impiega circa 20 secondi.',
+    noPlaylists: 'Nessuna playlist trovata',
     username: 'Nome utente ListenBrainz',
     usernameHint: 'Il tuo nome pubblico su ListenBrainz. Nessuna password richiesta.',
     period: 'Periodo',
@@ -2950,9 +2956,9 @@ export default {
       listenbrainz: {
         name: 'ListenBrainz',
         purpose:
-          'Proporre artisti simili per "Nuovi artisti da scoprire" e riempire una playlist dalle classifiche di ListenBrainz, dai brani più ascoltati di un artista, da un mix attorno a un artista o dalla tua cronologia di ascolto.',
+          'Proporre artisti simili per "Nuovi artisti da scoprire" e riempire una playlist dalle classifiche di ListenBrainz, dai brani più ascoltati di un artista, da un mix attorno a un artista, dalla tua cronologia di ascolto o da una playlist pubblica.',
         sends:
-          "Per gli artisti simili, gli identificatori MusicBrainz degli artisti di partenza. Per il generatore di playlist, ciò che hai chiesto - un nome di artista o il nome pubblico ListenBrainz che hai inserito. Nulla della tua libreria viene inviato; la corrispondenza avviene sul tuo dispositivo. Per completare l'anno di ascolti nella pagina delle statistiche, i tuoi ascolti pubblici dell'ultimo anno vengono anche letti una volta.",
+          "Per gli artisti simili, gli identificatori MusicBrainz degli artisti di partenza. Per il generatore di playlist, ciò che hai chiesto - un nome di artista, le parole con cui cerchi le playlist o il nome pubblico ListenBrainz che hai inserito. Nulla della tua libreria viene inviato; la corrispondenza avviene sul tuo dispositivo. Per completare l'anno di ascolti nella pagina delle statistiche, i tuoi ascolti pubblici dell'ultimo anno vengono anche letti una volta.",
       },
       acoustid: {
         name: 'AcoustID',

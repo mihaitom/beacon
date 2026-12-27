@@ -2627,6 +2627,12 @@ export default {
     sourceRadio: 'Mix autour d’un artiste',
     sourceMyTop: 'Mes plus écoutés',
     sourceRecommended: 'Recommandé pour moi',
+    sourceMine: 'Mes playlists et celles créées pour moi',
+    sourcePlaylist: 'Une playlist ListenBrainz',
+    playlistSearch: 'Nom de la playlist',
+    playlistPlaceholder: 'rock, trip hop… ou un lien',
+    playlistHint: 'Appuyez sur Entrée pour chercher. ListenBrainz met environ 20 secondes.',
+    noPlaylists: 'Aucune playlist trouvée',
     username: 'Nom d’utilisateur ListenBrainz',
     usernameHint: 'Votre nom public ListenBrainz. Aucun mot de passe requis.',
     period: 'Période',
@@ -2970,9 +2976,9 @@ export default {
       listenbrainz: {
         name: 'ListenBrainz',
         purpose:
-          "Proposer des artistes similaires pour « Nouveaux artistes à découvrir » et remplir une playlist à partir des classements ListenBrainz, des meilleurs titres d'un artiste, d'un mix autour d'un artiste ou de votre propre historique d'écoute.",
+          "Proposer des artistes similaires pour « Nouveaux artistes à découvrir » et remplir une playlist à partir des classements ListenBrainz, des meilleurs titres d'un artiste, d'un mix autour d'un artiste, de votre propre historique d'écoute ou d'une playlist publique.",
         sends:
-          "Pour les artistes similaires, les identifiants MusicBrainz des artistes de départ. Pour le générateur de playlists, ce que vous avez demandé - un nom d'artiste ou le nom public ListenBrainz que vous avez saisi. Rien de votre bibliothèque n'est envoyé ; la correspondance se fait sur votre appareil. Pour compléter l'année d'écoute de la page Statistiques, tes écoutes publiques de la dernière année sont aussi lues une fois.",
+          "Pour les artistes similaires, les identifiants MusicBrainz des artistes de départ. Pour le générateur de playlists, ce que vous avez demandé - un nom d'artiste, les mots de votre recherche de playlists ou le nom public ListenBrainz que vous avez saisi. Rien de votre bibliothèque n'est envoyé ; la correspondance se fait sur votre appareil. Pour compléter l'année d'écoute de la page Statistiques, tes écoutes publiques de la dernière année sont aussi lues une fois.",
       },
       acoustid: {
         name: 'AcoustID',

@@ -2616,6 +2616,12 @@ export default {
     sourceRadio: 'Mezcla en torno a un artista',
     sourceMyTop: 'Lo que más escucho',
     sourceRecommended: 'Recomendado para mí',
+    sourceMine: 'Mis listas y las creadas para mí',
+    sourcePlaylist: 'Una lista de ListenBrainz',
+    playlistSearch: 'Nombre de la lista',
+    playlistPlaceholder: 'rock, trip hop… o un enlace',
+    playlistHint: 'Pulsa Intro para buscar. ListenBrainz tarda unos 20 segundos.',
+    noPlaylists: 'No se han encontrado listas',
     username: 'Usuario de ListenBrainz',
     usernameHint: 'Tu nombre público de ListenBrainz. No hace falta contraseña.',
     period: 'Periodo',
@@ -2956,9 +2962,9 @@ export default {
       listenbrainz: {
         name: 'ListenBrainz',
         purpose:
-          'Sugerir artistas similares para "Descubrir nuevos artistas" y rellenar una lista con las listas de ListenBrainz, los mejores temas de un artista, una mezcla en torno a un artista o tu propio historial de escucha.',
+          'Sugerir artistas similares para "Descubrir nuevos artistas" y rellenar una lista con las listas de ListenBrainz, los mejores temas de un artista, una mezcla en torno a un artista, tu propio historial de escucha o una lista pública.',
         sends:
-          'Para artistas similares, los identificadores de MusicBrainz de los artistas de partida. Para el generador de listas, lo que has pedido: un nombre de artista o el nombre público de ListenBrainz que has introducido. No se envía nada de tu biblioteca; la coincidencia se hace en tu dispositivo. Para completar el año de escucha de la página de estadísticas, también se leen una vez tus escuchas públicas del último año.',
+          'Para artistas similares, los identificadores de MusicBrainz de los artistas de partida. Para el generador de listas, lo que has pedido: un nombre de artista, las palabras con las que buscas listas o el nombre público de ListenBrainz que has introducido. No se envía nada de tu biblioteca; la coincidencia se hace en tu dispositivo. Para completar el año de escucha de la página de estadísticas, también se leen una vez tus escuchas públicas del último año.',
       },
       acoustid: {
         name: 'AcoustID',

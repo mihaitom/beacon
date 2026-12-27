@@ -25,6 +25,7 @@ function query(overrides: Partial<BuilderQuery> = {}): BuilderQuery {
     limit: 50,
     deezerGenre: 0,
     deezerPlaylist: null,
+    listenbrainzPlaylist: null,
     chartCountry: 'DE',
     tag: '',
     artist: '',
@@ -281,8 +282,9 @@ describe('defaultName', () => {
 
 describe('opsFor', () => {
   it('offers only what each service can build from', () => {
-    // Playlists are Deezer's, a listening history ListenBrainz's.
-    expect(opsFor('listenbrainz').map((option) => option.value)).not.toContain('playlist')
+    // Apple Music has nothing but its charts, a listening history is
+    // ListenBrainz's.
+    expect(opsFor('appleMusic').map((option) => option.value)).not.toContain('playlist')
     expect(opsFor('deezer').map((option) => option.value)).not.toContain('mytop')
   })
 })
@@ -320,4 +322,24 @@ describe('the Apple Music chart', () => {
     await fetchServiceTracks(chart)
     expect(getChart).toHaveBeenCalledWith('JP', 70)
   })
+})
+
+describe('a ListenBrainz playlist', () => {
+  const picked = { id: 'pl-1', title: 'Weekly Jams', owner: 'listenbrainz', changed: '' }
+
+  it.each(['playlist', 'mine'] as const)(
+    'is fetched by its id once one is picked, and names the result (%s)',
+    async (op) => {
+      const getTracks = vi.spyOn(listenbrainzApi, 'getListenbrainzTracks').mockResolvedValue([])
+      const search = query({ source: 'listenbrainz', op })
+      expect(canSearch(search, 0)).toBe(false)
+      const ready = { ...search, listenbrainzPlaylist: picked }
+      expect(canSearch(ready, 0)).toBe(true)
+      await fetchServiceTracks(ready)
+      expect(getTracks).toHaveBeenCalledWith(
+        expect.objectContaining({ op: 'playlist', playlist: 'pl-1' }),
+      )
+      expect(defaultName(ready, t, [], 'en')).toBe('Weekly Jams')
+    },
+  )
 })

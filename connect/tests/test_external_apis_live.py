@@ -208,6 +208,18 @@ async def test_listenbrainz_artist_top():
     assert tracks
 
 
+async def test_listenbrainz_playlists():
+    # The account of ListenBrainz's own lead, which always has some.
+    playlists = await listenbrainz.get_user_playlists("rob")
+    assert playlists and playlists[0]["title"]
+    assert await listenbrainz.get_playlist_tracks(playlists[0]["id"])
+
+
+async def test_listenbrainz_playlist_search():
+    found = await listenbrainz.search_playlists("trip hop")
+    assert found and all(p["id"] and p["title"] for p in found)
+
+
 # --- fanart.tv ---------------------------------------------------------------
 
 

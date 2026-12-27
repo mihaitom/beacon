@@ -20,6 +20,7 @@ import {
   getListenbrainzTracks,
   type ListenbrainzOp,
   type ListenbrainzPeriod,
+  type ListenbrainzPlaylist,
 } from '@/services/connect/listenbrainz'
 import { resolveTracks, type NamedTrack, type ResolvedTrack } from '@/services/library/trackMatcher'
 import { pickSoundsLikeYouSeeds } from '@/services/library/soundsLikeYou'
@@ -33,7 +34,9 @@ import type { Song } from '@/types/library'
 export type BuilderSource = 'deezer' | 'listenbrainz' | 'appleMusic' | 'audiomuse'
 export type AudioMuseOp =
   'mood' | 'theme' | 'describe' | 'similar' | 'discovery' | 'path' | 'soundsLikeYou'
-export type BuilderOp = ListenbrainzOp | DeezerOp | AudioMuseOp
+/** 'mine' is a ListenBrainz playlist too, picked from a user's instead of
+ * searched for. */
+export type BuilderOp = ListenbrainzOp | DeezerOp | AudioMuseOp | 'mine'
 
 // The same draw as Home's "Sounds like you": a blend of all the most
 // played songs averages out into the library's middle.
@@ -141,12 +144,20 @@ const OPS: Record<BuilderSource, KeyedOption<BuilderOp>[]> = {
     { value: 'radio', key: 'listenbrainz.sourceRadio' },
     { value: 'mytop', key: 'listenbrainz.sourceMyTop' },
     { value: 'recommended', key: 'listenbrainz.sourceRecommended' },
+    { value: 'mine', key: 'listenbrainz.sourceMine' },
+    { value: 'playlist', key: 'listenbrainz.sourcePlaylist' },
   ],
 }
 
 /** What a service can build from, first one being the default. */
 export function opsFor(source: BuilderSource): KeyedOption<BuilderOp>[] {
   return OPS[source]
+}
+
+/** Whether the op is a playlist, which is matched whole: it has no track
+ * count to pick. */
+export function isPlaylistOp(op: BuilderOp): boolean {
+  return op === 'playlist' || op === 'mine'
 }
 
 /** The most songs a service can be asked for. */
@@ -174,6 +185,8 @@ export interface BuilderQuery {
   /** Deezer's chart genre; 0 is the overall chart. */
   deezerGenre: number
   deezerPlaylist: DeezerPlaylist | null
+  /** The one picked for the current op. */
+  listenbrainzPlaylist: ListenbrainzPlaylist | null
   /** The country of Apple Music's chart. */
   chartCountry: string
   tag: string
@@ -203,6 +216,7 @@ export function canSearch(query: BuilderQuery, playedSongs: number): boolean {
     if (op === 'soundsLikeYou') return playedSongs > 0
   }
   if (query.source === 'appleMusic') return !!query.chartCountry
+  if (query.source === 'listenbrainz' && isPlaylistOp(op)) return !!query.listenbrainzPlaylist
   if (op === 'genre') return !!query.tag.trim()
   if (op === 'artist' || op === 'radio') return !!query.artist.trim()
   if (op === 'playlist') return !!query.deezerPlaylist
@@ -262,12 +276,13 @@ export function fetchServiceTracks(query: BuilderQuery): Promise<NamedTrack[]> {
   }
   if (query.source === 'appleMusic') return getAppleChart(query.chartCountry, query.limit)
   return getListenbrainzTracks({
-    op: query.op as ListenbrainzOp,
+    op: isPlaylistOp(query.op) ? 'playlist' : (query.op as ListenbrainzOp),
     limit: query.limit,
     tag: query.tag.trim(),
     artist,
     username: query.username.trim(),
     period: query.lbPeriod,
+    playlist: isPlaylistOp(query.op) ? query.listenbrainzPlaylist?.id : undefined,
   })
 }
 
@@ -353,6 +368,7 @@ export function defaultName(
       ? t('deezer.nameGenreCharts', { genre: genre.name })
       : t('deezer.nameCharts')
   }
+  if (isPlaylistOp(op)) return query.listenbrainzPlaylist?.title ?? ''
   if (op === 'genre') return t('listenbrainz.nameGenre', { tag: query.tag.trim() })
   if (op === 'artist') return t('listenbrainz.nameArtist', { artist })
   if (op === 'radio') return t('listenbrainz.nameRadio', { artist })
