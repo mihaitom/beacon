@@ -756,6 +756,7 @@ sorted apart.
   before the one with all. Here a file may be of another length than its track,
   as it is where it was: "Stay" with 340 seconds instead of 210 was all that
   kept a second "Guetta Blaster". Over 250 artists that made 26 albums fewer.
+  Never into an unofficial edition, or onto a track said to be another version.
   What is left is a second file of a song, or a single with other versions.
 - Everything anew leaves no bootleg by half: where one of its songs has no other
   place, it counts for the others on it like any release (2026-12-27).
