@@ -315,7 +315,7 @@ describe('TagSongsView', () => {
 
   it('finds a song by its name where nobody knows its sound', async () => {
     const typed = songOf([optionOf('r9', 'Typed')], { song: 'Artist - Typed', entries: 0 })
-    vi.mocked(searchSong).mockResolvedValue([typed])
+    vi.mocked(searchSong).mockResolvedValue({ songs: [typed], musicbrainz: true })
     await open()
     await show(2)
     const [artist, title] = detail().findAll('input')
@@ -334,6 +334,22 @@ describe('TagSongsView', () => {
     await show(0)
     await show(2)
     await click('Album r9', detail())
+    expect(saveButton(2)).toBeDefined()
+  })
+
+  it.each([true, false])('says when only the shops answered (%s)', async (musicbrainz) => {
+    const typed = songOf([{ ...optionOf('deezer:9', 'Typed'), source: 'deezer' }], {
+      song: 'Artist - Typed',
+      entries: 0,
+    })
+    vi.mocked(searchSong).mockResolvedValue({ songs: [typed], musicbrainz })
+    await open()
+    await show(2)
+    await detail().find('form').trigger('submit')
+    await flushPromises()
+    expect(detail().text()).toContain(t('tagging.single.from.deezer'))
+    expect(detail().text().includes(t('tagging.single.onlyShops'))).toBe(!musicbrainz)
+    await click('Album deezer:9', detail())
     expect(saveButton(2)).toBeDefined()
   })
 

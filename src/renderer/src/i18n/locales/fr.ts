@@ -900,6 +900,9 @@ export default {
       not_found: 'Cela n’est plus dans la bibliothèque.',
       release_not_found: 'MusicBrainz ne connaît pas cette édition.',
       musicbrainz_unreachable: 'MusicBrainz est injoignable. Réessayez dans un instant.',
+      shop_unreachable:
+        'La boutique d’où vient cet album est injoignable. Réessayez dans un instant.',
+      shop_release_gone: 'La boutique n’a plus cet album. Choisissez-en un autre.',
       cover_unreachable: 'Les services de pochettes sont injoignables. Réessayez dans un instant.',
       cover_left:
         'Les tags sont écrits, il ne manque que la pochette : les services de pochettes étaient injoignables.',
@@ -989,6 +992,9 @@ export default {
       whichAlbum: 'De quel album ?',
       entries: '{n} entrée sur {total} chez AcoustID | {n} entrées sur {total} chez AcoustID',
       byName: 'Trouvé par son nom',
+      from: { deezer: 'De Deezer', itunes: 'De l’iTunes Store' },
+      onlyShops:
+        'MusicBrainz est injoignable. Ces résultats viennent de Deezer et de l’iTunes Store ; relancez la recherche plus tard pour en voir plus.',
       completes: 'Complète votre album',
       double: 'Déjà présent',
       twice: 'Déjà présent, il y sera ensuite en double : {file}',
@@ -3072,16 +3078,16 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          "Recherche une photo et une page d'artiste pour un artiste suggéré, ainsi que pour la page d'artiste que vous avez ouverte, que les recommandations soient activées ou non, et remplit une playlist avec les classements Deezer, les top titres ou le mix d'un artiste, ou une playlist Deezer, et joue des extraits de 30 secondes d'un titre dans le générateur de playlists ou des meilleurs titres d'un artiste suggéré ou de l'artiste dont la page est ouverte. Sur la page d'un album, trouve son édition Deezer pour montrer les titres qui manquent à votre bibliothèque, avec leurs extraits. Sur une nouvelle installation, ses classements fournissent aussi les artistes pour les images derrière la page de connexion. Fournit aussi la pochette d’un album dont un administrateur compare les tags avec MusicBrainz, quand Cover Art Archive n’en a pas.",
+          "Recherche une photo et une page d'artiste pour un artiste suggéré, ainsi que pour la page d'artiste que vous avez ouverte, que les recommandations soient activées ou non, et remplit une playlist avec les classements Deezer, les top titres ou le mix d'un artiste, ou une playlist Deezer, et joue des extraits de 30 secondes d'un titre dans le générateur de playlists ou des meilleurs titres d'un artiste suggéré ou de l'artiste dont la page est ouverte. Sur la page d'un album, trouve son édition Deezer pour montrer les titres qui manquent à votre bibliothèque, avec leurs extraits. Sur une nouvelle installation, ses classements fournissent aussi les artistes pour les images derrière la page de connexion. Fournit aussi la pochette d’un album dont un administrateur compare les tags avec MusicBrainz, quand Cover Art Archive n’en a pas. Trouve aussi un morceau qu’un administrateur cherche par artiste et titre pour corriger ses tags, et en fournit les tags et la pochette s’il est choisi.",
         sends:
-          "Le nom de l'artiste recherché : un artiste suggéré, celui dont vous avez ouvert la page, ou celui demandé au générateur de playlists, et ce que vous tapez dans sa recherche de playlists. Pour un classement, seulement le genre ; Deezer déduit le pays de l'emplacement du serveur de Beacon. Pour un extrait, l'artiste et le titre ; le serveur de Beacon récupère lui-même l'extrait et le lit comme n'importe quel titre, Deezer ne voit donc pas cet appareil. Pour les titres manquants d'un album, l'artiste et le titre de l'album. Pour une telle pochette, l’artiste et le titre de l’album.",
+          "Le nom de l'artiste recherché : un artiste suggéré, celui dont vous avez ouvert la page, ou celui demandé au générateur de playlists, et ce que vous tapez dans sa recherche de playlists. Pour un classement, seulement le genre ; Deezer déduit le pays de l'emplacement du serveur de Beacon. Pour un extrait, l'artiste et le titre ; le serveur de Beacon récupère lui-même l'extrait et le lit comme n'importe quel titre, Deezer ne voit donc pas cet appareil. Pour les titres manquants d'un album, l'artiste et le titre de l'album. Pour une telle pochette, l’artiste et le titre de l’album. Pour un morceau dont les tags sont à corriger, l’artiste et le titre saisis.",
       },
       itunes: {
         name: 'Apple Music, iTunes',
         purpose:
-          'Le classement d’un pays sur Apple Music dans le générateur de playlists. Aussi trouver et lire les extraits de 30 secondes quand Deezer n’en a plus : d’un titre dans le générateur de playlists, des titres phares d’un artiste et des titres manquants d’un album, avec la liste des titres de celui-ci. Fournit aussi la pochette d’un album dont un administrateur compare les tags avec MusicBrainz, quand ni Cover Art Archive ni Deezer n’en ont.',
+          'Le classement d’un pays sur Apple Music dans le générateur de playlists. Aussi trouver et lire les extraits de 30 secondes quand Deezer n’en a plus : d’un titre dans le générateur de playlists, des titres phares d’un artiste et des titres manquants d’un album, avec la liste des titres de celui-ci. Fournit aussi la pochette d’un album dont un administrateur compare les tags avec MusicBrainz, quand ni Cover Art Archive ni Deezer n’en ont. Trouve aussi un morceau qu’un administrateur cherche par artiste et titre pour corriger ses tags, et en fournit les tags et la pochette s’il est choisi.',
         sends:
-          'Pour le classement, uniquement le pays choisi. Pour un extrait, l’artiste et le titre du morceau, le nom de l’artiste ou l’artiste et le titre de l’album, ainsi que le pays correspondant à la langue de votre appareil. Le serveur de Beacon interroge Apple et récupère l’extrait lui-même : Apple ne voit pas cet appareil, sauf si vous ouvrez le lien vers l’iTunes Store. Pour une telle pochette, l’artiste et le titre de l’album et le même pays.',
+          'Pour le classement, uniquement le pays choisi. Pour un extrait, l’artiste et le titre du morceau, le nom de l’artiste ou l’artiste et le titre de l’album, ainsi que le pays correspondant à la langue de votre appareil. Le serveur de Beacon interroge Apple et récupère l’extrait lui-même : Apple ne voit pas cet appareil, sauf si vous ouvrez le lien vers l’iTunes Store. Pour une telle pochette, l’artiste et le titre de l’album et le même pays. Pour un morceau dont les tags sont à corriger, l’artiste et le titre saisis et le même pays.',
       },
       commons: {
         name: 'Wikimedia Commons',

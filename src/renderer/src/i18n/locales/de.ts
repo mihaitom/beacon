@@ -916,6 +916,9 @@ export default {
       release_not_found: 'MusicBrainz kennt diese Veröffentlichung nicht.',
       musicbrainz_unreachable:
         'MusicBrainz ist nicht erreichbar. Bitte gleich noch einmal versuchen.',
+      shop_unreachable:
+        'Der Shop, aus dem dieses Album stammt, ist nicht erreichbar. Bitte gleich noch einmal versuchen.',
+      shop_release_gone: 'Der Shop hat dieses Album nicht mehr. Bitte wähle ein anderes.',
       cover_unreachable:
         'Die Cover-Dienste sind nicht erreichbar. Bitte gleich noch einmal versuchen.',
       cover_left:
@@ -1006,6 +1009,9 @@ export default {
       whichAlbum: 'Von welchem Album?',
       entries: '{n} von {total} Eintrag bei AcoustID | {n} von {total} Einträgen bei AcoustID',
       byName: 'Über den Namen gefunden',
+      from: { deezer: 'Von Deezer', itunes: 'Aus dem iTunes Store' },
+      onlyShops:
+        'MusicBrainz ist nicht erreichbar. Diese Treffer sind von Deezer und aus dem iTunes Store, such später noch einmal für mehr.',
       completes: 'Ergänzt dein Album',
       double: 'Song schon da',
       twice: 'Song schon da, danach doppelt: {file}',
@@ -3076,16 +3082,16 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          'Findet Foto und Künstlerseite zu einem vorgeschlagenen Künstler sowie zu der Künstlerseite, die du gerade geöffnet hast, unabhängig davon, ob Empfehlungen an sind, und füllt eine Playlist aus den Deezer-Charts, den Top-Titeln oder dem Mix eines Künstlers oder einer Deezer-Playlist, und spielt 30-Sekunden-Vorschauen eines Titels im Playlist-Baukasten oder der Top-Titel eines vorgeschlagenen Künstlers oder des Künstlers, dessen Seite du geöffnet hast. Auf einer Albumseite findet es die Deezer-Ausgabe des Albums, um zu zeigen, welche seiner Titel deiner Bibliothek fehlen, samt Vorschau. Auf einer neuen Installation liefern die Charts außerdem die Künstler für die Bilder hinter der Anmeldeseite. Liefert auch das Cover eines Albums, dessen Tags ein Administrator mit MusicBrainz abgleicht, wenn das Cover Art Archive keines hat.',
+          'Findet Foto und Künstlerseite zu einem vorgeschlagenen Künstler sowie zu der Künstlerseite, die du gerade geöffnet hast, unabhängig davon, ob Empfehlungen an sind, und füllt eine Playlist aus den Deezer-Charts, den Top-Titeln oder dem Mix eines Künstlers oder einer Deezer-Playlist, und spielt 30-Sekunden-Vorschauen eines Titels im Playlist-Baukasten oder der Top-Titel eines vorgeschlagenen Künstlers oder des Künstlers, dessen Seite du geöffnet hast. Auf einer Albumseite findet es die Deezer-Ausgabe des Albums, um zu zeigen, welche seiner Titel deiner Bibliothek fehlen, samt Vorschau. Auf einer neuen Installation liefern die Charts außerdem die Künstler für die Bilder hinter der Anmeldeseite. Liefert auch das Cover eines Albums, dessen Tags ein Administrator mit MusicBrainz abgleicht, wenn das Cover Art Archive keines hat. Findet außerdem einen Song, den ein Administrator über Künstler und Titel sucht, um seine Tags zu berichtigen, und liefert Tags und Cover, wenn er ausgewählt wird.',
         sends:
-          'Den Namen des nachgeschlagenen Künstlers: eines vorgeschlagenen, desjenigen, dessen Seite du geöffnet hast, oder des Künstlers, den du im Playlist-Baukasten angegeben hast, und was du dort in die Playlist-Suche tippst. Für Charts nur das Genre; das Land leitet Deezer aus dem Standort von Beacons Server ab. Für eine Vorschau Künstler und Titel; die Vorschau holt Beacons Server selbst und spielt sie wie jeden anderen Song ab, Deezer sieht dieses Gerät also nicht. Für die fehlenden Titel eines Albums Albumkünstler und Albumtitel. Für ein solches Cover Künstler und Titel des Albums.',
+          'Den Namen des nachgeschlagenen Künstlers: eines vorgeschlagenen, desjenigen, dessen Seite du geöffnet hast, oder des Künstlers, den du im Playlist-Baukasten angegeben hast, und was du dort in die Playlist-Suche tippst. Für Charts nur das Genre; das Land leitet Deezer aus dem Standort von Beacons Server ab. Für eine Vorschau Künstler und Titel; die Vorschau holt Beacons Server selbst und spielt sie wie jeden anderen Song ab, Deezer sieht dieses Gerät also nicht. Für die fehlenden Titel eines Albums Albumkünstler und Albumtitel. Für ein solches Cover Künstler und Titel des Albums. Für einen Song, dessen Tags berichtigt werden sollen, den eingegebenen Künstler und Titel.',
       },
       itunes: {
         name: 'Apple Music, iTunes',
         purpose:
-          'Liefert dem Playlist-Baukasten die Charts eines Landes bei Apple Music. Findet und spielt außerdem die 30-Sekunden-Vorschauen, sobald Deezer keine mehr hat: eines Titels im Playlist-Baukasten, der Top-Titel eines Künstlers und der fehlenden Titel eines Albums, samt dessen Titelliste. Liefert auch das Cover eines Albums, dessen Tags ein Administrator mit MusicBrainz abgleicht, wenn weder das Cover Art Archive noch Deezer eines hat.',
+          'Liefert dem Playlist-Baukasten die Charts eines Landes bei Apple Music. Findet und spielt außerdem die 30-Sekunden-Vorschauen, sobald Deezer keine mehr hat: eines Titels im Playlist-Baukasten, der Top-Titel eines Künstlers und der fehlenden Titel eines Albums, samt dessen Titelliste. Liefert auch das Cover eines Albums, dessen Tags ein Administrator mit MusicBrainz abgleicht, wenn weder das Cover Art Archive noch Deezer eines hat. Findet außerdem einen Song, den ein Administrator über Künstler und Titel sucht, um seine Tags zu berichtigen, und liefert Tags und Cover, wenn er ausgewählt wird.',
         sends:
-          'Für die Charts nur das gewählte Land. Für eine Vorschau Künstler und Titel, den Namen des Künstlers oder Albumkünstler und Albumtitel, dazu das Land, zu dem die Sprache deines Geräts gehört. Beacons Server fragt und holt die Vorschau selbst; Apple sieht dieses Gerät also nicht, außer du öffnest den Link zum iTunes Store. Für ein solches Cover Künstler und Titel des Albums und dasselbe Land.',
+          'Für die Charts nur das gewählte Land. Für eine Vorschau Künstler und Titel, den Namen des Künstlers oder Albumkünstler und Albumtitel, dazu das Land, zu dem die Sprache deines Geräts gehört. Beacons Server fragt und holt die Vorschau selbst; Apple sieht dieses Gerät also nicht, außer du öffnest den Link zum iTunes Store. Für ein solches Cover Künstler und Titel des Albums und dasselbe Land. Für einen Song, dessen Tags berichtigt werden sollen, den eingegebenen Künstler und Titel und dasselbe Land.',
       },
       commons: {
         name: 'Wikimedia Commons',

@@ -902,6 +902,9 @@ export default {
       release_not_found: 'MusicBrainz no conoce esta edición.',
       musicbrainz_unreachable:
         'No se puede acceder a MusicBrainz. Inténtalo de nuevo en un momento.',
+      shop_unreachable:
+        'No se puede acceder a la tienda de la que procede este álbum. Inténtalo de nuevo en un momento.',
+      shop_release_gone: 'La tienda ya no tiene este álbum. Elige otro.',
       cover_unreachable:
         'No se puede acceder a los servicios de portadas. Inténtalo de nuevo en un momento.',
       cover_left:
@@ -993,6 +996,9 @@ export default {
       whichAlbum: '¿De qué álbum?',
       entries: '{n} de {total} entrada en AcoustID | {n} de {total} entradas en AcoustID',
       byName: 'Encontrada por el nombre',
+      from: { deezer: 'De Deezer', itunes: 'De iTunes Store' },
+      onlyShops:
+        'No se puede acceder a MusicBrainz. Estos resultados son de Deezer y de iTunes Store; busca de nuevo más tarde para ver más.',
       completes: 'Completa tu álbum',
       double: 'Ya la tienes',
       twice: 'Ya la tienes, después estará dos veces: {file}',
@@ -3059,16 +3065,16 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          'Busca una foto y una página de artista para un artista sugerido, y para la página de artista que tengas abierta, estén o no activadas las recomendaciones, y llena una lista con los éxitos de Deezer, el top o la mezcla de un artista, o una lista de Deezer, y reproduce 30 segundos de una canción en el generador de listas o de los éxitos de un artista sugerido o del artista cuya página tengas abierta. En la página de un álbum, busca su edición en Deezer para mostrar qué canciones faltan en tu biblioteca, con sus fragmentos. En una instalación nueva, sus listas de éxitos también aportan los artistas para las imágenes de fondo de la página de inicio de sesión. También aporta la portada de un álbum cuyas etiquetas un administrador compara con MusicBrainz, cuando Cover Art Archive no tiene ninguna.',
+          'Busca una foto y una página de artista para un artista sugerido, y para la página de artista que tengas abierta, estén o no activadas las recomendaciones, y llena una lista con los éxitos de Deezer, el top o la mezcla de un artista, o una lista de Deezer, y reproduce 30 segundos de una canción en el generador de listas o de los éxitos de un artista sugerido o del artista cuya página tengas abierta. En la página de un álbum, busca su edición en Deezer para mostrar qué canciones faltan en tu biblioteca, con sus fragmentos. En una instalación nueva, sus listas de éxitos también aportan los artistas para las imágenes de fondo de la página de inicio de sesión. También aporta la portada de un álbum cuyas etiquetas un administrador compara con MusicBrainz, cuando Cover Art Archive no tiene ninguna. También encuentra una canción que un administrador busca por artista y título para corregir sus etiquetas, y aporta las etiquetas y la portada si se elige.',
         sends:
-          'El nombre del artista consultado: uno sugerido, aquel cuya página tienes abierta o el que pediste en el generador de listas, y lo que escribes en su búsqueda de listas. Para los éxitos solo el género; Deezer deduce el país de dónde está el servidor de Beacon. Para escuchar un fragmento, el artista y el título; el propio servidor de Beacon descarga el fragmento y lo reproduce como cualquier otra canción, así que Deezer no ve este dispositivo. Para las canciones que faltan de un álbum, el artista y el título del álbum. Para esa portada, el artista y el título del álbum.',
+          'El nombre del artista consultado: uno sugerido, aquel cuya página tienes abierta o el que pediste en el generador de listas, y lo que escribes en su búsqueda de listas. Para los éxitos solo el género; Deezer deduce el país de dónde está el servidor de Beacon. Para escuchar un fragmento, el artista y el título; el propio servidor de Beacon descarga el fragmento y lo reproduce como cualquier otra canción, así que Deezer no ve este dispositivo. Para las canciones que faltan de un álbum, el artista y el título del álbum. Para esa portada, el artista y el título del álbum. Para una canción cuyas etiquetas se van a corregir, el artista y el título introducidos.',
       },
       itunes: {
         name: 'Apple Music, iTunes',
         purpose:
-          'Los éxitos de un país en Apple Music para el generador de listas. También buscar y reproducir las vistas previas de 30 segundos cuando Deezer ya no las tenga: de una canción en el generador de listas, de las canciones más populares de un artista y de las que faltan en un álbum, con la lista de canciones de este. También aporta la portada de un álbum cuyas etiquetas un administrador compara con MusicBrainz, cuando ni Cover Art Archive ni Deezer tienen una.',
+          'Los éxitos de un país en Apple Music para el generador de listas. También buscar y reproducir las vistas previas de 30 segundos cuando Deezer ya no las tenga: de una canción en el generador de listas, de las canciones más populares de un artista y de las que faltan en un álbum, con la lista de canciones de este. También aporta la portada de un álbum cuyas etiquetas un administrador compara con MusicBrainz, cuando ni Cover Art Archive ni Deezer tienen una. También encuentra una canción que un administrador busca por artista y título para corregir sus etiquetas, y aporta las etiquetas y la portada si se elige.',
         sends:
-          'Para los éxitos, solo el país que elijas. Para una vista previa, el artista y el título de la canción, el nombre del artista o el artista y el título del álbum, y el país al que corresponde el idioma de tu dispositivo. El servidor de Beacon pregunta y obtiene la vista previa, así que Apple no ve este dispositivo salvo que abras el enlace a iTunes Store. Para esa portada, el artista y el título del álbum y el mismo país.',
+          'Para los éxitos, solo el país que elijas. Para una vista previa, el artista y el título de la canción, el nombre del artista o el artista y el título del álbum, y el país al que corresponde el idioma de tu dispositivo. El servidor de Beacon pregunta y obtiene la vista previa, así que Apple no ve este dispositivo salvo que abras el enlace a iTunes Store. Para esa portada, el artista y el título del álbum y el mismo país. Para una canción cuyas etiquetas se van a corregir, el artista y el título introducidos y el mismo país.',
       },
       commons: {
         name: 'Wikimedia Commons',

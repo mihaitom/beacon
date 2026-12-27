@@ -8,16 +8,17 @@ chosen for it, as for any album (tag_match.compared).
 """
 
 import asyncio
-import re
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
 from typing import NamedTuple
 
 from core import (
+    deezer,
     mb_ask,
     mb_release,
     recommendations,
     recording_cache,
+    shop_releases,
     song_names,
     song_sound,
     tag_match,
@@ -35,9 +36,6 @@ _MAX_OPTIONS = 12
 # Of the recordings filed under a sound, those of one song that make the rest
 # not worth showing.
 _ALONE_SHARE = 0.9
-_IN_BRACKETS = re.compile(r"\s*[(\[][^()\[\]]*[)\]]")
-# What makes a longer title a version of the song, not another one.
-_VERSIONS = song_names.VERSION_WORDS | {"version", "radio", "remaster", "remastered"}
 # Seconds between two cuts of a song, less than between two editions.
 _SAME_CUT = 3
 _LIMIT = {"limit": "100"}
@@ -255,25 +253,6 @@ def _song_key(option: dict) -> str:
     return song_names.title_key(option["title"])[0]
 
 
-def _same_song(title: str, other: str) -> bool:
-    """Whether the other title is the song's, or a version of it: "One More
-    Time" is none of "One"."""
-    if song_names.same_title(title, other):
-        return True
-    # What is in brackets is about the version, whatever it says.
-    for one, two in ((title, other), (_bare(title), _bare(other))):
-        song, key = song_names.title_key(one)[0], song_names.title_key(two)[0]
-        if key == song:
-            return True
-        if key.startswith(f"{song} ") and not _VERSIONS.isdisjoint(key[len(song) :].split()):
-            return True
-    return False
-
-
-def _bare(title: str) -> str:
-    return _IN_BRACKETS.sub("", title).strip() or title
-
-
 def _by_song(sound: Sound) -> list[list[dict]]:
     """The recordings filed under a sound by song, with all its versions, the
     one with the most first. Each starts with the one that names the song."""
@@ -287,7 +266,7 @@ def _by_song(sound: Sound) -> list[list[dict]]:
                 s
                 for s in left
                 if s is not one
-                and _same_song(one["title"], s["title"])
+                and song_names.same_song(one["title"], s["title"])
                 and song_sound.share_artist(one, s)
             ]
             for one in left
@@ -408,15 +387,15 @@ def _as_long(duration: float) -> str:
     return f"dur:[{shortest} TO {round((duration + song_sound.LENGTH_TOLERANCE) * 1000)}]"
 
 
-async def called(
+async def _named_at_musicbrainz(
     title: str,
     artist: str,
     duration: float,
     preferences: Preferences,
-    library: Shelves | None = None,
+    library: Shelves | None,
 ) -> list[dict]:
-    """The songs of a name with their albums; one written differently is
-    looked for by its words."""
+    """The options of a name; one written differently is looked for by its
+    words."""
     phrase, words = recommendations.phrase, mb_ask.words_query
     if not words(title):
         return []
@@ -433,9 +412,98 @@ async def called(
             found |= {r["id"]: r for r in answer.get("recordings") or [] if r.get("id")}
         there = await _editions_there(list(found.values()), library)
         if listed := options(list(found.values()), duration, preferences, there=there):
-            songs: dict[tuple, list[dict]] = {}
-            for option in await _with_shelves(listed, there, library):
-                key = (option["artist"].casefold(), _song_key(option))
-                songs.setdefault(key, []).append(option)
-            return [_as_song("", 0, albums, duration) for albums in songs.values()]
+            return await _with_shelves(listed, there, library)
     return []
+
+
+def _album_key(option: dict) -> tuple[str, str, str]:
+    artist, album = deezer.plain(option["albumArtist"]), deezer.plain(option["album"])
+    return artist, album or option["album"], _song_key(option)
+
+
+async def _named_in_shops(
+    title: str, artist: str, duration: float, preferences: Preferences, country: str
+) -> list[dict]:
+    """The options of a name at Deezer and in the iTunes Store, an album both
+    have once."""
+    recordings = await shop_releases.search(title, artist, duration, country)
+    listed = await _with_shelves(options(recordings, duration, preferences), {}, None)
+    once: dict[tuple, dict] = {}
+    for option in listed:
+        shown = option | {"source": shop_releases.shop_of(option["release"])}
+        key = (*_album_key(option), *option["types"][:1])
+        # Deezer's says more: its label, its barcode and the song's ISRC.
+        if key not in once or (
+            shown["source"] == "deezer"
+            and once[key]["source"] != "deezer"
+            and not _off(option["length"], once[key]["length"])
+        ):
+            once[key] = shown
+    return list(once.values())
+
+
+def _is_listed(option: dict, listed: list[dict], duration: float) -> bool:
+    """Whether MusicBrainz has a shop's album too, with the song as long."""
+    return any(
+        _album_key(one) == _album_key(option)
+        and (not one["types"] or one["types"][0] == option["types"][0])
+        and (not _off(one["length"], duration) or _off(option["length"], duration))
+        for one in listed
+    )
+
+
+async def called(
+    title: str,
+    artist: str,
+    duration: float,
+    preferences: Preferences,
+    library: Shelves | None = None,
+    country: str = "",
+) -> tuple[list[dict], bool]:
+    """The songs of a name with their albums, and whether MusicBrainz
+    answered: the shops are asked too, and are enough without it. Its albums
+    come first, as only they are known by an id."""
+    known, sold = await asyncio.gather(
+        _named_at_musicbrainz(title, artist, duration, preferences, library),
+        _named_in_shops(title, artist, duration, preferences, country),
+        return_exceptions=True,
+    )
+    if isinstance(sold, BaseException):
+        raise sold
+    answered = not isinstance(known, BaseException)
+    if not answered:
+        if not isinstance(known, mb_ask.Unavailable) or not sold:
+            raise known
+        known = []
+    songs: dict[tuple, list[dict]] = {}
+    for option in known:
+        songs.setdefault(_named(option), []).append(option)
+    for option in sold:
+        if not _is_listed(option, known, duration):
+            songs.setdefault(_song_named(option, list(songs)), []).append(option)
+    found = [_as_song("", 0, albums, duration) for albums in songs.values()]
+    # What MusicBrainz finds by single words may be somebody else's song.
+    found.sort(key=lambda song: not _is_called(song["options"][0], title, artist))
+    return found, answered
+
+
+def _named(option: dict) -> tuple[str, str]:
+    return option["artist"].casefold(), _song_key(option)
+
+
+def _song_named(option: dict, songs: list[tuple[str, str]]) -> tuple[str, str]:
+    """Which of the songs a shop's is, or itself. MusicBrainz has the guests
+    with the artist, a shop has them in the title."""
+    words = set(deezer.plain(f"{option['artist']} {option['title']}").split())
+    alike = [
+        (len(words.intersection(deezer.plain(artist).split())), (artist, song))
+        for artist, song in songs
+        if song == _song_key(option) and song_names.is_by(option["artist"], artist)
+    ]
+    return max(alike, key=lambda one: one[0])[1] if alike else _named(option)
+
+
+def _is_called(option: dict, title: str, artist: str) -> bool:
+    return song_names.same_title(title, option["title"]) and (
+        not deezer.plain(artist) or song_names.is_by(artist, option["artist"])
+    )

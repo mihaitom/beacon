@@ -481,6 +481,9 @@ export interface SongOption {
   albumArtist: string
   date: string
   types: string[]
+  /** The shop whose album it is, where MusicBrainz does not have it: its tags
+   * and its cover then come from there (connect/core/shop_releases.py). */
+  source?: 'deezer' | 'itunes'
   /** The library has songs of the album, beside the file. */
   there?: {
     songs: number
@@ -568,7 +571,8 @@ export function findSongs(
   })
 }
 
-/** The same for a song by its name. */
+/** The same for a song by its name, also from Deezer and the iTunes Store.
+ * `musicbrainz` is false when that did not answer and these are the shops'. */
 export async function searchSong(song: {
   title: string
   artist: string
@@ -576,12 +580,11 @@ export async function searchSong(song: {
   /** The song of the library it is for. */
   file: string
   beside?: string[]
-}): Promise<SongAlbums[]> {
-  const { songs } = await fetchConnect<{ songs: SongAlbums[] }>(
-    '/own-library/tagging/songs/search',
-    { method: 'POST', body: song },
-  )
-  return songs
+}): Promise<{ songs: SongAlbums[]; musicbrainz: boolean }> {
+  return fetchConnect('/own-library/tagging/songs/search', {
+    method: 'POST',
+    body: { ...song, country: storeCountry() },
+  })
 }
 
 /** So many at once: a long album on a slow share would take longer than a
@@ -690,6 +693,8 @@ const REFUSALS = [
   'not_found',
   'release_not_found',
   'musicbrainz_unreachable',
+  'shop_unreachable',
+  'shop_release_gone',
   'acoustid_unreachable',
   'cover_unreachable',
   'cover_left',

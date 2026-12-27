@@ -37,6 +37,8 @@ _COUNTRY = re.compile(r"[a-z]{2}")
 _DEFAULT_COUNTRY = "us"
 
 _SEARCH_LIMIT = 25
+# Genres come in the store's language otherwise.
+_ENGLISH = "en_us"
 # Apple's ceiling for one answer.
 _MAX_LIMIT = 200
 
@@ -186,6 +188,25 @@ async def get_artist_top(artist: str, limit: int, country: str) -> list[dict]:
         }
         for song in list(unique.values())[:limit]
     ]
+
+
+async def search_songs(artist: str, title: str, country: str) -> tuple[list[dict], str]:
+    """Apple's own entries, best hit first, and the store they are from."""
+    return await _ask(
+        "/search",
+        country,
+        term=f"{artist} {title}",
+        entity="song",
+        limit=_SEARCH_LIMIT,
+        lang=_ENGLISH,
+    )
+
+
+async def lookup(albums: list[int], country: str, songs: bool = False) -> tuple[list[dict], str]:
+    """Albums by their ids, with all their songs if asked."""
+    more = {"entity": "song", "limit": _MAX_LIMIT} if songs else {}
+    ids = ",".join(map(str, albums))
+    return await _ask("/lookup", country, id=ids, lang=_ENGLISH, **more)
 
 
 async def search_albums(artist: str, title: str, country: str) -> list[dict]:

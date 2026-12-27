@@ -45,10 +45,11 @@ export default {
       return [albumArtist, album].filter(Boolean).join(' - ')
     },
     about(): string {
-      const { title, date, types } = this.option
+      const { title, date, types, source } = this.option
       const named = this.song.endsWith(` - ${title}`) ? '' : title
       const kind = types.map((type) => releaseTypeName(type, this.$t, this.$te)).join(' + ')
-      return [named, date.slice(0, 4), kind].filter(Boolean).join(' · ')
+      const from = source && this.$t(`tagging.single.from.${source}`)
+      return [named, date.slice(0, 4), kind, from].filter(Boolean).join(' · ')
     },
     double(): string {
       return this.option.there?.double ?? ''

@@ -34,6 +34,9 @@ VERSION_WORDS = frozenset(
         "extended",
     ]
 )
+_IN_BRACKETS = re.compile(r"\s*[(\[][^()\[\]]*[)\]]")
+# What makes a longer title a version of the song, not another one.
+_VERSIONS = VERSION_WORDS | {"version", "radio", "remaster", "remastered"}
 _ROMAN = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9"}
 
 
@@ -99,3 +102,30 @@ def same_title(a: str, b: str) -> bool:
         or _named_within(a, b)
         or _named_within(b, a)
     )
+
+
+def is_by(wanted: str, artist: str) -> bool:
+    """Whether a song's artist is the one wanted, also together with others."""
+    if same_artist(wanted, artist):
+        return True
+    one, other = set(deezer.plain(wanted).split()), set(deezer.plain(artist).split())
+    return bool(one and other) and (one <= other or other <= one)
+
+
+def same_song(title: str, other: str) -> bool:
+    """Whether the other title is the song's, or a version of it: "One More
+    Time" is none of "One"."""
+    if same_title(title, other):
+        return True
+    # What is in brackets is about the version, whatever it says.
+    for one, two in ((title, other), (_bare(title), _bare(other))):
+        song, key = title_key(one)[0], title_key(two)[0]
+        if key == song:
+            return True
+        if key.startswith(f"{song} ") and not _VERSIONS.isdisjoint(key[len(song) :].split()):
+            return True
+    return False
+
+
+def _bare(title: str) -> str:
+    return _IN_BRACKETS.sub("", title).strip() or title

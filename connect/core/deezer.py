@@ -473,6 +473,26 @@ async def search_albums(artist: str, title: str) -> list[dict]:
     return [entry for entry in data.get("data") or [] if isinstance(entry, dict)]
 
 
+async def search_tracks(artist: str, title: str) -> list[dict]:
+    """Deezer's own entries, best hit first."""
+    data = await _get("/search", q=f"{artist} {title}", limit=_PREVIEW_CANDIDATES)
+    return [entry for entry in data.get("data") or [] if isinstance(entry, dict)]
+
+
+async def get_track(track_id: int) -> dict:
+    """Deezer's own entry, which says more than one in a list."""
+    return await _get(f"/track/{int(track_id)}")
+
+
+async def get_release(album_id: int) -> dict:
+    return await _get(f"/album/{int(album_id)}")
+
+
+async def get_release_tracks(album_id: int) -> list[dict]:
+    data = await _get(f"/album/{int(album_id)}/tracks", limit=_MAX_ALBUM_TRACKS)
+    return [entry for entry in data.get("data") or [] if isinstance(entry, dict)]
+
+
 async def get_album(artist: str, title: str) -> dict | None:
     """The largest Deezer edition of an album and its tracklist:
     {id, title, link, tracks}, or None when Deezer does not carry it."""

@@ -23,6 +23,7 @@ from core import (
     mb_ask,
     mb_release,
     recommendations,
+    shop_releases,
     song_names,
     song_sound,
 )
@@ -823,7 +824,7 @@ def fields(release: dict, track: mb_release.Track) -> dict[str, list[str]]:
         "isrc": mb_release.once((track.raw.get("recording") or {}).get("isrcs") or []),
         "releasetype": [kind.lower() for kind in types if kind],
     }
-    return {
+    tags = {
         **{name: [value] for name, text in one.items() if (value := mb_release.value_of(text))},
         **{name: values for name, values in several.items() if values},
         **_credit_fields(credit, ("artist", "artists", "artistsort", "mb_artist")),
@@ -832,6 +833,10 @@ def fields(release: dict, track: mb_release.Track) -> dict[str, list[str]]:
             ("albumartist", "albumartists", "albumartistsort", "mb_albumartist"),
         ),
     }
+    if shop_releases.shop_of(release.get("id") or ""):
+        # Its ids are not MusicBrainz', and it has no names to sort by.
+        return {n: v for n, v in tags.items() if n[:3] != "mb_" and n[-4:] != "sort"}
+    return tags
 
 
 def matched(

@@ -886,6 +886,9 @@ export default {
       not_found: 'This is no longer in the library.',
       release_not_found: 'MusicBrainz does not know this release.',
       musicbrainz_unreachable: 'MusicBrainz cannot be reached. Please try again in a moment.',
+      shop_unreachable:
+        'The shop this album is from cannot be reached. Please try again in a moment.',
+      shop_release_gone: 'The shop no longer has this album. Please choose another one.',
       cover_unreachable: 'The cover services cannot be reached. Please try again in a moment.',
       cover_left:
         'The tags are written, only the cover is missing: the services for it could not be reached.',
@@ -974,6 +977,9 @@ export default {
       whichAlbum: 'From which album?',
       entries: '{n} of {total} entry at AcoustID | {n} of {total} entries at AcoustID',
       byName: 'Found by its name',
+      from: { deezer: 'From Deezer', itunes: 'From the iTunes Store' },
+      onlyShops:
+        'MusicBrainz cannot be reached. These are from Deezer and the iTunes Store; search again later for more.',
       completes: 'Completes your album',
       double: 'Already there',
       twice: 'Already there, twice afterwards: {file}',
@@ -3014,16 +3020,16 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          "Finding a photo and an artist page for a suggested artist and for the artist page you have open, whether or not recommendations are on, and filling a playlist from Deezer's charts, an artist's top tracks or mix, or a Deezer playlist, and playing 30-second previews of a track in the playlist builder or of the top tracks of a suggested artist or of the artist whose page you have open. On an album page, it finds the album's Deezer edition to show which of its songs your library is missing, with their previews. On a new installation, its charts also provide the artists for the pictures behind the login page. It also provides the cover of an album whose tags an administrator matches with MusicBrainz, when the Cover Art Archive has none.",
+          "Finding a photo and an artist page for a suggested artist and for the artist page you have open, whether or not recommendations are on, and filling a playlist from Deezer's charts, an artist's top tracks or mix, or a Deezer playlist, and playing 30-second previews of a track in the playlist builder or of the top tracks of a suggested artist or of the artist whose page you have open. On an album page, it finds the album's Deezer edition to show which of its songs your library is missing, with their previews. On a new installation, its charts also provide the artists for the pictures behind the login page. It also provides the cover of an album whose tags an administrator matches with MusicBrainz, when the Cover Art Archive has none. It also finds a song by artist and title that an administrator searches for to correct its tags, and provides its tags and cover if they choose it.",
         sends:
-          "The name of the artist being looked up: a suggested one, the one whose page you have open, or the one you asked the playlist builder for, and what you type into its playlist search. A chart sends only the genre; Deezer picks the country from where Beacon's server is. For a preview, the artist and title of that track; Beacon's server fetches the preview itself and plays it like any other song, so Deezer does not see this device. For an album's missing songs, the album artist and title. For such a cover, the album's artist and title.",
+          "The name of the artist being looked up: a suggested one, the one whose page you have open, or the one you asked the playlist builder for, and what you type into its playlist search. A chart sends only the genre; Deezer picks the country from where Beacon's server is. For a preview, the artist and title of that track; Beacon's server fetches the preview itself and plays it like any other song, so Deezer does not see this device. For an album's missing songs, the album artist and title. For such a cover, the album's artist and title. For a song searched for to correct its tags, the artist and title typed.",
       },
       itunes: {
         name: 'Apple Music, iTunes',
         purpose:
-          "The charts of a country on Apple Music in the playlist builder. Also finding and playing the 30-second previews once Deezer has none any more: of a track in the playlist builder, of an artist's top tracks and of an album's missing songs, with the album's tracklist. It also provides the cover of an album whose tags an administrator matches with MusicBrainz, when neither the Cover Art Archive nor Deezer has one.",
+          "The charts of a country on Apple Music in the playlist builder. Also finding and playing the 30-second previews once Deezer has none any more: of a track in the playlist builder, of an artist's top tracks and of an album's missing songs, with the album's tracklist. It also provides the cover of an album whose tags an administrator matches with MusicBrainz, when neither the Cover Art Archive nor Deezer has one. It also finds a song by artist and title that an administrator searches for to correct its tags, and provides its tags and cover if they choose it.",
         sends:
-          "For the charts only the country you pick. For a preview, the artist and title of the track, the artist's name or the album artist and title, and the country your device's language belongs to. Beacon's server asks and fetches the preview itself, so Apple does not see this device unless you open the link to the iTunes Store. For such a cover, the album's artist and title and the same country.",
+          "For the charts only the country you pick. For a preview, the artist and title of the track, the artist's name or the album artist and title, and the country your device's language belongs to. Beacon's server asks and fetches the preview itself, so Apple does not see this device unless you open the link to the iTunes Store. For such a cover, the album's artist and title and the same country. For a song searched for to correct its tags, the artist and title typed and the same country.",
       },
       commons: {
         name: 'Wikimedia Commons',

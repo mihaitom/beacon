@@ -15,6 +15,7 @@ from routes.own_library import NOT_OWN_LIBRARY, UNREACHABLE
 
 # A session signed in to the library, and the library itself stood in for.
 from tests.test_own_library import library_api, own_library  # noqa: F401
+from tests.test_shop_releases import itunes_album, itunes_song, sold  # noqa: F401
 from tests.test_song_match import forget_recordings
 from tests.test_tag_match import GROUP, RELEASE, hit, musicbrainz, release, uid  # noqa: F401
 
@@ -256,6 +257,34 @@ def test_songs_that_belong_to_no_album_together(client, own_library, library_api
     for path, sent in (("/songs", body), ("/songs/search", {"title": "Harbour"})):
         r = client.post(URL + path, json=sent)
         assert (r.status_code, r.json()["detail"]) == (502, "musicbrainz_unreachable")
+
+
+def test_a_song_only_a_shop_knows(client, own_library, library_api, musicbrainz, sold, archive):
+    calls, _ = library_api
+    sold["songs"], sold["collections"] = [itunes_song(5, 50)], [itunes_album(50, artworkUrl100="")]
+    search = {"title": "Harbour", "artist": "The Piers", "duration": 200, "country": "at"}
+    r = client.post(f"{URL}/songs/search", json=search).json()
+    [option] = r["songs"][0]["options"]
+    assert (option["release"], option["source"]) == ("itunes:at:50", "itunes")
+    assert r["musicbrainz"] is True
+    assert ("itunes", "search at") in sold["asked"]
+
+    body = {"files": FILES, "release": option["release"], "chosen": {"s1": option["track"]}}
+    r = client.post(f"{URL}/release", json=body).json()
+    assert (r["fields"]["s1"]["album"], r["there"]) == (["Low Tide"], {})
+    # The library knows no such release.
+    assert not [c for c in calls if "editions" in c["url"]]
+
+    r = client.post(f"{URL}/cover", json={"release": option["release"]})
+    assert (r.status_code, r.json()["detail"]) == (404, "no_cover")
+    r = client.post(f"{URL}/release", json={**body, "release": "itunes:at:51"})
+    assert (r.status_code, r.json()["detail"]) == (404, "shop_release_gone")
+    sold["away"] = {"itunes": cover_art.itunes.ItunesError("busy")}
+    r = client.post(f"{URL}/release", json={**body, "release": "itunes:at:52"})
+    assert (r.status_code, r.json()["detail"]) == (502, "shop_unreachable")
+    # A search that failed is no reason to have nothing from the others.
+    r = client.post(f"{URL}/songs/search", json=search)
+    assert (r.status_code, r.json()["songs"]) == (200, [])
 
 
 # ── AcoustID ────────────────────────────────────────────────────────────────

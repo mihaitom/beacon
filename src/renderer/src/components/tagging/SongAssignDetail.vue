@@ -408,7 +408,7 @@ export default {
       this.searching = true
       this.said = ''
       try {
-        const songs = await searchSong({
+        const { songs, musicbrainz } = await searchSong({
           title: this.searched,
           artist: this.artist,
           duration: this.file.duration,
@@ -418,6 +418,7 @@ export default {
         if (songs[0]) {
           this.$emit('update:named', songs)
           this.song = songs[0].song
+          if (!musicbrainz) this.said = this.$t('tagging.single.onlyShops')
         } else this.said = this.$t('tagging.single.none')
       } catch (error) {
         this.said = describeTagError(error, this.$t)

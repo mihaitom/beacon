@@ -899,6 +899,9 @@ export default {
       not_found: 'Questo non è più nella libreria.',
       release_not_found: 'MusicBrainz non conosce questa edizione.',
       musicbrainz_unreachable: 'MusicBrainz non è raggiungibile. Riprova tra un momento.',
+      shop_unreachable:
+        'Il negozio da cui proviene questo album non è raggiungibile. Riprova tra un momento.',
+      shop_release_gone: 'Il negozio non ha più questo album. Scegline un altro.',
       cover_unreachable: 'I servizi di copertine non sono raggiungibili. Riprova tra un momento.',
       cover_left:
         'I tag sono scritti, manca solo la copertina: i servizi di copertine non erano raggiungibili.',
@@ -987,6 +990,9 @@ export default {
       whichAlbum: 'Di quale album?',
       entries: '{n} di {total} voce su AcoustID | {n} di {total} voci su AcoustID',
       byName: 'Trovato dal nome',
+      from: { deezer: 'Da Deezer', itunes: 'Da iTunes Store' },
+      onlyShops:
+        'MusicBrainz non è raggiungibile. Questi risultati vengono da Deezer e da iTunes Store; ripeti la ricerca più tardi per trovarne altri.',
       completes: 'Completa il tuo album',
       double: 'Già presente',
       twice: 'Già presente, poi ci sarà due volte: {file}',
@@ -3053,16 +3059,16 @@ export default {
       deezer: {
         name: 'Deezer',
         purpose:
-          "Trova foto e pagina dell'artista per un artista suggerito e per la pagina dell'artista che hai aperto, che i consigli siano attivi o no, e riempie una playlist con le classifiche Deezer, i top brani o il mix di un artista, o una playlist Deezer, e riproduce anteprime di 30 secondi di un brano nel generatore di playlist o dei brani più famosi di un artista suggerito o dell'artista di cui hai aperto la pagina. Nella pagina di un album, trova la sua edizione su Deezer per mostrare quali brani mancano alla tua libreria, con le loro anteprime. In una nuova installazione, le sue classifiche forniscono anche gli artisti per le immagini dietro la pagina di accesso. Fornisce anche la copertina di un album i cui tag un amministratore confronta con MusicBrainz, quando Cover Art Archive non ne ha.",
+          "Trova foto e pagina dell'artista per un artista suggerito e per la pagina dell'artista che hai aperto, che i consigli siano attivi o no, e riempie una playlist con le classifiche Deezer, i top brani o il mix di un artista, o una playlist Deezer, e riproduce anteprime di 30 secondi di un brano nel generatore di playlist o dei brani più famosi di un artista suggerito o dell'artista di cui hai aperto la pagina. Nella pagina di un album, trova la sua edizione su Deezer per mostrare quali brani mancano alla tua libreria, con le loro anteprime. In una nuova installazione, le sue classifiche forniscono anche gli artisti per le immagini dietro la pagina di accesso. Fornisce anche la copertina di un album i cui tag un amministratore confronta con MusicBrainz, quando Cover Art Archive non ne ha. Trova anche un brano che un amministratore cerca per artista e titolo per correggerne i tag, e ne fornisce tag e copertina se viene scelto.",
         sends:
-          "Il nome dell'artista cercato: uno suggerito, quello di cui hai aperto la pagina, oppure quello chiesto al generatore di playlist, e ciò che scrivi nella sua ricerca di playlist. Per le classifiche solo il genere; Deezer ricava il paese da dove si trova il server di Beacon. Per un'anteprima, artista e titolo del brano; l'anteprima la scarica il server di Beacon e la riproduce come qualsiasi altro brano, quindi Deezer non vede questo dispositivo. Per i brani mancanti di un album, l'artista e il titolo dell'album. Per una copertina del genere, l’artista e il titolo dell’album.",
+          "Il nome dell'artista cercato: uno suggerito, quello di cui hai aperto la pagina, oppure quello chiesto al generatore di playlist, e ciò che scrivi nella sua ricerca di playlist. Per le classifiche solo il genere; Deezer ricava il paese da dove si trova il server di Beacon. Per un'anteprima, artista e titolo del brano; l'anteprima la scarica il server di Beacon e la riproduce come qualsiasi altro brano, quindi Deezer non vede questo dispositivo. Per i brani mancanti di un album, l'artista e il titolo dell'album. Per una copertina del genere, l’artista e il titolo dell’album. Per un brano di cui correggere i tag, l’artista e il titolo inseriti.",
       },
       itunes: {
         name: 'Apple Music, iTunes',
         purpose:
-          'La classifica di un paese su Apple Music nel generatore di playlist. Anche trovare e riprodurre le anteprime di 30 secondi quando Deezer non ne ha più: di un brano nel generatore di playlist, dei brani più popolari di un artista e di quelli mancanti di un album, con la lista dei brani di quest’ultimo. Fornisce anche la copertina di un album i cui tag un amministratore confronta con MusicBrainz, quando né Cover Art Archive né Deezer ne hanno.',
+          'La classifica di un paese su Apple Music nel generatore di playlist. Anche trovare e riprodurre le anteprime di 30 secondi quando Deezer non ne ha più: di un brano nel generatore di playlist, dei brani più popolari di un artista e di quelli mancanti di un album, con la lista dei brani di quest’ultimo. Fornisce anche la copertina di un album i cui tag un amministratore confronta con MusicBrainz, quando né Cover Art Archive né Deezer ne hanno. Trova anche un brano che un amministratore cerca per artista e titolo per correggerne i tag, e ne fornisce tag e copertina se viene scelto.',
         sends:
-          'Per la classifica solo il paese scelto. Per un’anteprima, l’artista e il titolo del brano, il nome dell’artista oppure l’artista e il titolo dell’album, e il paese a cui corrisponde la lingua del dispositivo. Il server di Beacon chiede e scarica l’anteprima da sé, quindi Apple non vede questo dispositivo, a meno che tu non apra il link all’iTunes Store. Per una copertina del genere, l’artista e il titolo dell’album e lo stesso paese.',
+          'Per la classifica solo il paese scelto. Per un’anteprima, l’artista e il titolo del brano, il nome dell’artista oppure l’artista e il titolo dell’album, e il paese a cui corrisponde la lingua del dispositivo. Il server di Beacon chiede e scarica l’anteprima da sé, quindi Apple non vede questo dispositivo, a meno che tu non apra il link all’iTunes Store. Per una copertina del genere, l’artista e il titolo dell’album e lo stesso paese. Per un brano di cui correggere i tag, l’artista e il titolo inseriti e lo stesso paese.',
       },
       commons: {
         name: 'Wikimedia Commons',

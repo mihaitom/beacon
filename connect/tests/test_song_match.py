@@ -236,7 +236,7 @@ async def test_a_song_by_its_name_and_then_by_its_words(musicbrainz):
     asked, answers = musicbrainz
     wanted = {"recordings": [recording(1, on(1))]}
     answers["recording"] = lambda query: wanted if "~1" in query else {"recordings": []}
-    [song] = await song_match.called("Harbuor", "Piers", 200, Preferences())
+    [song], _ = await song_match.called("Harbuor", "Piers", 200, Preferences())
     [found] = song["options"]
     assert song["song"] == "The Piers - Harbour"
     assert (found["title"], found["artist"], found["track"]) == ("Harbour", "The Piers", uid(101))
@@ -245,7 +245,7 @@ async def test_a_song_by_its_name_and_then_by_its_words(musicbrainz):
         'recording:"Harbuor" AND artist:"Piers"',
     ]
     before = len(asked)
-    assert await song_match.called(" ", "Piers", 200, Preferences()) == []
+    assert await song_match.called(" ", "Piers", 200, Preferences()) == ([], True)
     assert len(asked) == before
 
 
@@ -253,7 +253,7 @@ async def test_one_as_long_as_the_file_is_found_among_hundreds(musicbrainz):
     live = {"recordings": [recording(1, on(1, seconds=400))]}
     studio = {"recordings": [recording(2, on(2))]}
     musicbrainz[1]["recording"] = lambda query: studio if "dur:" in query else live
-    [found] = await song_match.called("Harbour", "The Piers", 200, Preferences())
+    [found], _ = await song_match.called("Harbour", "The Piers", 200, Preferences())
     assert [option["release"] for option in found["options"]] == [uid(2), uid(1)]
 
 

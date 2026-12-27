@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from core import deezer, itunes
+from core import deezer, itunes, shop_releases
 from lyrics.shared import USER_AGENT
 
 logger = logging.getLogger("connect.cover_art")
@@ -133,16 +133,21 @@ _editions: OrderedDict[str, str] = OrderedDict()
 
 
 async def of_edition(release: str) -> str:
-    """The archive's small cover of just this edition as a data URL, '' when
-    it has none: to tell editions apart, another one's is worse than none.
-    Kept, since the list is opened again and again. The id is the caller's
+    """The small cover of just this edition as a data URL, from the archive or
+    the shop whose album it is, '' when that has none: to tell editions apart,
+    another one's is worse than none. Kept, since the list is opened again and again. The id is the caller's
     to check."""
     if release in _editions:
         _editions.move_to_end(release)
         return _editions[release]
     async with _editions_at_once:
         try:
-            small = await _image(f"{_BASE_URL}/release/{release}/front-250", _MAX_THUMBNAIL)
+            if shop := shop_releases.shop_of(release):
+                if not (url := await _shop_url(release)):
+                    raise NoCover
+                small = await _image(_sizes(shop, url)[1], _MAX_THUMBNAIL, _SHOP_HOSTS[shop])
+            else:
+                small = await _image(f"{_BASE_URL}/release/{release}/front-250", _MAX_THUMBNAIL)
         except NoCover:
             found = ""
         else:
@@ -168,6 +173,41 @@ def _pick(albums: list[tuple[str, str, str]], artist: str, title: str) -> str:
     return (exact or [picture for _, picture in own] or [""])[0]
 
 
+def _sizes(shop: str, url: str) -> tuple[str, str]:
+    """(large, small): the size is part of the address. A smaller original
+    comes as it is."""
+    if shop == "deezer":
+        return url, url.replace("/1000x1000-", "/250x250-")
+    return url.replace("/100x100bb.", "/1200x1200bb."), url.replace("/100x100bb.", "/250x250bb.")
+
+
+_SHOP_HOSTS = {"deezer": _DEEZER_HOSTS, "itunes": _ITUNES_HOSTS}
+
+
+async def _of_shop(shop: str, url: str, with_thumbnail: bool) -> tuple[bytes, str]:
+    large, small = _sizes(shop, url)
+    cover = await _image(large, _MAX_COVER, _SHOP_HOSTS[shop])
+    return cover, await _thumbnail(small, _SHOP_HOSTS[shop]) if with_thumbnail else ""
+
+
+async def _shop_url(release: str) -> str:
+    try:
+        return await shop_releases.cover_url(release)
+    except shop_releases.NotFound:
+        return ""
+    except shop_releases.Unavailable as e:
+        raise Unavailable(str(e)) from e
+
+
+async def of_shop_release(release: str) -> tuple[bytes, str, str]:
+    """find() for an album a shop lists itself (core/shop_releases.py)."""
+    url = await _shop_url(release)
+    if not url:
+        raise NoCover
+    shop = shop_releases.shop_of(release)
+    return *await _of_shop(shop, url, True), shop
+
+
 async def _from_deezer(
     artist: str, title: str, country: str, with_thumbnail: bool
 ) -> tuple[bytes, str]:
@@ -191,9 +231,7 @@ async def _from_deezer(
     )
     if not url:
         raise NoCover
-    small = url.replace("/1000x1000-", "/250x250-")
-    cover = await _image(url, _MAX_COVER, _DEEZER_HOSTS)
-    return cover, await _thumbnail(small, _DEEZER_HOSTS) if with_thumbnail else ""
+    return await _of_shop("deezer", url, with_thumbnail)
 
 
 async def _from_itunes(
@@ -213,10 +251,7 @@ async def _from_itunes(
     )
     if not url:
         raise NoCover
-    # The size is part of the address; a smaller original comes as it is.
-    large, small = (url.replace("/100x100bb.", f"/{n}x{n}bb.") for n in (1200, 250))
-    cover = await _image(large, _MAX_COVER, _ITUNES_HOSTS)
-    return cover, await _thumbnail(small, _ITUNES_HOSTS) if with_thumbnail else ""
+    return await _of_shop("itunes", url, with_thumbnail)
 
 
 async def find(

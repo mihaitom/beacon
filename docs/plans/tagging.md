@@ -813,13 +813,39 @@ connect casts it from there too, without a loudness measurement.
 A song of the library can be played whole from its excerpt. One that waits in
 the import folder cannot: no server knows it.
 
+## Songs only the shops have
+
+Built 2026-12-27. New releases are at Deezer and in the iTunes Store long
+before anybody enters them at MusicBrainz, and there is nothing but artist and
+title to go by anyway. So the search by name on "Match songs one by one"
+(`song_match.called`) asks all three at once.
+
+- **A shop's album comes in the shape of a MusicBrainz release**
+  (`core/shop_releases.py`), with an id like `deezer:<album>` or
+  `itunes:<store>:<album>`. Tracklist, tags, cover and a kept choice then need
+  no way of their own.
+- **MusicBrainz comes first**, unless only a shop has the song in the file's
+  length. An album it has too is not listed again, and one that both shops
+  have is Deezer's, which knows label, barcode and ISRC.
+- **No ids and no sort names** go into the tags: a shop has none that mean
+  anything elsewhere. So such an album can still be matched with MusicBrainz
+  later, once it is there.
+- Only with an artist: a title alone finds karaoke. And only hits by that
+  artist, those in the file's length if there are any.
+- While MusicBrainz is away, the shops' hits are shown with a word about it.
+- Genres are the shops' own, asked for in English at Apple; "Techno/House"
+  becomes two.
+- Samplers are named "Verschiedene Interpret:innen" and the like, by country;
+  they are written as "Various Artists".
+
 ## Left out
 
 - Writing without a confirmation, tagging during a scan, uploading through the
   browser.
-- Discogs, Deezer or iTunes as a source of tags. Covers do come from Deezer
-  and then the iTunes Store where the Cover Art Archive has none or is away
-  (decided 2026-12-23): found by artist and title, so the source is named.
+- Discogs as a source of tags, and Deezer or iTunes for whole albums. Single
+  songs do get them from there, see below. Covers come from Deezer and then
+  the iTunes Store where the Cover Art Archive has none or is away (decided
+  2026-12-23): found by artist and title, so the source is named.
 
 ## Testing
 
