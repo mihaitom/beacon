@@ -1,6 +1,6 @@
 name: Publish Docker to GHCR (Manual)
 
-# Also runs as part of publish.yml (its publish-docker job, same
+# Also runs as part of publish.yml (same _build-docker.yml and
 # _publish-docker.yml) so a single "Publish (Manual)" dispatch covers
 # everything — this standalone workflow stays around for when only the
 # Docker image needs a rebuild.
@@ -8,7 +8,14 @@ name: Publish Docker to GHCR (Manual)
 on: workflow_dispatch
 
 jobs:
+    build-docker:
+        permissions:
+            contents: read
+            packages: write
+        uses: ./.github/workflows/_build-docker.yml
+
     publish-docker:
+        needs: build-docker
         permissions:
             contents: read
             packages: write

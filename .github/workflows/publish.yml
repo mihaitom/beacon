@@ -1,8 +1,9 @@
 name: Publish (Manual)
 
 # Everything a release needs in one dispatch: the desktop app for every
-# platform (_publish-electron.yml) and the Docker image (_publish-docker.yml),
-# then the release itself, published once all of it has succeeded.
+# platform (_publish-electron.yml) and the Docker image (_build-docker.yml),
+# side by side. Once all of it has succeeded, the image gets its tags
+# (_publish-docker.yml) and the release is published.
 # Split out as their own "Publish <platform>"/"Publish Docker" workflows too
 # (see those files) for when only one leg needs a rebuild — those leave the
 # draft for publishing by hand.
@@ -73,17 +74,15 @@ jobs:
                   {"os": "ubuntu-24.04-arm", "script": "publish:linux-arm64", "arm64_build_tools": true}
                 ]
 
-    # After the check too: the image goes out as `latest` the moment it is
-    # pushed, so a version that isn't ready must not get that far.
-    publish-docker:
+    build-docker:
         needs: ensure-release
         permissions:
             contents: read
             packages: write
-        uses: ./.github/workflows/_publish-docker.yml
+        uses: ./.github/workflows/_build-docker.yml
 
-    publish-release:
-        needs: [ensure-release, publish-electron, publish-docker]
+    check-files:
+        needs: [ensure-release, publish-electron]
         runs-on: ubuntu-latest
         permissions:
             contents: write
@@ -94,6 +93,22 @@ jobs:
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: scripts/verify-release-assets.sh "${{ github.repository }}" "v${{ needs.ensure-release.outputs.version }}"
+
+    # The image goes out as `latest` the moment it is tagged, so only once
+    # the desktop app is complete as well.
+    publish-docker:
+        needs: [build-docker, check-files]
+        permissions:
+            contents: read
+            packages: write
+        uses: ./.github/workflows/_publish-docker.yml
+
+    publish-release:
+        needs: [ensure-release, publish-docker]
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
             - name: Publish the release
               if: inputs.publish
               env:

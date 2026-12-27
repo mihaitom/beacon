@@ -29,7 +29,7 @@ COPY CHANGELOG.md web.vite.config.ts party.vite.config.ts vite.vuetify-deps.ts v
 COPY docs/help ./docs/help
 
 # A development build's version (`1.15.0-dev.3`, worked out by
-# publish-docker-dev.yml), written into package.json before the build so
+# publish-dev.yml), written into package.json before the build so
 # everything that reads the version agrees on it. Empty for a release, which
 # keeps package.json's own. Declared this late so a new number does not
 # throw away the install layer above.

@@ -9,16 +9,17 @@ name: Publish dev build (Manual)
 # itself, so the dev line is never behind it.
 #
 # The version is worked out by scripts/dev-version.sh from the commits since
-# the last release. Once the image is pushed, the version is tagged on the
-# built commit and a GitHub pre-release carrying the changelog's
-# [Unreleased] section is drafted on it. The desktop builds attach their
-# files to that draft, and only then is it published - releases are
-# immutable, so nothing can be added once it is out. The published
-# pre-release is what a running dev build checks for newer builds
-# (services/updateCheck.ts). If a build fails, the draft stays a draft:
-# re-running the failed jobs finishes it. GitHub's "latest" release never is
-# a pre-release, so release builds hear nothing of these. Publishing a
-# release deletes the ones it makes obsolete (prune-dev-releases.yml).
+# the last release. It is tagged on the commit and a GitHub pre-release
+# carrying the changelog's [Unreleased] section is drafted on it, while the
+# image builds. The desktop builds run beside that and attach their files to
+# the draft. Only when all of it has succeeded does the image get its tags
+# and the draft get published - releases are immutable, so nothing can be
+# added once it is out. The published pre-release is what a running dev build
+# checks for newer builds (services/updateCheck.ts). If a build fails, `:dev`
+# stays where it was and the draft stays a draft: re-running the failed jobs
+# finishes it. GitHub's "latest" release never is a pre-release, so release
+# builds hear nothing of these. Publishing a release deletes the ones it
+# makes obsolete (prune-dev-releases.yml).
 #
 # Builds amd64 and arm64, like the release image, so a device pulling `:dev`
 # gets a working image whichever architecture it is. The desktop app is off
@@ -89,14 +90,13 @@ jobs:
                   esac
                   echo "matrix=$legs" >> "$GITHUB_OUTPUT"
 
-    publish-docker-dev:
+    build-docker-dev:
         needs: version
         permissions:
             contents: read
             packages: write
-        uses: ./.github/workflows/_publish-docker.yml
+        uses: ./.github/workflows/_build-docker.yml
         with:
-            dev: true
             # The commit the version was worked out on, not the branch: a
             # push to development during the build must not end up in an
             # image named after an older commit.
@@ -104,7 +104,7 @@ jobs:
             version: ${{ needs.version.outputs.version }}
 
     pre-release:
-        needs: [version, publish-docker-dev]
+        needs: version
         runs-on: ubuntu-latest
         permissions:
             contents: write
@@ -153,13 +153,31 @@ jobs:
             ref: ${{ needs.version.outputs.sha }}
             version: ${{ needs.version.outputs.version }}
 
-    # Last, once everything is attached: a published release is immutable.
-    # Runs when the desktop builds were skipped, not when one failed.
+    # Tags the image, which is what puts it out: only once the desktop
+    # builds have succeeded too, or were not asked for. The draft is checked
+    # as well: without it the desktop builds are skipped although asked for.
+    publish-docker-dev:
+        needs: [version, build-docker-dev, pre-release, publish-desktop-dev]
+        if: >-
+            !cancelled() && needs.build-docker-dev.result == 'success' &&
+            needs.pre-release.result == 'success' &&
+            contains(fromJSON('["success", "skipped"]'), needs.publish-desktop-dev.result)
+        permissions:
+            contents: read
+            packages: write
+        uses: ./.github/workflows/_publish-docker.yml
+        with:
+            dev: true
+            ref: ${{ needs.version.outputs.sha }}
+            version: ${{ needs.version.outputs.version }}
+
+    # Last, once everything is attached and the image it names can be
+    # pulled: a published release is immutable.
     publish-pre-release:
-        needs: [version, pre-release, publish-desktop-dev]
+        needs: [version, pre-release, publish-docker-dev]
         if: >-
             !cancelled() && needs.pre-release.result == 'success' &&
-            contains(fromJSON('["success", "skipped"]'), needs.publish-desktop-dev.result)
+            needs.publish-docker-dev.result == 'success'
         runs-on: ubuntu-latest
         permissions:
             contents: write
