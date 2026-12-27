@@ -157,6 +157,7 @@ func (j *Job) record(ctx context.Context, outcomes []outcome, done string) {
 		j.log.Warn("songs sorted may be asked about again by their sound", "err", err)
 	}
 	j.run.Done += len(changed)
+	j.batch = 0 // counted, though it is active until all is regrouped
 	if err := j.save(ctx, changed...); err != nil {
 		j.log.Error("songs sorted are not recorded", "err", err)
 	}

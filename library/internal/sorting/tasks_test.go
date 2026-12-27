@@ -209,3 +209,50 @@ func TestAStoppedRunIsListedUntilTheAlbumAtHandIsDone(t *testing.T) {
 		t.Errorf("%+v, %+v, %d done", failed, during, run.Done)
 	}
 }
+
+func TestAnOldRunsErrorIsNotTheNewOnes(t *testing.T) {
+	e := hits(t)
+	e.start("Various Artists", Options{})
+	e.ok(e.job.SetOptions(e.ctx, Options{Whole: true}))
+	e.mb.placing = func() {
+		e.mb.err = ErrFailed
+		// As Start does: the lock is held for a while before the old run is
+		// called off.
+		e.job.mu.Lock()
+		go func() {
+			defer e.job.mu.Unlock()
+			time.Sleep(50 * time.Millisecond)
+			run := *e.job.run
+			run.ID, run.State = "new", Looking
+			e.job.begin(&run)
+		}()
+	}
+	e.job.step(e.ctx)
+	if run := e.status(); run.ID != "new" || run.State != Looking || run.Waiting {
+		t.Errorf("%+v", run)
+	}
+	if _, failed := e.job.Tasks(); len(failed) != 0 {
+		t.Errorf("%+v", failed)
+	}
+}
+
+func TestAnAlbumIsCountedOnceWhenStoppedWhileRegrouping(t *testing.T) {
+	e := hits(t)
+	e.start("Various Artists", Options{Alone: "Single songs"})
+	e.ok(e.job.Write(e.ctx))
+	e.job.ungrouped = time.Now().Add(-2 * regroupWithin)
+	var during task.Task
+	entered := 0
+	e.job.entered = func() {
+		if entered++; entered == 2 { // the first is the writing
+			if err := e.job.Stop(e.ctx); err != nil {
+				t.Error(err)
+			}
+			during = e.listed()
+		}
+	}
+	e.job.step(e.ctx)
+	if during.Done != 1 || during.Total != 1 {
+		t.Errorf("%+v", during)
+	}
+}

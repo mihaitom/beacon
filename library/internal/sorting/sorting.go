@@ -825,9 +825,10 @@ func (j *Job) step(ctx context.Context) (more bool, wait time.Duration) {
 	default:
 		return false, 0
 	}
-	stopped := asking.Err() != nil
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	// Not before mu is held: a new run may just be taking this one's place.
+	stopped := asking.Err() != nil
 	if stopped {
 		err = nil
 	}
