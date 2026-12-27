@@ -52,7 +52,7 @@
         :tickable="acts"
         :hint="$t(`tagging.bulk.hints.${group}`)"
         :failure="failure"
-        @open="address({ group: $event })"
+        @open="open"
       >
         <template #beside>
           <segmented-control
@@ -63,6 +63,17 @@
             dense
             @update:model-value="address({ mode: $event })"
           />
+        </template>
+        <template #instead>
+          <v-btn
+            color="primary"
+            variant="flat"
+            rounded="pill"
+            class="tag-bulk__loose"
+            :to="{ name: 'loose-songs' }"
+          >
+            {{ $t('tagging.single.title') }}
+          </v-btn>
         </template>
         <template #controls="{ picked, shown }">
           <template v-if="acts">
@@ -211,14 +222,20 @@ export default {
       return GROUPS.map((key) => ({
         key,
         title: this.$t(`tagging.bulk.groups.${key}`),
-        count: this.byGroup.get(key)?.length ?? 0,
+        count: this.countOf(key),
       })).filter(({ count }) => count > 0)
     },
     group(): BulkGroup | '' {
       const asked = this.$route.query.group
-      return (this.tabs.find(({ key }) => key === asked) ?? this.tabs[0])?.key ?? ''
+      const shown =
+        this.tabs.find(({ key }) => key === asked) ??
+        this.tabs.find(({ key }) => key !== 'loose') ??
+        this.tabs[0]
+      return shown?.key ?? ''
     },
-    of(): BulkAlbum[] {
+    /** Null for the loose songs: they are no albums, and have their own page. */
+    of(): BulkAlbum[] | null {
+      if (this.group === 'loose') return null
       return this.group ? (this.byGroup.get(this.group) ?? []) : []
     },
     /** Whether something can be done about many of them at once. */
@@ -248,6 +265,14 @@ export default {
     if (this.allowed) useTagBulkStore().unwatch()
   },
   methods: {
+    countOf(group: BulkGroup): number {
+      const albums = this.byGroup.get(group) ?? []
+      return group === 'loose' ? albums.reduce((sum, { songs }) => sum + songs, 0) : albums.length
+    },
+    open(group: string): void {
+      if (group === 'loose') void this.$router.push({ name: 'loose-songs' })
+      else this.address({ group })
+    },
     openMenu(event: MouseEvent, album: string): void {
       void (this.$refs.menu as InstanceType<typeof LibraryItemMenu>).openAlbum(event, album)
     },
@@ -372,6 +397,10 @@ export default {
 </script>
 
 <style scoped>
+.tag-bulk__loose {
+  align-self: flex-start;
+}
+
 .tag-bulk {
   display: flex;
   flex-direction: column;

@@ -53,6 +53,7 @@ type PlacesRequest struct {
 	Compilations   string            `json:"compilations"`
 	Whole          bool              `json:"whole"`
 	Alone          bool              `json:"alone"`
+	Fresh          bool              `json:"fresh"`
 }
 
 // There is a song the library has on a release: a list of five in JSON, as

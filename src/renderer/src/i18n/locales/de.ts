@@ -736,9 +736,7 @@ export default {
       changes: 'Würde sich ändern: {fields}',
       openPage: 'Album prüfen',
       moreReasons: 'ein weiterer Grund | {n} weitere Gründe',
-      loose: 'Kein gemeinsames Album',
-      looseText:
-        'Kein Album passt zu diesen Songs zusammen. Beacon kann jeden Song einzeln suchen: was er ist und auf welchem Album er erschienen ist. Du siehst alles, bevor es geschrieben wird.',
+      looseNone: 'Keine losen Songs mehr',
     },
     rename: {
       menu: 'Dateien umbenennen',
@@ -3440,6 +3438,9 @@ export default {
       options: 'So wird sortiert',
       compilations: 'Songs auf Compilations',
       rule: 'Jeder Song kommt auf das Album, auf dem er erschienen ist, am liebsten auf eins, von dem du schon Songs hast.',
+      ruleFresh:
+        'Alle Songs werden von ihren Alben gelöst und neu verteilt, sodass möglichst vollständige Alben entstehen. Das gilt auch für Alben, die schon zum großen Teil da sind.',
+      hows: { fill: 'Alben auffüllen', fresh: 'Alles neu zusammenstellen' },
       ruleWhole: 'Alben, die mindestens zur Hälfte da sind, bleiben zusammen.',
       ruleAlone: 'Songs, die es nur auf Compilations gibt, kommen in "{name}".',
       adjust: 'Anpassen',

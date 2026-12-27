@@ -528,7 +528,9 @@ all: with two libraries joined, album by album takes too long.
   through connect and MusicBrainz, written and taken back.
 - **Loose songs** are a group of their own (2026-12-27): "[Unknown Album]",
   "[standalone recordings]" and the like without a sure match are single songs,
-  and no one release is right for them. They lead to being assigned one by one.
+  and no one release is right for them. The group opens all of
+  their songs at once to be assigned one by one (`/tools/tags/loose`), not a
+  list of albums; an album left without songs is put aside in the run.
   Told by the name and the match (`isLoose`), as a folder of an album nobody
   tagged is called the same.
 - **The history shows a run as one entry**, its undos as another. Each album
@@ -673,6 +675,14 @@ sorted apart.
 - What counts is how full an album gets, not how many songs it has: a song goes
   from an album with 5 of 20 to one it completes. An album at least half there
   is still not taken apart for that, unless "whole" is on.
+- **Everything anew** (`afresh`, 2026-12-27), a choice beside "fill up": no song
+  is held by the album it is on, and albums are picked one after the other,
+  each time the one that gets fullest: songs times the square of the share, so
+  4 of 4 come before 8 of 12, but 11 of 12 before 2 of 2. Songs of the run that
+  MusicBrainz does not know, and those of others on an album, keep their tracks.
+  A single comes last, a second edition only for what the first lacks, and
+  compilations go by the setting. A second run moves nothing. Changing the
+  choice needs no new look-up.
 - A song whose tags name no recording is sorted by its sound, where AcoustID is
   sure of it and title and artist agree. One not heard yet says so.
 - Every song opens to where it is, whether MusicBrainz has it there (`fits`),

@@ -718,9 +718,7 @@ export default {
       changes: 'Would change: {fields}',
       openPage: 'Check album',
       moreReasons: 'one more reason | {n} more reasons',
-      loose: 'No album in common',
-      looseText:
-        'No album fits these songs together. Beacon can look for each song by itself: what it is and which album it came out on. You see everything before it is written.',
+      looseNone: 'No loose songs left',
     },
     rename: {
       menu: 'Rename files',
@@ -3380,6 +3378,9 @@ export default {
       options: 'How to sort',
       compilations: 'Songs on compilations',
       rule: 'Each song goes to the album it came out on, preferably one you already have songs of.',
+      ruleFresh:
+        'All songs are taken off their albums and shared out anew, so that the albums get as full as possible. That includes albums that are mostly there.',
+      hows: { fill: 'Fill up albums', fresh: 'Put everything together anew' },
       ruleWhole: 'Albums that are at least half there stay together.',
       ruleAlone: 'Songs only out on compilations go into "{name}".',
       adjust: 'Adjust',

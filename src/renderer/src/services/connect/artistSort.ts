@@ -11,6 +11,9 @@ export interface SortOptions {
   compilations: '' | SortCompilations
   /** Albums mostly there are taken apart as well. */
   whole: boolean
+  /** All songs are placed anew, whatever they are on, for the fullest albums.
+   * Absent from a run of an older library. */
+  fresh?: boolean
   /** The album for songs out on compilations only, '' to leave them there. */
   alone: string
 }

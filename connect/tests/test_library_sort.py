@@ -72,6 +72,15 @@ def test_songs_looked_up_before_are_placed_without_asking_again(ask, musicbrainz
     assert len(asked) == before
 
 
+def test_an_album_half_there_gives_its_song_only_when_all_is_put_together_anew(ask, musicbrainz):
+    of = recording(1, track(album(8, of=2), 1), track(album(9, of=2), 1))
+    musicbrainz[1]["recording"] = {"recordings": [of]}
+    there = [[uid(8), "", "s1", 1, 0], [uid(9), "", "s2", 1, 0]]
+    body = {"songs": [song(1, on=8)], "there": there}
+    assert ask("places", body)["places"]["s1"]["why"] == "whole"
+    assert ask("places", body | {"fresh": True})["places"]["s1"]["to"]["release"] == uid(9)
+
+
 def test_a_track_that_is_taken_is_named_with_its_song(ask, musicbrainz):
     musicbrainz[1]["recording"] = {
         "recordings": [recording(1, track(sampler(1), 1), track(album(2), 1))]

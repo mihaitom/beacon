@@ -122,8 +122,6 @@ export default {
         case 'clear':
         case 'join':
           return this.changes
-        case 'loose':
-          return this.$t('tagging.bulk.loose')
         case 'check':
           return this.gist
         case 'searching':

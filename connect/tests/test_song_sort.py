@@ -513,3 +513,98 @@ def test_a_song_off_a_compilation_fills_the_fuller_album():
 def test_a_song_of_which_nothing_says_what_it_is_stays():
     [place] = sort([Song("1", uid(1), 200, ())], {}, {}, Preferences(), DISSOLVE)
     assert place.why is Why.UNHEARD
+
+
+class TestAfresh:
+    """All songs taken off their albums, and the fullest made of them."""
+
+    def afresh(self, songs, there=None, **options):
+        songs = {n: (now, [track(r, n) for r in on]) for n, (now, on) in songs.items()}
+        return sorted_out(songs, there or {}, fresh=True, **options)
+
+    def test_scattered_songs_come_together_on_the_fullest_album(self):
+        # Each on an album of its own, one of them half there.
+        full = album(9, of=4)
+        songs = {n: (n, [album(n, of=2), full]) for n in range(1, 5)}
+        assert self.afresh(songs) == dict.fromkeys(songs, uid(9))
+        assert sorted_out(songs, {}) != dict.fromkeys(songs, uid(9))
+
+    def test_a_full_album_stays_as_it_is(self):
+        songs = {n: (8, [album(8, of=4), album(9, of=12)]) for n in range(1, 5)}
+        songs |= {n: (9, [album(9, of=12)]) for n in range(5, 9)}
+        assert set(self.afresh(songs).values()) == {"best"}
+
+    def test_a_large_album_nearly_full_beats_a_tiny_full_one(self):
+        songs = {n: (8, [album(8, of=2), album(9, of=12)]) for n in (1, 2)}
+        songs |= {n: (9, [album(9, of=12)]) for n in range(3, 12)}
+        placed = self.afresh(songs)
+        assert (placed[1], placed[2], placed[3]) == (uid(9), uid(9), "best")
+
+    def test_an_album_comes_before_a_single(self):
+        songs = {n: (8, [single(8), album(9, of=12)]) for n in (1, 2)}
+        assert self.afresh(songs) == {1: uid(9), 2: uid(9)}
+
+    def test_the_songs_of_others_there_count_and_keep_their_tracks(self):
+        songs = {1: (7, [album(7, of=4), album(8, of=4), album(9, of=4)])}
+        assert self.afresh(songs, {8: 1, 9: 3}) == {1: uid(9)}
+        songs = {1: (7, [album(7, of=4), album(9, of=12)])}
+        assert self.afresh(songs, {9: 8}) == {1: uid(9)}
+
+    def test_an_album_counts_only_the_songs_no_fuller_one_took(self):
+        first, second, third = (album(n, of=5) for n in (21, 22, 23))
+        songs = {n: (n, [first]) for n in (1, 2)}
+        songs |= {n: (n, [first, second]) for n in (3, 4, 5)}
+        songs |= {6: (6, [second, third]), 7: (7, [third]), 8: (8, [third])}
+        assert self.afresh(songs)[6] == uid(23)
+
+    def test_a_song_on_no_album_goes_onto_no_compilation(self):
+        one = recording(1, track(sampler(8, of=1), 1))
+        songs = [Song("1", "", 200, (uid(1),))]
+        [place] = sort(songs, {uid(1): one}, {}, Preferences(), EQUAL, fresh=True)
+        assert place.why is Why.BEST
+
+    def test_two_files_of_one_song_fill_one_track(self):
+        one = recording(1, track(album(8, of=2), 1), track(album(9, of=2), 1))
+        songs = [Song(id, uid(8), 200, (uid(1),)) for id in "ab"]
+        shelves = {uid(8): Shelf({"a", "b"})}
+        places = sort(songs, {uid(1): one}, shelves, Preferences(), DISSOLVE, fresh=True)
+        # One on each album that has it, rather than both on one.
+        assert sorted(p.why for p in places) == [Why.BEST, Why.MOVES]
+        one = recording(1, track(album(8, of=2), 1))
+        places = sort(songs, {uid(1): one}, shelves, Preferences(), DISSOLVE, fresh=True)
+        assert sorted(p.why for p in places) == [Why.BEST, Why.THERE]
+
+    def test_another_edition_only_for_what_the_first_lacks(self):
+        def edition(n, of):
+            return album(n, of=of, group=500)
+
+        songs = {n: (0, [edition(8, 4), edition(9, 20)]) for n in range(1, 5)}
+        songs[5] = (0, [edition(9, 20), album(7, of=20)])
+        songs[6] = (0, [edition(9, 20)])
+        placed = self.afresh(songs)
+        assert {placed[n] for n in range(1, 5)} == {uid(8)}
+        assert (placed[5], placed[6]) == (uid(7), uid(9))
+
+    def test_compilations_as_the_settings_say(self):
+        songs = {n: (1, [sampler(1, of=4), album(n + 10, of=10)]) for n in range(1, 5)}
+        assert self.afresh(songs) == {n: uid(n + 10) for n in songs}
+        assert set(self.afresh(songs, mode=EQUAL).values()) == {"best"}
+        assert set(self.afresh(songs, mode=GATHER).values()) == {"best"}
+
+    def test_songs_out_on_compilations_only_are_packed_or_set_aside(self):
+        songs = {1: (1, [sampler(1), sampler(2)]), 2: (2, [sampler(2)])}
+        assert self.afresh(songs) == {1: uid(2), 2: "best"}
+        assert self.afresh(songs, alone=True) == {1: "alone", 2: "alone"}
+
+    def test_a_second_time_nothing_moves(self):
+        songs = {
+            n: (n, [album(20 + n % 3, of=6), album(30 + n % 4, of=5), sampler(40)])
+            for n in range(1, 13)
+        }
+        first = self.afresh(songs)
+        assert Why.MOVES not in first.values()
+        now = {
+            n: (next(r for r in range(20, 41) if uid(r) == first[n]), on)
+            for n, (_, on) in songs.items()
+        }
+        assert set(self.afresh(now).values()) == {"best"}

@@ -55,6 +55,8 @@ class PlacesRequest(BaseModel):
     compilations: Annotated[str, Field(pattern="^(dissolve|equal|gather)?$")] = ""
     whole: bool = False
     alone: bool = False
+    # All songs are placed anew, whatever they are on.
+    fresh: bool = False
 
 
 class FieldsRequest(BaseModel):
@@ -119,6 +121,7 @@ async def places(req: PlacesRequest, x_library_token: str | None = Header(defaul
             req.whole,
             req.alone,
             found.maybe,
+            req.fresh,
         )
 
     recordings = {song.id: song.recordings for song in found.songs}

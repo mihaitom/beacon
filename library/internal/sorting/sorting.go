@@ -91,6 +91,8 @@ type Options struct {
 	Compilations string `json:"compilations"`
 	// Whole takes apart what is mostly there as well.
 	Whole bool `json:"whole"`
+	// Fresh places all songs anew, whatever they are on, for the fullest albums.
+	Fresh bool `json:"fresh"`
 	// Alone names the album for songs that came out on compilations only, ""
 	// to leave them on as few of those as possible.
 	Alone string `json:"alone"`
@@ -806,7 +808,7 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 		return err
 	}
 	now := map[string]store.SortSong{}
-	req := PlacesRequest{Compilations: o.Compilations, Whole: o.Whole, Alone: o.Alone != ""}
+	req := PlacesRequest{Compilations: o.Compilations, Whole: o.Whole, Alone: o.Alone != "", Fresh: o.Fresh}
 	for _, s := range songs {
 		now[s.ID] = s
 		if !s.Other && !unknowable[s.ID] {

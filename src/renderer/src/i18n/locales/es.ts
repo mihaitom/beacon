@@ -726,9 +726,7 @@ export default {
       changes: 'Cambiaría: {fields}',
       openPage: 'Revisar álbum',
       moreReasons: 'un motivo más | {n} motivos más',
-      loose: 'Sin álbum en común',
-      looseText:
-        'Ningún álbum encaja con todas estas canciones. Beacon puede buscar cada canción por separado: cuál es y en qué álbum salió. Lo ves todo antes de que se escriba.',
+      looseNone: 'No quedan canciones sueltas',
     },
     rename: {
       menu: 'Renombrar archivos',
@@ -3430,6 +3428,9 @@ export default {
       options: 'Cómo se ordena',
       compilations: 'Canciones en recopilaciones',
       rule: 'Cada canción va al álbum en el que salió, preferiblemente a uno del que ya tienes canciones.',
+      ruleFresh:
+        'Todas las canciones se separan de sus álbumes y se reparten de nuevo para que queden los álbumes más completos posibles. También las de álbumes que ya están en gran parte.',
+      hows: { fill: 'Completar álbumes', fresh: 'Recomponer todo' },
       ruleWhole: 'Los álbumes que están al menos a la mitad se quedan juntos.',
       ruleAlone: 'Las canciones que solo salieron en recopilaciones van a "{name}".',
       adjust: 'Ajustar',

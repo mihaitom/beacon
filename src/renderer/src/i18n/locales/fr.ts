@@ -726,9 +726,7 @@ export default {
       changes: 'Changerait : {fields}',
       openPage: 'Vérifier l’album',
       moreReasons: 'une autre raison | {n} autres raisons',
-      loose: 'Pas d’album commun',
-      looseText:
-        'Aucun album ne correspond à l’ensemble de ces morceaux. Beacon peut chercher chaque morceau séparément : ce que c’est et sur quel album il est sorti. Tu vois tout avant l’écriture.',
+      looseNone: 'Plus aucun morceau isolé',
     },
     rename: {
       menu: 'Renommer les fichiers',
@@ -3441,6 +3439,9 @@ export default {
       options: 'Comment trier',
       compilations: 'Titres sur des compilations',
       rule: "Chaque titre va sur l'album sur lequel il est sorti, de préférence un album dont des titres sont déjà là.",
+      ruleFresh:
+        'Tous les titres sont détachés de leurs albums et répartis à nouveau pour obtenir des albums aussi complets que possible. Cela vaut aussi pour les albums déjà présents en grande partie.',
+      hows: { fill: 'Compléter les albums', fresh: 'Tout recomposer' },
       ruleWhole: 'Les albums présents au moins à moitié restent ensemble.',
       ruleAlone: 'Les titres sortis uniquement sur des compilations vont dans « {name} ».',
       adjust: 'Ajuster',

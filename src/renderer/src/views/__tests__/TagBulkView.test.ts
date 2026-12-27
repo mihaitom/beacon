@@ -84,6 +84,7 @@ beforeEach(() => {
       { path: '/tools/tags/results', name: 'tag-bulk', component: { template: '<p />' } },
       { path: '/tools/:tool?', name: 'tools', component: { template: '<p />' } },
       { path: '/tools/albums/:id/songs', name: 'tag-songs', component: { template: '<p />' } },
+      { path: '/tools/tags/loose', name: 'loose-songs', component: { template: '<p />' } },
       { path: '/tools/albums/:id', name: 'tag-album', component: { template: '<p />' } },
     ],
   })
@@ -281,16 +282,20 @@ describe('songs that are on no album together', () => {
   const loose = (more: Partial<BulkAlbum> = {}) =>
     bulkAlbum('u', { name: '[Unknown Album]', clear: false, doubts, ...more })
 
-  it('are looked for one by one, not held against an album', async () => {
+  it('go straight to being assigned one by one, all together', async () => {
+    await show([loose(), loose({ id: 'v' }), bulkAlbum('n', { state: 'none', release: '' })])
+    // The list is that of the albums, whatever comes first.
+    expect(wrapper.findAllComponents(TagBulkRow)).toHaveLength(1)
+    // 10 songs each.
+    expect(wrapper.find('.v-chip').text()).toContain('20')
+    await open('loose')
+    expect(router.currentRoute.value.name).toBe('loose-songs')
+  })
+
+  it('are led to where the run found nothing else', async () => {
     await show([loose()])
-    expect(wrapper.text()).toContain(t('tagging.bulk.groups.loose'))
-    expect(find(many('write', 1))).toBeUndefined()
-    await expand()
-    expect(getBulkRelease).not.toHaveBeenCalled()
-    await wrapper.find('.bulk-details a').trigger('click')
-    await flushPromises()
-    const { name, params } = router.currentRoute.value
-    expect([name, params.id]).toEqual(['tag-songs', 'u'])
+    expect(wrapper.findAllComponents(TagBulkRow)).toHaveLength(0)
+    expect(wrapper.find('a[href="/tools/tags/loose"]').exists()).toBe(true)
   })
 
   it.each([

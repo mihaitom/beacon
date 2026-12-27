@@ -149,8 +149,15 @@ describe('SortArtistView', () => {
     expect(calls.start).toHaveBeenCalledWith('va', {
       compilations: '',
       whole: false,
+      fresh: false,
       alone: t('tools.sort.aloneName'),
     })
+  })
+
+  it('puts everything together anew when told to', async () => {
+    await show(sortRun([song('Crazy')]))
+    await click(t('tools.sort.hows.fresh'))
+    expect(calls.setOptions).toHaveBeenCalledWith(expect.objectContaining({ fresh: true }))
   })
 
   it("does not pass another artist's result off as this one's", async () => {

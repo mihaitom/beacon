@@ -6,6 +6,9 @@ Nothing moves without a gain. An album at least half there stays together,
 and a song goes only where the release has a track of its length. Songs that
 came out on compilations alone go on as few of them as possible. What may be
 another version of the song is only suggested.
+
+Or, if asked for, all of it afresh (`_Sorting.afresh`): no song belongs
+anywhere yet, and the fullest albums are made of them.
 """
 
 import asyncio
@@ -430,13 +433,14 @@ _ROUNDS = 10
 
 
 class _Sorting:
-    def __init__(self, songs, recordings, shelves, preferences, compilations, whole_too):
+    def __init__(self, songs, recordings, shelves, preferences, compilations, whole_too, fresh):
         self.songs = {song.id: song for song in songs}
         self.recordings = recordings
         self.shelves = shelves
         self.mode = compilations
         self.preferences = _with(preferences, compilations)
         self.whole_too = whole_too
+        self.fresh = fresh
         self.releases = {
             release["id"]: release
             for song in songs
@@ -454,7 +458,7 @@ class _Sorting:
         for song in songs:
             sure, unsure = [], []
             for release, option, same in _options(song, recordings):
-                if same and not self.splits(song, release):
+                if same and (fresh or not self.splits(song, release)):
                     sure.append((release, option))
                 elif self.is_home(release):
                     unsure.append((self.rank(release), option["date"] or "9999", option))
@@ -534,6 +538,8 @@ class _Sorting:
                 self.places[id] = Place(id, Why.UNHEARD)
             elif not any(r in self.recordings for r in song.recordings):
                 self.places[id] = Place(id, Why.UNKNOWN)
+            elif self.fresh:
+                leaving.append(id)
             elif not song.release:
                 loose.append(id)
             elif now is None:
@@ -545,11 +551,14 @@ class _Sorting:
             # A single gives its songs to the album, however complete it is.
             else:
                 may_stay.append(id)
-        self.dissolve(leaving, alone)
+        if self.fresh:
+            self.rest(self.afresh(leaving), alone)
+        else:
+            self.dissolve(leaving, alone)
         self.settle(loose)
         # Whoever had the track may have moved on, and an album may have got
         # more songs than the one a song stayed on.
-        for _ in range(_ROUNDS):
+        for _ in range(0 if self.fresh else _ROUNDS):
             moved = [id for id in may_stay if self.stays(id) and self.complete(id)]
             free = {id for id in (*leaving, *loose) if self.is_free(self.places[id])}
             if not moved and not free:
@@ -571,20 +580,25 @@ class _Sorting:
         song = self.songs[place.song]
         if not song.release:
             return replace(place, fits=Fits.NO_ALBUM)
-        known = [self.recordings[id] for id in song.recordings if id in self.recordings]
-        if not known:
+        if not any(id in self.recordings for id in song.recordings):
             return place
-        here = [
-            song_match._option(recording, release, track)
-            for recording in known
-            for release, track in song_match._tracks(recording)
-            if release["id"] == song.release
-        ]
-        if not here:
+        if not (now := self.tagged(song)):
             return replace(place, fits=Fits.UNLISTED)
-        now = min(here, key=lambda o: abs((o["length"] or song.duration) - song.duration))
         off = now["length"] and song_match._off(now["length"], song.duration)
         return replace(place, now=now, fits=Fits.OTHER_LENGTH if off else Fits.LISTED)
+
+    def tagged(self, song: Song) -> dict | None:
+        """Its track on the release its tags name, whatever the length."""
+        here = [
+            song_match._option(self.recordings[id], release, track)
+            for id in song.recordings
+            if id in self.recordings
+            for release, track in song_match._tracks(self.recordings[id])
+            if release["id"] == song.release
+        ]
+        return min(
+            here, key=lambda o: abs((o["length"] or song.duration) - song.duration), default=None
+        )
 
     def with_maybe(self, place: Place, options: Iterable[dict]) -> Place:
         """Only for a song on a compilation or on no album: one on an album of
@@ -598,13 +612,119 @@ class _Sorting:
     def dissolve(self, leaving: list[str], alone: bool) -> None:
         for id in leaving:
             self.leave(id)
-        homeless = self.home(leaving)
+        self.rest(self.home(leaving), alone)
+
+    def rest(self, homeless: list[str], alone: bool) -> None:
+        """Songs on compilations that came out on no album of their artist's."""
         if alone and self.mode is Compilations.DISSOLVE:
             self.places |= {id: Place(id, Why.ALONE) for id in homeless}
             return
         if self.mode is Compilations.DISSOLVE:
             homeless = self.home_on_best_of(homeless)
         self.pack(homeless)
+
+    def afresh(self, songs: list[str]) -> list[str]:
+        """All of them off their albums, and onto those that get fullest, one
+        album after the other. Gives those on compilations that have none."""
+        for id in songs:
+            self.leave(id)
+        # By release and song, the tracks it could be.
+        open_: dict[str, dict[str, list[dict]]] = defaultdict(dict)
+        wanted: dict[str, set[str]] = {}
+        for id in songs:
+            wanted[id] = set()
+            for release, option in self.candidates(id):
+                open_[release["id"]].setdefault(id, []).append(option)
+                wanted[id].add(release["id"])
+
+        def gains(release: str) -> int:
+            free = [
+                {o["track"] for o in options if not self.on(o)}
+                for options in open_[release].values()
+            ]
+            # Two files of one song fill one track.
+            return min(len(set().union(*free)), sum(map(bool, free)))
+
+        def rank(release: str) -> tuple:
+            then = self.staying[release] + gains(release)
+            known = self.releases[release]
+            group = self.editions[song_match._group(known)]
+            return (
+                # A song goes to an album rather than fill up a single.
+                (song_match.kind_rank(known, self.preferences)[1], _is_single(known)),
+                # Another edition only for what the first does not have.
+                any(self.staying[other] > 0 for other in group if other != release),
+                # Four of four before eight of twelve, but not two of two
+                # before eleven of twelve.
+                -then * self.share(release, then) ** 2,
+                -self.here(release),
+                self.order(release),
+            )
+
+        # Nothing gets better by what others take, so an old rank is never too bad.
+        heap = [(rank(release), release) for release in open_]
+        heapq.heapify(heap)
+        while heap:
+            known, release = heapq.heappop(heap)
+            if not gains(release):
+                continue
+            if (now := rank(release)) != known:
+                heapq.heappush(heap, (now, release))
+                continue
+            for id in self.fill(release, open_[release]):
+                for other in wanted.pop(id):
+                    open_[other].pop(id, None)
+            open_[release] = {}
+            self.editions[song_match._group(self.releases[release])].add(release)
+        homeless = []
+        for id, releases in wanted.items():
+            now = self.releases.get(self.songs[id].release)
+            if releases:  # and each has it already
+                self.place(id, min(releases, key=self.order))
+            elif now and is_compilation(now):
+                homeless.append(id)
+            else:
+                self.stay(id)
+                unlisted = self.songs[id].release and not now
+                self.places[id] = Place(id, Why.UNLISTED if unlisted else Why.BEST)
+        return homeless
+
+    def candidates(self, id: str) -> list[tuple[dict, dict]]:
+        """Where a song may go when all are placed afresh."""
+        song = self.songs[id]
+        options = list(self.options[id])
+        # A track a little off in length does not cost an album its song.
+        listed = any(release["id"] == song.release for release, _ in options)
+        if not listed and (now := self.tagged(song)):
+            options.append((self.releases[song.release], now))
+        # One without an album may have been set aside by an earlier run.
+        albums_only = self.mode is Compilations.DISSOLVE or not song.release
+        return [
+            (release, option)
+            for release, option in options
+            if _is_official(release)
+            and not song_match.kind_rank(release, self.preferences)[0]
+            and not (albums_only and is_compilation(release))
+        ]
+
+    def fill(self, release: str, songs: Mapping[str, list[dict]]) -> list[str]:
+        """Each free track with one song, those on it already first. Gives the
+        songs that got one."""
+        pairs = sorted(
+            (self.songs[id].release != release, abs(o["length"] - self.songs[id].duration), id, n)
+            for id, options in songs.items()
+            for n, o in enumerate(options)
+        )
+        placed = []
+        for elsewhere, _, id, n in pairs:
+            option = songs[id][n]
+            if id in self.places or self.on(option):
+                continue
+            self.take(id, (release, option["track"]))
+            self.staying[release] += 1
+            self.places[id] = Place(id, Why.MOVES, option) if elsewhere else Place(id, Why.BEST)
+            placed.append(id)
+        return placed
 
     def settle(self, loose: list[str]) -> None:
         """Songs on no album, onto one of their artist's. Never onto a
@@ -769,11 +889,12 @@ def sort(
     whole_too: bool = False,
     alone: bool = False,
     maybe: Mapping[str, list[dict]] | None = None,
+    fresh: bool = False,
 ) -> list[Place]:
     """Where each song belongs. `shelves` is all the library has, by release,
     these songs included. With `whole_too` albums mostly there are taken apart
     as well. With `alone` songs that came out on compilations only are set
     aside for an album of their artist's, instead of packed together. `maybe`
-    is Found.maybe."""
-    sorting = _Sorting(songs, recordings, shelves, preferences, compilations, whole_too)
+    is Found.maybe. With `fresh` no song is held by the album it is on."""
+    sorting = _Sorting(songs, recordings, shelves, preferences, compilations, whole_too, fresh)
     return sorting.run(alone, maybe or {})

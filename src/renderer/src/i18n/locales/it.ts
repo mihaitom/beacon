@@ -725,9 +725,7 @@ export default {
       changes: 'Cambierebbe: {fields}',
       openPage: 'Controlla album',
       moreReasons: 'un altro motivo | altri {n} motivi',
-      loose: 'Nessun album in comune',
-      looseText:
-        'Nessun album corrisponde a tutti questi brani. Beacon può cercare ogni brano da solo: qual è e in quale album è uscito. Vedi tutto prima che venga scritto.',
+      looseNone: 'Nessun brano sciolto rimasto',
     },
     rename: {
       menu: 'Rinomina i file',
@@ -3421,6 +3419,9 @@ export default {
       options: 'Come ordinare',
       compilations: 'Brani su raccolte',
       rule: "Ogni brano va nell'album in cui è uscito, preferibilmente in uno di cui ci sono già brani.",
+      ruleFresh:
+        'Tutti i brani vengono staccati dai loro album e distribuiti di nuovo, per ottenere album il più possibile completi. Vale anche per gli album già presenti in gran parte.',
+      hows: { fill: 'Completa gli album', fresh: 'Ricomponi tutto' },
       ruleWhole: 'Gli album presenti almeno per metà restano insieme.',
       ruleAlone: 'I brani usciti solo su raccolte vanno in "{name}".',
       adjust: 'Modifica',

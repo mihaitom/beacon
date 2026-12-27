@@ -447,10 +447,10 @@ func TestStopLeavesTheRest(t *testing.T) {
 func TestOtherOptionsPlaceTheSongsAnew(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{})
-	e.ok(e.job.SetOptions(e.ctx, Options{Compilations: "gather", Whole: true, Alone: "Single songs"}))
+	e.ok(e.job.SetOptions(e.ctx, Options{Compilations: "gather", Whole: true, Fresh: true, Alone: "Single songs"}))
 	run := e.work()
 	last := e.mb.asked[len(e.mb.asked)-1]
-	if run.State != Ready || len(e.mb.looked) != 2 || last.Compilations != "gather" || !last.Whole || !last.Alone {
+	if run.State != Ready || len(e.mb.looked) != 2 || last.Compilations != "gather" || !last.Whole || !last.Fresh || !last.Alone {
 		t.Fatalf("%+v %q", last, e.mb.looked)
 	}
 }

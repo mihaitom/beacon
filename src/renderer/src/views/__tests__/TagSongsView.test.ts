@@ -33,6 +33,8 @@ import {
   type OtherSong,
   type SoundCheckStatus,
 } from '@/services/connect/soundCheck'
+import { bulkAlbum, bulkRun } from '@/services/connect/__tests__/bulkFixtures'
+import { getBulkRun, settleBulk } from '@/services/connect/tagBulk'
 import { forgetSounds } from '@/services/library/heardSounds'
 import { forgetLookUps } from '@/services/library/songLookUps'
 import { assignSongs } from '@/services/library/songAssigning'
@@ -60,6 +62,11 @@ vi.mock('@/services/connect/soundCheck', () => ({
   chooseForSound: vi.fn(),
   getSoundCheck: vi.fn(),
   listOtherSongs: vi.fn(),
+}))
+vi.mock('@/services/connect/tagBulk', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/tagBulk')>()),
+  getBulkRun: vi.fn(),
+  settleBulk: vi.fn(),
 }))
 vi.mock('@/services/library/songAssigning', async (importActual) => ({
   ...(await importActual<typeof import('@/services/library/songAssigning')>()),
@@ -109,7 +116,7 @@ const sounds = Object.fromEntries(
 
 let wrapper: VueWrapper
 
-async function open(query = '', all = false): Promise<void> {
+async function open(query = '', all = false, loose = false): Promise<void> {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -120,7 +127,7 @@ async function open(query = '', all = false): Promise<void> {
   })
   await router.push(`/tools/albums/al/songs${query}`)
   wrapper = mount(TagSongsView, {
-    props: { all },
+    props: { all, loose },
     global: {
       plugins: [createVuetify({ components, directives }), i18n, router],
       // The check has its own test (SoundCheckPanel.test.ts).
@@ -387,6 +394,77 @@ describe('TagSongsView', () => {
     expect(wrapper.findAllComponents(SongAssignRow)).toHaveLength(3)
     await click(t('common.retry'))
     expect(row(0).text()).toContain('Album r1')
+  })
+
+  describe('about all loose songs of a run', () => {
+    const loose = (id: string, songs = 1) =>
+      bulkAlbum(id, { name: '[standalone recordings]', state: 'none', release: '', songs })
+    /** Which songs the library has, by album. */
+    let there: Record<string, string[]>
+
+    beforeEach(() => {
+      there = { u: ['a'], v: ['b', 'c'] }
+      vi.mocked(settleBulk).mockReset().mockResolvedValue(null)
+      const run = bulkRun([loose('u'), bulkAlbum('real'), loose('v', 2)])
+      vi.mocked(getBulkRun).mockReset().mockResolvedValue(run)
+      vi.mocked(readTags).mockImplementation(async ({ songs, albums }) => {
+        const files = Object.entries(there).flatMap(([album, ids]) =>
+          ids
+            .filter((id) => albums?.includes(album) || songs?.includes(id))
+            .map((id) => fileOf(id, album)),
+        )
+        if (!files.length) throw new ConnectApiError('gone', {}, 404)
+        return files
+      })
+    })
+    const ids = () => wrapper.findAllComponents(SongAssignRow).map((r) => r.props('file').id)
+
+    it('has them in one list, whatever they were filed under', async () => {
+      found(
+        Object.fromEntries(
+          ['a', 'b', 'c'].map((id) => [id, { clear: true, songs: [songOf([optionOf('r1')])] }]),
+        ),
+      )
+      await open('', false, true)
+      expect(ids()).toEqual(['a', 'b', 'c'])
+      expect(saveButton(3)).toBeDefined()
+      expect(chooseForSound).not.toHaveBeenCalled()
+    })
+
+    it('puts an album aside that has no songs left, and says when none has', async () => {
+      there = {}
+      await open('', false, true)
+      expect(settleBulk).toHaveBeenCalledWith(['u', 'v'])
+      expect(wrapper.text()).toContain(t('tagging.bulk.looseNone'))
+    })
+
+    it('puts an album aside once its songs were written onto others', async () => {
+      await open('', false, true)
+      expect(settleBulk).not.toHaveBeenCalled()
+      there = { new: ['a'], v: ['b', 'c'] }
+      await click(t('tagging.single.save', { n: 1 }, 1))
+      expect(settleBulk).toHaveBeenCalledWith(['u'])
+    })
+
+    it('goes on with the next albums, no more songs at once than are looked up', async () => {
+      const many = Array.from({ length: 40 }, (_, n) => `s${n}`)
+      there = { u: many, v: ['b', 'c'], w: many.map((id) => `w${id}`) }
+      vi.mocked(getBulkRun).mockResolvedValue(
+        bulkRun([loose('u', 40), loose('v', 2), loose('w', 40)]),
+      )
+      await open('', false, true)
+      const asked = vi
+        .mocked(readTags)
+        .mock.calls.flatMap(([{ albums }]) => (albums ? [albums] : []))
+      expect(asked).toEqual([['u', 'v'], ['w']])
+      expect(findSongs).toHaveBeenCalledTimes(2)
+    })
+
+    it('says so where the run cannot be read', async () => {
+      vi.mocked(getBulkRun).mockRejectedValue(new Error('away'))
+      await open('', false, true)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    })
   })
 
   describe('about every song that sounds like another one', () => {

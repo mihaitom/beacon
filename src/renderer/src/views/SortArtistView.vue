@@ -27,6 +27,12 @@
     <template v-else>
       <section v-if="!(run && writing)" class="beacon-panel sort-artist__options">
         <h2 class="eyebrow-label panel-title">{{ $t('tools.sort.options') }}</h2>
+        <segmented-control
+          :model-value="options.fresh ? 'fresh' : 'fill'"
+          :options="hows"
+          :label="$t('tools.sort.options')"
+          @update:model-value="setOption({ fresh: $event === 'fresh' })"
+        />
         <p class="text-body-medium text-medium-emphasis sort-artist__intro">{{ rules }}</p>
         <v-btn
           variant="tonal"
@@ -41,6 +47,7 @@
         </v-btn>
         <template v-if="adjusting">
           <v-switch
+            v-if="!options.fresh"
             :model-value="options.whole"
             :label="$t('tools.sort.whole')"
             :messages="$t('tools.sort.wholeHint')"
@@ -289,7 +296,7 @@ import { useArtistSortStore } from '@/stores/artistSort'
 /** Rows shown at once: an artist can have thousands of songs. */
 const STEP = 200
 
-const DEFAULTS: SortOptions = { compilations: '', whole: false, alone: '' }
+const DEFAULTS: SortOptions = { compilations: '', whole: false, fresh: false, alone: '' }
 
 /** Why a song was not written, where it is no refusal of the tag editor's. */
 const OWN_ERRORS: readonly string[] = [
@@ -362,10 +369,10 @@ export default {
     /** How it is sorted, for who does not want to adjust anything. */
     rules(): string {
       const { way } = this
-      const { whole, alone } = this.options
+      const { whole, alone, fresh } = this.options
       return [
-        this.$t('tools.sort.rule'),
-        whole ? '' : this.$t('tools.sort.ruleWhole'),
+        this.$t(fresh ? 'tools.sort.ruleFresh' : 'tools.sort.rule'),
+        whole || fresh ? '' : this.$t('tools.sort.ruleWhole'),
         way ? this.$t(`tools.sort.ways.${way}Hint`) : '',
         alone && (way === 'dissolve' || !way)
           ? this.$t('tools.sort.ruleAlone', { name: alone })
@@ -373,6 +380,12 @@ export default {
       ]
         .filter(Boolean)
         .join(' ')
+    },
+    hows(): SegmentedOption[] {
+      return ['fill', 'fresh'].map((value) => ({
+        value,
+        title: this.$t(`tools.sort.hows.${value}`),
+      }))
     },
     ways(): SegmentedOption[] {
       return ['dissolve', 'equal', 'gather'].map((value) => ({

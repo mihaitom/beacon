@@ -2,7 +2,9 @@
   <div v-if="allowed" class="tag-songs">
     <header class="tag-songs__head">
       <p class="eyebrow-label">{{ $t(all ? 'tools.tabs.tags' : 'tagging.single.title') }}</p>
-      <h1 class="page-title">{{ all ? $t('tools.sound.title') : name }}</h1>
+      <h1 class="page-title">
+        {{ all ? $t('tools.sound.title') : loose ? $t('tagging.bulk.groups.loose') : name }}
+      </h1>
       <p v-if="!all" class="text-body-medium text-medium-emphasis">
         {{ $t('tagging.single.intro') }}
       </p>
@@ -34,11 +36,11 @@
       <v-progress-circular indeterminate color="primary" :aria-label="$t('common.loading')" />
     </div>
     <p v-else-if="loadError" class="text-body-medium text-error" role="alert">{{ loadError }}</p>
-    <template v-else-if="!files.length && !unread.length">
+    <template v-else-if="!stage && !files.length && !unread.length && !unopened.length">
       <empty-state
         v-if="!all"
         icon="mdi-music-note-off-outline"
-        :title="$t('tagging.single.empty')"
+        :title="$t(loose ? 'tagging.bulk.looseNone' : 'tagging.single.empty')"
       />
       <empty-state
         v-else-if="status?.checked && !behind"
@@ -51,10 +53,8 @@
         <v-progress-circular indeterminate color="primary" size="20" width="2" />
         <span class="text-body-medium">
           {{ $t(`tagging.single.${stage}`) }}
-          <template v-if="all">
-            {{
-              $t('tagging.single.gathered', { done: $n(total - unread.length), total: $n(total) })
-            }}
+          <template v-if="many">
+            {{ $t('tagging.single.gathered', { done: $n(files.length), total: $n(total) }) }}
           </template>
         </span>
       </div>
@@ -69,7 +69,7 @@
         </v-btn>
       </div>
       <tag-hardlinks v-if="hardlinked" v-model="hardlinks" :count="hardlinked" />
-      <div v-if="all && files.length" class="tag-songs__groups">
+      <div v-if="many && files.length" class="tag-songs__groups">
         <v-chip
           v-for="{ key, count } in groups"
           :key="key"
@@ -135,7 +135,7 @@
             :failure="failed[current.id]"
             :beside="all ? wrong : undefined"
             :heard="heard[current.id]"
-            :more="all && more"
+            :more="many && more"
             @next="showNext(current!.id)"
             @choose="(choice, settled) => choose(current!.id, choice, settled)"
             @update:named="named[current.id] = $event"
@@ -172,7 +172,7 @@
         {{ $t('tagging.rename.menu') }}
       </v-btn>
       <v-btn
-        v-if="saving && (all || held)"
+        v-if="saving && (many || held)"
         variant="tonal"
         rounded="pill"
         prepend-icon="mdi-stop"
@@ -213,6 +213,7 @@ import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
 import SoundCheckPanel from '@/components/tools/SoundCheckPanel.vue'
 import SoundCheckSummary from '@/components/tools/SoundCheckSummary.vue'
 import { emitter } from '@/emitter'
+import { ConnectApiError } from '@/services/connect/http'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import {
   describeTagError,
@@ -226,6 +227,7 @@ import {
   type SongAlbums,
   type TagFile,
 } from '@/services/connect/tagging'
+import { isLoose, type BulkAlbum, type BulkRun } from '@/services/connect/tagBulk'
 import { hearSongs, rememberSounds, soundsKept } from '@/services/library/heardSounds'
 import { lookUpSongs } from '@/services/library/songLookUps'
 import {
@@ -252,6 +254,7 @@ import { inTrackOrder, isWritable, matchFile, valueText } from '@/services/libra
 import { useAuthStore } from '@/stores/auth'
 import { useSongAssignStore, type SongSave } from '@/stores/songAssign'
 import { useSoundCheckStore } from '@/stores/soundCheck'
+import { useTagBulkStore } from '@/stores/tagBulk'
 
 /** So many are looked up or read at once, to show them as they come. */
 const AT_ONCE = 50
@@ -265,7 +268,8 @@ type Group = (typeof GROUPS)[number]
 
 /** Songs that were tagged as one album and are not from it, or with `all`
  * every song of the library that sounds like another one, under the check that
- * finds them: each is recognised by its sound and given an album of its own. */
+ * finds them: each is recognised by its sound and given an album of its own.
+ * With `loose` those the matching of many albums found to be on none together. */
 export default {
   name: 'TagSongsView',
   components: {
@@ -279,6 +283,7 @@ export default {
   },
   props: {
     all: { type: Boolean, default: false },
+    loose: { type: Boolean, default: false },
   },
   beforeRouteUpdate() {
     // The page of another album would carry this one's songs over.
@@ -302,10 +307,14 @@ export default {
       shownId: '',
       choices: {} as Record<string, SongChoice>,
       hardlinks: false,
-      /** Of all: every song it was about, how many, and those to come. */
+      /** Of all: every song it was about. */
       beside: [] as string[],
-      total: 0,
+      /** Of many: those to come. */
       unread: [] as string[],
+      /** Of the loose ones: the albums whose songs are not known yet, and
+       * those that were read. */
+      unopened: [] as BulkAlbum[],
+      opened: [] as string[],
       /** As the check listed them, by song. */
       heard: {} as Record<string, OtherSong>,
       /** How many the check had found then, which can be more than it lists. */
@@ -328,12 +337,24 @@ export default {
       left: false,
       /** What its saves are kept under. The route is another one by the time
        * the page is gone. */
-      page: this.all ? 'all' : `album ${String(this.$route.params.id)}`,
+      page: this.all ? 'all' : this.loose ? 'loose' : `album ${String(this.$route.params.id)}`,
     }
   },
   computed: {
     allowed(): boolean {
       return useAuthStore().administersOwnLibrary
+    },
+    /** Hundreds of songs, looked up part by part. */
+    many(): boolean {
+      return this.all || this.loose
+    },
+    total(): number {
+      const toCome = this.unopened.reduce((sum, { songs }) => sum + songs, 0)
+      return this.files.length + this.unread.length + toCome
+    },
+    /** What a save and its folders are named after. */
+    label(): string {
+      return this.many ? this.$t('tagging.single.title') : this.name
     },
     assigning() {
       return useSongAssignStore()
@@ -443,7 +464,7 @@ export default {
       }))
     },
     shownGroup(): Group | '' {
-      if (!this.all) return ''
+      if (!this.many) return ''
       if (this.group) return this.group
       const holds = (key: Group) => this.grouped[key].some(({ id }) => id === this.shownId)
       return GROUPS.find(holds) ?? GROUPS.find((key) => this.grouped[key].length) ?? 'clear'
@@ -497,7 +518,7 @@ export default {
         if (this.held) return this.$t('tagging.single.held', saving)
         return [
           this.$t('tagging.single.saving', saving),
-          this.all ? this.$t('tagging.single.staysOpen') : '',
+          this.many ? this.$t('tagging.single.staysOpen') : '',
         ]
           .filter(Boolean)
           .join(' · ')
@@ -524,7 +545,7 @@ export default {
         void this.read().then(() => {
           // One that ended while nobody was here.
           if (this.kept && !this.saving) void this.settle()
-          if (this.files.length || this.unread.length) void this.recognise()
+          if (this.files.length || this.unread.length || this.unopened.length) void this.recognise()
         })
       },
     },
@@ -606,11 +627,12 @@ export default {
     async choose(id: string, choice: SongChoice, settled: boolean): Promise<void> {
       const changed = this.put(id, choice)
       this.shownId = id
-      if (!this.all) return
+      if (!this.many) return
       const wasOpen = isOpen(changed[0]!.before)
       if (settled && (wasOpen || this.unsettled.has(id))) void this.showNext(id)
       if (settled) this.unsettled.delete(id)
       else this.unsettled.add(id)
+      if (!this.all) return
       await Promise.all(changed.map(({ id: one, before }) => this.keepChoice(one, before)))
     },
     /** Of all songs of which nobody has said yet which file stays. */
@@ -700,6 +722,7 @@ export default {
           this.shownId = useSoundCheckStore().lastShown
           return await this.readOthers()
         }
+        if (this.loose) return await this.readLoose()
         // Songs left over from an album may be in another one by now.
         const songs = [this.$route.query.song ?? []].flat().filter((id): id is string => !!id)
         const files = await readTags(
@@ -722,12 +745,44 @@ export default {
       for (const song of songs) this.heard[song.id] = song
       this.beside = [...this.beside, ...fresh]
       this.unread = [...this.unread, ...fresh]
-      this.total = this.files.length + this.unread.length
       await useSoundCheckStore().load()
       const { other = 0 } = this.status ?? {}
       this.cut = songs.length >= MOST && other > songs.length
       this.others = this.cut ? other : songs.length
       this.gone = new Set()
+    },
+    async readLoose(): Promise<void> {
+      const bulk = useTagBulkStore()
+      await bulk.load()
+      if (bulk.failed || !bulk.loaded) throw new Error('the run was not read')
+      this.unopened = ((bulk.run as BulkRun | null)?.albums ?? []).filter(isLoose)
+    },
+    /** The songs of the next albums, up to as many as are looked up at once. */
+    async openNext(): Promise<void> {
+      let songs = 0
+      const some = this.unopened.filter((album, at) => (songs += album.songs) <= AT_ONCE || !at)
+      const ids = some.map(({ id }) => id)
+      const files = await readTags({ albums: ids }).catch((error: unknown) => {
+        // All of their songs are on other albums by now.
+        if (error instanceof ConnectApiError && error.status === 404) return []
+        throw error
+      })
+      const here = new Set(this.files.map(({ id }) => id))
+      this.unread = files.map(({ id }) => id).filter((id) => !here.has(id))
+      this.unopened = this.unopened.filter(({ id }) => !ids.includes(id))
+      this.opened.push(...ids)
+      await this.putAside(new Set(files.map(({ albumId }) => albumId)), ids)
+    },
+    /** Albums without a song left are done with in the list they are from. */
+    async putAside(still: Set<string>, albums: string[]): Promise<void> {
+      const empty = albums.filter((id) => !still.has(id))
+      if (!empty.length) return
+      this.opened = this.opened.filter((id) => !empty.includes(id))
+      try {
+        await useTagBulkStore().settle(empty)
+      } catch (error) {
+        console.warn('[tagging] empty albums were not put aside:', error)
+      }
     },
     async refresh(): Promise<void> {
       this.refreshing = true
@@ -745,8 +800,12 @@ export default {
      * After a failure it goes on where it was, and also when the page is
      * left: whoever comes back finds what was looked up meanwhile. */
     async gather(): Promise<void> {
-      while (this.unread.length) {
-        const some = await lookUpSongs(this.unread.slice(0, AT_ONCE), this.wrong)
+      while (this.unread.length || this.unopened.length) {
+        if (!this.unread.length) {
+          await this.openNext()
+          continue
+        }
+        const some = await lookUpSongs(this.unread.slice(0, AT_ONCE), this.all ? this.wrong : [])
         for (const { file, sound, found } of some) {
           const { id } = file
           if (sound) this.sounds[id] = sound
@@ -769,9 +828,9 @@ export default {
     /** Without AcoustID each song can still be searched for by its name. */
     async recognise(): Promise<void> {
       this.failure = ''
-      this.stage = this.all ? 'looking' : 'listening'
+      this.stage = this.many ? 'looking' : 'listening'
       try {
-        if (this.all) return await this.gather()
+        if (this.many) return await this.gather()
         const { matchFiles: files } = this
         const known = Object.keys(soundsKept(files)).length === files.length
         if (!known) {
@@ -813,8 +872,7 @@ export default {
       if (this.saving || !this.changing.length) return
       const files = this.changing
       const choices = Object.fromEntries(files.map(({ id }) => [id, this.toSave(id)]))
-      const { sounds, hardlinks } = this
-      const name = this.all ? this.$t('tagging.single.title') : this.name
+      const { sounds, hardlinks, label: name } = this
       await this.assigning.save(this.page, { files, choices, sounds, name, hardlinks })
     },
     /** A save is through, whether this page began it or the one before. */
@@ -824,6 +882,10 @@ export default {
       await this.findAlbums([...written, ...Object.keys(failed)])
       const off = written.filter((id) => this.beside.includes(id) && !this.gone.has(id))
       if (this.all && !this.left) await this.offList(off)
+      if (this.loose && !this.left) {
+        const there = this.files.filter(({ id }) => !this.dropped.includes(id))
+        await this.putAside(new Set(there.map(({ albumId }) => albumId)), this.opened)
+      }
     },
     /** With the files as they are now: a second try needs their revision. */
     async findAlbums(songs: string[]): Promise<void> {
@@ -849,12 +911,13 @@ export default {
     rename(): void {
       emitter.emit('renameFiles', {
         albums: this.albumsNow,
-        name: this.all ? this.$t('tagging.single.title') : this.name,
+        name: this.label,
       })
     },
     back(): void {
       // Opened from a link or a reload there is nothing to go back to.
       if (window.history.state?.back) this.$router.back()
+      else if (this.loose) void this.$router.push({ name: 'tag-bulk' })
       else void this.$router.push({ name: 'tools', params: { tool: 'tags' } })
     },
   },
