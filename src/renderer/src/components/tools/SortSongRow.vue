@@ -78,6 +78,8 @@ export default {
     aloneName: { type: String, default: '' },
     /** Why it was not changed. */
     refusal: { type: String, default: '' },
+    /** The album of another song that was chosen for the same track. */
+    rival: { type: String, default: '' },
     locked: { type: Boolean, default: false },
   },
   emits: {
@@ -101,6 +103,7 @@ export default {
     line(): string {
       const { album, why } = this.song
       if (!this.deciding || this.taken) return album
+      if (this.rival) return this.$t('tools.sort.rival', { album, other: this.rival })
       return why === 'alone'
         ? this.$t('tools.sort.unchosenAlone', { name: this.aloneName })
         : this.$t('tools.sort.unchosen', { album })

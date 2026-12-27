@@ -195,13 +195,14 @@
                 {{ $t('tools.sort.keepAll', { n: $n(undecided.length) }) }}
               </v-btn>
               <v-btn
+                v-if="tracks"
                 :variant="doubt === 'near' ? 'tonal' : 'text'"
                 rounded="pill"
                 :disabled="writing || sending"
                 class="sort-artist__move-all"
                 @click="moveAll"
               >
-                {{ $t('tools.sort.moveAll', { n: $n(undecided.length) }) }}
+                {{ $t('tools.sort.moveAll', { n: $n(tracks) }) }}
               </v-btn>
             </template>
           </div>
@@ -229,6 +230,7 @@
                 :song="song"
                 :alone-name="run.options.alone"
                 :refusal="refusalOf(song)"
+                :rival="song.choice ? '' : (chosenFor[trackOf(song)]?.album ?? '')"
                 :locked="writing || sending"
                 @choose="choose([song.id], $event)"
               />
@@ -501,6 +503,21 @@ export default {
     undecided(): string[] {
       return this.shown.filter(({ choice }) => !choice).map(({ id }) => id)
     },
+    /** The song chosen for each track. */
+    chosenFor(): Record<string, SortSong> {
+      const chosen = (this.run?.songs ?? []).filter(
+        ({ choice, state }) => choice === 'take' && state !== 'written',
+      )
+      return Object.fromEntries(chosen.map((song) => [this.trackOf(song), song]))
+    },
+    /** Those whose track is still to be had. */
+    movable(): SortSong[] {
+      return this.shown.filter((song) => !song.choice && !this.chosenFor[this.trackOf(song)])
+    },
+    /** How many of them can move: several may be after one track. */
+    tracks(): number {
+      return new Set(this.movable.map(this.trackOf)).size
+    },
     hint(): string {
       const key = `tools.sort.hints.${this.group}`
       return this.$te(key) ? this.$t(key) : ''
@@ -603,19 +620,31 @@ export default {
     skip(songs: string[], skip: boolean): Promise<void> {
       return this.choose(songs, skip ? 'skip' : '')
     },
-    async asked(what: 'write' | 'undo' | 'discard' | 'take', n: number): Promise<boolean> {
+    trackOf({ maybe }: SortSong): string {
+      return maybe ? `${maybe.release} ${maybe.track}` : ''
+    },
+    async asked(
+      what: 'write' | 'undo' | 'discard' | 'take',
+      n: number,
+      more: string[] = [],
+    ): Promise<boolean> {
       const { ask } = this.$refs.ask as InstanceType<typeof AskDialog>
       return ask({
         title: this.$t(`tools.sort.ask.${what}`, { n: this.$n(n) }, n),
-        lines: [this.$t(`tools.sort.ask.${what}Text`)],
+        lines: [this.$t(`tools.sort.ask.${what}Text`), ...more],
         confirm: this.$t(`tools.sort.ask.${what}Yes`),
         cancel: this.$t('common.cancel'),
       })
     },
     /** Those nearly as long are mostly the same version. The others are not. */
     async moveAll(): Promise<void> {
-      const songs = this.undecided
-      if (this.doubt === 'near' || (await this.asked('take', songs.length)))
+      const songs = this.movable.map(({ id }) => id)
+      const { tracks } = this
+      const rivals = songs.length - tracks
+      const more = rivals
+        ? [this.$t('tools.sort.ask.takeRivals', { n: this.$n(rivals) }, rivals)]
+        : []
+      if (this.doubt === 'near' || (await this.asked('take', tracks, more)))
         await this.choose(songs, 'take')
     },
     async write(): Promise<void> {

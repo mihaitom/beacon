@@ -3465,6 +3465,7 @@ export default {
           'Another sound, live, by another title, or on another edition of an album you have. When in doubt, leave these songs where they are.',
       },
       keepAll: 'Leave all {n} here',
+      rival: 'Stays on {album}. The one on {other} gets the place',
       moveAll: 'Move all {n}',
       ruleFresh:
         'All songs are taken off their albums and shared out anew, so that the albums get as full as possible. That includes albums that are mostly there.',
@@ -3598,6 +3599,8 @@ export default {
         take: 'Move {n} songs anyway?',
         takeText:
           'Your files are another version than the ones on the albums, a shorter one for example. They will carry those tags all the same. Nothing is written yet: the songs stay in this list, and you can take single ones out again.',
+        takeRivals:
+          'One song stays here: another one fits its place better by length. | {n} songs stay here: another one fits their place better by length.',
         takeYes: 'Mark all',
         write: 'Move one song? | Move {n} songs?',
         writeText:

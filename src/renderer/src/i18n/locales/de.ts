@@ -3529,6 +3529,7 @@ export default {
           'Mit anderem Klang, live, mit anderem Titel oder auf einer anderen Ausgabe eines Albums, das du hast. Lass diese Songs im Zweifel, wo sie sind.',
       },
       keepAll: 'Alle {n} hier lassen',
+      rival: 'Bleibt auf {album}. Den Platz bekommt der Song von {other}',
       moveAll: 'Alle {n} verschieben',
       ruleFresh:
         'Alle Songs werden von ihren Alben gelöst und neu verteilt, sodass möglichst vollständige Alben entstehen. Das gilt auch für Alben, die schon zum großen Teil da sind.',
@@ -3664,6 +3665,8 @@ export default {
         take: '{n} Songs trotzdem verschieben?',
         takeText:
           'Deine Dateien sind eine andere Fassung als die auf den Alben, etwa eine kürzere. Danach tragen sie trotzdem deren Tags. Geschrieben wird noch nichts: Die Songs bleiben in dieser Liste, und du kannst einzelne wieder herausnehmen.',
+        takeRivals:
+          'Ein Song bleibt hier: Auf seinen Platz passt ein anderer von der Länge her besser. | {n} Songs bleiben hier: Auf ihren Platz passt ein anderer von der Länge her besser.',
         takeYes: 'Alle vormerken',
         write: 'Einen Song verschieben? | {n} Songs verschieben?',
         writeText:

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -466,14 +467,23 @@ func (r *Run) lookAgain() []*Song {
 	return out
 }
 
-// Choose says something about songs, "" to take it back. Of two that would
-// take the same track the last one gets it.
+// Choose says something about songs, "" to take it back. A song taken by
+// itself gets its track from the one that had it. Of many the one closest in
+// length gets a track, and none that is given already: nobody chose between
+// them.
 func (j *Job) Choose(ctx context.Context, songs []string, choice string) error {
 	var places []store.SortPlace
 	err := j.change(func(*Run) ([]*Song, error) {
 		var changed []*Song
+		many := choice == Take && len(songs) > 1
+		if many {
+			songs = j.closestFirst(songs)
+		}
 		for _, id := range songs {
 			if s := j.at[id]; s != nil && s.open() && s.Choice != choice && (choice != Take || s.Maybe != nil) {
+				if many && len(j.givenTo(s.Maybe)) > 0 {
+					continue
+				}
 				if choice == Take {
 					changed = append(changed, j.release(s.Maybe)...)
 				}
@@ -494,14 +504,34 @@ func (j *Job) Choose(ctx context.Context, songs []string, choice string) error {
 
 // release takes the track from the song it was to be given to. mu is held.
 func (j *Job) release(t *Target) []*Song {
-	var changed []*Song
+	had := j.givenTo(t)
+	for _, s := range had {
+		s.Choice = ""
+	}
+	return had
+}
+
+// givenTo are the songs chosen for a track. mu is held.
+func (j *Job) givenTo(t *Target) []*Song {
+	var out []*Song
 	for _, s := range j.run.Songs {
 		if s.Choice == Take && s.open() && s.Maybe != nil && s.Maybe.Release == t.Release && s.Maybe.Track == t.Track {
-			s.Choice = ""
-			changed = append(changed, s)
+			out = append(out, s)
 		}
 	}
-	return changed
+	return out
+}
+
+// closestFirst sorts songs by how far their length is from the track's they
+// may take. mu is held.
+func (j *Job) closestFirst(songs []string) []string {
+	off := func(id string) float64 {
+		if s := j.at[id]; s != nil && s.Maybe != nil {
+			return math.Abs(s.Duration - s.Maybe.Length)
+		}
+		return 0
+	}
+	return slices.SortedStableFunc(slices.Values(songs), func(a, b string) int { return cmp.Compare(off(a), off(b)) })
 }
 
 // Write moves the songs that have somewhere to go.

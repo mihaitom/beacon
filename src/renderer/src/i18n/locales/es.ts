@@ -3518,6 +3518,7 @@ export default {
           'Con otro sonido, en directo, con otro título o en otra edición de un álbum que tienes. En caso de duda, deja estas canciones donde están.',
       },
       keepAll: 'Dejar aquí las {n}',
+      rival: 'Se queda en {album}. El sitio es para la de {other}',
       moveAll: 'Mover las {n}',
       ruleFresh:
         'Todas las canciones se separan de sus álbumes y se reparten de nuevo para que queden los álbumes más completos posibles. También las de álbumes que ya están en gran parte.',
@@ -3656,6 +3657,8 @@ export default {
         take: '¿Mover {n} canciones de todos modos?',
         takeText:
           'Tus archivos son otra versión que las de los álbumes, por ejemplo una más corta. Aun así llevarán esas etiquetas. Todavía no se escribe nada: las canciones siguen en esta lista y puedes volver a quitar algunas.',
+        takeRivals:
+          'Una canción se queda aquí: otra encaja mejor en su sitio por la duración. | {n} canciones se quedan aquí: otra encaja mejor en su sitio por la duración.',
         takeYes: 'Marcar todas',
         write: '¿Mover una canción? | ¿Mover {n} canciones?',
         writeText:

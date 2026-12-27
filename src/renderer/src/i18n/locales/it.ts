@@ -3510,6 +3510,7 @@ export default {
           'Con un altro suono, dal vivo, con un altro titolo o su un’altra edizione di un album che hai. Nel dubbio lascia questi brani dove sono.',
       },
       keepAll: 'Lascia qui tutti i {n}',
+      rival: 'Resta in {album}. Il posto va a quello di {other}',
       moveAll: 'Sposta tutti i {n}',
       ruleFresh:
         'Tutti i brani vengono staccati dai loro album e distribuiti di nuovo, per ottenere album il più possibile completi. Vale anche per gli album già presenti in gran parte.',
@@ -3643,6 +3644,8 @@ export default {
         take: 'Spostare comunque {n} brani?',
         takeText:
           'I tuoi file sono un’altra versione rispetto a quelle degli album, per esempio più corta. Avranno comunque quei tag. Non viene ancora scritto nulla: i brani restano in questo elenco e puoi toglierne alcuni.',
+        takeRivals:
+          'Un brano resta qui: un altro è più adatto al suo posto per durata. | {n} brani restano qui: un altro è più adatto al loro posto per durata.',
         takeYes: 'Seleziona tutti',
         write: 'Spostare un brano? | Spostare {n} brani?',
         writeText:

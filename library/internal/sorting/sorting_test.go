@@ -643,6 +643,28 @@ func TestATrackIsGivenToOneSong(t *testing.T) {
 	}
 }
 
+func TestOfManyTheClosestInLengthGetsTheTrack(t *testing.T) {
+	e := both(t)
+	maybe := Place{Why: "best", Maybe: &Target{Release: "showcase", Track: "t1", Album: "Showcase", Length: 200}}
+	e.mb.places["Crazy"], e.mb.places["Obscure"] = maybe, maybe
+	run := e.start("Various Artists", Options{})
+	crazy, obscure := run.song("Crazy").ID, run.song("Obscure").ID
+	e.job.at[crazy].Duration, e.job.at[obscure].Duration = 190, 100
+	// Again, as with the button that is still there for the rest.
+	for range 2 {
+		e.ok(e.job.Choose(e.ctx, []string{crazy, obscure}, Take))
+		if run = e.status(); run.song("Crazy").Choice != Take || run.song("Obscure").Choice != "" {
+			t.Fatalf("%+v %+v", run.song("Crazy"), run.song("Obscure"))
+		}
+	}
+	e.ok(e.job.Choose(e.ctx, []string{crazy}, ""))
+	e.ok(e.job.Choose(e.ctx, []string{obscure}, Take))
+	e.ok(e.job.Choose(e.ctx, []string{obscure, crazy}, Take))
+	if run = e.status(); run.song("Crazy").Choice != "" || run.song("Obscure").Choice != Take {
+		t.Errorf("one chosen by itself lost its track: %+v %+v", run.song("Crazy"), run.song("Obscure"))
+	}
+}
+
 func TestATrackFilledSinceIsNotFilledTwice(t *testing.T) {
 	zero, one := 0, 1
 	for name, tags := range map[string]map[string][]string{

@@ -3528,6 +3528,7 @@ export default {
           'Un autre son, en concert, sous un autre titre ou sur une autre édition d’un album que vous avez. Dans le doute, laissez ces titres où ils sont.',
       },
       keepAll: 'Laisser les {n} ici',
+      rival: 'Reste sur {album}. La place revient à celui de {other}',
       moveAll: 'Déplacer les {n}',
       ruleFresh:
         'Tous les titres sont détachés de leurs albums et répartis à nouveau pour obtenir des albums aussi complets que possible. Cela vaut aussi pour les albums déjà présents en grande partie.',
@@ -3667,6 +3668,8 @@ export default {
         take: 'Déplacer quand même {n} titres ?',
         takeText:
           'Vos fichiers sont une autre version que celles des albums, par exemple plus courte. Ils en porteront quand même les tags. Rien n’est encore écrit : les titres restent dans cette liste, et vous pouvez en retirer.',
+        takeRivals:
+          'Un titre reste ici : un autre convient mieux à sa place par sa durée. | {n} titres restent ici : un autre convient mieux à leur place par sa durée.',
         takeYes: 'Tout sélectionner',
         write: 'Déplacer un titre ? | Déplacer {n} titres ?',
         writeText:

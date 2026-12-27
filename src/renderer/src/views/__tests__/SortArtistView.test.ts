@@ -182,7 +182,12 @@ describe('SortArtistView', () => {
 
   describe('deciding about many at once', () => {
     const doubtful = (id: string, length: number, more: Partial<SortSong> = {}) =>
-      song(id, { why: 'best', to: undefined, maybe: target('Showcase', { length }), ...more })
+      song(id, {
+        why: 'best',
+        to: undefined,
+        maybe: target('Showcase', { length, track: id }),
+        ...more,
+      })
     const songs = [
       doubtful('Near', 212),
       doubtful('Nearer', 209),
@@ -214,6 +219,20 @@ describe('SortArtistView', () => {
       await click(t('tools.sort.moveAll', { n: '2' }))
       await click(t('tools.sort.ask.takeYes'))
       expect(calls.choose).toHaveBeenCalledWith(['Long', 'Longer'], 'take')
+    })
+
+    it('counts a track once, and leaves out one that is given already', async () => {
+      const at = (id: string, track: string, choice: SortSong['choice'] = '') =>
+        doubtful(id, 300, { choice, maybe: target('Showcase', { length: 300, track }) })
+      const run = [at('A', '1'), at('B', '1'), at('C', '2', 'take'), at('D', '2')]
+      await show(sortRun(run))
+      await click(t('tools.sort.moveAll', { n: '1' }))
+      expect(document.body.textContent).toContain(t('tools.sort.ask.takeRivals', { n: '1' }, 1))
+      await click(t('tools.sort.ask.takeYes'))
+      expect(calls.choose).toHaveBeenCalledWith(['A', 'B'], 'take')
+      wrapper.unmount()
+      await show(sortRun(run.slice(2)))
+      expect(wrapper.find('.sort-artist__move-all').exists()).toBe(false)
     })
 
     it('leaves those of another length where they are', async () => {
