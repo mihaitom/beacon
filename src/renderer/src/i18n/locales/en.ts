@@ -2937,7 +2937,7 @@ export default {
       coverartarchive: {
         name: 'Cover Art Archive',
         purpose:
-          'Showing the cover of a recording recommended on Home. Also the cover of an album whose tags are matched with MusicBrainz. And the covers of albums found for the import folder.',
+          'Showing the cover of a recording recommended on Home, and of the songs in a ListenBrainz playlist you can pick in the playlist builder. Also the cover of an album whose tags are matched with MusicBrainz. And the covers of albums found for the import folder.',
         sends:
           'Nothing about you. It reads the cover image for a release id that ListenBrainz returned. When matching tags, the ids of the editions listed, as soon as the page opens, and of the one that is opened. On the Import page, the ids of the editions found, and of the one an album is added as.',
       },

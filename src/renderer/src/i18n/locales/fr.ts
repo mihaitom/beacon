@@ -2993,7 +2993,7 @@ export default {
       coverartarchive: {
         name: 'Cover Art Archive',
         purpose:
-          "Afficher la pochette d'un enregistrement recommandé sur l'accueil. Aussi la pochette d'un album dont les tags sont comparés avec MusicBrainz. Et les pochettes des albums trouvés pour le dossier d'importation.",
+          "Afficher la pochette d'un enregistrement recommandé sur l'accueil et celles des playlists ListenBrainz proposées dans le générateur de playlists. Aussi la pochette d'un album dont les tags sont comparés avec MusicBrainz. Et les pochettes des albums trouvés pour le dossier d'importation.",
         sends:
           "Rien sur vous. Il lit l'image de pochette d'un identifiant de sortie renvoyé par ListenBrainz. Lors de la comparaison des tags, les identifiants des éditions listées, dès l’ouverture de la page, et celui de l’édition ouverte. Sur la page Importer, les identifiants des éditions trouvées et celui de l'édition sous laquelle un album est ajouté.",
       },

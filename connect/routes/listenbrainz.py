@@ -1,4 +1,5 @@
-"""routes/listenbrainz.py — GET /listenbrainz/songs, /playlists and /artists
+"""routes/listenbrainz.py — GET /listenbrainz/songs, /playlists, /playlists/{id} and
+/artists
 
 Machine-to-machine (CONNECT_TOKEN), not session-scoped: like
 routes/recommendations.py, nothing here touches
@@ -91,6 +92,16 @@ async def playlists(q: str = "", username: str = "") -> dict:
     except listenbrainz.ListenbrainzError as e:
         raise HTTPException(status_code=404 if e.not_found else 502, detail=str(e)) from e
     return {"playlists": result}
+
+
+@router.get("/playlists/{playlist}")
+async def playlist_summary(playlist: UUID) -> dict:
+    """{trackCount, coverArtUrls, artists} of one playlist, which the lists
+    above come without."""
+    try:
+        return await listenbrainz.get_playlist_summary(str(playlist))
+    except listenbrainz.ListenbrainzError as e:
+        raise HTTPException(status_code=404 if e.not_found else 502, detail=str(e)) from e
 
 
 @router.get("/artists")

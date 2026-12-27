@@ -2995,7 +2995,7 @@ export default {
       coverartarchive: {
         name: 'Cover Art Archive',
         purpose:
-          'Zeigt das Cover einer auf Home empfohlenen Aufnahme. Auch das Cover eines Albums, dessen Tags mit MusicBrainz abgeglichen werden. Und die Cover der Alben, die für den Import-Ordner gefunden wurden.',
+          'Zeigt das Cover einer auf Home empfohlenen Aufnahme und die Cover der ListenBrainz-Playlists, die der Playlist-Baukasten zur Auswahl stellt. Auch das Cover eines Albums, dessen Tags mit MusicBrainz abgeglichen werden. Und die Cover der Alben, die für den Import-Ordner gefunden wurden.',
         sends:
           'Nichts über dich. Es liest das Coverbild zu einer Release-Kennung, die ListenBrainz zurückgegeben hat. Beim Abgleich der Tags die Kennungen der aufgelisteten Ausgaben, sobald die Seite geöffnet wird, und die der geöffneten. Auf der Import-Seite die Kennungen der gefundenen Ausgaben und die der Ausgabe, als die ein Album hinzugefügt wird.',
       },

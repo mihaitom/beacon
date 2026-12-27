@@ -36,6 +36,7 @@ import logging
 import random
 import re
 import time
+from collections import OrderedDict
 from urllib.parse import quote
 
 import httpx
@@ -142,12 +143,19 @@ async def _throttle() -> None:
 
 
 async def _request(method: str, path: str, *, timeout: float = _TIMEOUT, **kwargs) -> object:
-    await _throttle()
     try:
-        resp = await _client.request(method, f"{_BASE_URL}{path}", timeout=timeout, **kwargs)
+        try:
+            await _throttle()
+            resp = await _client.request(method, f"{_BASE_URL}{path}", timeout=timeout, **kwargs)
+        except httpx.ConnectError:
+            # Its gateway drops some connections before the handshake is
+            # done: 3 of 14 on 2026-12-27. Nothing was sent, so once more.
+            await _throttle()
+            resp = await _client.request(method, f"{_BASE_URL}{path}", timeout=timeout, **kwargs)
     except httpx.HTTPError as e:
-        logger.warning(f"[listenbrainz] {path} failed: {e}")
-        raise ListenbrainzError(f"ListenBrainz request failed: {e}") from e
+        # repr: timeouts and dropped connections have no text of their own.
+        logger.warning(f"[listenbrainz] {path} failed: {e!r}")
+        raise ListenbrainzError("ListenBrainz did not answer") from e
 
     # 204 is a normal answer, not a failure: a user with no statistics yet,
     # or a profile the recommendation model has nothing for.
@@ -582,8 +590,44 @@ async def get_user_playlists(username: str) -> list[dict]:
     return _playlists(made_for) + _playlists(own)
 
 
+# The picker asks for a playlist's covers, and the builder for the same
+# playlist's tracks once it is picked.
+_PLAYLIST_TTL = 600.0
+_MAX_PLAYLISTS_KEPT = 200
+_playlists_kept: OrderedDict[str, tuple[float, list[dict]]] = OrderedDict()
+
+# A tile of four, and as many names as fit a line.
+_SUMMARY_COVERS = 4
+_SUMMARY_ARTISTS = 5
+
+
+async def get_playlist_summary(mbid: str) -> dict:
+    """What tells one playlist from the next of the same name: how many tracks,
+    whose, and the first covers. Only the tracks themselves say, so this reads
+    the whole playlist."""
+    tracks = await get_playlist_tracks(mbid)
+    covers = dict.fromkeys(t["coverArtUrl"] for t in tracks if t["coverArtUrl"])
+    return {
+        "trackCount": len(tracks),
+        "coverArtUrls": list(covers)[:_SUMMARY_COVERS],
+        "artists": list(dict.fromkeys(t["artist"] for t in tracks))[:_SUMMARY_ARTISTS],
+    }
+
+
 async def get_playlist_tracks(mbid: str) -> list[dict]:
-    """A playlist's tracks, in its order."""
+    """A playlist's tracks, in its order. Remembered for _PLAYLIST_TTL."""
+    until, tracks = _playlists_kept.get(mbid, (0.0, []))
+    if time.monotonic() < until:
+        return tracks
+    tracks = await _fetch_playlist_tracks(mbid)
+    _playlists_kept[mbid] = (time.monotonic() + _PLAYLIST_TTL, tracks)
+    _playlists_kept.move_to_end(mbid)
+    while len(_playlists_kept) > _MAX_PLAYLISTS_KEPT:
+        _playlists_kept.popitem(last=False)
+    return tracks
+
+
+async def _fetch_playlist_tracks(mbid: str) -> list[dict]:
     entries = _dict((await _fetch_playlist(mbid)).get("playlist")).get("track") or []
     tracks = []
     for entry in entries[:_MAX_PLAYLIST_TRACKS]:

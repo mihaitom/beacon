@@ -3,6 +3,7 @@ import { i18n } from '@/i18n'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import * as appleMusicApi from '@/services/connect/appleMusic'
 import * as audiomuseApi from '@/services/connect/audiomuse'
+import { ConnectApiError } from '@/services/connect/http'
 import * as deezerApi from '@/services/connect/deezer'
 import * as listenbrainzApi from '@/services/connect/listenbrainz'
 import {
@@ -13,6 +14,7 @@ import {
   opsFor,
   runBuilderSearch,
   saveProvider,
+  serviceMessage,
   type BuilderQuery,
 } from '../playlistBuilder'
 
@@ -342,4 +344,14 @@ describe('a ListenBrainz playlist', () => {
       expect(defaultName(ready, t, [], 'en')).toBe('Weekly Jams')
     },
   )
+})
+
+describe('serviceMessage', () => {
+  it('passes on a reason the user can act on, not that a service is down', () => {
+    const refused = new ConnectApiError('x', { detail: 'No such user' }, 404)
+    const down = new ConnectApiError('x', { detail: 'request failed:' }, 502)
+    expect(serviceMessage(refused, 'Not reachable')).toBe('No such user')
+    expect(serviceMessage(down, 'Not reachable')).toBe('Not reachable')
+    expect(serviceMessage(new Error('offline'), 'Not reachable')).toBe('Not reachable')
+  })
 })

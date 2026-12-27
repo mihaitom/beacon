@@ -93,4 +93,62 @@ describe('ListenbrainzPlaylistPicker', () => {
     await flushPromises()
     expect(picker.text()).toContain('no such user')
   })
+
+  describe('the songs behind a playlist', () => {
+    const summary = { trackCount: 63, coverArtUrls: ['1', '2', '3', '4'], artists: ['Portishead'] }
+
+    type Sight = { onSight: (id: string, visible: boolean) => void }
+
+    /** A picker whose rows came on screen, as v-intersect would report. */
+    async function inSight(...ids: string[]) {
+      vi.spyOn(api, 'searchListenbrainzPlaylists').mockResolvedValue([jams, own])
+      const picker = mountPicker()
+      await searchFor(picker, 'jams')
+      const vm = picker.vm as unknown as Sight
+      for (const id of ids) vm.onSight(id, true)
+      await flushPromises()
+      return { picker, vm }
+    }
+
+    it('are shown for the rows on screen, and asked for once', async () => {
+      const get = vi.spyOn(api, 'getListenbrainzPlaylistSummary').mockResolvedValue(summary)
+      const { picker, vm } = await inSight('a')
+      vm.onSight('a', false)
+      vm.onSight('a', true)
+      await flushPromises()
+      expect(get.mock.calls).toEqual([['a']])
+      expect(picker.text()).toContain('63')
+      expect(picker.text()).toContain('Portishead')
+    })
+
+    it('are not asked for once the row has gone by', async () => {
+      const get = vi
+        .spyOn(api, 'getListenbrainzPlaylistSummary')
+        .mockReturnValue(new Promise(() => {}))
+      const { vm } = await inSight('a', 'b', 'c')
+      vm.onSight('c', false)
+      await flushPromises()
+      expect(get.mock.calls).toEqual([['a'], ['b']])
+    })
+
+    it('go on with the next row when one fails', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const get = vi
+        .spyOn(api, 'getListenbrainzPlaylistSummary')
+        .mockRejectedValue(new Error('down'))
+      await inSight('a', 'b', 'c')
+      expect(get).toHaveBeenCalledTimes(3)
+    })
+
+    it('leave an empty playlist out of reach', async () => {
+      vi.spyOn(api, 'getListenbrainzPlaylistSummary').mockResolvedValue({
+        trackCount: 0,
+        coverArtUrls: [],
+        artists: [],
+      })
+      const { picker } = await inSight('a')
+      await picker.findAll('.v-list-item')[0]!.trigger('click')
+      expect(lastPick(picker)).toBeNull()
+    })
+  })
 })

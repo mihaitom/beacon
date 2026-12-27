@@ -10,6 +10,7 @@ import {
   sonicSearch,
   sonicTheme,
 } from '@/services/connect/audiomuse'
+import { ConnectApiError } from '@/services/connect/http'
 import {
   getDeezerTracks,
   type DeezerGenre,
@@ -27,6 +28,15 @@ import { pickSoundsLikeYouSeeds } from '@/services/library/soundsLikeYou'
 import { countryName } from '@/services/library/releaseCountries'
 import type { Translate } from '@/services/library/statsFormat'
 import type { Song } from '@/types/library'
+
+/** What to tell the user about a failure: the backend's own reason where it is
+ * one they can act on (an unknown ListenBrainz name), otherwise `fallback`,
+ * which is in their language. A service that is down has no such reason. */
+export function serviceMessage(error: unknown, fallback: string): string {
+  if (!(error instanceof ConnectApiError) || error.status >= 500) return fallback
+  const detail = (error.body as { detail?: unknown } | null)?.detail
+  return typeof detail === 'string' && detail ? detail : fallback
+}
 
 /** Which service the builder reads from. All but AudioMuse answer in
  * names that still have to be matched against the library;

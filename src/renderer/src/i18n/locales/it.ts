@@ -2973,7 +2973,7 @@ export default {
       coverartarchive: {
         name: 'Cover Art Archive',
         purpose:
-          'Mostrare la copertina di un brano consigliato nella Home. Anche la copertina di un album i cui tag vengono confrontati con MusicBrainz. E le copertine degli album trovati per la cartella di importazione.',
+          'Mostrare la copertina di un brano consigliato nella Home e quelle delle playlist di ListenBrainz tra cui scegliere nel generatore di playlist. Anche la copertina di un album i cui tag vengono confrontati con MusicBrainz. E le copertine degli album trovati per la cartella di importazione.',
         sends:
           "Nulla su di te. Legge l'immagine di copertina di un identificatore di edizione restituito da ListenBrainz. Quando si confrontano i tag, gli identificatori delle edizioni elencate, appena si apre la pagina, e quello dell’edizione aperta. Nella pagina Importa, gli identificatori delle edizioni trovate e quello dell’edizione con cui un album viene aggiunto.",
       },

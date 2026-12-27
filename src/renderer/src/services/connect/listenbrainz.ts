@@ -68,6 +68,22 @@ export async function getListenbrainzTracks(
   return data.tracks
 }
 
+/** What the lists of playlists come without. */
+export interface ListenbrainzPlaylistSummary {
+  trackCount: number
+  /** Up to four, each once. */
+  coverArtUrls: string[]
+  /** The first few, each once. */
+  artists: string[]
+}
+
+/** Reads the whole playlist on connect's side, a second or more each. */
+export function getListenbrainzPlaylistSummary(id: string): Promise<ListenbrainzPlaylistSummary> {
+  return fetchConnect<ListenbrainzPlaylistSummary>(
+    `/listenbrainz/playlists/${encodeURIComponent(id)}`,
+  )
+}
+
 async function getPlaylists(params: Record<string, string>): Promise<ListenbrainzPlaylist[]> {
   const data = await fetchConnect<{ playlists: ListenbrainzPlaylist[] }>(
     `/listenbrainz/playlists?${new URLSearchParams(params).toString()}`,

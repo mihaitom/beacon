@@ -20,6 +20,13 @@ def _disable_throttle():
         yield
 
 
+@pytest.fixture(autouse=True)
+def _no_playlists_kept():
+    listenbrainz._playlists_kept.clear()
+    yield
+    listenbrainz._playlists_kept.clear()
+
+
 def _response(status: int, payload: object = None) -> httpx.Response:
     if payload is None:
         return httpx.Response(status, request=httpx.Request("GET", listenbrainz._BASE_URL))
@@ -895,3 +902,52 @@ def test_a_playlist_that_is_gone_is_a_404_that_says_so(client):
 def test_the_playlist_op_needs_a_playlist_id(client, playlist):
     params = {"op": "playlist"} | ({"playlist": playlist} if playlist else {})
     assert client.get("/listenbrainz/songs", params=params).status_code == 422
+
+
+def _covered(artist: str, release: str) -> dict:
+    metadata = {"caa_id": 7, "caa_release_mbid": release}
+    return {
+        "title": "Song",
+        "creator": artist,
+        "extension": {"https://musicbrainz.org/doc/jspf#track": {"additional_metadata": metadata}},
+    }
+
+
+def test_a_summary_shows_each_cover_and_artist_once(client):
+    tracks = [_covered("A", "r1"), _covered("A", "r1"), _covered("B", "r2")]
+    with _patch_request(200, _jspf("Jams", track=tracks)):
+        summary = client.get(f"/listenbrainz/playlists/{_MBID}").json()
+    assert summary["trackCount"] == 3
+    assert summary["artists"] == ["A", "B"]
+    assert [url.split("/")[4] for url in summary["coverArtUrls"]] == ["r1", "r2"]
+
+
+def test_picking_a_playlist_that_was_summed_up_asks_nothing_more(client):
+    with _patch_request(200, _jspf("Jams", track=[_covered("A", "r1")])) as request:
+        client.get(f"/listenbrainz/playlists/{_MBID}")
+        resp = client.get("/listenbrainz/songs", params={"op": "playlist", "playlist": _MBID})
+    assert len(resp.json()["tracks"]) == 1
+    assert request.await_count == 1
+
+
+def test_a_failed_summary_is_asked_for_again(client):
+    with _patch_request(500):
+        assert client.get(f"/listenbrainz/playlists/{_MBID}").status_code == 502
+    with _patch_request(200, _jspf("Jams", track=[_covered("A", "r1")])):
+        assert client.get(f"/listenbrainz/playlists/{_MBID}").json()["trackCount"] == 1
+
+
+async def test_a_dropped_connection_is_tried_once_more():
+    answers = AsyncMock(side_effect=[httpx.ConnectError(""), _response(200, {"playlists": []})])
+    with patch.object(listenbrainz._client, "request", answers):
+        assert await listenbrainz.search_playlists("trip hop") == []
+
+
+async def test_a_service_that_stays_away_is_not_asked_forever():
+    down = AsyncMock(side_effect=httpx.ConnectError(""))
+    with (
+        patch.object(listenbrainz._client, "request", down),
+        pytest.raises(listenbrainz.ListenbrainzError, match="did not answer"),
+    ):
+        await listenbrainz.search_playlists("trip hop")
+    assert down.await_count == 2

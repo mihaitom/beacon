@@ -2979,7 +2979,7 @@ export default {
       coverartarchive: {
         name: 'Cover Art Archive',
         purpose:
-          'Mostrar la portada de una grabación recomendada en Inicio. También la portada de un álbum cuyas etiquetas se comparan con MusicBrainz. Y las portadas de los álbumes encontrados para la carpeta de importación.',
+          'Mostrar la portada de una grabación recomendada en Inicio y las de las listas de ListenBrainz entre las que se elige en el generador de listas. También la portada de un álbum cuyas etiquetas se comparan con MusicBrainz. Y las portadas de los álbumes encontrados para la carpeta de importación.',
         sends:
           'Nada sobre ti. Lee la imagen de portada de un identificador de edición que ha devuelto ListenBrainz. Al comparar etiquetas, los identificadores de las ediciones de la lista, en cuanto se abre la página, y el de la que se abre. En la página Importar, los identificadores de las ediciones encontradas y el de aquella con la que se añade un álbum.',
       },

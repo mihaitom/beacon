@@ -473,7 +473,6 @@ import SongContextMenu from './SongContextMenu.vue'
 import LibrarySongPicker from './LibrarySongPicker.vue'
 import ListenbrainzPlaylistPicker from './ListenbrainzPlaylistPicker.vue'
 import { serverOf } from '@/services/serverIds'
-import { ConnectApiError } from '@/services/connect/http'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import { getSonicMoods, getSonicThemes } from '@/services/connect/audiomuse'
@@ -503,6 +502,7 @@ import {
   opsFor,
   runBuilderSearch,
   saveProvider,
+  serviceMessage,
   type BuilderOp,
   type BuilderQuery,
   type BuilderSource,
@@ -954,17 +954,6 @@ export default {
       }, 2000)
     },
 
-    /** The backend's own reason when it sent one (an unknown ListenBrainz
-     * username is the common case, and "User not found" says far more than
-     * a generic failure would), otherwise the caller's fallback. */
-    messageFor(error: unknown, fallback: string): string {
-      if (error instanceof ConnectApiError) {
-        const detail = (error.body as { detail?: unknown })?.detail
-        if (typeof detail === 'string' && detail) return detail
-      }
-      return fallback
-    },
-
     async openSongMenu(song: Song, event: MouseEvent): Promise<void> {
       this.menuSong = song
       await this.$nextTick()
@@ -1050,7 +1039,7 @@ export default {
         this.resolved = resolved
         this.playlistName = defaultName(this.query, this.$t, this.deezerGenres, getLocale())
       } catch (error) {
-        this.error = this.messageFor(
+        this.error = serviceMessage(
           error,
           this.$t('builder.failed', { provider: this.providerName }),
         )
@@ -1077,7 +1066,7 @@ export default {
         }
         this.visible = false
       } catch (error) {
-        this.error = this.messageFor(error, this.$t('builder.createFailed'))
+        this.error = serviceMessage(error, this.$t('builder.createFailed'))
       } finally {
         this.creating = false
       }
@@ -1096,7 +1085,7 @@ export default {
         await usePlaybackStore().playSongList(songs, 0, false, songs.length > 1)
         this.visible = false
       } catch (error) {
-        this.error = this.messageFor(error, this.$t('builder.playFailed'))
+        this.error = serviceMessage(error, this.$t('builder.playFailed'))
       } finally {
         this.queueing = false
       }
