@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"maps"
 	"slices"
 	"time"
 )
@@ -19,7 +20,10 @@ type groupChange struct {
 	oldSongArtists map[string][]string
 	albumMarks     []markMove
 	artistMarks    []markMove
-	albumsBack     []string // ids of albums that were part of another
+	albumsBack     []string // ids that were gone and are there again
+	artistsBack    []string
+	albumSongs     crossings
+	artistSongs    crossings
 }
 
 // writeGroups writes a regroup's result in one transaction, touching only
@@ -124,6 +128,16 @@ func (s *Store) writeGroups(ctx context.Context, c groupChange) error {
 		}
 	}
 
+	intoAlbum, intoArtist := map[string]string{}, map[string]string{}
+	for _, m := range c.albumMarks {
+		if _, still := c.newAlbums[m.from]; !still {
+			intoAlbum[m.from] = m.to
+		}
+	}
+	for _, m := range c.artistMarks {
+		intoArtist[m.from] = m.to
+	}
+
 	// Albums no present song belongs to: kept, marked missing, while a
 	// missing song still points at them (it may come back, and favourites
 	// hang on them); gone otherwise.
@@ -149,26 +163,45 @@ func (s *Store) writeGroups(ctx context.Context, c groupChange) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM album WHERE id = ?`, old.id); err != nil {
 			return err
 		}
+		if _, moved := intoAlbum[old.id]; !moved {
+			intoAlbum[old.id] = "" // remembered also when its marks go nowhere
+		}
 	}
 
-	if err := deleteOrphanArtists(ctx, tx); err != nil {
+	artistsGone, err := deleteOrphanArtists(ctx, tx)
+	if err != nil {
 		return err
 	}
 	// Last, when it shows what is still there: that keeps its marks.
 	for _, id := range c.albumsBack {
-		if err := bringBack(ctx, tx, id); err != nil {
+		if err := bringBack(ctx, tx, ItemAlbum, id); err != nil {
 			return err
 		}
 	}
-	for _, m := range c.albumMarks {
-		if _, still := c.newAlbums[m.from]; still {
-			continue
-		}
-		if err := rememberGone(ctx, tx, c.libraryID, oldAlbumByID[m.from].key, m); err != nil {
+	for _, id := range c.artistsBack {
+		if err := bringBack(ctx, tx, ItemArtist, id); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM album_gone WHERE gone_at <= ?`, time.Now().Add(-goneKept).Unix()); err != nil {
+	for _, id := range slices.Sorted(maps.Keys(intoAlbum)) {
+		if err := rememberGone(ctx, tx, ItemAlbum, c.libraryID, oldAlbumByID[id].key, markMove{id, intoAlbum[id]}); err != nil {
+			return err
+		}
+	}
+	for _, id := range artistsGone {
+		if a, ok := c.oldArtists[id]; ok {
+			if err := rememberGone(ctx, tx, ItemArtist, 0, a.key, markMove{id, intoArtist[id]}); err != nil {
+				return err
+			}
+		}
+	}
+	if err := noteLeft(ctx, tx, ItemAlbum, c.albumSongs.left, c.albumSongs.back); err != nil {
+		return err
+	}
+	if err := noteLeft(ctx, tx, ItemArtist, c.artistSongs.left, c.artistSongs.back); err != nil {
+		return err
+	}
+	if err := forgetGone(ctx, tx); err != nil {
 		return err
 	}
 	if err := followMarks(ctx, tx, ItemAlbum, c.albumMarks); err != nil {
@@ -248,33 +281,36 @@ func shareMarks(ctx context.Context, tx *sql.Tx, itemType string, m markMove) er
 	return err
 }
 
-// deleteOrphanArtists removes the artists nothing credits any more.
-func deleteOrphanArtists(ctx context.Context, tx *sql.Tx) error {
-	rows, err := tx.QueryContext(ctx, `SELECT rowid FROM artist WHERE
+// deleteOrphanArtists removes the artists nothing credits any more, and
+// answers their ids.
+func deleteOrphanArtists(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT rowid, id FROM artist WHERE
 		id NOT IN (SELECT artist_id FROM song_artist) AND id NOT IN (SELECT artist_id FROM album_artist)`)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var orphans []int64
+	var ids []string
 	for rows.Next() {
 		var rowid int64
-		if err := rows.Scan(&rowid); err != nil {
+		var id string
+		if err := rows.Scan(&rowid, &id); err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
-		orphans = append(orphans, rowid)
+		orphans, ids = append(orphans, rowid), append(ids, id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	for _, rowid := range orphans {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM artist_fts WHERE rowid = ?`, rowid); err != nil {
-			return err
+			return nil, err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM artist WHERE rowid = ?`, rowid); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return ids, nil
 }

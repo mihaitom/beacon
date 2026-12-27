@@ -37,7 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Security, own library: a lyrics file that links to somewhere outside the music folder is no longer read. Anyone with an account could have read text files on the server that way
 - Every device on your account now shows the same lyrics for a song. Before, a phone and a computer could each find a different version, so that the lyrics were in time on one and seconds off on the other. A match you pick by hand now applies everywhere too, and is no longer replaced later by lyrics in the file (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
-- Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected
+- Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected, and are back where they were when you undo the change
 - Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
 - Own library: duplicates Beacon moved aside are no longer listed as missing files
 - Own library: a paused measuring no longer holds up scans, and pausing at the very last song no longer blocks the next measuring
