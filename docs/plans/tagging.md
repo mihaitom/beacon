@@ -750,6 +750,13 @@ sorted apart.
   last resort, after best-ofs and singles (2026-12-27): a second file of a song
   otherwise made two albums of one name. An edition at least half there is one
   of its own and stays.
+- In the end an edition goes into another one that has room for all its songs
+  (`join_editions`, 2026-12-27), unless that one stays emptier than half and
+  than the first was. A single of one track is full with it and was picked
+  before the one with all. Here a file may be of another length than its track,
+  as it is where it was: "Stay" with 340 seconds instead of 210 was all that
+  kept a second "Guetta Blaster". Over 250 artists that made 26 albums fewer.
+  What is left is a second file of a song, or a single with other versions.
 - Everything anew leaves no bootleg by half: where one of its songs has no other
   place, it counts for the others on it like any release (2026-12-27).
 - **Everything anew** (`afresh`, 2026-12-27), a choice beside "fill up": no song

@@ -265,6 +265,37 @@ def _sounds_other(song: Song, option: dict, recording: dict) -> bool:
     return False in heard and not any(heard)
 
 
+def _tagged(song: Song, recordings: Mapping[str, dict]) -> tuple[str, dict, dict] | None:
+    """Its recording, release and track by its tags, whatever the length."""
+    here = [
+        (id, release, song_match._option(recordings[id], release, track))
+        for id in song.recordings
+        if id in recordings
+        for release, track in song_match._tracks(recordings[id])
+        if release["id"] == song.release
+    ]
+    return min(
+        here, key=lambda h: abs((h[2]["length"] or song.duration) - song.duration), default=None
+    )
+
+
+def _same_track(song: Song, recordings: Mapping[str, dict]) -> list[tuple[dict, dict]]:
+    """The track the song has by its tags, on the other editions of its album.
+    A file of another length is as right there as where it is."""
+    if not (tagged := _tagged(song, recordings)):
+        return []
+    id, its_release, its = tagged
+    return [
+        (release, option)
+        for release, track in song_match._tracks(recordings[id])
+        for option in [song_match._option(recordings[id], release, track)]
+        if song_match._group(release) == song_match._group(its_release)
+        and option["length"]
+        and its["length"]
+        and not song_match._off(option["length"], its["length"])
+    ]
+
+
 def _options(song: Song, recordings: Mapping[str, dict]) -> list[tuple[dict, dict, bool]]:
     """Every (release, track) it is on, in its length, and whether that is
     surely the same version."""
@@ -748,16 +779,8 @@ class _Sorting:
 
     def tagged(self, song: Song) -> dict | None:
         """Its track on the release its tags name, whatever the length."""
-        here = [
-            song_match._option(self.recordings[id], release, track)
-            for id in song.recordings
-            if id in self.recordings
-            for release, track in song_match._tracks(self.recordings[id])
-            if release["id"] == song.release
-        ]
-        return min(
-            here, key=lambda o: abs((o["length"] or song.duration) - song.duration), default=None
-        )
+        found = _tagged(song, self.recordings)
+        return found[2] if found else None
 
     def with_maybe(self, place: Place, options: Iterable[dict]) -> Place:
         """Only for a song on a compilation or on no album: one on an album of
@@ -839,6 +862,7 @@ class _Sorting:
                     open_[other].pop(id, None)
             open_[release] = {}
             self.editions[song_match._group(self.releases[release])].add(release)
+        self.join_editions(held)
         homeless = []
         for id, releases in wanted.items():
             now = self.releases.get(self.songs[id].release)
@@ -851,6 +875,70 @@ class _Sorting:
                 unlisted = self.songs[id].release and not now
                 self.places[id] = Place(id, Why.UNLISTED if unlisted else Why.BEST)
         return homeless
+
+    def join_editions(self, held: Container[str]) -> None:
+        """One edition of an album where that has room for all songs of
+        another. A single of one track is full with it, and came first."""
+        placed: dict[str, set[str]] = defaultdict(set)
+        for id, place in self.places.items():
+            if place.why is Why.MOVES:
+                placed[place.option["release"]].add(id)
+            elif place.why is Why.BEST:
+                placed[self.songs[id].release].add(id)
+        # A second file of a song stays behind, and the edition with it.
+        kept = {song.release for id, song in self.songs.items() if id not in self.places}
+        groups: dict[str, list[str]] = defaultdict(list)
+        for release in placed:
+            if release in self.releases and release not in kept:
+                groups[song_match._group(self.releases[release])].append(release)
+        for group, used in groups.items():
+            # The smallest first: it is the others that it is a part of.
+            for release in sorted(used, key=lambda r: (self.staying[r], r)):
+                songs = placed[release]
+                if self.staying[release] != len(songs):
+                    continue  # with songs that are not to be moved
+                others = [
+                    r
+                    for r in self.editions[group]
+                    if r != release and r in self.releases and self.staying[r] > 0
+                ]
+                for other in sorted(others, key=lambda r: (-self.staying[r], self.order(r))):
+                    then = self.share(other, self.staying[other] + len(songs))
+                    if then < min(_MOSTLY, self.share(release, len(songs))):
+                        continue
+                    if tracks := self.room(other, songs, held):
+                        self.join(release, other, tracks)
+                        placed[other] |= songs
+                        break
+
+    def room(self, release: str, songs: set[str], held: Container[str]) -> dict[str, dict]:
+        """A free track there for each of the songs, {} where one has none."""
+        tracks: dict[str, dict] = {}
+        given = set()
+        for id in sorted(songs):
+            free = [
+                option
+                for there, option in (
+                    *self.candidates(id, held),
+                    *_same_track(self.songs[id], self.recordings),
+                )
+                if there["id"] == release and option["track"] not in given and not self.on(option)
+            ]
+            if not free:
+                return {}
+            tracks[id] = min(free, key=lambda o: abs(o["length"] - self.songs[id].duration))
+            given.add(tracks[id]["track"])
+        return tracks
+
+    def join(self, release: str, other: str, tracks: Mapping[str, dict]) -> None:
+        for id, option in tracks.items():
+            for slot in self.slots.pop(id, []):
+                self.taken[slot].discard(id)
+            self.take(id, (other, option["track"]))
+            stays = self.songs[id].release == other
+            self.places[id] = Place(id, Why.BEST) if stays else Place(id, Why.MOVES, option)
+        self.staying[release] -= len(tracks)
+        self.staying[other] += len(tracks)
 
     def candidates(self, id: str, held: Container[str] = ()) -> list[tuple[dict, dict]]:
         """Where a song may go when all are placed afresh. Onto an unofficial
