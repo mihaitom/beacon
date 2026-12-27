@@ -9,7 +9,7 @@ import { paintRange } from '../range.js';
 import { createWaveform } from '../waveform.js';
 import { setFavorite } from '../favorite.js';
 import { openActionSheet } from '../sheet.js';
-import { addToPlaylistAction, songRadioAction } from '../song-actions.js';
+import { currentSongActions } from '../song-actions.js';
 import { t } from '../i18n.js';
 
 // How long the slider keeps its own value after a change, ignoring what
@@ -219,12 +219,10 @@ export function renderNowPlaying(root) {
       window.dispatchEvent(new CustomEvent('beacon-remote-command-failed'));
     });
   });
-  // The heart and the links to artist and album are on the page already.
-  const songMenu = (song) => [songRadioAction(song), addToPlaylistAction(song)].filter(Boolean);
   // For the song it was opened on, also when the next one starts meanwhile.
   moreBtn.addEventListener('click', () => {
     const song = state.snapshot.current_song;
-    if (song) openActionSheet(songMenu(song), { title: song.title });
+    if (song) openActionSheet(currentSongActions(song), { title: song.title });
   });
   const muteBtn = root.querySelector('#np-mute');
   const volume = root.querySelector('#np-volume');
@@ -620,7 +618,10 @@ export function renderNowPlaying(root) {
     album.textContent = song?.album || '';
     album.classList.toggle('song-album--link', !!song?.album_id);
     moreBtn.classList.toggle('hidden', !song || song.in_library === false);
-    favoriteBtn.classList.toggle('hidden', !song || !snapshot.favorites_supported);
+    favoriteBtn.classList.toggle(
+      'hidden',
+      !song || song.in_library === false || !snapshot.favorites_supported,
+    );
     favoriteBtn.classList.toggle('active', !!song?.starred);
     favoriteBtn.querySelector('i').className = song?.starred ? 'mdi mdi-heart' : 'mdi mdi-heart-outline';
     favoriteBtn.setAttribute('aria-label', t(song?.starred ? 'favorite.remove' : 'favorite.add'));

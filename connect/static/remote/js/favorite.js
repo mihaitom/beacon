@@ -14,9 +14,10 @@ export function setFavorite(song, favorite) {
   });
 }
 
-/** The sheet entry for `song`, or null where the server has no favourites. */
+/** The sheet entry for `song`, or null where the server has no favourites or
+ * not this song. */
 export function favoriteAction(song) {
-  if (!state.snapshot.favorites_supported) return null;
+  if (!state.snapshot.favorites_supported || song.in_library === false) return null;
   return {
     label: t(song.starred ? 'favorite.remove' : 'favorite.add'),
     icon: song.starred ? 'mdi-heart' : 'mdi-heart-outline',

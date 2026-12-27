@@ -765,6 +765,23 @@ def test_playlists_query_503_when_no_renderer_connected(client):
     assert resp.status_code == 503
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/home/rediscover",
+        "/home/sonic",
+        "/home/sounds-like-you",
+        "/song-info?song=s1",
+        "/song-artists?song=s1",
+    ],
+)
+def test_the_song_and_home_queries_need_the_password_and_the_app(client, path):
+    client.post("/remote/enable")
+    assert client.get(f"/remote{path}").status_code == 401
+    resp = client.get(f"/remote{path}", headers={"X-Remote-Password": remote.password})
+    assert resp.status_code == 503
+
+
 def test_playlist_choices_query_503_when_no_renderer_connected(client):
     client.post("/remote/enable")
     resp = client.get(

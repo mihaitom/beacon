@@ -890,6 +890,61 @@ input[type='range']:disabled::-moz-range-thumb {
   margin: 0 0 12px;
 }
 
+.row-action:disabled {
+  opacity: 0.35;
+}
+
+/* A view's title with its buttons beside it. */
+.view-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.view-head .view-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.queue-lock {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 1.2rem;
+}
+
+.queue-repeat-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.playlist-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 4px 4px 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 0.85rem;
+}
+.playlist-notice span {
+  flex: 1;
+  min-width: 0;
+}
+.playlist-notice button {
+  min-height: 40px;
+  padding: 0 12px;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* The library's title with the libraries it shows beside it, as on the
  * phone shell's MobileLibraryView.vue. A long name gives way first. */
 .library-heading {
@@ -1144,6 +1199,10 @@ button.back-link {
   display: block;
   font-size: 0.75rem;
   color: var(--text-muted);
+}
+
+.sheet-note--below-title {
+  padding: 0 20px 8px;
 }
 
 /* An action sheet's own title, above its actions. */
@@ -1688,6 +1747,16 @@ button.back-link {
 .home-hero__subtitle {
   color: var(--text-muted);
   font-size: 0.8rem;
+}
+
+.home-hero__radio {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 1.3rem;
 }
 
 .home-hero__play {
@@ -3268,4 +3337,161 @@ input.lights-hue::-moz-range-thumb {
   background: none;
   color: var(--error);
   font-size: 0.85rem;
+}
+
+/* ── Home's mixes: the app's MixTiles.vue, its two hues per tile included ── */
+
+.mix-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .mix-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.mix-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  padding: 12px 44px 12px 16px;
+  overflow: hidden;
+  border: 1px solid rgba(var(--mood), 0.3);
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(var(--mood), 0.5), transparent 60%),
+    radial-gradient(110% 100% at 0% 100%, rgba(var(--mood-2), 0.34), transparent 65%),
+    var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+.mix-tile__art {
+  position: absolute;
+  right: -8px;
+  bottom: -14px;
+  font-size: 64px;
+  line-height: 1;
+  color: rgb(var(--mood));
+  opacity: 0.32;
+  transform: rotate(-14deg);
+}
+.mix-tile__label {
+  position: relative;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.mix-tile__state {
+  position: absolute;
+  right: 14px;
+  font-size: 1.2rem;
+}
+.mix-tile--playing {
+  border-color: rgba(var(--mood), 0.8);
+  box-shadow: 0 0 0 1px rgba(var(--mood), 0.4);
+}
+.mix-tile--playing .mix-tile__state::before {
+  content: '\F057E';
+}
+.mix-tile--loading .mix-tile__state::before {
+  content: '\F0772';
+}
+.mix-tile--loading .mix-tile__state {
+  animation: mdi-spin 2s infinite linear;
+}
+.mix-tiles[data-loading] .mix-tile:not(.mix-tile--loading) {
+  opacity: 0.45;
+}
+.mix-tile--mood-happy {
+  --mood: 247, 186, 52;
+  --mood-2: 245, 112, 84;
+}
+.mix-tile--mood-relaxed {
+  --mood: 64, 184, 160;
+  --mood-2: 72, 140, 210;
+}
+.mix-tile--mood-party {
+  --mood: 222, 76, 170;
+  --mood-2: 250, 150, 60;
+}
+.mix-tile--mood-danceable {
+  --mood: 140, 100, 236;
+  --mood-2: 60, 196, 230;
+}
+.mix-tile--mood-sad {
+  --mood: 84, 128, 214;
+  --mood-2: 110, 84, 190;
+}
+.mix-tile--mood-aggressive {
+  --mood: 232, 66, 64;
+  --mood-2: 250, 128, 40;
+}
+.mix-tile--theme-onTheRoad {
+  --mood: 238, 142, 58;
+  --mood-2: 214, 84, 70;
+}
+.mix-tile--theme-city {
+  --mood: 98, 108, 234;
+  --mood-2: 206, 76, 206;
+}
+.mix-tile--theme-nature {
+  --mood: 70, 168, 92;
+  --mood-2: 156, 192, 64;
+}
+.mix-tile--theme-inLove {
+  --mood: 236, 78, 122;
+  --mood-2: 250, 150, 172;
+}
+.mix-tile--theme-heartbreak {
+  --mood: 150, 88, 176;
+  --mood-2: 86, 108, 196;
+}
+.mix-tile--theme-lookingBack {
+  --mood: 200, 152, 88;
+  --mood-2: 150, 118, 204;
+}
+
+/* ── A song's details and its cover, from its menu ── */
+
+.song-info__body {
+  padding: 0 20px 12px;
+}
+.song-info__heading {
+  margin: 14px 0 4px;
+}
+.song-info__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 5px 0;
+  font-size: 0.85rem;
+}
+.song-info__row span:first-child {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.song-info__row span:last-child {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.artwork-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.92);
+  color: var(--text-muted);
+  font-size: 4rem;
+}
+.artwork-overlay img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
 }

@@ -161,6 +161,29 @@ export function fetchLyrics(songId) {
   return request(`/remote/lyrics?${params}`);
 }
 
+export function fetchRediscover() {
+  return request('/remote/home/rediscover');
+}
+
+/** The moods and themes Home has mixes for; empty without AudioMuse-AI. */
+export function fetchSonicHome() {
+  return request('/remote/home/sonic');
+}
+
+export function fetchSoundsLikeYou() {
+  return request('/remote/home/sounds-like-you');
+}
+
+export function fetchSongInfo(songId) {
+  const params = new URLSearchParams({ song: songId, locale });
+  return request(`/remote/song-info?${params}`);
+}
+
+export function fetchSongArtists(songId) {
+  const params = new URLSearchParams({ song: songId });
+  return request(`/remote/song-artists?${params}`);
+}
+
 export function fetchLibraryFolders() {
   return request('/remote/library-folders');
 }

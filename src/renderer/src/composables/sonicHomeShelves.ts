@@ -3,22 +3,15 @@ import { emitter } from '@/emitter'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
-import { getSonicMoods, getSonicThemes, sonicMix } from '@/services/connect/audiomuse'
+import { getSonicThemes } from '@/services/connect/audiomuse'
 import { playDiscoveryRadio } from '@/services/playback/sonicActions'
-import { pickSoundsLikeYouSeeds } from '@/services/library/soundsLikeYou'
+import {
+  drawSoundsLikeYou,
+  homeMixPlaying,
+  homeMoods,
+  type Mood,
+} from '@/services/library/sonicHome'
 import type { Song } from '@/types/library'
-
-// How many songs one "Sounds like you" draw blends, the recently played
-// ones likelier. A blend of the whole pool would average out into the
-// library's middle; a few keep it recognisably yours, and Reroll picks
-// another few.
-const SEEDS_PER_DRAW = 5
-const SOUNDS_LIKE_YOU_LENGTH = 30
-
-/** The moods Home offers, in this order. AudioMuse names its own; one this
- * list does not know has no label to show and is left out. */
-export const MOODS = ['happy', 'relaxed', 'party', 'danceable', 'sad', 'aggressive'] as const
-export type Mood = (typeof MOODS)[number]
 
 /** Home's two rows of mix tiles: AudioMuse's moods, and what the lyrics are
  * about. */
@@ -61,9 +54,7 @@ export const sonicHomeShelvesMixin = defineComponent({
      * what plays. Autoplay carrying on from it still counts: it continues
      * from the mix's own songs. */
     homeMixPlaying(): string | null {
-      const playback = usePlaybackStore()
-      if (playback.radioStation || playback.preview || !playback.currentSong) return null
-      return playback.homeMix
+      return homeMixPlaying()
     },
     /** The moods, then the themes, as one section's tiles. */
     homeMixTiles(): HomeMixTile[] {
@@ -104,20 +95,10 @@ export const sonicHomeShelvesMixin = defineComponent({
   },
   methods: {
     async loadSoundsLikeYou() {
-      const mostPlayed = this.mostPlayed
-      if (!mostPlayed.length) return
-      const seeds = pickSoundsLikeYouSeeds(useLibraryStore().soundsLikeYouPool, {
-        count: SEEDS_PER_DRAW,
-      })
+      if (!this.mostPlayed.length) return
       this.loadingSoundsLikeYou = true
       try {
-        this.soundsLikeYouSongs = await sonicMix({
-          method: 'blend',
-          add: seeds.map((song) => ({ id: song.id })),
-          n: SOUNDS_LIKE_YOU_LENGTH,
-          // Top songs is its own row already.
-          exclude: mostPlayed.map((song) => song.id),
-        })
+        this.soundsLikeYouSongs = await drawSoundsLikeYou()
       } catch (error) {
         console.warn('[home] AudioMuse "sounds like you" failed:', error)
         this.soundsLikeYouSongs = []
@@ -127,8 +108,7 @@ export const sonicHomeShelvesMixin = defineComponent({
     },
     async loadMoods() {
       try {
-        const known = new Set(await getSonicMoods())
-        this.sonicMoods = MOODS.filter((mood) => known.has(mood))
+        this.sonicMoods = await homeMoods()
       } catch (error) {
         console.warn('[home] AudioMuse moods failed:', error)
       }

@@ -3,7 +3,16 @@
 // played songs, recently added, rediscover and a shuffle through the
 // library. Answered by the desktop in one query (see home-request).
 
-import { fetchDiscover, fetchHome, fireCommand } from '../api.js';
+import {
+  fetchDiscover,
+  fetchHome,
+  fetchRediscover,
+  fetchSonicHome,
+  fetchSoundsLikeYou,
+  fireCommand,
+  sendReportedCommand,
+} from '../api.js';
+import { paintMixTiles, renderMixTiles } from '../mix-tiles.js';
 import { registerRoute, navigate } from '../router.js';
 import { renderAlbumTile } from '../album-tile.js';
 import { renderSongRow } from '../song-row.js';
@@ -21,6 +30,9 @@ const RECENT_TILES = 6;
 // tab shows it at once while the desktop is asked again, instead of
 // starting from "Loading" every time.
 let keptHome = null;
+// AudioMuse-AI's rows, answered apart from the rest and kept the same way.
+let keptMixes = null;
+let keptSoundsLikeYou = [];
 
 export function renderHome(root) {
   root.innerHTML = `
@@ -32,6 +44,10 @@ export function renderHome(root) {
           <div class="home-hero__title" id="home-hero-title"></div>
           <div class="home-hero__subtitle" id="home-hero-subtitle"></div>
         </div>
+        <button type="button" class="home-hero__radio hidden" id="home-hero-radio"
+                title="${t('action.songRadio')}" aria-label="${t('action.songRadio')}">
+          <i class="mdi mdi-radio-tower"></i>
+        </button>
         <button type="button" class="home-hero__play" id="home-hero-play"
                 title="${t('home.playAll')}" aria-label="${t('home.playAll')}">
           <i class="mdi mdi-play"></i>
@@ -47,12 +63,15 @@ export function renderHome(root) {
   const heroTitle = root.querySelector('#home-hero-title');
   const heroSubtitle = root.querySelector('#home-hero-subtitle');
   const heroPlay = root.querySelector('#home-hero-play');
+  const heroRadio = root.querySelector('#home-hero-radio');
   const sections = root.querySelector('#home-sections');
 
   let data = keptHome;
   let loading = false;
-  let discoverLoading = false;
-  const expanded = { top: false, rediscover: false };
+  // The shelves whose shuffle button is waiting for a fresh draw.
+  const drawing = new Set();
+  let radioStarting = false;
+  const expanded = { top: false, rediscover: false, soundsLikeYou: false };
   // What the hero is showing, so its button does the right thing.
   let heroAction = null;
   let lastHeroKey;
@@ -74,6 +93,11 @@ export function renderHome(root) {
       lastIdle = idle;
       if (data) renderSections();
     }
+    paintMixTiles(sections, snapshot);
+    heroRadio.classList.toggle(
+      'hidden',
+      !song || song.in_library === false || !snapshot.song_radio_supported,
+    );
     const fallback = !playingSomething(snapshot) ? (data?.recent?.[0] ?? null) : null;
 
     if (!song && !radio && !fallback) {
@@ -128,6 +152,20 @@ export function renderHome(root) {
     if (!heroAction) return;
     if (heroAction.kind === 'toggle') fireCommand('toggle-play');
     else playAlbum(heroAction.album);
+  });
+
+  heroRadio.addEventListener('click', () => {
+    const song = state.snapshot.current_song;
+    if (!song || radioStarting) return;
+    const icon = heroRadio.querySelector('i');
+    radioStarting = true;
+    icon.className = 'mdi mdi-loading mdi-spin';
+    sendReportedCommand('play-song-radio', { songId: song.id })
+      .catch(() => {})
+      .finally(() => {
+        radioStarting = false;
+        icon.className = 'mdi mdi-radio-tower';
+      });
   });
 
   function playAlbum(album) {
@@ -235,6 +273,12 @@ export function renderHome(root) {
       );
     }
 
+    if (keptMixes && keptMixes.moods.length + keptMixes.themes.length > 0) {
+      const tiles = renderMixTiles(keptMixes);
+      addSection(t('home.mixTilesTitle'), [], tiles);
+      paintMixTiles(sections, state.snapshot);
+    }
+
     if (data.top_songs.length) {
       const shown = expanded.top ? data.top_songs : data.top_songs.slice(0, SONG_ROWS);
       const list = songList(data.top_songs, shown, {
@@ -260,38 +304,14 @@ export function renderHome(root) {
       );
     }
 
-    if (data.rediscover.length) {
-      const shown = expanded.rediscover
-        ? data.rediscover
-        : data.rediscover.slice(0, SONG_ROWS);
-      const list = songList(data.rediscover, shown, {
-        isExpanded: expanded.rediscover,
-        onToggle: () => {
-          expanded.rediscover = !expanded.rediscover;
-          renderSections();
-        },
-        onPlayAll: () => playSongs(data.rediscover, 0, false),
-      });
-      const actions = [
-        iconButton('mdi-play-circle-outline', t('home.playAll'), list.playAll),
-      ];
-      if (list.toggle) actions.unshift(list.toggle);
-      addSection(t('home.rediscover'), actions, list.wrapper);
-    }
+    addSongShelf('rediscover', t('home.rediscover'), data.rediscover);
+    addSongShelf('soundsLikeYou', t('home.soundsLikeYou'), keptSoundsLikeYou);
 
     if (data.discover.length) {
       addSection(
         t('home.discover'),
         [
-          iconButton(
-            'mdi-shuffle-variant',
-            t('home.reroll'),
-            (event) => {
-              event.currentTarget.disabled = true;
-              void rerollDiscover();
-            },
-            { disabled: loading || discoverLoading },
-          ),
+          rerollButton('discover'),
           iconButton('mdi-play-circle-outline', t('home.playAll'), () => playAlbums(data.discover)),
         ],
         albumShelf(data.discover),
@@ -299,22 +319,72 @@ export function renderHome(root) {
     }
   }
 
-  /** A fresh draw for Discover alone: the shelves around it stay as they
-   * were, the same way the app's own shuffle under that shelf behaves. */
-  async function rerollDiscover() {
-    if (discoverLoading) return;
-    discoverLoading = true;
-    try {
-      const answer = await fetchDiscover();
-      if (data) {
-        data.discover = answer.items ?? [];
+  /** A song list with a shuffle of its own. */
+  function addSongShelf(name, title, songs) {
+    if (!songs.length) return;
+    const shown = expanded[name] ? songs : songs.slice(0, SONG_ROWS);
+    const list = songList(songs, shown, {
+      isExpanded: expanded[name],
+      onToggle: () => {
+        expanded[name] = !expanded[name];
         renderSections();
-      }
+      },
+      onPlayAll: () => playSongs(songs, 0, false),
+    });
+    const actions = [
+      rerollButton(name),
+      iconButton('mdi-play-circle-outline', t('home.playAll'), list.playAll),
+    ];
+    if (list.toggle) actions.unshift(list.toggle);
+    addSection(title, actions, list.wrapper);
+  }
+
+  const draws = {
+    discover: () => fetchDiscover().then(({ items }) => (data.discover = items ?? [])),
+    rediscover: () => fetchRediscover().then(({ items }) => (data.rediscover = items ?? [])),
+    soundsLikeYou: () => fetchSoundsLikeYou().then(({ items }) => (keptSoundsLikeYou = items ?? [])),
+  };
+
+  function rerollButton(name) {
+    return iconButton('mdi-shuffle-variant', t('home.reroll'), () => void reroll(name), {
+      disabled: loading || drawing.has(name),
+    });
+  }
+
+  /** A fresh draw for one shelf: the ones around it stay as they were, the
+   * same way the app's own shuffle beside a shelf behaves. */
+  async function reroll(name) {
+    if (drawing.has(name)) return;
+    drawing.add(name);
+    renderSections();
+    try {
+      await draws[name]();
     } catch {
       // The shelf keeps what it had.
     } finally {
-      discoverLoading = false;
+      drawing.delete(name);
+      renderSections();
     }
+  }
+
+  /** AudioMuse-AI can take seconds, so its rows come after the others.
+   * Without it both are empty and nothing shows. */
+  function loadSonic() {
+    fetchSonicHome()
+      .then((mixes) => {
+        const fresh = { moods: mixes.moods ?? [], themes: mixes.themes ?? [] };
+        const changed = JSON.stringify(fresh) !== JSON.stringify(keptMixes);
+        keptMixes = fresh;
+        if (changed) renderSections();
+      })
+      .catch(() => {});
+    if (keptSoundsLikeYou.length) return;
+    draws
+      .soundsLikeYou()
+      .then((songs) => {
+        if (songs.length) renderSections();
+      })
+      .catch(() => {});
   }
 
   async function load() {
@@ -343,6 +413,7 @@ export function renderHome(root) {
   if (data) renderSections();
   renderHero();
   load();
+  loadSonic();
 
   return unsubscribe;
 }

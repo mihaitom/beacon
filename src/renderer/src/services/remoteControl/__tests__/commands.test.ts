@@ -11,6 +11,8 @@ import { useFanartStore } from '@/stores/fanart'
 import { useEqualizerStore } from '@/stores/equalizer'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLightsStore } from '@/stores/lights'
+import { useAudioMuseStore } from '@/stores/audiomuse'
+import * as serverQueueSync from '@/services/playback/serverQueueSync'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLyricsStore } from '@/stores/lyrics'
 import { PartyRefusal, usePartyStore } from '@/stores/party'
@@ -425,9 +427,156 @@ describe('handleRemoteCommand', () => {
       })
     })
 
+    const PLAYLIST = {
+      id: 'p1',
+      name: 'Harbor',
+      owner: 'me',
+      readonly: false,
+      songs: [makeSong('a'), makeSong('b'), makeSong('a')],
+    } as unknown as Playlist
+
+    function openPlaylist(change: Partial<Playlist> = {}) {
+      useAuthStore().username = 'me'
+      vi.spyOn(useLibraryStore(), 'fetchPlaylist').mockResolvedValue({ ...PLAYLIST, ...change })
+      return vi.spyOn(useLibraryStore(), 'removeFromPlaylist').mockResolvedValue()
+    }
+
+    it('takes out the copy the phone names, not another one of the same song', async () => {
+      const remove = openPlaylist()
+      await handleRemoteCommand('playlist-remove', { playlistId: 'p1', index: 2, songId: 'a' })
+      expect(remove).toHaveBeenCalledWith('p1', [2])
+    })
+
+    it('takes nothing out once another song is in that place', async () => {
+      const remove = openPlaylist()
+      await expect(
+        handleRemoteCommand('playlist-remove', { playlistId: 'p1', index: 1, songId: 'a' }),
+      ).rejects.toThrow()
+      expect(remove).not.toHaveBeenCalled()
+    })
+
+    it.each([{ owner: 'someone' }, { readonly: true }])(
+      'takes nothing out of a playlist that is not to be edited: %o',
+      async (change) => {
+        const remove = openPlaylist(change)
+        await expect(
+          handleRemoteCommand('playlist-remove', { playlistId: 'p1', index: 0, songId: 'a' }),
+        ).rejects.toThrow()
+        expect(remove).not.toHaveBeenCalled()
+        expect(await resolveRemoteQuery('playlist-request', { playlistId: 'p1' })).toMatchObject({
+          playlist: { songs_editable: false },
+        })
+      },
+    )
+
+    it('puts a playlist back, but never to an empty one', async () => {
+      const restore = vi.spyOn(useLibraryStore(), 'restorePlaylistSongs').mockResolvedValue()
+      await handleRemoteCommand('playlist-restore', { playlistId: 'p1', songIds: ['a', 'b'] })
+      expect(restore).toHaveBeenCalledWith('p1', ['a', 'b'])
+      restore.mockClear()
+      await handleRemoteCommand('playlist-restore', { playlistId: 'p1' })
+      expect(restore).not.toHaveBeenCalled()
+    })
+
     it('marks a song the media server does not have', () => {
       expect(toRemoteSong(makeSong('a')).in_library).toBe(true)
       expect(toRemoteSong(makeSong('ext:abc')).in_library).toBe(false)
+    })
+  })
+
+  describe('what AudioMuse-AI adds', () => {
+    function available(yes: boolean) {
+      const audiomuse = useAudioMuseStore()
+      audiomuse.status = { available: yes }
+      vi.spyOn(audiomuse, 'ensure').mockResolvedValue(yes)
+    }
+
+    it('starts Discovery Radio, and says when it could not', async () => {
+      const song = makeSong('a')
+      useLibraryStore().allSongs = [song]
+      const start = vi
+        .spyOn(usePlaybackStore(), 'startDiscoveryRadio')
+        .mockResolvedValueOnce()
+        .mockRejectedValueOnce(new Error('no answer'))
+      await handleRemoteCommand('play-discovery-radio', { songId: 'a' })
+      expect(start).toHaveBeenCalledWith(song)
+      await expect(handleRemoteCommand('play-discovery-radio', { songId: 'a' })).rejects.toThrow()
+    })
+
+    it('queues the path to a song only where there can be one', async () => {
+      const playback = usePlaybackStore()
+      playback.setQueue([makeSong('a')], 0)
+      const target = makeSong('b')
+      useLibraryStore().allSongs = [target]
+      const path = vi.spyOn(playback, 'queuePathTo').mockResolvedValue()
+      available(false)
+      await expect(handleRemoteCommand('queue-path-to', { songId: 'b' })).rejects.toThrow()
+      expect(path).not.toHaveBeenCalled()
+      available(true)
+      await handleRemoteCommand('queue-path-to', { songId: 'b' })
+      expect(path).toHaveBeenCalledWith(target)
+    })
+
+    it('starts the mix of a mood or a theme', async () => {
+      const mood = vi.spyOn(usePlaybackStore(), 'startMoodMix').mockResolvedValue()
+      const theme = vi.spyOn(usePlaybackStore(), 'startThemeMix').mockResolvedValue()
+      await handleRemoteCommand('play-home-mix', { kind: 'mood', item: 'happy' })
+      expect(mood).toHaveBeenCalledWith('happy')
+      expect(theme).not.toHaveBeenCalled()
+      await handleRemoteCommand('play-home-mix', { kind: 'theme', item: 'city' })
+      expect(theme).toHaveBeenCalledWith('city')
+    })
+
+    it('leaves Home without its rows where there is none', async () => {
+      available(false)
+      expect(await resolveRemoteQuery('sonic-home-request', {})).toEqual({ moods: [], themes: [] })
+      expect(await resolveRemoteQuery('sounds-like-you-request', {})).toEqual({ items: [] })
+    })
+  })
+
+  describe('the queue kept on the server', () => {
+    it.each([
+      ['server-queue-save', 'saveServerQueueByHand'],
+      ['server-queue-load', 'loadServerQueue'],
+    ] as const)('%s tells the phone whether it worked', async (command, action) => {
+      const spy = vi.spyOn(serverQueueSync, action).mockResolvedValueOnce(true)
+      await expect(handleRemoteCommand(command, {})).resolves.toBeUndefined()
+      spy.mockResolvedValueOnce(false)
+      await expect(handleRemoteCommand(command, {})).rejects.toThrow()
+    })
+  })
+
+  describe('a song on its own', () => {
+    it("sends its details in the phone's language", async () => {
+      vi.spyOn(useLibraryStore(), 'client').mockReturnValue(
+        fakeClient({ getSongDetails: vi.fn().mockResolvedValue({ id: 'a', title: 'Harbor' }) }),
+      )
+      const sections = async (locale: string) =>
+        (
+          (await resolveRemoteQuery('song-info-request', { songId: 'a', locale })) as {
+            sections: { rows: { label: string; value: string }[] }[]
+          }
+        ).sections[0]!.rows[0]
+      expect(await sections('de')).toEqual({ label: 'Titel', value: 'Harbor' })
+      expect(await sections('fr')).toEqual({ label: 'Titre', value: 'Harbor' })
+    })
+
+    it('names every artist with a page, for a song that is only in the queue too', async () => {
+      const library = useLibraryStore()
+      library.artists = [
+        { id: 'ar1', name: 'Tide' },
+        { id: 'ar2', name: 'Low Water' },
+      ] as Artist[]
+      usePlaybackStore().setQueue(
+        [makeSong('q', { artist: 'Tide & Low Water', artistId: 'ar1' })],
+        0,
+      )
+      expect(await resolveRemoteQuery('song-artists-request', { songId: 'q' })).toEqual({
+        items: [
+          expect.objectContaining({ id: 'ar1', name: 'Tide' }),
+          expect.objectContaining({ id: 'ar2', name: 'Low Water' }),
+        ],
+      })
     })
   })
 

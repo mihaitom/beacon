@@ -456,7 +456,7 @@ import { ConnectApiError } from '@/services/connect/http'
 import { useListenbrainzStore } from '@/stores/listenbrainz'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import { getSonicMoods, getSonicThemes } from '@/services/connect/audiomuse'
-import { MOODS } from '@/composables/sonicHomeShelves'
+import { MOODS } from '@/services/library/sonicHome'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import {
   getDeezerGenres,

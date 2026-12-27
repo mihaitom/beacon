@@ -58,6 +58,19 @@ describe('MobileQueueView', () => {
     expect(wrapper.findAll('.mdi-volume-high')).toHaveLength(1)
   })
 
+  it('says it is empty only when it is, whatever repeats', async () => {
+    const wrapper = mountView()
+    const playback = usePlaybackStore()
+    const empty = () => wrapper.findComponent({ name: 'EmptyState' }).exists()
+    expect(empty()).toBe(false)
+    playback.repeatMode = 'all'
+    await wrapper.vm.$nextTick()
+    expect(empty()).toBe(false)
+    playback.setQueue([], -1)
+    await wrapper.vm.$nextTick()
+    expect(empty()).toBe(true)
+  })
+
   describe('reordering', () => {
     /** Reported live 2026-09-05: dragging a row to a new position also
      * started playing it. MobileQueueRow's own `!dragging` guard was meant

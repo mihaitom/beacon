@@ -50,7 +50,7 @@ export function renderArtist(root, params) {
       radio.className = 'btn btn-primary artist-radio';
       radio.innerHTML = `<i class="mdi mdi-radio-tower"></i> ${t('artist.radio')}`;
       radio.addEventListener('click', () => fireCommand('play-artist-radio', { artistId: artist.id }));
-      actions.appendChild(radio);
+      if (state.snapshot.song_radio_supported) actions.appendChild(radio);
 
       // The heart the app's own artist page carries, where the server has
       // favourites at all.

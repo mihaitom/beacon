@@ -1,18 +1,18 @@
 // song-row.js — shared row renderer for song lists (Songs view, Playlist
-// detail, an artist's page), with a "…" action sheet (Play, Play Next, Add
-// to Queue, Start Song Radio, Add to Playlist, Go to Artist).
+// detail, an artist's page), with a "…" action sheet - the entries of the
+// app's own on a phone (MobileSongActionSheet.vue).
 
 import { fireCommand, sendCommand } from './api.js';
-import { navigate } from './router.js';
 import { openActionSheet } from './sheet.js';
 import { createArt } from './art.js';
 import { favoriteAction } from './favorite.js';
-import { addToPlaylistAction, songRadioAction } from './song-actions.js';
+import { addToPlaylistAction, goToArtistAction, radioActions } from './song-actions.js';
 import { t } from './i18n.js';
 import { fillSplitLine } from './split-line.js';
 
-/** `detail` is what the library is sorted by, at the line's end. */
-export function renderSongRow(song, { onPlay, detail } = {}) {
+/** `detail` is what the library is sorted by, at the line's end; `actions`
+ * are the page's own sheet entries. */
+export function renderSongRow(song, { onPlay, detail, actions = [] } = {}) {
   const row = document.createElement('div');
   row.className = 'row';
 
@@ -47,23 +47,20 @@ export function renderSongRow(song, { onPlay, detail } = {}) {
       { label: t('action.play'), icon: 'mdi-play', onSelect: () => sendCommand('play-song', { songId: song.id }) },
       {
         label: t('action.playNext'),
-        icon: 'mdi-playlist-plus',
+        icon: 'mdi-skip-next-outline',
         onSelect: () => sendCommand('queue-next', { songId: song.id }),
       },
+      ...radioActions(song),
+      favoriteAction(song),
       {
         label: t('action.addToQueue'),
-        icon: 'mdi-plus',
+        icon: 'mdi-playlist-plus',
         onSelect: () => sendCommand('queue-add', { songId: song.id }),
       },
-      songRadioAction(song),
-      favoriteAction(song),
       addToPlaylistAction(song),
-      song.artist_id && {
-        label: t('action.goToArtist'),
-        icon: 'mdi-account-music',
-        onSelect: () => navigate(`/artists/${encodeURIComponent(song.artist_id)}`),
-      },
-    ].filter(Boolean));
+      ...actions,
+      goToArtistAction(song),
+    ].filter(Boolean), { title: song.title });
   });
   row.appendChild(actionBtn);
 

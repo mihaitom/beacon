@@ -12,10 +12,8 @@
 
 import { lockScroll } from './scroll-lock.js';
 
-/** An action's `note` is a second line, saying why it is disabled. Its
- * onSelect() is handed a function telling whether this sheet is still open,
- * for one that leads to another sheet. */
-export function openActionSheet(actions, { title } = {}) {
+/** An empty sheet over the page, closed by a tap beside it. */
+export function openSheet(title) {
   const backdrop = document.createElement('div');
   backdrop.className = 'sheet-backdrop';
 
@@ -31,18 +29,36 @@ export function openActionSheet(actions, { title } = {}) {
     sheet.remove();
   }
 
-  // Only one action can be in flight at a time — every button (not just the
-  // tapped one) is disabled for the duration, both to stop a second action
-  // firing before the first has landed and because the sheet has only one
-  // outcome (close) to show once something succeeds.
-  let pending = false;
-
   if (title) {
     const heading = document.createElement('div');
     heading.className = 'sheet-title';
     heading.textContent = title;
     sheet.appendChild(heading);
   }
+
+  backdrop.addEventListener('click', close);
+  document.body.appendChild(backdrop);
+  document.body.appendChild(sheet);
+  return { sheet, close };
+}
+
+/** An action's `note` is a second line, saying why it is disabled. Its
+ * onSelect() is handed a function telling whether this sheet is still open,
+ * for one that leads to another sheet. */
+export function openActionSheet(actions, { title, note } = {}) {
+  const { sheet, close } = openSheet(title);
+  if (note) {
+    const line = document.createElement('div');
+    line.className = 'sheet-note sheet-note--below-title';
+    line.textContent = note;
+    sheet.appendChild(line);
+  }
+
+  // Only one action can be in flight at a time — every button (not just the
+  // tapped one) is disabled for the duration, both to stop a second action
+  // firing before the first has landed and because the sheet has only one
+  // outcome (close) to show once something succeeds.
+  let pending = false;
 
   for (const action of actions) {
     const btn = document.createElement('button');
@@ -82,8 +98,4 @@ export function openActionSheet(actions, { title } = {}) {
     });
     sheet.appendChild(btn);
   }
-
-  backdrop.addEventListener('click', close);
-  document.body.appendChild(backdrop);
-  document.body.appendChild(sheet);
 }

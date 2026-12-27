@@ -23,7 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
-- On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist. On the phone it was only reachable by a long press in the queue, and the Remote Control could not add to playlists at all; there it is now in every song's menu (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
+- **The Remote Control can do nearly everything the phone view can.** New there are adding songs to playlists and taking them out, clearing the queue and saving it on the server, a song's image and details, and with AudioMuse-AI Discovery Radio, the path to a song and the mixes on Home
+- On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist. On the phone it was only reachable by a long press in the queue (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - The Tools page is easier to find your way around: every tool has the same layout, and some have clearer names, such as "Trash" instead of "Deleted"
 - Settings show more consistently what applies to this device, to all accounts or is synced
 - The Milkdrop visual Milky Way looks better, at about the same load on the graphics card
@@ -38,7 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Own library: a paused measuring no longer holds up scans, and pausing at the very last song no longer blocks the next measuring
 - Own library: "Remove all" under missing songs and deleting an album only take the songs you were shown
 - The page of an artist with very many albums, such as "Various Artists", opens quickly and shows the most played songs
-- Smaller fixes: no BPM of 0 in the info dialog of songs without one, no mention of Navidrome in the own library's scan settings, and no cut-off storms in Milky Way
+- Smaller fixes: the queue on the phone no longer says it is empty below its songs, no BPM of 0 in the info dialog of songs without one, no mention of Navidrome in the own library's scan settings, and no cut-off storms in Milky Way
 
 ## [2.1.0] - 2026-12-22
 

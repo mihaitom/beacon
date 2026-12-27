@@ -62,7 +62,7 @@
     </div>
 
     <empty-state
-      v-else
+      v-if="!playbackStore.queue.length"
       icon="mdi-playlist-music-outline"
       :title="$t('queue.empty')"
       :text="$t('queue.emptyHint')"

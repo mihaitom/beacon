@@ -218,8 +218,8 @@ export async function saveServerQueue({
 /** The queue toolbar's save button: this device's queue onto the server
  * now, over a foreign one too - after which it is this device's own again
  * and the saving carries on by itself. */
-export async function saveServerQueueByHand(): Promise<void> {
-  if (!canSaveServerQueue()) return
+export async function saveServerQueueByHand(): Promise<boolean> {
+  if (!canSaveServerQueue()) return false
   const t = i18n.global.t
   const saved = await saveServerQueue({ overwrite: true })
   emitter.emit(
@@ -228,6 +228,7 @@ export async function saveServerQueueByHand(): Promise<void> {
       ? ['success', t('queue.serverSave'), t('queue.serverSaved')]
       : ['error', t('queue.serverSave'), t('queue.serverSaveFailed')],
   )
+  return saved
 }
 
 /** Whether the save button has anything to save. */
@@ -315,9 +316,10 @@ function take(server: ServerPlayQueue, isByIndex: boolean): void {
 /** The queue toolbar's button: whatever the server holds, however old and
  * whoever saved it - the toast only offers what is new. Asked for, so it
  * replaces a queue that is playing too (loaded paused, like the toast's).
- * Not while casting: the speakers play connect's queue, not this one. */
-export async function loadServerQueue(): Promise<void> {
-  if (!enabled() || usePlaybackStore().isCasting) return
+ * Not while casting: the speakers play connect's queue, not this one.
+ * Answers whether it did. */
+export async function loadServerQueue(): Promise<boolean> {
+  if (!enabled() || usePlaybackStore().isCasting) return false
   const t = i18n.global.t
   let server: ServerPlayQueue | null
   let isByIndex: boolean
@@ -327,14 +329,15 @@ export async function loadServerQueue(): Promise<void> {
   } catch (error) {
     console.warn('[serverQueue] Reading the queue failed:', error)
     emitter.emit('toast', ['error', t('queue.serverLoad'), t('queue.serverLoadFailed')])
-    return
+    return false
   }
   observe(server, isByIndex)
   if (!server) {
     emitter.emit('toast', ['information', t('queue.serverLoad'), t('queue.serverEmpty')])
-    return
+    return false
   }
   take(server, isByIndex)
+  return true
 }
 
 /** Asks the server what it holds, for the load button - called as the

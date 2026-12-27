@@ -55,6 +55,10 @@ router = APIRouter(prefix="/remote")
 # for the renderer to answer via POST /query-response before giving up.
 QUERY_TIMEOUT = 8.0
 
+# AudioMuse-AI puts a mix together out of the whole library, which takes it
+# seconds on a small machine.
+SONIC_QUERY_TIMEOUT = 30.0
+
 # Commands get their own, much longer budget. A query is a library lookup
 # the renderer answers in milliseconds, but a command is only acked once
 # it has actually *finished*, and several of them wait on a real device
@@ -319,7 +323,7 @@ async def relay_command(command_type: str, payload: dict) -> None:
         raise HTTPException(status_code=502, detail=str(result["error"]))
 
 
-async def relay_query(query_type: str, payload: dict) -> dict:
+async def relay_query(query_type: str, payload: dict, timeout: float = QUERY_TIMEOUT) -> dict:
     if not remote.renderer_connected:
         raise HTTPException(status_code=503, detail="Beacon is not connected")
     request_id = uuid.uuid4().hex
@@ -328,7 +332,7 @@ async def relay_query(query_type: str, payload: dict) -> dict:
         {"kind": "query", "request_id": request_id, "type": query_type, "payload": payload}
     )
     try:
-        return await asyncio.wait_for(future, timeout=QUERY_TIMEOUT)
+        return await asyncio.wait_for(future, timeout=timeout)
     except TimeoutError:
         raise HTTPException(status_code=504, detail="Beacon did not respond in time")
     finally:
@@ -435,6 +439,36 @@ async def get_home():
     """The phone's Home page: recent, newest, top, rediscover and discover
     shelves in one answer, the same lists the app's own Home builds."""
     return await relay_query("home-request", {})
+
+
+@router.get("/home/rediscover", dependencies=[Depends(require_remote_password)])
+async def get_rediscover():
+    """A fresh draw for Home's Rediscover shelf."""
+    return await relay_query("rediscover-request", {})
+
+
+@router.get("/home/sonic", dependencies=[Depends(require_remote_password)])
+async def get_sonic_home():
+    """The moods and themes AudioMuse-AI has mixes for, empty without it."""
+    return await relay_query("sonic-home-request", {}, SONIC_QUERY_TIMEOUT)
+
+
+@router.get("/home/sounds-like-you", dependencies=[Depends(require_remote_password)])
+async def get_sounds_like_you():
+    """A fresh draw of Home's "Sounds like you", empty without AudioMuse-AI."""
+    return await relay_query("sounds-like-you-request", {}, SONIC_QUERY_TIMEOUT)
+
+
+@router.get("/song-info", dependencies=[Depends(require_remote_password)])
+async def get_song_info(song: str, locale: str = ""):
+    """What the app's info dialog shows of a song, labelled in `locale`."""
+    return await relay_query("song-info-request", {"songId": song, "locale": locale})
+
+
+@router.get("/song-artists", dependencies=[Depends(require_remote_password)])
+async def get_song_artists(song: str):
+    """Every artist a song credits, where the library has a page for them."""
+    return await relay_query("song-artists-request", {"songId": song})
 
 
 @router.get("/backdrop", dependencies=[Depends(require_remote_password)])
@@ -597,11 +631,15 @@ async def get_device_volume(type: str, name: str):
 
 
 @router.get("/cover-art", dependencies=[Depends(require_remote_password)])
-async def remote_cover_art(id: str, session: SessionState = Depends(get_session)):
+async def remote_cover_art(
+    id: str,
+    size: int = Query(300, ge=1, le=1200),
+    session: SessionState = Depends(get_session),
+):
     """The image itself, not a redirect to the media server: that URL
     carries the server's own credentials, which a phone has no business
     holding either (see cover_image)."""
-    return await cover_image(session.media, id)
+    return await cover_image(session.media, id, size)
 
 
 @router.get("/fanart", dependencies=[Depends(require_remote_password)])

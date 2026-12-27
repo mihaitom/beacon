@@ -1,6 +1,14 @@
 import { useAppearanceStore } from '@/stores/appearance'
 import { remotePalette } from '@/plugins/theme'
 import { defineStore } from 'pinia'
+import { watch } from 'vue'
+import { useAudioMuseStore } from './audiomuse'
+import {
+  canSaveServerQueue,
+  queueHasSongsFromElsewhere,
+  serverQueueLoadState,
+} from '@/services/playback/serverQueueSync'
+import { homeMixPlaying } from '@/services/library/sonicHome'
 import {
   enableRemoteControl,
   disableRemoteControl,
@@ -318,6 +326,22 @@ export const useRemoteControlStore = defineStore('remoteControl', {
             : null,
           queue: playback.queue.map(toRemoteSong),
           queue_index: playback.currentIndex,
+          // The song the mix has settled on as the next one, -1 without:
+          // it can be neither moved nor removed.
+          queue_locked_index: playback.lockedNextIndex,
+          // The queue's save and load buttons, null where the media server
+          // keeps no queue.
+          server_queue: useAuthStore().capabilities.serverQueue
+            ? {
+                can_save: canSaveServerQueue(),
+                songs_elsewhere: queueHasSongsFromElsewhere(),
+                load: serverQueueLoadState(),
+              }
+            : null,
+          // Discovery Radio, "Path to this song" and Home's mixes.
+          audiomuse: useAudioMuseStore().available,
+          // The mix tile on Home that what plays was started from.
+          home_mix: homeMixPlaying(),
           // Queue position -> who wished for it; connect turns this into
           // what party guests see (core/party.py).
           party_requests: usePartyStore().snapshotRequests(),
@@ -416,8 +440,13 @@ export const useRemoteControlStore = defineStore('remoteControl', {
       const unsubFromRadioMeta = useRadioMetadataStore().$subscribe(schedulePush, {
         detached: true,
       })
+      const unsubFromAudioMuse = useAudioMuseStore().$subscribe(schedulePush, { detached: true })
+      // What the server holds is known outside any store.
+      const unwatchServerQueue = watch(serverQueueLoadState, schedulePush)
       unsubscribePlayback = () => {
         unsubFromPlayback()
+        unsubFromAudioMuse()
+        unwatchServerQueue()
         unsubFromConnect()
         unsubFromAutoplay()
         unsubFromParty()
