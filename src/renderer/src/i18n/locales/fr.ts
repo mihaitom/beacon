@@ -3669,7 +3669,7 @@ export default {
         equal: 'Seulement compléter',
         gather: 'Réunir sur des compilations',
         dissolveHint:
-          'Les titres passent des compilations aux albums, EP et singles de leurs artistes.',
+          'Les titres passent des compilations de plusieurs artistes aux albums, EP et singles de leurs artistes. Un best of de l’artiste compte comme un album.',
         equalHint:
           "Les titres ne changent que s'ils complètent un album dont des titres sont déjà là.",
         gatherHint: 'Les titres dispersés se réunissent sur le moins de compilations possible.',

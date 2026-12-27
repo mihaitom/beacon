@@ -3667,7 +3667,8 @@ export default {
         dissolve: 'Auf Alben verteilen',
         equal: 'Nur Alben ergänzen',
         gather: 'Auf Compilations sammeln',
-        dissolveHint: 'Songs ziehen von Compilations auf Alben, EPs und Singles ihrer Künstler.',
+        dissolveHint:
+          'Songs ziehen von Samplern verschiedener Künstler auf Alben, EPs und Singles ihrer eigenen. Ein Best-of des Künstlers zählt als Album.',
         equalHint: 'Songs ziehen nur um, wenn sie ein Album ergänzen, von dem schon Songs da sind.',
         gatherHint: 'Verstreute Songs sammeln sich auf möglichst wenigen Compilations.',
       },

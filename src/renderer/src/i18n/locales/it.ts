@@ -3645,7 +3645,8 @@ export default {
         dissolve: 'Distribuisci sugli album',
         equal: 'Completa soltanto gli album',
         gather: 'Riunisci su raccolte',
-        dissolveHint: 'I brani passano dalle raccolte agli album, EP e singoli dei loro artisti.',
+        dissolveHint:
+          'I brani passano dalle raccolte di artisti vari agli album, EP e singoli dei loro artisti. Un best of dell’artista conta come album.',
         equalHint: 'I brani si spostano solo se completano un album di cui ci sono già brani.',
         gatherHint: 'I brani sparsi si raccolgono sul minor numero possibile di raccolte.',
       },

@@ -3600,7 +3600,8 @@ export default {
         dissolve: 'Spread over albums',
         equal: 'Only complete albums',
         gather: 'Gather on compilations',
-        dissolveHint: 'Songs move from compilations to albums, EPs and singles of their artists.',
+        dissolveHint:
+          'Songs move from samplers of various artists to albums, EPs and singles of their own. A best-of of the artist counts as an album.',
         equalHint: 'Songs only move where they complete an album some songs of are there.',
         gatherHint: 'Scattered songs gather on as few compilations as possible.',
       },

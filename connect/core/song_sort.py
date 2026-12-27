@@ -177,6 +177,11 @@ def is_compilation(release: dict) -> bool:
     return _COMPILATION in mb_release.types_of(release) or mb_release.is_various(release)
 
 
+def _is_best_of(release: dict) -> bool:
+    """A compilation of one artist's songs."""
+    return is_compilation(release) and not mb_release.is_various(release)
+
+
 def _is_single(release: dict) -> bool:
     return mb_release.types_of(release)[:1] == ["Single"]
 
@@ -627,20 +632,36 @@ class _Sorting:
     def splits(self, song: Song, release: dict) -> bool:
         """An album that is there would be there a second time, as another
         edition. MusicBrainz does not have this recording on the first."""
-        if is_compilation(release) or release["id"] in self.shelves:
+        if self.is_compilation(release) or release["id"] in self.shelves:
             return False
         return bool(self.editions.get(song_match._group(release), set()) - {song.release})
 
     def is_home(self, release: dict) -> bool:
         """An album of its artist's, of a kind that is wanted."""
         return (
-            not is_compilation(release)
-            and _is_official(release)
-            and not song_match.kind_rank(release, self.preferences)[0]
+            not self.is_compilation(release) and _is_official(release) and not self.kind(release)[0]
         )
 
+    def is_compilation(self, release: dict) -> bool:
+        """Where compilations are avoided, that means samplers of various
+        artists: a best-of is an album of its artist's."""
+        if self.mode is Compilations.DISSOLVE and _is_best_of(release):
+            return False
+        return is_compilation(release)
+
+    def kind(self, release: dict) -> tuple:
+        """How far back its kind puts it, see kind_rank(). A best-of comes
+        right after the other albums."""
+        best_of = _is_best_of(release) and not self.is_compilation(release)
+        if best_of:
+            group = release["release-group"]
+            types = [t for t in group.get("secondary-types") or [] if t != _COMPILATION]
+            release = release | {"release-group": group | {"secondary-types": types}}
+        avoided, wanted, *more = song_match.kind_rank(release, self.preferences)
+        return (avoided, wanted, best_of, *more)
+
     def rank(self, release: dict) -> tuple:
-        kind = song_match.kind_rank(release, self.preferences)
+        kind = self.kind(release)
         return (*kind, mb_release.type_rank(release))
 
     def here(self, id: str) -> int:
@@ -682,7 +703,7 @@ class _Sorting:
                 self.places[id] = Place(id, Why.UNLISTED)
             elif self.whole(song.release) and not self.whole_too and not _is_single(now):
                 self.places[id] = Place(id, Why.WHOLE)
-            elif is_compilation(now):
+            elif self.is_compilation(now):
                 leaving.append(id)
             # A single gives its songs to the album, however complete it is.
             else:
@@ -740,7 +761,7 @@ class _Sorting:
         """Only for a song on a compilation or on no album: one on an album of
         its artist's is right where it is, whatever else it came out on."""
         now = self.releases.get(self.songs[place.song].release)
-        if place.why not in (Why.ALONE, Why.BEST) or (now and not is_compilation(now)):
+        if place.why not in (Why.ALONE, Why.BEST) or (now and not self.is_compilation(now)):
             return place
         options = (*self.unsure[place.song], *options)
         return replace(place, maybe=next((o for o in options if not self.on(o)), None))
@@ -755,8 +776,6 @@ class _Sorting:
         if alone and self.mode is Compilations.DISSOLVE:
             self.places |= {id: Place(id, Why.ALONE) for id in homeless}
             return
-        if self.mode is Compilations.DISSOLVE:
-            homeless = self.home_on_best_of(homeless)
         self.pack(homeless)
 
     def afresh(self, songs: list[str]) -> list[str]:
@@ -790,7 +809,7 @@ class _Sorting:
             group = self.editions[song_match._group(known)]
             return (
                 # A song goes to an album rather than fill up a single.
-                (song_match.kind_rank(known, self.preferences)[1], _is_single(known)),
+                (self.kind(known)[1], _is_single(known), self.kind(known)[2]),
                 # Another edition only for what the first does not have.
                 any(self.staying[other] > 0 for other in group if other != release),
                 # Four of four before eight of twelve, but not two of two
@@ -820,7 +839,7 @@ class _Sorting:
             now = self.releases.get(self.songs[id].release)
             if releases:  # and each has it already
                 self.place(id, min(releases, key=self.order))
-            elif now and is_compilation(now):
+            elif now and self.is_compilation(now):
                 homeless.append(id)
             else:
                 self.stay(id)
@@ -843,8 +862,8 @@ class _Sorting:
             (release, option)
             for release, option in options
             if (_is_official(release) or (release["id"] == song.release and release["id"] in held))
-            and not song_match.kind_rank(release, self.preferences)[0]
-            and not (albums_only and is_compilation(release))
+            and not self.kind(release)[0]
+            and not (albums_only and self.is_compilation(release))
         ]
 
     def fill(self, release: str, songs: Mapping[str, list[dict]]) -> list[str]:
@@ -913,24 +932,6 @@ class _Sorting:
         self.put(waiting, self.order, self.share)
         return [id for id in homes if id not in waiting]
 
-    def home_on_best_of(self, homeless: list[str]) -> list[str]:
-        """A compilation of the artist's own is still their album. Gives those
-        without one."""
-        waiting = {
-            id: on
-            for id in homeless
-            if (
-                on := {
-                    release["id"]
-                    for release, _ in self.options[id]
-                    if not mb_release.is_various(release) and _is_official(release)
-                    if is_compilation(release)
-                }
-            )
-        }
-        self.put(waiting, self.order)
-        return [id for id in homeless if id not in waiting]
-
     def pack(self, homeless: list[str]) -> None:
         """Onto as few compilations as possible. One of a film stays there."""
         waiting = {}
@@ -941,7 +942,7 @@ class _Sorting:
             on = {
                 release["id"]
                 for release, _ in self.options[id]
-                if is_compilation(release) and _is_official(release)
+                if self.is_compilation(release) and _is_official(release)
             }
             waiting[id] = on | {self.songs[id].release}
         # From one compilation to another that takes no more is no gain,
@@ -995,7 +996,7 @@ class _Sorting:
             and not self.on(option)
             and self.staying[release["id"]] > 0
             and self.rank(release) <= self.rank(now)
-            and (self.mode is not Compilations.DISSOLVE or not is_compilation(release))
+            and (self.mode is not Compilations.DISSOLVE or not self.is_compilation(release))
             and (
                 self.share(release["id"], self.staying[release["id"]] + 1)
                 > self.share(song.release, self.staying[song.release])

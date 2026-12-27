@@ -742,6 +742,10 @@ sorted apart.
   is still not taken apart for that, unless "whole" is on.
 - Every song can be listened to in the list. The version suggested cannot: a clip
   is only found by name (`core/previews.py`), so it may be any other one.
+- A best-of of the artist's own is an album, not a compilation (decided
+  2026-12-27): compilations avoided means samplers of various artists. It comes
+  right after the other albums, before EPs and singles (`_Sorting.kind`). Only
+  for sorting; a search for one album still goes by MusicBrainz' types.
 - Everything anew leaves no bootleg by half: where one of its songs has no other
   place, it counts for the others on it like any release (2026-12-27).
 - **Everything anew** (`afresh`, 2026-12-27), a choice beside "fill up": no song

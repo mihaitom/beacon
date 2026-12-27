@@ -343,7 +343,7 @@ def test_no_song_of_an_album_goes_onto_a_compilation_to_be_dissolved():
     # Both are avoided, so neither kind is the worse one.
     avoid = Preferences(avoid_types=("Compilation", "Live"))
     live = on(1, more=["Live"], **{"track-count": 10})
-    songs = {1: (1, [live, best_of(2)])}
+    songs = {1: (1, [live, sampler(2)])}
     assert sorted_out(songs, {2: 5}, preferences=avoid) == {1: "best"}
 
 
@@ -379,6 +379,31 @@ def test_a_best_of_the_artists_own_comes_before_a_sampler():
     songs = {1: (1, [sampler(1), best_of(2), sampler(3)])}
     assert sorted_out(songs, {3: 5}) == {1: uid(2)}
     assert sorted_out(songs, {3: 5}, GATHER) == {1: uid(3)}
+
+
+@pytest.mark.parametrize("fresh", [False, True])
+def test_a_best_of_is_an_album_of_its_artists(fresh):
+    wanted = Preferences(types=("Album", "EP", "Single"), avoid_types=("Compilation",))
+
+    def out(*releases, there=None, mode=DISSOLVE):
+        songs = {1: (int(releases[0]["id"][:8]), list(releases))}
+        return sorted_out(songs, there or {}, mode, wanted, fresh=fresh)[1]
+
+    # Before EPs and singles, after the other albums, and no sampler's place.
+    ep = on(3, kind="EP", **{"track-count": 4})
+    assert out(sampler(1), best_of(2), ep, single(4)) == uid(2)
+    assert out(sampler(1), best_of(2), album(5)) == uid(5)
+    assert out(single(4), best_of(2), there={2: 3}) == uid(2)
+    assert out(best_of(2), single(4)) == "best"
+    assert out(single(4), sampler(1), there={1: 3}) == "best"
+
+
+def test_a_best_of_of_a_kind_avoided_is_no_place():
+    remixes = on(2, more=["Compilation", "Remix"], **{"track-count": 10})
+    songs = {1: (1, [sampler(1), remixes])}
+    avoid = Preferences(avoid_types=("Compilation", "Remix"))
+    assert sorted_out(songs, {}, preferences=avoid) == {1: "best"}
+    assert sorted_out(songs, {}) == {1: uid(2)}
 
 
 def test_a_song_of_a_film_goes_to_its_artist_but_to_no_sampler():

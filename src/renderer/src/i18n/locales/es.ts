@@ -3658,7 +3658,7 @@ export default {
         equal: 'Solo completar álbumes',
         gather: 'Reunir en recopilaciones',
         dissolveHint:
-          'Las canciones pasan de las recopilaciones a los álbumes, EP y sencillos de sus artistas.',
+          'Las canciones pasan de las recopilaciones de varios artistas a los álbumes, EP y sencillos de sus artistas. Un grandes éxitos del artista cuenta como álbum.',
         equalHint: 'Las canciones solo se mueven si completan un álbum del que ya hay canciones.',
         gatherHint:
           'Las canciones dispersas se reúnen en la menor cantidad posible de recopilaciones.',
