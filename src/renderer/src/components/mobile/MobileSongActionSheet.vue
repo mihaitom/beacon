@@ -17,29 +17,35 @@
         </div>
       </div>
       <!-- Opened on a queue row: what the desktop queue's context menu
-         - offers, for the song at that position rather than for the song. -->
-      <v-list v-if="!playlistPicker && inQueue" density="compact">
-        <v-list-subheader v-if="isLockedNext">{{ $t('queue.nextLocked') }}</v-list-subheader>
-        <v-list-item :disabled="isCurrent" @click="queuePlay">
-          <template #prepend><v-icon icon="mdi-play" /></template>
-          <v-list-item-title>{{ $t('library.play') }}</v-list-item-title>
-        </v-list-item>
-        <v-list-item :disabled="!canMove('next')" @click="queueMove('next')">
-          <template #prepend><v-icon icon="mdi-skip-next-outline" /></template>
-          <v-list-item-title>
-            {{
-              playbackStore.lockedNextIndex >= 0 ? $t('queue.moveAfterNext') : $t('queue.moveNext')
-            }}
-          </v-list-item-title>
-        </v-list-item>
-        <v-list-item :disabled="!canMove('end')" @click="queueMove('end')">
-          <template #prepend><v-icon icon="mdi-arrow-collapse-down" /></template>
-          <v-list-item-title>{{ $t('queue.moveToEnd') }}</v-list-item-title>
-        </v-list-item>
-        <v-list-item :disabled="isCurrent || isLockedNext" @click="queueRemove">
-          <template #prepend><v-icon icon="mdi-playlist-remove" /></template>
-          <v-list-item-title>{{ $t('queue.remove') }}</v-list-item-title>
-        </v-list-item>
+         - offers, for the song at that position rather than for the song.
+         - On Now Playing the same without the queue's own: the song there is
+         - the one playing. -->
+      <v-list v-if="!playlistPicker && (inQueue || nowPlaying)" density="compact">
+        <template v-if="inQueue">
+          <v-list-subheader v-if="isLockedNext">{{ $t('queue.nextLocked') }}</v-list-subheader>
+          <v-list-item :disabled="isCurrent" @click="queuePlay">
+            <template #prepend><v-icon icon="mdi-play" /></template>
+            <v-list-item-title>{{ $t('library.play') }}</v-list-item-title>
+          </v-list-item>
+          <v-list-item :disabled="!canMove('next')" @click="queueMove('next')">
+            <template #prepend><v-icon icon="mdi-skip-next-outline" /></template>
+            <v-list-item-title>
+              {{
+                playbackStore.lockedNextIndex >= 0
+                  ? $t('queue.moveAfterNext')
+                  : $t('queue.moveNext')
+              }}
+            </v-list-item-title>
+          </v-list-item>
+          <v-list-item :disabled="!canMove('end')" @click="queueMove('end')">
+            <template #prepend><v-icon icon="mdi-arrow-collapse-down" /></template>
+            <v-list-item-title>{{ $t('queue.moveToEnd') }}</v-list-item-title>
+          </v-list-item>
+          <v-list-item :disabled="isCurrent || isLockedNext" @click="queueRemove">
+            <template #prepend><v-icon icon="mdi-playlist-remove" /></template>
+            <v-list-item-title>{{ $t('queue.remove') }}</v-list-item-title>
+          </v-list-item>
+        </template>
         <v-list-item v-if="authStore.capabilities.songRadio" @click="startSongRadio">
           <template #prepend><v-icon icon="mdi-radio-tower" /></template>
           <v-list-item-title>{{ $t('library.songRadio') }}</v-list-item-title>
@@ -197,6 +203,11 @@ export default {
     queueIndex: {
       type: Number,
       default: -1,
+    },
+    /** Opened from Now Playing, on the song that is playing. */
+    nowPlaying: {
+      type: Boolean,
+      default: false,
     },
   },
   emits: ['update:modelValue', 'remove'],

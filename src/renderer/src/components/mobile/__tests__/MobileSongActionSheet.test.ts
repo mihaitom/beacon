@@ -101,3 +101,26 @@ describe('MobileSongActionSheet on a queue row', () => {
     expect(opened).toHaveBeenCalledWith(usePlaybackStore().queue[2])
   })
 })
+
+describe('MobileSongActionSheet on Now Playing', () => {
+  it('adds the song to a playlist, and offers nothing that moves it in the queue', async () => {
+    setActivePinia(createPinia())
+    const library = useLibraryStore()
+    vi.spyOn(library, 'fetchPlaylists').mockResolvedValue()
+    const create = vi.spyOn(library, 'createPlaylist').mockResolvedValue(undefined as never)
+    const wrapper = mount(MobileSongActionSheet, {
+      props: { modelValue: true, song: makeSong('a', { title: 'Mine' }), nowPlaying: true },
+      attachTo: document.body,
+      global: { plugins: [vuetify, i18n], stubs: { CoverArt: true } },
+    })
+    expect(() => item(wrapper, 'Play next')).toThrow()
+    expect(() => item(wrapper, 'Remove from queue')).toThrow()
+
+    await item(wrapper, 'Add to playlist').trigger('click')
+    await item(wrapper, 'Create new playlist…').trigger('click')
+
+    expect(create).toHaveBeenCalledWith('Mine', ['a'])
+    wrapper.unmount()
+    document.body.innerHTML = ''
+  })
+})

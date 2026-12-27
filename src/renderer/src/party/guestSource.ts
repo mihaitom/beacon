@@ -503,6 +503,7 @@ export function useGuestNowPlayingSource(
       debug: false,
       lyricsTools: false,
       favorite: false,
+      songMenu: false,
       equalizer: false,
     }),
     // Store-free, so the shared presentation never pulls the app's library
@@ -567,6 +568,7 @@ export function useGuestNowPlayingSource(
     toggleAutoplay: () => {},
     autoplayEnabled: () => false,
     toggleFavorite: () => {},
+    openSongMenu: () => {},
     addDebugTitle: () => {},
   }) as NowPlayingSource
 

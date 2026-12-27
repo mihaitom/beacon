@@ -30,6 +30,7 @@ function panel(s: NowPlayingSong): NowPlayingPanel {
 
 function mountPanels({
   favorite = true,
+  songMenu = true,
   compact = true,
   landscape = false,
   panels = [panel(song('a'))],
@@ -37,10 +38,11 @@ function mountPanels({
   const source = reactive({
     song: panels[0]!.song,
     panels,
-    capabilities: { favorite, artistLinks: false },
+    capabilities: { favorite, songMenu, artistLinks: false },
     cover: { template: '<div />' },
     ui: { artworkHidden: false },
     toggleFavorite: vi.fn(),
+    openSongMenu: vi.fn(),
   })
   const wrapper = mount(NowPlayingTrackPanels, {
     props: { compact, landscape },
@@ -85,5 +87,29 @@ describe("Now Playing's heart", () => {
     expect(mountPanels({ landscape: true }).wrapper.find('.now-playing__favorite').exists()).toBe(
       false,
     )
+  })
+})
+
+/** Adding the playing song to a playlist was only behind a long press in the
+ * queue, where nobody found it (#121). */
+describe("Now Playing's song menu", () => {
+  const more = '.now-playing__more'
+
+  it('opens for the song that is playing, also on a server without favourites', async () => {
+    const { wrapper, source } = mountPanels({
+      favorite: false,
+      panels: [panel(song('a')), panel(song('b'))],
+    })
+    expect(wrapper.findAll(more)).toHaveLength(1)
+
+    await wrapper.get(more).trigger('click')
+
+    expect(source.openSongMenu).toHaveBeenCalledOnce()
+  })
+
+  it('is left out for a party guest, on the desktop and on a phone held sideways', () => {
+    for (const options of [{ songMenu: false }, { compact: false }, { landscape: true }]) {
+      expect(mountPanels(options).wrapper.find(more).exists()).toBe(false)
+    }
   })
 })

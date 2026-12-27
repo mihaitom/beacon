@@ -81,6 +81,7 @@ export interface HostNowPlayingApi {
   /** Whether the server can top up the queue at all (song radio). */
   autoplayAvailable: boolean
   favoriteAvailable: boolean
+  songMenuAvailable: boolean
   /** Casting: a phone plays without a Web Audio graph, so the speaker's
    * curve is the only one there is to set. */
   equalizerAvailable: boolean
@@ -101,6 +102,7 @@ export interface HostNowPlayingApi {
   clearLyricsCandidates(): void
   toggleAutoplay(): void
   toggleFavorite(): void
+  openSongMenu(): void
   addDebugTitle(): void
 }
 
@@ -225,6 +227,7 @@ export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
       debug: computed(() => api.debugEnabled),
       lyricsTools: true,
       favorite: computed(() => api.favoriteAvailable),
+      songMenu: computed(() => api.songMenuAvailable),
       equalizer: computed(() => api.equalizerAvailable),
     }),
     // The app's batched cover component. Kept out of the shared
@@ -269,6 +272,7 @@ export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
     toggleAutoplay: () => api.toggleAutoplay(),
     autoplayEnabled: () => api.autoplayEnabled,
     toggleFavorite: () => api.toggleFavorite(),
+    openSongMenu: () => api.openSongMenu(),
     addDebugTitle: () => api.addDebugTitle(),
   }) as NowPlayingSource
 }

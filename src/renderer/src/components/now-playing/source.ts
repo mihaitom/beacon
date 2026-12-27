@@ -132,6 +132,9 @@ export interface NowPlayingCapabilities {
   /** A heart beside the phone's title, where the server has favourites.
    * The desktop has its own in the player bar. */
   favorite: boolean
+  /** Whether the song playing has a menu on the phone: it needs the
+   * library, which a guest and a preview are not in. */
+  songMenu: boolean
   /** The speaker's equalizer in the phone's toolbar, while casting. The
    * desktop has its own in the player bar. */
   equalizer: boolean
@@ -258,6 +261,7 @@ export interface NowPlayingSource {
   autoplayEnabled(): boolean
   /** Host only: the current song's favourite. */
   toggleFavorite(): void
+  openSongMenu(): void
   /** Host only: hand the title log a made-up title (the debug button). */
   addDebugTitle(): void
 }

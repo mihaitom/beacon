@@ -5,11 +5,12 @@
          - instead of under it, cut down to what a phone in a car mount
          - needs. Either here or there, never both, so rotating remounts
          - them - which costs one volume reading and nothing else. -->
-      <now-playing-view compact :landscape="phoneLandscape">
+      <now-playing-view compact :landscape="phoneLandscape" @song-menu="openSongMenu">
         <template #controls><mobile-transport-controls essential /></template>
       </now-playing-view>
     </div>
     <mobile-transport-controls v-if="!phoneLandscape" />
+    <mobile-song-action-sheet v-model="menuOpen" :song="menuSong" now-playing />
   </div>
 </template>
 
@@ -22,13 +23,30 @@
 // desktop-fixed-width, its store calls aren't — see
 // MobileTransportControls.vue).
 import NowPlayingView from '@/views/NowPlayingView.vue'
+import MobileSongActionSheet from '@/components/mobile/MobileSongActionSheet.vue'
 import MobileTransportControls from '@/components/mobile/MobileTransportControls.vue'
+import { usePlaybackStore } from '@/stores/playback'
+import type { Song } from '@/types/library'
 import { phoneLandscapeMixin } from '@/composables/phoneLandscape'
 
 export default {
   name: 'MobileNowPlayingView',
-  components: { NowPlayingView, MobileTransportControls },
+  components: { NowPlayingView, MobileSongActionSheet, MobileTransportControls },
   mixins: [phoneLandscapeMixin],
+  data() {
+    return {
+      menuOpen: false,
+      /** The song the menu was opened on. Kept, so that the next one
+       * beginning does not end up in the playlist being picked. */
+      menuSong: null as Song | null,
+    }
+  },
+  methods: {
+    openSongMenu(): void {
+      this.menuSong = usePlaybackStore().currentSong
+      this.menuOpen = this.menuSong !== null
+    },
+  },
 }
 </script>
 

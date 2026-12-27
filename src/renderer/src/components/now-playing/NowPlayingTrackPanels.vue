@@ -52,18 +52,28 @@
         <div
           ref="info"
           class="now-playing__info"
-          :class="{ 'now-playing__info--favorite': offersFavorite(panel) }"
+          :class="{ 'now-playing__info--actions': offersActions(panel) }"
         >
           <!-- The phone's heart, beside the song that is playing. Out of the
            - flow: the stage sizes the artwork by this block's height. -->
           <v-btn
-            v-if="offersFavorite(panel)"
+            v-if="offersActions(panel) && source.capabilities.favorite"
             :icon="panel.song?.starred ? 'mdi-heart' : 'mdi-heart-outline'"
             :color="panel.song?.starred ? 'primary' : undefined"
             variant="text"
             :aria-label="$t(panel.song?.starred ? 'library.unstar' : 'library.star')"
             class="now-playing__favorite"
             @click="source.toggleFavorite()"
+          />
+          <!-- What a long press on the song offers in the queue, playlists
+           - included, for anyone who does not think to look there. -->
+          <v-btn
+            v-if="offersActions(panel) && source.capabilities.songMenu"
+            icon="mdi-dots-vertical"
+            variant="text"
+            :aria-label="$t('common.moreActions')"
+            class="now-playing__more"
+            @click="source.openSongMenu()"
           />
           <div class="eyebrow-label">
             {{ panel.eyebrow }}
@@ -214,11 +224,11 @@ export default {
     /** On the upright phone only (sideways is the car mount, where a stray
      * tap should not change the library), and only on the song that is
      * playing. */
-    offersFavorite(panel: NowPlayingPanel): boolean {
+    offersActions(panel: NowPlayingPanel): boolean {
       return (
         this.compact &&
         !this.landscape &&
-        this.source.capabilities.favorite &&
+        (this.source.capabilities.favorite || this.source.capabilities.songMenu) &&
         this.isPlaying(panel)
       )
     },
@@ -502,17 +512,26 @@ export default {
   max-width: 88cqw;
 }
 
-/* Room for the heart on both sides, so the text stays centred. */
-.now-playing__info--favorite {
+/* The menu on the left, the heart on the right. Room on both sides even for
+ * one of them alone, so the text stays centred. */
+.now-playing__info--actions {
   position: relative;
   padding-inline: 44px;
 }
 
-.now-playing__favorite {
+.now-playing__favorite,
+.now-playing__more {
   position: absolute;
   top: 50%;
-  right: 0;
   transform: translateY(-50%);
+}
+
+.now-playing__favorite {
+  right: 0;
+}
+
+.now-playing__more {
+  left: 0;
 }
 
 .now-playing__panels--compact .now-playing__title {
@@ -567,12 +586,6 @@ export default {
 
 .now-playing__panels--start .now-playing__info {
   text-align: left;
-}
-
-/* Read from the left, the text has no centre to keep: the heart's room is
- * needed on its own side only. */
-.now-playing__panels--start .now-playing__info--favorite {
-  padding-inline-start: 0;
 }
 
 .now-playing__panels--mini-cover .now-playing__panel {

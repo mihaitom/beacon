@@ -177,6 +177,7 @@ let titleLogSearchTimer: ReturnType<typeof setTimeout> | undefined
 export default {
   name: 'NowPlayingView',
   components: { NowPlayingPresentation },
+  emits: ['song-menu'],
   props: {
     // Set by MobileNowPlayingView.vue — which of the two stage components
     // renders, the view's own height, and the toolbar's compact layout all
@@ -301,6 +302,9 @@ export default {
     // Behind the same capability gate as PlayerBar's own autoplay button.
     autoplayAvailable(): boolean {
       return this.authStore.capabilities.songRadio
+    },
+    songMenuAvailable(): boolean {
+      return this.playbackStore.currentSongInLibrary
     },
     favoriteAvailable(): boolean {
       return this.authStore.capabilities.favorites && this.playbackStore.currentSongInLibrary
@@ -897,6 +901,10 @@ export default {
     },
     toggleAutoplay(): void {
       this.playbackStore.setAutoplayEnabled(!this.autoplayStore.enabled)
+    },
+    /** The shell around this view has the menu, see MobileNowPlayingView. */
+    openSongMenu(): void {
+      this.$emit('song-menu')
     },
     toggleFavorite(): void {
       const song = this.currentSong
