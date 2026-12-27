@@ -717,6 +717,10 @@ sorted apart.
   became "Hello (T.M.O. remix edit)" by itself, being as long, and then turned
   up under "Recognize songs". What is written, whoever chose it, counts as
   decided there (`KeepTagsHeard`).
+- Another recording AcoustID has for the sound must not be a live one unless the
+  song is said to be, nor somebody's remix for a plain "radio edit"
+  (`_is_sure`, 2026-12-27). Before, the live note of the other recording counted
+  as the song's own, and a studio edit went onto a live album.
 - A song left where it is stays so in later runs, for that release
   (`sort_left`).
 - Looking up takes one to two seconds a song, so `library/internal/sorting`
@@ -738,6 +742,8 @@ sorted apart.
   is still not taken apart for that, unless "whole" is on.
 - Every song can be listened to in the list. The version suggested cannot: a clip
   is only found by name (`core/previews.py`), so it may be any other one.
+- Everything anew leaves no bootleg by half: where one of its songs has no other
+  place, it counts for the others on it like any release (2026-12-27).
 - **Everything anew** (`afresh`, 2026-12-27), a choice beside "fill up": no song
   is held by the album it is on, and albums are picked one after the other,
   each time the one that gets fullest: songs times the square of the share, so

@@ -15,7 +15,7 @@ import asyncio
 import heapq
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Container, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
@@ -216,9 +216,11 @@ def _is_same_mix(by: set[str], other: set[str]) -> bool:
     return by == other or 2 * len(by & other) >= min(len(by), len(other)) > 0
 
 
-def _is_sure(option: dict, now: dict | None, recording: dict) -> bool:
+def _is_sure(option: dict, now: dict | None, recording: dict, own: dict) -> bool:
     """Whether it is the version the song has where it is `now`: one recording
-    at MusicBrainz can be several, by the names and albums it has."""
+    at MusicBrainz can be several, by the names and albums it has. `own` is the
+    recording the song is, `recording` the one that is on the track: AcoustID
+    also has a live version or a remix for the sound of another."""
     title = now["title"] if now else recording.get("title") or ""
     said, there = _words(title), _words(option["title"])
     if (there - said) & _TELLING:
@@ -226,8 +228,14 @@ def _is_sure(option: dict, now: dict | None, recording: dict) -> bool:
     by, by_there = _mixed_by(title), _mixed_by(option["title"])
     if by and by_there and not _is_same_mix(by, by_there):
         return False
+    known = said | _words(own.get("disambiguation") or "")
+    if recording is not own:
+        if (_words(recording.get("disambiguation") or "") - known) & _TELLING:
+            return False
+        # A "radio edit" is not the one somebody else made.
+        if by_there and not by and said & _MIXES:
+            return False
     types = option["types"]
-    known = said | _words(recording.get("disambiguation") or "")
     if "Live" in types and not known & {"live", "unplugged"}:
         return bool(now) and "Live" in now["types"]
     # An artist's album of remixes. Samplers are often mixed.
@@ -267,15 +275,20 @@ def _options(song: Song, recordings: Mapping[str, dict]) -> list[tuple[dict, dic
             ):
                 option["otherSound"] = _sounds_other(song, option, recording)
                 seen[release["id"], option["track"]] = (release, option, recording)
-    now = next(
-        (option for release, option, _ in seen.values() if release["id"] == song.release), None
+    now, own = next(
+        (
+            (option, recording)
+            for release, option, recording in seen.values()
+            if release["id"] == song.release
+        ),
+        (None, next((recordings[id] for id in song.recordings if id in recordings), {})),
     )
     return [
         (
             release,
             option,
             release["id"] == song.release
-            or (not option["otherSound"] and _is_sure(option, now, recording)),
+            or (not option["otherSound"] and _is_sure(option, now, recording, own)),
         )
         for release, option, recording in seen.values()
     ]
@@ -754,9 +767,12 @@ class _Sorting:
         # By release and song, the tracks it could be.
         open_: dict[str, dict[str, list[dict]]] = defaultdict(dict)
         wanted: dict[str, set[str]] = {}
+        # Where a song stays for want of another place, the others may too: a
+        # bootleg is not left by one half of its songs.
+        held = {self.songs[id].release for id in songs if not self.candidates(id)}
         for id in songs:
             wanted[id] = set()
-            for release, option in self.candidates(id):
+            for release, option in self.candidates(id, held):
                 open_[release["id"]].setdefault(id, []).append(option)
                 wanted[id].add(release["id"])
 
@@ -812,8 +828,9 @@ class _Sorting:
                 self.places[id] = Place(id, Why.UNLISTED if unlisted else Why.BEST)
         return homeless
 
-    def candidates(self, id: str) -> list[tuple[dict, dict]]:
-        """Where a song may go when all are placed afresh."""
+    def candidates(self, id: str, held: Container[str] = ()) -> list[tuple[dict, dict]]:
+        """Where a song may go when all are placed afresh. Onto an unofficial
+        release only if it is on it and that is `held`."""
         song = self.songs[id]
         options = list(self.options[id])
         # A track a little off in length does not cost an album its song.
@@ -825,7 +842,7 @@ class _Sorting:
         return [
             (release, option)
             for release, option in options
-            if _is_official(release)
+            if (_is_official(release) or (release["id"] == song.release and release["id"] in held))
             and not song_match.kind_rank(release, self.preferences)[0]
             and not (albums_only and is_compilation(release))
         ]

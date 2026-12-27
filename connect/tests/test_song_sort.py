@@ -427,6 +427,34 @@ def test_a_live_album_is_for_songs_said_to_be_live():
     assert placed(sampler(1), live, album(3)).option["release"] == uid(3)
 
 
+def also_heard(title, other, about=""):
+    """The place of a song on a sampler, whose sound is a second recording's
+    too, which is on an album."""
+    recordings = {
+        uid(1): recording(1, titled(sampler(1), title)),
+        uid(2): recording(2, other) | {"disambiguation": about},
+    }
+    asked = [Song("1", uid(1), 200, (uid(1), uid(2)))]
+    [place] = sort(asked, recordings, {uid(1): Shelf({"1"})}, Preferences(), DISSOLVE)
+    return place.why
+
+
+def test_a_live_recording_does_not_make_the_song_live():
+    live = on(2, more=["Live"], **{"track-count": 10})
+    assert also_heard("Harbour (1990 edit)", live, "live, Pier Tour") is Why.BEST
+    assert also_heard("Harbour (1990 edit)", album(2), "live, Pier Tour") is Why.BEST
+    assert also_heard("Harbour (live)", live, "live, Pier Tour") is Why.MOVES
+    assert also_heard("Harbour (1990 edit)", album(2)) is Why.MOVES
+
+
+def test_a_plain_radio_edit_is_not_the_one_somebody_made():
+    remix = titled(album(2), "Harbour (Ann Lee radio edit)")
+    assert also_heard("Harbour (radio edit)", remix) is Why.BEST
+    assert also_heard("Harbour (Ann Lee edit)", remix) is Why.MOVES
+    # Samplers often leave the mix out.
+    assert also_heard("Harbour", remix) is Why.MOVES
+
+
 def test_an_album_of_remixes_is_for_mixes():
     remixes = on(2, more=["Remix"], **{"track-count": 10})
     assert placed(sampler(1), remixes).why is Why.BEST
@@ -607,6 +635,19 @@ class TestAfresh:
         placed = self.afresh(songs)
         assert {placed[n] for n in range(1, 5)} == {uid(8)}
         assert (placed[5], placed[6]) == (uid(7), uid(9))
+
+    def test_a_bootleg_is_not_left_by_half_of_its_songs(self):
+        bootleg = single(8, status="Bootleg")
+        official = single(9, of=3)
+        assert self.afresh({1: (8, [bootleg, official]), 2: (8, [bootleg])}) == {
+            1: "best",
+            2: "best",
+        }
+        # But by all of them, and for an album.
+        both = {n: (8, [bootleg, official]) for n in (1, 2)}
+        assert self.afresh(both) == {1: uid(9), 2: uid(9)}
+        songs = {1: (8, [bootleg, album(7)]), 2: (8, [bootleg])}
+        assert self.afresh(songs) == {1: uid(7), 2: "best"}
 
     def test_compilations_as_the_settings_say(self):
         songs = {n: (1, [sampler(1, of=4), album(n + 10, of=10)]) for n in range(1, 5)}
