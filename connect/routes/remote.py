@@ -547,6 +547,12 @@ async def list_playlists():
     return await relay_query("playlists-request", {})
 
 
+@router.get("/playlist-choices", dependencies=[Depends(require_remote_password)])
+async def list_playlist_choices(song: str):
+    """The playlists "Add to playlist" offers for this song."""
+    return await relay_query("playlist-choices-request", {"songId": song})
+
+
 @router.get("/playlists/{playlist_id}", dependencies=[Depends(require_remote_password)])
 async def get_playlist(playlist_id: str):
     return await relay_query("playlist-request", {"playlistId": playlist_id})

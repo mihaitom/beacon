@@ -8,6 +8,8 @@ import { setArt } from '../art.js';
 import { paintRange } from '../range.js';
 import { createWaveform } from '../waveform.js';
 import { setFavorite } from '../favorite.js';
+import { openActionSheet } from '../sheet.js';
+import { addToPlaylistAction, songRadioAction } from '../song-actions.js';
 import { t } from '../i18n.js';
 
 // How long the slider keeps its own value after a change, ignoring what
@@ -78,10 +80,14 @@ export function renderNowPlaying(root) {
             <div class="song-title" id="np-title">${t('nowPlaying.nothing')}</div>
             <div class="song-artist" id="np-artist"></div>
             <div class="song-album" id="np-album"></div>
-            <!-- Out of the flow and mirrored by the padding on the left, so the
-                 text stays centred - the app's NowPlayingTrackPanels.vue. -->
+            <!-- Out of the flow, one on either side, so the text
+                 stays centred - the app's NowPlayingTrackPanels.vue. -->
             <button id="np-favorite" class="now-playing__favorite hidden" aria-label="${t('favorite.add')}">
               <i class="mdi mdi-heart-outline"></i>
+            </button>
+            <button id="np-more" class="now-playing__more hidden" title="${t('action.more')}"
+                    aria-label="${t('action.more')}">
+              <i class="mdi mdi-dots-vertical"></i>
             </button>
           </div>
         </div>
@@ -191,6 +197,7 @@ export function renderNowPlaying(root) {
   const repeatBtn = root.querySelector('#np-repeat');
   const autoplayBtn = root.querySelector('#np-autoplay');
   const favoriteBtn = root.querySelector('#np-favorite');
+  const moreBtn = root.querySelector('#np-more');
   // The artist's name leads to their page, as on the app's Now Playing;
   // radio and a song without an artist id leave it plain text.
   artist.addEventListener('click', () => {
@@ -211,6 +218,13 @@ export function renderNowPlaying(root) {
     setFavorite(song, !song.starred).catch(() => {
       window.dispatchEvent(new CustomEvent('beacon-remote-command-failed'));
     });
+  });
+  // The heart and the links to artist and album are on the page already.
+  const songMenu = (song) => [songRadioAction(song), addToPlaylistAction(song)].filter(Boolean);
+  // For the song it was opened on, also when the next one starts meanwhile.
+  moreBtn.addEventListener('click', () => {
+    const song = state.snapshot.current_song;
+    if (song) openActionSheet(songMenu(song), { title: song.title });
   });
   const muteBtn = root.querySelector('#np-mute');
   const volume = root.querySelector('#np-volume');
@@ -605,6 +619,7 @@ export function renderNowPlaying(root) {
     artist.classList.toggle('song-artist--link', !!song?.artist_id);
     album.textContent = song?.album || '';
     album.classList.toggle('song-album--link', !!song?.album_id);
+    moreBtn.classList.toggle('hidden', !song || song.in_library === false);
     favoriteBtn.classList.toggle('hidden', !song || !snapshot.favorites_supported);
     favoriteBtn.classList.toggle('active', !!song?.starred);
     favoriteBtn.querySelector('i').className = song?.starred ? 'mdi mdi-heart' : 'mdi mdi-heart-outline';

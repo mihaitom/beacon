@@ -371,17 +371,17 @@ textarea {
   cursor: pointer;
 }
 
-/* Room for the heart on both sides, so the title stays centred. */
+/* Room for the heart on the left and the menu on the right. */
 .now-playing__info {
   position: relative;
   align-self: stretch;
   padding-inline: 44px;
 }
 
+.now-playing__more,
 .now-playing__favorite {
   position: absolute;
   top: 50%;
-  right: 0;
   transform: translateY(-50%);
   background: none;
   border: none;
@@ -389,6 +389,14 @@ textarea {
   font-size: 1.5rem;
   width: 44px;
   height: 44px;
+}
+
+.now-playing__favorite {
+  left: 0;
+}
+
+.now-playing__more {
+  right: 0;
 }
 
 .now-playing__favorite.active {
@@ -1129,6 +1137,12 @@ button.back-link {
 .sheet-icon {
   font-size: 1.2rem;
   margin-right: 14px;
+  color: var(--text-muted);
+}
+
+.sheet-note {
+  display: block;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 

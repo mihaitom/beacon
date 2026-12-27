@@ -5,6 +5,7 @@ import { createArt } from '../art.js';
 import { openActionSheet } from '../sheet.js';
 import { onLongPress } from '../long-press.js';
 import { favoriteAction } from '../favorite.js';
+import { addToPlaylistAction, songRadioAction } from '../song-actions.js';
 import { t } from '../i18n.js';
 
 // Pointer-based drag-to-reorder (works for touch and mouse alike, unlike
@@ -193,12 +194,9 @@ export function renderQueue(root) {
           disabled: isCurrent,
           onSelect: () => sendCommand('queue-remove', { index }),
         },
-        {
-          label: t('action.songRadio'),
-          icon: 'mdi-antenna',
-          onSelect: () => sendCommand('play-song-radio', { songId: song.id }),
-        },
+        songRadioAction(song),
         favoriteAction(song),
+        addToPlaylistAction(song),
       ].filter(Boolean),
       { title: song.title },
     );

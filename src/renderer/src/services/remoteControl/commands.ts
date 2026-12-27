@@ -6,6 +6,8 @@
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { isOwnedBy } from '@/services/library/playlistOwnership'
 import { serverOf } from '@/services/serverIds'
+import { isExternalSourceSong } from '@/services/connect/externalSource'
+import { isExternalSong } from '@/services/playback/preview'
 import { usePlaybackStore } from '@/stores/playback'
 import { useLibraryStore } from '@/stores/library'
 import { useConnectStore } from '@/stores/connect'
@@ -78,6 +80,9 @@ export interface RemoteSong {
   /** Where the artist's name leads (the phone's artist page); null where
    * the server gave the song no artist id. */
   artist_id: string | null
+  /** False for a preview or a song from an external source: the media
+   * server knows nothing of it, so no playlist can hold it. */
+  in_library: boolean
 }
 
 /** Deliberately NOT SubsonicClient.coverArtUrl() rewritten in place (an
@@ -150,6 +155,7 @@ export function toRemoteSong(song: Song): RemoteSong {
     duration: song.duration,
     starred: song.starred,
     artist_id: song.artistId || null,
+    in_library: !isExternalSong(song) && !isExternalSourceSong(song),
   }
 }
 
@@ -690,6 +696,12 @@ export async function handleRemoteCommand(
       }
       return
     }
+    case 'playlist-add':
+      await library.addToPlaylist(String(payload.playlistId), [String(payload.songId)])
+      return
+    case 'playlist-create':
+      await library.createPlaylist(String(payload.name), [String(payload.songId)])
+      return
     case 'play-song-radio': {
       const song = await resolveSong(String(payload.songId))
       if (song) await playback.startSongRadio(song)
@@ -1107,6 +1119,22 @@ export async function resolveRemoteQuery(
         // is only meaningful next to the signed-in account's name.
         username: useAuthStore().username,
         items: library.visiblePlaylists.map(toRemotePlaylist),
+      }
+    }
+    // What "Add to playlist" offers for one song, in the app's own order.
+    // The server's name rather than the app's note about it: the phone has
+    // a language of its own.
+    case 'playlist-choices-request': {
+      await library.fetchPlaylists()
+      return {
+        items: library
+          .playlistChoices(serverOf(String(payload.songId)))
+          .map(({ playlist, note }) => ({
+            id: playlist.id,
+            name: playlist.name,
+            other_server:
+              note === null ? null : useLinkedServersStore().nameOf(serverOf(playlist.id)),
+          })),
       }
     }
     case 'playlist-request': {

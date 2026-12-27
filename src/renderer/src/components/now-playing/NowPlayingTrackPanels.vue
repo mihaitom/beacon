@@ -512,8 +512,8 @@ export default {
   max-width: 88cqw;
 }
 
-/* The menu on the left, the heart on the right. Room on both sides even for
- * one of them alone, so the text stays centred. */
+/* The heart on the left, the menu on the right, where the song lists have
+ * it. Room on both sides even for one of them alone, so the text stays centred. */
 .now-playing__info--actions {
   position: relative;
   padding-inline: 44px;
@@ -527,11 +527,11 @@ export default {
 }
 
 .now-playing__favorite {
-  right: 0;
+  left: 0;
 }
 
 .now-playing__more {
-  left: 0;
+  right: 0;
 }
 
 .now-playing__panels--compact .now-playing__title {

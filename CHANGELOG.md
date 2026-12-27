@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
-- On the phone, Now Playing has a menu beside the title, for example to add the song to a playlist. It was only reachable by a long press in the queue (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
+- On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist. On the phone it was only reachable by a long press in the queue, and the Remote Control could not add to playlists at all; there it is now in every song's menu (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - The Tools page is easier to find your way around: every tool has the same layout, and some have clearer names, such as "Trash" instead of "Deleted"
 - Settings show more consistently what applies to this device, to all accounts or is synced
 - The Milkdrop visual Milky Way looks better, at about the same load on the graphics card

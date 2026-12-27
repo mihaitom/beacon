@@ -202,13 +202,13 @@ describe('Now Playing on the phone', () => {
   it('keeps the menu and the heart clear of a long title at 360x740', async () => {
     await mountSongWithBackground(360, 740, false, 'A title long enough to fill both of its lines')
     const title = box('.now-playing__title')
-    const more = box('.now-playing__more')
-    const heart = box('.now-playing__favorite')
+    const left = box('.now-playing__favorite')
+    const right = box('.now-playing__more')
 
-    expect(more.left).toBeGreaterThanOrEqual(0)
-    expect(more.right).toBeLessThanOrEqual(title.left + 4)
-    expect(heart.left).toBeGreaterThanOrEqual(title.right - 4)
-    expect(heart.right).toBeLessThanOrEqual(360)
+    expect(left.left).toBeGreaterThanOrEqual(0)
+    expect(left.right).toBeLessThanOrEqual(title.left + 4)
+    expect(right.left).toBeGreaterThanOrEqual(title.right - 4)
+    expect(right.right).toBeLessThanOrEqual(360)
   })
 
   it('keeps the menu on the song it was opened for when the next one begins', async () => {

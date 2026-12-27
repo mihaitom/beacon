@@ -3,8 +3,11 @@
 // has no build step, and a lookup stays one property access.
 
 export default {
+  "action.addToPlaylist": "Añadir a la lista de reproducción",
   "action.addToQueue": "Añadir a la cola",
+  "action.createPlaylist": "Crear nueva lista de reproducción…",
   "action.goToArtist": "Ir al artista",
+  "action.more": "Más acciones",
   "action.moveToEnd": "Mover al final",
   "action.play": "Reproducir",
   "action.pause": "Pausar",
@@ -89,6 +92,7 @@ export default {
   "playlist.failed": "No se pudo cargar la lista",
   "playlists.empty": "No hay listas",
   "playlists.failed": "No se pudieron cargar las listas",
+  "playlists.otherServer": "En {server}, solo admite canciones de ahí",
   "playlists.songCount": "{count} canciones",
   "playlists.title": "Listas",
   "queue.empty": "La cola está vacía.",

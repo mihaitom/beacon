@@ -11,6 +11,7 @@ import { useFanartStore } from '@/stores/fanart'
 import { useEqualizerStore } from '@/stores/equalizer'
 import { useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLightsStore } from '@/stores/lights'
+import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLyricsStore } from '@/stores/lyrics'
 import { PartyRefusal, usePartyStore } from '@/stores/party'
 import {
@@ -20,6 +21,7 @@ import {
   toRemoteSong,
 } from '../commands'
 import { makeSong, makeStatus } from '@/stores/__tests__/fixtures'
+import type { LinkedServer } from '@/services/connect/linkedServers'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import type { Playlist, RadioStation, Artist } from '@/types/library'
 import { RADIO_FAVICON_CACHE_VERSION } from '@/services/connect/radio'
@@ -381,6 +383,51 @@ describe('handleRemoteCommand', () => {
       await handleRemoteCommand('set-favorite', { songId: 'x', favorite: true })
 
       expect(toggleFavorite).toHaveBeenCalledWith('song', song)
+    })
+  })
+
+  describe('adding a song to a playlist', () => {
+    it('adds it to the one picked', async () => {
+      const add = vi.spyOn(useLibraryStore(), 'addToPlaylist').mockResolvedValue()
+      await handleRemoteCommand('playlist-add', { playlistId: 'p1', songId: 'a' })
+      expect(add).toHaveBeenCalledWith('p1', ['a'])
+    })
+
+    it('starts a new one with it', async () => {
+      const create = vi.spyOn(useLibraryStore(), 'createPlaylist').mockResolvedValue()
+      await handleRemoteCommand('playlist-create', { name: 'Harbor', songId: 'a' })
+      expect(create).toHaveBeenCalledWith('Harbor', ['a'])
+    })
+
+    it('tells the phone when it did not work', async () => {
+      vi.spyOn(useLibraryStore(), 'addToPlaylist').mockRejectedValue(new Error('no'))
+      await expect(
+        handleRemoteCommand('playlist-add', { playlistId: 'p1', songId: 'a' }),
+      ).rejects.toThrow()
+    })
+
+    it('offers the playlists, naming the server of those that cannot take it', async () => {
+      const library = useLibraryStore()
+      vi.spyOn(library, 'fetchPlaylists').mockResolvedValue()
+      const elsewhere = 'srv:attic:p2'
+      useLinkedServersStore().servers = [{ key: 'attic', name: 'Attic' }] as LinkedServer[]
+      library.playlists = [
+        { id: elsewhere, name: 'There' },
+        { id: 'p1', name: 'Here' },
+        { id: 'p3', name: 'Read only', readonly: true },
+      ] as Playlist[]
+
+      expect(await resolveRemoteQuery('playlist-choices-request', { songId: 'a' })).toEqual({
+        items: [
+          { id: 'p1', name: 'Here', other_server: null },
+          { id: elsewhere, name: 'There', other_server: 'Attic' },
+        ],
+      })
+    })
+
+    it('marks a song the media server does not have', () => {
+      expect(toRemoteSong(makeSong('a')).in_library).toBe(true)
+      expect(toRemoteSong(makeSong('ext:abc')).in_library).toBe(false)
     })
   })
 

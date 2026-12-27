@@ -30,6 +30,7 @@ const SHELL_PATHS = [
   './js/album-row.js',
   './js/album-tile.js',
   './js/artist-row.js',
+  './js/song-actions.js',
   './js/song-row.js',
   './js/grid-tile.js',
   './js/split-line.js',

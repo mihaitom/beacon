@@ -1,12 +1,13 @@
 // song-row.js — shared row renderer for song lists (Songs view, Playlist
 // detail, an artist's page), with a "…" action sheet (Play, Play Next, Add
-// to Queue, Start Song Radio, Go to Artist).
+// to Queue, Start Song Radio, Add to Playlist, Go to Artist).
 
 import { fireCommand, sendCommand } from './api.js';
 import { navigate } from './router.js';
 import { openActionSheet } from './sheet.js';
 import { createArt } from './art.js';
 import { favoriteAction } from './favorite.js';
+import { addToPlaylistAction, songRadioAction } from './song-actions.js';
 import { t } from './i18n.js';
 import { fillSplitLine } from './split-line.js';
 
@@ -54,12 +55,9 @@ export function renderSongRow(song, { onPlay, detail } = {}) {
         icon: 'mdi-plus',
         onSelect: () => sendCommand('queue-add', { songId: song.id }),
       },
-      {
-        label: t('action.songRadio'),
-        icon: 'mdi-antenna',
-        onSelect: () => sendCommand('play-song-radio', { songId: song.id }),
-      },
+      songRadioAction(song),
       favoriteAction(song),
+      addToPlaylistAction(song),
       song.artist_id && {
         label: t('action.goToArtist'),
         icon: 'mdi-account-music',

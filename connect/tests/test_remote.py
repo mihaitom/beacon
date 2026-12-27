@@ -765,6 +765,19 @@ def test_playlists_query_503_when_no_renderer_connected(client):
     assert resp.status_code == 503
 
 
+def test_playlist_choices_query_503_when_no_renderer_connected(client):
+    client.post("/remote/enable")
+    resp = client.get(
+        "/remote/playlist-choices?song=s1", headers={"X-Remote-Password": remote.password}
+    )
+    assert resp.status_code == 503
+
+
+def test_playlist_choices_require_the_password(client):
+    client.post("/remote/enable")
+    assert client.get("/remote/playlist-choices?song=s1").status_code == 401
+
+
 def test_playlist_by_id_query_503_when_no_renderer_connected(client):
     client.post("/remote/enable")
     resp = client.get("/remote/playlists/abc123", headers={"X-Remote-Password": remote.password})

@@ -12,6 +12,9 @@
 
 import { lockScroll } from './scroll-lock.js';
 
+/** An action's `note` is a second line, saying why it is disabled. Its
+ * onSelect() is handed a function telling whether this sheet is still open,
+ * for one that leads to another sheet. */
 export function openActionSheet(actions, { title } = {}) {
   const backdrop = document.createElement('div');
   backdrop.className = 'sheet-backdrop';
@@ -53,7 +56,16 @@ export function openActionSheet(actions, { title } = {}) {
       icon.className = `mdi ${action.icon} sheet-icon`;
       btn.appendChild(icon);
     }
-    btn.appendChild(document.createTextNode(action.label));
+    if (action.note) {
+      const text = document.createElement('span');
+      const note = document.createElement('span');
+      note.className = 'sheet-note';
+      note.textContent = action.note;
+      text.append(action.label, note);
+      btn.appendChild(text);
+    } else {
+      btn.appendChild(document.createTextNode(action.label));
+    }
 
     btn.addEventListener('click', () => {
       if (pending) return;
@@ -61,7 +73,7 @@ export function openActionSheet(actions, { title } = {}) {
       if (icon) icon.className = 'mdi mdi-loading mdi-spin sheet-icon';
       for (const b of sheet.querySelectorAll('button')) b.disabled = true;
 
-      Promise.resolve(action.onSelect()).then(close, (error) => {
+      Promise.resolve(action.onSelect(() => sheet.isConnected)).then(close, (error) => {
         console.error('[remote] Action failed:', error);
         pending = false;
         if (icon) icon.className = `mdi ${action.icon} sheet-icon`;

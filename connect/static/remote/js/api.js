@@ -193,6 +193,12 @@ export function fetchPlaylists() {
   return request('/remote/playlists');
 }
 
+/** The playlists a song can go into, as the app's own menu lists them. */
+export function fetchPlaylistChoices(songId) {
+  const params = new URLSearchParams({ song: songId });
+  return request(`/remote/playlist-choices?${params}`);
+}
+
 export function fetchPlaylist(id) {
   return request(`/remote/playlists/${encodeURIComponent(id)}`);
 }
