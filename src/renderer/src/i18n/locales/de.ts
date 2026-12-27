@@ -523,6 +523,54 @@ export default {
     error: 'Die Details zu diesem Titel konnten nicht geladen werden.',
     empty: 'Dein Server hat zu diesem Titel nichts über das hinaus, was die Liste schon zeigt.',
   },
+  tasks: {
+    title: 'Was Beacon gerade macht',
+    idle: 'Alles fertig',
+    stop: 'Stoppen',
+    pause: 'Pausieren',
+    resume: 'Fortsetzen',
+    paused: 'Pausiert',
+    held: 'eine Änderung wartet darauf | {n} Änderungen warten darauf',
+    failed: 'Das hat nicht geklappt',
+    noAnswer: 'MusicBrainz hat nicht geantwortet',
+    songs: {
+      done: '{n} Song | {n} Songs',
+      of: '{done} von {n} Song | {done} von {n} Songs',
+      failed:
+        'Bei {failed} von {n} Song hat es nicht geklappt | Bei {failed} von {n} Songs hat es nicht geklappt',
+      failedSome: 'Bei {n} Song hat es nicht geklappt | Bei {n} Songs hat es nicht geklappt',
+    },
+    albums: {
+      done: '{n} Album | {n} Alben',
+      of: '{done} von {n} Album | {done} von {n} Alben',
+      failed:
+        'Bei {failed} von {n} Album hat es nicht geklappt | Bei {failed} von {n} Alben hat es nicht geklappt',
+      failedSome: 'Bei {n} Album hat es nicht geklappt | Bei {n} Alben hat es nicht geklappt',
+    },
+    for: {
+      answer: 'Wartet auf eine Antwort von MusicBrainz oder AcoustID',
+      folder: 'Wartet, bis der Ordner der Bibliothek wieder erreichbar ist',
+    },
+    kind: {
+      scan: 'Bibliothek scannen',
+      measure: 'Lautheit und Tempo messen',
+      sound: 'Tags am Klang prüfen',
+      import: 'Alben importieren',
+      download: 'Songs herunterladen',
+      duplicates_read: 'Duplikate suchen: Songs lesen',
+      duplicates_compare: 'Duplikate suchen: Songs vergleichen',
+      bulk_searching: 'Alben auf MusicBrainz suchen',
+      bulk_writing: 'Tags vieler Alben schreiben',
+      bulk_undoing: 'Tags vieler Alben zurücksetzen',
+      sorting_looking: 'Alben neu sortieren: Songs nachschlagen',
+      sorting_writing: 'Alben neu sortieren: Tags schreiben',
+      sorting_undoing: 'Alben neu sortieren: Rückgängig machen',
+      change_tags: 'Tags speichern',
+      change_paths: 'Dateien umbenennen',
+      change_undo: 'Änderung rückgängig machen',
+      other: 'Aufgabe in der Bibliothek',
+    },
+  },
   turns: {
     noAnswer: 'Keine Antwort von der Bibliothek. Vielleicht wird es trotzdem gemacht.',
     title: 'Wartet auf den Start',
@@ -565,7 +613,8 @@ export default {
       'Wähle eine aus, dann siehst du, was sie ändern würde. Gespeichert wird erst, wenn du es sagst.',
     willWrite:
       'Eine Datei wird geändert. Der Ton bleibt, wie er ist. | {n} Dateien werden geändert. Der Ton bleibt, wie er ist.',
-    leaveHint: 'Wird geschrieben. Du kannst die Seite verlassen, es läuft weiter.',
+    leaveHint:
+      'Wird geschrieben. Du kannst die Seite verlassen, den Fortschritt siehst du oben rechts.',
     savedHint:
       'Gespeichert. Unter Werkzeuge > Tags & Dateien kannst du es 30 Tage lang rückgängig machen.',
     written: 'Gespeichert',
@@ -586,7 +635,7 @@ export default {
       'Diese Dateien gibt es zusätzlich unter einem zweiten Namen, oft im Ordner eines Download-Programms. Dort bleiben sie, wie sie sind, und belegen danach doppelt Platz.',
     writing: 'Datei {done} von {total} wird geschrieben',
     preparing: 'Wird vorbereitet...',
-    writingHint: 'Du kannst das Fenster schließen, das Schreiben läuft weiter.',
+    writingHint: 'Du kannst das Fenster schließen, den Fortschritt siehst du oben rechts.',
     nothingWritten:
       'Es wurde nichts geschrieben. Lies die Dateien vor einem neuen Versuch neu ein.',
     saved: 'Tags gespeichert: {name}',
@@ -627,8 +676,8 @@ export default {
           '{done} von einem Album rückgängig gemacht | {done} von {n} Alben rückgängig gemacht',
       },
       searchHint:
-        'Bei vielen Alben dauert das lange. Du kannst die Seite verlassen, es läuft weiter.',
-      leaveHint: 'Du kannst die Seite verlassen, es läuft weiter.',
+        'Bei vielen Alben dauert das lange. Du kannst die Seite verlassen, den Fortschritt siehst du oben rechts.',
+      leaveHint: 'Du kannst die Seite verlassen, den Fortschritt siehst du oben rechts.',
       resume: 'Weitersuchen',
       unread: 'Der Abgleich ließ sich nicht lesen. Beacon versucht es weiter.',
       empty: {
@@ -3497,7 +3546,7 @@ export default {
       writing: '{done} von {n} Songs geschrieben',
       undoing: '{done} von {n} Songs zurückgenommen',
       waiting: 'Es kam keine Antwort, meist ist MusicBrainz überlastet. Es geht von selbst weiter.',
-      leave: 'Es läuft auf dem Server weiter, auch wenn du die Seite verlässt.',
+      leave: 'Du kannst die Seite verlassen, den Fortschritt siehst du oben rechts.',
       resume: 'Fortsetzen',
       from: 'Bisher auf {album}',
       comes: 'ein Song kommt dazu | {n} Songs kommen dazu',

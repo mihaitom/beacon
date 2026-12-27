@@ -13,6 +13,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // Tags can all be right for an album and lie on the songs of another one.
@@ -203,4 +204,5 @@ func (j *Job) awaitKey(ctx context.Context) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.keyNeeded = true
+	j.failed.Add(task.Failure{Kind: task.Bulk, Phase: task.Searching, Error: task.KeyNeeded})
 }

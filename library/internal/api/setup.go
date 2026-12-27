@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // Setup is what the first start and a reset need besides the store: where
@@ -28,6 +29,8 @@ type Setup struct {
 	WhileIdle func(func() error) error
 	// Scanning says whether a scan runs, or something in WhileIdle.
 	Scanning func() bool
+	// Scans is the scan as a task (Scanner.Tasks).
+	Scans func() ([]task.Task, []task.Failure)
 	// Unavailable says whether the last scan could not read a library's
 	// folder (Scanner.Unavailable).
 	Unavailable func(libraryID int64) bool

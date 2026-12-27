@@ -23,6 +23,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/tagedit"
 	"github.com/mihaitom/beacon/library/internal/tags"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // Kept is how long a change can be taken back, as long as a deleted song
@@ -106,6 +107,12 @@ type Job struct {
 
 	mu       sync.Mutex
 	progress map[string]Progress // of the changes being written
+	// writing are those of them that are no part of a run, for the list of
+	// tasks.
+	writing map[string]task.Task
+	failed  task.Failures
+	// afterProgress is for tests only.
+	afterProgress func()
 	// ungrouped is what was written since its library was regrouped
 	// (Request.Later). Lost with a stop, so a library not in regrouped,
 	// those regrouped since the start, may have some nobody knows of: the
@@ -450,7 +457,59 @@ func (j *Job) Progress(id string) (Progress, bool) {
 	return p, ok
 }
 
+// Tasks are the changes being written, and those that did not get through. A
+// run over many albums tells of its own itself.
+func (j *Job) Tasks() ([]task.Task, []task.Failure) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var out []task.Task
+	for id, t := range j.writing {
+		t.Done, t.Total = j.progress[id].Done, j.progress[id].Total
+		out = append(out, t)
+	}
+	return out, j.failed.All()
+}
+
+func phaseOf(c store.TagChange) string {
+	switch {
+	case c.Kind == store.TagUndo:
+		return task.Undo
+	case c.What == store.ChangePaths:
+		return task.Paths
+	}
+	return task.Tags
+}
+
+func (j *Job) listed(c store.TagChange) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.writing == nil {
+		j.writing = map[string]task.Task{}
+	}
+	j.writing[c.ID] = task.Task{ID: task.Change + ":" + c.ID, Kind: task.Change, Phase: phaseOf(c), Name: c.Name, Unit: task.Songs,
+		State: task.Running, Can: []string{}, Since: time.Now()}
+}
+
+// unlisted is after a change ended: what the history says of it then counts.
+func (j *Job) unlisted(ctx context.Context, c store.TagChange, total int) {
+	now, err := j.store.TagChangeByID(ctx, c.ID)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	delete(j.writing, c.ID)
+	if ctx.Err() != nil || (err == nil && now.State == store.TagDone) {
+		return
+	}
+	f := task.Failure{Kind: task.Change, Phase: phaseOf(c), Name: c.Name, Total: total, Failed: max(total-now.Written, 0), Error: now.Error}
+	if f.Error == "" {
+		f.Error = KeyFailed
+	}
+	j.failed.Add(f)
+}
+
 func (j *Job) setProgress(id string, p *Progress) {
+	if j.afterProgress != nil {
+		defer j.afterProgress()
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if p == nil {
@@ -536,7 +595,13 @@ func (j *Job) begin(ctx, asked context.Context, guard Guard, c store.TagChange,
 			defer j.setProgress(c.ID, nil)
 			started = true
 			accepted <- nil
+			if c.Batch != "" { // the run tells of itself
+				write()
+				return nil
+			}
+			j.listed(c)
 			write()
+			j.unlisted(ctx, c, total)
 			return nil
 		})
 		if !started {

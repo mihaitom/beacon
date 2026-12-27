@@ -88,6 +88,7 @@ func (j *Job) idle() {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.active = false
+	j.tell()
 }
 
 // over ends a writing or an undo with nothing left to do, and tells the steps
@@ -107,6 +108,7 @@ func (j *Job) over(ctx context.Context) {
 		}
 	}
 	j.run.State = Ready
+	j.tell()
 	if err := j.save(ctx); err != nil {
 		j.log.Error("the sorting is not recorded as over", "err", err)
 	}
@@ -126,6 +128,9 @@ func (j *Job) record(ctx context.Context, outcomes []outcome, done string) {
 				continue
 			}
 			s.Error, s.Detail = o.key, o.detail
+			if o.key != "" {
+				j.unsaid++
+			}
 			switch {
 			case o.key == "" && done == Undone:
 				s.State, s.ChangeID = Undone, ""
@@ -422,11 +427,15 @@ func (j *Job) regroup(ctx context.Context, now bool) {
 // it is over. A scan or a measuring can take hours, so Stop is heard
 // meanwhile.
 func (j *Job) patiently(ctx, asking context.Context, start func(tagging.Guard) (string, error)) (string, error) {
+	defer j.hold(false)
 	for {
 		over := make(chan struct{})
 		id, err := start(func(f func() error) error {
 			defer close(over)
-			return j.rules.Guard(f)
+			return j.rules.Guard(func() error {
+				j.hold(false)
+				return f()
+			})
 		})
 		if err == nil {
 			<-over
@@ -441,6 +450,7 @@ func (j *Job) patiently(ctx, asking context.Context, start func(tagging.Guard) (
 		if halted {
 			return "", errHalted
 		}
+		j.hold(true)
 		select {
 		case <-asking.Done():
 			return "", errHalted

@@ -83,6 +83,7 @@ func (j *Job) Load(ctx context.Context) error {
 	for _, a := range j.albums {
 		if a.busy() {
 			j.progress.Total++
+			j.phase = phaseOf(a.Task)
 		}
 		groups[a.Group] = true
 	}
@@ -547,6 +548,7 @@ func (j *Job) work(ctx context.Context, a *album) {
 			next.Task, next.Before, next.UndoFailed = "", "", a.Task == taskUndo
 			j.fail(&next, err)
 			j.finish(ctx, a, &next)
+			j.through(&next)
 		}
 		return
 	}
@@ -561,9 +563,18 @@ func (j *Job) work(ctx context.Context, a *album) {
 	if next.busy() {
 		return
 	}
+	j.through(next)
+}
+
+// through counts an album that was written, taken back or left.
+func (j *Job) through(a *album) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.progress.Done++
+	if a.State == Failed {
+		j.unsaid++
+	}
+	j.tell()
 }
 
 // finish puts next in was's place. Before the last one of a run, and every
@@ -776,11 +787,15 @@ var errHalted = errors.New("called off")
 // it is over. A scan of a large library or a measuring can take hours, so
 // Stop is heard meanwhile.
 func (j *Job) patiently(ctx context.Context, start func(tagging.Guard) (string, error)) (string, error) {
+	defer j.hold(false)
 	for {
 		over := make(chan struct{})
 		id, err := start(func(f func() error) error {
 			defer close(over)
-			return j.rules.Guard(f)
+			return j.rules.Guard(func() error {
+				j.hold(false)
+				return f()
+			})
 		})
 		if err == nil {
 			<-over
@@ -795,6 +810,7 @@ func (j *Job) patiently(ctx context.Context, start func(tagging.Guard) (string, 
 		if halted {
 			return "", errHalted
 		}
+		j.hold(true)
 		select {
 		case <-ctx.Done():
 			return "", ctx.Err()

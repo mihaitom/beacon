@@ -24,6 +24,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/takein"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // Folder holds the copies until they are named, at the top of their library:
@@ -233,6 +234,12 @@ type Job struct {
 	queue   []plan
 	// Status's.
 	through, inLine int
+	// For the list of tasks: since when albums are taken in, and how many of
+	// them were not, with the last reason.
+	taking   time.Time
+	unsaid   int
+	lastWhy  string
+	failures task.Failures
 	// unscanned: songs were put in place since a scan was last asked for.
 	unscanned bool
 	scanAsked time.Time

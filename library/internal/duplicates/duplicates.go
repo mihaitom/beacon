@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // The kinds of group, as stored.
@@ -399,6 +401,7 @@ type Job struct {
 	status    Status
 	cancel    context.CancelFunc
 	resolving bool
+	failed    task.Failures
 	// afterMove runs after each file moved; tests only.
 	afterMove func()
 }
@@ -413,6 +416,16 @@ func (j *Job) Status() Status {
 	return j.status
 }
 
+// Tasks is the search under way, and those that failed.
+func (j *Job) Tasks() ([]task.Task, []task.Failure) {
+	st := j.Status()
+	if !st.Running {
+		return nil, j.failed.All()
+	}
+	return []task.Task{{ID: fmt.Sprintf("%s:%d", task.Duplicates, st.Started.UnixNano()), Kind: task.Duplicates, Phase: st.Phase,
+		Done: st.Done, Total: st.Total, Unit: task.Songs, State: task.Running, Can: []string{task.Stop}, Since: st.Started}}, j.failed.All()
+}
+
 // Start begins a search of what scope takes in, in the background; it
 // ends with ctx.
 func (j *Job) Start(ctx context.Context, scope store.DuplicateScope) error {
@@ -425,7 +438,7 @@ func (j *Job) Start(ctx context.Context, scope store.DuplicateScope) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	j.cancel = cancel
-	j.status = Status{Running: true, Groups: j.status.Groups, Started: time.Now()}
+	j.status = Status{Running: true, Phase: "read", Groups: j.status.Groups, Started: time.Now()}
 	j.mu.Unlock()
 	go func() {
 		defer cancel()
@@ -454,6 +467,7 @@ func (j *Job) run(ctx context.Context, scope store.DuplicateScope) {
 		j.log.Info("duplicate search stopped")
 	case err != nil:
 		j.status.Err = err.Error()
+		j.failed.Add(task.Failure{Kind: task.Duplicates, Phase: j.status.Phase, Error: err.Error()})
 		j.log.Error("duplicate search failed", "err", err)
 	default:
 		j.status.Groups = groups

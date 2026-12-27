@@ -37,6 +37,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // Folder holds the files being written, at the top of their library: on the
@@ -180,6 +181,8 @@ type Download struct {
 	songs    []store.TakeInSong
 	// next is the first song not through yet.
 	next int
+	// since it was asked for.
+	since time.Time
 }
 
 // placedFile is a file put in place, matched until a scan has read it.
@@ -208,6 +211,7 @@ type Job struct {
 
 	mu        sync.Mutex
 	downloads []*Download
+	failed    task.Failures
 	// The files put in place since the start, by library.
 	placed map[int64][]placedFile
 }
@@ -296,7 +300,7 @@ func (j *Job) Queue(ctx context.Context, req Request) (Asked, error) {
 		return asked, ErrNoSpace
 	}
 	d := &Download{ID: store.NewID(), State: Waiting, ServerName: req.ServerName, Songs: len(songs),
-		Failed: []Failure{}, library: req.Library, username: req.Username, server: req.Server, songs: songs}
+		Failed: []Failure{}, library: req.Library, username: req.Username, server: req.Server, songs: songs, since: time.Now()}
 	j.mu.Lock()
 	j.downloads = append(j.downloads, d)
 	j.forget()
@@ -423,6 +427,25 @@ func (j *Job) Run(ctx context.Context) {
 	}
 }
 
+// Tasks are the downloads not through yet, and those that lack songs.
+func (j *Job) Tasks() ([]task.Task, []task.Failure) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var out []task.Task
+	for _, d := range j.downloads {
+		if d.State == Finished {
+			continue
+		}
+		t := task.Task{ID: task.Download + ":" + d.ID, Kind: task.Download, Name: d.ServerName, Done: d.next, Total: d.Songs,
+			Unit: task.Songs, State: task.Running, Can: []string{}, Since: d.since}
+		if d.State == Waiting { // for the one before it
+			t.Wait("")
+		}
+		out = append(out, t)
+	}
+	return out, j.failed.All()
+}
+
 func (j *Job) nextDownload() *Download {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -446,6 +469,9 @@ func (j *Job) run(ctx context.Context, d *Download) {
 		}
 		j.mu.Lock()
 		d.State, d.songs = Finished, nil
+		if len(d.Failed) > 0 && ctx.Err() == nil {
+			j.failed.Add(task.Failure{Kind: task.Download, Name: d.ServerName, Failed: len(d.Failed), Total: d.Songs})
+		}
 		j.forget()
 		j.mu.Unlock()
 	}()

@@ -92,6 +92,19 @@ func (t *turns) ahead(me *turn) int {
 	return slices.Index(t.line, me)
 }
 
+// planned is how many wait to be let in.
+func (t *turns) planned() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n := 0
+	for _, one := range t.line {
+		if !one.begun.Load() {
+			n++
+		}
+	}
+	return n
+}
+
 func (t *turns) anyone() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()

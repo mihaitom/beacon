@@ -250,6 +250,11 @@ Administrators get a **Tools** page in the browser. It is not in the phone app
 or the desktop app. Common questions are answered in
 [Measuring, duplicates and deleted songs](../faq/tools.md).
 
+What takes longer goes on when you leave its page. An icon at the right end of
+the top bar shows that something is under way; click it for how far each job
+is, what it waits for, and to pause or stop it where that is possible. If
+something could not be done, it says so there until you have looked.
+
 ### Loudness & tempo
 
 Measures loudness (ReplayGain, track and album) and tempo (BPM) and writes

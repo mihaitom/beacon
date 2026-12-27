@@ -25,6 +25,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // The states of a Run.
@@ -205,6 +206,13 @@ type Job struct {
 	cancel context.CancelFunc
 	// active: an album is being written at this moment.
 	active bool
+	// For the list of tasks: since when the run is in its state, whether a
+	// change waits for the files, and the songs that failed in this phase.
+	since  time.Time
+	held   bool
+	phase  string
+	unsaid int
+	failed task.Failures
 
 	// The worker's alone.
 	ungrouped time.Time // since when, zero for none
@@ -255,8 +263,9 @@ func (j *Job) Load(ctx context.Context) error {
 func (j *Job) begin(run *Run) {
 	j.outdate()
 	j.run, j.at, j.nonce, j.rev = run, map[string]*Song{}, store.NewID(), 0
+	j.since, j.held, j.unsaid = time.Now(), false, 0
 	if run != nil {
-		run.Waiting = false
+		run.Waiting, j.phase = false, run.State
 		for _, s := range run.Songs {
 			j.at[s.ID] = s
 		}
@@ -399,9 +408,13 @@ func (j *Job) change(f func(*Run) ([]*Song, error), ctx context.Context) error {
 	case j.writing():
 		return ErrBusy
 	}
+	before := j.run.State
 	songs, err := f(j.run)
 	if err != nil {
 		return err
+	}
+	if j.run.State != before {
+		j.since, j.phase, j.unsaid = time.Now(), j.run.State, 0
 	}
 	j.poke()
 	return j.save(ctx, songs...)
@@ -532,6 +545,7 @@ func (j *Job) Stop(ctx context.Context) error {
 			}
 		}
 		j.run.State = Ready
+		j.tell()
 	}
 	j.run.Waiting = false
 	return j.save(ctx, changed...)
@@ -577,6 +591,51 @@ func (j *Job) Status(ctx context.Context, since string) (*Run, error) {
 		}
 	}
 	return &out, nil
+}
+
+// phases are the states listed as a task.
+var phases = map[string]string{Looking: task.Looking, Writing: task.Writing, Undoing: task.Undoing}
+
+// Tasks is the run while something is done about it, and what failed.
+func (j *Job) Tasks() ([]task.Task, []task.Failure) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil || phases[j.run.State] == "" {
+		return nil, j.failed.All()
+	}
+	t := task.Task{ID: fmt.Sprintf("%s:%s:%s", task.Sorting, j.run.ID, phases[j.run.State]), Kind: task.Sorting, Phase: phases[j.run.State],
+		Name: j.run.Artist, Done: j.run.Done, Total: j.run.Doing, Unit: task.Songs, State: task.Running, Can: []string{task.Stop}, Since: j.since}
+	if j.run.State == Looking {
+		t.Done, t.Total = 0, j.run.Total
+		for _, s := range j.run.Songs {
+			if s.looked {
+				t.Done++
+			}
+		}
+	}
+	switch {
+	case j.held:
+		t.Wait(task.ForFiles)
+	case j.run.Waiting:
+		t.Wait(task.ForAnswer)
+	}
+	return []task.Task{t}, j.failed.All()
+}
+
+// tell notes the songs that failed, once nothing is written any more. mu is
+// held.
+func (j *Job) tell() {
+	if j.run == nil || j.active || j.writing() || j.unsaid == 0 {
+		return
+	}
+	j.failed.Add(task.Failure{Kind: task.Sorting, Phase: phases[j.phase], Name: j.run.Artist, Failed: j.unsaid, Total: j.run.Doing})
+	j.unsaid = 0
+}
+
+func (j *Job) hold(on bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.held = on
 }
 
 // followHistory takes note of what was taken back there.
@@ -730,6 +789,7 @@ func (j *Job) step(ctx context.Context) (more bool, wait time.Duration) {
 		// All together fail: left to be tried again by hand.
 		j.log.Error("an artist's songs cannot be sorted", "err", err)
 		j.run.State, j.run.Waiting = Stopped, false
+		j.failed.Add(task.Failure{Kind: task.Sorting, Phase: task.Looking, Name: j.run.Artist, Error: KeyNoAnswer})
 		if err := j.save(ctx); err != nil {
 			j.log.Error("the sorting is not recorded as stopped", "err", err)
 		}

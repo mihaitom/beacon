@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/loudness"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 const (
@@ -59,6 +61,12 @@ const (
 	NoFingerprints = "no_fingerprints"
 )
 
+// What a check waits for (Job.waiting).
+const (
+	forFiles   = "files"
+	forAnswers = "answers"
+)
+
 // Status is how the check stands.
 type Status struct {
 	Running bool
@@ -91,6 +99,11 @@ type Job struct {
 	failure   string
 	cancel    context.CancelFunc
 	wake      chan struct{}
+	// For the list of tasks: since when, and how many of the songs have been
+	// heard, kept while it runs as counting goes over all of them.
+	since       time.Time
+	heard, last int
+	failed      task.Failures
 
 	judging sync.Mutex // one at a time gives songs tagged anew their verdict
 	// judgeNext is when connect is asked again after it did not answer.
@@ -154,6 +167,9 @@ func (j *Job) asks(ctx context.Context) error {
 	if err := j.store.SetSoundCheckRunning(ctx, true); err != nil {
 		return err
 	}
+	if !j.running {
+		j.since, j.heard, j.last = time.Now(), 0, 0
+	}
 	j.running, j.keyNeeded, j.failure = true, false, ""
 	j.asked++
 	return nil
@@ -171,6 +187,34 @@ func (j *Job) Stop(ctx context.Context) error {
 		j.cancel()
 	}
 	return nil
+}
+
+// Tasks is the check under way, and those that ended before they were
+// through.
+func (j *Job) Tasks() ([]task.Task, []task.Failure) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if !j.running {
+		return nil, j.failed.All()
+	}
+	t := task.Task{ID: fmt.Sprintf("%s:%d", task.Sound, j.since.UnixNano()), Kind: task.Sound, Done: min(j.heard, j.last), Total: j.last,
+		Unit: task.Songs, State: task.Running, Can: []string{task.Stop}, Since: j.since}
+	switch {
+	case j.waiting[forFiles]:
+		t.Wait(task.ForFolder)
+	case j.waiting[forAnswers]:
+		t.Wait(task.ForAnswer)
+	}
+	return []task.Task{t}, j.failed.All()
+}
+
+// count starts the counting of a round.
+func (j *Job) count(ctx context.Context) error {
+	n, err := j.store.SoundCounts(ctx)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.heard, j.last = n.Checked, n.Songs
+	return err
 }
 
 // Status counts too.
@@ -202,7 +246,7 @@ func (j *Job) Run(ctx context.Context) {
 		j.log.Error("whether a sound check was under way is not known", "err", err)
 	} else if on && j.listener != nil {
 		j.mu.Lock()
-		j.running = true
+		j.running, j.since = true, time.Now()
 		j.mu.Unlock()
 	}
 	for {
@@ -261,6 +305,12 @@ func (j *Job) end(ctx context.Context, asked int, err error) {
 		j.log.Error("the sound check is not recorded as over", "err", err)
 	}
 	j.running, j.keyNeeded, j.failure = false, needed, failure
+	if needed {
+		failure = task.KeyNeeded
+	}
+	if failure != "" {
+		j.failed.Add(task.Failure{Kind: task.Sound, Error: failure})
+	}
 }
 
 // check goes over the songs until none is left. Again after a round, as
@@ -277,11 +327,14 @@ func (j *Job) check(ctx context.Context) error {
 			return err
 		}
 		j.log.Info("checking songs by their sound", "songs", len(songs))
+		if err := j.count(ctx); err != nil {
+			return err
+		}
 		saved, away, err := j.round(ctx, songs)
 		if err != nil {
 			return err
 		}
-		if saved == 0 && (!away || !j.wait(ctx, "files", j.patience)) {
+		if saved == 0 && (!away || !j.wait(ctx, forFiles, j.patience)) {
 			return ctx.Err()
 		}
 	}
@@ -400,6 +453,9 @@ func (j *Job) round(ctx context.Context, songs []store.SoundSong) (saved int, aw
 			return saved, false, err
 		}
 		saved += len(checks)
+		j.mu.Lock()
+		j.heard += len(checks)
+		j.mu.Unlock()
 	}
 	return saved, len(gone.away) > 0, ctx.Err()
 }
@@ -531,7 +587,7 @@ func (j *Job) listen(ctx context.Context, asked []importing.SongSound) (map[stri
 		if ctx.Err() == nil {
 			j.log.Warn("AcoustID did not answer, asked again later", "err", err)
 		}
-		if !j.wait(ctx, "answers", pause) {
+		if !j.wait(ctx, forAnswers, pause) {
 			return nil, ctx.Err()
 		}
 		// A short outage says nothing about the songs.
