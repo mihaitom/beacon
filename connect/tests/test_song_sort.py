@@ -4,7 +4,7 @@
 
 import pytest
 
-from core.song_sort import Compilations, Shelf, Song, Why, has_home, look_up, sort
+from core.song_sort import Compilations, Fits, Shelf, Song, Why, has_home, look_up, sort
 from core.tag_match import VARIOUS_ARTISTS, Preferences
 from tests.test_song_match import on, recording
 from tests.test_tag_match import credit, musicbrainz, uid  # noqa: F401
@@ -127,7 +127,8 @@ def test_never_on_an_album_of_somebody_else_or_in_another_length():
 
 
 def test_what_musicbrainz_does_not_know_stays():
-    assert sorted_out({1: (1, [])}, {}) == {1: "unknown"}
+    assert sorted_out({1: (1, [])}, {}) == {1: "unlisted"}
+    assert sorted_out({1: (1, [album(2)])}, {}) == {1: "unlisted"}
 
 
 def test_songs_out_on_samplers_only_go_on_as_few_as_possible():
@@ -426,3 +427,61 @@ async def test_one_with_only_a_live_album_is_looked_for_by_name(musicbrainz):
     musicbrainz[1]["recording"] = by_name([recording(1, sampler(1), live), studio])
     found = await look_up([Song("a", uid(1), 200, (uid(1),))], Preferences())
     assert found.songs[0].recordings == (uid(1), uid(3))
+
+
+@pytest.mark.parametrize("order", [(1, 2), (2, 1)])
+def test_a_song_looks_again_once_an_album_got_more_songs(order):
+    # The album has as many songs as its own until the other one joins it.
+    songs = {
+        1: (2, [track(album(2), 1), track(album(3), 1)]),
+        2: (4, [single(4), track(album(3), 2)]),
+    }
+    asked = {n: songs[n] for n in order}
+    assert sorted_out(asked, {2: 1, 3: 2}) == {1: uid(3), 2: uid(3)}
+
+
+def test_a_song_on_an_album_of_its_artists_gets_no_suggestion():
+    live = on(2, more=["Live"], **{"track-count": 10})
+    assert placed(album(1), live).maybe is None
+    assert placed(sampler(1), live).maybe
+
+
+def loose(*releases, there=(), mode=DISSOLVE, **options):
+    """The place of a song whose tags name no release."""
+    asked = [Song("1", "", 200, (uid(1),))]
+    recordings = {uid(1): recording(1, *releases)}
+    return sort(asked, recordings, dict(there), Preferences(), mode, **options)[0]
+
+
+@pytest.mark.parametrize("mode", Compilations)
+def test_a_song_without_an_album_goes_to_one_of_its_artists_only(mode):
+    there = {uid(3): Shelf({"x"})}.items()
+    assert loose(sampler(1), album(2), album(3), there=there, mode=mode).option["release"] == uid(3)
+    assert loose(sampler(1), album(2), mode=mode).option["release"] == uid(2)
+    # Set aside by an earlier run, as far as can be told: it stays so.
+    assert loose(sampler(3), there=there, mode=mode, alone=True).why is Why.BEST
+
+
+def test_a_song_without_an_album_follows_onto_a_track_that_gets_free():
+    early, late = track(album(2), 1), track(album(3, of=20), 2)
+    recordings = {uid(1): recording(1, early), uid(2): recording(2, early, late)}
+    shelves = {
+        uid(2): Shelf({"2", "a"}, {uid(1000): {"2"}}),
+        uid(3): Shelf({"b", "c", "d"}),
+    }
+    asked = [Song("1", "", 200, (uid(1),)), Song("2", uid(2), 200, (uid(2),))]
+    places = sort(asked, recordings, shelves, Preferences(), DISSOLVE)
+    assert [p.option["release"] for p in places if p.why is Why.MOVES] == [uid(2), uid(3)]
+
+
+def test_it_says_whether_a_song_is_right_where_it_is():
+    here = placed(album(1))
+    assert (here.fits, here.now["release"]) == (Fits.LISTED, uid(1))
+    assert placed(album(1, seconds=300)).fits is Fits.OTHER_LENGTH
+    assert loose(album(2)).fits is Fits.NO_ALBUM
+    asked = [Song("1", uid(9), 200, (uid(1),)), Song("2", uid(9), 200, (uid(2),))]
+    places = sort(asked, {uid(1): recording(1, album(2))}, {}, Preferences(), DISSOLVE)
+    assert [(p.why, p.fits) for p in places] == [
+        (Why.UNLISTED, Fits.UNLISTED),
+        (Why.UNKNOWN, Fits.UNKNOWN),
+    ]

@@ -25,6 +25,7 @@ export interface SortTarget {
   albumArtist: string
   date: string
   types: string[]
+  various?: boolean
   /** Its tracks, and how many of them the library has already. */
   of: number
   have: number
@@ -38,10 +39,15 @@ export type SortWhy =
   | 'best'
   | 'there'
   | 'unknown'
+  /** MusicBrainz does not have it on its album. */
+  | 'unlisted'
   | 'strange'
   | 'gone'
   /** Its tags are others since it was looked up. */
   | 'changed'
+
+/** Whether a song is right where it is, by MusicBrainz. */
+export type SortFits = 'listed' | 'other_length' | 'unlisted' | 'no_album' | 'unknown'
 
 export interface SortSong {
   id: string
@@ -57,6 +63,10 @@ export interface SortSong {
   to?: SortTarget
   /** An album of its artist's with another version of it. */
   maybe?: SortTarget
+  /** Its track on the album it is on, where MusicBrainz has it there. */
+  now?: SortTarget
+  /** Missing in a result from before this was looked at. */
+  fits?: SortFits
   /** Whose song it is, of one that is set aside. */
   by?: { id: string; name: string }
   choice: '' | 'skip' | 'take'

@@ -184,7 +184,8 @@ describe('SortArtistView', () => {
 
   it('leads from a song that sounds like another to the sound check', async () => {
     await show(sortRun([song('Home', { why: 'strange', to: undefined })]))
-    expect(wrapper.find('.work-row a').attributes('href')).toBe('/tools/tags/sound')
+    await wrapper.find('.sort-song__open').trigger('click')
+    expect(wrapper.find('.sort-places a').attributes('href')).toBe('/tools/tags/sound')
   })
 
   it('looks up again what was changed since', async () => {
@@ -222,16 +223,38 @@ describe('SortArtistView', () => {
     const maybe = target('Homework', { length: 427 })
     await show(sortRun([song('Around', { why: 'best', to: undefined, maybe })]))
     expect(wrapper.text()).toContain(t('tools.sort.nothing'))
-    await click(t('tools.sort.take'))
+    await click(t('tools.sort.moveIt'))
     expect(calls.choose).toHaveBeenCalledWith(['Around'], 'take')
   })
 
   it('says where another version goes unasked, and lets it stay', async () => {
     const more = { why: 'alone' as const, to: undefined, by: { id: 'x', name: 'X' } }
     await show(sortRun([song('Around', { ...more, maybe: target('Homework') })]))
-    expect(wrapper.text()).toContain(t('tools.sort.elseAlone', { name: 'Single songs' }))
-    await click(t('tools.sort.keep'))
+    expect(wrapper.text()).toContain(t('tools.sort.unchosenAlone', { name: 'Single songs' }))
+    await click(t('tools.sort.keepIt'))
     expect(calls.choose).toHaveBeenCalledWith(['Around'], 'skip')
+  })
+
+  it('has a song left where it is decided about again', async () => {
+    const maybe = target('Homework')
+    await show(sortRun([song('Around', { why: 'best', to: undefined, maybe, choice: 'skip' })]))
+    expect(wrapper.text()).toContain(t('tools.sort.left'))
+    await click(t('tools.sort.decide'))
+    expect(calls.choose).toHaveBeenCalledWith(['Around'], '')
+  })
+
+  it.each([
+    ['listed', target('Hits'), 'listed'],
+    ['listed', target('Hits', { types: ['Album', 'Compilation'] }), 'compilation'],
+    ['unlisted', undefined, 'unlisted'],
+    ['no_album', undefined, 'no_album'],
+  ] as const)('says on a click whether a song is right where it is', async (fits, now, said) => {
+    const maybe = target('Homework')
+    await show(sortRun([song('Around', { why: 'best', to: undefined, maybe, now, fits })]))
+    expect(wrapper.text()).not.toContain(t(`tools.sort.fits.${said}`))
+    await wrapper.find('.sort-song__open').trigger('click')
+    expect(wrapper.text()).toContain(t(`tools.sort.fits.${said}`))
+    expect(wrapper.find('.sort-places').text()).toContain('Patsy - Homework')
   })
 
   it('offers no undo for what nothing was written into', async () => {
@@ -272,10 +295,10 @@ describe('SortArtistView', () => {
     )
     await show(sortRun(songs))
     await open('stays')
-    const before = wrapper.findAll('.work-row').length
+    const before = wrapper.findAll('.sort-song').length
     expect(before).toBeLessThan(450)
     await click(many('more', 450 - before))
-    expect(wrapper.findAll('.work-row').length).toBeGreaterThan(before)
+    expect(wrapper.findAll('.sort-song').length).toBeGreaterThan(before)
   })
 
   it('is not for an account that may not write tags', async () => {

@@ -658,6 +658,15 @@ sorted apart.
   to its artist even where it is alone on that album. An artist's own best-of
   comes before a sampler. From sampler to sampler only where that makes fewer,
   and a song of a film goes to its artist or stays.
+- Suggestions are only for songs on a compilation or on no album (2026-12-27):
+  one on an album of its artist's is right there, whatever else it came out on.
+- Songs whose tags name no release go to an album of their artist's, but never
+  onto a compilation, whatever the setting: those set aside for the one album
+  per artist look just the same and are to be left alone.
+- Songs that stay are looked at again after the moves, until none moves any
+  more: an album may have got more songs than the one they are on.
+- Every song opens to where it is, whether MusicBrainz has it there (`fits`),
+  and where it would go. What is not decided stays, and the page says so.
 - One recording at MusicBrainz can be several versions by the names it has.
   Only suggested, and never chosen unasked: a track said to be live or an
   instrumental where the song's is not, or by another remixer; a live album or

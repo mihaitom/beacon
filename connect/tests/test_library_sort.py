@@ -63,7 +63,8 @@ def test_songs_looked_up_before_are_placed_without_asking_again(ask, musicbrainz
     answer = ask("places", body)
     assert answer["compilations"] == "dissolve"
     assert answer["places"]["s1"]["to"]["release"] == uid(2)
-    assert answer["places"]["s2"] == {"why": "best"}
+    stays = answer["places"]["s2"]
+    assert (stays["why"], stays["fits"], stays["now"]["release"]) == ("best", "listed", uid(1))
     alone = ask("places", body | {"alone": True})["places"]["s2"]
     assert (alone["why"], alone["by"]["name"]) == ("alone", "The Piers")
     equal = ask("places", body | {"compilations": "equal"})

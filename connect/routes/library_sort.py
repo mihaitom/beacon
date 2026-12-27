@@ -122,7 +122,9 @@ async def places(req: PlacesRequest, x_library_token: str | None = Header(defaul
     recordings = {song.id: song.recordings for song in found.songs}
     out = {}
     for place in await asyncio.to_thread(sort):
-        told: dict = {"why": place.why.value}
+        told: dict = {"why": place.why.value, "fits": place.fits.value}
+        if place.now:
+            told["now"] = place.now
         if place.option:
             told["to"] = place.option
         if place.there:

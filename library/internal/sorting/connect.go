@@ -79,6 +79,11 @@ type Place struct {
 	There string `json:"there,omitempty"`
 	// Maybe is an album of its artist's with another version of it.
 	Maybe *Target `json:"maybe,omitempty"`
+	// Now is its track on the release it is on, and Fits whether it is right
+	// there: one of the Fits of connect/core/song_sort.py, "" from a connect
+	// that does not say.
+	Now  *Target `json:"now,omitempty"`
+	Fits string  `json:"fits,omitempty"`
 	// By is whose song it is, of one that is set aside.
 	By *Artist `json:"by,omitempty"`
 }

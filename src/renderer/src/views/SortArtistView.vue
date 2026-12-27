@@ -139,6 +139,14 @@
         </tool-progress>
 
         <template v-if="placed">
+          <div v-if="run.state === 'ready'" class="sort-artist__result">
+            <h2 class="section-title">{{ sum }}</h2>
+            <p v-if="grouped.maybe.length" class="text-body-medium text-medium-emphasis">
+              {{
+                $t('tools.sort.decideSum', { n: $n(grouped.maybe.length) }, grouped.maybe.length)
+              }}
+            </p>
+          </div>
           <div class="sort-artist__groups">
             <v-chip
               v-for="{ key, count } in groups"
@@ -173,40 +181,15 @@
               />
             </template>
             <template v-else>
-              <work-row
+              <sort-song-row
                 v-for="song in grouped[group].slice(0, limit)"
                 :key="song.id"
-                :name="`${song.artist} - ${song.title}`"
-                :line="lineOf(song)"
-                :state="stateOf(song)"
+                :song="song"
+                :alone-name="run.options.alone"
                 :refusal="refusalOf(song)"
-                :to="pageOf(song)"
-              >
-                <template v-if="group === 'maybe'" #action>
-                  <v-btn
-                    :variant="song.choice === 'take' ? 'flat' : 'tonal'"
-                    :color="song.choice === 'take' ? 'primary' : undefined"
-                    :aria-pressed="song.choice === 'take'"
-                    :disabled="writing || sending"
-                    rounded="pill"
-                    size="small"
-                    @click="choose([song.id], song.choice === 'take' ? '' : 'take')"
-                  >
-                    {{ $t(`tools.sort.${song.choice === 'take' ? 'taken' : 'take'}`) }}
-                  </v-btn>
-                  <v-btn
-                    v-if="song.why === 'alone'"
-                    :variant="song.choice === 'skip' ? 'flat' : 'text'"
-                    :aria-pressed="song.choice === 'skip'"
-                    :disabled="writing || sending"
-                    rounded="pill"
-                    size="small"
-                    @click="choose([song.id], song.choice === 'skip' ? '' : 'skip')"
-                  >
-                    {{ $t(`tools.sort.${song.choice === 'skip' ? 'kept' : 'keep'}`) }}
-                  </v-btn>
-                </template>
-              </work-row>
+                :locked="writing || sending"
+                @choose="choose([song.id], $event)"
+              />
             </template>
           </div>
           <v-btn
@@ -223,11 +206,7 @@
 
       <footer v-if="run && placed" class="sort-artist__foot">
         <p class="text-body-medium sort-artist__say" role="status">
-          {{
-            moving
-              ? $t('tools.sort.sum', { n: $n(moving), of: $n(run.total) }, moving)
-              : $t('tools.sort.nothing')
-          }}
+          {{ sum }}
         </p>
         <v-btn
           v-if="open"
@@ -285,13 +264,12 @@
 </template>
 
 <script lang="ts">
-import type { RouteLocationRaw } from 'vue-router'
 import AskDialog from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import SortAlbumRow from '@/components/tools/SortAlbumRow.vue'
+import SortSongRow from '@/components/tools/SortSongRow.vue'
 import ToolProgress from '@/components/tools/ToolProgress.vue'
-import WorkRow from '@/components/tools/WorkRow.vue'
 import type { SortOptions, SortRun, SortSong } from '@/services/connect/artistSort'
 import { getOwnLibrarySettings } from '@/services/connect/ownLibrary'
 import { describeTagError, describeTagRefusal } from '@/services/connect/tagging'
@@ -305,7 +283,6 @@ import {
   type SortAlbum,
   type SortGroup,
 } from '@/services/library/artistSorting'
-import { formatDuration } from '@/services/library/songFormat'
 import { editsTags } from '@/services/library/tagEditing'
 import { useArtistSortStore } from '@/stores/artistSort'
 
@@ -330,7 +307,7 @@ const OWN_ERRORS: readonly string[] = [
  * left at any time. */
 export default {
   name: 'SortArtistView',
-  components: { AskDialog, EmptyState, SegmentedControl, SortAlbumRow, ToolProgress, WorkRow },
+  components: { AskDialog, EmptyState, SegmentedControl, SortAlbumRow, SortSongRow, ToolProgress },
   data() {
     return {
       draft: { ...DEFAULTS },
@@ -453,6 +430,12 @@ export default {
     moving(): number {
       return (this.run?.songs ?? []).filter(isMoving).length
     },
+    sum(): string {
+      const { moving } = this
+      if (!moving) return this.$t('tools.sort.nothing')
+      const values = { n: this.$n(moving), of: this.$n(this.run!.total) }
+      return this.$t('tools.sort.sum', values, moving)
+    },
     headline(): string {
       const { state, looked, total, done, doing } = this.run!
       if (state === 'writing' || state === 'undoing')
@@ -559,31 +542,6 @@ export default {
       await this.act(() => this.store.discard())
       if (!this.failure) void this.$router.push({ name: 'artist-detail', params: { id: artistId } })
     },
-    pageOf({ why, albumId }: SortSong): RouteLocationRaw | null {
-      if (why === 'gone') return null
-      if (why === 'strange') return { name: 'sound-check' }
-      return { name: 'album-detail', params: { id: albumId } }
-    },
-    /** Where it is, and where it goes unless something else is chosen. */
-    lineOf({ album, why, choice }: SortSong): string {
-      const on = this.$t('tools.sort.on', { album })
-      if (this.group !== 'maybe' || why !== 'alone' || choice) return on
-      return `${on} · ${this.$t('tools.sort.elseAlone', { name: this.options.alone })}`
-    },
-    stateOf({ why, to, maybe, duration }: SortSong): string {
-      if (this.group === 'maybe' && maybe) {
-        const year = maybe.date.slice(0, 4)
-        const album = `${maybe.albumArtist} - ${maybe.album}${year ? ` (${year})` : ''}`
-        const length = formatDuration(maybe.length) ?? ''
-        const yours = formatDuration(duration) ?? ''
-        // The same length: then it is the name or the edition that differs.
-        return Math.abs(maybe.length - duration) < 5
-          ? this.$t('tools.sort.otherVersion', { album, title: maybe.title })
-          : this.$t('tools.sort.otherLength', { album, length, yours })
-      }
-      if (this.group === 'there' && to) return `${to.albumArtist} - ${to.album}`
-      return this.group === 'stays' && why ? this.$t(`tools.sort.why.${why}`) : ''
-    },
     refusalOf({ state, error, detail }: SortSong): string {
       if (!error || (state !== 'failed' && state !== 'written')) return ''
       if (OWN_ERRORS.includes(error)) return this.$t(`tools.sort.errors.${error}`)
@@ -608,6 +566,12 @@ export default {
 }
 
 .sort-artist__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sort-artist__result {
   display: flex;
   flex-direction: column;
   gap: 4px;

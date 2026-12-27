@@ -21,23 +21,39 @@
       </button>
     </div>
     <ul v-if="open" class="sort-album__songs">
-      <li v-for="song in album.songs" :key="song.id" class="sort-album__song">
-        <v-checkbox-btn
-          :model-value="song.choice !== 'skip'"
-          :disabled="locked"
-          :aria-label="$t('importing.pick', { name: song.title })"
-          color="primary"
-          density="compact"
-          class="sort-album__tick"
-          @update:model-value="$emit('skip', [song.id], !$event)"
+      <li v-for="song in album.songs" :key="song.id">
+        <div class="sort-album__song">
+          <v-checkbox-btn
+            :model-value="song.choice !== 'skip'"
+            :disabled="locked"
+            :aria-label="$t('importing.pick', { name: song.title })"
+            color="primary"
+            density="compact"
+            class="sort-album__tick"
+            @update:model-value="$emit('skip', [song.id], !$event)"
+          />
+          <button
+            type="button"
+            class="sort-album__open"
+            :aria-expanded="shown === song.id"
+            @click="shown = shown === song.id ? '' : song.id"
+          >
+            <span class="sort-album__text">
+              <span class="text-body-medium">{{ song.artist }} - {{ song.title }}</span>
+              <span class="text-body-small text-medium-emphasis">
+                {{ $t('tools.sort.from', { album: song.album }) }}
+              </span>
+            </span>
+            <span class="text-body-small text-medium-emphasis">{{ length(song.duration) }}</span>
+            <v-icon :icon="shown === song.id ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="20" />
+          </button>
+        </div>
+        <sort-places
+          v-if="shown === song.id"
+          :song="song"
+          :alone-name="aloneName"
+          class="sort-album__places"
         />
-        <span class="sort-album__text">
-          <span class="text-body-medium">{{ song.artist }} - {{ song.title }}</span>
-          <span class="text-body-small text-medium-emphasis">
-            {{ $t('tools.sort.from', { album: song.album }) }}
-          </span>
-        </span>
-        <span class="text-body-small text-medium-emphasis">{{ length(song.duration) }}</span>
       </li>
     </ul>
   </div>
@@ -49,11 +65,13 @@ import { isMoving, type SortAlbum } from '@/services/library/artistSorting'
 import { releaseTypeName } from '@/services/library/releaseTypes'
 import { formatDuration } from '@/services/library/songFormat'
 import type { SortSong } from '@/services/connect/artistSort'
+import SortPlaces from './SortPlaces.vue'
 
 /** An album songs of a sorting go to: what it has then, and on a click the
  * songs with where they come from. Any of them can be left where it is. */
 export default {
   name: 'SortAlbumRow',
+  components: { SortPlaces },
   props: {
     album: { type: Object as PropType<SortAlbum>, required: true },
     /** What the album of those out on compilations only is called. */
@@ -64,7 +82,8 @@ export default {
     skip: (songs: string[], skip: boolean) => songs.length > 0 && typeof skip === 'boolean',
   },
   data() {
-    return { open: false }
+    /** `shown`: the song whose places are open. */
+    return { open: false, shown: '' }
   },
   computed: {
     ids(): string[] {
@@ -173,6 +192,10 @@ export default {
   margin: 0;
   padding: 0 0 8px 28px;
   list-style: none;
+}
+
+.sort-album__places {
+  padding: 4px 18px 16px 48px;
 }
 
 .sort-album__song {

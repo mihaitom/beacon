@@ -34,6 +34,7 @@ on a device, what is decided and what is not.
 
 ## Library
 
+- [Own library: another edition of an album that is there](library/sorting-an-artist-leftovers.md) - when sorting an artist's songs; look at a new run first
 - [Own library: AAC transcodes of songs with more than six channels fail](library/aac-transcode-above-six-channels.md) - reproduced with ffmpeg, small fix
 - [Own library: sort smart playlists like song lists](library/smart-playlist-sorting-like-song-lists.md) - as Navidrome 0.66: without "The", albums in track order; changes existing playlists' order
 - [Smart playlist rules: 21 fields Navidrome knows and the own library refuses](library/smart-playlist-fields-navidrome-has.md) - only for rules written by other apps or imported from Navidrome; half need no new data, the rest a migration or new tags

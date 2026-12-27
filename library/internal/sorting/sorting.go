@@ -859,7 +859,7 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 		default:
 			s.describe(n)
 			s.Place = placed.Places[id]
-			for _, t := range []*Target{s.To, s.Maybe} {
+			for _, t := range []*Target{s.To, s.Maybe, s.Now} {
 				if t != nil {
 					t.Have = have[t.Release]
 				}

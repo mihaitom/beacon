@@ -1,4 +1,5 @@
 import type { SortRun, SortSong, SortTarget } from '@/services/connect/artistSort'
+import { formatDuration } from './songFormat'
 
 /** The songs of a sorting that go to one album. */
 export interface SortAlbum {
@@ -44,9 +45,30 @@ export function sortGroupOf(song: SortSong): SortGroup | null {
   if (!song.why) return null
   // A better place by itself is worth more than another version.
   if (song.why === 'moves') return 'moves'
-  if (song.maybe) return 'maybe'
+  if (song.maybe && song.choice !== 'skip') return 'maybe'
   if (song.why === 'alone') return 'moves'
   return song.why === 'there' ? 'there' : 'stays'
+}
+
+/** Seconds two versions may differ in length and still count as one. */
+const SAME_LENGTH = 5
+
+/** What sets the version on another album apart from the song, in a few words. */
+export function sortDifference(
+  song: SortSong,
+  target: SortTarget,
+  t: (key: string, values?: Record<string, unknown>) => string,
+): string {
+  if (Math.abs(target.length - song.duration) >= SAME_LENGTH)
+    return t('tools.sort.differs.length', {
+      length: formatDuration(target.length) ?? '',
+      yours: formatDuration(song.duration) ?? '',
+    })
+  if (target.types.includes('Live')) return t('tools.sort.differs.live')
+  const plain = (title: string): string => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+  return plain(target.title) === plain(song.title)
+    ? t('tools.sort.differs.edition')
+    : t('tools.sort.differs.title', { title: target.title })
 }
 
 /** By the album they go to, the fullest first. */
