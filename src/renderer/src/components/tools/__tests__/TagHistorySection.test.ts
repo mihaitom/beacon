@@ -105,10 +105,13 @@ afterEach(() => {
 describe('TagHistorySection', () => {
   it('shows what an opened change did to each file, and what it skipped', async () => {
     const fields = [{ name: 'MOOD', before: ['Sad'], after: ['Glad'] }]
-    opens([
-      { path: 'A/1.flac', title: 'One', fields, cover: false, skipped: ['title'] },
-      { path: 'A/2.flac', title: 'Two', fields: [], cover: false, skipped: ['song'] },
-    ])
+    opens(
+      [
+        { path: 'A/1.flac', title: 'One', fields, cover: false, skipped: ['title'] },
+        { path: 'A/2.flac', title: 'Two', fields: [], cover: false, skipped: ['song'] },
+      ],
+      { kind: 'undo' },
+    )
     await mountIt()
     await click('Album a')
     const text = document.body.textContent!
@@ -117,6 +120,13 @@ describe('TagHistorySection', () => {
     expect(text).toContain(t('tools.tags.skippedSong'))
     await click('Album a')
     expect(document.body.textContent).not.toContain('A/1.flac')
+  })
+
+  it('says why a save left a file out', async () => {
+    opens([{ path: 'A/1.flac', title: 'One', fields: [], cover: false, skipped: ['hardlinked'] }])
+    await mountIt()
+    await click('Album a')
+    expect(document.body.textContent).toContain(t('tagging.refused.hardlinked'))
   })
 
   it('undoes a change, redoes an undo, and offers neither for one taken back', async () => {

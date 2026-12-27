@@ -179,7 +179,7 @@ func (j *Job) rescue(ctx context.Context, lib store.Library, abs string) error {
 		name = strings.Trim(strings.ReplaceAll(read.Track.DisplayArtist+" - "+read.Track.Title, "/", "_"), " .-")
 	}
 	folder := filepath.Join(j.root, RescueFolder)
-	if err := os.MkdirAll(folder, 0o755); err != nil {
+	if err := fsmove.MakeDirs(folder); err != nil {
 		return err
 	}
 	to, err := fsmove.FreeName(filepath.Join(folder, name+filepath.Ext(abs)), nil)
@@ -193,7 +193,7 @@ func (j *Job) rescue(ctx context.Context, lib store.Library, abs string) error {
 		_ = os.Remove(part) // or the folder would count as arriving
 		return err
 	}
-	if err := fsmove.NoReplace(part, to); err != nil {
+	if err := fsmove.Place(part, to); err != nil {
 		_ = os.Remove(part)
 		return err
 	}

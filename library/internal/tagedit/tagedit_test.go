@@ -53,6 +53,15 @@ func (j *memJournal) Done(ctx context.Context, id int64) error {
 	return nil
 }
 
+func (j *memJournal) Settled(_ context.Context, id int64) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	e := j.entries[id]
+	e.Settled = true
+	j.entries[id] = e
+	return nil
+}
+
 func (j *memJournal) Pending(context.Context) ([]tagwrite.JournalEntry, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()

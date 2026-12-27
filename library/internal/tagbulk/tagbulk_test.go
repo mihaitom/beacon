@@ -1232,3 +1232,29 @@ func TestAnAlbumOfTooManySongsSaysSo(t *testing.T) {
 	e.search()
 	e.is("One", Failed, keyTooMany)
 }
+
+func TestHardlinkedSongsAreWrittenOnceAllowed(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil, nil)
+	if err := os.Link(filepath.Join(e.root, "One/2.flac"), filepath.Join(t.TempDir(), "seed.flac")); err != nil {
+		t.Skip("no hardlinks here:", err)
+	}
+	e.scan()
+	e.mb.match["One"] = says("r1", map[string][]string{"genre": {"Rock"}})
+	e.search()
+	if a := e.of("One"); a.Locked != 1 || a.Hardlinked != 1 || a.Missing.Songs != 1 {
+		t.Fatalf("%+v", a)
+	}
+	if err := e.job.SetHardlinks(e.ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	e.restart() // it is kept
+	e.work()
+	if a := e.of("One"); !e.run().Hardlinks || a.Locked != 0 || a.Hardlinked != 1 || a.Missing.Songs != 2 {
+		t.Fatalf("%+v", a)
+	}
+	e.write(Missing, "One")
+	e.work()
+	e.is("One", Written, "")
+	e.has("One/2.flac", "GENRE", "Rock")
+}

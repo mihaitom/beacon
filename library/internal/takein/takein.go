@@ -28,7 +28,6 @@ import (
 	"time"
 
 	_ "golang.org/x/image/webp"
-	"golang.org/x/sys/unix"
 
 	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/naming"
@@ -114,7 +113,7 @@ func (r *Refusal) Error() string { return r.Why }
 // Why a download is not started.
 var (
 	ErrReadOnly   = errors.New("the library is read-only")
-	ErrNoSpace    = errors.New("not enough space")
+	ErrNoSpace    = ondisk.ErrNoSpace
 	ErrOutOfReach = errors.New("the library's folder is out of reach")
 )
 
@@ -563,7 +562,7 @@ func (j *Job) one(ctx context.Context, d *Download, index *store.TakeInIndex, so
 		return there, ""
 	}
 	tmp := filepath.Join(root, Folder, store.NewID()+"."+suffix)
-	if err := os.MkdirAll(filepath.Dir(tmp), 0o755); err != nil {
+	if err := fsmove.MakeDirs(filepath.Dir(tmp)); err != nil {
 		return failed, WhyWrite
 	}
 	defer os.Remove(tmp)
@@ -696,7 +695,7 @@ func (j *Job) place(d *Download, index *store.TakeInIndex, song store.TakeInSong
 		return "", WhyWrite, err
 	}
 	final = tags.NFC(filepath.ToSlash(final))
-	if err := fsmove.NoReplace(tmp, dst); err != nil {
+	if err := fsmove.Place(tmp, dst); err != nil {
 		return "", WhyWrite, err
 	}
 	index.Add(d.server, song.Ref, own, final)
@@ -744,7 +743,7 @@ func (j *Job) cover(ctx context.Context, d *Download, song store.TakeInSong, roo
 	}
 	if err == nil {
 		// Another song of the album may have brought one meanwhile: kept.
-		err = fsmove.NoReplace(tmp, filepath.Join(dir, "cover"+ext))
+		err = fsmove.Place(tmp, filepath.Join(dir, "cover"+ext))
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
@@ -858,10 +857,4 @@ func firstInt(values ...int) int {
 }
 
 // FreeSpace are the bytes left where root lies.
-func FreeSpace(root string) (uint64, error) {
-	var st unix.Statfs_t
-	if err := unix.Statfs(root, &st); err != nil {
-		return 0, err
-	}
-	return st.Bavail * uint64(st.Bsize), nil
-}
+func FreeSpace(root string) (uint64, error) { return ondisk.Free(root) }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mihaitom/beacon/library/internal/tagbulk"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
 )
 
@@ -445,5 +447,49 @@ func TestOnlyMusicThatCameLaterIsNewOnceThroughAndStepsAreSkipped(t *testing.T) 
 	}
 	if code, _ := e.do("POST", "/tagging/steps", credentials(admin, adminPw), `{"step": "none", "skip": true}`); code != http.StatusBadRequest {
 		t.Errorf("no such step: %d", code)
+	}
+}
+
+// TestNamesAreCountedAfterARunNotDuringIt: each album written would have the
+// whole library looked at once more.
+func TestNamesAreCountedAfterARunNotDuringIt(t *testing.T) {
+	e := newEnv(t)
+	e.exec(`UPDATE library SET path_pattern = '{album}/{title}'`)
+	as := credentials(admin, adminPw)
+	ctx, stop := context.WithCancel(context.Background())
+	over := make(chan struct{})
+	go func() { e.own.bulk.Run(ctx); close(over) }()
+	defer func() { stop(); <-over }()
+	if code, out := e.do("POST", "/tagging/bulk/search", as, `{"lacks": "year"}`); code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	id := e.bulk(tagbulk.RunReady)["albums"].([]any)[0].(map[string]any)["id"].(string)
+	e.names()
+	counted := func() time.Time {
+		e.own.names.mu.Lock()
+		defer e.own.names.mu.Unlock()
+		return e.own.names.at
+	}
+	before := counted()
+
+	e.busy.Store(true) // the run waits for its turn
+	if code, out := e.do("POST", "/tagging/bulk/write", as, `{"albums": ["`+id+`"], "mode": "missing"}`); code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	e.exec(`UPDATE song SET updated_at = updated_at + 1`)
+	for range 5 {
+		if names := e.steps("GET", "", "")["names"].(map[string]any); names["counting"] != true {
+			t.Fatalf("%v", names)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if at := counted(); at != before {
+		t.Error("counted while the run was writing")
+	}
+	e.busy.Store(false)
+	e.bulk(tagbulk.RunReady)
+	e.names()
+	if counted() == before {
+		t.Error("not counted after")
 	}
 }

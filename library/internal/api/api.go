@@ -265,6 +265,7 @@ func (s *Server) routes() map[string]route {
 		"POST /tagging/bulk/resume":     {adminOnly, s.bulkResume},
 		"POST /tagging/bulk/write":      {adminOnly, s.bulkWrite},
 		"POST /tagging/bulk/undo":       {adminOnly, s.bulkUndo},
+		"POST /tagging/bulk/hardlinks":  {adminOnly, s.bulkHardlinks},
 		"POST /tagging/bulk/done":       {adminOnly, s.bulkDone},
 		"POST /tagging/bulk/split":      {adminOnly, s.bulkSplit},
 		"GET /tagging/bulk/albums/{id}": {adminOnly, s.bulkAlbum},

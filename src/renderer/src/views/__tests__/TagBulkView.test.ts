@@ -12,6 +12,7 @@ import { bulkAlbum, bulkRun, effect } from '@/services/connect/__tests__/bulkFix
 import { getBulkRelease, type BulkAlbum, type BulkRun } from '@/services/connect/tagBulk'
 import { useAuthStore } from '@/stores/auth'
 import { useTagBulkStore } from '@/stores/tagBulk'
+import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import TagBulkRow from '@/components/tools/TagBulkRow.vue'
 import { useLibraryStore } from '@/stores/library'
 import TagBulkView from '../TagBulkView.vue'
@@ -34,6 +35,7 @@ const calls = {
   discard: vi.fn(),
   stop: vi.fn(),
   resume: vi.fn(),
+  setHardlinks: vi.fn(),
 }
 
 async function show(albums: BulkAlbum[], change: Partial<BulkRun> = {}, query = '') {
@@ -131,6 +133,15 @@ describe('writing', () => {
     expect(document.body.textContent).toContain(many('areIncomplete', 1))
     await click(t('importing.go'))
     expect(calls.write).toHaveBeenCalledWith(['a'], 'missing')
+  })
+
+  it('offers to write files with a second name, where there are any left to write', async () => {
+    await show([bulkAlbum('a', { hardlinked: 2 }), bulkAlbum('b', { state: 'written' })])
+    await wrapper.find('.tag-hardlinks input').setValue(true)
+    expect(calls.setHardlinks).toHaveBeenCalledWith(true)
+    wrapper.unmount()
+    await show([bulkAlbum('a'), bulkAlbum('b', { state: 'written', hardlinked: 2 })])
+    expect(wrapper.find('.tag-hardlinks').exists()).toBe(false)
   })
 
   it('writes nothing when that is called off', async () => {
@@ -376,6 +387,15 @@ describe('parts of one album', () => {
     expect(wrapper.text()).toContain(t('importing.akin', { name: 'Other' }))
     expect(wrapper.text()).toContain(many('beside', 1))
   })
+})
+
+it('opens the menu of an album on a right click', async () => {
+  await show([bulkAlbum('a')])
+  const menu = wrapper.findComponent(LibraryItemMenu)
+  const openAlbum = vi.spyOn(menu.vm as InstanceType<typeof LibraryItemMenu>, 'openAlbum')
+  openAlbum.mockResolvedValue(undefined as never)
+  await wrapper.findComponent(TagBulkRow).trigger('contextmenu')
+  expect(openAlbum).toHaveBeenCalledWith(expect.anything(), 'a')
 })
 
 it('keeps the group in the address, for coming back', async () => {

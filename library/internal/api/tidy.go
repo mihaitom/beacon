@@ -226,7 +226,8 @@ func (s *Server) tidyNames(ctx context.Context, through int64) (TidyNames, []str
 	if err != nil {
 		return TidyNames{}, nil, err
 	}
-	writing := s.changing.Load() > 0
+	// A run over many albums changes the state with each: one look after it.
+	writing := s.changing.Load() > 0 || s.runsWriting()
 
 	n := &s.names
 	n.mu.Lock()
@@ -245,6 +246,10 @@ func (s *Server) tidyNames(ctx context.Context, through int64) (TidyNames, []str
 	var albums []string
 	out.Fresh, albums, err = s.store.FreshSongs(ctx, open, through)
 	return out, albums, err
+}
+
+func (s *Server) runsWriting() bool {
+	return s.bulk != nil && s.bulk.Writing() || s.sorting != nil && s.sorting.Writing()
 }
 
 func (s *Server) countNames(state string) {

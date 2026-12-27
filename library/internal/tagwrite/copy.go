@@ -21,6 +21,10 @@ var rename = fsmove.Rename
 // system that loses part of it.
 var closeCopy = (*os.File).Close
 
+// removeFile removes a file. A test puts a stand-in for a file system that
+// refuses while the file is in use.
+var removeFile = os.Remove
+
 func checkLength(path string, want int64) error {
 	fi, err := os.Lstat(path)
 	if err != nil {
@@ -131,18 +135,18 @@ func (c *Copy) Swap(ctx context.Context, expect Expect) error {
 		return errors.Join(err, c.drop(ctx))
 	}
 	syncDir(dir)
-	if rmErr := os.Remove(backup); rmErr != nil {
-		// Written; the entry stays so the next start clears the backup.
-		return nil
+	if err := removeFile(backup); err != nil {
+		// Written; the entry stays so that the backup is cleared later.
+		return c.j.Settled(ctx, c.id)
 	}
 	return c.j.Done(ctx, c.id)
 }
 
-// drop removes the copy and its entry. One that cannot be removed keeps
-// the entry, so the next start clears it.
+// drop removes the copy and its entry, with the original in its place. One
+// that cannot be removed keeps the entry, so it is cleared later.
 func (c *Copy) drop(ctx context.Context) error {
-	if err := os.Remove(c.temp); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	if err := removeFile(c.temp); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return errors.Join(err, c.j.Settled(ctx, c.id))
 	}
 	return c.j.Done(ctx, c.id)
 }

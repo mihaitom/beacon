@@ -116,7 +116,16 @@ func (s *Server) sortingResume(r *http.Request, _ *caller) (any, error) {
 }
 
 func (s *Server) sortingWrite(r *http.Request, _ *caller) (any, error) {
-	return s.sortingAnswer(r, s.sorting.Write(r.Context()))
+	var req struct {
+		Hardlinks bool `json:"hardlinks"`
+	}
+	// An app from before there was a choice sends nothing.
+	if r.ContentLength != 0 {
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+	}
+	return s.sortingAnswer(r, s.sorting.Write(r.Context(), req.Hardlinks))
 }
 
 func (s *Server) sortingUndo(r *http.Request, _ *caller) (any, error) {

@@ -29,10 +29,16 @@ func (j WriteJournal) Done(ctx context.Context, id int64) error {
 	return err
 }
 
+// Settled marks a write of which only leftovers are to be cleared away.
+func (j WriteJournal) Settled(ctx context.Context, id int64) error {
+	_, err := j.s.db.ExecContext(ctx, `UPDATE write_journal SET settled = 1 WHERE id = ?`, id)
+	return err
+}
+
 // Pending lists the writes a crash interrupted.
 func (j WriteJournal) Pending(ctx context.Context) ([]tagwrite.JournalEntry, error) {
 	rows, err := j.s.db.QueryContext(ctx,
-		`SELECT id, path, runs, temp_path FROM write_journal ORDER BY id`)
+		`SELECT id, path, runs, temp_path, settled FROM write_journal ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +47,7 @@ func (j WriteJournal) Pending(ctx context.Context) ([]tagwrite.JournalEntry, err
 	for rows.Next() {
 		var e tagwrite.JournalEntry
 		var runs []byte
-		if err := rows.Scan(&e.ID, &e.Path, &runs, &e.Temp); err != nil {
+		if err := rows.Scan(&e.ID, &e.Path, &runs, &e.Temp, &e.Settled); err != nil {
 			return nil, err
 		}
 		if e.Runs, err = tagwrite.DecodeRuns(runs); err != nil {

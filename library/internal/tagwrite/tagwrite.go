@@ -103,6 +103,10 @@ type JournalEntry struct {
 	Runs []Run
 	// Temp is the copy's path, for a write by rename.
 	Temp string
+	// Settled: the file under Path is the one it is to be. What is left of
+	// the write beside it may only be cleared away: the name may be free by
+	// now because the file was renamed or deleted.
+	Settled bool
 }
 
 // Run is one stretch of a file written in place.
@@ -116,6 +120,8 @@ type Run struct {
 type Journal interface {
 	Begin(ctx context.Context, e JournalEntry) (int64, error)
 	Done(ctx context.Context, id int64) error
+	// Settled marks an entry as JournalEntry.Settled.
+	Settled(ctx context.Context, id int64) error
 	Pending(ctx context.Context) ([]JournalEntry, error)
 }
 
@@ -393,12 +399,12 @@ func ReadOnly(root string) (bool, error) {
 	return unix.Access(root, unix.W_OK) == unix.EROFS, nil
 }
 
-// Recover finishes what a crash interrupted, at start-up and before
-// measuring: a write in place cut short has its old bytes put back (one
-// that got through is kept), and a copy that never replaced its original
-// is removed. roots are the libraries' folders: a write in one that is out
-// of reach (ondisk.Reachable) stays in the journal, as its file is not
-// known to be gone.
+// Recover finishes what a crash interrupted, at start-up, every hour and
+// before measuring, with nothing else writing: a write in place cut short
+// has its old bytes put back (one that got through is kept), and a copy
+// that never replaced its original is removed. roots are the libraries'
+// folders: a write in one that is out of reach (ondisk.Reachable) stays in
+// the journal, as its file is not known to be gone.
 func Recover(ctx context.Context, j Journal, roots []string) error {
 	entries, err := j.Pending(ctx)
 	if err != nil {
@@ -406,7 +412,11 @@ func Recover(ctx context.Context, j Journal, roots []string) error {
 	}
 	var errs []error
 	for _, e := range entries {
-		if err := recoverOne(e, roots); err != nil {
+		settled, err := recoverOne(e, roots)
+		if err != nil {
+			if settled && !e.Settled {
+				err = errors.Join(err, j.Settled(ctx, e.ID))
+			}
 			errs = append(errs, fmt.Errorf("%s: %w", e.Path, err))
 			continue
 		}
@@ -417,10 +427,31 @@ func Recover(ctx context.Context, j Journal, roots []string) error {
 	return errors.Join(errs...)
 }
 
-func recoverOne(e JournalEntry, roots []string) error {
+// recoverOne answers beside an error whether the file itself is settled.
+func recoverOne(e JournalEntry, roots []string) (settled bool, err error) {
+	if e.Settled {
+		if err := clearLeftovers(e.Temp); err != nil {
+			return true, err
+		}
+		return true, outOfReach(e.Path, roots)
+	}
 	if e.Temp != "" {
 		return recoverCopy(e.Path, e.Temp, roots)
 	}
+	return false, recoverInPlace(e, roots)
+}
+
+func clearLeftovers(temp string) error {
+	var errs []error
+	for _, leftover := range []string{backupOf(temp), temp} {
+		if err := removeFile(leftover); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func recoverInPlace(e JournalEntry, roots []string) error {
 	f, err := os.OpenFile(e.Path, os.O_RDWR, 0)
 	if errors.Is(err, os.ErrNotExist) {
 		return outOfReach(e.Path, roots)
@@ -460,33 +491,25 @@ func recoverOne(e JournalEntry, roots []string) error {
 // copy, and the other goes. With the name free the original waits as the
 // backup, or, from a version of Beacon that renamed onto the name, only
 // the copy is left: either takes the name back.
-func recoverCopy(path, temp string, roots []string) error {
+func recoverCopy(path, temp string, roots []string) (settled bool, err error) {
 	backup := backupOf(temp)
 	if _, err := os.Lstat(path); err == nil {
-		for _, leftover := range []string{backup, temp} {
-			if err := os.Remove(leftover); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-		}
-		return nil
+		return true, clearLeftovers(temp)
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
 	for _, whole := range []string{backup, temp} {
 		err := rename(whole, path)
 		if err == nil {
 			syncDir(filepath.Dir(path))
-			// A copy left behind keeps the entry, so the next start clears it.
-			if err := os.Remove(temp); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			return nil
+			// A copy left behind keeps the entry, so the next time clears it.
+			return true, clearLeftovers(temp)
 		}
 		if !errors.Is(err, os.ErrNotExist) {
-			return err
+			return false, err
 		}
 	}
-	return outOfReach(path, roots) // or neither is there: the file went some other way
+	return false, outOfReach(path, roots) // or neither is there: the file went some other way
 }
 
 // outOfReach is ondisk.ErrOutOfReach for a file missing in a library

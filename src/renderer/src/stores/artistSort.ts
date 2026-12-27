@@ -17,6 +17,7 @@ import {
   type SortSong,
 } from '@/services/connect/artistSort'
 import { isBackingOff } from '@/services/connect/pollGate'
+import { isMoving } from '@/services/library/artistSorting'
 import { useTaggingStore } from './tagging'
 
 export const POLL_MS = 2_000
@@ -112,8 +113,10 @@ export const useArtistSortStore = defineStore('artistSort', {
       const ended = songs.filter(({ id }) => underway.has(id))
       underway = new Set()
       const count = (what: SortSong['state']): number =>
-        ended.filter(({ state }) => state === what).length
-      const [written, undone, failed] = [count('written'), count('undone'), count('failed')]
+        ended.filter(({ state, error }) => state === what && !error).length
+      const [written, undone] = [count('written'), count('undone')]
+      // One that could not be taken back is still written, with an error.
+      const failed = ended.filter(({ state, error }) => state === 'failed' || error).length
       if (!written && !undone && !failed) return
       // Also when all failed: some files may have been written by then.
       useTaggingStore().refresh({})
@@ -122,7 +125,7 @@ export const useArtistSortStore = defineStore('artistSort', {
         ...(failed ? [counted('notWritten', failed)] : []),
       ]
       emitter.emit('toast', [
-        failed ? (written ? 'information' : 'error') : 'success',
+        failed ? (written || undone ? 'information' : 'error') : 'success',
         words[0]!,
         words[1] ?? '',
       ])
@@ -154,11 +157,23 @@ export const useArtistSortStore = defineStore('artistSort', {
     resume(): Promise<void> {
       return this.change(() => resumeSort(this.run?.rev))
     },
-    write(): Promise<void> {
-      return this.change(() => writeSort(this.run?.rev))
+    write(hardlinks = false): Promise<void> {
+      return this.follow(isMoving, () => writeSort(hardlinks, this.run?.rev))
     },
     undo(): Promise<void> {
-      return this.change(() => undoSort(this.run?.rev))
+      return this.follow(
+        ({ state, changeId }) => state === 'written' && !!changeId,
+        () => undoSort(this.run?.rev),
+      )
+    },
+    /** Few enough songs can be through by the time it is answered. */
+    follow(which: (song: SortSong) => boolean, call: () => Promise<SortRun | null>): Promise<void> {
+      const songs = (this.run?.songs ?? []).filter(which)
+      return this.change(async () => {
+        const run = await call()
+        for (const { id } of songs) underway.add(id)
+        return run
+      })
     },
     discard(): Promise<void> {
       return this.change(async () => {

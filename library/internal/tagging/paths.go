@@ -64,6 +64,10 @@ type FileMove struct {
 	// album is a song's. with is the song or folder a file beside it moves
 	// with: it stays when nothing of that could be moved.
 	album, with string
+	// aside: only out of the way, under a name of its own, until the file it
+	// swaps places with has moved. origin is where such a one was before.
+	aside  bool
+	origin string
 }
 
 // Stays is a file the pattern has another place for that is not moved.
@@ -72,6 +76,8 @@ type Stays struct{ Path, Reason, Detail string }
 // PathPlan is what a renaming would do.
 type PathPlan struct {
 	Moves []FileMove
+	// steps are Moves as they are made, with those out of the way.
+	steps []FileMove
 	Stays []Stays
 	// Right are the songs that are where they belong.
 	Right int
@@ -113,6 +119,7 @@ func (j *Job) PreviewPaths(ctx context.Context, n Naming) (PathPlan, error) {
 			return PathPlan{}, err
 		}
 		plan.Moves = append(plan.Moves, p.Moves...)
+		plan.steps = append(plan.steps, p.steps...)
 		plan.Stays = append(plan.Stays, p.Stays...)
 		plan.Right += p.Right
 		plan.Fits = append(plan.Fits, p.Fits...)
@@ -146,7 +153,7 @@ func (j *Job) MovePaths(ctx, asked context.Context, guard Guard, n Naming) (stri
 			if err == nil && plan.Token != n.Token {
 				err = tagwrite.ErrChanged
 			}
-			return j.moving(ctx, c, plan.Moves, err)
+			return j.moving(ctx, c, plan.steps, err)
 		})
 }
 
@@ -293,6 +300,8 @@ func shutOut(pattern naming.Pattern, songs, all []store.NamedSong) map[string]bo
 type wish struct {
 	song store.NamedSong
 	to   string
+	// origin is where a song that stepped aside was.
+	origin string
 }
 
 // bestFirst has the better file of several with one place try first, as
@@ -377,10 +386,22 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 		case p.tree.device(path.Dir(s.Path)) != p.tree.device(path.Dir(to)):
 			p.stay(s.Path, StaysDisk, "")
 		default:
-			waiting = append(waiting, wish{s, to})
+			waiting = append(waiting, wish{song: s, to: to})
 		}
 	}
 	bestFirst(waiting)
+	place := func(w wish, aside bool) {
+		beside := p.tree.beside(w.song.Path)
+		from, to := stem(w.song.Path), stem(w.to)
+		p.move(FileMove{SongID: w.song.ID, Title: w.song.Title, From: w.song.Path, To: w.to, album: w.song.Album, aside: aside, origin: w.origin})
+		for _, f := range beside {
+			origin := ""
+			if w.origin != "" {
+				origin = stem(w.origin) + strings.TrimPrefix(f, from)
+			}
+			p.moveNamed(f, to+strings.TrimPrefix(f, from), w.song.Path, aside, origin)
+		}
+	}
 	// A place another song is about to leave comes free: go round until
 	// nothing moves any more.
 	for again := true; again; {
@@ -393,15 +414,29 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 				next = append(next, w)
 				continue
 			}
-			beside := p.tree.beside(w.song.Path)
-			from, to := stem(w.song.Path), stem(w.to)
-			p.move(FileMove{SongID: w.song.ID, Title: w.song.Title, From: w.song.Path, To: w.to, album: w.song.Album})
-			for _, f := range beside {
-				p.moveBeside(f, to+strings.TrimPrefix(f, from), w.song.Path)
-			}
+			place(w, false)
 			again = true
 		}
 		waiting = next
+		if again {
+			continue
+		}
+		for _, circle := range p.circles(waiting) {
+			// The first steps aside; then each takes the place of the next.
+			first := circle[0]
+			end := first.to
+			first.to = p.asideName(first.song.Path)
+			place(first, true)
+			for _, w := range slices.Backward(circle[1:]) {
+				place(w, false)
+			}
+			first.origin, first.song.Path, first.to = first.song.Path, first.to, end
+			place(first, false)
+			waiting = slices.DeleteFunc(waiting, func(w wish) bool {
+				return slices.ContainsFunc(circle, func(c wish) bool { return c.song.ID == w.song.ID })
+			})
+			again = true
+		}
 	}
 	for _, w := range waiting {
 		p.stay(w.song.Path, StaysTaken, w.to)
@@ -411,10 +446,89 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 		return PathPlan{}, err
 	}
 	p.besides(right, left)
-	return PathPlan{Moves: p.moves, Stays: p.stays, Right: len(right), Fits: fits, Songs: len(songs)}, nil
+	return PathPlan{Moves: straight(p.moves), steps: p.moves, Stays: p.stays, Right: len(right), Fits: fits, Songs: len(songs)}, nil
 }
 
-func (p *planner) moveBeside(from, to, with string) {
+// circles are the songs of one folder that have each other's places, two or
+// more in a ring: of 1 and 2 with their numbers mixed up neither can go
+// first. Across folders they stay: what belongs to the folders, a cover for
+// one, could not follow them.
+func (p *planner) circles(waiting []wish) [][]wish {
+	at := map[string]int{}
+	for i, w := range waiting {
+		at[strings.ToLower(w.song.Path)] = i
+	}
+	next := func(i int) int {
+		w := waiting[i]
+		if n, there := at[strings.ToLower(w.to)]; there && n != i && path.Dir(w.to) == path.Dir(w.song.Path) && p.onlyIn(w, waiting[n]) {
+			return n
+		}
+		return -1
+	}
+	var out [][]wish
+	seen := make([]int, len(waiting)) // in which walk, from 1
+	for i := range waiting {
+		n := i
+		for ; n >= 0 && seen[n] == 0; n = next(n) {
+			seen[n] = i + 1
+		}
+		if n < 0 || seen[n] != i+1 {
+			continue
+		}
+		circle := []wish{waiting[n]}
+		for m := next(n); m != n; m = next(m) {
+			circle = append(circle, waiting[m])
+		}
+		out = append(out, circle)
+	}
+	return out
+}
+
+// onlyIn: nothing is in the way of w but the other song.
+func (p *planner) onlyIn(w, other wish) bool {
+	if id := p.at[w.to]; id != "" && id != other.song.ID {
+		return false
+	}
+	for name := range p.tree.list(path.Dir(w.to)) {
+		at := path.Join(path.Dir(w.to), name)
+		if strings.EqualFold(name, path.Base(w.to)) && at != other.song.Path && at != w.song.Path {
+			return false
+		}
+	}
+	return true
+}
+
+// asideName is a free one beside a song, and one that can be read: should
+// the renaming stop just then, the song is in the library under it.
+func (p *planner) asideName(song string) string {
+	for i := 1; ; i++ {
+		to := path.Join(path.Dir(song), fmt.Sprintf("beacon-swap-%d%s", i, path.Ext(song)))
+		if p.free(to, song) && len(p.tree.beside(to)) == 0 {
+			return to
+		}
+	}
+}
+
+// straight are the moves without the steps aside: from where each file was.
+func straight(steps []FileMove) []FileMove {
+	if !slices.ContainsFunc(steps, func(m FileMove) bool { return m.aside }) {
+		return steps
+	}
+	var out []FileMove
+	for _, m := range steps {
+		if m.origin != "" {
+			m.From, m.origin = m.origin, ""
+		}
+		if !m.aside {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func (p *planner) moveBeside(from, to, with string) { p.moveNamed(from, to, with, false, "") }
+
+func (p *planner) moveNamed(from, to, with string, aside bool, origin string) {
 	to = p.tree.spelled(to)
 	if from == to {
 		return
@@ -426,7 +540,7 @@ func (p *planner) moveBeside(from, to, with string) {
 		p.stay(from, StaysTaken, to)
 		return
 	}
-	p.move(FileMove{Title: path.Base(from), From: from, To: to, with: with})
+	p.move(FileMove{Title: path.Base(cmp.Or(origin, from)), From: from, To: to, with: with, aside: aside, origin: origin})
 }
 
 // besides plans what is beside the songs, once their own moves are: what an
@@ -546,7 +660,7 @@ func (p *planner) leftBehind(right []string, left []store.LeftBehind, goes map[s
 	}
 	for _, m := range p.moves {
 		if m.SongID != "" {
-			songs[stem(m.From)] = stem(m.To)
+			songs[stem(cmp.Or(m.origin, m.From))] = stem(m.To)
 		}
 	}
 	stays := map[string]bool{}
@@ -908,7 +1022,7 @@ func (n *newPlaces) move(from, to string) error {
 	if fi, err := os.Stat(filepath.Dir(src)); err == nil {
 		mode = fi.Mode().Perm() | 0o700
 	}
-	if err := makeDirs(filepath.Dir(dst), mode); err != nil {
+	if err := fsmove.MakeDirsAs(filepath.Dir(dst), mode); err != nil {
 		return err
 	}
 	if fsmove.CaseOnly(src, dst) {
@@ -919,26 +1033,6 @@ func (n *newPlaces) move(from, to string) error {
 
 func ascii(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return r >= utf8.RuneSelf })
-}
-
-func makeDirs(dir string, mode os.FileMode) error {
-	if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
-		return nil
-	}
-	if err := makeDirs(filepath.Dir(dir), mode); err != nil {
-		return err
-	}
-	if err := os.Mkdir(dir, mode); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return nil // made meanwhile, or a file, which the rename says
-		}
-		return err
-	}
-	// The umask took bits away. A share that keeps none refuses: fine.
-	if fi, err := os.Stat(dir); err == nil && fi.Mode().Perm() != mode {
-		_ = os.Chmod(dir, fi.Mode()&^os.ModePerm|mode)
-	}
-	return nil
 }
 
 // RemoveEmpty removes folders nothing is left in, for whoever moved files out

@@ -114,13 +114,7 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 			return ErrNothing
 		}
 	}
-	size := int64(0)
-	for _, s := range p.songs {
-		size += s.size
-	}
-	if free, err := j.free(t.Library.Path); err == nil && !takein.Fits(free, size) {
-		return takein.ErrNoSpace
-	}
+	free, freeErr := j.free(t.Library.Path)
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := j.albums[t.ID]
@@ -129,6 +123,15 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 	}
 	if now.State == Queued || now.State == Taking {
 		return ErrBusy
+	}
+	size := p.size()
+	for _, waits := range j.queue {
+		if waits.lib.ID == p.lib.ID {
+			size += waits.size()
+		}
+	}
+	if freeErr == nil && !takein.Fits(free, size) {
+		return takein.ErrNoSpace
 	}
 	if !j.takingLocked() {
 		j.through, j.inLine, j.unsaid, j.halted, j.taking = 0, 0, 0, false, time.Now()
@@ -141,6 +144,15 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 	j.queue = append(j.queue, p)
 	wake(j.takeNow)
 	return nil
+}
+
+// size is what its songs take on the disk.
+func (p plan) size() int64 {
+	size := int64(0)
+	for _, s := range p.songs {
+		size += s.size
+	}
+	return size
 }
 
 func (j *Job) planned(t Take, a *Album) (plan, error) {
@@ -423,7 +435,11 @@ func (j *Job) takeIn(ctx context.Context, p plan) (Taken, error) {
 	if ro, err := tagwrite.ReadOnly(root); err != nil || ro {
 		return Taken{}, tagwrite.ErrReadOnly
 	}
-	if err := os.MkdirAll(filepath.Join(root, Folder), 0o755); err != nil {
+	// Before the first song is copied: there may be less than when it was asked.
+	if free, err := j.free(root); err == nil && !takein.Fits(free, p.size()) {
+		return Taken{}, takein.ErrNoSpace
+	}
+	if err := fsmove.MakeDirs(filepath.Join(root, Folder)); err != nil {
 		return Taken{}, err
 	}
 	var items []item
@@ -651,6 +667,7 @@ type noJournal struct{}
 
 func (noJournal) Begin(context.Context, tagwrite.JournalEntry) (int64, error) { return 0, nil }
 func (noJournal) Done(context.Context, int64) error                           { return nil }
+func (noJournal) Settled(context.Context, int64) error                        { return nil }
 func (noJournal) Pending(context.Context) ([]tagwrite.JournalEntry, error)    { return nil, nil }
 
 // ready copies a song into Folder and writes its tags there.
@@ -1131,7 +1148,7 @@ func (j *Job) placeOne(ctx context.Context, lib store.Library, it *item) error {
 				return err
 			}
 		}
-		err = fsmove.NoReplace(it.tmp, dst)
+		err = fsmove.Place(it.tmp, dst)
 		if err == nil {
 			return nil
 		}

@@ -557,7 +557,7 @@ func TestAFileChangedDuringTheWritingEndsTheChangeThere(t *testing.T) {
 	if err := taglib.WriteTags(last, map[string][]string{"COMMENT": {"theirs"}}, 0); err != nil {
 		t.Fatal(err)
 	}
-	written, failure := e.job.commit(e.ctx, "x", steps, prepared, nil, false)
+	written, failure := e.job.commit(e.ctx, "x", steps, prepared, nil, manner{})
 	if written != 1 || !errors.Is(failure, tagwrite.ErrChanged) {
 		t.Errorf("%d written, %v", written, failure)
 	}
@@ -651,7 +651,7 @@ func TestAFoldersImageIsCheckedBeforeAnySongIsWritten(t *testing.T) {
 		t.Fatal(images, err)
 	}
 	e.store.BeginTagChange(e.ctx, store.TagChange{ID: "x", Kind: store.TagSave})
-	e.job.write(e.ctx, "x", steps, images, false, false)
+	e.job.write(e.ctx, "x", steps, images, manner{})
 	if c, _ := e.store.TagChangeByID(e.ctx, "x"); c.State != store.TagFailed || c.Error != KeyHardlinked {
 		t.Errorf("%+v", c)
 	}
@@ -683,7 +683,7 @@ func TestAnUndoThatGotHalfwayCanBeTriedAgain(t *testing.T) {
 	// Only one of the three gets written before it stops.
 	half := store.TagChange{ID: "half", Kind: store.TagUndo, TargetID: saved.ID}
 	e.store.BeginTagChange(e.ctx, half)
-	e.job.write(e.ctx, half.ID, steps[:1], images, true, false)
+	e.job.write(e.ctx, half.ID, steps[:1], images, manner{hardlinks: true})
 	e.store.EndTagChange(e.ctx, half.ID, store.TagPartial, KeyInterrupted, "")
 	if c, _ := e.store.TagChangeByID(e.ctx, saved.ID); c.Undone {
 		// write() ended it as done; set back as a stop would have left it.

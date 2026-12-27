@@ -322,6 +322,16 @@ describe('SortArtistView', () => {
     expect(calls.write).toHaveBeenCalledOnce()
   })
 
+  it('writes files with a second name once that is allowed', async () => {
+    const failed = { state: 'failed' as const, error: 'locked', detail: 'hardlinked' }
+    await show(sortRun([song('Crazy', failed), song('Strange')]))
+    expect(wrapper.text()).toContain(t('tagging.locked.hardlinked'))
+    await wrapper.find('.tag-hardlinks input').setValue(true)
+    await click(many('write', 2))
+    await click(t('tools.sort.ask.writeYes'))
+    expect(calls.write).toHaveBeenCalledWith(true)
+  })
+
   it('takes another version only when told to', async () => {
     const maybe = target('Homework', { length: 427 })
     await show(sortRun([song('Around', { why: 'best', to: undefined, maybe })]))

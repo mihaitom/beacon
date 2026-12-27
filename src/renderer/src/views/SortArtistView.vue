@@ -248,6 +248,8 @@
         </template>
       </template>
 
+      <tag-hardlinks v-if="hardlinked && !writing" v-model="hardlinks" :count="hardlinked" />
+
       <footer v-if="run && placed" class="sort-artist__foot">
         <p class="text-body-medium sort-artist__say" role="status">
           {{ sum }}
@@ -311,6 +313,7 @@
 import AskDialog from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
+import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
 import SortAlbumRow from '@/components/tools/SortAlbumRow.vue'
 import SortSongRow from '@/components/tools/SortSongRow.vue'
 import ToolProgress from '@/components/tools/ToolProgress.vue'
@@ -354,7 +357,15 @@ const OWN_ERRORS: readonly string[] = [
  * left at any time. */
 export default {
   name: 'SortArtistView',
-  components: { AskDialog, EmptyState, SegmentedControl, SortAlbumRow, SortSongRow, ToolProgress },
+  components: {
+    AskDialog,
+    EmptyState,
+    SegmentedControl,
+    SortAlbumRow,
+    SortSongRow,
+    TagHardlinks,
+    ToolProgress,
+  },
   data() {
     return {
       draft: { ...DEFAULTS },
@@ -366,6 +377,7 @@ export default {
       limit: STEP,
       step: STEP,
       sending: false,
+      hardlinks: false,
       failure: '',
     }
   },
@@ -522,6 +534,13 @@ export default {
       const key = `tools.sort.hints.${this.group}`
       return this.$te(key) ? this.$t(key) : ''
     },
+    /** Songs left where they are as their file has a second name. */
+    hardlinked(): number {
+      return this.grouped.failed.filter(
+        ({ error, detail }) =>
+          error === 'hardlinked' || (error === 'locked' && detail === 'hardlinked'),
+      ).length
+    },
     moving(): number {
       return (this.run?.songs ?? []).filter(isMoving).length
     },
@@ -555,6 +574,7 @@ export default {
   watch: {
     artistId(): void {
       this.draft = { ...DEFAULTS }
+      this.hardlinks = false
       this.picked = null
       this.failure = ''
     },
@@ -648,7 +668,8 @@ export default {
         await this.choose(songs, 'take')
     },
     async write(): Promise<void> {
-      if (await this.asked('write', this.moving)) await this.act(() => this.store.write())
+      if (await this.asked('write', this.moving))
+        await this.act(() => this.store.write(this.hardlinks))
     },
     async undo(): Promise<void> {
       if (await this.asked('undo', this.undoable)) await this.act(() => this.store.undo())
@@ -664,6 +685,8 @@ export default {
     },
     refusalOf({ state, error, detail }: SortSong): string {
       if (!error || (state !== 'failed' && state !== 'written')) return ''
+      const lock = `tagging.locked.${detail}`
+      if (error === 'locked' && detail && this.$te(lock)) return this.$t(lock)
       if (OWN_ERRORS.includes(error)) return this.$t(`tools.sort.errors.${error}`)
       return describeTagRefusal(error, detail, this.$t)
     },

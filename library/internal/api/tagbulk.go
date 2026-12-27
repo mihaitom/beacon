@@ -96,6 +96,17 @@ func (s *Server) bulkWrite(r *http.Request, _ *caller) (any, error) {
 	return s.bulkAnswer(r, "", s.bulk.Write(r.Context(), req.Albums, req.Mode))
 }
 
+// bulkHardlinks says whether the run writes files with a second name too.
+func (s *Server) bulkHardlinks(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		On bool `json:"on"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	return s.bulkAnswer(r, "", s.bulk.SetHardlinks(r.Context(), req.On))
+}
+
 func (s *Server) bulkUndo(r *http.Request, _ *caller) (any, error) {
 	return s.bulkAnswer(r, "", s.bulk.Undo(r.Context()))
 }

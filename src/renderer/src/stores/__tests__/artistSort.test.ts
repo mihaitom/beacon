@@ -2,7 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { emitter } from '@/emitter'
-import { getSortRun, writeSort, type SortRun, type SortSong } from '@/services/connect/artistSort'
+import {
+  getSortRun,
+  undoSort,
+  writeSort,
+  type SortRun,
+  type SortSong,
+} from '@/services/connect/artistSort'
 import {
   isMoving,
   sortAlbums,
@@ -13,7 +19,11 @@ import {
 import { useTaggingStore } from '@/stores/tagging'
 import { POLL_MS, useArtistSortStore } from '../artistSort'
 
-vi.mock('@/services/connect/artistSort', () => ({ getSortRun: vi.fn(), writeSort: vi.fn() }))
+vi.mock('@/services/connect/artistSort', () => ({
+  getSortRun: vi.fn(),
+  undoSort: vi.fn(),
+  writeSort: vi.fn(),
+}))
 
 const song = (id: string, more: Partial<SortSong> = {}): SortSong =>
   ({ id, title: id, artist: 'X', why: 'best', choice: '', state: '', ...more }) as SortSong
@@ -69,6 +79,29 @@ describe('the sorting of an artist', () => {
     await vi.advanceTimersByTimeAsync(POLL_MS)
     expect(refresh).toHaveBeenCalledOnce()
     expect(toasts).toHaveLength(1)
+  })
+
+  it('tells of a writing that was over before it was looked at', async () => {
+    const store = useArtistSortStore()
+    store.run = run([song('a', { why: 'moves' }), song('b')])
+    vi.mocked(writeSort).mockResolvedValue(
+      run([song('a', { why: 'moves', state: 'written', changeId: 'c' }), song('b')]),
+    )
+    await store.write(true)
+    expect(writeSort).toHaveBeenLastCalledWith(true, 'a.1')
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(toasts).toEqual([['success', expect.any(String), '']])
+  })
+
+  it('does not call an undo a failure that left a song out', async () => {
+    const store = useArtistSortStore()
+    const written = { state: 'written', changeId: 'c' } as const
+    store.run = run([song('a', written), song('b', written)])
+    vi.mocked(undoSort).mockResolvedValue(
+      run([song('a', { state: 'undone' }), song('b', { ...written, error: 'denied' })]),
+    )
+    await store.undo()
+    expect(toasts).toEqual([['information', expect.any(String), expect.stringMatching(/./)]])
   })
 
   it('knows a library that cannot sort yet', async () => {

@@ -87,8 +87,10 @@ type Album struct {
 	Missing    Effect            `json:"missing"`
 	All        Effect            `json:"all"`
 	Locked     int               `json:"locked"`
-	Error      string            `json:"error"`
-	Detail     string            `json:"detail"`
+	// Hardlinked files count among Locked unless the run writes them.
+	Hardlinked int    `json:"hardlinked"`
+	Error      string `json:"error"`
+	Detail     string `json:"detail"`
 	// ChangeID is the change that wrote into its files, all or some.
 	ChangeID string `json:"changeId"`
 	// Kept: undone but for values somebody changed since.
@@ -145,6 +147,8 @@ type Run struct {
 	Unreachable bool `json:"unreachable"`
 	// Listen is how it listens to the songs, "" for not at all.
 	Listen string `json:"listen"`
+	// Hardlinks: files with a second name are written too.
+	Hardlinks bool `json:"hardlinks"`
 	// KeyNeeded: it was stopped as AcoustID wants a key first.
 	KeyNeeded bool `json:"keyNeeded"`
 	// Rev names this state. Full is false for only what changed since one.
@@ -462,7 +466,7 @@ func (j *Job) Status(ctx context.Context, since string) (*Run, error) {
 		}
 	}
 	out := &Run{ID: j.run.ID, CreatedAt: j.run.CreatedAt, State: j.state(), Total: len(j.albums),
-		Rev: fmt.Sprintf("%s.%d", j.nonce, j.rev), Full: full, Listen: j.run.Listen, KeyNeeded: j.keyNeeded, Albums: []Album{}}
+		Rev: fmt.Sprintf("%s.%d", j.nonce, j.rev), Full: full, Listen: j.run.Listen, Hardlinks: j.run.Hardlinks, KeyNeeded: j.keyNeeded, Albums: []Album{}}
 	out.Unreachable = j.unreachable && out.State != RunReady && out.State != RunStopped
 	if out.State == RunWriting || out.State == RunUndoing {
 		out.Writing = j.progress
@@ -770,6 +774,47 @@ func (j *Job) setSearching(ctx context.Context, on bool) error {
 	}
 	j.poke()
 	return nil
+}
+
+// SetHardlinks says whether files with a second name are written too. The
+// albums with any are looked at anew, as what a match would do to them is
+// something else now.
+func (j *Job) SetHardlinks(ctx context.Context, on bool) error {
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	if j.Writing() {
+		return ErrBusy
+	}
+	j.mu.Lock()
+	same := j.run == nil || j.run.Hardlinks == on
+	j.mu.Unlock()
+	if same {
+		return nil
+	}
+	if err := j.store.SetBulkHardlinks(ctx, on); err != nil {
+		return err
+	}
+	j.mu.Lock()
+	run := *j.run
+	run.Hardlinks = on
+	j.run = &run
+	j.mu.Unlock()
+	n, err := j.change(ctx, func(a *album) *album {
+		if a.Hardlinked == 0 || a.State != Found && a.retry() != RetryWrite {
+			return nil
+		}
+		return a.anew()
+	})
+	if n == 0 || err != nil {
+		return err
+	}
+	return j.setSearching(ctx, true)
+}
+
+func (j *Job) hardlinks() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.run != nil && j.run.Hardlinks
 }
 
 // Write queues the albums among ids that mode does something to; none is

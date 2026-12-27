@@ -52,7 +52,7 @@ func many(t *testing.T, n int) (*env, *slow) {
 	s := &slow{connect: e.mb, asked: map[string]int{}, arrive: make(chan string, 100), let: make(chan struct{})}
 	e.job.sorter = s
 	e.start("Various Artists", Options{})
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	return e, s
 }
 

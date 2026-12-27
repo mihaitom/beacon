@@ -213,17 +213,9 @@ func run() error {
 		return err
 	}
 
-	// Before the scan, so it reads the files as they are meant to be. A
-	// write in a library out of reach waits for the next measuring.
-	libs, err := st.Libraries(ctx)
-	if err != nil {
-		return err
-	}
-	roots := make([]string, len(libs))
-	for i, l := range libs {
-		roots[i] = l.Path
-	}
-	if err := tagwrite.Recover(ctx, st.Journal(), roots); err != nil {
+	// Before the scan, so it reads the files as they are meant to be. What
+	// cannot be finished now is tried again every hour.
+	if err := finishWrites(ctx, st); err != nil {
 		log.Warn("finishing interrupted tag writes", "err", err)
 	}
 
@@ -411,6 +403,22 @@ func run() error {
 				return errors.Join(f(), held)
 			})
 		})
+	})
+	go every(ctx, recoverEvery, func() {
+		if left, err := writesLeft(ctx, st); err != nil || !left {
+			return
+		}
+		err := dupes.Decide(func() error {
+			return sc.WhileIdle(ctx, func() error {
+				defer rewatch()
+				return measuring.Aside(func() error {
+					return errors.Join(finishWrites(ctx, st), tagJob.Recover(ctx))
+				})
+			})
+		})
+		if err != nil && ctx.Err() == nil {
+			log.Info("interrupted tag writes not finished yet, trying again later", "err", err)
+		}
 	})
 	go every(ctx, scanEvery, unlessMeasuring(measuringNow, func() { sc.Start(ctx) }))
 	backups := &backup.Backups{Dir: data.Backups(), KeyFile: data.Key(), Store: st, Log: logfmt.Named(log, "lib.backup")}
@@ -621,4 +629,32 @@ func modelTotals(st *store.Store) metrics.Totals {
 		}
 		return map[string]int{"media": songs, "album": albums, "artist": artists, "user": len(users)}, nil
 	}
+}
+
+// recoverEvery is how often writes are tried again that could not be
+// finished: a file was in use, or its library out of reach.
+const recoverEvery = time.Hour
+
+// finishWrites finishes or undoes writes into music files that were cut off.
+// Nothing else may be writing.
+func finishWrites(ctx context.Context, st *store.Store) error {
+	libs, err := st.Libraries(ctx)
+	if err != nil {
+		return err
+	}
+	roots := make([]string, len(libs))
+	for i, l := range libs {
+		roots[i] = l.Path
+	}
+	return tagwrite.Recover(ctx, st.Journal(), roots)
+}
+
+// writesLeft: there is something to finish, or a change is being written.
+func writesLeft(ctx context.Context, st *store.Store) (bool, error) {
+	pending, err := st.Journal().Pending(ctx)
+	if err != nil {
+		return false, err
+	}
+	changes, err := st.UnfinishedTagChanges(ctx)
+	return len(pending)+len(changes) > 0, err
 }

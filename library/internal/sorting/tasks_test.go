@@ -41,7 +41,7 @@ func TestTheRunIsATaskWhileItIsWorkedOn(t *testing.T) {
 	e.idle()
 
 	e.busy.Store(true)
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	done := make(chan struct{})
 	go func() { defer close(done); e.job.step(e.ctx) }()
 	for range 2000 {
@@ -69,7 +69,7 @@ func TestSongsThatFailedAreTold(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{Alone: "Single songs"})
 	delete(e.mb.fields, "t1")
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	total := e.task().Total
 	e.work()
 	failed := e.idle()
@@ -111,7 +111,7 @@ func TestAFolderThatIsAwayIsWaitedFor(t *testing.T) {
 	kept := e.root + ".away"
 	e.ok(errors.Join(os.Rename(e.root, kept), os.Mkdir(e.root, 0o755)))
 	back := func() { e.ok(errors.Join(os.Remove(e.root), os.Rename(kept, e.root))) }
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	for range oddTries + 1 {
 		run := e.work()
 		if run.State != Writing || run.Waiting || !run.Unreachable {
@@ -142,7 +142,7 @@ func TestAFolderThatIsAwayIsWaitedFor(t *testing.T) {
 func TestWhatIsNotOverByItselfEndsTheRun(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{})
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	if _, err := e.store.DB().Exec(`ALTER TABLE tag_change RENAME TO gone`); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestWhatIsNotOverByItselfEndsTheRun(t *testing.T) {
 	if _, err := e.store.DB().Exec(`ALTER TABLE gone RENAME TO tag_change`); err != nil {
 		t.Fatal(err)
 	}
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	if run := e.work(); run.song("Crazy").State != Written {
 		t.Error("it cannot be tried again")
 	}
@@ -170,7 +170,7 @@ func TestAnAnswerThatCameIsNotWaitedForWhileItIsWritten(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{})
 	e.mb.err = errors.New("away")
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	e.work()
 	if w := e.task(); w.WaitingFor != task.ForAnswer {
 		t.Fatalf("%+v", w)
@@ -191,7 +191,7 @@ func TestAStoppedRunIsListedUntilTheAlbumAtHandIsDone(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{Alone: "Single songs"})
 	delete(e.mb.fields, "t1")
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	var during task.Task
 	e.job.entered = func() {
 		e.job.entered = nil
@@ -239,7 +239,7 @@ func TestAnOldRunsErrorIsNotTheNewOnes(t *testing.T) {
 func TestAnAlbumIsCountedOnceWhenStoppedWhileRegrouping(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{Alone: "Single songs"})
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	e.job.ungrouped = time.Now().Add(-2 * regroupWithin)
 	var during task.Task
 	entered := 0
@@ -271,7 +271,7 @@ func TestARunThatGotThroughIsTold(t *testing.T) {
 	if all := e.job.Finished(); len(all) != 1 || all[0].Phase != task.Looking || all[0].Name != "Various Artists" || all[0].Total != 2 {
 		t.Fatalf("%+v", all)
 	}
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	e.longAgo()
 	e.work()
 	if all := e.job.Finished(); len(all) != 2 || all[0].Phase != task.Writing || all[0].Total != 2 {
@@ -282,7 +282,7 @@ func TestARunThatGotThroughIsTold(t *testing.T) {
 func TestARunStoppedOrWithFailuresIsNotFinished(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{Alone: "Single songs"})
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	e.longAgo()
 	e.job.step(e.ctx)
 	e.ok(e.job.Stop(e.ctx))
@@ -293,7 +293,7 @@ func TestARunStoppedOrWithFailuresIsNotFinished(t *testing.T) {
 	e = hits(t)
 	e.start("Various Artists", Options{Alone: "Single songs"})
 	delete(e.mb.fields, "t1")
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	e.longAgo()
 	e.work()
 	if all := e.job.Finished(); len(all) != 0 {

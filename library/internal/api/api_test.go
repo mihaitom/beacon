@@ -402,6 +402,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /tagging/bulk/resume":     {adminOnly, fixed("/tagging/bulk/resume", "")},
 		"POST /tagging/bulk/write":      {adminOnly, fixed("/tagging/bulk/write", `{"albums": [], "mode": "missing"}`)},
 		"POST /tagging/bulk/undo":       {adminOnly, fixed("/tagging/bulk/undo", "")},
+		"POST /tagging/bulk/hardlinks":  {adminOnly, fixed("/tagging/bulk/hardlinks", `{"on": false}`)},
 		"POST /tagging/bulk/done":       {adminOnly, fixed("/tagging/bulk/done", `{"albums": []}`)},
 		"POST /tagging/bulk/split":      {adminOnly, func(e *env) (string, string) { return "/tagging/bulk/split", `{"album": "` + e.partsChosen() + `"}` }},
 		"GET /tagging/bulk/albums/{id}": {adminOnly, fixed("/tagging/bulk/albums/x", "")},

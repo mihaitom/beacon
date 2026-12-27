@@ -683,6 +683,7 @@ const REFUSALS = [
   'denied',
   'unreachable',
   'interrupted',
+  'no_space',
   'undone',
   'nothing_left',
   'not_admin',

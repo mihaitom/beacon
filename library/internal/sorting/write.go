@@ -32,6 +32,8 @@ type batch struct {
 	name    string // the album's
 	release string // "" for songs set aside
 	songs   []Song
+	// hardlinks is Run.Hardlinks.
+	hardlinks bool
 	// leaving are songs of the run still to be moved elsewhere.
 	leaving map[string]bool
 }
@@ -50,7 +52,7 @@ func (j *Job) next() *batch {
 		}
 		goal, target := s.goal()
 		if b == nil {
-			b, to = &batch{run: j.run.ID, name: j.run.Options.Alone, leaving: map[string]bool{}}, goal
+			b, to = &batch{run: j.run.ID, name: j.run.Options.Alone, hardlinks: j.run.Hardlinks, leaving: map[string]bool{}}, goal
 			if target != nil {
 				b.name, b.release = target.Album, target.Release
 			}
@@ -195,7 +197,7 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 		switch _, target := s.goal(); {
 		case !ok:
 			refuse(s.ID, Gone, "")
-		case f.Locked != "":
+		case f.Locked != "" && !(b.hardlinks && f.Locked == tagging.LockedHardlinked):
 			refuse(s.ID, KeyLocked, f.Locked)
 		case target != nil:
 			chosen[s.ID] = Chosen{Track: target.Track, Title: s.Title, Duration: s.Duration}
@@ -238,7 +240,8 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	req := tagging.Request{Name: b.name, Confirm: agreed, Later: true, Batch: b.run}
+	req := tagging.Request{Name: b.name, Confirm: agreed, Later: true, Batch: b.run,
+		Hardlinks: b.hardlinks, Partly: true}
 	moved := outcome{}
 	for _, id := range slices.Sorted(maps.Keys(chosen)) {
 		f := there[id]
@@ -343,18 +346,22 @@ func (j *Job) settled(ctx context.Context, id string, all outcome) []outcome {
 	if left.key == "" {
 		left.key = tagging.KeyFailed
 	}
-	done := map[string]bool{}
+	out := []outcome{}
+	of := map[string]store.TagChangeFile{}
 	for _, f := range files {
-		done[f.SongID] = done[f.SongID] || f.Written
+		of[f.SongID] = f
 	}
 	for _, song := range all.songs {
-		if done[song] {
+		switch f, planned := of[song]; {
+		case f.Written, len(files) > 0 && !planned: // or nothing to write
 			written.songs = append(written.songs, song)
-		} else {
+		case len(f.Skipped) > 0:
+			out = append(out, outcome{songs: []string{song}, key: f.Skipped[0]})
+		default:
 			left.songs = append(left.songs, song)
 		}
 	}
-	return []outcome{written, left}
+	return append(out, written, left)
 }
 
 func stopped(asking context.Context, err error) error {

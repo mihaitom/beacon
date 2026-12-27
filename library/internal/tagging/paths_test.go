@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -577,5 +578,62 @@ func TestAChangeOfCaseCutOffHalfwayIsFinishedAtTheNextStart(t *testing.T) {
 	e.isDisk("X/Song.mp3")
 	if got := e.ids()["X/Song.mp3"]; got != id {
 		t.Errorf("the song is %q, not %q", got, id)
+	}
+}
+
+// TestSongsWithEachOthersNumbersSwapAndBack: neither can go first.
+func TestSongsWithEachOthersNumbersSwapAndBack(t *testing.T) {
+	e := named(t, "{artist}/{track}")
+	e.song("X/01.mp3", "a", "X", "One", 2)
+	e.song("X/02.mp3", "b", "X", "One", 3)
+	e.song("X/03.mp3", "c", "X", "One", 1)
+	e.song("X/04.mp3", "d", "X", "One", 5)
+	e.song("X/05.mp3", "e", "X", "One", 4)
+	e.file("X/01.lrc")
+	e.scan()
+	before, disk := e.ids(), e.disk()
+	plan := e.plan()
+	if len(plan.Moves) != 6 || len(plan.Stays) != 0 {
+		t.Fatalf("%+v", plan)
+	}
+	for _, m := range plan.Moves {
+		if strings.Contains(m.From+m.To, "beacon-swap") {
+			t.Errorf("shown a step in between: %+v", m)
+		}
+	}
+	c := e.rename()
+	if c.State != store.TagDone {
+		t.Fatalf("%+v", c)
+	}
+	after := e.ids()
+	for from, to := range map[string]string{"01": "02", "02": "03", "03": "01", "04": "05", "05": "04"} {
+		if after["X/"+to+".mp3"] != before["X/"+from+".mp3"] {
+			t.Errorf("%s is not where %s was: %v", from, to, after)
+		}
+	}
+	e.isDisk("X/01.mp3", "X/02.mp3", "X/02.lrc", "X/03.mp3", "X/04.mp3", "X/05.mp3")
+	if u := e.undo(c.ID); u.State != store.TagDone {
+		t.Fatalf("%+v", u)
+	}
+	e.isDisk(disk...)
+	if now := e.ids(); !maps.Equal(now, before) {
+		t.Errorf("%v, were %v", now, before)
+	}
+}
+
+// TestAPlaceSomethingElseHasEndsNoSwap: a song that stepped aside for it
+// would have nowhere to go.
+func TestAPlaceSomethingElseHasEndsNoSwap(t *testing.T) {
+	e := named(t, "{artist}/{track}")
+	e.song("X/01.mp3", "a", "X", "One", 2)
+	e.song("X/02.mp3", "b", "X", "One", 1)
+	e.file("X/02.MP3")
+	e.scan()
+	disk := e.disk()
+	if len(disk) != 3 {
+		t.Skip("one name to this disk")
+	}
+	if plan := e.plan(); len(plan.Moves) != 0 {
+		t.Errorf("%+v", plan)
 	}
 }

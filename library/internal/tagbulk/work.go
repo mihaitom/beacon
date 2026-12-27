@@ -349,14 +349,17 @@ func (j *Job) look(ctx context.Context, a *album) (*album, *found, error) {
 func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 	next := *a
 	next.Error, next.Detail = "", ""
-	files, err := j.tagging.Read(ctx, a.songs(), a.ids())
+	files, err := j.read(ctx, a)
 	if err != nil {
 		return &next, nil, err
 	}
-	next.Songs, next.Locked = len(files), 0
+	next.Songs, next.Locked, next.Hardlinked = len(files), 0, 0
 	for _, f := range files {
 		if f.Locked != "" {
 			next.Locked++
+		}
+		if f.Links > 1 {
+			next.Hardlinked++
 		}
 	}
 	if len(files) == 0 {
@@ -400,11 +403,25 @@ func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 			break
 		}
 		// Written by somebody while MusicBrainz was asked.
-		if files, err = j.tagging.Read(ctx, a.songs(), a.ids()); err != nil {
+		if files, err = j.read(ctx, a); err != nil {
 			break
 		}
 	}
 	return &next, f, err
+}
+
+// read reads an album's files. One with a second name is as good as any
+// other where the run writes those too.
+func (j *Job) read(ctx context.Context, a *album) ([]tagging.File, error) {
+	files, err := j.tagging.Read(ctx, a.songs(), a.ids())
+	if j.hardlinks() {
+		for i := range files {
+			if files[i].Locked == tagging.LockedHardlinked {
+				files[i].Locked = ""
+			}
+		}
+	}
+	return files, err
 }
 
 func (j *Job) ask(ctx context.Context, files []tagging.File, together bool, sounds map[string]importing.Sound) (*importing.Match, error) {
@@ -757,7 +774,7 @@ func (j *Job) request(ctx context.Context, a *album) (tagging.Request, error, er
 	if err != nil {
 		return tagging.Request{}, nil, err
 	}
-	req := tagging.Request{Name: a.Name, CoverMissing: true, Changes: f.Missing, Together: f.Together}
+	req := tagging.Request{Name: a.Name, CoverMissing: true, Hardlinks: j.hardlinks(), Changes: f.Missing, Together: f.Together}
 	if a.Task == All {
 		req.Changes = f.All
 	}

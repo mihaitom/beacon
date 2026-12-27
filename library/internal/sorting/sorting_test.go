@@ -293,7 +293,7 @@ func TestSongsGoWhereTheyBelongAndBack(t *testing.T) {
 	if run.State != Ready || run.Looked != 2 || run.Compilations != "dissolve" {
 		t.Fatalf("%+v", run)
 	}
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	run = e.work()
 	if run.State != Ready || run.Done != 2 || run.song("Crazy").State != Written || run.song("Obscure").State != Written {
 		t.Fatalf("%+v %+v", run.song("Crazy"), run.song("Obscure"))
@@ -339,7 +339,7 @@ func TestOnlySongsWithAPlaceAreWritten(t *testing.T) {
 	e.mb.fields["t2"] = map[string][]string{"album": {"Long"}, "mb_release": {"long"}}
 	run := e.start("Various Artists", Options{})
 	e.ok(e.job.Choose(e.ctx, []string{run.song("Crazy").ID}, Skip))
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	if run = e.status(); run.State != Ready {
 		t.Fatalf("something is written: %+v", run)
 	}
@@ -348,7 +348,7 @@ func TestOnlySongsWithAPlaceAreWritten(t *testing.T) {
 	if run.song("Crazy").Choice != Skip || run.song("Obscure").Choice != Take {
 		t.Fatalf("%+v", run.song("Crazy"))
 	}
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	e.work()
 	e.is("Hits/1.flac", "ALBUM", "Hits")
 	e.is("Hits/2.flac", "ALBUM", "Long")
@@ -386,7 +386,7 @@ func TestARestartGoesOn(t *testing.T) {
 	if len(e.mb.looked) != 2 {
 		t.Errorf("looked up %q", e.mb.looked)
 	}
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	e.job.step(e.ctx) // one album of two
 	e.restart()
 	run := e.work()
@@ -407,7 +407,7 @@ func TestMusicBrainzAwayIsWaitedFor(t *testing.T) {
 		t.Fatalf("%+v", run)
 	}
 	e.mb.err = errors.New("away")
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	if run = e.work(); run.State != Writing || !run.Waiting || run.song("Crazy").State != Queued {
 		t.Fatalf("%+v", run)
 	}
@@ -429,7 +429,7 @@ func TestWhatCannotBeWrittenSaysWhy(t *testing.T) {
 		t.Run(want, func(t *testing.T) {
 			e := hits(t)
 			spoil(e, e.start("Various Artists", Options{Alone: "Single songs"}))
-			e.ok(e.job.Write(e.ctx))
+			e.ok(e.job.Write(e.ctx, false))
 			run := e.work()
 			if s := run.song("Crazy"); s.State != Failed || s.Error != want {
 				t.Errorf("%+v", s)
@@ -445,7 +445,7 @@ func TestWhatCannotBeWrittenSaysWhy(t *testing.T) {
 func TestStopLeavesTheRest(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{Alone: "Single songs"})
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	e.busy.Store(true) // a scan is under way
 	done := make(chan struct{})
 	go func() { defer close(done); e.job.step(e.ctx) }()
@@ -461,7 +461,7 @@ func TestStopLeavesTheRest(t *testing.T) {
 		t.Fatalf("%+v", run)
 	}
 	e.is("Hits/1.flac", "ALBUM", "Hits")
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	if run = e.work(); run.song("Crazy").State != Written {
 		t.Fatal("not written the second time")
 	}
@@ -519,7 +519,7 @@ func TestSongsThatSoundDifferentAreLeftOut(t *testing.T) {
 func TestTakenBackInTheHistoryIsNoted(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{})
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	s := e.work().song("Crazy")
 	_, err := e.job.patiently(e.ctx, e.ctx, func(g tagging.Guard) (string, error) {
 		// The run is over, so nothing halts it but its state.
@@ -543,7 +543,7 @@ func TestNothingIsWrittenWhileSongsAreStillPlaced(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{})
 	e.ok(e.job.SetOptions(e.ctx, Options{Alone: "Single songs"}))
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	if run := e.status(); run.State != Looking || run.song("Crazy").State != "" {
 		t.Fatalf("%+v", run)
 	}
@@ -558,7 +558,7 @@ func TestTheCoverIsThatOfTheNewAlbum(t *testing.T) {
 	}
 	e.scan()
 	e.start("Various Artists", Options{Alone: "Single songs"})
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	e.work()
 	found, err := taglib.ReadImage(filepath.Join(e.root, "Hits/1.flac"))
 	if err != nil || len(found) == 0 || bytes.Equal(found, b.Bytes()) {
@@ -580,7 +580,7 @@ func both(t *testing.T) *env {
 func (e *env) written() *Run {
 	e.t.Helper()
 	e.start("Various Artists", Options{})
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	return e.work()
 }
 
@@ -681,7 +681,7 @@ func TestATrackFilledSinceIsNotFilledTwice(t *testing.T) {
 			tags["MUSICBRAINZ_ALBUMID"] = []string{"showcase"}
 			testmusic.Write(t, e.root, "New/1.flac", tags)
 			e.scan()
-			e.ok(e.job.Write(e.ctx))
+			e.ok(e.job.Write(e.ctx, false))
 			e.failed(e.work(), "Crazy", KeyTaken)
 			e.is("Hits/1.flac", "ALBUM", "Hits")
 		})
@@ -692,7 +692,7 @@ func TestAFileThatCannotBeWrittenIsLeft(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{})
 	e.ok(os.Truncate(filepath.Join(e.root, "Hits/1.flac"), 0))
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	run := e.work()
 	e.failed(run, "Crazy", KeyLocked)
 	if run.song("Crazy").Detail == "" {
@@ -859,7 +859,7 @@ func TestASongPutRightIsNoLongerStrange(t *testing.T) {
 func TestSongsWrittenLeadToTheirNewAlbum(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{})
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	s := e.work().song("Crazy")
 	now, err := e.store.SortSongs(e.ctx, []string{s.ID})
 	e.ok(err)
@@ -903,13 +903,13 @@ func TestAnArtistIsSortedOnceSomethingWasWritten(t *testing.T) {
 	}
 	e.mb.places["Song 0"] = to("showcase", "t1", "Showcase")
 	e.start("Various Artists", Options{})
-	e.ok(e.job.Write(e.ctx)) // connect names no tags for it
+	e.ok(e.job.Write(e.ctx, false)) // connect names no tags for it
 	if run := e.work(); run.song("Song 0").State != Failed || open() != 1 {
 		t.Errorf("sorted though it failed: %+v", run.song("Song 0"))
 	}
 	e.mb.fields["t1"] = map[string][]string{"title": {"Song 0"}, "artist": {"Patsy"}, "album": {"Showcase"},
 		"albumartist": {"Patsy"}, "track": {"4"}, "mb_release": {"showcase"}}
-	e.ok(e.job.Write(e.ctx))
+	e.ok(e.job.Write(e.ctx, false))
 	if run := e.work(); run.song("Song 0").State != Written || open() != 0 {
 		t.Errorf("not sorted: %+v", run.song("Song 0"))
 	}
@@ -953,7 +953,7 @@ func TestASongMovedIsNotAskedAboutAgainByItsSound(t *testing.T) {
 			e.start("Various Artists", Options{})
 			track := e.job.run.song("Crazy").To.Track
 			e.mb.fields[track]["title"] = []string{"Crazy (club version)"}
-			e.ok(e.job.Write(e.ctx))
+			e.ok(e.job.Write(e.ctx, false))
 			e.work()
 
 			// Its new tags are still judged, and what they come to is known.
@@ -984,5 +984,43 @@ func TestASongJudgedBeforeItsMoveIsNotedIsLeftToo(t *testing.T) {
 	e.ok(err)
 	if n.Open != 0 || n.Left != 1 {
 		t.Fatalf("%+v", n)
+	}
+}
+
+func TestAHardlinkedSongHoldsUpNoOtherAndGoesWhenAllowed(t *testing.T) {
+	e := both(t)
+	if err := os.Link(filepath.Join(e.root, "Hits/1.flac"), filepath.Join(t.TempDir(), "seed.flac")); err != nil {
+		t.Skip("no hardlinks here:", err)
+	}
+	run := e.written()
+	e.failed(run, "Crazy", KeyLocked)
+	if s := run.song("Obscure"); s.State != Written {
+		t.Fatalf("%+v", s)
+	}
+	e.ok(e.job.Write(e.ctx, true))
+	if s := e.work().song("Crazy"); s.State != Written {
+		t.Fatalf("%+v", s)
+	}
+	e.is("Hits/1.flac", "ALBUM", "Showcase")
+}
+
+// TestAFileThatFailsAsItIsWrittenHoldsUpNoOther: it was fine when it was read.
+func TestAFileThatFailsAsItIsWrittenHoldsUpNoOther(t *testing.T) {
+	e := both(t)
+	e.start("Various Artists", Options{})
+	e.ok(e.job.Write(e.ctx, false))
+	linked := false
+	guard := e.job.rules.Guard
+	e.job.rules.Guard = func(f func() error) error {
+		linked = linked || os.Link(filepath.Join(e.root, "Hits/1.flac"), filepath.Join(t.TempDir(), "seed.flac")) == nil
+		return guard(f)
+	}
+	run := e.work()
+	if !linked {
+		t.Skip("no hardlinks here")
+	}
+	e.failed(run, "Crazy", tagging.KeyHardlinked)
+	if s := run.song("Obscure"); s.State != Written || s.ChangeID == "" {
+		t.Fatalf("%+v", s)
 	}
 }

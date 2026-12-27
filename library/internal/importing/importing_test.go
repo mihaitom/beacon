@@ -947,3 +947,67 @@ func TestTwoSongsOfOneNameKeepTheirLyrics(t *testing.T) {
 	e.holds(e.root, "A/Low Tide (1999)/01 One.flac", "A/Low Tide (1999)/01 One.lrc",
 		"A/Low Tide (1999)/01 One_1.flac", "A/Low Tide (1999)/01 One_1.lrc")
 }
+
+func TestAlbumsInLineCountTowardsTheSpace(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	a := e.only()
+	size := int64(0)
+	for _, s := range a.songs {
+		size += s.size
+	}
+	e.job.free = func(string) (uint64, error) { return uint64(size) + 256<<20, nil }
+	e.job.mu.Lock()
+	e.job.queue = append(e.job.queue, plan{lib: e.lib, songs: a.songs[:1]})
+	e.job.mu.Unlock()
+	if err := e.ask(Take{ID: a.ID, Revision: a.Revision}); ErrorKey(err) != KeyNoSpace {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestADiskThatFilledUpWhileWaitingIsSaid(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	a := e.only()
+	asked := 0
+	e.job.free = func(string) (uint64, error) {
+		if asked++; asked == 1 {
+			return 1 << 40, nil
+		}
+		return 1 << 20, nil
+	}
+	e.take(Take{ID: a.ID, Revision: a.Revision})
+	if st := e.job.Status().Albums[0]; st.State != Failed || st.Error != KeyNoSpace {
+		t.Errorf("%+v", st)
+	}
+	e.holds(e.in, "drop/one.flac", "drop/two.mp3")
+}
+
+func TestWhatIsTakenInCanBeWrittenByWhoMayWriteThere(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	if err := os.Chmod(e.root, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	a := e.only()
+	e.take(Take{ID: a.ID, Revision: a.Revision})
+	files := 0
+	err := filepath.WalkDir(e.root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		fi, err := d.Info()
+		want := os.FileMode(0o775)
+		if !d.IsDir() {
+			want = 0o664
+			files++
+		}
+		if err == nil && fi.Mode().Perm() != want {
+			t.Errorf("%s has %v", p, fi.Mode())
+		}
+		return err
+	})
+	if err != nil || files == 0 {
+		t.Errorf("%v, %d files", err, files)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -80,7 +81,7 @@ func Detail(err error) string {
 	var field *tagedit.FieldError
 	name, reason := "", ""
 	switch ErrorKey(err) {
-	case KeyBroken, KeyTaken, KeyDenied, KeyUnreachable, KeyInterrupted:
+	case KeyBroken, KeyTaken, KeyDenied, KeyUnreachable, KeyInterrupted, KeyNoSpace:
 		return strings.ReplaceAll(file.Path, "\n", " ") + "\n\n" // the key says it all
 	}
 	if errors.As(err, &field) {
@@ -111,6 +112,7 @@ type Job struct {
 	// tasks.
 	writing map[string]*listing
 	failed  task.Failures
+	free    func(root string) (uint64, error)
 	// afterProgress is for tests only.
 	afterProgress func()
 	// ungrouped is what was written since its library was regrouped
@@ -132,7 +134,7 @@ type Progress struct{ Done, Total int }
 
 // New is a job keeping replaced pictures in coverDir.
 func New(s *store.Store, sc *scanner.Scanner, coverDir string, log *slog.Logger) *Job {
-	return &Job{store: s, scanner: sc, covers: covers{coverDir}, log: log, progress: map[string]Progress{},
+	return &Job{store: s, scanner: sc, covers: covers{coverDir}, log: log, free: ondisk.Free, progress: map[string]Progress{},
 		ungrouped: map[int64]*ungrouped{}, regrouped: map[int64]bool{}}
 }
 
@@ -143,6 +145,8 @@ type File struct {
 	Fields   map[string][]string
 	HasCover bool
 	Locked   string
+	// Links is how many names the file has.
+	Links uint64
 	// Sound is what was heard in it before, if anything.
 	Sound store.Sound
 }
@@ -198,7 +202,7 @@ func (j *Job) readOne(r store.TagSong, readOnly bool) File {
 	abs := ondisk.Path(r.LibraryPath, r.Path)
 	fi, err := os.Lstat(abs)
 	if err == nil {
-		f.Revision = revision(fi)
+		f.Revision, f.Links = revision(fi), tagwrite.Links(fi)
 		var read tagedit.File
 		if read, err = tagedit.Read(abs); err == nil {
 			f.Fields, f.HasCover = read.Fields, read.HasFront()
@@ -248,6 +252,9 @@ type Request struct {
 	// the album's of the songs beside them.
 	CoverRemove bool
 	Hardlinks   bool
+	// Partly leaves out songs whose file refuses, and writes the others: for
+	// songs that have nothing to do with each other.
+	Partly bool
 	// Confirm are the kinds of Warning agreed to.
 	Confirm []string
 	// Together are songs that become one album, with no other song in it:
@@ -275,6 +282,13 @@ type step struct {
 	fitted []tagedit.Fitted
 	// An undo of a file with nothing to put back is kept for its skipped.
 	idle bool
+	// refused is why it is left out (Request.Partly); it is idle then.
+	refused error
+}
+
+// refuse leaves a song out.
+func (s *step) refuse(err error) {
+	s.refused, s.idle, s.skipped = err, true, []string{errorKey(err)}
 }
 
 // plan checks a request against the files as they are.
@@ -305,54 +319,71 @@ func (j *Job) plan(ctx context.Context, req Request) ([]step, error) {
 	}
 	var steps []step
 	for _, song := range songs {
-		c := wanted[song.ID]
-		s := step{song: song, abs: ondisk.Path(song.LibraryPath, song.Path), edit: tagedit.Edit{Fields: c.Fields}}
-		fi, err := os.Lstat(s.abs)
+		s, err := planOne(req, cover, song, wanted[song.ID], sounds[song.ID].ID)
 		if err != nil {
-			return nil, &FileError{song.Path, err}
-		}
-		if revision(fi) != c.Revision {
-			return nil, &FileError{song.Path, tagwrite.ErrChanged}
-		}
-		s.expect = tagwrite.Expect{ModTime: fi.ModTime(), Size: fi.Size()}
-		read, err := tagedit.Read(s.abs)
-		if err != nil {
-			return nil, &FileError{song.Path, err}
-		}
-		s.edit.Fields, s.fitted = tagedit.Fit(s.abs, read.Tags, c.Fields, c.Loose)
-		if c.Whole {
-			s.edit.Raw = map[string][]string{}
-			for _, key := range tagedit.OfTheSong(read.Tags) {
-				s.edit.Raw[key] = nil
-			}
-		}
-		if s.after, err = tagedit.Result(s.abs, read.Tags, s.edit); err != nil {
-			return nil, &FileError{song.Path, err}
-		}
-		s.changes = !sameTags(read.Tags, s.after)
-		if cover != nil && (!req.CoverMissing || !read.HasFront()) {
-			old, err := tagedit.FrontCover(s.abs)
-			if err != nil {
+			if !req.Partly || !ofOneFile(ctx, song, err) {
 				return nil, &FileError{song.Path, err}
 			}
-			if idOf(old) != req.Cover {
-				s.edit.Cover = &tagedit.Cover{Data: cover}
-				s.changes = true
-			}
+			s = step{song: song}
+			s.refuse(err)
 		}
-		if req.CoverRemove && read.HasFront() {
-			s.edit.Cover = &tagedit.Cover{All: true}
-			s.changes = true
-		}
-		if s.changes && !c.Whole {
-			s.addSound(read, sounds[song.ID].ID)
-		}
-		if s.changes || len(s.fitted) > 0 {
+		if s.changes || len(s.fitted) > 0 || s.refused != nil {
 			s.idle = !s.changes
 			steps = append(steps, s)
 		}
 	}
 	return steps, nil
+}
+
+// ofOneFile: an error says nothing about the other files of a change.
+func ofOneFile(ctx context.Context, song store.TagSong, err error) bool {
+	return ctx.Err() == nil && !ondisk.IsFull(err) && !errors.Is(err, tagwrite.ErrReadOnly) && ondisk.Reachable(song.LibraryPath)
+}
+
+// planOne checks one song of a request, sound being what it was heard as.
+func planOne(req Request, cover []byte, song store.TagSong, c Change, sound string) (step, error) {
+	s := step{song: song, abs: ondisk.Path(song.LibraryPath, song.Path), edit: tagedit.Edit{Fields: c.Fields}}
+	fi, err := os.Lstat(s.abs)
+	if err != nil {
+		return s, err
+	}
+	if revision(fi) != c.Revision {
+		return s, tagwrite.ErrChanged
+	}
+	s.expect = tagwrite.Expect{ModTime: fi.ModTime(), Size: fi.Size()}
+	read, err := tagedit.Read(s.abs)
+	if err != nil {
+		return s, err
+	}
+	s.edit.Fields, s.fitted = tagedit.Fit(s.abs, read.Tags, c.Fields, c.Loose)
+	if c.Whole {
+		s.edit.Raw = map[string][]string{}
+		for _, key := range tagedit.OfTheSong(read.Tags) {
+			s.edit.Raw[key] = nil
+		}
+	}
+	if s.after, err = tagedit.Result(s.abs, read.Tags, s.edit); err != nil {
+		return s, err
+	}
+	s.changes = !sameTags(read.Tags, s.after)
+	if cover != nil && (!req.CoverMissing || !read.HasFront()) {
+		old, err := tagedit.FrontCover(s.abs)
+		if err != nil {
+			return s, err
+		}
+		if idOf(old) != req.Cover {
+			s.edit.Cover = &tagedit.Cover{Data: cover}
+			s.changes = true
+		}
+	}
+	if req.CoverRemove && read.HasFront() {
+		s.edit.Cover = &tagedit.Cover{All: true}
+		s.changes = true
+	}
+	if s.changes && !c.Whole {
+		s.addSound(read, sound)
+	}
+	return s, nil
 }
 
 // addSound has a file that is written anyway get the AcoustID its song was
@@ -396,6 +427,9 @@ func sameTags(a, b map[string][]string) bool {
 func tagsAfter(steps []step) map[int64]map[string]tags.Track {
 	perLibrary := map[int64]map[string]tags.Track{}
 	for _, s := range steps {
+		if s.refused != nil {
+			continue // as it was
+		}
 		if perLibrary[s.song.LibraryID] == nil {
 			perLibrary[s.song.LibraryID] = map[string]tags.Track{}
 		}
@@ -528,30 +562,34 @@ func (j *Job) setProgress(id string, p *Progress) {
 	}
 }
 
-// Guard runs a change with nothing else touching the songs, or refuses at
-// once (the API's decide).
 // listing is a change in the list of tasks, with how it ended.
 type listing struct {
 	task       task.Task
 	state, key string
 }
 
+// Guard runs a change with nothing else touching the songs, or refuses at
+// once (the API's decide).
 type Guard func(func() error) error
 
 // Save starts writing a request and answers its change's id as soon as it
 // is accepted. ctx is the service's: the writing outlives the request.
 func (j *Job) Save(ctx, asked context.Context, guard Guard, req Request) (string, error) {
-	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagSave, Name: req.Name, Batch: req.Batch}, req.Confirm, req.Together, req.Hardlinks, req.Later,
+	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagSave, Name: req.Name, Batch: req.Batch}, req.Confirm, req.Together,
+		manner{hardlinks: req.Hardlinks, later: req.Later, partly: req.Partly},
 		func() ([]step, []picture, error) {
 			steps, images, err := j.planSave(asked, req)
 			// Only an undo lists the files it leaves alone.
-			return slices.DeleteFunc(steps, func(s step) bool { return s.idle }), images, err
+			return slices.DeleteFunc(steps, func(s step) bool { return s.idle && s.refused == nil }), images, err
 		})
 }
 
+// manner is how a change is written: see Request.
+type manner struct{ hardlinks, later, partly bool }
+
 // start plans under the guard, answers once the change is recorded, and
 // goes on writing with the guard held.
-func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, confirm, together []string, hardlinks, later bool,
+func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, confirm, together []string, how manner,
 	plan func() ([]step, []picture, error)) (string, error) {
 	return j.begin(ctx, asked, guard, c, func(c store.TagChange) (int, func(), error) {
 		steps, images, err := plan()
@@ -565,7 +603,7 @@ func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, 
 			}
 		}
 		if total == 0 {
-			return 0, nil, nil
+			return 0, nil, refusalOf(steps)
 		}
 		if err := j.regroupFirst(ctx, steps); err != nil {
 			return 0, nil, err
@@ -577,7 +615,7 @@ func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, 
 		if slices.ContainsFunc(warnings, func(w Warning) bool { return !slices.Contains(confirm, w.Kind) }) {
 			return 0, nil, &ConfirmError{warnings}
 		}
-		return total, func() { j.write(ctx, c.ID, steps, images, hardlinks, later) }, nil
+		return total, func() { j.write(ctx, c.ID, steps, images, how) }, nil
 	})
 }
 
@@ -629,9 +667,33 @@ func (j *Job) begin(ctx, asked context.Context, guard Guard, c store.TagChange,
 	return c.ID, nil
 }
 
+// refusalOf is why the first song left out is, nil where none is.
+func refusalOf(steps []step) error {
+	for _, s := range steps {
+		if s.refused != nil {
+			return &FileError{s.song.Path, s.refused}
+		}
+	}
+	return nil
+}
+
+// spareSpace is left free beyond the next copy: Beacon's own database may be
+// on the same disk.
+const spareSpace = 64 << 20
+
+// hasRoom is asked before each copy rather than for all at once: where the
+// file system copies by reference, they take next to nothing.
+func (j *Job) hasRoom(abs string, size int64) error {
+	if free, err := j.free(filepath.Dir(abs)); err == nil && free < uint64(max(size, 0))+spareSpace {
+		return ondisk.ErrNoSpace
+	}
+	return nil
+}
+
 // write makes every copy before the first original is replaced, so a file
-// that cannot take the change leaves all of them as they were.
-func (j *Job) write(ctx context.Context, id string, steps []step, images []picture, hardlinks, later bool) {
+// that cannot take the change leaves all of them as they were, or itself
+// alone (Request.Partly).
+func (j *Job) write(ctx context.Context, id string, steps []step, images []picture, how manner) {
 	total := len(images)
 	for _, s := range steps {
 		if !s.idle {
@@ -654,18 +716,31 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 	}()
 	files := make([]store.TagChangeFile, 0, len(steps)+len(images))
 	done := 0
-	for i, s := range steps {
+	for i := range steps {
+		s := &steps[i]
+		var p *tagedit.Prepared
+		if !s.idle {
+			err := j.hasRoom(s.abs, s.expect.Size)
+			if err == nil {
+				p, err = tagedit.Prepare(ctx, j.store.Journal(), s.abs, s.expect, s.edit, tagedit.Options{Hardlinks: how.hardlinks})
+			}
+			if err != nil {
+				if !how.partly || !ofOneFile(ctx, s.song, err) {
+					end(store.TagFailed, &FileError{s.song.Path, err})
+					return
+				}
+				p = nil
+				s.refuse(err)
+				total--
+			}
+		}
 		file := store.TagChangeFile{SongID: s.song.ID, LibraryID: s.song.LibraryID, Path: s.song.Path,
 			Title: s.song.Title, Skipped: s.skipped, Before: map[string][]string{}, After: map[string][]string{}}
-		if !s.idle {
-			p, err := tagedit.Prepare(ctx, j.store.Journal(), s.abs, s.expect, s.edit, tagedit.Options{Hardlinks: hardlinks})
-			if err != nil {
-				end(store.TagFailed, &FileError{s.song.Path, err})
-				return
-			}
+		if p != nil {
 			prepared[i] = p
 			file.Before, file.After = p.Before, p.After
 			if p.CoverChanged {
+				var err error
 				file.Cover, file.CoverAfter = true, idOf(s.edit.Cover.Data)
 				if file.CoverBefore, err = j.covers.keep(p.CoverBefore); err != nil {
 					end(store.TagFailed, err)
@@ -686,8 +761,20 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 		}
 		files = append(files, file)
 	}
+	kept := images[:0]
+	for _, img := range images {
+		if !besideRefused(img, steps) {
+			kept = append(kept, img)
+		}
+	}
+	total -= len(images) - len(kept)
+	images = kept
 	for i, img := range images {
-		p, err := tagedit.PrepareImage(ctx, j.store.Journal(), img.abs, img.expect, img.cover, tagedit.Options{Hardlinks: hardlinks})
+		err := j.hasRoom(img.abs, int64(len(img.cover.Data)))
+		var p *tagedit.Prepared
+		if err == nil {
+			p, err = tagedit.PrepareImage(ctx, j.store.Journal(), img.abs, img.expect, img.cover, tagedit.Options{Hardlinks: how.hardlinks})
+		}
 		if err != nil {
 			end(store.TagFailed, &FileError{img.path, err})
 			return
@@ -706,7 +793,10 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 		return
 	}
 
-	written, failure := j.commit(ctx, id, steps, prepared, images, later)
+	written, failure := j.commit(ctx, id, steps, prepared, images, how)
+	if failure == nil {
+		failure = refusalOf(steps)
+	}
 	switch {
 	case errors.Is(failure, errUnrecorded):
 		// The files know better than the history, now or at the next start.
@@ -722,6 +812,15 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 	default:
 		end(store.TagFailed, failure)
 	}
+}
+
+// besideRefused: a song the image is about is left out, so the image stays
+// that song's too.
+func besideRefused(img picture, steps []step) bool {
+	dir := path.Dir(img.path)
+	return slices.ContainsFunc(steps, func(s step) bool {
+		return s.refused != nil && s.song.LibraryID == img.library.ID && (dir == "." || strings.HasPrefix(s.song.Path, dir+"/"))
+	})
 }
 
 // end records how a change ended, err being what stopped it.
@@ -747,7 +846,7 @@ func (j *Job) end(ctx context.Context, id, state string, err error) {
 var errUnrecorded = errors.New("not recorded")
 
 // commit swaps the copies in, then reads the files into the library.
-func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*tagedit.Prepared, images []picture, later bool) (int, error) {
+func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*tagedit.Prepared, images []picture, how manner) (int, error) {
 	written := 0
 	var failure error
 	touched := map[int64]map[string]bool{}
@@ -763,6 +862,13 @@ func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*t
 			continue
 		}
 		if _, err := prepared[i].Commit(ctx); err != nil {
+			if how.partly && ofOneFile(ctx, s.song, err) {
+				steps[i].refuse(err)
+				if err := j.store.TagFileSkipped(context.WithoutCancel(ctx), id, i, errorKey(err)); err != nil {
+					j.log.Warn("why a file was left out is not recorded", "change", id, "err", err)
+				}
+				continue
+			}
 			failure = &FileError{s.song.Path, err}
 			break
 		}
@@ -778,6 +884,9 @@ func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*t
 		if failure != nil {
 			break
 		}
+		if besideRefused(img, steps) {
+			continue
+		}
 		if _, err := prepared[len(steps)+i].Commit(ctx); err != nil {
 			failure = &FileError{img.path, err}
 			break
@@ -788,7 +897,7 @@ func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*t
 			failure = fmt.Errorf("%w: %w", errUnrecorded, err)
 		}
 	}
-	if err := j.readIn(ctx, again, touched, later); err != nil && failure == nil {
+	if err := j.readIn(ctx, again, touched, how.later); err != nil && failure == nil {
 		// Written as asked; the next scan reads what is missing here.
 		j.log.Warn("changed files not read into the library yet", "err", err)
 	}
@@ -955,9 +1064,13 @@ const (
 	KeyDenied = "denied"
 	// The library's folder is not there: a share not mounted.
 	KeyUnreachable = "unreachable"
+	KeyNoSpace     = "no_space"
 )
 
 func errorKey(err error) string {
+	if ondisk.IsFull(err) {
+		return KeyNoSpace
+	}
 	for _, k := range []struct {
 		err error
 		key string

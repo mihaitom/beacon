@@ -41,6 +41,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
 - Own library: duplicates Beacon moved aside are no longer listed as missing files
 - Own library: a paused measuring no longer holds up scans, and pausing at the very last song no longer blocks the next measuring
+- Own library: a deleted song no longer comes back after a restart in the rare case that its file was in use while it was measured
+- Own library: songs added from another server get the permissions of the folder they go into, so other programs can edit them too
 - Own library: "Remove all" under missing songs and deleting an album only take the songs you were shown
 - The page of an artist with very many albums, such as "Various Artists", opens quickly and shows the most played songs
 - Smaller fixes: the queue on the phone no longer says it is empty below its songs, no BPM of 0 in the info dialog of songs without one, no mention of Navidrome in the own library's scan settings, and no cut-off storms in Milky Way

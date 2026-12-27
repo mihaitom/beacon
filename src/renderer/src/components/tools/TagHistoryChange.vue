@@ -153,6 +153,8 @@ export default {
         if (why === 'beside') return this.$t('tools.tags.skippedBeside')
         return describeTagRefusal(why, '', this.$t)
       }
+      // A save lists why a file was left out, an undo which values were.
+      if (this.detail?.kind === 'save') return describeTagRefusal(file.skipped[0]!, '', this.$t)
       if (file.skipped.includes('song')) return this.$t('tools.tags.skippedSong')
       const names = file.skipped.map((name) => tagFieldLabel(name, this.$t))
       return this.$t('tools.tags.skipped', { fields: names.join(', ') })

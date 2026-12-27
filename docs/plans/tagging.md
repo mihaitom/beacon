@@ -157,6 +157,17 @@ would be a tag library of our own.
   "Writing files safely").
 - **All files of an album are checked before the first is replaced.** If one
   cannot be written, or its copy fails the check, the album stays as it was.
+  Sorting an artist's songs is the exception (`Request.Partly`): they have
+  nothing to do with each other, so only the song whose file refuses stays.
+- **Space is asked for before each copy**, not for the album at once: where the
+  file system copies by reference, a copy takes next to nothing. Without enough
+  of it, all of the change ends and the originals are as they were.
+- **A backup that cannot be removed** (in use on a share) is marked as such in
+  the journal and only ever cleared away later, never put back: the file may
+  have been renamed or deleted meanwhile. Tried again every hour, as is what a
+  library out of reach held up.
+- **Hardlinked files** are written only when that is switched on: in the
+  editor, in the results of many albums and when sorting an artist.
 - **Every name a field goes by is changed**, `ALBUM ARTIST` beside
   `ALBUMARTIST` for one, or the old value stays in effect.
 - **To find out first:** what go-taglib cannot write. Expected are several
@@ -359,6 +370,10 @@ with that.
 - Of copies with the same path the one the duplicates would keep gets it. A
   resolved duplicate's entry moves into the trash folder with its file, so
   that its old path is free.
+- Songs of one folder that have each other's names, 1 and 2 with their numbers
+  mixed up for one, swap by way of a third name (`beacon-swap-1.flac`). It is
+  one the scan reads, so a stop just then loses no song, and the next renaming
+  goes on from there. Across folders they stay, as a cover could not follow.
 - A file that cannot be moved is skipped and named, the others go on. Only a
   library out of reach or read-only ends it.
 - A song without a title tag stays: its title is the file's name, which would
@@ -398,6 +413,10 @@ with that.
 - A doubtful match says why, "only 7 of 12 songs are here" for one.
 - Songs already in the library are recognised as downloads do it, shown, and
   not overwritten.
+- Files and folders made in the library get the permissions of the folder they
+  go into, so whoever may write there may write them too.
+- Space is checked for all albums in line together, and again for each before
+  it is copied.
 - Separate mounts allow no rename: copy, check, tag, file, and only then
   remove the original. Hardlinked files, often still seeded, stay where they
   are.

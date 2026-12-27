@@ -8,6 +8,7 @@ import {
   getBulkRun,
   resumeBulk,
   searchBulk,
+  setBulkHardlinks,
   settleBulk,
   splitBulk,
   stopBulk,
@@ -163,6 +164,9 @@ export const useTagBulkStore = defineStore('tagBulk', {
     },
     resume(): Promise<void> {
       return this.change(resumeBulk)
+    },
+    setHardlinks(on: boolean): Promise<void> {
+      return this.change(() => setBulkHardlinks(on))
     },
     settle(albums: string[]): Promise<void> {
       return this.change(() => settleBulk(albums))

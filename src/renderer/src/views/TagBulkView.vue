@@ -41,6 +41,12 @@
     />
     <template v-else-if="run">
       <tag-bulk-progress v-if="run.state !== 'ready'" :run="run" />
+      <tag-hardlinks
+        v-if="hardlinked && !writing"
+        :model-value="!!run.hardlinks"
+        :count="hardlinked"
+        @update:model-value="setHardlinks"
+      />
       <album-worklist
         v-if="group"
         ref="list"
@@ -129,6 +135,7 @@ import AskDialog, { type Choice, type Question } from '@/components/AskDialog.vu
 import EmptyState from '@/components/EmptyState.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
 import AlbumWorklist, { type WorkGroup } from '@/components/tools/AlbumWorklist.vue'
 import TagBulkProgress from '@/components/tools/TagBulkProgress.vue'
 import TagBulkRow from '@/components/tools/TagBulkRow.vue'
@@ -172,9 +179,11 @@ export default {
     AlbumWorklist,
     AskDialog,
     EmptyState,
+    LibraryItemMenu,
     SegmentedControl,
     TagBulkProgress,
     TagBulkRow,
+    TagHardlinks,
   },
   data() {
     return { sending: false, failure: '' }
@@ -194,6 +203,12 @@ export default {
     },
     writing(): boolean {
       return useTagBulkStore().writing
+    },
+    /** Files with a second name that writing is still about. */
+    hardlinked(): number {
+      return (this.run?.albums ?? [])
+        .filter(({ state }) => state === 'found' || state === 'failed')
+        .reduce((sum, { hardlinked = 0 }) => sum + hardlinked, 0)
     },
     mode(): BulkMode {
       return this.$route.query.mode === 'all' ? 'all' : 'missing'
@@ -362,6 +377,9 @@ export default {
     async settle(albums: BulkAlbum[]): Promise<void> {
       const ids = albums.map(({ id }) => id)
       if (await this.attempt(() => useTagBulkStore().settle(ids))) this.clearTicks()
+    },
+    async setHardlinks(on: boolean): Promise<void> {
+      await this.attempt(() => useTagBulkStore().setHardlinks(on))
     },
     async split({ id }: BulkAlbum): Promise<void> {
       await this.attempt(() => useTagBulkStore().split(id))

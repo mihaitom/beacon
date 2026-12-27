@@ -64,6 +64,8 @@ export interface BulkAlbum {
   all: BulkEffect
   /** Songs that cannot be written. */
   locked: number
+  /** Songs whose file has a second name, whether they are written or not. */
+  hardlinked?: number
   error: string
   detail: string
   changeId: string
@@ -100,6 +102,8 @@ export interface BulkRun {
   unreachable: boolean
   /** Stopped, as AcoustID has to be connected first. */
   keyNeeded?: boolean
+  /** Files with a second name are written too. Absent from an older library. */
+  hardlinks?: boolean
   /** Asked with it, the next answer has only what changed since. */
   rev: string
   full: boolean
@@ -136,6 +140,8 @@ export const searchBulk = (target: BulkTarget, listen: BulkListen = '') =>
 export const stopBulk = () => post('stop')
 export const resumeBulk = () => post('resume')
 export const writeBulk = (albums: string[], mode: BulkMode) => post('write', { albums, mode })
+/** The albums with such files are looked at anew. */
+export const setBulkHardlinks = (on: boolean) => post('hardlinks', { on })
 export const undoBulk = () => post('undo')
 /** The parts are albums of their own again, for as long as the run is. */
 export const splitBulk = (album: string) => post('split', { album })

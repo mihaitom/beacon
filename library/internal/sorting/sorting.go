@@ -174,6 +174,8 @@ type Run struct {
 	// Done and Doing are the songs of a writing or an undo.
 	Done  int `json:"done"`
 	Doing int `json:"doing"`
+	// Hardlinks: files with a second name are written too.
+	Hardlinks bool `json:"hardlinks"`
 	// Waiting for an answer that did not come.
 	Waiting bool `json:"waiting"`
 	// Unreachable: a library's folder is, and all waits for it.
@@ -535,8 +537,9 @@ func (j *Job) closestFirst(songs []string) []string {
 }
 
 // Write moves the songs that have somewhere to go.
-func (j *Job) Write(ctx context.Context) error {
-	return j.queue(ctx, Writing, func(s *Song) bool {
+// hardlinks has files with a second name written too.
+func (j *Job) Write(ctx context.Context, hardlinks bool) error {
+	return j.queue(ctx, Writing, hardlinks, func(s *Song) bool {
 		goal, _ := s.goal()
 		return goal != "" && s.open()
 	})
@@ -544,10 +547,10 @@ func (j *Job) Write(ctx context.Context) error {
 
 // Undo takes back all the run has written.
 func (j *Job) Undo(ctx context.Context) error {
-	return j.queue(ctx, Undoing, func(s *Song) bool { return s.State == Written && s.ChangeID != "" })
+	return j.queue(ctx, Undoing, false, func(s *Song) bool { return s.State == Written && s.ChangeID != "" })
 }
 
-func (j *Job) queue(ctx context.Context, state string, which func(*Song) bool) error {
+func (j *Job) queue(ctx context.Context, state string, hardlinks bool, which func(*Song) bool) error {
 	return j.change(func(r *Run) ([]*Song, error) {
 		var some []*Song
 		for _, s := range r.Songs {
@@ -557,7 +560,7 @@ func (j *Job) queue(ctx context.Context, state string, which func(*Song) bool) e
 			}
 		}
 		if len(some) > 0 {
-			r.State, r.Done, r.Doing = state, 0, len(some)
+			r.State, r.Done, r.Doing, r.Hardlinks = state, 0, len(some), hardlinks
 		}
 		return some, nil
 	}, ctx)

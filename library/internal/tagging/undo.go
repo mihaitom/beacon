@@ -43,7 +43,7 @@ func (j *Job) Undo(ctx, asked context.Context, guard Guard, id string, confirm [
 				return j.moving(ctx, c, moves, err)
 			})
 	}
-	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name, Batch: batch}, confirm, nil, true, later,
+	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name, Batch: batch}, confirm, nil, manner{hardlinks: true, later: later},
 		func() ([]step, []picture, error) { return j.planUndo(asked, id) })
 }
 
@@ -109,6 +109,11 @@ func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error
 		}
 		s := step{song: song, abs: ondisk.Path(song.LibraryPath, song.Path)}
 		fi, err := os.Lstat(s.abs)
+		if errors.Is(err, os.ErrNotExist) && ondisk.Reachable(song.LibraryPath) {
+			// Deleted by hand, and no scan since.
+			steps = append(steps, step{song: song, skipped: []string{SkippedSong}, idle: true})
+			continue
+		}
 		if err != nil {
 			return nil, nil, &FileError{song.Path, err}
 		}
@@ -217,6 +222,10 @@ func (j *Job) settle(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	change, err := j.store.TagChangeByID(ctx, id)
+	if err != nil {
+		return err
+	}
 	libs, err := j.store.Libraries(ctx)
 	if err != nil {
 		return err
@@ -224,7 +233,10 @@ func (j *Job) settle(ctx context.Context, id string) error {
 	written, planned := 0, 0
 	for _, f := range files {
 		if len(union(f.Before, f.After)) == 0 && !f.Cover && f.ToPath == "" {
-			continue // an undo's file with nothing to put back
+			if change.Kind == store.TagSave && len(f.Skipped) > 0 {
+				planned++ // left out as its file refused
+			}
+			continue // or an undo's file with nothing to put back
 		}
 		planned++
 		i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == f.LibraryID })
@@ -232,7 +244,7 @@ func (j *Job) settle(ctx context.Context, id string) error {
 			continue
 		}
 		if !ondisk.Reachable(libs[i].Path) {
-			return nil // not mounted yet: settled at a later start
+			return nil // not mounted yet: settled at a later try
 		}
 		if !f.Written && f.ToPath != "" {
 			if fsmove.CaseOnly(f.Path, f.ToPath) {

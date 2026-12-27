@@ -102,6 +102,8 @@ export interface SortRun {
   waiting: boolean
   /** A library's folder is out of reach. Not told by an older library. */
   unreachable?: boolean
+  /** Files with a second name are written too. */
+  hardlinks?: boolean
   rev: string
   /** False when `songs` are only those changed since the state asked about. */
   full: boolean
@@ -138,7 +140,7 @@ export const chooseSort = (songs: string[], choice: SortSong['choice'], since?: 
   post('choose', since, { songs, choice })
 export const stopSort = (since?: string) => post('stop', since)
 export const resumeSort = (since?: string) => post('resume', since)
-export const writeSort = (since?: string) => post('write', since)
+export const writeSort = (hardlinks: boolean, since?: string) => post('write', since, { hardlinks })
 export const undoSort = (since?: string) => post('undo', since)
 export async function discardSort(): Promise<void> {
   await fetchConnect(PATH, { method: 'DELETE' })

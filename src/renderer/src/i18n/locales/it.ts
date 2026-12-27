@@ -882,6 +882,7 @@ export default {
       denied: 'Beacon non può scrivere lì.',
       unreachable: 'La cartella della libreria non è raggiungibile.',
       interrupted: 'Beacon è stato fermato a metà.',
+      no_space: 'Non c’è abbastanza spazio sul disco della libreria. Non è stato scritto altro.',
       busy: 'È in corso una scansione, una misurazione, una ricerca di duplicati o un’altra modifica. Riprova tra un momento.',
       changed: 'Un file è cambiato da quando è stato letto.',
       nothing: 'I file hanno già questi valori.',

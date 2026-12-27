@@ -18,9 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/mihaitom/beacon/library/internal/albumparts"
+	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/takein"
@@ -437,7 +436,7 @@ func (j *Job) SongPath(id string) (abs string, duration float64, ok bool) {
 // ErrorKey is why an album was not taken in, for the page.
 func ErrorKey(err error) string {
 	switch {
-	case errors.Is(err, takein.ErrNoSpace), errors.Is(err, unix.ENOSPC):
+	case ondisk.IsFull(err):
 		return KeyNoSpace
 	case errors.Is(err, takein.ErrOutOfReach):
 		return tagging.KeyUnreachable
