@@ -20,6 +20,7 @@ import type { SubsonicClient } from '@/services/subsonic/client'
 import PlaylistBuilderDialog from '../PlaylistBuilderDialog.vue'
 import * as listenbrainzApi from '@/services/connect/listenbrainz'
 import * as deezerApi from '@/services/connect/deezer'
+import * as appleMusicApi from '@/services/connect/appleMusic'
 import * as previewsApi from '@/services/connect/previews'
 import * as audiomuseApi from '@/services/connect/audiomuse'
 import { useAudioMuseStore } from '@/stores/audiomuse'
@@ -699,8 +700,27 @@ describe('PlaylistBuilderDialog', () => {
       vm.open()
       await flushPromises()
 
-      expect(providerButtons()).toEqual(['Deezer', 'ListenBrainz'])
+      expect(providerButtons()).toEqual(['Deezer', 'ListenBrainz', 'Apple Music'])
       expect(vm.source).toBe('deezer')
+    })
+
+    it('asks Apple Music for no more songs than its chart has, and keeps the pick', async () => {
+      const getChart = vi.spyOn(appleMusicApi, 'getAppleChart').mockResolvedValue([])
+      stubSearch([])
+      const { vm } = mountDialog()
+      vm.open('deezer')
+      await flushPromises()
+      vm.limit = 200
+      vm.source = 'appleMusic'
+      vm.chartCountryValue = 'JP'
+      await flushPromises()
+      await vm.search()
+      await flushPromises()
+
+      expect(getChart).toHaveBeenCalledWith('JP', 100)
+      vm.source = 'deezer'
+      await flushPromises()
+      expect(vm.shownLimit).toBe(200)
     })
 
     it('drops a source the new service does not have, and keeps one it has', async () => {

@@ -2632,6 +2632,11 @@ export default {
     nameMyTop: 'Lo que más escucho ({period})',
     nameRecommended: 'Recomendado para mí',
   },
+  appleMusic: {
+    sourceCharts: 'Listas de éxitos',
+    country: 'País',
+    nameCharts: 'Apple Music éxitos {country}',
+  },
   deezer: {
     sourceCharts: 'Listas de éxitos',
     sourceArtist: 'Top de un artista',
@@ -2984,11 +2989,11 @@ export default {
           'El nombre del artista consultado: uno sugerido, aquel cuya página tienes abierta o el que pediste en el generador de listas, y lo que escribes en su búsqueda de listas. Para los éxitos solo el género; Deezer deduce el país de dónde está el servidor de Beacon. Para escuchar un fragmento, el artista y el título; el propio servidor de Beacon descarga el fragmento y lo reproduce como cualquier otra canción, así que Deezer no ve este dispositivo. Para las canciones que faltan de un álbum, el artista y el título del álbum. Para esa portada, el artista y el título del álbum.',
       },
       itunes: {
-        name: 'Apple iTunes',
+        name: 'Apple Music, iTunes',
         purpose:
-          'Buscar y reproducir las vistas previas de 30 segundos cuando Deezer ya no las tenga: de una canción en el generador de listas, de las canciones más populares de un artista y de las que faltan en un álbum, con la lista de canciones de este. También aporta la portada de un álbum cuyas etiquetas un administrador compara con MusicBrainz, cuando ni Cover Art Archive ni Deezer tienen una.',
+          'Los éxitos de un país en Apple Music para el generador de listas. También buscar y reproducir las vistas previas de 30 segundos cuando Deezer ya no las tenga: de una canción en el generador de listas, de las canciones más populares de un artista y de las que faltan en un álbum, con la lista de canciones de este. También aporta la portada de un álbum cuyas etiquetas un administrador compara con MusicBrainz, cuando ni Cover Art Archive ni Deezer tienen una.',
         sends:
-          'El artista y el título de la canción, el nombre del artista o el artista y el título del álbum, y el país al que corresponde el idioma de tu dispositivo. El servidor de Beacon pregunta y obtiene la vista previa, así que Apple no ve este dispositivo salvo que abras el enlace a iTunes Store. Para esa portada, el artista y el título del álbum y el mismo país.',
+          'Para los éxitos, solo el país que elijas. Para una vista previa, el artista y el título de la canción, el nombre del artista o el artista y el título del álbum, y el país al que corresponde el idioma de tu dispositivo. El servidor de Beacon pregunta y obtiene la vista previa, así que Apple no ve este dispositivo salvo que abras el enlace a iTunes Store. Para esa portada, el artista y el título del álbum y el mismo país.',
       },
       commons: {
         name: 'Wikimedia Commons',

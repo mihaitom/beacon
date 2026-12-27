@@ -2592,6 +2592,11 @@ export default {
     nameMyTop: 'My most listened ({period})',
     nameRecommended: 'Recommended for me',
   },
+  appleMusic: {
+    sourceCharts: 'Charts',
+    country: 'Country',
+    nameCharts: 'Apple Music charts {country}',
+  },
   deezer: {
     sourceCharts: 'Charts',
     sourceArtist: 'Top tracks of an artist',
@@ -2943,11 +2948,11 @@ export default {
           "The name of the artist being looked up: a suggested one, the one whose page you have open, or the one you asked the playlist builder for, and what you type into its playlist search. A chart sends only the genre; Deezer picks the country from where Beacon's server is. For a preview, the artist and title of that track; Beacon's server fetches the preview itself and plays it like any other song, so Deezer does not see this device. For an album's missing songs, the album artist and title. For such a cover, the album's artist and title.",
       },
       itunes: {
-        name: 'Apple iTunes',
+        name: 'Apple Music, iTunes',
         purpose:
-          "Finding and playing the 30-second previews once Deezer has none any more: of a track in the playlist builder, of an artist's top tracks and of an album's missing songs, with the album's tracklist. It also provides the cover of an album whose tags an administrator matches with MusicBrainz, when neither the Cover Art Archive nor Deezer has one.",
+          "The charts of a country on Apple Music in the playlist builder. Also finding and playing the 30-second previews once Deezer has none any more: of a track in the playlist builder, of an artist's top tracks and of an album's missing songs, with the album's tracklist. It also provides the cover of an album whose tags an administrator matches with MusicBrainz, when neither the Cover Art Archive nor Deezer has one.",
         sends:
-          "The artist and title of the track, the artist's name or the album artist and title, and the country your device's language belongs to. Beacon's server asks and fetches the preview itself, so Apple does not see this device unless you open the link to the iTunes Store. For such a cover, the album's artist and title and the same country.",
+          "For the charts only the country you pick. For a preview, the artist and title of the track, the artist's name or the album artist and title, and the country your device's language belongs to. Beacon's server asks and fetches the preview itself, so Apple does not see this device unless you open the link to the iTunes Store. For such a cover, the album's artist and title and the same country.",
       },
       commons: {
         name: 'Wikimedia Commons',

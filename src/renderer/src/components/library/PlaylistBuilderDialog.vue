@@ -47,6 +47,15 @@
               persistent-hint
               variant="solo-filled"
             />
+            <!-- An autocomplete, not a select: some 160 countries. -->
+            <v-autocomplete
+              v-else-if="source === 'appleMusic'"
+              v-model="chartCountryValue"
+              :items="countryItems"
+              :label="$t('appleMusic.country')"
+              variant="solo-filled"
+              hide-details
+            />
             <!-- ListenBrainz has sitewide charts but no per-country ones,
              - so a range is the only thing to pick. -->
             <v-select
@@ -191,12 +200,12 @@
           <div v-if="showLimit" class="limit">
             <div class="limit__head">
               <span class="eyebrow-label">{{ $t('builder.limit') }}</span>
-              <span class="limit__value">{{ limit }}</span>
+              <span class="limit__value">{{ shownLimit }}</span>
             </div>
             <v-slider
-              v-model="limit"
+              v-model="shownLimit"
               :min="10"
-              :max="200"
+              :max="limitMax"
               :step="10"
               color="primary"
               hide-details
@@ -477,6 +486,7 @@ import {
   canSearch,
   defaultName,
   loadProvider,
+  maxLimit,
   opsFor,
   runBuilderSearch,
   saveProvider,
@@ -484,12 +494,17 @@ import {
   type BuilderQuery,
   type BuilderSource,
 } from '@/services/library/playlistBuilder'
+import {
+  chartCountries,
+  loadChartCountry,
+  saveChartCountry,
+} from '@/services/library/chartCountries'
 import { usePlaybackStore } from '@/stores/playback'
 import type { Playlist, Song } from '@/types/library'
 import { copyToClipboard } from '@/services/clipboard'
 
 /**
- * Filling a new playlist from Deezer, ListenBrainz or AudioMuse: a chart, a
+ * Filling a new playlist from Deezer, ListenBrainz, Apple Music or AudioMuse: a chart, a
  * genre's top tracks, one artist's top tracks, or a listening history,
  * matched against what this library actually holds
  * (services/library/trackMatcher.ts).
@@ -519,6 +534,7 @@ export default {
       deezerGenre: 0,
       deezerGenres: [] as DeezerGenre[],
       deezerGenresLoading: false,
+      chartCountry: loadChartCountry(),
       tag: '',
       artist: '',
       // The seed of an AudioMuse "similar" run, or where a path
@@ -582,6 +598,32 @@ export default {
         this.tag = value ?? ''
       },
     },
+    /** Emptying the field's text hands back `null`, like the comboboxes. */
+    chartCountryValue: {
+      get(): string {
+        return this.chartCountry
+      },
+      set(value: string | null) {
+        this.chartCountry = value ?? ''
+        if (value) saveChartCountry(value)
+      },
+    },
+    countryItems(): { value: string; title: string }[] {
+      return chartCountries(getLocale(), this.$t)
+    },
+    limitMax(): number {
+      return maxLimit(this.source)
+    },
+    /** What was picked, as far as the service goes. The pick itself stays,
+     * for switching back. */
+    shownLimit: {
+      get(): number {
+        return Math.min(this.limit, this.limitMax)
+      },
+      set(value: number) {
+        this.limit = value
+      },
+    },
     deezerStore() {
       return useDeezerStore()
     },
@@ -642,7 +684,7 @@ export default {
     /** Deezer and AudioMuse only while they answer - without them every query
      * could only fail. */
     providerOptions(): SegmentedOption[] {
-      const sources: BuilderSource[] = ['listenbrainz']
+      const sources: BuilderSource[] = ['listenbrainz', 'appleMusic']
       if (this.deezerStore.available) sources.unshift('deezer')
       if (this.audiomuseStore.available) sources.push('audiomuse')
       return sources.map((value) => ({ title: PROVIDER_NAMES[value], value }))
@@ -665,9 +707,10 @@ export default {
       return {
         source: this.source,
         op: this.op,
-        limit: this.limit,
+        limit: this.shownLimit,
         deezerGenre: this.deezerGenre,
         deezerPlaylist: this.deezerPlaylist,
+        chartCountry: this.chartCountry,
         tag: this.tag,
         artist: this.artist,
         username: this.username,
@@ -974,7 +1017,7 @@ export default {
           return
         }
         this.resolved = resolved
-        this.playlistName = defaultName(this.query, this.$t, this.deezerGenres)
+        this.playlistName = defaultName(this.query, this.$t, this.deezerGenres, getLocale())
       } catch (error) {
         this.error = this.messageFor(
           error,

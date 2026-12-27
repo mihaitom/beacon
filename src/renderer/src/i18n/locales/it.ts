@@ -2626,6 +2626,11 @@ export default {
     nameMyTop: 'I miei più ascoltati ({period})',
     nameRecommended: 'Consigliati per me',
   },
+  appleMusic: {
+    sourceCharts: 'Classifiche',
+    country: 'Paese',
+    nameCharts: 'Apple Music classifica {country}',
+  },
   deezer: {
     sourceCharts: 'Classifiche',
     sourceArtist: 'Top brani di un artista',
@@ -2978,11 +2983,11 @@ export default {
           "Il nome dell'artista cercato: uno suggerito, quello di cui hai aperto la pagina, oppure quello chiesto al generatore di playlist, e ciò che scrivi nella sua ricerca di playlist. Per le classifiche solo il genere; Deezer ricava il paese da dove si trova il server di Beacon. Per un'anteprima, artista e titolo del brano; l'anteprima la scarica il server di Beacon e la riproduce come qualsiasi altro brano, quindi Deezer non vede questo dispositivo. Per i brani mancanti di un album, l'artista e il titolo dell'album. Per una copertina del genere, l’artista e il titolo dell’album.",
       },
       itunes: {
-        name: 'Apple iTunes',
+        name: 'Apple Music, iTunes',
         purpose:
-          'Trovare e riprodurre le anteprime di 30 secondi quando Deezer non ne ha più: di un brano nel generatore di playlist, dei brani più popolari di un artista e di quelli mancanti di un album, con la lista dei brani di quest’ultimo. Fornisce anche la copertina di un album i cui tag un amministratore confronta con MusicBrainz, quando né Cover Art Archive né Deezer ne hanno.',
+          'La classifica di un paese su Apple Music nel generatore di playlist. Anche trovare e riprodurre le anteprime di 30 secondi quando Deezer non ne ha più: di un brano nel generatore di playlist, dei brani più popolari di un artista e di quelli mancanti di un album, con la lista dei brani di quest’ultimo. Fornisce anche la copertina di un album i cui tag un amministratore confronta con MusicBrainz, quando né Cover Art Archive né Deezer ne hanno.',
         sends:
-          'L’artista e il titolo del brano, il nome dell’artista oppure l’artista e il titolo dell’album, e il paese a cui corrisponde la lingua del dispositivo. Il server di Beacon chiede e scarica l’anteprima da sé, quindi Apple non vede questo dispositivo, a meno che tu non apra il link all’iTunes Store. Per una copertina del genere, l’artista e il titolo dell’album e lo stesso paese.',
+          'Per la classifica solo il paese scelto. Per un’anteprima, l’artista e il titolo del brano, il nome dell’artista oppure l’artista e il titolo dell’album, e il paese a cui corrisponde la lingua del dispositivo. Il server di Beacon chiede e scarica l’anteprima da sé, quindi Apple non vede questo dispositivo, a meno che tu non apra il link all’iTunes Store. Per una copertina del genere, l’artista e il titolo dell’album e lo stesso paese.',
       },
       commons: {
         name: 'Wikimedia Commons',

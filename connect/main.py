@@ -69,6 +69,7 @@ from media import jellyfin_bridge, linked_bridge, plex_bridge
 from media.login_errors import LoginFailed
 from routes.account_settings import router as account_settings_router
 from routes.api_keys import router as api_keys_router
+from routes.apple_music import router as apple_music_router
 from routes.audiomuse import router as audiomuse_router
 from routes.cast_permissions import router as cast_permissions_router
 from routes.coverart import router as coverart_router
@@ -641,6 +642,7 @@ app.include_router(device_link_router)
 app.include_router(device_link_v1_router)
 app.include_router(server_link_router)
 app.include_router(deezer_router)
+app.include_router(apple_music_router)
 app.include_router(previews_router)
 app.include_router(external_source_router)
 app.include_router(external_ui_router)

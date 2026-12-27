@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Works for thousands of albums at once, for example to join two libraries
   - Better files can replace the ones you have, and favourites, playlists and plays stay
 - **Music on your speakers keeps playing while your media server restarts**, for example for an update. Without a speaker, Beacon waits about half a minute for the server instead of skipping the song
+- The playlist builder can fill a playlist from the Apple Music charts of any country, up to 100 songs. They also stay if Deezer closes its API
 - Tools > Duplicates also finds copies that sound the same but have other names, and marks WAV and AIFF files that another program damaged
 - Tools > Trash also lists the duplicates you sorted out, and can put them back for 30 days
 

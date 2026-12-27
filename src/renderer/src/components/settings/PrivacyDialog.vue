@@ -177,8 +177,12 @@ const SERVICES = {
       // Same partial gating as MusicBrainz above.
       optOut: 'recommendationsPartial',
     },
-    // Only for a preview, and only once Deezer has none.
-    { key: 'itunes', host: 'itunes.apple.com', url: 'https://www.apple.com/itunes/' },
+    // The builder's charts, and previews once Deezer has none.
+    {
+      key: 'itunes',
+      host: 'rss.marketingtools.apple.com, itunes.apple.com',
+      url: 'https://www.apple.com/itunes/',
+    },
     // Only for a photo neither Deezer nor Fanart.tv has, and off with the
     // latter.
     {

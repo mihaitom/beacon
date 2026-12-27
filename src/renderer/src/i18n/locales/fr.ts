@@ -2643,6 +2643,11 @@ export default {
     nameMyTop: 'Mes plus écoutés ({period})',
     nameRecommended: 'Recommandé pour moi',
   },
+  appleMusic: {
+    sourceCharts: 'Classements',
+    country: 'Pays',
+    nameCharts: 'Apple Music classement {country}',
+  },
   deezer: {
     sourceCharts: 'Classements',
     sourceArtist: 'Top titres d’un artiste',
@@ -2998,11 +3003,11 @@ export default {
           "Le nom de l'artiste recherché : un artiste suggéré, celui dont vous avez ouvert la page, ou celui demandé au générateur de playlists, et ce que vous tapez dans sa recherche de playlists. Pour un classement, seulement le genre ; Deezer déduit le pays de l'emplacement du serveur de Beacon. Pour un extrait, l'artiste et le titre ; le serveur de Beacon récupère lui-même l'extrait et le lit comme n'importe quel titre, Deezer ne voit donc pas cet appareil. Pour les titres manquants d'un album, l'artiste et le titre de l'album. Pour une telle pochette, l’artiste et le titre de l’album.",
       },
       itunes: {
-        name: 'Apple iTunes',
+        name: 'Apple Music, iTunes',
         purpose:
-          'Trouver et lire les extraits de 30 secondes quand Deezer n’en a plus : d’un titre dans le générateur de playlists, des titres phares d’un artiste et des titres manquants d’un album, avec la liste des titres de celui-ci. Fournit aussi la pochette d’un album dont un administrateur compare les tags avec MusicBrainz, quand ni Cover Art Archive ni Deezer n’en ont.',
+          'Le classement d’un pays sur Apple Music dans le générateur de playlists. Aussi trouver et lire les extraits de 30 secondes quand Deezer n’en a plus : d’un titre dans le générateur de playlists, des titres phares d’un artiste et des titres manquants d’un album, avec la liste des titres de celui-ci. Fournit aussi la pochette d’un album dont un administrateur compare les tags avec MusicBrainz, quand ni Cover Art Archive ni Deezer n’en ont.',
         sends:
-          'L’artiste et le titre du morceau, le nom de l’artiste ou l’artiste et le titre de l’album, ainsi que le pays correspondant à la langue de votre appareil. Le serveur de Beacon interroge Apple et récupère l’extrait lui-même : Apple ne voit pas cet appareil, sauf si vous ouvrez le lien vers l’iTunes Store. Pour une telle pochette, l’artiste et le titre de l’album et le même pays.',
+          'Pour le classement, uniquement le pays choisi. Pour un extrait, l’artiste et le titre du morceau, le nom de l’artiste ou l’artiste et le titre de l’album, ainsi que le pays correspondant à la langue de votre appareil. Le serveur de Beacon interroge Apple et récupère l’extrait lui-même : Apple ne voit pas cet appareil, sauf si vous ouvrez le lien vers l’iTunes Store. Pour une telle pochette, l’artiste et le titre de l’album et le même pays.',
       },
       commons: {
         name: 'Wikimedia Commons',

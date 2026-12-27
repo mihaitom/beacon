@@ -2649,6 +2649,11 @@ export default {
     nameMyTop: 'Meine meistgehörten ({period})',
     nameRecommended: 'Für mich empfohlen',
   },
+  appleMusic: {
+    sourceCharts: 'Charts',
+    country: 'Land',
+    nameCharts: 'Apple Music Charts {country}',
+  },
   deezer: {
     sourceCharts: 'Charts',
     sourceArtist: 'Top-Titel eines Künstlers',
@@ -3000,11 +3005,11 @@ export default {
           'Den Namen des nachgeschlagenen Künstlers: eines vorgeschlagenen, desjenigen, dessen Seite du geöffnet hast, oder des Künstlers, den du im Playlist-Baukasten angegeben hast, und was du dort in die Playlist-Suche tippst. Für Charts nur das Genre; das Land leitet Deezer aus dem Standort von Beacons Server ab. Für eine Vorschau Künstler und Titel; die Vorschau holt Beacons Server selbst und spielt sie wie jeden anderen Song ab, Deezer sieht dieses Gerät also nicht. Für die fehlenden Titel eines Albums Albumkünstler und Albumtitel. Für ein solches Cover Künstler und Titel des Albums.',
       },
       itunes: {
-        name: 'Apple iTunes',
+        name: 'Apple Music, iTunes',
         purpose:
-          'Findet und spielt die 30-Sekunden-Vorschauen, sobald Deezer keine mehr hat: eines Titels im Playlist-Baukasten, der Top-Titel eines Künstlers und der fehlenden Titel eines Albums, samt dessen Titelliste. Liefert auch das Cover eines Albums, dessen Tags ein Administrator mit MusicBrainz abgleicht, wenn weder das Cover Art Archive noch Deezer eines hat.',
+          'Liefert dem Playlist-Baukasten die Charts eines Landes bei Apple Music. Findet und spielt außerdem die 30-Sekunden-Vorschauen, sobald Deezer keine mehr hat: eines Titels im Playlist-Baukasten, der Top-Titel eines Künstlers und der fehlenden Titel eines Albums, samt dessen Titelliste. Liefert auch das Cover eines Albums, dessen Tags ein Administrator mit MusicBrainz abgleicht, wenn weder das Cover Art Archive noch Deezer eines hat.',
         sends:
-          'Künstler und Titel, den Namen des Künstlers oder Albumkünstler und Albumtitel, dazu das Land, zu dem die Sprache deines Geräts gehört. Beacons Server fragt und holt die Vorschau selbst; Apple sieht dieses Gerät also nicht, außer du öffnest den Link zum iTunes Store. Für ein solches Cover Künstler und Titel des Albums und dasselbe Land.',
+          'Für die Charts nur das gewählte Land. Für eine Vorschau Künstler und Titel, den Namen des Künstlers oder Albumkünstler und Albumtitel, dazu das Land, zu dem die Sprache deines Geräts gehört. Beacons Server fragt und holt die Vorschau selbst; Apple sieht dieses Gerät also nicht, außer du öffnest den Link zum iTunes Store. Für ein solches Cover Künstler und Titel des Albums und dasselbe Land.',
       },
       commons: {
         name: 'Wikimedia Commons',

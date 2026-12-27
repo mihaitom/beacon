@@ -60,7 +60,7 @@ And around them:
 - **Room lights that play along:** Philips Hue lights flash on the beat and take their colours from the cover or artist picture
 - **Party mode:** guests join with a QR code, wish for songs and vote to skip. As an online party, everyone hears the music in their own browser
 - **Your phone as a remote** for the desktop app, or as the player itself in the web build
-- **Discovery from what you actually play:** Rediscover and Discover shelves, Song and Artist Radio, Autoplay, a playlist builder fed by Deezer or ListenBrainz, two-minute previews of an album or playlist, and an artist's top tracks from Deezer to listen into
+- **Discovery from what you actually play:** Rediscover and Discover shelves, Song and Artist Radio, Autoplay, a playlist builder fed by Deezer, ListenBrainz or Apple Music's charts, two-minute previews of an album or playlist, and an artist's top tracks from Deezer to listen into
 - **Music picked by how it sounds,** if you run AudioMuse-AI: radio and Autoplay by sound, a path from one song to another, search by sound or by what the lyrics are about, and mixes by mood
 - **A Stats page for your whole listening history:** your year on a record that fills up with your plays, charts for any time, streaks and milestones, with your past from ListenBrainz
 - **Internet radio** with a directory to find stations in and a running list of what each one played
