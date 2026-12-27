@@ -3495,6 +3495,8 @@ export default {
       stopped: 'Angehalten bei {done} von {n} Songs',
       placing: 'Songs werden auf Alben verteilt...',
       writing: '{done} von {n} Songs geschrieben',
+      writingTakes:
+        'Für jedes Album werden erst die Angaben von MusicBrainz und das Cover geladen. Das dauert länger als das Schreiben selbst, meist einige Sekunden je Album.',
       undoing: '{done} von {n} Songs zurückgenommen',
       waiting: 'Es kam keine Antwort, meist ist MusicBrainz überlastet. Es geht von selbst weiter.',
       leave: 'Es läuft auf dem Server weiter, auch wenn du die Seite verlässt.',

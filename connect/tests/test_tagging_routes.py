@@ -579,6 +579,23 @@ async def test_itunes_steps_in_for_deezer(archive, shops, deezer_answer):
     assert shops[1][-1] == ("itunes", "Alpha", "One", "de")
 
 
+@pytest.mark.parametrize("source", ["archive", "deezer", "itunes"])
+async def test_a_thumbnail_nobody_wants_is_not_fetched(archive, shops, source):
+    large, small = {
+        "archive": (art("release", RELEASE, 1200), art("release", RELEASE, 250)),
+        "deezer": (deezer_art(1000), deezer_art(250)),
+        "itunes": (itunes_art(1200), itunes_art(250)),
+    }[source]
+    if source != "archive":
+        found = deezer_art(1000) if source == "deezer" else itunes_art(100)
+        shops[0][source] = [("Alpha", "One", found)]
+    for url in (large, small):
+        archive[1][url] = httpx.Response(200, content=JPEG)
+    found = await cover_art.find(RELEASE, GROUP, "Alpha", "One", "de", with_thumbnail=False)
+    assert found == (JPEG, "", source)
+    assert large in archive[0] and small not in archive[0]
+
+
 async def test_the_shops_are_not_asked_while_the_archive_has_it(archive, shops):
     archive[1][art("release", RELEASE, 1200)] = httpx.Response(200, content=JPEG)
     assert (await look())[2] == "archive"

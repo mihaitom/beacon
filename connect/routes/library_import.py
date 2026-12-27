@@ -152,7 +152,9 @@ async def cover(req: CoverRequest, x_library_token: str | None = Header(default=
         raise HTTPException(status_code=404, detail="release_not_found")
     group = tag_match.mbid(req.releaseGroup)
     try:
-        image, _, source = await cover_art.find(id, group, req.artist, req.album, req.country)
+        image, _, source = await cover_art.find(
+            id, group, req.artist, req.album, req.country, with_thumbnail=False
+        )
     except cover_art.NoCover as e:
         raise HTTPException(status_code=404, detail="no_cover") from e
     except cover_art.Unavailable as e:

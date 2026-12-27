@@ -72,7 +72,9 @@ func (j *Job) write(ctx, asking context.Context) error {
 		return nil
 	}
 	defer j.idle()
+	j.fetchAhead(ctx, b)
 	outcomes, err := j.move(ctx, asking, b)
+	j.forgetAlbum(b.release) // refused before its cover was wanted
 	if errors.Is(err, errHalted) {
 		return nil
 	}
@@ -242,8 +244,10 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 	// The old cover is another album's: none is better.
 	req.CoverRemove = true
 	if release != nil {
-		r := release.Release
-		picture, err := j.sorter.Cover(asking, r.ID, r.ReleaseGroup, r.Artist, r.Title)
+		picture, err := j.fetchedCover(asking, b.release)
+		if err != nil && asking.Err() == nil {
+			picture, err = j.coverOf(asking, release)
+		}
 		if err != nil {
 			if asking.Err() != nil {
 				return nil, stopped(asking, err)

@@ -3475,6 +3475,8 @@ export default {
       stopped: 'Fermato a {done} di {n} brani',
       placing: 'Distribuzione dei brani sugli album...',
       writing: '{done} di {n} brani scritti',
+      writingTakes:
+        'Per ogni album vengono prima caricati i dati di MusicBrainz e la copertina. Richiede più tempo della scrittura stessa, di solito qualche secondo per album.',
       undoing: '{done} di {n} brani ripristinati',
       waiting: 'Nessuna risposta, di solito perché MusicBrainz è sovraccarico. Riprende da solo.',
       leave: 'Continua sul server anche se lasci questa pagina.',

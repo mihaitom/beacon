@@ -108,10 +108,12 @@ async def _thumbnail(url: str, hosts: tuple[str, ...] = _ARCHIVE_HOSTS) -> str:
     return f"data:{image_type(small)};base64,{base64.b64encode(small).decode()}"
 
 
-async def front(release: str, release_group: str = "") -> tuple[bytes, str]:
+async def front(
+    release: str, release_group: str = "", with_thumbnail: bool = True
+) -> tuple[bytes, str]:
     """(the archive's front cover at 1200 pixels, a small one as a data
     URL), of this edition or else of the album. Both ids are the caller's to
-    check. The small one is '' when only that failed."""
+    check. The small one is '' when only that failed, or nobody wants it."""
     url = f"{_BASE_URL}/release/{release}"
     try:
         cover = await _image(f"{url}/front-1200", _MAX_COVER)
@@ -120,7 +122,7 @@ async def front(release: str, release_group: str = "") -> tuple[bytes, str]:
             raise
         url = f"{_BASE_URL}/release-group/{release_group}"
         cover = await _image(f"{url}/front-1200", _MAX_COVER)
-    return cover, await _thumbnail(f"{url}/front-250")
+    return cover, await _thumbnail(f"{url}/front-250") if with_thumbnail else ""
 
 
 # A list of editions asks for all of its pictures at once, and archive.org
@@ -166,7 +168,9 @@ def _pick(albums: list[tuple[str, str, str]], artist: str, title: str) -> str:
     return (exact or [picture for _, picture in own] or [""])[0]
 
 
-async def _from_deezer(artist: str, title: str, country: str) -> tuple[bytes, str]:
+async def _from_deezer(
+    artist: str, title: str, country: str, with_thumbnail: bool
+) -> tuple[bytes, str]:
     try:
         entries = await deezer.search_albums(artist, title)
     except deezer.DeezerError as e:
@@ -188,10 +192,13 @@ async def _from_deezer(artist: str, title: str, country: str) -> tuple[bytes, st
     if not url:
         raise NoCover
     small = url.replace("/1000x1000-", "/250x250-")
-    return await _image(url, _MAX_COVER, _DEEZER_HOSTS), await _thumbnail(small, _DEEZER_HOSTS)
+    cover = await _image(url, _MAX_COVER, _DEEZER_HOSTS)
+    return cover, await _thumbnail(small, _DEEZER_HOSTS) if with_thumbnail else ""
 
 
-async def _from_itunes(artist: str, title: str, country: str) -> tuple[bytes, str]:
+async def _from_itunes(
+    artist: str, title: str, country: str, with_thumbnail: bool
+) -> tuple[bytes, str]:
     try:
         results = await itunes.search_albums(artist, title, country)
     except itunes.ItunesError as e:
@@ -208,17 +215,23 @@ async def _from_itunes(artist: str, title: str, country: str) -> tuple[bytes, st
         raise NoCover
     # The size is part of the address; a smaller original comes as it is.
     large, small = (url.replace("/100x100bb.", f"/{n}x{n}bb.") for n in (1200, 250))
-    return await _image(large, _MAX_COVER, _ITUNES_HOSTS), await _thumbnail(small, _ITUNES_HOSTS)
+    cover = await _image(large, _MAX_COVER, _ITUNES_HOSTS)
+    return cover, await _thumbnail(small, _ITUNES_HOSTS) if with_thumbnail else ""
 
 
 async def find(
-    release: str, release_group: str, artist: str, title: str, country: str
+    release: str,
+    release_group: str,
+    artist: str,
+    title: str,
+    country: str,
+    with_thumbnail: bool = True,
 ) -> tuple[bytes, str, str]:
     """(cover, thumbnail, which source it is from), from the first that has
     it. NoCover only when every one of them answered."""
     away: list[str] = []
     try:
-        return *await front(release, release_group), "archive"
+        return *await front(release, release_group, with_thumbnail), "archive"
     except NoCover:
         pass
     except Unavailable as e:
@@ -226,7 +239,7 @@ async def find(
     if deezer.plain(artist) and deezer.plain(title):
         for source, ask in (("deezer", _from_deezer), ("itunes", _from_itunes)):
             try:
-                return *await ask(artist, title, country), source
+                return *await ask(artist, title, country, with_thumbnail), source
             except NoCover:
                 continue
             except Unavailable as e:

@@ -3433,6 +3433,8 @@ export default {
       stopped: 'Stopped at {done} of {n} songs',
       placing: 'Songs are being placed on albums...',
       writing: '{done} of {n} songs written',
+      writingTakes:
+        'For each album, its details from MusicBrainz and its cover are loaded first. That takes longer than the writing itself, mostly a few seconds per album.',
       undoing: '{done} of {n} songs taken back',
       waiting: 'No answer came, mostly because MusicBrainz is overloaded. It goes on by itself.',
       leave: 'It goes on on the server, even when you leave this page.',

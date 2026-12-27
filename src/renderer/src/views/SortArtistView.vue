@@ -525,7 +525,9 @@ export default {
     line(): string {
       const { state, waiting } = this.run!
       if (waiting) return this.$t('tools.sort.waiting')
-      return state === 'stopped' ? '' : this.$t('tools.sort.leave')
+      if (state === 'stopped') return ''
+      const leave = this.$t('tools.sort.leave')
+      return state === 'writing' ? `${this.$t('tools.sort.writingTakes')} ${leave}` : leave
     },
     percent(): number | null {
       const { state, looked, total, done, doing } = this.run!

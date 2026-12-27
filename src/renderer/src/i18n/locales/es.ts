@@ -3484,6 +3484,8 @@ export default {
       stopped: 'Detenido en {done} de {n} canciones',
       placing: 'Repartiendo las canciones en álbumes...',
       writing: '{done} de {n} canciones escritas',
+      writingTakes:
+        'Para cada álbum se cargan primero los datos de MusicBrainz y la portada. Eso tarda más que la propia escritura, casi siempre unos segundos por álbum.',
       undoing: '{done} de {n} canciones revertidas',
       waiting:
         'No llegó respuesta, casi siempre porque MusicBrainz está saturado. Continúa por sí solo.',

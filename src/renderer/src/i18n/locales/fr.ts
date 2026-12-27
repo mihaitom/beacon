@@ -3496,6 +3496,8 @@ export default {
       stopped: 'Arrêté à {done} titres sur {n}',
       placing: 'Répartition des titres sur les albums...',
       writing: '{done} titres sur {n} écrits',
+      writingTakes:
+        'Pour chaque album, les informations de MusicBrainz et la pochette sont d’abord chargées. Cela prend plus de temps que l’écriture elle-même, le plus souvent quelques secondes par album.',
       undoing: '{done} titres sur {n} rétablis',
       waiting:
         'Aucune réponse, le plus souvent parce que MusicBrainz est surchargé. Cela reprend tout seul.',

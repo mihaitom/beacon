@@ -207,7 +207,8 @@ type Job struct {
 	active bool
 
 	// The worker's alone.
-	ungrouped time.Time // since when, zero for none
+	ungrouped time.Time           // since when, zero for none
+	ahead     map[string]*fetched // by release
 
 	wake     chan struct{}
 	atOnce   int           // songs written together
@@ -217,7 +218,7 @@ type Job struct {
 
 // New is a job without a run until Load.
 func New(s *store.Store, t *tagging.Job, sorter Sorter, log *slog.Logger) *Job {
-	return &Job{store: s, tagging: t, sorter: sorter, log: log, at: map[string]*Song{}, nonce: store.NewID(),
+	return &Job{store: s, tagging: t, sorter: sorter, log: log, at: map[string]*Song{}, nonce: store.NewID(), ahead: map[string]*fetched{},
 		wake: make(chan struct{}, 1), atOnce: writtenAtOnce, patience: time.Second, pause: 20 * time.Second}
 }
 
@@ -679,6 +680,7 @@ func (j *Job) Run(ctx context.Context) {
 		if more {
 			continue
 		}
+		j.forgetAhead()
 		j.regroup(ctx, true)
 		if !j.ungrouped.IsZero() && wait == 0 {
 			wait = j.pause

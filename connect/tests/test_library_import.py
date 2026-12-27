@@ -354,10 +354,11 @@ def test_the_route_says_none_and_away_apart(client, library, monkeypatch):
 
 
 def test_a_cover_comes_as_the_picture(client, library, monkeypatch):
-    async def find(*args):
-        return b"picture", "data:", "archive"
+    async def find(*args, with_thumbnail):
+        assert not with_thumbnail  # it is not answered, and slow to get
+        return b"picture", "", "archive"
 
-    async def nobody(*args):
+    async def nobody(*args, **kwargs):
         raise cover_art.NoCover("none")
 
     body = {"release": RELEASE, "artist": "A", "album": "B"}

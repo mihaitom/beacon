@@ -729,6 +729,11 @@ sorted apart.
 - Written album by album through `internal/tagging`, as one entry of the
   history. Only what is about the album changes in a file; a song whose
   release changed since it was sorted is left alone.
+- Writing waits for the network, not for the disk: in a run of 374 songs, nearly
+  every one an album of its own, MusicBrainz and the cover took 10 to 16 seconds
+  an album at the end, reading and writing the file on a share 0.7 (2026-12-27).
+  So the next four albums are asked for while one is written (`ahead.go`), and
+  the small cover, which only the editor shows, is not fetched for a run.
 - A result follows the library (`followLibrary`): songs others retagged count
   as changed and are only looked up again when asked, and every row leads to
   the album a song is on now. With nothing left to move it is done, and no
