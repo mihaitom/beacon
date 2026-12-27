@@ -104,6 +104,7 @@ type Job struct {
 	since       time.Time
 	heard, last int
 	failed      task.Failures
+	ends        task.Ends
 
 	judging sync.Mutex // one at a time gives songs tagged anew their verdict
 	// judgeNext is when connect is asked again after it did not answer.
@@ -208,6 +209,9 @@ func (j *Job) Tasks() ([]task.Task, []task.Failure) {
 	return []task.Task{t}, j.failed.All()
 }
 
+// Finished are the times it got through lately.
+func (j *Job) Finished() []task.Finished { return j.ends.Finished() }
+
 // count starts the counting of a round.
 func (j *Job) count(ctx context.Context) error {
 	n, err := j.store.SoundCounts(ctx)
@@ -310,6 +314,8 @@ func (j *Job) end(ctx context.Context, asked int, err error) {
 	}
 	if failure != "" {
 		j.failed.Add(task.Failure{Kind: task.Sound, Error: failure})
+	} else {
+		j.ends.Add(task.Finished{Kind: task.Sound, Total: j.last, Unit: task.Songs}, j.since)
 	}
 }
 

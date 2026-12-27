@@ -108,3 +108,16 @@ func TestLettingOthersGoFirstIsNoWaiting(t *testing.T) {
 	f.job.Stop()
 	f.over()
 }
+
+func TestAMeasuringThatGotThroughIsTold(t *testing.T) {
+	f := newFixture(t, Config{})
+	long := Status{Started: time.Now().Add(-time.Hour), AlbumsDone: 7}
+	f.job.tell(long, context.Canceled)
+	if all := f.job.Finished(); len(all) != 0 {
+		t.Errorf("stopped: %+v", all)
+	}
+	f.job.tell(long, nil)
+	if all := f.job.Finished(); len(all) != 1 || all[0].Total != 7 || all[0].Unit != task.Albums {
+		t.Errorf("%+v", all)
+	}
+}

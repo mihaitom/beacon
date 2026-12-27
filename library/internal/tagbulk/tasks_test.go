@@ -238,3 +238,55 @@ func TestAlbumsCalledOffAreNotCounted(t *testing.T) {
 		t.Errorf("%+v", failed)
 	}
 }
+
+// longAgo has what is under way count as begun a while ago.
+func (e *env) longAgo() {
+	e.job.mu.Lock()
+	defer e.job.mu.Unlock()
+	e.job.since = time.Now().Add(-time.Minute)
+}
+
+func TestWhatGotThroughIsTold(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["Two"] = says("r2", year)
+	e.mb.match["One"] = func(r importing.MatchRequest) (*importing.Match, error) {
+		e.longAgo()
+		return says("r1", year)(r)
+	}
+	e.search()
+	if all := e.job.Finished(); len(all) != 1 || all[0].Phase != task.Searching || all[0].Total != 2 {
+		t.Fatalf("%+v", all)
+	}
+	e.write(Missing, "One")
+	e.longAgo()
+	e.work()
+	if all := e.job.Finished(); len(all) != 2 || all[0].Phase != task.Writing || all[0].Total != 1 {
+		t.Fatalf("%+v", all)
+	}
+}
+
+func TestAWritingThatWasStoppedIsNotFinished(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["One"], e.mb.match["Two"] = says("r1", year), says("r2", year)
+	e.search()
+	e.write(Missing, "One", "Two")
+	e.longAgo()
+	real := e.job.rules.Guard
+	e.job.rules.Guard = func(f func() error) error {
+		e.job.rules.Guard = real
+		if err := e.job.Stop(e.ctx); err != nil {
+			t.Error(err)
+		}
+		return real(f)
+	}
+	e.work()
+	if all := e.job.Finished(); len(all) != 0 {
+		t.Errorf("%+v", all)
+	}
+}

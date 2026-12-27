@@ -329,12 +329,15 @@ func (j *Job) staysBeside(err error) {
 	j.old.failed, j.old.why = j.old.failed+1, ErrorKey(err)
 }
 
-// replaced is after a round: what those left wait for, and the failures once
+// replaced is after a round: what those left wait for, and how it went once
 // there is nothing more to come soon.
 func (j *Job) replaced(waits string) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.old.waits = waits
+	if j.old.failed == 0 && j.old.left == 0 && j.old.done > 0 {
+		j.ends.Add(task.Finished{Kind: task.Import, Phase: task.Replacing, Total: j.old.done, Unit: task.Songs}, j.old.since)
+	}
 	if j.old.failed == 0 || (j.old.left > 0 && waits != task.ForFolder) {
 		return
 	}

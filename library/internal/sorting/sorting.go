@@ -216,6 +216,7 @@ type Job struct {
 	phase  string
 	unsaid int
 	failed task.Failures
+	ends   task.Ends
 	atFile bool
 	// entered is for tests only.
 	entered func()
@@ -644,6 +645,9 @@ func (j *Job) Tasks() ([]task.Task, []task.Failure) {
 	return []task.Task{t}, j.failed.All()
 }
 
+// Finished are the times it got through lately.
+func (j *Job) Finished() []task.Finished { return j.ends.Finished() }
+
 // tell notes the songs that failed, once nothing is written any more. mu is
 // held.
 func (j *Job) tell() {
@@ -1062,6 +1066,7 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 		changed = append(changed, s)
 	}
 	j.run.State, j.run.Compilations = Ready, placed.Compilations
+	j.ends.Add(task.Finished{Kind: task.Sorting, Phase: task.Looking, Name: j.run.Artist, Total: j.run.Total, Unit: task.Songs}, j.since)
 	j.log.Info("an artist's songs are sorted", "artist", j.run.Artist, "songs", len(ids))
 	return j.save(ctx, changed...)
 }

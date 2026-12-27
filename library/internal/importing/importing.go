@@ -244,6 +244,9 @@ type Job struct {
 	// afterEntering is for tests only.
 	afterEntering func()
 	failures      task.Failures
+	ends          task.Ends
+	// halted: Stop took albums out of the line.
+	halted bool
 	// unscanned: songs were put in place since a scan was last asked for.
 	unscanned bool
 	scanAsked time.Time

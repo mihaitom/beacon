@@ -256,3 +256,47 @@ func TestAnAlbumIsCountedOnceWhenStoppedWhileRegrouping(t *testing.T) {
 		t.Errorf("%+v", during)
 	}
 }
+
+// longAgo has what is under way count as begun a while ago.
+func (e *env) longAgo() {
+	e.job.mu.Lock()
+	defer e.job.mu.Unlock()
+	e.job.since = time.Now().Add(-time.Minute)
+}
+
+func TestARunThatGotThroughIsTold(t *testing.T) {
+	e := hits(t)
+	e.mb.placing = e.longAgo
+	e.start("Various Artists", Options{Alone: "Single songs"})
+	if all := e.job.Finished(); len(all) != 1 || all[0].Phase != task.Looking || all[0].Name != "Various Artists" || all[0].Total != 2 {
+		t.Fatalf("%+v", all)
+	}
+	e.ok(e.job.Write(e.ctx))
+	e.longAgo()
+	e.work()
+	if all := e.job.Finished(); len(all) != 2 || all[0].Phase != task.Writing || all[0].Total != 2 {
+		t.Fatalf("%+v", all)
+	}
+}
+
+func TestARunStoppedOrWithFailuresIsNotFinished(t *testing.T) {
+	e := hits(t)
+	e.start("Various Artists", Options{Alone: "Single songs"})
+	e.ok(e.job.Write(e.ctx))
+	e.longAgo()
+	e.job.step(e.ctx)
+	e.ok(e.job.Stop(e.ctx))
+	e.work()
+	if all := e.job.Finished(); len(all) != 0 {
+		t.Errorf("stopped: %+v", all)
+	}
+	e = hits(t)
+	e.start("Various Artists", Options{Alone: "Single songs"})
+	delete(e.mb.fields, "t1")
+	e.ok(e.job.Write(e.ctx))
+	e.longAgo()
+	e.work()
+	if all := e.job.Finished(); len(all) != 0 {
+		t.Errorf("with failures: %+v", all)
+	}
+}

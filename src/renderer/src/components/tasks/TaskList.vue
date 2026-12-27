@@ -1,14 +1,19 @@
 <template>
   <v-card class="task-list">
-    <h2 class="text-title-medium">{{ $t('tasks.title') }}</h2>
-    <p v-if="!store.count" class="text-body-small text-medium-emphasis" role="status">
+    <div class="task-list__line">
+      <h2 class="task-list__title text-title-medium">{{ $t('tasks.title') }}</h2>
+      <v-btn v-if="ends.length > 1" variant="text" size="small" @click="store.tickOff(ends)">
+        {{ $t('tasks.tickOffAll') }}
+      </v-btn>
+    </div>
+    <p v-if="store.empty" class="text-body-small text-medium-emphasis" role="status">
       {{ $t('tasks.idle') }}
     </p>
     <ul v-else class="task-list__rows">
       <li v-for="failure in store.shownFailures" :key="failure.id" class="task-list__row">
         <div class="task-list__line">
           <v-icon icon="mdi-alert-circle-outline" color="error" size="small" />
-          <component :is="to(failure) ? 'router-link' : 'div'" v-bind="link(failure)">
+          <component :is="page(failure) ? 'router-link' : 'div'" v-bind="link(failure)">
             <span class="text-body-medium">{{ title(failure) }}</span>
             <span v-if="failure.name" class="text-body-small text-medium-emphasis">
               {{ failure.name }}
@@ -19,12 +24,22 @@
               class="text-body-small text-error"
               >{{ line }}</span
             >
+            <span class="text-body-small text-medium-emphasis">{{ ago(failure) }}</span>
           </component>
+          <v-btn
+            icon="mdi-check"
+            variant="text"
+            density="comfortable"
+            size="small"
+            :title="$t('tasks.tickOff')"
+            :aria-label="`${$t('tasks.tickOff')}: ${title(failure)}`"
+            @click="store.tickOff([failure.id])"
+          />
         </div>
       </li>
       <li v-for="task in store.shown" :key="task.id" class="task-list__row">
         <div class="task-list__line">
-          <component :is="to(task) ? 'router-link' : 'div'" v-bind="link(task)">
+          <component :is="page(task) ? 'router-link' : 'div'" v-bind="link(task)">
             <span class="text-body-medium">{{ title(task) }}</span>
             <span class="text-body-small text-medium-emphasis">{{ about(task) }}</span>
             <span v-if="standing(task)" class="text-body-small text-medium-emphasis">
@@ -56,49 +71,48 @@
           aria-hidden="true"
         />
       </li>
+      <li v-for="end in store.shownFinished" :key="end.id" class="task-list__row">
+        <div class="task-list__line">
+          <v-icon icon="mdi-check-circle-outline" color="success" size="small" />
+          <component :is="page(end) ? 'router-link' : 'div'" v-bind="link(end)">
+            <span class="text-body-medium">{{ title(end) }}</span>
+            <span class="text-body-small text-medium-emphasis">{{ whatFinished(end) }}</span>
+            <span class="text-body-small text-medium-emphasis">
+              {{ $t('tasks.finished', { ago: ago(end) }) }}
+            </span>
+          </component>
+          <v-btn
+            icon="mdi-check"
+            variant="text"
+            density="comfortable"
+            size="small"
+            :title="$t('tasks.tickOff')"
+            :aria-label="`${$t('tasks.tickOff')}: ${title(end)}`"
+            @click="store.tickOff([end.id])"
+          />
+        </div>
+      </li>
     </ul>
   </v-card>
 </template>
 
 <script lang="ts">
-import type { RouteLocationRaw } from 'vue-router'
-import { describeImportRefusal } from '@/services/connect/importing'
-import { describeTagError, describeTagRefusal } from '@/services/connect/tagging'
+import { describeTagError } from '@/services/connect/tagging'
 import {
   taskActions,
   type FailedTask,
+  type FinishedTask,
   type Task,
   type TaskAction,
-  type TaskKind,
 } from '@/services/connect/tasks'
+import { timeAgo } from '@/services/relativeTime'
+import { hasWord, taskPage, taskTitle, whatFailed, whatFinished } from '@/services/taskWords'
 import { useTasksStore } from '@/stores/tasks'
-
-/** Where each job is at home. A download has no page. */
-const PAGES: Partial<Record<TaskKind, RouteLocationRaw>> = {
-  scan: { name: 'settings', params: { tab: 'library' } },
-  measure: { name: 'tools', params: { tool: 'measure' } },
-  duplicates: { name: 'tools', params: { tool: 'duplicates' } },
-  sound: { name: 'sound-check' },
-  import: { name: 'tools', params: { tool: 'import' } },
-  bulk: { name: 'tag-bulk' },
-  sorting: { name: 'sort-artist' },
-  change: { name: 'tools', params: { tool: 'tags' } },
-}
 
 const ICONS: Record<TaskAction, string> = {
   stop: 'mdi-stop',
   pause: 'mdi-pause',
   resume: 'mdi-play',
-}
-
-/** Reasons no refused call knows. */
-const REASONS: Record<string, string> = {
-  acoustid_key: 'tagging.refused.acoustid_key_needed',
-  no_answer: 'tasks.noAnswer',
-}
-const SOUND_REASONS: Record<string, string> = {
-  failed: 'tools.sound.failure.failed',
-  no_fingerprints: 'tools.sound.failure.no_fingerprints',
 }
 
 /** What the library is working on, and what went wrong: the inside of the
@@ -111,23 +125,28 @@ export default {
     store() {
       return useTasksStore()
     },
+    /** All that can be ticked off. */
+    ends(): string[] {
+      return [...this.store.shownFailures, ...this.store.shownFinished].map(({ id }) => id)
+    },
   },
   methods: {
-    title({ kind, phase }: Task | FailedTask): string {
-      const key = `tasks.kind.${phase ? `${kind}_${phase}` : kind}`
-      // A newer library may have jobs without a word here.
-      return this.$t(this.has(key) ? key : 'tasks.kind.other')
+    title: taskTitle,
+    whatFailed,
+    whatFinished,
+    ago({ at }: FinishedTask | FailedTask): string {
+      return timeAgo(Date.parse(at), this.store.now, this.$i18n.locale)
     },
-    has(key: string): boolean {
-      return this.$te(key) || this.$te(key, 'en')
-    },
-    to({ kind }: Task | FailedTask): RouteLocationRaw | undefined {
-      return PAGES[kind]
-    },
-    link(entry: Task | FailedTask) {
-      const to = this.to(entry)
+    page: ({ kind }: Task | FailedTask | FinishedTask) => taskPage(kind),
+    link(entry: Task | FailedTask | FinishedTask) {
+      const to = this.page(entry)
       const looks = { class: ['task-list__text', to && 'task-list__text--link'] }
-      return to ? { ...looks, to, onClick: () => this.$emit('leave') } : looks
+      return to ? { ...looks, to, onClick: () => this.follow(entry) } : looks
+    },
+    /** To the page that shows how it went, which sees to it. */
+    follow(entry: Task | FailedTask | FinishedTask): void {
+      if ('at' in entry) this.store.tickOff([entry.id])
+      this.$emit('leave')
     },
     about({ name, done, total, unit }: Task): string {
       const values = { done: this.$n(done), n: this.$n(total || done) }
@@ -138,28 +157,11 @@ export default {
     standing({ state, waitingFor }: Task): string {
       if (state === 'paused') return this.$t('tasks.paused')
       if (state !== 'waiting' || !waitingFor) return ''
-      const known = [`tasks.for.${waitingFor}`, `turns.for.${waitingFor}`].find(this.has)
+      const known = [`tasks.for.${waitingFor}`, `turns.for.${waitingFor}`].find(hasWord)
       return this.$t(known ?? 'tasks.for.other')
     },
     held(task: Task): boolean {
       return this.store.waiting > 0 && task.id === this.store.inTheWay
-    },
-    /** How many, and why where that is known. */
-    whatFailed({ kind, failed, total, unit, error }: FailedTask): string[] {
-      const why = this.reason(kind, error)
-      if (!failed || (total === 1 && why)) return [why || this.$t('tasks.failed')]
-      const n = total || failed
-      const values = { failed: this.$n(failed), n: this.$n(n) }
-      const many = this.$t(`tasks.${unit}.${total ? 'failed' : 'failedSome'}`, values, n)
-      return why ? [many, why] : [many]
-    },
-    reason(kind: TaskKind, error: string): string {
-      if (kind === 'sound' && error in SOUND_REASONS) return this.$t(SOUND_REASONS[error]!)
-      if (error in REASONS) return this.$t(REASONS[error]!)
-      if (!error || error === 'failed') return ''
-      return kind === 'import'
-        ? describeImportRefusal(error, '', this.$t)
-        : describeTagRefusal(error, '', this.$t)
     },
     actions(task: Task): TaskAction[] {
       return taskActions(task)
@@ -185,6 +187,10 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.task-list__title {
+  flex: 1;
 }
 
 .task-list__rows {

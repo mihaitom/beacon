@@ -14,6 +14,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 const (
@@ -235,8 +236,12 @@ func (j *Job) search(ctx context.Context, a *album) {
 	defer func() {
 		j.mu.Lock()
 		defer j.mu.Unlock()
+		called := ctx.Err() != nil
 		j.cancelAsk()
 		j.cancelAsk = nil
+		if !called && j.run != nil && j.run.Searching && j.searched() {
+			j.ends.Add(task.Finished{Kind: task.Bulk, Phase: task.Searching, Total: len(j.albums), Unit: task.Albums}, j.since)
+		}
 	}()
 	if a.question != nil {
 		j.searchLate(ctx, a.question)
@@ -588,6 +593,7 @@ func (j *Job) calledOff(phase string) {
 	defer j.mu.Unlock()
 	j.progress.Total--
 	j.count(phase).total--
+	j.count(phase).stopped = true
 	j.tell()
 }
 

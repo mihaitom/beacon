@@ -126,6 +126,7 @@ type Job struct {
 	// held: something else is at the files.
 	held   bool
 	failed task.Failures
+	ends   task.Ends
 
 	// kept are the songs measured of an album that had to let go, by id. The
 	// run's own.
@@ -204,6 +205,9 @@ func (j *Job) Tasks() ([]task.Task, []task.Failure) {
 	return []task.Task{t}, j.failed.All()
 }
 
+// Finished are the times it got through lately.
+func (j *Job) Finished() []task.Finished { return j.ends.Finished() }
+
 // tell notes how a run ended. Being stopped is no failure, what went wrong
 // before that is.
 func (j *Job) tell(st Status, err error) {
@@ -213,6 +217,8 @@ func (j *Job) tell(st Status, err error) {
 	}
 	if f.Failed > 0 || f.Error != "" {
 		j.failed.Add(f)
+	} else if err == nil {
+		j.ends.Add(task.Finished{Kind: task.Measure, Total: st.AlbumsDone, Unit: task.Albums}, st.Started)
 	}
 }
 

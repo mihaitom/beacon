@@ -21,7 +21,7 @@ func (e *env) tasks() Tasks {
 func TestTasksAreAnsweredFromMemory(t *testing.T) {
 	e := newEnv(t)
 	e.store.Close()
-	if got := e.tasks(); got.Tasks == nil || got.Failed == nil || len(got.Tasks) != 0 || len(got.Failed) != 0 {
+	if got := e.tasks(); got.Tasks == nil || got.Failed == nil || got.Finished == nil || len(got.Tasks) != 0 || len(got.Failed) != 0 {
 		t.Errorf("%+v", got)
 	}
 }

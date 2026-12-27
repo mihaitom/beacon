@@ -11,6 +11,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagbulk"
 	"github.com/mihaitom/beacon/library/internal/tagging"
+	"github.com/mihaitom/beacon/library/internal/task"
 )
 
 // agreed: taking albums apart and filling others is what a run is for.
@@ -110,6 +111,9 @@ func (j *Job) over(ctx context.Context) {
 		if err := j.store.ArtistSorted(ctx, j.run.ArtistID, became == Written); err != nil {
 			j.log.Error("the artist is not recorded as sorted", "err", err)
 		}
+	}
+	if j.unsaid == 0 && j.run.Done > 0 {
+		j.ends.Add(task.Finished{Kind: task.Sorting, Phase: phases[j.run.State], Name: j.run.Artist, Total: j.run.Done, Unit: task.Songs}, j.since)
 	}
 	j.run.State = Ready
 	j.tell()

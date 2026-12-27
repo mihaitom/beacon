@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { ConnectApiError } from '@/services/connect/http'
 import { _resetPollGate, noteResponseStatus } from '@/services/connect/pollGate'
-import { controlTask, getTasks, type FailedTask, type Task } from '@/services/connect/tasks'
+import {
+  controlTask,
+  getTasks,
+  type FailedTask,
+  type FinishedTask,
+  type Task,
+} from '@/services/connect/tasks'
 import { emitter } from '@/emitter'
 import { useTasksStore } from '../tasks'
 
@@ -44,9 +50,19 @@ function failure(id: string): FailedTask {
   }
 }
 
-function answer(tasks: Task[] = [], failed: FailedTask[] = [], inTheWay = ''): void {
+function through(id: string): FinishedTask {
+  const at = new Date(NOW).toISOString()
+  return { id, kind: 'measure', phase: '', name: '', total: 374, unit: 'albums', at }
+}
+
+function answer(
+  tasks: Task[] = [],
+  failed: FailedTask[] = [],
+  inTheWay = '',
+  finished: FinishedTask[] = [],
+): void {
   const waiting = inTheWay ? 1 : 0
-  vi.mocked(getTasks).mockResolvedValue({ tasks, failed, waiting, inTheWay, now: NOW })
+  vi.mocked(getTasks).mockResolvedValue({ tasks, failed, finished, waiting, inTheWay, now: NOW })
 }
 
 async function started() {
@@ -115,6 +131,7 @@ describe('when it asks', () => {
     vi.mocked(getTasks).mockResolvedValue({
       tasks: [],
       failed: [],
+      finished: [],
       waiting: 1,
       inTheWay: '',
       now: NOW,
@@ -182,7 +199,7 @@ describe('when it asks', () => {
     vi.mocked(getTasks).mockReturnValue(new Promise((resolve) => (late = resolve)))
     const store = await started()
     store.resetForLogout()
-    late({ tasks: [task()], failed: [], waiting: 0, inTheWay: '', now: NOW })
+    late({ tasks: [task()], failed: [], finished: [], waiting: 0, inTheWay: '', now: NOW })
     emitter.emit('ownLibraryAsked')
     await vi.advanceTimersByTimeAsync(60_000)
     expect(store.tasks).toEqual([])
@@ -238,42 +255,57 @@ describe('what is shown', () => {
   })
 })
 
-describe('what failed', () => {
-  it('stays until the list was opened, and for as long as that is open', async () => {
-    answer([], [failure('a')])
+describe('what failed or got through', () => {
+  it('stays until it is ticked off, however long and often the list is open', async () => {
+    answer([], [failure('a')], '', [through('b')])
     const store = await started()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(ids(store.shownFailures)).toEqual(['a'])
     store.setOpen(true)
-    expect(ids(store.shownFailures)).toEqual(['a'])
-    answer([], [failure('b'), failure('a')])
-    await store.load()
-    expect(ids(store.shownFailures)).toEqual(['b', 'a'])
     store.setOpen(false)
-    expect(store.count).toBe(0)
-    store.setOpen(true)
-    expect(store.count).toBe(0)
+    await vi.advanceTimersByTimeAsync(12 * 3600_000)
+    expect(ids(store.shownFailures)).toEqual(['a'])
+    expect(ids(store.shownFinished)).toEqual(['b'])
+    store.tickOff(['a'])
+    expect(store.empty).toBe(false)
+    store.tickOff(['b'])
+    expect(store.empty).toBe(true)
   })
 
   it('does not come back after a reload, unlike a new one', async () => {
-    answer([], [failure('a')])
+    answer([], [failure('a')], '', [through('b')])
     const before = await started()
-    before.setOpen(true)
+    before.tickOff(['a', 'b'])
     before.stop()
     setActivePinia(createPinia())
-    answer([], [failure('b'), failure('a')])
-    expect(ids((await started()).shownFailures)).toEqual(['b'])
+    answer([], [failure('c'), failure('a')], '', [through('b')])
+    const store = await started()
+    expect(ids(store.shownFailures)).toEqual(['c'])
+    expect(store.shownFinished).toEqual([])
   })
 
   it('is remembered only while the library has it', async () => {
     answer([], [failure('a')])
     const store = await started()
-    store.setOpen(true)
-    store.setOpen(false)
+    store.tickOff(['a'])
     answer()
     await store.load()
     expect(store.seen).toEqual([])
     expect(JSON.stringify(localStorage)).not.toContain('"a')
+  })
+
+  it('is news once, and not when it ended before anybody looked', async () => {
+    answer([], [failure('a')], '', [through('b')])
+    const store = await started()
+    expect(store.news).toEqual([])
+    answer([], [failure('c'), failure('a')], '', [through('d'), through('b')])
+    await store.load()
+    expect(ids(store.news)).toEqual(['c', 'd'])
+    await store.load()
+    expect(store.news).toEqual([])
+  })
+
+  it('counts on the badge only when it failed', async () => {
+    answer([], [failure('a')], '', [through('b')])
+    expect((await started()).count).toBe(1)
   })
 })
 

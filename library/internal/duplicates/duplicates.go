@@ -402,6 +402,7 @@ type Job struct {
 	cancel    context.CancelFunc
 	resolving bool
 	failed    task.Failures
+	ends      task.Ends
 	// afterMove runs after each file moved; tests only.
 	afterMove func()
 }
@@ -425,6 +426,9 @@ func (j *Job) Tasks() ([]task.Task, []task.Failure) {
 	return []task.Task{{ID: fmt.Sprintf("%s:%d", task.Duplicates, st.Started.UnixNano()), Kind: task.Duplicates, Phase: st.Phase,
 		Done: st.Done, Total: st.Total, Unit: task.Songs, State: task.Running, Can: []string{task.Stop}, Since: st.Started}}, j.failed.All()
 }
+
+// Finished are the times it got through lately.
+func (j *Job) Finished() []task.Finished { return j.ends.Finished() }
 
 // Start begins a search of what scope takes in, in the background; it
 // ends with ctx.
@@ -471,6 +475,8 @@ func (j *Job) run(ctx context.Context, scope store.DuplicateScope) {
 		j.log.Error("duplicate search failed", "err", err)
 	default:
 		j.status.Groups = groups
+		// Without a phase: all of them are over.
+		j.ends.Add(task.Finished{Kind: task.Duplicates, Total: j.status.Total, Unit: task.Songs}, j.status.Started)
 		j.log.Info("duplicate search done", "groups", groups)
 	}
 }

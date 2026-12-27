@@ -13,6 +13,9 @@ import (
 type Tasks struct {
 	Tasks  []task.Task    `json:"tasks"`
 	Failed []task.Failure `json:"failed"`
+	// Finished are those that got through, for the app to show until somebody
+	// has seen to them.
+	Finished []task.Finished `json:"finished"`
 	// Waiting is how many changes somebody asked for are in line.
 	Waiting int `json:"waiting"`
 	// InTheWay is the id of the task they wait for, "" with nobody waiting or
@@ -20,37 +23,52 @@ type Tasks struct {
 	InTheWay string `json:"inTheWay"`
 }
 
+type job interface {
+	Tasks() ([]task.Task, []task.Failure)
+}
+
+// finisher is a job with something to come back to when it is through. A
+// single change and a download have none: a notice tells of them.
+type finisher interface{ Finished() []task.Finished }
+
 // tasks is asked every few seconds by every open window: the jobs answer from
 // memory.
 func (s *Server) tasks(*http.Request, *caller) (any, error) {
-	out := Tasks{Tasks: []task.Task{}, Failed: []task.Failure{}, Waiting: s.turns.planned()}
-	add := func(tasks []task.Task, failed []task.Failure) {
-		out.Tasks, out.Failed = append(out.Tasks, tasks...), append(out.Failed, failed...)
-	}
+	out := Tasks{Tasks: []task.Task{}, Failed: []task.Failure{}, Finished: []task.Finished{}, Waiting: s.turns.planned()}
 	if s.setup.Scans != nil {
-		add(s.setup.Scans())
+		// Not told of when finished: one runs after every new file.
+		tasks, _ := s.setup.Scans()
+		out.Tasks = append(out.Tasks, tasks...)
 	}
-	add(s.measure.Tasks())
+	add := func(j job) {
+		tasks, failed := j.Tasks()
+		out.Tasks, out.Failed = append(out.Tasks, tasks...), append(out.Failed, failed...)
+		// After its tasks: one that ends in between is in both, not in neither.
+		if f, ok := j.(finisher); ok {
+			out.Finished = append(out.Finished, f.Finished()...)
+		}
+	}
+	add(s.measure)
 	if s.duplicates != nil {
-		add(s.duplicates.Tasks())
+		add(s.duplicates)
 	}
 	if s.sounds != nil {
-		add(s.sounds.Tasks())
+		add(s.sounds)
 	}
 	if s.bulk != nil {
-		add(s.bulk.Tasks())
+		add(s.bulk)
 	}
 	if s.sorting != nil {
-		add(s.sorting.Tasks())
+		add(s.sorting)
 	}
 	if s.imports != nil {
-		add(s.imports.Tasks())
+		add(s.imports)
 	}
 	if s.tagging != nil {
-		add(s.tagging.Tasks())
+		add(s.tagging)
 	}
 	if s.takeIn != nil {
-		add(s.takeIn.Tasks())
+		add(s.takeIn)
 	}
 	for i, t := range out.Tasks {
 		if t.WaitingFor == task.ForFiles {
@@ -65,6 +83,8 @@ func (s *Server) tasks(*http.Request, *caller) (any, error) {
 	})
 	slices.SortStableFunc(out.Failed, func(a, b task.Failure) int { return b.At.Compare(a.At) })
 	out.Failed = out.Failed[:min(len(out.Failed), task.Kept)]
+	slices.SortStableFunc(out.Finished, func(a, b task.Finished) int { return b.At.Compare(a.At) })
+	out.Finished = out.Finished[:min(len(out.Finished), task.Kept)]
 	return out, nil
 }
 

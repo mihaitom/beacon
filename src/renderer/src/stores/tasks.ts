@@ -7,6 +7,7 @@ import {
   controlTask,
   getTasks,
   type FailedTask,
+  type FinishedTask,
   type Task,
   type TaskAction,
 } from '@/services/connect/tasks'
@@ -29,6 +30,9 @@ let timer: ReturnType<typeof setTimeout> | undefined
 /** When the timer goes off. */
 let due = Infinity
 let asked = 0
+/** The ends already heard of; null before the first answer, whose ends are
+ * from before anybody looked. */
+let heard: Set<string> | null = null
 
 function loadSeen(): string[] {
   try {
@@ -43,7 +47,7 @@ function saveSeen(ids: string[]): void {
   try {
     localStorage.setItem(accountScopedKey(SEEN_KEY), JSON.stringify(ids))
   } catch (error) {
-    // Seen for as long as this window is open, then.
+    // Ticked off for as long as this window is open, then.
     console.warn('[tasks] what was seen was not kept:', error)
   }
 }
@@ -63,17 +67,17 @@ export const useTasksStore = defineStore('tasks', {
   state: () => ({
     tasks: [] as Task[],
     failures: [] as FailedTask[],
+    finished: [] as FinishedTask[],
+    /** Those of the two above that are new with the last answer. */
+    news: [] as (FailedTask | FinishedTask)[],
     waiting: 0,
     /** The id of the job the waiting clicks are held up by, if it is one. */
     inTheWay: '',
     /** The time of the last answer, by the library's clock. */
     now: 0,
-    /** Failures the list was opened over. */
+    /** Ends somebody ticked off, or went to see. */
     seen: [] as string[],
-    /** Whether the list is open, and the failures it has shown since: they
-     * stay in it until it is closed. */
     open: false,
-    showing: [] as string[],
     /** Jobs a stop or pause is on its way for. */
     acting: [] as string[],
     misses: 0,
@@ -94,9 +98,11 @@ export const useTasksStore = defineStore('tasks', {
       })
     },
     shownFailures(): FailedTask[] {
-      return this.failures.filter(
-        ({ id }) => !this.seen.includes(id) || (this.open && this.showing.includes(id)),
-      )
+      return this.failures.filter(({ id }) => !this.seen.includes(id))
+    },
+    /** What ran overnight is still there in the morning. */
+    shownFinished(): FinishedTask[] {
+      return this.finished.filter(({ id }) => !this.seen.includes(id))
     },
     /** Whether the next answer will soon be another one: a measuring can be
      * paused, or a search wait for an answer, for days. */
@@ -107,8 +113,12 @@ export const useTasksStore = defineStore('tasks', {
         (this.open && this.tasks.length > 0)
       )
     },
+    /** The badge's: what got through needs nothing of anybody. */
     count(): number {
       return this.shown.length + this.shownFailures.length
+    },
+    empty(): boolean {
+      return !this.count && !this.shownFinished.length
     },
   },
 
@@ -117,6 +127,7 @@ export const useTasksStore = defineStore('tasks', {
       if (this.watching) return
       this.watching = true
       this.missing = false
+      heard = null
       this.seen = loadSeen()
       emitter.on('ownLibraryAsked', onAsked)
       document.addEventListener('visibilitychange', onVisible)
@@ -158,12 +169,13 @@ export const useTasksStore = defineStore('tasks', {
           if (mine !== asked) return
           this.tasks = list.tasks
           this.failures = list.failed
+          this.finished = list.finished
           this.waiting = list.waiting
           this.inTheWay = list.inTheWay
           this.now = list.now
           this.misses = 0
           this.forgetSeen()
-          if (this.open) this.see()
+          this.hear()
         } catch (error) {
           if (mine !== asked) return
           if (error instanceof ConnectApiError && error.status === 404) {
@@ -182,30 +194,36 @@ export const useTasksStore = defineStore('tasks', {
     clear(): void {
       this.tasks = []
       this.failures = []
+      this.finished = []
       this.waiting = 0
       this.inTheWay = ''
     },
 
     setOpen(open: boolean): void {
       this.open = open
-      this.showing = []
-      if (!open) return
-      this.see()
-      this.nudge(0)
+      if (open) this.nudge(0)
     },
 
-    /** The list is open, and these are in front of somebody. */
-    see(): void {
-      const fresh = this.failures.map(({ id }) => id).filter((id) => !this.seen.includes(id))
+    hear(): void {
+      const ends = [...this.failures, ...this.finished]
+      const before = heard
+      this.news = before ? ends.filter(({ id }) => !before.has(id)) : []
+      heard = new Set(ends.map(({ id }) => id))
+    },
+
+    /** Somebody has seen to these ends. */
+    tickOff(ids: string[]): void {
+      const fresh = ids.filter((id) => !this.seen.includes(id))
       if (!fresh.length) return
-      this.showing.push(...fresh)
       this.seen.push(...fresh)
       saveSeen(this.seen)
     },
 
     /** The library lets go of old ones, and a restart of all: so does this. */
     forgetSeen(): void {
-      const kept = this.seen.filter((seen) => this.failures.some(({ id }) => id === seen))
+      const kept = this.seen.filter((seen) =>
+        [...this.failures, ...this.finished].some(({ id }) => id === seen),
+      )
       if (kept.length === this.seen.length) return
       this.seen = kept
       saveSeen(kept)

@@ -187,3 +187,42 @@ func TestASongTakenBackIsNoLongerToBeReplaced(t *testing.T) {
 		t.Errorf("%+v %+v", all, failed)
 	}
 }
+
+func TestAlbumsTakenInAreTold(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	testmusic.Write(t, e.in, "second/one.flac", tagged("One", "B", "Second", 1, "1999"))
+	ask := func() {
+		for _, a := range e.arrive() {
+			if err := e.ask(Take{ID: a.ID, Revision: a.Revision}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		e.job.taking = time.Now().Add(-time.Minute)
+	}
+	ask()
+	p, _ := e.job.nextTake()
+	e.job.Stop()
+	e.job.take(e.ctx, p)
+	if all := e.job.Finished(); len(all) != 0 {
+		t.Errorf("stopped: %+v", all)
+	}
+	ask()
+	p, _ = e.job.nextTake()
+	e.job.take(e.ctx, p)
+	if all := e.job.Finished(); len(all) != 1 || all[0].Name != p.album.Name || all[0].Total != 1 || all[0].Unit != task.Albums {
+		t.Errorf("%+v", all)
+	}
+}
+
+func TestOldSongsThatWereReplacedAreTold(t *testing.T) {
+	e := newEnv(t)
+	e.replacedSoon()
+	e.job.old.since = time.Now().Add(-time.Minute)
+	e.scan()
+	e.job.settleOpen(e.ctx)
+	e.job.settleOpen(e.ctx)
+	if all := e.job.Finished(); len(all) != 1 || all[0].Phase != task.Replacing || all[0].Total != 1 {
+		t.Errorf("%+v", all)
+	}
+}

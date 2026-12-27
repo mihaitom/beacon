@@ -838,10 +838,11 @@ height, so the two read as one strip, and the rail's collapse toggle sits at
 the bottom with Settings - chrome, not a destination.
 
 At its right end an icon appears while Beacon's own library is working on
-something, or when something failed that nobody has looked at yet
+something, or when something ended that nobody has ticked off yet
 (`components/tasks/`). It is there for administrators only and goes away by
 itself: nothing else moves in beside it. Its badge gives the number, amber as
-everywhere and red once something failed. The list behind it is a menu, a row
+everywhere and red once something failed; what got through is in the list
+without counting. The list behind it is a menu, a row
 per job: what it is, what it is about and how far, the thin bar of
 `ToolProgress.vue`, and stopping as an icon.
 

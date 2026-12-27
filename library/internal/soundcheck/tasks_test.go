@@ -65,3 +65,18 @@ func TestACheckThatEndedEarlyIsTold(t *testing.T) {
 		t.Fatalf("%+v", failed)
 	}
 }
+
+func TestACheckThatGotThroughIsTold(t *testing.T) {
+	e := newEnv(t)
+	e.song("One", "same", "a")
+	e.ears.answer = func(int) error {
+		e.job.mu.Lock()
+		defer e.job.mu.Unlock()
+		e.job.since = time.Now().Add(-time.Hour)
+		return nil
+	}
+	e.check(false)
+	if all := e.job.Finished(); len(all) != 1 || all[0].Total != 1 {
+		t.Errorf("%+v", all)
+	}
+}

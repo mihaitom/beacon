@@ -5,7 +5,7 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
-import type { FailedTask, Task } from '@/services/connect/tasks'
+import type { FailedTask, FinishedTask, Task } from '@/services/connect/tasks'
 import { useTasksStore } from '@/stores/tasks'
 import TaskButton from '../TaskButton.vue'
 import TaskList from '../TaskList.vue'
@@ -43,6 +43,17 @@ const failure = (over: Partial<FailedTask>): FailedTask => ({
   unit: 'songs',
   error: '',
   at: '2026-12-27T13:00:00Z',
+  ...over,
+})
+
+const through = (over: Partial<FinishedTask>): FinishedTask => ({
+  id: 'done',
+  kind: 'sorting',
+  phase: 'looking',
+  name: 'Some Artist',
+  total: 374,
+  unit: 'songs',
+  at: '2026-12-27T06:00:00Z',
   ...over,
 })
 
@@ -164,5 +175,83 @@ describe('the icon', () => {
     store.setOpen(false)
     await flushPromises()
     expect(wrapper.find('button').exists()).toBe(false)
+  })
+})
+
+describe('a job that ended', () => {
+  function ended() {
+    const store = useTasksStore()
+    store.$patch({ failures: [failure({ id: 'f' })], finished: [through({})], now: NOW })
+    return { store, wrapper: mount(TaskList, { global }) }
+  }
+
+  it('says what it was about and when', () => {
+    const text = ended().wrapper.text()
+    expect(text).toContain('Some Artist · 374')
+    expect(text).toContain(t('tasks.finished', { ago: '8 hours ago' }))
+  })
+
+  it('goes when it is ticked off, and when its page is opened', async () => {
+    const { store, wrapper } = ended()
+    await wrapper.get(`[title="${t('tasks.tickOff')}"]`).trigger('click')
+    expect(store.seen).toEqual(['f'])
+    await wrapper.getComponent(RouterLinkStub).trigger('click')
+    expect(store.seen).toEqual(['f', 'done'])
+    expect(store.empty).toBe(true)
+  })
+
+  it('can be ticked off with all others', async () => {
+    const { store, wrapper } = ended()
+    const all = wrapper.findAll('button').find((one) => one.text() === t('tasks.tickOffAll'))
+    await all!.trigger('click')
+    expect(store.empty).toBe(true)
+  })
+})
+
+describe('the notice', () => {
+  const push = vi.fn()
+
+  async function hears(news: (FailedTask | FinishedTask)[], route = { name: 'home', params: {} }) {
+    const store = useTasksStore()
+    vi.spyOn(store, 'start').mockImplementation(() => {})
+    const mocks = { $emitter: { emit }, $route: route, $router: { push } }
+    const wrapper = mount(TaskButton, { global: { ...global, mocks } })
+    const finished = news.filter((end) => !('failed' in end))
+    store.$patch({ news, finished, now: NOW })
+    await flushPromises()
+    wrapper.unmount()
+    return store
+  }
+
+  it('tells of what got through, and leads there', async () => {
+    const store = await hears([through({})])
+    expect(emit).toHaveBeenCalledWith('toast', expect.objectContaining({ level: 'success' }))
+    emit.mock.calls[0]![1].action.onClick()
+    expect(push).toHaveBeenCalledWith({ name: 'sort-artist' })
+    expect(store.empty).toBe(true)
+  })
+
+  it('tells of what failed', async () => {
+    await hears([failure({ kind: 'sound', phase: '', error: 'failed' })])
+    expect(emit).toHaveBeenCalledWith('toast', expect.objectContaining({ level: 'error' }))
+  })
+
+  it('leaves out what another notice tells of', async () => {
+    await hears([
+      through({ phase: 'writing' }),
+      failure({}),
+      through({ kind: 'import', phase: '' }),
+    ])
+    expect(emit).not.toHaveBeenCalled()
+  })
+
+  it('is not needed on the page of the job, which sees to it', async () => {
+    const measured = through({ kind: 'measure', phase: '' })
+    const at = (tool: string) => ({ name: 'tools', params: { tool } })
+    expect((await hears([measured], at('measure'))).empty).toBe(true)
+    expect(emit).not.toHaveBeenCalled()
+    setActivePinia(createPinia())
+    expect((await hears([measured], at('duplicates'))).empty).toBe(false)
+    expect(emit).toHaveBeenCalledOnce()
   })
 })

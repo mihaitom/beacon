@@ -293,6 +293,7 @@ type Job struct {
 	tally  map[string]*tally // by phase
 	atFile bool
 	failed task.Failures
+	ends   task.Ends
 
 	// The worker's alone: albums written since the last regrouping, when the
 	// first of them was, and until when nothing is tried after a refusal.
@@ -498,7 +499,6 @@ func (a *album) shown() Album {
 
 // state is the run's. mu is held.
 func (j *Job) state() string {
-	left := false
 	for _, a := range j.albums {
 		if a.busy() {
 			if a.Task == taskUndo {
@@ -506,15 +506,20 @@ func (j *Job) state() string {
 			}
 			return RunWriting
 		}
-		left = left || a.unsearched()
 	}
 	switch {
-	case !left && !slices.ContainsFunc(j.late, func(q *question) bool { _, still := j.asking(q); return still }):
+	case j.searched():
 		return RunReady
 	case j.run.Searching:
 		return RunSearching
 	}
 	return RunStopped
+}
+
+// searched: nothing is left to ask about. mu is held.
+func (j *Job) searched() bool {
+	return !slices.ContainsFunc(j.albums, (*album).unsearched) &&
+		!slices.ContainsFunc(j.late, func(q *question) bool { _, still := j.asking(q); return still })
 }
 
 // Tasks is the run while something is done about it, and what failed.
@@ -557,6 +562,9 @@ func (j *Job) Tasks() ([]task.Task, []task.Failure) {
 	return []task.Task{t}, j.failed.All()
 }
 
+// Finished are the times it got through lately.
+func (j *Job) Finished() []task.Finished { return j.ends.Finished() }
+
 // phaseOf is what a queued album's task makes the run do.
 func phaseOf(what string) string {
 	if what == taskUndo {
@@ -565,7 +573,7 @@ func phaseOf(what string) string {
 	return task.Writing
 }
 
-// tell notes the albums that failed, once none is written any more. mu is
+// tell notes how writing the albums went, once none is written any more. mu is
 // held.
 func (j *Job) tell() {
 	if slices.ContainsFunc(j.albums, (*album).busy) {
@@ -576,12 +584,18 @@ func (j *Job) tell() {
 		if t := j.tally[phase]; t != nil && t.failed > 0 {
 			j.failed.Add(task.Failure{Kind: task.Bulk, Phase: phase, Failed: t.failed, Total: t.total, Unit: task.Albums})
 			t.failed = 0
+		} else if t != nil && t.total > 0 && !t.stopped {
+			j.ends.Add(task.Finished{Kind: task.Bulk, Phase: phase, Total: t.total, Unit: task.Albums}, j.since)
 		}
+		delete(j.tally, phase)
 	}
 }
 
 // tally is how many albums a phase was about, and how many of them failed.
-type tally struct{ total, failed int }
+type tally struct {
+	total, failed int
+	stopped       bool // some of them were called off
+}
 
 func (j *Job) count(phase string) *tally {
 	if j.tally[phase] == nil {
@@ -722,6 +736,7 @@ func (j *Job) Stop(ctx context.Context) error {
 	j.progress.Total -= n
 	for phase, n := range off {
 		j.count(phase).total -= n
+		j.count(phase).stopped = true
 	}
 	j.tell()
 	return err

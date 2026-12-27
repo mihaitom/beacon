@@ -55,9 +55,21 @@ export interface FailedTask {
   at: string
 }
 
+/** A job that got through with nothing left out. */
+export interface FinishedTask {
+  id: string
+  kind: TaskKind
+  phase: string
+  name: string
+  total: number
+  unit: TaskUnit
+  at: string
+}
+
 export interface TaskList {
   tasks: Task[]
   failed: FailedTask[]
+  finished: FinishedTask[]
   /** Clicks in line for their turn. */
   waiting: number
   /** The id of the job they wait for, '' where it is none of these. */
@@ -71,7 +83,8 @@ export async function getTasks(): Promise<TaskList & { now: number }> {
   const list = await fetchConnect<TaskList>('/own-library/tasks', {
     onHeaders: (headers) => (now = Date.parse(headers.get('Date') ?? '')),
   })
-  return { ...list, now: Number.isNaN(now) ? Date.now() : now }
+  // An older library does not tell of those that got through.
+  return { ...list, finished: list.finished ?? [], now: Number.isNaN(now) ? Date.now() : now }
 }
 
 /** Each job has its own call: they differ in what stopping means. */

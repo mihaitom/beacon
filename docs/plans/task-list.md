@@ -50,10 +50,17 @@ cannot simply be asked every few seconds from everywhere.**
   answer from MusicBrainz".
 - **A paused measuring stays in the list**, since it is easily forgotten. A
   search that was stopped does not: it is over until somebody goes on with it.
-- **What failed stays until the list was opened**, also when the job was
-  shorter than two seconds: "3 of 374 songs were not written", with the way to
-  the page that names them. What went well just leaves the list; the notices
-  there are today tell of it.
+- **What failed stays until it is ticked off**, also when the job was shorter
+  than two seconds: "3 of 374 songs were not written", with the way to the page
+  that names them.
+- **What got through stays as well, until it is ticked off or its page is
+  opened** (decided 2026-12-27). Not for a set time: many jobs run overnight, and
+  the result is looked at in the morning. It does not count on the badge.
+- **Left out of that:** a scan, a single change and a download. They have
+  nothing to come back to, and every save would have to be ticked off.
+- **A notice when a job ends,** with "Show result". Not on the job's own page,
+  not while the list is open, and not for those whose store tells of it already
+  (writing tags, importing, downloads).
 - The hint on the tools' pages then says where to look: "You can leave this
   page, the progress is at the top."
 
@@ -103,6 +110,17 @@ Assistant would be possible later, and is not planned.
       "at": "2026-12-27T14:08:00Z"
     }
   ],
+  "finished": [
+    {
+      "id": "sorting:done:1766844480123456789",
+      "kind": "sorting",
+      "phase": "looking",
+      "name": "Some Artist",
+      "total": 374,
+      "unit": "songs",
+      "at": "2026-12-27T14:01:00Z"
+    }
+  ],
   "waiting": 2,
   "inTheWay": "sorting:3f2a"
 }
@@ -127,6 +145,9 @@ Assistant would be possible later, and is not planned.
   counts as failed.
 - **`failed`** holds the last ends with an error, 20 at most, in memory. A
   restart forgets them; the tools' own pages still have what is kept.
+- **`finished`** holds those that got through with nothing left out, after two
+  seconds at least, in memory as well. One per kind, phase and name: the page
+  shows only the last. Being stopped is not getting through.
 - **What does not count as failed:** being stopped, and a scan. What went wrong
   before somebody stopped a job is told. A
   library whose share is away would add one every hour, and the settings name it.
@@ -152,8 +173,7 @@ connect passes `/own-library/*` on as it is, and needs no change for this.
   again until the next sign-in.
 - **`components/tasks/TaskButton.vue` and `TaskList.vue`.** A line looks like
   `ToolProgress.vue` in small; no new kind of element.
-- **Which failures were seen** is remembered per account and device, by their
-  id.
+- **What was ticked off** is remembered per account and device, by its id.
 - The stores of the tools keep asking for themselves while their page is open.
   They need every album, not a sum.
 - `docs/styleguide.md` says that the top bar holds one thing, the search. That
@@ -192,8 +212,8 @@ proves itself.
   does not wake the import folder and does not reach the database; an account
   without administration is refused (the access table of `api_test.go`).
 - Go, with `-race`: asking while jobs start and end.
-- App: nothing before two seconds; a failure stays until seen and does not come
-  back after a reload; an older library is asked once; the asking slows down
+- App: nothing before two seconds; what ended stays until ticked off and does not
+  come back after a reload; an older library is asked once; the asking slows down
   when nothing runs.
 - Live: a measuring, an import and a save at once, then a restart of the server
   in the middle.

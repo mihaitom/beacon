@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Works for thousands of albums at once, for example to join two libraries
   - Beacon says which albums are new, which join an album you have, and which need a look because MusicBrainz does not know them for sure
   - Better files can replace the ones you have, and favourites, playlists and plays stay
-- **See what your library is working on from everywhere in the app.** While something takes longer, such as measuring, tagging or importing, an icon in the top bar opens a list of how far it is and what it waits for, and lets you pause or stop it. Only for administrators of Beacon's own library
+- **See what your library is working on from everywhere in the app.** While something takes longer, such as measuring, tagging or importing, an icon in the top bar opens a list of how far it is and what it waits for, and lets you pause or stop it. What is finished stays in the list until you have seen to it, for example in the morning after a long night of measuring, and a notice tells you when it is through. Only for administrators of Beacon's own library
 - **Music on your speakers keeps playing while your media server restarts**, for example for an update. Without a speaker, Beacon waits about half a minute for the server instead of skipping the song
 - The playlist builder can use ListenBrainz playlists: any public one by name or link, your own, and those ListenBrainz makes for you, such as Weekly Jams, Weekly Exploration and the year in review
 - The playlist builder can fill a playlist from the Apple Music charts of any country, up to 100 songs. They also stay if Deezer closes its API

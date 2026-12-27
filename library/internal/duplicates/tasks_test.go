@@ -27,3 +27,12 @@ func TestASearchIsATaskAndItsFailureTold(t *testing.T) {
 		t.Fatalf("%+v %+v", all, failed)
 	}
 }
+
+func TestASearchThatGotThroughIsTold(t *testing.T) {
+	e := newResolveEnv(t)
+	e.job.status = Status{Running: true, Phase: "compare", Started: time.Now().Add(-time.Hour)}
+	e.job.run(e.ctx, store.DuplicateScope{})
+	if all := e.job.Finished(); len(all) != 1 || all[0].Kind != task.Duplicates || all[0].Phase != "" {
+		t.Errorf("%+v", all)
+	}
+}

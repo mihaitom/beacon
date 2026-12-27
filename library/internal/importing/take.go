@@ -131,7 +131,7 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 		return ErrBusy
 	}
 	if !j.takingLocked() {
-		j.through, j.inLine, j.unsaid, j.taking = 0, 0, 0, time.Now()
+		j.through, j.inLine, j.unsaid, j.halted, j.taking = 0, 0, 0, false, time.Now()
 	}
 	j.inLine++
 	next := *now
@@ -262,10 +262,19 @@ func (j *Job) take(ctx context.Context, p plan) {
 	j.takenOne()
 }
 
-// tell notes the albums that were not taken in, after the last one in line.
-// mu is held.
+// tell notes how it went after the last album in line. mu is held.
 func (j *Job) tell(ctx context.Context) {
-	if j.unsaid == 0 || len(j.queue) > 0 || ctx.Err() != nil {
+	if len(j.queue) > 0 || ctx.Err() != nil {
+		return
+	}
+	if j.unsaid == 0 {
+		if !j.halted {
+			f := task.Finished{Kind: task.Import, Total: j.inLine, Unit: task.Albums}
+			if j.inLine == 1 && len(j.taken) > 0 {
+				f.Name = j.taken[0].Name
+			}
+			j.ends.Add(f, j.taking)
+		}
 		return
 	}
 	f := task.Failure{Kind: task.Import, Failed: j.unsaid, Total: j.inLine, Unit: task.Albums}
@@ -275,6 +284,9 @@ func (j *Job) tell(ctx context.Context) {
 	j.failures.Add(f)
 	j.unsaid = 0
 }
+
+// Finished are the times it got through lately.
+func (j *Job) Finished() []task.Finished { return j.ends.Finished() }
 
 // Tasks is the taking in under way, and what of it failed. Unlike Status it
 // counts as nobody watching: the folder is not walked for it.
@@ -349,6 +361,7 @@ func (j *Job) Stop() {
 		j.change(p.album.ID, func(a *Album) { a.State, a.Done, a.Total = Ready, 0, 0 })
 	}
 	j.inLine -= len(j.queue)
+	j.halted = j.halted || len(j.queue) > 0
 	j.queue = nil
 	j.arrange(j.albums)
 	taking := j.takingLocked()

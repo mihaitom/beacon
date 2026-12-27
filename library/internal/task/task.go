@@ -110,8 +110,23 @@ type Failure struct {
 	At     time.Time `json:"at"`
 }
 
-// Kept is how many failures are remembered.
+// Finished is a job that got through with nothing left out.
+type Finished struct {
+	ID    string    `json:"id"`
+	Kind  string    `json:"kind"`
+	Phase string    `json:"phase"`
+	Name  string    `json:"name"`
+	Total int       `json:"total"`
+	Unit  string    `json:"unit"`
+	At    time.Time `json:"at"`
+}
+
+// Kept is how many failures are remembered, and how many finished jobs.
 const Kept = 20
+
+// Noticed is how long a job has to run to be told of when it is finished: a
+// shorter one was never in the list.
+const Noticed = 2 * time.Second
 
 // Failures are a job's last ones, the latest first. Its zero value is ready.
 type Failures struct {
@@ -134,4 +149,34 @@ func (f *Failures) All() []Failure {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.last)
+}
+
+// Ends are the last times a job got through, the latest first. Its zero value
+// is ready.
+type Ends struct {
+	mu   sync.Mutex
+	last []Finished
+}
+
+// Add notes that one begun at since is through now. It takes the place of the
+// same job's last time: its page shows only how that is now.
+func (e *Ends) Add(one Finished, since time.Time) {
+	now := time.Now()
+	if now.Sub(since) < Noticed {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	one.At = now
+	one.ID = fmt.Sprintf("%s:done:%d", one.Kind, now.UnixNano())
+	e.last = slices.DeleteFunc(e.last, func(f Finished) bool { return f.Phase == one.Phase && f.Name == one.Name })
+	e.last = slices.Insert(e.last, 0, one)
+	e.last = e.last[:min(len(e.last), Kept)]
+}
+
+// Finished are all of them.
+func (e *Ends) Finished() []Finished {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return slices.Clone(e.last)
 }
