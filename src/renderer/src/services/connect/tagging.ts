@@ -352,6 +352,9 @@ export interface ReleaseCandidate {
   score: number
   /** The release the files name already. */
   own: boolean
+  /** The shop whose album it is, '' for MusicBrainz. Without one that fits
+   * there, the shops are asked (connect/core/shop_match.py). */
+  source?: '' | 'deezer' | 'itunes'
   /** An album of it in the library, beside the files: how many songs it has,
    * and whether they would complete it. */
   there: { songs: number; completes: boolean } | null
@@ -369,7 +372,7 @@ export interface MatchRequest {
 export async function matchReleases(request: MatchRequest): Promise<ReleaseCandidate[]> {
   const { candidates } = await fetchConnect<{ candidates: ReleaseCandidate[] }>(
     '/own-library/tagging/match',
-    { method: 'POST', body: request },
+    { method: 'POST', body: { ...request, country: storeCountry() } },
   )
   return candidates
 }
@@ -571,7 +574,8 @@ export function findSongs(
   })
 }
 
-/** The same for a song by its name, also from Deezer and the iTunes Store.
+/** The same for a song by its name, from Deezer and the iTunes Store where
+ * MusicBrainz does not have it.
  * `musicbrainz` is false when that did not answer and these are the shops'. */
 export async function searchSong(song: {
   title: string

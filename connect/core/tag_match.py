@@ -297,6 +297,8 @@ def candidate(release: dict, points: int, own: bool) -> dict:
         "disambiguation": release.get("disambiguation") or "",
         "score": points,
         "own": own,
+        # "deezer" or "itunes" for a shop's album (core/shop_match.py).
+        "source": shop_releases.shop_of(release.get("id") or ""),
     }
 
 

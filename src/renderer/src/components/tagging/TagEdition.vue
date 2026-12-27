@@ -104,9 +104,10 @@ export default {
         .join(' · ')
     },
     pressing(): string {
-      const { formats, label, catalogNumber } = this.edition
+      const { formats, label, catalogNumber, source } = this.edition
+      const from = source ? this.$t(`tagging.single.from.${source}`) : ''
       const own = this.edition.own ? this.$t('tagging.match.own') : ''
-      return [own, formats, [label, catalogNumber].filter(Boolean).join(' ')]
+      return [own, from, formats, [label, catalogNumber].filter(Boolean).join(' ')]
         .filter(Boolean)
         .join(' · ')
     },

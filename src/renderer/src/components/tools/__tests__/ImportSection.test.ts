@@ -315,6 +315,12 @@ describe('what is shown', () => {
     expect(wrapper.text()).toContain(t('importing.doubt.missing', { have: '7', of: '12' }))
   })
 
+  it.each(['deezer', 'itunes'])('says that only a shop has it (%s)', async (kind) => {
+    const match = { ...unclear, doubts: [{ kind, have: 0, of: 0 }] }
+    await show({ albums: [album('a', { match: match as ImportAlbum['match'], untagged: 1 })] })
+    expect(wrapper.text()).toContain(t(`importing.doubt.${kind}`))
+  })
+
   it('offers nothing for albums that still arrive or are being added', async () => {
     await show({
       albums: [

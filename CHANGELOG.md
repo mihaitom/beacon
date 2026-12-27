@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Edit tags in Beacon's own library**, by hand or from MusicBrainz, for one song, an album or many albums at once. You see every change before it is made and can undo it for 30 days
   - Tools > Tags & files leads you through a whole collection in five steps: recognize songs, complete tags, sort artists, remove duplicates, rename files
   - Beacon can listen to your songs through AcoustID and finds those that are not what their tags say
-  - Songs too new for MusicBrainz get their tags and cover from Deezer or the iTunes Store when you search for them by artist and title
+  - Albums and songs MusicBrainz does not have yet, such as new releases, get their tags and cover from Deezer or the iTunes Store. This works for the import folder too
   - Songs scattered over compilations, singles and editions can be moved to the albums they belong on
   - Files can be renamed to match their tags, by a path of your choice
   - A change you make during a scan waits for its turn and then begins by itself, instead of being refused. Measuring makes way for it

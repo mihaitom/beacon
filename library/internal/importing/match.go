@@ -81,6 +81,8 @@ type release struct {
 	Artist       string `json:"artist"`
 	ReleaseGroup string `json:"releaseGroup"`
 	Own          bool   `json:"own"` // the files name it
+	// Source is the shop it is from, "" for MusicBrainz.
+	Source string `json:"source"`
 }
 
 func (m *Match) release() release {
@@ -89,7 +91,10 @@ func (m *Match) release() release {
 	return r
 }
 
-// ReleaseID is the release's id at MusicBrainz.
+// fromShop: only Deezer or the iTunes Store has it, so it has no ids.
+func (m *Match) fromShop() bool { return m != nil && m.release().Source != "" }
+
+// ReleaseID is the release's id at MusicBrainz, or in the shop it is from.
 func (m *Match) ReleaseID() string { return m.release().ID }
 
 // MatchFile is a file as connect wants it described.
@@ -120,6 +125,8 @@ type MatchRequest struct {
 	// fit without a doubt, and Complete, with none missing.
 	Editions []string `json:"editions,omitempty"`
 	Complete bool     `json:"complete,omitempty"`
+	// Shops: Deezer and the iTunes Store are asked where MusicBrainz has none.
+	Shops bool `json:"shops,omitempty"`
 	// Sounds are what a Listener heard in the files, by their id.
 	Sounds map[string]Sound `json:"sounds,omitempty"`
 }
@@ -175,7 +182,7 @@ type Judge interface {
 
 // Matcher asks MusicBrainz and the cover archives.
 type Matcher interface {
-	// Match is nil for an album MusicBrainz does not have; an error says
+	// Match is nil for an album nobody asked has; an error says
 	// nothing about it.
 	Match(ctx context.Context, r MatchRequest) (*Match, error)
 	// Cover is nil when nobody has one.
@@ -336,7 +343,7 @@ func (j *Job) asks(a *Album) bool {
 }
 
 func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) {
-	req := MatchRequest{Together: together}
+	req := MatchRequest{Together: together, Shops: !together}
 	named := false
 	for _, s := range a.songs {
 		if s.Locked == tagging.LockedUnreadable {

@@ -35,6 +35,7 @@ from core import (
     cover_art,
     mb_ask,
     mb_release,
+    shop_match,
     shop_releases,
     song_match,
     song_sound,
@@ -132,6 +133,8 @@ class MatchRequest(BaseModel):
     album: Text = ""
     release: Text = ""
     sounds: Sounds = Field(default_factory=dict)
+    # The iTunes Store asked, as for previews.
+    country: Annotated[str, Field(max_length=8)] = ""
 
 
 class ReleaseRequest(BaseModel):
@@ -259,10 +262,13 @@ def _release_id(text: str) -> str:
     return text if shop_releases.shop_of(text) else mb_ask.release_id(text)
 
 
-async def _release(req: ReleaseRequest) -> dict:
+async def _release(req: ReleaseRequest, for_tags: bool = False) -> dict:
     id = _release_id(req.release)
     if shop_releases.shop_of(id):
-        return await shop_releases.fetch(id, [track for track in req.chosen.values() if track])
+        chosen = [track for track in req.chosen.values() if track]
+        # Which tracks the other files are is only known with the album.
+        whole = for_tags and any(file.id not in req.chosen for file in req.files)
+        return await shop_releases.fetch(id, [] if whole else chosen, whole)
     return await mb_ask.fetch_release(id)
 
 
@@ -325,8 +331,9 @@ async def match(
     session: SessionState = Depends(require_authenticated_session),
 ):
     try:
+        files = _files(req.files)
         found = await tag_match.candidates(
-            _files(req.files),
+            files,
             req.artist,
             req.album,
             req.release.strip(),
@@ -337,13 +344,15 @@ async def match(
         )
     except (mb_ask.ReleaseNotFound, mb_ask.Unavailable) as e:
         raise _refusal(e) from e
+    if not req.release.strip():
+        found += await shop_match.beside(found, files, req.artist, req.album, req.country)
     return {"candidates": found}
 
 
 @router.post("/release")
 async def release(req: ReleaseRequest, session: SessionState = Depends(_administrator)):
     try:
-        found = await _release(req)
+        found = await _release(req, for_tags=True)
     except _NO_RELEASE as e:
         raise _refusal(e) from e
     shown = await asyncio.to_thread(

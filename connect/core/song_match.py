@@ -461,20 +461,18 @@ async def called(
     country: str = "",
 ) -> tuple[list[dict], bool]:
     """The songs of a name with their albums, and whether MusicBrainz
-    answered: the shops are asked too, and are enough without it. Its albums
-    come first, as only they are known by an id."""
-    known, sold = await asyncio.gather(
-        _named_at_musicbrainz(title, artist, duration, preferences, library),
-        _named_in_shops(title, artist, duration, preferences, country),
-        return_exceptions=True,
-    )
-    if isinstance(sold, BaseException):
-        raise sold
-    answered = not isinstance(known, BaseException)
-    if not answered:
-        if not isinstance(known, mb_ask.Unavailable) or not sold:
-            raise known
-        known = []
+    answered. The shops are asked only where it did not, or lacks the song in
+    the file's length: its albums alone are known by an id."""
+    away = None
+    try:
+        known = await _named_at_musicbrainz(title, artist, duration, preferences, library)
+    except mb_ask.Unavailable as e:
+        known, away = [], e
+    sold = []
+    if not any(_is_called(o, title, artist) and not _off(o["length"], duration) for o in known):
+        sold = await _named_in_shops(title, artist, duration, preferences, country)
+    if away and not sold:
+        raise away
     songs: dict[tuple, list[dict]] = {}
     for option in known:
         songs.setdefault(_named(option), []).append(option)
@@ -484,7 +482,7 @@ async def called(
     found = [_as_song("", 0, albums, duration) for albums in songs.values()]
     # What MusicBrainz finds by single words may be somebody else's song.
     found.sort(key=lambda song: not _is_called(song["options"][0], title, artist))
-    return found, answered
+    return found, away is None
 
 
 def _named(option: dict) -> tuple[str, str]:

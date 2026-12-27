@@ -204,6 +204,32 @@ func TestAnAlbumNobodyHadIsAskedForAgainInAWhile(t *testing.T) {
 	}
 }
 
+func TestAnAlbumOnlyAShopHasIsAskedForAgainInAWhile(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	e.matcher.match = func(r MatchRequest) (*Match, error) {
+		if !r.Shops {
+			t.Error("the shops are not to be asked")
+		}
+		m := matchOf(r, map[string][]string{"genre": {"Rock"}})
+		m.Release = json.RawMessage(`{"id":"deezer:1","source":"deezer"}`)
+		return m, nil
+	}
+	if a := e.only(); a.Match.ReleaseID() != "deezer:1" {
+		t.Fatalf("%+v", a)
+	}
+	e.found()
+	e.restart()
+	if a := e.only(); a.Match.ReleaseID() != "deezer:1" {
+		t.Fatalf("%+v", a)
+	}
+	e.now = e.now.Add(noneKept + time.Hour)
+	e.restart()
+	if a := e.only(); a.Match.fromShop() {
+		t.Errorf("%+v", a)
+	}
+}
+
 // A share that is not mounted shows an empty folder.
 func TestAnswersOutlastAShareThatIsAway(t *testing.T) {
 	e := newEnv(t)

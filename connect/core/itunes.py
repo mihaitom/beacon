@@ -209,6 +209,14 @@ async def lookup(albums: list[int], country: str, songs: bool = False) -> tuple[
     return await _ask("/lookup", country, id=ids, lang=_ENGLISH, **more)
 
 
+async def find_albums(artist: str, title: str, country: str) -> tuple[list[dict], str]:
+    """search_albums() in English, and the store they are from."""
+    term = f"{artist} {title}".strip()
+    return await _ask(
+        "/search", country, term=term, entity="album", limit=_SEARCH_LIMIT, lang=_ENGLISH
+    )
+
+
 async def search_albums(artist: str, title: str, country: str) -> list[dict]:
     """Apple's own entries, best hit first."""
     results, _ = await _ask(

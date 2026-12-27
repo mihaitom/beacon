@@ -12,7 +12,8 @@ import (
 // must not cost again.
 
 const (
-	// Albums are added to MusicBrainz all the time.
+	// Albums are added to MusicBrainz all the time: what only a shop has is
+	// kept no longer than nothing.
 	noneKept  = 7 * 24 * time.Hour
 	matchKept = 30 * 24 * time.Hour
 )
@@ -40,7 +41,7 @@ func (j *Job) recall(ctx context.Context) error {
 				continue
 			}
 		}
-		if match.Outdated() {
+		if match.Outdated() || (match.fromShop() && k.Asked.Before(j.now().Add(-noneKept))) {
 			continue
 		}
 		if k.Parts == nil {

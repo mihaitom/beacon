@@ -20,7 +20,8 @@ export type ImportAlbumState = 'arriving' | 'reading' | 'ready' | 'queued' | 'ta
 /** Why a match is worth a look: `have` songs of an edition with `of`, for
  * `score` points of 100. */
 export interface ImportDoubt {
-  kind: 'missing' | 'extra' | 'pairs' | 'score'
+  /** A shop's name: only that has the album, so it comes without ids. */
+  kind: 'missing' | 'extra' | 'pairs' | 'score' | 'lengths' | 'sound' | 'deezer' | 'itunes'
   have: number
   of: number
 }

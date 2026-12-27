@@ -16,7 +16,16 @@ import logging
 from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from core import acoustid, cover_art, mb_ask, media_login, song_sound, tag_match
+from core import (
+    acoustid,
+    cover_art,
+    mb_ask,
+    media_login,
+    shop_match,
+    shop_releases,
+    song_sound,
+    tag_match,
+)
 from routes.library_plays import check_library_token
 from routes.tagging import (
     ACOUSTID_KEY_NEEDED,
@@ -28,6 +37,7 @@ from routes.tagging import (
     Sounds,
     Text,
     _files,
+    _release_id,
     _sounds,
     _told,
 )
@@ -85,6 +95,8 @@ class ImportedAlbum(BaseModel):
     # at, and with `complete` only for an album none of whose songs is missing.
     editions: list[Text] = Field(default_factory=list, max_length=20)
     complete: bool = False
+    # Whether a shop's album will do where MusicBrainz has none.
+    shops: bool = False
     # The library's setting of that name.
     tagPreferences: dict = Field(default_factory=dict)
     # By file, where the songs were listened to.
@@ -105,7 +117,10 @@ async def match(req: ImportedAlbum, x_library_token: str | None = Header(default
                 )
             else:
                 look = tag_match.best_together if req.together else tag_match.best
-                found = await look(files, req.artist, req.album, preferences, _sounds(req.sounds))
+                sounds = _sounds(req.sounds)
+                found = await look(files, req.artist, req.album, preferences, sounds)
+                if req.shops and not req.together:
+                    found = await shop_match.best(found, files, req.artist, req.album, sounds)
     except mb_ask.ReleaseNotFound:
         found = None  # merged or removed since the search listed it
     except mb_ask.Unavailable as e:
@@ -147,14 +162,17 @@ def judge(req: JudgeRequest, x_library_token: str | None = Header(default=None))
 @router.post("/cover")
 async def cover(req: CoverRequest, x_library_token: str | None = Header(default=None)) -> Response:
     check_library_token(x_library_token)
-    id = mb_ask.release_id(req.release)
+    id = _release_id(req.release)
     if not id:
         raise HTTPException(status_code=404, detail="release_not_found")
     group = mb_ask.mbid(req.releaseGroup)
     try:
-        image, _, source = await cover_art.find(
-            id, group, req.artist, req.album, req.country, with_thumbnail=False
-        )
+        if shop_releases.shop_of(id):
+            image, _, source = await cover_art.of_shop_release(id, with_thumbnail=False)
+        else:
+            image, _, source = await cover_art.find(
+                id, group, req.artist, req.album, req.country, with_thumbnail=False
+            )
     except cover_art.NoCover as e:
         raise HTTPException(status_code=404, detail="no_cover") from e
     except cover_art.Unavailable as e:

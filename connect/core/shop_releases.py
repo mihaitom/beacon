@@ -21,6 +21,9 @@ _ID = re.compile(r"(deezer):()([0-9]{1,18})|(itunes):([a-z]{2}):([0-9]{1,18})")
 # Of one search. Each costs Deezer two requests, of the fifty in five seconds
 # it allows.
 _MAX_ALBUMS = 6
+# Of a whole album, each asked for by itself to learn everybody who made it.
+# A sampler with more keeps the artists Deezer lists.
+_MAX_TRACKS_ASKED = 40
 # Both name them in the language of the country, folded by deezer.plain().
 _VARIOUS = re.compile(
     r"various( artists)?|verschiedene interpret(en|innen| innen)|varios artistas"
@@ -171,14 +174,21 @@ async def _search_deezer(title: str, artist: str, duration: float, _: str) -> li
     return known
 
 
-async def _fetch_deezer(album_id: int, _: str, chosen: list[str]) -> dict:
+async def _fetch_deezer(album_id: int, _: str, chosen: list[str], whole: bool) -> dict:
     album, entries = await asyncio.gather(
         deezer.get_release(album_id), deezer.get_release_tracks(album_id)
     )
     own = {f"deezer:{e['id']}": e for e in entries if e.get("id")}
-    wanted = [id for id in chosen if id in own]
-    for track in await asyncio.gather(*(deezer.get_track(own[id]["id"]) for id in wanted)):
-        own[f"deezer:{track['id']}"] = track
+    wanted = [id for id in own if whole or id in chosen]
+    if len(wanted) <= _MAX_TRACKS_ASKED:
+        asked = (deezer.get_track(own[id]["id"]) for id in wanted)
+        for id, track in zip(
+            wanted, await asyncio.gather(*asked, return_exceptions=True), strict=True
+        ):
+            if isinstance(track, dict):
+                own[id] = track
+            elif not isinstance(track, deezer.DeezerError):
+                raise track
     return _with_tracks(_deezer_release(album), [_deezer_track(e) for e in own.values()])
 
 
@@ -255,7 +265,7 @@ async def _search_itunes(title: str, artist: str, duration: float, country: str)
     ]
 
 
-async def _fetch_itunes(album_id: int, store: str, _: list[str]) -> dict:
+async def _fetch_itunes(album_id: int, store: str, _: list[str], __: bool) -> dict:
     results, store = await itunes.lookup([album_id], store, songs=True)
     album = next((r for r in results if r.get("wrapperType") == "collection"), None)
     if not album or not album.get("collectionId"):
@@ -310,6 +320,7 @@ def _with_tracks(release: dict, tracks: list[dict]) -> dict:
 
 
 _SEARCHES = {"deezer": _search_deezer, "itunes": _search_itunes}
+SHOPS = tuple(_SEARCHES)
 _FETCHES = {"deezer": _fetch_deezer, "itunes": _fetch_itunes}
 
 
@@ -329,16 +340,39 @@ async def search(title: str, artist: str, duration: float, country: str) -> list
     return [one for found in await asyncio.gather(*map(ask, _SEARCHES)) for one in found]
 
 
-async def fetch(id: str, chosen: list[str] | None = None) -> dict:
+async def _albums_at_deezer(artist: str, title: str, _: str) -> list[dict]:
+    if not (await deezer.status())["available"]:
+        return []
+    found = await deezer.search_albums(artist, title)
+    return [_deezer_release(album) for album in found if album.get("id")]
+
+
+async def _albums_at_itunes(artist: str, title: str, country: str) -> list[dict]:
+    if not itunes.available():
+        return []
+    found, store = await itunes.find_albums(artist, title, country)
+    return [_itunes_release(album, store) for album in found if album.get("collectionId")]
+
+
+async def search_albums(shop: str, artist: str, title: str, country: str) -> list[dict]:
+    """What a shop finds for the words, without the tracks."""
+    ask = {"deezer": _albums_at_deezer, "itunes": _albums_at_itunes}[shop]
+    try:
+        return await ask(artist, title, country)
+    except (deezer.DeezerError, itunes.ItunesError) as e:
+        raise Unavailable(str(e)) from e
+
+
+async def fetch(id: str, chosen: list[str] | None = None, whole: bool = False) -> dict:
     """The album with all its tracks. `chosen` are those somebody takes the
-    tags of."""
+    tags of, `whole` says all of them."""
     store, album = _parts(id)
-    key = (id, *sorted(set(chosen or [])))
+    key = (id, whole, *sorted(set(chosen or [])))
     at, release = _kept.get(key, (0.0, None))
     if release and time.monotonic() - at < _KEPT_SECONDS:
         return release
     try:
-        release = await _FETCHES[shop_of(id)](album, store, chosen or [])
+        release = await _FETCHES[shop_of(id)](album, store, chosen or [], whole)
     except deezer.DeezerError as e:
         raise (NotFound if e.not_found else Unavailable)(str(e)) from e
     except itunes.ItunesError as e:

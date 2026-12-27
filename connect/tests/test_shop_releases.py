@@ -75,6 +75,12 @@ def sold(monkeypatch):
     async def search_songs(artist, title, country):
         return ask("itunes", f"search {country}", has["songs"]), country or "us"
 
+    async def search_albums(artist, title):
+        return ask("deezer", "albums", has["albums"])
+
+    async def find_albums(artist, title, country):
+        return ask("itunes", "albums", has["collections"]), country or "us"
+
     async def lookup(albums, country, songs=False):
         found = [c for c in has["collections"] if c["collectionId"] in albums]
         if songs:
@@ -84,9 +90,9 @@ def sold(monkeypatch):
     status = AsyncMock(return_value={"available": True, "previews": True})
     monkeypatch.setattr(deezer, "status", status)
     monkeypatch.setattr(itunes, "available", lambda: True)
-    for stand_in in (search_tracks, get_track, get_release, get_release_tracks):
+    for stand_in in (search_tracks, search_albums, get_track, get_release, get_release_tracks):
         monkeypatch.setattr(deezer, stand_in.__name__, stand_in)
-    for stand_in in (search_songs, lookup):
+    for stand_in in (search_songs, find_albums, lookup):
         monkeypatch.setattr(itunes, stand_in.__name__, stand_in)
     yield has
     shop_releases._kept.clear()
@@ -139,12 +145,24 @@ async def test_without_an_artist_the_shops_are_not_asked(musicbrainz, sold):
 
 
 async def test_musicbrainz_comes_first_and_its_albums_once(musicbrainz, sold):
-    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1, "Low Tide"))]}
-    sold["songs"] = [itunes_song(5, 50), itunes_song(6, 60, title="Harbour (feat. Gull)")]
+    # Neither has it in the length of the file.
+    known = recording(1, on(1, "Low Tide", seconds=300))
+    musicbrainz[1]["recording"] = {"recordings": [known]}
+    sold["songs"] = [
+        itunes_song(5, 50, seconds=300),
+        itunes_song(6, 60, title="Harbour (feat. Gull)", seconds=300),
+    ]
     sold["collections"] = [itunes_album(50), itunes_album(60, "Ebb")]
     [song], _ = await search()
     assert releases(song) == [uid(1), "itunes:de:60"]
     assert "source" not in song["options"][0]
+
+
+async def test_the_shops_are_left_alone_where_musicbrainz_has_the_song(musicbrainz, sold):
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1))]}
+    [song], _ = await search()
+    assert releases(song) == [uid(1)]
+    assert sold["asked"] == []
 
 
 async def test_a_shops_cut_stays_where_musicbrainz_has_another(musicbrainz, sold):
@@ -159,15 +177,14 @@ async def test_a_shops_cut_stays_where_musicbrainz_has_another(musicbrainz, sold
 async def test_a_guest_in_the_title_tells_two_songs_apart(musicbrainz, sold):
     musicbrainz[1]["recording"] = {
         "recordings": [
-            recording(n, on(n, f"Album {n}"), artist=f"The Piers feat. {guest}")
+            recording(n, on(n, f"Album {n}", seconds=300), artist=f"The Piers feat. {guest}")
             for n, guest in ((1, "Heron"), (2, "Gull"))
         ]
     }
     sold["songs"] = [itunes_song(5, 50, title="Harbour (feat. Gull)")]
     sold["collections"] = [itunes_album(50)]
     found, _ = await search()
-    by_song = {song["song"]: releases(song) for song in found}
-    assert by_song["The Piers feat. Gull - Harbour"] == [uid(2), "itunes:de:50"]
+    assert sorted(map(releases, found)) == [[uid(1)], ["itunes:de:50", uid(2)]]
 
 
 async def test_the_song_asked_for_comes_before_musicbrainz_guesses(musicbrainz, sold):

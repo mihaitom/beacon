@@ -513,6 +513,7 @@ async def test_a_named_release_is_the_only_candidate(musicbrainz):
         "disambiguation": "",
         "score": 100,
         "own": False,
+        "source": "",
         "there": None,
     }
     assert [path for path, _ in asked] == [f"release/{RELEASE}"]

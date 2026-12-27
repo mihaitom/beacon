@@ -82,7 +82,7 @@ If a part of the album is already in your library, its edition says "Completes y
 
 Changed your mind after saving? Pick another edition on the same page and save again. Every save can be undone by itself.
 
-If MusicBrainz does not know the album, use "Edit by hand".
+If MusicBrainz does not know the album, Beacon looks for it at Deezer and in the iTunes Store, also for albums in the import folder. Such an album says "From Deezer" or "From the iTunes Store" and gets no MusicBrainz ids. If nobody has it, use "Edit by hand".
 
 ## All songs of an album are tagged wrong. How do I get them right?
 
@@ -90,7 +90,7 @@ Open the album under "Edit tags". Beside the edition you see each of your files 
 
 Beacon then has AcoustID recognise each song by its sound and suggests the albums it came out on. Click a song in the list to choose: first which song it is, then from which album. The arrow beside an album shows its tracks, and which of them you have. Albums you already have come first, with how many of their songs are there, and Beacon tells you if you already have that very song on the album. Now and then AcoustID has several songs under one sound. If one of them has far more entries than any other and is as long as your file, Beacon chooses it, and otherwise the choice is yours. The headphones beside each song play a preview from Deezer or the iTunes Store, to compare with your file, and the length beside it says whether it fits. For a song AcoustID does not know, you can search by artist and title, or empty its tags or move it to the trash under "Other options". Listen to it first: "Play the whole song" in the player goes on past the excerpt, so you can skip through it.
 
-That search also asks Deezer and the iTunes Store, which have new releases long before MusicBrainz does. An album marked "From Deezer" or "From the iTunes Store" gets its tags and cover from there. MusicBrainz ids are missing then, so you can match the album with MusicBrainz later, once it is listed there.
+If MusicBrainz does not have the song in that length, the search also asks Deezer and the iTunes Store, which have new releases much earlier. An album marked "From Deezer" or "From the iTunes Store" gets its tags and cover from there. MusicBrainz ids are missing then, so you can match the album with MusicBrainz later, once it is listed there.
 
 Afterwards, choose "Rename files" so that the songs move into folders of their own. Until then they may still show the picture of the old folder. You can undo all of it for 30 days.
 
@@ -205,4 +205,4 @@ Yes. Favourites, ratings, plays and playlists in Beacon stay with their songs, w
 
 ## What does Beacon send out for this?
 
-The search words to MusicBrainz, and to Deezer or the iTunes Store if the Cover Art Archive has no cover. If you search for a single song by name, its artist and title go to all three. AcoustID gets a fingerprint of the songs, not the songs themselves, or the AcoustID a file already has, and only when you choose "Recognize by sound" or "Check by sound too", or start the check of the whole library. Albums in the import folder are looked up at MusicBrainz on their own. Settings > About Beacon > **Privacy** has the full list.
+The search words to MusicBrainz, and to Deezer or the iTunes Store if the Cover Art Archive has no cover. They also get the artist and title of an album or song MusicBrainz does not have. AcoustID gets a fingerprint of the songs, not the songs themselves, or the AcoustID a file already has, and only when you choose "Recognize by sound" or "Check by sound too", or start the check of the whole library. Albums in the import folder are looked up at MusicBrainz on their own. Settings > About Beacon > **Privacy** has the full list.

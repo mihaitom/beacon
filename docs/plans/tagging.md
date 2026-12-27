@@ -813,20 +813,37 @@ connect casts it from there too, without a loudness measurement.
 A song of the library can be played whole from its excerpt. One that waits in
 the import folder cannot: no server knows it.
 
-## Songs only the shops have
+## What only the shops have
 
 Built 2026-12-27. New releases are at Deezer and in the iTunes Store long
-before anybody enters them at MusicBrainz, and there is nothing but artist and
-title to go by anyway. So the search by name on "Match songs one by one"
-(`song_match.called`) asks all three at once.
+before anybody enters them at MusicBrainz. MusicBrainz is preferred everywhere,
+as only its ids mean anything elsewhere, and the shops are asked where it has
+nothing that fits:
+
+- **A song searched for by name** (`song_match.called`): where MusicBrainz
+  lacks it in the file's length, or does not answer, as somebody is waiting.
+- **The import folder** (`shop_match.best`): once MusicBrainz has answered and
+  has no album of that name with enough songs. While it is away the album waits
+  as before, or it would be left without ids for good. A shop's album is never
+  clear, so somebody looks at it, and it is kept for a week only: then
+  MusicBrainz is asked again. Deezer goes first, the store only where Deezer
+  has no sure match, as it allows about 20 questions a minute.
+- **The list of editions** when tagging an album or looking at one in the
+  import folder (`shop_match.beside`).
+- **Not for many albums at once**: they would still lack their ids after it,
+  and the store could not keep up. Both use `/library-import/match`; only the
+  import sets `shops`.
+
+A shop that fails is left out, and the album counts as not found for a week.
 
 - **A shop's album comes in the shape of a MusicBrainz release**
   (`core/shop_releases.py`), with an id like `deezer:<album>` or
   `itunes:<store>:<album>`. Tracklist, tags, cover and a kept choice then need
   no way of their own.
-- **MusicBrainz comes first**, unless only a shop has the song in the file's
-  length. An album it has too is not listed again, and one that both shops
-  have is Deezer's, which knows label, barcode and ISRC.
+- An album that both shops have is Deezer's, which knows label, barcode and
+  ISRC.
+- Deezer names everybody who made a track only when asked for it by itself.
+  That is done for albums of up to 40 tracks.
 - **No ids and no sort names** go into the tags: a shop has none that mean
   anything elsewhere. So such an album can still be matched with MusicBrainz
   later, once it is there.
@@ -842,8 +859,7 @@ title to go by anyway. So the search by name on "Match songs one by one"
 
 - Writing without a confirmation, tagging during a scan, uploading through the
   browser.
-- Discogs as a source of tags, and Deezer or iTunes for whole albums. Single
-  songs do get them from there, see below. Covers come from Deezer and then
+- Discogs as a source of tags. Covers come from Deezer and then
   the iTunes Store where the Cover Art Archive has none or is away (decided
   2026-12-23): found by artist and title, so the source is named.
 

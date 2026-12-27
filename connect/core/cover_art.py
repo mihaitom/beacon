@@ -199,13 +199,13 @@ async def _shop_url(release: str) -> str:
         raise Unavailable(str(e)) from e
 
 
-async def of_shop_release(release: str) -> tuple[bytes, str, str]:
+async def of_shop_release(release: str, with_thumbnail: bool = True) -> tuple[bytes, str, str]:
     """find() for an album a shop lists itself (core/shop_releases.py)."""
     url = await _shop_url(release)
     if not url:
         raise NoCover
     shop = shop_releases.shop_of(release)
-    return *await _of_shop(shop, url, True), shop
+    return *await _of_shop(shop, url, with_thumbnail), shop
 
 
 async def _from_deezer(
