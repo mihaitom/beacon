@@ -231,6 +231,7 @@ type Job struct {
 	changes int // albums taken in: what was seen before one is out of date
 	taken   []Taken
 	queue   []plan
+	at      *plan // being taken in
 	// Status's.
 	through, inLine int
 	// For the list of tasks: since when albums are taken in, and how many of

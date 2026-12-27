@@ -728,7 +728,7 @@ func TestThePreviewNamesAlbumsThatFallApartOrMeet(t *testing.T) {
 				changed[id] = ch.tags
 			}
 		}
-		got, err := e.st.GroupingAfter(e.ctx, e.lib, changed, x.together, nil)
+		got, err := e.st.GroupingAfter(e.ctx, e.lib, changed, x.together, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

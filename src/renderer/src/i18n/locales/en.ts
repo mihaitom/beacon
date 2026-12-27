@@ -3782,6 +3782,8 @@ export default {
       skipped: 'Changed since, so left alone: {fields}',
       skippedSong: 'The file is no longer in the library.',
       skippedBeside: 'It stayed because its music could not be moved.',
+      skippedSwap:
+        'It stayed because songs were to swap places and one of them could not be moved.',
       skippedPath: 'The file has moved on since, or its old place is taken, so it stayed.',
     },
     held: {

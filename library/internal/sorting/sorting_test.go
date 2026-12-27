@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -1020,7 +1021,37 @@ func TestAFileThatFailsAsItIsWrittenHoldsUpNoOther(t *testing.T) {
 		t.Skip("no hardlinks here")
 	}
 	e.failed(run, "Crazy", tagging.KeyHardlinked)
+	if s := run.song("Crazy"); !strings.HasPrefix(s.Detail, "Hits/1.flac\n") {
+		t.Errorf("%q", s.Detail)
+	}
 	if s := run.song("Obscure"); s.State != Written || s.ChangeID == "" {
 		t.Fatalf("%+v", s)
+	}
+}
+
+func TestSongsOfOneAlbumThatAllRefuseSayWhyEach(t *testing.T) {
+	e := both(t)
+	e.start("Various Artists", Options{})
+	e.ok(e.job.Write(e.ctx, false))
+	guard, first := e.job.turn.Rules.Guard, true
+	e.job.turn.Rules.Guard = func(f func() error) error {
+		if first {
+			first = false
+			e.ok(os.Remove(filepath.Join(e.root, "Hits/1.flac")))
+			e.ok(os.WriteFile(filepath.Join(e.root, "Hits/2.flac"), []byte("nothing"), 0o644))
+		}
+		return guard(f)
+	}
+	run := e.work()
+	seen := map[string]bool{}
+	for _, s := range run.Songs {
+		file, _, _ := strings.Cut(s.Detail, "\n")
+		if s.State != Failed || s.Error == "" || seen[file] {
+			t.Errorf("%s: %s, %s, %q", s.Title, s.State, s.Error, s.Detail)
+		}
+		seen[file] = true
+	}
+	if len(seen) != 2 {
+		t.Errorf("%v", seen)
 	}
 }

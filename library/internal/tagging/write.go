@@ -34,7 +34,7 @@ func (j *Job) start(ctx, asked context.Context, guard Guard, c store.TagChange, 
 			}
 		}
 		if total == 0 {
-			return 0, nil, refusalOf(steps)
+			return 0, nil, allRefused(steps)
 		}
 		if err := j.regroupFirst(ctx, steps); err != nil {
 			return 0, nil, err
@@ -102,10 +102,34 @@ func (j *Job) begin(ctx, asked context.Context, guard Guard, c store.TagChange,
 func refusalOf(steps []step) error {
 	for _, s := range steps {
 		if s.refused != nil {
-			return &FileError{s.song.Path, s.refused}
+			return s.refused
 		}
 	}
 	return nil
+}
+
+// RefusedError: every song of a change was left out (Request.Partly), each
+// for a reason of its own, by its id. It reads as the first one's.
+type RefusedError struct {
+	Songs map[string]error
+	first error
+}
+
+func (e *RefusedError) Error() string { return e.first.Error() }
+func (e *RefusedError) Unwrap() error { return e.first }
+
+func allRefused(steps []step) error {
+	first := refusalOf(steps)
+	if first == nil {
+		return nil
+	}
+	e := &RefusedError{Songs: map[string]error{}, first: first}
+	for _, s := range steps {
+		if s.refused != nil {
+			e.Songs[s.song.ID] = s.refused
+		}
+	}
+	return e
 }
 
 // spareSpace is left free beyond the next copy: Beacon's own database may be
@@ -295,7 +319,7 @@ func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*t
 		if _, err := prepared[i].Commit(ctx); err != nil {
 			if how.partly && ofOneFile(ctx, s.song, err) {
 				steps[i].refuse(err)
-				if err := j.store.TagFileSkipped(context.WithoutCancel(ctx), id, i, errorKey(err)); err != nil {
+				if err := j.store.TagFileSkipped(context.WithoutCancel(ctx), id, i, steps[i].skipped...); err != nil {
 					j.log.Warn("why a file was left out is not recorded", "change", id, "err", err)
 				}
 				continue

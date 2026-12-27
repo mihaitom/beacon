@@ -3856,6 +3856,8 @@ export default {
       skipped: 'Modifié depuis, donc laissé tel quel : {fields}',
       skippedSong: 'Le fichier n’est plus dans la bibliothèque.',
       skippedBeside: 'Il est resté car sa musique n’a pas pu être déplacée.',
+      skippedSwap:
+        'Il est resté car des morceaux devaient échanger leurs places et l’un d’eux n’a pas pu être déplacé.',
       skippedPath:
         'Le fichier a été déplacé depuis, ou son ancienne place est prise ; il est resté où il est.',
     },

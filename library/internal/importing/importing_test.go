@@ -965,6 +965,32 @@ func TestAlbumsInLineCountTowardsTheSpace(t *testing.T) {
 	}
 }
 
+func TestWhatIsLeftOfTheAlbumBeingCopiedCountsTowardsTheSpace(t *testing.T) {
+	e := newEnv(t)
+	e.album()
+	a := e.only()
+	size := int64(0)
+	for _, s := range a.songs {
+		size += s.size
+	}
+	e.job.free = func(string) (uint64, error) { return uint64(size) + 256<<20, nil }
+	at := &Album{ID: "at"}
+	set := func(done int) {
+		e.job.mu.Lock()
+		defer e.job.mu.Unlock()
+		at.Done = done
+		e.job.albums["at"], e.job.at = at, &plan{lib: e.lib, album: at, songs: a.songs[:1]}
+	}
+	set(0)
+	if err := e.ask(Take{ID: a.ID, Revision: a.Revision}); ErrorKey(err) != KeyNoSpace {
+		t.Errorf("nothing copied yet: %v", err)
+	}
+	set(1)
+	if err := e.ask(Take{ID: a.ID, Revision: a.Revision}); err != nil {
+		t.Errorf("copied already: %v", err)
+	}
+}
+
 func TestADiskThatFilledUpWhileWaitingIsSaid(t *testing.T) {
 	e := newEnv(t)
 	e.album()

@@ -657,8 +657,9 @@ type GroupingPreview struct {
 // library with these songs' tags changed. It writes nothing. The songs
 // together, if any, are meant to be one album: only those of them becoming
 // that is not told, them not being one afterwards is. ungrouped are songs
-// whose tags were stored since the last regroup, if any.
-func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[string]tags.Track, together, ungrouped []string) (GroupingPreview, error) {
+// whose tags were stored since the last regroup, if any. gone are songs without
+// a file, which no album has any more.
+func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[string]tags.Track, together, ungrouped, gone []string) (GroupingPreview, error) {
 	songs, err := s.groupingSongs(ctx, libraryID, changed, slices.Concat(together, ungrouped))
 	if err != nil {
 		return GroupingPreview{}, err
@@ -673,6 +674,9 @@ func (s *Store) GroupingAfter(ctx context.Context, libraryID int64, changed map[
 	var meantIn []string // the albums they end up in
 	found := 0
 	for _, sg := range songs {
+		if slices.Contains(gone, sg.id) {
+			continue
+		}
 		from, to, now := albumKey(sg), "", sg
 		if t, ok := changed[sg.id]; ok {
 			now = sg.withTags(t)

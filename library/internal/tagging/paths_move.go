@@ -17,7 +17,11 @@ import (
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
+
+// renameFile is replaced in tests.
+var renameFile = fsmove.Rename
 
 // errStopped: the service was told to stop.
 var errStopped = errors.New("stopped")
@@ -65,18 +69,63 @@ func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) 
 		library int64
 		path    string
 	}
-	moved := map[place]bool{}
+	moved := map[place]int{}
 	places := map[int64]*newPlaces{}
 	arrived, left := folders{}, folders{}
+	count := func(f store.TagChangeFile, n int) {
+		done += n
+		if f.SongID == "" {
+			return
+		}
+		moved[place{f.LibraryID, f.Path}] += n
+		for _, d := range scanner.AlbumFolders(path.Dir(f.Path)) {
+			moved[place{f.LibraryID, d}] += n
+		}
+	}
+	rings := ringsOf(moves)
+	var swap swapped
+	// back has the songs of a ring where they were: with one of them stuck,
+	// the first would be left without a place.
+	back := func() {
+		swap.broken = true
+		for _, f := range slices.Backward(swap.files) {
+			err := places[f.LibraryID].move(f.ToPath, f.Path)
+			if err == nil {
+				count(f, -1)
+				err = j.store.FileMovedBack(context.WithoutCancel(ctx), id, f, SkippedSwap)
+			}
+			if err != nil {
+				j.log.Error("a file of a swap did not go back", "change", id, "file", f.ToPath, "err", err)
+			}
+		}
+	}
 	for i, f := range files {
+		if rings[i] != swap.ring {
+			swap = swapped{ring: rings[i]}
+		}
 		if f.ToPath == "" {
+			// An undo leaves it where it only stepped aside to.
+			if swap.ring.at(f.Path) && !swap.broken {
+				if failure == nil {
+					failure = &FileError{f.Path, tagwrite.ErrChanged}
+				}
+				back()
+			}
+			continue
+		}
+		if swap.broken {
+			if err := skip(f, SkippedSwap); err != nil {
+				failure = err
+				break
+			}
 			continue
 		}
 		if ctx.Err() != nil {
+			back()
 			failure = &FileError{f.Path, errStopped}
 			break
 		}
-		if with := moves[i].with; with != "" && !moved[place{f.LibraryID, with}] {
+		if with := moves[i].with; with != "" && moved[place{f.LibraryID, with}] == 0 {
 			if err := skip(f, SkippedBeside); err != nil {
 				failure = err
 				break
@@ -98,21 +147,25 @@ func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) 
 			if failure == nil {
 				failure = &FileError{f.Path, err}
 			}
-			if err := skip(f, errorKey(err)); err != nil {
+			reason := errorKey(err)
+			if swap.ring.id > 0 {
+				back()
+				if f.SongID == "" {
+					reason = SkippedSwap // or the next renaming has it follow
+				}
+			}
+			if err := skip(f, reason); err != nil {
 				failure = err
 				break
 			}
 			continue
 		}
-		if f.SongID != "" {
-			moved[place{f.LibraryID, f.Path}] = true
-			for _, d := range scanner.AlbumFolders(path.Dir(f.Path)) {
-				moved[place{f.LibraryID, d}] = true
-			}
+		count(f, 1)
+		if swap.ring.id > 0 {
+			swap.files = append(swap.files, f)
 		}
 		arrived.add(f.LibraryID, f.ToPath)
 		left.add(f.LibraryID, f.Path)
-		done++
 		tried++
 		if err := j.store.FileMoved(context.WithoutCancel(ctx), id, f); err != nil {
 			failure = fmt.Errorf("%w: %w", errUnrecorded, err)
@@ -229,7 +282,7 @@ func (n *newPlaces) move(from, to string) error {
 	if fsmove.CaseOnly(src, dst) {
 		return fsmove.Recase(src, dst)
 	}
-	return fsmove.Rename(src, dst)
+	return renameFile(src, dst)
 }
 
 func ascii(s string) bool {

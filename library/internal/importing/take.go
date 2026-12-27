@@ -114,6 +114,14 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 			size += waits.size()
 		}
 	}
+	if j.at != nil && j.at.lib.ID == p.lib.ID {
+		// What is copied of it is taken off the free space already.
+		rest := *j.at
+		if a := j.albums[rest.album.ID]; a != nil {
+			rest.songs = rest.songs[min(a.Done, len(rest.songs)):]
+		}
+		size += rest.size()
+	}
 	if freeErr == nil && !takein.Fits(free, size) {
 		return takein.ErrNoSpace
 	}
@@ -219,6 +227,7 @@ func (j *Job) nextTake() (plan, bool) {
 	p := j.queue[0]
 	j.queue = j.queue[1:]
 	j.change(p.album.ID, func(a *Album) { a.State = Taking })
+	j.at = &p
 	return p, true
 }
 
@@ -235,6 +244,9 @@ func (j *Job) take(ctx context.Context, p plan) {
 	j.working.Lock()
 	t, err := j.takeIn(ctx, p)
 	j.working.Unlock()
+	j.mu.Lock()
+	j.at = nil
+	j.mu.Unlock()
 	if err != nil {
 		j.log.Warn("an album was not taken in", "album", p.album.Name, "library", p.lib.Name, "err", err)
 		j.mu.Lock()

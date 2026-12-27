@@ -1258,3 +1258,44 @@ func TestHardlinkedSongsAreWrittenOnceAllowed(t *testing.T) {
 	e.is("One", Written, "")
 	e.has("One/2.flac", "GENRE", "Rock")
 }
+
+func TestHardlinksAllowedWhileAnAlbumIsSearchedCountForItToo(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil, nil)
+	if err := os.Link(filepath.Join(e.root, "One/2.flac"), filepath.Join(t.TempDir(), "seed.flac")); err != nil {
+		t.Skip("no hardlinks here:", err)
+	}
+	e.scan()
+	answer, asked := says("r1", map[string][]string{"genre": {"Rock"}}), 0
+	e.mb.match["One"] = func(r importing.MatchRequest) (*importing.Match, error) {
+		if asked++; asked == 1 {
+			if err := e.job.SetHardlinks(e.ctx, true); err != nil {
+				t.Error(err)
+			}
+		}
+		return answer(r)
+	}
+	e.search()
+	e.work()
+	if a := e.of("One"); asked != 2 || a.State != Found || a.Locked != 0 || a.Hardlinked != 1 || a.Missing.Songs != 2 {
+		t.Errorf("asked %d times: %+v", asked, a)
+	}
+}
+
+func TestAnUndoIsNotHeldUpByAFileDeletedByHand(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil, nil)
+	e.scan()
+	e.mb.match["One"] = says("r1", map[string][]string{"genre": {"Rock"}})
+	e.search()
+	e.write(Missing, "One")
+	e.work()
+	if err := os.Remove(filepath.Join(e.root, "One/2.flac")); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.job.Undo(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.work()
+	e.is("One", Undone, "")
+}

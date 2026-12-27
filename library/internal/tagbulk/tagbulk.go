@@ -279,8 +279,10 @@ type Job struct {
 	// halted: Stop came while an album waited for its turn.
 	halted    bool
 	cancelAsk context.CancelFunc
-	answered  time.Time // by MusicBrainz, the last time
-	pausedTo  time.Time
+	// asked is the album searched for at the moment.
+	asked    *album
+	answered time.Time // by MusicBrainz, the last time
+	pausedTo time.Time
 	// unreachable: pausedTo is for a library's folder to come back.
 	unreachable bool
 	keyNeeded   bool
@@ -761,8 +763,18 @@ func (j *Job) SetHardlinks(ctx context.Context, on bool) error {
 	run := *j.run
 	run.Hardlinks = on
 	j.run = &run
+	var asked *album
+	if run.Searching {
+		asked = j.asked
+	}
 	j.mu.Unlock()
 	n, err := j.change(ctx, func(a *album) *album {
+		if a == asked {
+			// Its files were read as the switch was before: another one in its
+			// place has that search count for nothing (replace).
+			again := *a
+			return &again
+		}
 		if a.Hardlinked == 0 || a.State != Found && a.retry() != RetryWrite {
 			return nil
 		}

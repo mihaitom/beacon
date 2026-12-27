@@ -289,6 +289,7 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 		}
 	}
 	id, err := j.patiently(asking, func(guard tagging.Guard) (string, error) { return j.tagging.Save(ctx, ctx, guard, req) })
+	var refused *tagging.RefusedError
 	switch {
 	case errors.Is(err, tagrun.ErrHalted) || ctx.Err() != nil:
 		return nil, tagrun.ErrHalted
@@ -296,6 +297,17 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 		return append(out, moved), nil
 	case err != nil:
 		j.log.Warn("songs not put onto their album", "album", b.name, "err", err)
+		if errors.As(err, &refused) {
+			for _, id := range moved.songs {
+				if err := refused.Songs[id]; err != nil {
+					key, detail := j.turn.Name(err)
+					refuse(id, key, detail)
+				} else { // there was nothing to change
+					out = append(out, outcome{songs: []string{id}, change: written[id]})
+				}
+			}
+			return out, nil
+		}
 		moved.key, moved.detail = j.turn.Name(err)
 		return append(out, moved), nil
 	}
@@ -355,7 +367,7 @@ func (j *Job) settled(ctx context.Context, id string, all outcome) []outcome {
 		case f.Written, len(files) > 0 && !planned: // or nothing to write
 			written.songs = append(written.songs, song)
 		case len(f.Skipped) > 0:
-			out = append(out, outcome{songs: []string{song}, key: f.Skipped[0]})
+			out = append(out, outcome{songs: []string{song}, key: f.Skipped[0], detail: strings.Join(f.Skipped[1:], "")})
 		default:
 			left.songs = append(left.songs, song)
 		}

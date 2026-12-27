@@ -1,8 +1,11 @@
 package tagging
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -32,7 +35,7 @@ func TestARefusedFileCanBeLeftOutAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		if refused := len(file.Skipped) == 1 && file.Skipped[0] == KeyHardlinked; refused == file.Written {
+		if refused := len(file.Skipped) == 2 && file.Skipped[0] == KeyHardlinked; refused == file.Written {
 			t.Errorf("%+v", file)
 		}
 	}
@@ -68,17 +71,49 @@ func TestAFullDiskEndsAllOfItBeforeAnyIsWritten(t *testing.T) {
 	e.noLeftovers()
 }
 
+// TestUndoPassesOverAFileDeletedByHand, and asks about nothing for it: gone, it
+// is on no album that could be split.
 func TestUndoPassesOverAFileDeletedByHand(t *testing.T) {
+	for name, fields := range map[string]map[string][]string{"genre": {"genre": {"Rock"}}, "album": {"album": {"New"}}} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			f := e.files()
+			key := strings.ToUpper(name)
+			was := e.value(f["a"].Path, key)
+			c := e.save(Request{Name: "One", Confirm: agreed, Changes: []Change{change(f["a"], fields), change(f["b"], fields), change(f["c"], fields)}})
+			if err := os.Remove(e.path(f["b"].Path)); err != nil {
+				t.Fatal(err)
+			}
+			id, err := e.job.Undo(e.ctx, e.ctx, e.guarded, c.ID, nil, "", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if u := e.ended(id); u.State != store.TagDone || u.Written != 2 {
+				t.Fatalf("%+v", u)
+			}
+			if got := e.value(f["a"].Path, key); !slices.Equal(got, was) {
+				t.Errorf("%v, was %v", got, was)
+			}
+		})
+	}
+}
+
+func TestSongsAllRefusedHaveAReasonEach(t *testing.T) {
 	e := newEnv(t)
 	f := e.files()
-	c := e.save(Request{Name: "One", Confirm: agreed, Changes: []Change{change(f["a"], both), change(f["b"], both)}})
+	stale, gone := change(f["a"], both), change(f["b"], both)
+	stale.Revision = "1-1"
 	if err := os.Remove(e.path(f["b"].Path)); err != nil {
 		t.Fatal(err)
 	}
-	if u := e.undo(c.ID); u.State != store.TagDone || u.Written != 1 {
-		t.Fatalf("%+v", u)
+	_, err := e.job.Save(e.ctx, e.ctx, e.guarded, Request{Partly: true, Confirm: agreed, Changes: []Change{stale, gone}})
+	var refused *RefusedError
+	if !errors.As(err, &refused) || len(refused.Songs) != 2 {
+		t.Fatalf("%v", err)
 	}
-	if got := e.value(f["a"].Path, "ALBUM"); got[0] != "One" {
-		t.Errorf("%v", got)
+	for _, file := range []File{f["a"], f["b"]} {
+		if got := refused.Songs[file.ID]; ErrorKey(got) != KeyChanged || !strings.HasPrefix(Detail(got), file.Path) {
+			t.Errorf("%s: %s, %q", file.Path, ErrorKey(got), Detail(got))
+		}
 	}
 }

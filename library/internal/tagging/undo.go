@@ -104,14 +104,14 @@ func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error
 		song, there := byID[f.SongID]
 		if !there {
 			steps = append(steps, step{song: store.TagSong{LibraryID: f.LibraryID, Path: f.Path, Title: f.Title},
-				skipped: []string{SkippedSong}, idle: true})
+				skipped: []string{SkippedSong}, idle: true, gone: true})
 			continue
 		}
 		s := step{song: song, abs: ondisk.Path(song.LibraryPath, song.Path)}
 		fi, err := os.Lstat(s.abs)
 		if errors.Is(err, os.ErrNotExist) && ondisk.Reachable(song.LibraryPath) {
 			// Deleted by hand, and no scan since.
-			steps = append(steps, step{song: song, skipped: []string{SkippedSong}, idle: true})
+			steps = append(steps, step{song: song, skipped: []string{SkippedSong}, idle: true, gone: true})
 			continue
 		}
 		if err != nil {

@@ -227,7 +227,7 @@ func (j *Job) next(ctx context.Context) (*album, context.Context, time.Duration)
 		return nil, nil, wait
 	}
 	asking, cancel := context.WithCancel(ctx)
-	j.cancelAsk = cancel
+	j.cancelAsk, j.asked = cancel, first
 	return first, asking, 0
 }
 
@@ -239,7 +239,7 @@ func (j *Job) search(ctx context.Context, a *album) {
 		defer j.mu.Unlock()
 		called := ctx.Err() != nil
 		j.cancelAsk()
-		j.cancelAsk = nil
+		j.cancelAsk, j.asked = nil, nil
 		if !called && j.run != nil && j.run.Searching && j.searched() {
 			j.ends.Add(task.Finished{Kind: task.Bulk, Phase: task.Searching, Total: len(j.albums), Unit: task.Albums}, j.since)
 		}

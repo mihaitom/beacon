@@ -174,10 +174,23 @@ func (s *Store) FileMoved(ctx context.Context, id string, f TagChangeFile) error
 	return tx.Commit()
 }
 
-// TagFileSkipped records why a renaming left one of its files where it is.
-func (s *Store) TagFileSkipped(ctx context.Context, id string, position int, reason string) error {
+// FileMovedBack takes FileMoved back, with the reason.
+func (s *Store) FileMovedBack(ctx context.Context, id string, f TagChangeFile, reason string) error {
+	was := f
+	was.Path, was.ToPath = f.ToPath, f.Path
+	if err := s.FileMoved(ctx, id, was); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE tag_change_file SET written = 0, skipped = ? WHERE change_id = ? AND position = ?`,
+		jsonList([]string{reason}), id, f.Position)
+	return err
+}
+
+// TagFileSkipped records why a change left one of its files as it is: a key,
+// and what there is to say beside it.
+func (s *Store) TagFileSkipped(ctx context.Context, id string, position int, reason ...string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE tag_change_file SET skipped = ? WHERE change_id = ? AND position = ?`,
-		jsonList([]string{reason}), id, position)
+		jsonList(reason), id, position)
 	return err
 }
 
@@ -186,9 +199,10 @@ func (s *Store) TagFileSkipped(ctx context.Context, id string, position int, rea
 type LeftBehind struct{ Path, To string }
 
 // LeftBehind are a library's, unless a later renaming moved something from
-// there or the one that left it was undone.
+// there or the one that left it was undone. What stayed as songs did not swap
+// places (tagging.SkippedSwap) is where it belongs.
 func (s *Store) LeftBehind(ctx context.Context, libraryID int64) ([]LeftBehind, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT f.path, f.to_path, f.written = 0 AND c.undone = 0
+	rows, err := s.db.QueryContext(ctx, `SELECT f.path, f.to_path, f.written = 0 AND c.undone = 0 AND f.skipped != '["swap"]'
 		FROM tag_change_file f JOIN tag_change c ON c.id = f.change_id
 		WHERE f.library_id = ? AND c.what = 'paths' AND f.song_id IS NULL AND f.to_path != ''
 		ORDER BY c.created_at DESC, c.rowid DESC, f.position`, libraryID)

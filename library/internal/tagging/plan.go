@@ -74,11 +74,18 @@ type step struct {
 	idle bool
 	// refused is why it is left out (Request.Partly); it is idle then.
 	refused error
+	// gone: an undo found no file, with no scan since; it is idle then.
+	gone bool
 }
 
 // refuse leaves a song out.
 func (s *step) refuse(err error) {
-	s.refused, s.idle, s.skipped = err, true, []string{errorKey(err)}
+	s.refused, s.idle, s.skipped = &FileError{s.song.Path, err}, true, reasonOf(s.song.Path, err)
+}
+
+// reasonOf is why a file was left out, for its skipped.
+func reasonOf(file string, err error) []string {
+	return []string{errorKey(err), Detail(&FileError{file, err})}
 }
 
 // plan checks a request against the files as they are.
@@ -230,8 +237,14 @@ func tagsAfter(steps []step) map[int64]map[string]tags.Track {
 
 func (j *Job) warnings(ctx context.Context, steps []step, together []string) ([]Warning, error) {
 	out := []Warning{}
+	var gone []string
+	for _, s := range steps {
+		if s.gone {
+			gone = append(gone, s.song.ID)
+		}
+	}
 	for id, changed := range tagsAfter(steps) {
-		after, err := j.store.GroupingAfter(ctx, id, changed, together, j.ungroupedSongs(id))
+		after, err := j.store.GroupingAfter(ctx, id, changed, together, j.ungroupedSongs(id), gone)
 		if err != nil {
 			return nil, err
 		}

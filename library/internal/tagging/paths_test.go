@@ -637,3 +637,158 @@ func TestAPlaceSomethingElseHasEndsNoSwap(t *testing.T) {
 		t.Errorf("%+v", plan)
 	}
 }
+
+// ring3 are three songs that have each other's numbers, two with lyrics.
+func ring3(t *testing.T) *env {
+	e := named(t, "{artist}/{track}")
+	e.song("X/01.mp3", "a", "X", "One", 2)
+	e.song("X/02.mp3", "b", "X", "One", 3)
+	e.song("X/03.mp3", "c", "X", "One", 1)
+	e.file("X/01.lrc")
+	e.file("X/02.en.lrc")
+	e.scan()
+	return e
+}
+
+// after has f run once so many files of the next change are through.
+func (e *env) after(files int, f func()) {
+	n := 0
+	e.job.afterProgress = func() {
+		if n++; n == files+1 { // the first is its beginning
+			f()
+		}
+	}
+}
+
+// inUse has files refuse to be renamed, by their path, as on a share.
+func (e *env) inUse(rels ...string) (free func()) {
+	real := renameFile
+	renameFile = func(from, to string) error {
+		for _, rel := range rels {
+			if from == e.path(rel) {
+				return &os.PathError{Op: "rename", Path: from, Err: os.ErrPermission}
+			}
+		}
+		return real(from, to)
+	}
+	free = func() { renameFile = real }
+	e.t.Cleanup(free)
+	return free
+}
+
+// TestASwapThatFailsIsTakenBackAsAWhole, wherever it does: a song would be left
+// under the name it stepped aside to, or beside another one's lyrics.
+func TestASwapThatFailsIsTakenBackAsAWhole(t *testing.T) {
+	for _, busy := range []string{"X/01.mp3", "X/02.mp3", "X/03.mp3", "X/01.lrc", "X/02.en.lrc"} {
+		t.Run(busy, func(t *testing.T) {
+			e := ring3(t)
+			before, disk := e.ids(), e.disk()
+			free := e.inUse(busy)
+			c := e.rename()
+			free()
+			if c.State != store.TagFailed || c.Written != 0 || c.Error != KeyDenied {
+				t.Errorf("%+v", c)
+			}
+			e.isDisk(disk...)
+			if now := e.ids(); !maps.Equal(now, before) {
+				t.Errorf("%v, were %v", now, before)
+			}
+			// What stayed is no leftover that follows a song later.
+			if left, err := e.store.LeftBehind(e.ctx, e.library()); err != nil || len(left) != 0 {
+				t.Errorf("%v, %v", left, err)
+			}
+			if c := e.rename(); c.State != store.TagDone {
+				t.Fatalf("%+v", c)
+			}
+			e.isDisk("X/01.mp3", "X/02.mp3", "X/02.lrc", "X/03.mp3", "X/03.en.lrc")
+		})
+	}
+}
+
+func TestAnUndoOfASwapThatFailsLeavesItSwapped(t *testing.T) {
+	for _, busy := range []string{"X/01.mp3", "X/02.mp3", "X/03.mp3", "X/02.lrc"} {
+		t.Run(busy, func(t *testing.T) {
+			e := ring3(t)
+			c := e.rename()
+			disk, ids := e.disk(), e.ids()
+			free := e.inUse(busy)
+			u := e.undo(c.ID)
+			free()
+			if u.State != store.TagFailed || u.Written != 0 {
+				t.Errorf("%+v", u)
+			}
+			e.isDisk(disk...)
+			if now := e.ids(); !maps.Equal(now, ids) {
+				t.Errorf("%v, were %v", now, ids)
+			}
+			if u := e.undo(c.ID); u.State != store.TagDone {
+				t.Errorf("tried again: %+v", u)
+			}
+		})
+	}
+}
+
+func TestASwapStoppedHalfwayGoesBack(t *testing.T) {
+	e := ring3(t)
+	disk := e.disk()
+	ctx, stop := context.WithCancel(e.ctx)
+	e.after(2, stop)
+	id, err := e.job.MovePaths(ctx, e.ctx, e.guarded, Naming{LibraryID: e.library(), Name: "all", Token: e.plan().Token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := e.ended(id); c.Written != 0 || c.Error != KeyInterrupted {
+		t.Errorf("%+v", c)
+	}
+	e.isDisk(disk...)
+}
+
+// TestAnUndoWithASongOfTheSwapGoneElsewhere: the first one's place stays taken,
+// and it would be left where it only stepped aside to.
+func TestAnUndoWithASongOfTheSwapGoneElsewhere(t *testing.T) {
+	e := ring3(t)
+	e.song("X/09.mp3", "i", "X", "One", 9)
+	e.scan()
+	c := e.rename()
+	ids := e.ids()
+	// Another song by now, for all the history knows.
+	if _, err := e.store.DB().Exec(`UPDATE tag_change_file SET song_id = (SELECT id FROM song WHERE path = 'X/09.mp3')
+		WHERE change_id = ? AND path = 'X/01.mp3'`, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	disk := e.disk()
+	if u := e.undo(c.ID); u.State == store.TagDone || u.Written != 0 {
+		t.Errorf("%+v", u)
+	}
+	e.isDisk(disk...)
+	if now := e.ids(); !maps.Equal(now, ids) {
+		t.Errorf("%v, were %v", now, ids)
+	}
+}
+
+func TestRingsOneAfterTheOtherAreTold(t *testing.T) {
+	song := func(id, from, to string) FileMove { return FileMove{SongID: id, From: from, To: to} }
+	beside := func(from, to string) FileMove { return FileMove{From: from, To: to} }
+	moves := []FileMove{
+		song("z", "9.mp3", "8.mp3"),
+		song("a", "1.mp3", "s.mp3"), beside("1.lrc", "s.lrc"), song("b", "2.mp3", "1.mp3"), song("a", "s.mp3", "2.mp3"), beside("s.lrc", "2.lrc"),
+		song("c", "3.mp3", "s.mp3"), song("d", "4.mp3", "3.mp3"), song("c", "s.mp3", "4.mp3"),
+	}
+	is := func(moves []FileMove) (ids []int) {
+		for _, r := range ringsOf(moves) {
+			ids = append(ids, r.id)
+		}
+		return ids
+	}
+	if got := is(moves); !slices.Equal(got, []int{0, 1, 1, 1, 1, 1, 2, 2, 2}) {
+		t.Errorf("%v", got)
+	}
+	back := slices.Clone(moves)
+	slices.Reverse(back)
+	for i := range back {
+		back[i].From, back[i].To = back[i].To, back[i].From
+	}
+	if got := is(back); !slices.Equal(got, []int{1, 1, 1, 2, 2, 2, 2, 2, 0}) {
+		t.Errorf("taken back: %v", got)
+	}
+}

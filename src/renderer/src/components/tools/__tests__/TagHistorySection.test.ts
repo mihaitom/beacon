@@ -9,6 +9,7 @@ import { i18n } from '@/i18n'
 import { emitter } from '@/emitter'
 import { ConnectApiError } from '@/services/connect/http'
 import {
+  describeTagRefusal,
   followTagChange,
   getTagChange,
   getTagChangeFiles,
@@ -123,10 +124,18 @@ describe('TagHistorySection', () => {
   })
 
   it('says why a save left a file out', async () => {
-    opens([{ path: 'A/1.flac', title: 'One', fields: [], cover: false, skipped: ['hardlinked'] }])
+    opens([
+      {
+        path: 'A/1.flac',
+        title: 'One',
+        fields: [],
+        cover: false,
+        skipped: ['denied', 'A/1.flac\n\n'],
+      },
+    ])
     await mountIt()
     await click('Album a')
-    expect(document.body.textContent).toContain(t('tagging.refused.hardlinked'))
+    expect(document.body.textContent).toContain(describeTagRefusal('denied', 'A/1.flac\n\n', t))
   })
 
   it('undoes a change, redoes an undo, and offers neither for one taken back', async () => {
@@ -257,6 +266,7 @@ describe('TagHistorySection', () => {
       [
         { ...file, skipped: ['denied'] },
         { ...file, path: 'cover.jpg', skipped: ['beside'] },
+        { ...file, path: 'b.mp3', skipped: ['swap'] },
       ],
       { what: 'paths' },
     )
@@ -264,6 +274,7 @@ describe('TagHistorySection', () => {
     await click('Album a')
     expect(document.body.textContent).toContain(t('tagging.refused.denied'))
     expect(document.body.textContent).toContain(t('tools.tags.skippedBeside'))
+    expect(document.body.textContent).toContain(t('tools.tags.skippedSwap'))
   })
 
   it('names no number of files for a change that wrote none', async () => {

@@ -3843,6 +3843,8 @@ export default {
       skipped: 'Cambiado desde entonces, así que no se tocó: {fields}',
       skippedSong: 'El archivo ya no está en la biblioteca.',
       skippedBeside: 'Se quedó porque no se pudo mover su música.',
+      skippedSwap:
+        'Se quedó porque unas canciones debían intercambiar su sitio y una de ellas no se pudo mover.',
       skippedPath:
         'El archivo se ha movido desde entonces o su sitio anterior está ocupado, así que se quedó donde está.',
     },

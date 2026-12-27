@@ -371,9 +371,10 @@ with that.
   resolved duplicate's entry moves into the trash folder with its file, so
   that its old path is free.
 - Songs of one folder that have each other's names, 1 and 2 with their numbers
-  mixed up for one, swap by way of a third name (`beacon-swap-1.flac`). It is
-  one the scan reads, so a stop just then loses no song, and the next renaming
-  goes on from there. Across folders they stay, as a cover could not follow.
+  mixed up for one, swap by way of a third name (`beacon-swap-1.flac`). If one
+  of them cannot be moved, all go back with their lyrics: the first would have
+  no place left. It is a name the scan reads, so a crash just then loses no
+  song, and the next renaming goes on from there. Across folders they stay, as a cover could not follow.
 - A file that cannot be moved is skipped and named, the others go on. Only a
   library out of reach or read-only ends it.
 - A song without a title tag stays: its title is the file's name, which would

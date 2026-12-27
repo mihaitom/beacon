@@ -3828,6 +3828,8 @@ export default {
       skipped: 'Cambiato nel frattempo, quindi non toccato: {fields}',
       skippedSong: 'Il file non è più nella libreria.',
       skippedBeside: 'È rimasto perché non è stato possibile spostare la sua musica.',
+      skippedSwap:
+        'È rimasto perché alcuni brani dovevano scambiarsi di posto e uno di essi non si è potuto spostare.',
       skippedPath:
         'Il file nel frattempo è stato spostato, o il suo vecchio posto è occupato: è rimasto dov’è.',
     },
