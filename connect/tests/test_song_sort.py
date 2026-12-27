@@ -727,6 +727,130 @@ class TestAfresh:
         }
         assert set(self.afresh(now).values()) == {"best"}
 
+    def test_a_single_of_one_track_joins_the_edition_with_all(self):
+        one, all_ = single(8, of=1, group=500), single(9, of=3, group=500)
+        both = [track(one, 1), track(all_, 1)]
+        other = (9, [track(all_, 2)])
+        assert self.afresh({1: (8, both), 2: other}) == {1: uid(9), 2: "best"}
+        assert set(self.afresh({1: (9, both), 2: other}).values()) == {"best"}
+
+    def test_editions_stay_two_where_one_has_no_room_for_a_song(self):
+        one, other = single(8, of=2, group=500), single(9, of=3, group=500)
+        songs = {
+            1: (8, [track(one, 1), track(other, 1)]),
+            2: (8, [track(one, 2)]),
+            3: (9, [track(other, 3)]),
+        }
+        assert set(self.afresh(songs).values()) == {"best"}
+
+    def test_a_full_edition_does_not_go_into_one_that_stays_mostly_empty(self):
+        one, other = single(8, of=1, group=500), single(9, of=30, group=500)
+        songs = {1: (8, [track(one, 1), track(other, 1)]), 2: (9, [track(other, 2)])}
+        assert set(self.afresh(songs).values()) == {"best"}
+
+    def test_a_file_of_another_length_does_not_keep_an_edition_of_its_own(self):
+        few, most = album(8, of=4, group=500), album(9, of=4, group=500)
+        recordings = {
+            uid(1): recording(1, track(most, 1)),
+            uid(2): recording(2, track(most, 2)),
+            uid(3): recording(3, track(few, 3), track(most, 3)),
+        }
+        songs = [Song("1", uid(9), 200, (uid(1),)), Song("2", uid(9), 200, (uid(2),))]
+        songs.append(Song("3", uid(8), 340, (uid(3),)))
+        shelves = {uid(8): Shelf({"3"}), uid(9): Shelf({"1", "2"})}
+        places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
+        assert [p.why for p in places] == [Why.BEST, Why.BEST, Why.MOVES]
+        assert places[2].option["release"] == uid(9)
+
+    def test_an_album_does_not_go_into_a_bootleg_of_it(self):
+        own = album(8, of=4, group=500)
+        bootleg = album(9, of=4, group=500, status="Bootleg")
+        recordings = {
+            uid(1): recording(1, track(own, 1), track(bootleg, 1)),
+            uid(2): recording(2, track(bootleg, 2)),
+            uid(3): recording(3, track(bootleg, 3)),
+        }
+        songs = [Song("1", uid(8), 200, (uid(1),))]
+        songs += [Song(str(n), uid(9), 200, (uid(n),)) for n in (2, 3)]
+        shelves = {uid(8): Shelf({"1"}), uid(9): Shelf({"2", "3", "of others"})}
+        places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
+        assert Why.MOVES not in [p.why for p in places]
+
+    @pytest.mark.parametrize(("title", "joins"), [("Harbour", True), ("Harbour (live)", False)])
+    def test_the_other_edition_may_have_a_recording_of_its_own(self, title, joins):
+        few, most = album(8, of=4, group=500), album(9, of=4, group=500)
+        there = track(most, 3)
+        there["media"][0]["track"][0]["title"] = title
+        recordings = {
+            uid(1): recording(1, track(most, 1)),
+            uid(2): recording(2, track(most, 2)),
+            uid(3): recording(3, track(few, 3)),
+            uid(4): recording(4, there),
+        }
+        songs = [Song(str(n), uid(9), 200, (uid(n),)) for n in (1, 2)]
+        songs.append(Song("3", uid(8), 340, (uid(3), uid(4))))
+        shelves = {uid(8): Shelf({"3"}), uid(9): Shelf({"1", "2"})}
+        places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
+        assert (places[2].why is Why.MOVES) is joins
+
+    def test_a_song_makes_room_for_one_that_fits_nowhere_else(self):
+        """The first could be either track of the other edition."""
+        few, most = single(8, of=2, group=500), single(9, of=4, group=500)
+        [medium] = most["media"]
+        [one] = medium["track"]
+        two = [one | {"id": uid(1000)}, one | {"id": uid(2000), "length": 203_000}]
+        recordings = {
+            uid(1): recording(1, track(few, 1), most | {"media": [medium | {"track": two}]}),
+            uid(2): recording(2, track(few, 2), track(most, 1)),
+            uid(3): recording(3, track(most, 3)),
+        }
+        songs = [Song(str(n), uid(8), 200, (uid(n),)) for n in (1, 2)]
+        songs.append(Song("3", uid(9), 200, (uid(3),)))
+        shelves = {uid(8): Shelf({"1", "2"}), uid(9): Shelf({"3"})}
+        places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
+        assert [p.option and p.option["track"] for p in places] == [uid(2000), uid(1000), None]
+
+    def test_a_second_file_does_not_bring_back_an_edition_that_was_joined(self):
+        """It is on a release MusicBrainz does not list for the song."""
+        one, all_ = single(8, of=1, group=500), single(9, of=3, group=500)
+        recordings = {
+            uid(1): recording(1, track(one, 1), track(all_, 1)),
+            uid(2): recording(2, track(all_, 2)),
+            # On the single only, as a recording of its own.
+            uid(3): recording(3, track(one, 1)),
+        }
+        songs = [Song("1", uid(8), 200, (uid(1),)), Song("copy", uid(7), 200, (uid(3),))]
+        songs.append(Song("2", uid(9), 200, (uid(2),)))
+        shelves = {uid(7): Shelf({"copy"}), uid(8): Shelf({"1"}), uid(9): Shelf({"2"})}
+        places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
+        assert [p.option and p.option["release"] for p in places] == [uid(9), None, None]
+
+    def test_a_remix_of_another_ones_song_goes_with_the_album_it_is_on(self):
+        remixer = {"artist-credit": credit(("Ann", "", uid(77)))}
+        few, most = album(8, of=4, group=500, **remixer), album(9, of=4, group=500, **remixer)
+        recordings = {
+            uid(1): recording(1, track(most, 1)) | remixer,
+            uid(2): recording(2, track(most, 2)) | remixer,
+            uid(3): recording(3, track(few, 3), track(most, 3))
+            | {"artist-credit": credit(("The Piers", "", uid(78)))},
+        }
+        songs = [Song(str(n), uid(now), 200, (uid(n),)) for n, now in ((1, 9), (2, 9), (3, 8))]
+        shelves = {uid(8): Shelf({"3"}), uid(9): Shelf({"1", "2"})}
+        places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
+        assert [p.why for p in places] == [Why.BEST, Why.BEST, Why.MOVES]
+
+    def test_an_edition_a_second_file_stays_on_is_not_joined(self):
+        one, all_ = single(8, of=1, group=500), single(9, of=3, group=500)
+        recordings = {
+            uid(1): recording(1, track(one, 1), track(all_, 1)),
+            uid(2): recording(2, track(all_, 2)),
+        }
+        songs = [Song("1", uid(8), 200, (uid(1),)), Song("copy", uid(8), 90, (uid(1),))]
+        songs.append(Song("2", uid(9), 200, (uid(2),)))
+        shelves = {uid(8): Shelf({"1", "copy"}), uid(9): Shelf({"2"})}
+        places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
+        assert Why.MOVES not in [p.why for p in places]
+
 
 def on_an_album(query):
     return "primarytype" in query
