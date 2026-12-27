@@ -204,5 +204,5 @@ func (j *Job) awaitKey(ctx context.Context) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.keyNeeded = true
-	j.failed.Add(task.Failure{Kind: task.Bulk, Phase: task.Searching, Error: task.KeyNeeded})
+	j.failed.Add(task.Failure{Kind: task.Bulk, Phase: task.Searching, Error: task.KeyNeeded, Unit: task.Albums})
 }

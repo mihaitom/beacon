@@ -77,3 +77,34 @@ func TestWhatWasNotMeasuredIsTold(t *testing.T) {
 		t.Errorf("a stop is no failure: %+v", failed)
 	}
 }
+
+func TestWhatWentWrongBeforeAStopIsTold(t *testing.T) {
+	f := newFixture(t, Config{})
+	f.job.tell(Status{ProblemCount: 3}, context.Canceled)
+	if _, failed := f.job.Tasks(); len(failed) != 1 || failed[0].Failed != 3 || failed[0].Error != "" {
+		t.Errorf("%+v", failed)
+	}
+}
+
+func TestLettingOthersGoFirstIsNoWaiting(t *testing.T) {
+	cfg, begun, next := held(t)
+	f := newFixture(t, cfg)
+	f.tone("A/1.mp3", "A", 1, 6)
+	f.tone("A/2.mp3", "A", 2, 6)
+	f.scanNow()
+	yieldFor = time.Hour
+	if err := f.job.Start(context.Background(), loud); err != nil {
+		t.Fatal(err)
+	}
+	begun(f)
+	_ = f.job.Aside(func() error { return nil }) // refused, so it is let in next
+	next()
+	for until := time.Now().Add(10 * time.Second); f.job.Status().AtFiles && time.Now().Before(until); time.Sleep(time.Millisecond) {
+	}
+	time.Sleep(20 * time.Millisecond)
+	if r := f.until(task.Running, ""); r.Done != 0 {
+		t.Errorf("%+v", r)
+	}
+	f.job.Stop()
+	f.over()
+}

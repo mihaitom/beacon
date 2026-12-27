@@ -40,13 +40,14 @@ const failure = (over: Partial<FailedTask>): FailedTask => ({
   name: '',
   failed: 0,
   total: 0,
+  unit: 'songs',
   error: '',
   at: '2026-12-27T13:00:00Z',
   ...over,
 })
 
-function shown(tasks: Task[], failures: FailedTask[] = [], waiting = 0) {
-  useTasksStore().$patch({ tasks, failures, waiting, now: NOW })
+function shown(tasks: Task[], failures: FailedTask[] = [], waiting = 0, inTheWay = '') {
+  useTasksStore().$patch({ tasks, failures, waiting, inTheWay, now: NOW })
   return mount(TaskList, { global })
 }
 
@@ -80,6 +81,10 @@ describe('a job', () => {
       shown([task({ state: 'waiting', waitingFor })]).text()
     expect(says('scan')).toContain(t('turns.for.scan'))
     expect(says('answer')).toContain(t('tasks.for.answer'))
+    expect(says('download')).toContain(t('tasks.for.download'))
+    const unknown = says('polish' as Task['waitingFor'])
+    expect(unknown).toContain(t('tasks.for.other'))
+    expect(unknown).not.toContain('.for.')
   })
 
   it('says how many clicks wait, on the one in their way only', () => {
@@ -87,6 +92,7 @@ describe('a job', () => {
       [task({ id: 'a', kind: 'sound', phase: '' }), task({ id: 'b', kind: 'measure', phase: '' })],
       [],
       2,
+      'b',
     )
     const held = t('tasks.held', { n: '2' }, 2)
     const rows = wrapper.findAll('li').map((row) => row.text().includes(held))
@@ -114,6 +120,9 @@ describe('a failure', () => {
   it('says how many, also where the whole is not known', () => {
     expect(says({ failed: 3, total: 374 })).toContain(
       t('tasks.songs.failed', { failed: '3', n: '374' }, 374),
+    )
+    expect(says({ failed: 3, total: 12, unit: 'files' })).toContain(
+      t('tasks.files.failed', { failed: '3', n: '12' }, 12),
     )
     expect(says({ kind: 'measure', phase: '', failed: 3 })).toContain(
       t('tasks.songs.failedSome', { n: '3' }, 3),

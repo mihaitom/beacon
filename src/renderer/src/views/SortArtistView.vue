@@ -523,7 +523,8 @@ export default {
       return this.$t(`tools.sort.${state}`, { done: this.$n(looked), n: this.$n(total) })
     },
     line(): string {
-      const { state, waiting } = this.run!
+      const { state, waiting, unreachable } = this.run!
+      if (unreachable) return this.$t('tasks.for.folder')
       if (waiting) return this.$t('tools.sort.waiting')
       return state === 'stopped' ? '' : this.$t('tools.sort.leave')
     },

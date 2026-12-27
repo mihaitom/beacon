@@ -29,6 +29,7 @@ const (
 	Looking   = "looking"
 	Writing   = "writing"
 	Undoing   = "undoing"
+	Replacing = "replacing"
 
 	Tags  = "tags"
 	Paths = "paths"
@@ -39,6 +40,7 @@ const (
 const (
 	Songs  = "songs"
 	Albums = "albums"
+	Files  = "files"
 )
 
 // How a job stands.
@@ -52,6 +54,9 @@ const (
 const (
 	ForAnswer = "answer"
 	ForFolder = "folder"
+	ForScan   = "scan"
+	// ForDownload: they run one after the other.
+	ForDownload = "download"
 	// ForFiles is for the API to say more exactly: a job knows only that
 	// something else is at them.
 	ForFiles = "files"
@@ -82,6 +87,9 @@ type Task struct {
 	WaitingFor string    `json:"waitingFor"`
 	Can        []string  `json:"can"`
 	Since      time.Time `json:"since"`
+	// AtFiles: it holds them at this moment, and is what other changes wait
+	// for. For the API alone.
+	AtFiles bool `json:"-"`
 }
 
 // Wait marks it as waiting.
@@ -97,6 +105,7 @@ type Failure struct {
 	// Failed and Total are 0 where the job failed as a whole.
 	Failed int       `json:"failed"`
 	Total  int       `json:"total"`
+	Unit   string    `json:"unit"`
 	Error  string    `json:"error"`
 	At     time.Time `json:"at"`
 }

@@ -239,7 +239,11 @@ type Job struct {
 	taking   time.Time
 	unsaid   int
 	lastWhy  string
-	failures task.Failures
+	lastName string
+	old      replacing
+	// afterEntering is for tests only.
+	afterEntering func()
+	failures      task.Failures
 	// unscanned: songs were put in place since a scan was last asked for.
 	unscanned bool
 	scanAsked time.Time
@@ -279,6 +283,17 @@ type Job struct {
 
 	// The looker's own: every file as it was last seen.
 	seen map[string]*file
+}
+
+// replacing is what the list of tasks says of old songs being replaced.
+type replacing struct {
+	since time.Time
+	// Of those that left it, failed stay beside the new one; why is the last
+	// reason.
+	left, done, failed int
+	why                string
+	waits              string
+	atFiles            bool
 }
 
 // New is the job for the import folder at root. matcher may be nil: albums

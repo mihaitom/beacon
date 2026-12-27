@@ -439,7 +439,7 @@ func (j *Job) Tasks() ([]task.Task, []task.Failure) {
 		t := task.Task{ID: task.Download + ":" + d.ID, Kind: task.Download, Name: d.ServerName, Done: d.next, Total: d.Songs,
 			Unit: task.Songs, State: task.Running, Can: []string{}, Since: d.since}
 		if d.State == Waiting { // for the one before it
-			t.Wait("")
+			t.Wait(task.ForDownload)
 		}
 		out = append(out, t)
 	}
@@ -470,7 +470,7 @@ func (j *Job) run(ctx context.Context, d *Download) {
 		j.mu.Lock()
 		d.State, d.songs = Finished, nil
 		if len(d.Failed) > 0 && ctx.Err() == nil {
-			j.failed.Add(task.Failure{Kind: task.Download, Name: d.ServerName, Failed: len(d.Failed), Total: d.Songs})
+			j.failed.Add(task.Failure{Kind: task.Download, Name: d.ServerName, Failed: len(d.Failed), Total: d.Songs, Unit: task.Songs})
 		}
 		j.forget()
 		j.mu.Unlock()

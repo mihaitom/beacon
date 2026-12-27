@@ -4,7 +4,7 @@ import { emitter } from '@/emitter'
 import { controlTask, getTasks, taskActions, type Task, type TaskKind } from '../tasks'
 
 const fetchMock = vi.fn()
-const LIST = { tasks: [], failed: [], waiting: 0 }
+const LIST = { tasks: [], failed: [], waiting: 0, inTheWay: '' }
 
 const task = (kind: string, can: Task['can'] = ['stop']) =>
   ({ id: kind, kind: kind as TaskKind, can }) as Task

@@ -15,6 +15,9 @@ type Tasks struct {
 	Failed []task.Failure `json:"failed"`
 	// Waiting is how many changes somebody asked for are in line.
 	Waiting int `json:"waiting"`
+	// InTheWay is the id of the task they wait for, "" with nobody waiting or
+	// where it is none of these.
+	InTheWay string `json:"inTheWay"`
 }
 
 // tasks is asked every few seconds by every open window: the jobs answer from
@@ -51,8 +54,11 @@ func (s *Server) tasks(*http.Request, *caller) (any, error) {
 	}
 	for i, t := range out.Tasks {
 		if t.WaitingFor == task.ForFiles {
-			out.Tasks[i].WaitingFor = s.atTheFiles(t.Kind)
+			out.Tasks[i].WaitingFor = cmp.Or(s.atTheFiles(t.Kind), waitChange)
 		}
+	}
+	if out.Waiting > 0 {
+		out.InTheWay = s.inTheWay(out.Tasks)
 	}
 	slices.SortStableFunc(out.Tasks, func(a, b task.Task) int {
 		return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.ID, b.ID))
@@ -62,15 +68,31 @@ func (s *Server) tasks(*http.Request, *caller) (any, error) {
 	return out, nil
 }
 
-// atTheFiles is what a job of that kind waits for.
+// atTheFiles is what a job of that kind, or a click for "", waits for; "" when
+// nothing is in the way right now.
 func (s *Server) atTheFiles(kind string) string {
 	switch {
 	case kind != task.Measure && s.duplicates != nil && s.duplicates.Status().Running:
 		return waitDuplicates
 	case kind != task.Measure && s.measure.Status().AtFiles:
+		// Without how far it is: it lets go after the song it is at.
 		return waitMeasure
-	case s.changing.Load() == 0 && s.setup.Scanning != nil && s.setup.Scanning():
+	case s.changing.Load() > 0:
+		return waitChange
+	case s.setup.Scanning != nil && s.setup.Scanning():
 		return waitScan
 	}
-	return waitChange
+	return ""
+}
+
+// inTheWay is the id of the task clicks wait for, "" where it is none of them.
+func (s *Server) inTheWay(tasks []task.Task) string {
+	what := s.atTheFiles("")
+	kinds := map[string]string{waitDuplicates: task.Duplicates, waitMeasure: task.Measure, waitScan: task.Scan}
+	for _, t := range tasks {
+		if t.Kind == kinds[what] || (what == waitChange && t.AtFiles) {
+			return t.ID
+		}
+	}
+	return ""
 }

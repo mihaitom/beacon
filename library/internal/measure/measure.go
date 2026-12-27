@@ -204,14 +204,15 @@ func (j *Job) Tasks() ([]task.Task, []task.Failure) {
 	return []task.Task{t}, j.failed.All()
 }
 
-// tell notes how a run ended, unless it was stopped.
+// tell notes how a run ended. Being stopped is no failure, what went wrong
+// before that is.
 func (j *Job) tell(st Status, err error) {
-	switch {
-	case errors.Is(err, context.Canceled):
-	case err != nil:
-		j.failed.Add(task.Failure{Kind: task.Measure, Error: err.Error()})
-	case st.ProblemCount > 0:
-		j.failed.Add(task.Failure{Kind: task.Measure, Failed: st.ProblemCount})
+	f := task.Failure{Kind: task.Measure, Failed: st.ProblemCount, Unit: task.Songs}
+	if err != nil && !errors.Is(err, context.Canceled) {
+		f.Error = err.Error()
+	}
+	if f.Failed > 0 || f.Error != "" {
+		j.failed.Add(f)
 	}
 }
 
@@ -368,7 +369,7 @@ func (j *Job) enter(ctx context.Context) error {
 			if free {
 				j.status.AtFiles, j.wanted = true, false
 			}
-			j.held = !free
+			j.held = j.aside > 0 // and not while it only lets others go first
 			j.mu.Unlock()
 			if free {
 				return nil

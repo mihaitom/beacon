@@ -546,15 +546,25 @@ export default {
         'No ha funcionado con {failed} de {n} álbum | No ha funcionado con {failed} de {n} álbumes',
       failedSome: 'No ha funcionado con {n} álbum | No ha funcionado con {n} álbumes',
     },
+    files: {
+      done: '{n} archivo | {n} archivos',
+      of: '{done} de {n} archivo | {done} de {n} archivos',
+      failed:
+        'No ha funcionado con {failed} de {n} archivo | No ha funcionado con {failed} de {n} archivos',
+      failedSome: 'No ha funcionado con {n} archivo | No ha funcionado con {n} archivos',
+    },
     for: {
       answer: 'Esperando una respuesta de MusicBrainz o AcoustID',
       folder: 'Esperando a que la carpeta de la biblioteca vuelva a estar accesible',
+      download: 'Esperando a la descarga anterior',
+      other: 'En espera',
     },
     kind: {
       scan: 'Escanear la biblioteca',
       measure: 'Medir volumen y tempo',
       sound: 'Comprobar etiquetas por el sonido',
       import: 'Importar álbumes',
+      import_replacing: 'Reemplazar canciones antiguas por las nuevas',
       download: 'Descargar canciones',
       duplicates_read: 'Buscar duplicados: leer canciones',
       duplicates_compare: 'Buscar duplicados: comparar canciones',

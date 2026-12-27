@@ -38,13 +38,15 @@ function failure(id: string): FailedTask {
     name: '',
     failed: 3,
     total: 374,
+    unit: 'files',
     error: '',
     at: new Date(NOW).toISOString(),
   }
 }
 
-function answer(tasks: Task[] = [], failed: FailedTask[] = [], waiting = 0): void {
-  vi.mocked(getTasks).mockResolvedValue({ tasks, failed, waiting, now: NOW })
+function answer(tasks: Task[] = [], failed: FailedTask[] = [], inTheWay = ''): void {
+  const waiting = inTheWay ? 1 : 0
+  vi.mocked(getTasks).mockResolvedValue({ tasks, failed, waiting, inTheWay, now: NOW })
 }
 
 async function started() {
@@ -97,6 +99,29 @@ describe('when it asks', () => {
     expect(asked()).toBe(then)
     await vi.advanceTimersByTimeAsync(1_000)
     expect(asked()).toBe(then + 1)
+  })
+
+  it('asks seldom about what stands still, and often once somebody looks', async () => {
+    answer([task({ state: 'paused' }), task({ id: 'b', state: 'waiting', waitingFor: 'answer' })])
+    const store = await started()
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(asked()).toBe(1)
+    store.setOpen(true)
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(asked()).toBe(4)
+  })
+
+  it('asks often while a click waits, whatever for', async () => {
+    vi.mocked(getTasks).mockResolvedValue({
+      tasks: [],
+      failed: [],
+      waiting: 1,
+      inTheWay: '',
+      now: NOW,
+    })
+    await started()
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(asked()).toBe(3)
   })
 
   it('asks at once when something was asked of the library, once for many calls', async () => {
@@ -157,7 +182,7 @@ describe('when it asks', () => {
     vi.mocked(getTasks).mockReturnValue(new Promise((resolve) => (late = resolve)))
     const store = await started()
     store.resetForLogout()
-    late({ tasks: [task()], failed: [], waiting: 0, now: NOW })
+    late({ tasks: [task()], failed: [], waiting: 0, inTheWay: '', now: NOW })
     emitter.emit('ownLibraryAsked')
     await vi.advanceTimersByTimeAsync(60_000)
     expect(store.tasks).toEqual([])
@@ -199,7 +224,7 @@ describe('what is shown', () => {
 
   it('is a scan at once when a click or a job waits for it', async () => {
     const scan = task({ id: 'scan', kind: 'scan', age: 0 })
-    answer([scan], [], 1)
+    answer([scan], [], 'scan')
     const store = await started()
     expect(ids(store.shown)).toEqual(['scan'])
     answer([scan, task({ id: 'bulk', state: 'waiting', waitingFor: 'scan' })])
@@ -208,21 +233,8 @@ describe('what is shown', () => {
   })
 
   it('is no new scan when what waits is held up by another job', async () => {
-    answer([task({ id: 'scan', kind: 'scan', age: 0 }), task({ id: 'bulk' })], [], 1)
-    const store = await started()
-    expect(store.inTheWay?.id).toBe('bulk')
-    expect(ids(store.shown)).toEqual(['bulk'])
-  })
-
-  it('takes nothing for in the way that is not at the files', async () => {
-    answer([
-      task({ id: 'searching', phase: 'searching' }),
-      task({ id: 'looking', kind: 'sorting', phase: 'looking' }),
-      task({ id: 'sound', kind: 'sound', phase: '' }),
-      task({ id: 'paused', kind: 'measure', phase: '', state: 'paused' }),
-      task({ id: 'waiting', kind: 'import', phase: '', state: 'waiting', waitingFor: 'scan' }),
-    ])
-    expect((await started()).inTheWay).toBeUndefined()
+    answer([task({ id: 'scan', kind: 'scan', age: 0 }), task({ id: 'bulk' })], [], 'bulk')
+    expect(ids((await started()).shown)).toEqual(['bulk'])
   })
 })
 

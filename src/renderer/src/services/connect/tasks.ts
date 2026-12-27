@@ -18,6 +18,8 @@ export type TaskKind =
   | 'sorting'
   | 'change'
 
+export type TaskUnit = 'songs' | 'albums' | 'files'
+
 export type TaskAction = 'stop' | 'pause' | 'resume'
 
 export interface Task {
@@ -31,9 +33,10 @@ export interface Task {
   done: number
   /** 0 while it is not known. */
   total: number
-  unit: 'songs' | 'albums'
+  unit: TaskUnit
   state: 'running' | 'waiting' | 'paused'
-  waitingFor: '' | 'scan' | 'measure' | 'duplicates' | 'change' | 'answer' | 'folder'
+  /** A newer library may name something this app has no word for. */
+  waitingFor: '' | 'scan' | 'measure' | 'duplicates' | 'change' | 'answer' | 'folder' | 'download'
   can: TaskAction[]
   since: string
 }
@@ -46,6 +49,7 @@ export interface FailedTask {
   /** Both 0 when the job as a whole ended with an error. */
   failed: number
   total: number
+  unit: TaskUnit
   /** A refusal's key or a reason as it came. '' when only some did not work. */
   error: string
   at: string
@@ -56,6 +60,8 @@ export interface TaskList {
   failed: FailedTask[]
   /** Clicks in line for their turn. */
   waiting: number
+  /** The id of the job they wait for, '' where it is none of these. */
+  inTheWay: string
 }
 
 /** The list, and what time it was where it was made: a wrong clock on this

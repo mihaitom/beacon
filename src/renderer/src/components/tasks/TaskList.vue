@@ -91,10 +91,6 @@ const ICONS: Record<TaskAction, string> = {
   resume: 'mdi-play',
 }
 
-/** Whose failures are albums. Measuring names the songs, though it goes by
- * album. */
-const IN_ALBUMS: TaskKind[] = ['import', 'bulk']
-
 /** Reasons no refused call knows. */
 const REASONS: Record<string, string> = {
   acoustid_key: 'tagging.refused.acoustid_key_needed',
@@ -120,7 +116,10 @@ export default {
     title({ kind, phase }: Task | FailedTask): string {
       const key = `tasks.kind.${phase ? `${kind}_${phase}` : kind}`
       // A newer library may have jobs without a word here.
-      return this.$t(this.$te(key) || this.$te(key, 'en') ? key : 'tasks.kind.other')
+      return this.$t(this.has(key) ? key : 'tasks.kind.other')
+    },
+    has(key: string): boolean {
+      return this.$te(key) || this.$te(key, 'en')
     },
     to({ kind }: Task | FailedTask): RouteLocationRaw | undefined {
       return PAGES[kind]
@@ -139,17 +138,16 @@ export default {
     standing({ state, waitingFor }: Task): string {
       if (state === 'paused') return this.$t('tasks.paused')
       if (state !== 'waiting' || !waitingFor) return ''
-      const ours = waitingFor === 'answer' || waitingFor === 'folder'
-      return this.$t(`${ours ? 'tasks' : 'turns'}.for.${waitingFor}`)
+      const known = [`tasks.for.${waitingFor}`, `turns.for.${waitingFor}`].find(this.has)
+      return this.$t(known ?? 'tasks.for.other')
     },
     held(task: Task): boolean {
-      return this.store.waiting > 0 && task.id === this.store.inTheWay?.id
+      return this.store.waiting > 0 && task.id === this.store.inTheWay
     },
     /** How many, and why where that is known. */
-    whatFailed({ kind, failed, total, error }: FailedTask): string[] {
+    whatFailed({ kind, failed, total, unit, error }: FailedTask): string[] {
       const why = this.reason(kind, error)
       if (!failed || (total === 1 && why)) return [why || this.$t('tasks.failed')]
-      const unit = IN_ALBUMS.includes(kind) ? 'albums' : 'songs'
       const n = total || failed
       const values = { failed: this.$n(failed), n: this.$n(n) }
       const many = this.$t(`tasks.${unit}.${total ? 'failed' : 'failedSome'}`, values, n)

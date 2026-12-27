@@ -33,7 +33,7 @@ func TestAChangeIsATaskWhileItIsWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.ended(id)
-	if len(during) != 1 || during[0].Phase != task.Tags || during[0].Name != "One" || during[0].Total != 2 || during[0].Done == 0 {
+	if len(during) != 1 || during[0].Phase != task.Tags || during[0].Name != "One" || during[0].Total != 2 || during[0].Done == 0 || during[0].Unit != task.Files {
 		t.Fatalf("%+v", during)
 	}
 	if all, failed := e.job.Tasks(); len(all) != 0 || len(failed) != 0 {
@@ -75,5 +75,22 @@ func TestAChangeThatFailedIsTold(t *testing.T) {
 	_, failed := e.job.Tasks()
 	if len(failed) != 1 || failed[0].Name != "One" || failed[0].Failed != 1 || failed[0].Total != 1 || failed[0].Error != c.Error || c.Error == "" {
 		t.Fatalf("%+v, %+v", failed, c)
+	}
+}
+
+func TestAChangeThatCannotBeLookedUpAgainIsNotCalledFailed(t *testing.T) {
+	e := newEnv(t)
+	c := store.TagChange{ID: "gone", Kind: store.TagSave, Name: "One"}
+	e.job.listed(c)
+	e.job.end(e.ctx, c.ID, store.TagDone, nil)
+	e.job.unlisted(e.ctx, c, 3)
+	if all, failed := e.job.Tasks(); len(all) != 0 || len(failed) != 0 {
+		t.Fatalf("%+v %+v", all, failed)
+	}
+	e.job.listed(c)
+	e.job.end(e.ctx, c.ID, store.TagFailed, errors.New("no"))
+	e.job.unlisted(e.ctx, c, 3)
+	if _, failed := e.job.Tasks(); len(failed) != 1 || failed[0].Failed != 0 || failed[0].Error == "" {
+		t.Fatalf("%+v", failed)
 	}
 }

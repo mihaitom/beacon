@@ -98,32 +98,43 @@ Assistant would be possible later, and is not planned.
       "name": "Some Artist",
       "failed": 3,
       "total": 374,
+      "unit": "songs",
       "error": "",
       "at": "2026-12-27T14:08:00Z"
     }
   ],
-  "waiting": 2
+  "waiting": 2,
+  "inTheWay": "sorting:3f2a"
 }
 ```
 
-- **`kind`** and its `phase`: `scan`, `measure`, `sound`, `import` and
-  `download` have none; `duplicates` has `read` and `compare`, `bulk` has
+- **`kind`** and its `phase`: `scan`, `measure`, `sound` and `download` have
+  none; `import` has `replacing` once the albums are in and old songs still have
+  to make room for new ones; `duplicates` has `read` and `compare`, `bulk` has
   `searching`, `writing` and `undoing`, `sorting` has `looking`, `writing` and
-  `undoing`, `change` has `tags`, `paths` and `undo`. `unit` is `songs` or
-  `albums`.
+  `undoing`, `change` has `tags`, `paths` and `undo`. `unit` is `songs`,
+  `albums` or `files`: one change writes and moves pictures and lyrics as well.
 - **Each job gets a small method of its own** (`Tasks()`) that answers from
   memory: no database, no files, no side effects. That is most of the work. The
   sound check keeps its two counts while it runs instead of counting anew.
 - **`total` 0** is "not known", as with a scan: a number without a bar.
 - **`state`** is `running`, `waiting` or `paused`. `waitingFor` uses the words of
   `turns.go` (`scan`, `measure`, `duplicates`, `change`) and adds `answer` for
-  MusicBrainz and AcoustID, and `folder` for a share that is away.
+  MusicBrainz and AcoustID, `folder` for a share that is away, and `download`
+  for the download before it. The app says "Waiting" to a word it does not know.
+- **A job that is held up for no reason anybody could wait for** (a database or
+  file error that lasts) does not wait: sorting ends after three such tries and
+  counts as failed.
 - **`failed`** holds the last ends with an error, 20 at most, in memory. A
   restart forgets them; the tools' own pages still have what is kept.
-- **What does not count as failed:** a job somebody stopped, and a scan. A
+- **What does not count as failed:** being stopped, and a scan. What went wrong
+  before somebody stopped a job is told. A
   library whose share is away would add one every hour, and the settings name it.
   An album MusicBrainz has no answer about is a result of the search, on its page.
-- **`waiting`** is how many clicks are in line (`turns.go`).
+- **`waiting`** is how many clicks are in line (`turns.go`), and **`inTheWay`**
+  the `id` of the job they wait for. The library says it, since the app cannot
+  tell: an import looks things up most of the time and is at the files only now
+  and then. It is empty where that job is none of the list.
 - Stopping uses the calls each job has already. There is no new general one:
   they differ in what stopping means.
 - The two seconds are counted by the app from `since` and the answer's `Date`
@@ -133,8 +144,9 @@ connect passes `/own-library/*` on as it is, and needs no change for this.
 
 ## In the app
 
-- **`stores/tasks.ts`** asks: every 2 seconds while something runs, every 30
-  seconds otherwise, at once after something was started here, and not at all
+- **`stores/tasks.ts`** asks: every 2 seconds while something runs, a
+  click waits or the list is open with something in it, every 30 seconds
+  otherwise (a paused measuring can stay for days), at once after something was started here, and not at all
   while the window is hidden or connect is backing off (`pollGate.ts`).
 - **An older library** answers 404: then there is no icon, and it is not asked
   again until the next sign-in.

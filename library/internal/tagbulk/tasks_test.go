@@ -122,3 +122,119 @@ func TestASearchThatNeedsAKeyIsTold(t *testing.T) {
 		t.Fatalf("%+v", failed)
 	}
 }
+
+// waiting has a write wait for the files, and answers how to go on.
+func (e *env) waiting() (done chan struct{}) {
+	e.t.Helper()
+	done = make(chan struct{})
+	go func() { defer close(done); e.step() }()
+	for range 2000 {
+		if e.task().State == task.Waiting {
+			return done
+		}
+		time.Sleep(time.Millisecond)
+	}
+	e.t.Fatal("it does not wait")
+	return nil
+}
+
+func (e *env) failsOnce() {
+	real := e.job.rules.Guard
+	e.job.rules.Guard = func(func() error) error { e.job.rules.Guard = real; return errors.New("no") }
+}
+
+func TestAnotherTryCalledOffIsNoFailure(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.scan()
+	e.mb.match["One"] = says("r1", year)
+	e.search()
+	e.failsOnce()
+	e.write(Missing, "One")
+	e.work()
+	e.is("One", Failed, "failed")
+	e.busy.Store(true)
+	e.write(Missing, "One")
+	done := e.waiting()
+	if err := e.job.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	e.busy.Store(false)
+	e.is("One", Failed, "failed")
+	if failed := e.idle(); len(failed) != 1 {
+		t.Errorf("%+v", failed)
+	}
+}
+
+func TestWritingAndUndoingTogetherAreToldApart(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["One"], e.mb.match["Two"] = says("r1", year), says("r2", year)
+	e.search()
+	e.write(Missing, "Two")
+	e.work()
+	e.failsOnce()
+	e.undo()
+	e.work()
+	e.failsOnce()
+	e.write(Missing, "One")
+	e.work()
+	_, before := e.job.Tasks()
+	e.job.rules.Guard = func(func() error) error { return errors.New("no") }
+	e.write(Missing, "One", "Two")
+	e.work()
+	failed := e.idle()
+	if len(failed) != len(before)+2 || failed[0].Phase != task.Undoing || failed[1].Phase != task.Writing || failed[0].Total != 1 || failed[1].Total != 1 {
+		t.Fatalf("%+v", failed)
+	}
+}
+
+func TestARunIsAtTheFilesOnlyWhileItWrites(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.scan()
+	e.mb.match["One"] = says("r1", year)
+	e.search()
+	e.write(Missing, "One")
+	if e.task().AtFiles {
+		t.Error("before it was let in")
+	}
+	if err := e.job.guard(func() error {
+		if !e.task().AtFiles {
+			t.Error("not while it is let in")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if e.task().AtFiles {
+		t.Error("still after it was done")
+	}
+	e.work()
+	e.idle()
+}
+
+func TestAlbumsCalledOffAreNotCounted(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.scan()
+	e.mb.match["One"], e.mb.match["Two"] = says("r1", year), says("r2", year)
+	e.search()
+	e.failsOnce()
+	e.write(Missing, "One", "Two")
+	e.step()
+	e.busy.Store(true)
+	done := e.waiting()
+	if err := e.job.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	e.busy.Store(false)
+	if failed := e.idle(); len(failed) != 1 || failed[0].Failed != 1 || failed[0].Total != 1 {
+		t.Errorf("%+v", failed)
+	}
+}

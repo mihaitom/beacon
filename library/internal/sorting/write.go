@@ -59,7 +59,9 @@ func (j *Job) next() *batch {
 			b.songs = append(b.songs, *s)
 		}
 	}
-	j.active = b != nil
+	if j.active = b != nil; j.active {
+		j.batch = len(b.songs)
+	}
 	return b
 }
 
@@ -156,6 +158,9 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 	for _, s := range b.songs {
 		ids, songs[s.ID] = append(ids, s.ID), s
 	}
+	if err := j.reached(ctx, ids); err != nil {
+		return nil, err
+	}
 	files, err := j.tagging.Read(ctx, ids, nil)
 	if err != nil {
 		return nil, err
@@ -205,7 +210,7 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 			}
 			return out, nil
 		case err != nil:
-			return nil, stopped(asking, err)
+			return nil, stopped(asking, unanswered(err))
 		}
 		fields = release.Fields
 	}
@@ -375,13 +380,16 @@ func (j *Job) undo(ctx context.Context) error {
 			}
 		}
 	}
-	j.active = len(o.songs) > 0
+	j.active, j.batch = len(o.songs) > 0, len(o.songs)
 	j.mu.Unlock()
 	if len(o.songs) == 0 {
 		j.over(ctx)
 		return nil
 	}
 	defer j.idle()
+	if err := j.reached(ctx, o.songs); err != nil {
+		return err
+	}
 	id, err := j.patiently(ctx, ctx, func(guard tagging.Guard) (string, error) {
 		return j.tagging.Undo(ctx, ctx, guard, o.change, agreed, run, true)
 	})
@@ -415,7 +423,7 @@ func (j *Job) regroup(ctx context.Context, now bool) {
 	if j.ungrouped.IsZero() || ctx.Err() != nil || (!now && time.Since(j.ungrouped) < regroupWithin) {
 		return
 	}
-	switch err := j.tagging.Regroup(ctx, j.rules.Guard); {
+	switch err := j.tagging.Regroup(ctx, j.guard); {
 	case err == nil:
 		j.ungrouped = time.Time{}
 	case !j.rules.Busy(err):
@@ -432,10 +440,7 @@ func (j *Job) patiently(ctx, asking context.Context, start func(tagging.Guard) (
 		over := make(chan struct{})
 		id, err := start(func(f func() error) error {
 			defer close(over)
-			return j.rules.Guard(func() error {
-				j.hold(false)
-				return f()
-			})
+			return j.guard(f)
 		})
 		if err == nil {
 			<-over

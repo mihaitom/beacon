@@ -98,6 +98,8 @@ export interface SortRun {
   doing: number
   /** For an answer of MusicBrainz' that did not come. */
   waiting: boolean
+  /** A library's folder is out of reach. Not told by an older library. */
+  unreachable?: boolean
   rev: string
   /** False when `songs` are only those changed since the state asked about. */
   full: boolean

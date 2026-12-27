@@ -83,7 +83,7 @@ func (j *Job) Load(ctx context.Context) error {
 	for _, a := range j.albums {
 		if a.busy() {
 			j.progress.Total++
-			j.phase = phaseOf(a.Task)
+			j.count(phaseOf(a.Task)).total++
 		}
 		groups[a.Group] = true
 	}
@@ -548,14 +548,14 @@ func (j *Job) work(ctx context.Context, a *album) {
 			next.Task, next.Before, next.UndoFailed = "", "", a.Task == taskUndo
 			j.fail(&next, err)
 			j.finish(ctx, a, &next)
-			j.through(&next)
+			j.through(phaseOf(a.Task), next.State == Failed)
 		}
 		return
 	}
 	if !j.replace(ctx, a, started, nil) {
 		return
 	}
-	next := j.do(ctx, started)
+	next, halted := j.do(ctx, started)
 	if ctx.Err() != nil {
 		return // Load finds out at the next start
 	}
@@ -563,17 +563,31 @@ func (j *Job) work(ctx context.Context, a *album) {
 	if next.busy() {
 		return
 	}
-	j.through(next)
+	if halted {
+		j.calledOff(phaseOf(started.Task))
+		return
+	}
+	j.through(phaseOf(started.Task), next.State == Failed)
 }
 
 // through counts an album that was written, taken back or left.
-func (j *Job) through(a *album) {
+func (j *Job) through(phase string, failed bool) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.progress.Done++
-	if a.State == Failed {
-		j.unsaid++
+	if failed {
+		j.count(phase).failed++
 	}
+	j.tell()
+}
+
+// calledOff counts one out that was never begun: it may have failed before,
+// and did not again.
+func (j *Job) calledOff(phase string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.progress.Total--
+	j.count(phase).total--
 	j.tell()
 }
 
@@ -602,7 +616,7 @@ func (j *Job) regroup(ctx context.Context, at *album) {
 	if len(j.ungrouped) == 0 {
 		return
 	}
-	err := j.tagging.Regroup(ctx, j.rules.Guard)
+	err := j.tagging.Regroup(ctx, j.guard)
 	switch {
 	case ctx.Err() != nil:
 		return // the scan at the next start does it
@@ -655,7 +669,8 @@ func (j *Job) started(ctx context.Context, a *album) (*album, error) {
 	return &next, err
 }
 
-func (j *Job) do(ctx context.Context, a *album) *album {
+// do does an album's task. halted: Stop came before it could begin.
+func (j *Job) do(ctx context.Context, a *album) (became *album, halted bool) {
 	var id string
 	var err, noCover error
 	later := !a.joined() // whose id is another one once it is regrouped
@@ -673,7 +688,7 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 		}
 	}
 	if errors.Is(err, errHalted) {
-		return a.unqueued()
+		return a.unqueued(), true
 	}
 	next := *a
 	next.Task, next.Seen, next.Before, next.UndoFailed, next.Error, next.Detail = "", nil, "", false, "", ""
@@ -690,10 +705,10 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 			if next.State == Written && noCover != nil && !errors.Is(noCover, tagging.ErrNoCover) {
 				next.State, next.Error = Failed, keyCoverLeft
 			}
-			return next
+			return next, false
 		}
 		j.fail(&next, err)
-		return &next
+		return &next, false
 	}
 	if a.Task == taskUndo {
 		switch {
@@ -701,18 +716,18 @@ func (j *Job) do(ctx context.Context, a *album) *album {
 			if next.State = Undone; next.earlier() {
 				next.State, next.Task = Queued, taskUndo
 			}
-			return &next
+			return &next, false
 		case errors.Is(err, tagging.ErrNothingLeft), errors.Is(err, store.ErrNotFound):
 			// Nor would there be the next time.
 			if next.ChangeID = ""; next.earlier() {
 				next.State, next.Task = Queued, taskUndo
-				return &next
+				return &next, false
 			}
 		}
 		next.UndoFailed = true
 	}
 	j.fail(&next, err)
-	return &next
+	return &next, false
 }
 
 func (j *Job) runID() string {
@@ -792,10 +807,7 @@ func (j *Job) patiently(ctx context.Context, start func(tagging.Guard) (string, 
 		over := make(chan struct{})
 		id, err := start(func(f func() error) error {
 			defer close(over)
-			return j.rules.Guard(func() error {
-				j.hold(false)
-				return f()
-			})
+			return j.guard(f)
 		})
 		if err == nil {
 			<-over

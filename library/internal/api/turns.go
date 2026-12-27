@@ -206,22 +206,10 @@ func (s *Server) waiting(me *turn) *Waiting {
 	if ahead < 0 || me.begun.Load() {
 		return nil
 	}
-	out := &Waiting{Ahead: ahead}
-	if s.duplicates != nil {
-		if st := s.duplicates.Status(); st.Running {
-			out.For, out.Done, out.Total = waitDuplicates, st.Done, st.Total
-		}
-	}
-	if out.For == "" {
-		switch {
-		case s.measure.Status().AtFiles:
-			// Without how far it is: it lets go after the song it is at.
-			out.For = waitMeasure
-		case s.changing.Load() > 0:
-			out.For = waitChange
-		case s.setup.Scanning != nil && s.setup.Scanning():
-			out.For = waitScan
-		}
+	out := &Waiting{Ahead: ahead, For: s.atTheFiles("")}
+	if out.For == waitDuplicates {
+		st := s.duplicates.Status()
+		out.Done, out.Total = st.Done, st.Total
 	}
 	out.For = s.turns.reason(out.For)
 	return out

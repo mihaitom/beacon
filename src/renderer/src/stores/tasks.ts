@@ -25,18 +25,6 @@ const MISSES = 3
 
 const SEEN_KEY = 'beacon.tasks.seen'
 
-/** Who is in the way of what waits. The files are only one job's at a time,
- * so usually one of these runs: what writes before what only reads. */
-const IN_THE_WAY: ((task: Task) => boolean)[] = [
-  ({ kind }) => kind === 'change',
-  ({ kind, phase }) => kind === 'bulk' && phase !== 'searching',
-  ({ kind, phase }) => kind === 'sorting' && phase !== 'looking',
-  ({ kind }) => kind === 'import',
-  ({ kind }) => kind === 'duplicates',
-  ({ kind }) => kind === 'measure',
-  ({ kind }) => kind === 'scan',
-]
-
 let timer: ReturnType<typeof setTimeout> | undefined
 /** When the timer goes off. */
 let due = Infinity
@@ -76,6 +64,8 @@ export const useTasksStore = defineStore('tasks', {
     tasks: [] as Task[],
     failures: [] as FailedTask[],
     waiting: 0,
+    /** The id of the job the waiting clicks are held up by, if it is one. */
+    inTheWay: '',
     /** The time of the last answer, by the library's clock. */
     now: 0,
     /** Failures the list was opened over. */
@@ -94,21 +84,11 @@ export const useTasksStore = defineStore('tasks', {
   }),
 
   getters: {
-    /** The job the waiting clicks and jobs are held up by, if it is known. */
-    inTheWay(): Task | undefined {
-      const running = this.tasks.filter((task) => task.state === 'running')
-      for (const is of IN_THE_WAY) {
-        const found = running.find(is)
-        if (found) return found
-      }
-      return undefined
-    },
     shown(): Task[] {
       const scanAwaited = this.tasks.some((task) => task.waitingFor === 'scan')
       return this.tasks.filter((task) => {
         if (task.state !== 'running') return true
-        const held = this.waiting > 0 && task.id === this.inTheWay?.id
-        if (task.kind === 'scan' && (held || scanAwaited)) return true
+        if (task.kind === 'scan' && (scanAwaited || task.id === this.inTheWay)) return true
         const after = task.kind === 'scan' ? SHOW_SCAN_AFTER_MS : SHOW_AFTER_MS
         return this.now - Date.parse(task.since) >= after
       })
@@ -116,6 +96,15 @@ export const useTasksStore = defineStore('tasks', {
     shownFailures(): FailedTask[] {
       return this.failures.filter(
         ({ id }) => !this.seen.includes(id) || (this.open && this.showing.includes(id)),
+      )
+    },
+    /** Whether the next answer will soon be another one: a measuring can be
+     * paused, or a search wait for an answer, for days. */
+    moves(): boolean {
+      return (
+        this.waiting > 0 ||
+        this.tasks.some(({ state }) => state === 'running') ||
+        (this.open && this.tasks.length > 0)
       )
     },
     count(): number {
@@ -170,6 +159,7 @@ export const useTasksStore = defineStore('tasks', {
           this.tasks = list.tasks
           this.failures = list.failed
           this.waiting = list.waiting
+          this.inTheWay = list.inTheWay
           this.now = list.now
           this.misses = 0
           this.forgetSeen()
@@ -186,19 +176,22 @@ export const useTasksStore = defineStore('tasks', {
           if (this.misses >= MISSES) this.clear()
         }
       }
-      this.arm(this.tasks.length ? BUSY_MS : IDLE_MS)
+      this.arm(this.moves ? BUSY_MS : IDLE_MS)
     },
 
     clear(): void {
       this.tasks = []
       this.failures = []
       this.waiting = 0
+      this.inTheWay = ''
     },
 
     setOpen(open: boolean): void {
       this.open = open
       this.showing = []
-      if (open) this.see()
+      if (!open) return
+      this.see()
+      this.nudge(0)
     },
 
     /** The list is open, and these are in front of somebody. */
