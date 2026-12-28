@@ -332,6 +332,10 @@ export default {
   align-items: flex-end;
   gap: 16px;
   text-align: left;
+  /* Layers of their own from the start: Firefox made them only as the slide
+   * began, and with Milkdrop running the cover flickered as if it loaded
+   * again. */
+  will-change: transform, opacity;
 }
 
 /* The "next" marker between the two panels (NextUpMarker). In the accent, which
