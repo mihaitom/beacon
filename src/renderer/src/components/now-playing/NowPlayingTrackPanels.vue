@@ -1,5 +1,6 @@
 <template>
   <transition-group
+    ref="panels"
     name="next-up"
     tag="div"
     class="now-playing__panels"
@@ -10,7 +11,7 @@
       'now-playing__panels--start': alignStart,
       'now-playing__panels--mini-cover': miniCover,
     }"
-    @before-leave="lockLeaveWidth"
+    @before-leave="pinLeaving"
   >
     <div
       v-for="panel in source.panels"
@@ -20,19 +21,10 @@
     >
       <next-up-marker v-if="panel.kind === 'chevrons'" :size="compact ? 30 : 44" />
       <template v-else>
-        <!-- The small cover stands in for the hidden artwork, so clicking
-         - it brings the artwork back - the toolbar's toggle, where the eye
-         - already is. Only the playing song's: the next one announced
-         - beside it is not what would appear. Not under Milkdrop either,
-         - which keeps the artwork hidden. -->
-        <button
-          v-if="(corner || miniCover) && panel.song && isPlaying(panel) && !source.milkdrop.active"
-          type="button"
-          class="now-playing__mini-art-button"
-          :aria-label="$t('nowPlaying.showArtworkLarge')"
-          :title="$t('nowPlaying.showArtworkLarge')"
-          @click="source.toggleArtwork()"
-        >
+        <!-- One cover for the playing song and the next one alike: when the
+         - next becomes the current, a cover of its own per case would be
+         - replaced, and load again in the middle of the slide. -->
+        <div v-if="(corner || miniCover) && panel.song" class="now-playing__mini-art-frame">
           <component
             :is="source.cover"
             :cover-art-id="panel.song.coverArtId"
@@ -40,15 +32,20 @@
             :size="miniArtSize || 72"
             class="cover-shadow now-playing__mini-art"
           />
-        </button>
-        <component
-          :is="source.cover"
-          v-else-if="(corner || miniCover) && panel.song"
-          :cover-art-id="panel.song.coverArtId"
-          :src="panel.song.coverUrl"
-          :size="miniArtSize || 72"
-          class="cover-shadow now-playing__mini-art"
-        />
+          <!-- The small cover stands in for the hidden artwork, so clicking
+           - it brings the artwork back - the toolbar's toggle, where the eye
+           - already is. Only the playing song's: the next one announced
+           - beside it is not what would appear. Not under Milkdrop either,
+           - which keeps the artwork hidden. -->
+          <button
+            v-if="isPlaying(panel) && !source.milkdrop.active"
+            type="button"
+            class="now-playing__mini-art-button"
+            :aria-label="$t('nowPlaying.showArtworkLarge')"
+            :title="$t('nowPlaying.showArtworkLarge')"
+            @click="source.toggleArtwork()"
+          />
+        </div>
         <div
           ref="info"
           class="now-playing__info"
@@ -156,10 +153,17 @@
 </template>
 
 <script lang="ts">
+import { markRaw, type ComponentPublicInstance } from 'vue'
 import { nowPlayingSourceMixin } from '@/components/now-playing/useSource'
 import NextUpMarker from './NextUpMarker.vue'
 import NextUpTransitionLabel from './NextUpTransitionLabel.vue'
 import type { NowPlayingPanel } from './source'
+
+interface PanelBox {
+  left: number
+  top: number
+  width: number
+}
 
 export default {
   name: 'NowPlayingTrackPanels',
@@ -194,6 +198,8 @@ export default {
       // shrinks with the title. See observeInfo()/measureInfo().
       infoObserver: null as ResizeObserver | null,
       miniArtSize: 0,
+      // Where each panel stood before the last change - see pinLeaving().
+      panelBoxes: markRaw(new Map<Element, PanelBox>()),
     }
   },
   computed: {
@@ -210,6 +216,7 @@ export default {
     // the new one.
     'source.panels': {
       handler() {
+        this.measurePanels()
         void this.$nextTick(() => this.observeInfo())
       },
     },
@@ -264,11 +271,31 @@ export default {
       const info = this.currentInfoEl()
       if (info) this.miniArtSize = Math.round(info.getBoundingClientRect().height)
     },
-    /** Locks a leaving panel's width before it is taken out of the flow (see
-     * the next-up leave class), so it fades at the size it had rather than
-     * collapsing to its content. */
-    lockLeaveWidth(el: Element): void {
-      ;(el as HTMLElement).style.width = `${el.getBoundingClientRect().width}px`
+    /** Notes where the panels stand while the DOM is still the old one (the
+     * watcher runs before the patch). Too late in before-leave: with two
+     * panels leaving, the first is out of the flow by the time the second is
+     * asked, which has moved into its place. */
+    measurePanels(): void {
+      this.panelBoxes.clear()
+      const root = (this.$refs.panels as ComponentPublicInstance | undefined)?.$el as
+        HTMLElement | undefined
+      for (const panel of Array.from(root?.children ?? []) as HTMLElement[]) {
+        this.panelBoxes.set(panel, {
+          left: panel.offsetLeft,
+          top: panel.offsetTop,
+          width: panel.getBoundingClientRect().width,
+        })
+      }
+    },
+    /** Holds a leaving panel where it stood and at the width it had once it
+     * is out of the flow (see the next-up leave class), so it fades in place. */
+    pinLeaving(el: Element): void {
+      const box = this.panelBoxes.get(el)
+      if (!box) return
+      const { style } = el as HTMLElement
+      style.left = `${box.left}px`
+      style.top = `${box.top}px`
+      style.width = `${box.width}px`
     },
   },
 }
@@ -361,23 +388,36 @@ export default {
 /* The next panel appears to the right near the end of a track; on the change
  * the old current fades out while the next moves left into its place. The
  * move is the FLIP a transition-group gives the keyed panel whose position
- * changed; the leaving panel is taken out of the flow (its width locked by
- * lockLeaveWidth) so the next can actually move into the gap it leaves. */
-.next-up-enter-active,
-.next-up-leave-active {
+ * changed; the leaving panels are taken out of the flow (held in place by
+ * pinLeaving) so the next can actually move into the gap they leave. They go
+ * the way the next one comes, and faster, so it does not slide across text
+ * that is still readable. */
+.next-up-enter-active {
   transition:
     opacity 0.5s ease,
     transform 0.5s ease;
 }
 
-.next-up-move {
+.next-up-leave-active {
+  transition:
+    opacity 0.25s ease-out,
+    transform 0.25s ease-out;
+}
+
+/* Not on a leaving panel: half a pixel of rounding counts as a move, and
+ * this transition would replace the fade, making the panel vanish at once. */
+.next-up-move:not(.next-up-leave-active) {
   transition: transform 0.5s ease;
 }
 
-.next-up-enter-from,
-.next-up-leave-to {
+.next-up-enter-from {
   opacity: 0;
   transform: translateX(24px);
+}
+
+.next-up-leave-to {
+  opacity: 0;
+  transform: translateX(-24px);
 }
 
 .next-up-leave-active {
@@ -391,14 +431,19 @@ export default {
   border-radius: 8px;
 }
 
-.now-playing__mini-art-button {
+.now-playing__mini-art-frame {
+  position: relative;
   flex-shrink: 0;
-  display: block;
+}
+
+/* Laid over the cover rather than around it - see the template. */
+.now-playing__mini-art-button {
+  position: absolute;
+  inset: 0;
   padding: 0;
   border: 0;
   border-radius: 8px;
   background: none;
-  line-height: 0;
   cursor: zoom-in;
 }
 

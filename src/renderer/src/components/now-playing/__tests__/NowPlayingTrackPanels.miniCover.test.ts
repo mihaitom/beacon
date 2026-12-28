@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { reactive } from 'vue'
+import { nextTick, reactive } from 'vue'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -69,5 +69,20 @@ describe("Now Playing's small cover", () => {
 
     expect(wrapper.find('.test-cover').exists()).toBe(true)
     expect(wrapper.find('.now-playing__mini-art-button').exists()).toBe(false)
+  })
+
+  /** A replaced cover loads again, a skeleton in the middle of the slide. */
+  it("keeps the next song's cover when that song becomes the current one", async () => {
+    const [a, b] = [song('a'), song('b')]
+    const { wrapper, source } = mountCorner([panel(a), panel(b)])
+    const cover = wrapper.findAll('.test-cover')[1]!.element
+
+    source.song = b
+    source.panels = [panel(b)]
+    await nextTick()
+
+    expect(wrapper.findAll('.test-cover')).toHaveLength(1)
+    expect(wrapper.get('.test-cover').element === cover).toBe(true)
+    expect(wrapper.find('.now-playing__mini-art-button').exists()).toBe(true)
   })
 })
