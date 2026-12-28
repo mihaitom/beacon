@@ -23,8 +23,8 @@
 import type { PropType } from 'vue'
 import type { SortAlbumCounts } from '@/services/library/artistSorting'
 
-/** On how many albums an artist's songs are and will be, and which go or
- * come. */
+/** On how many albums an artist's songs are and will be, and which go,
+ * come, or change. */
 export default {
   name: 'SortAlbumSum',
   props: {
@@ -41,6 +41,8 @@ export default {
       return [
         { key: 'gone', names: this.counts.gone },
         { key: 'added', names: this.counts.added },
+        { key: 'fuller', names: this.counts.fuller },
+        { key: 'torn', names: this.counts.torn },
       ].filter(({ names }) => names.length)
     },
   },

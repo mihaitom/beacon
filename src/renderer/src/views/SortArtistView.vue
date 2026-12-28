@@ -223,6 +223,7 @@
                     :album="album"
                     :current="album.key === current"
                     :alone-name="run.options.alone"
+                    :fates="fates"
                     :locked="writing || sending"
                     @open="openRow(album.key)"
                     @skip="skip"
@@ -257,6 +258,7 @@
                 v-if="album"
                 :album="album"
                 :album-id="there[album.key] ?? ''"
+                :fates="fates"
                 :alone-name="run.options.alone"
                 :locked="writing || sending"
                 @skip="skip"
@@ -363,10 +365,12 @@ import {
   isSortOpen,
   isSortStale,
   sortAlbumCounts,
+  sortAlbumFates,
   sortAlbums,
   sortGroupOf,
   type SortAlbum,
   type SortAlbumCounts,
+  type SortAlbumFate,
   type SortGroup,
   sortDoubtOf,
   type SortDoubt,
@@ -527,8 +531,11 @@ export default {
     albums(): SortAlbum[] {
       return sortAlbums(this.grouped.moves)
     },
+    fates(): Map<string, SortAlbumFate> {
+      return sortAlbumFates(this.run?.songs ?? [], this.options.alone)
+    },
     counts(): SortAlbumCounts | null {
-      return sortAlbumCounts(this.run?.songs ?? [], this.options.alone)
+      return sortAlbumCounts(this.fates)
     },
     listed(): number {
       if (!this.group) return 0

@@ -1,6 +1,7 @@
 package sorting
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -78,8 +79,9 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	j.mu.Lock()
 	o := j.run.Options
 	var ids []string
-	unknowable := map[string]bool{}
+	inRun, unknowable := map[string]bool{}, map[string]bool{}
 	for _, s := range j.run.Songs {
+		inRun[s.ID] = true
 		if s.State != Written {
 			ids = append(ids, s.ID)
 			unknowable[s.ID] = s.unknowable
@@ -121,8 +123,20 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	if err != nil {
 		return err
 	}
-	have := map[string]int{}
+	loose, err := j.store.SongsWithoutRelease(ctx)
+	if err != nil {
+		return err
+	}
+	have, others := map[string]int{}, map[string]int{}
+	for song, album := range loose {
+		if !inRun[song] {
+			others[album]++
+		}
+	}
 	for _, r := range there {
+		if !inRun[r.Song] {
+			others[r.Release]++
+		}
 		if p, sorted := placed.Places[r.Song]; !sorted || p.Why != moves {
 			have[r.Release]++
 		}
@@ -150,10 +164,11 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 			s.Place = placed.Places[id]
 			for _, t := range []*Target{s.To, s.Maybe, s.Now} {
 				if t != nil {
-					t.Have = have[t.Release]
+					t.Have, t.Others = have[t.Release], others[t.Release]
 				}
 			}
 		}
+		s.Others = others[cmp.Or(s.Release, s.AlbumID)]
 		if s.Choice == Take && s.Maybe == nil {
 			s.Choice = ""
 		}

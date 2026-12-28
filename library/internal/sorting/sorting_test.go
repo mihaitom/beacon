@@ -790,6 +790,28 @@ func TestOfTwoSongsForATrackOneIsWritten(t *testing.T) {
 	}
 }
 
+func TestWhatElseIsOnTheAlbumsIsCounted(t *testing.T) {
+	e := newEnv(t)
+	e.sampler("Hits", "hits", [2]string{"Crazy", "Patsy"}, [2]string{"Obscure", "DJ"}, [2]string{"Sunrise", "DJ"})
+	e.sampler("Loose", "", [2]string{"Lonely", "Patsy"}, [2]string{"Dawn", "DJ"})
+	e.sampler("Showcase", "showcase", [2]string{"Around", "DJ"})
+	testmusic.Write(t, e.root, "Own/1.flac", map[string][]string{"TITLE": {"Own"}, "ARTIST": {"Patsy"},
+		"ALBUMARTIST": {"Patsy"}, "ALBUM": {"Own"}, "MUSICBRAINZ_ALBUMID": {"own"}, "MUSICBRAINZ_TRACKID": {"rec-Own"}})
+	e.scan()
+	for title := range e.ids() {
+		e.mb.places[title] = to("showcase", "t-"+title, "Showcase")
+	}
+	run := e.start("Patsy", Options{})
+	if len(run.Songs) != 3 {
+		t.Fatalf("%d songs", len(run.Songs))
+	}
+	for title, others := range map[string]int{"Crazy": 2, "Lonely": 1, "Own": 0} {
+		if s := run.song(title); s.Others != others || s.To == nil || s.To.Others != 1 {
+			t.Errorf("%s: %d others, %+v", title, s.Others, s.To)
+		}
+	}
+}
+
 func TestATrackIsFreeWhenItsSongLeavesInTheSameRun(t *testing.T) {
 	e := hits(t)
 	e.sampler("Show", "showcase", [2]string{"Holder", "Patsy"})

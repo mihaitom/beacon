@@ -107,6 +107,8 @@ type Song struct {
 	CoverArt string  `json:"coverArt"`
 	Duration float64 `json:"duration"`
 	Release  string  `json:"release"`
+	// Others is how many songs its album has that are not in the run.
+	Others int `json:"others"`
 	Place
 	Choice   string `json:"choice"`
 	State    string `json:"state"`

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { SortSong, SortTarget } from '@/services/connect/artistSort'
-import { sortAlbumCounts } from '../artistSorting'
+import {
+  sortAlbumCounts as counted,
+  sortAlbumFates,
+  sortBecomes,
+  sortFateText,
+  sortFilling,
+} from '../artistSorting'
 
+const sortAlbumCounts = (songs: SortSong[], alone = '') => counted(sortAlbumFates(songs, alone))
 const to = (release: string): SortTarget => ({
   release,
   track: 't',
@@ -84,5 +91,49 @@ describe('sortAlbumCounts', () => {
 
   it('has nothing to say where nothing moves', () => {
     expect(sortAlbumCounts([on('a'), on('b')])).toBeNull()
+  })
+})
+
+it('says which track a song becomes, with the disc where there are several', () => {
+  const said = (_: string, values: Record<string, unknown> = {}) => String(values.track)
+  expect(sortBecomes({ ...to('a'), at: [1, 2] }, said)).toBe('3')
+  expect(sortBecomes({ ...to('a'), at: [2, 0] }, said)).toBe('2-1')
+  expect(sortBecomes(to('a'), said)).toBe('')
+})
+
+describe('sortAlbumFates', () => {
+  const said = (key: string, values: Record<string, unknown> = {}) =>
+    [key.split('.').slice(2).join('.'), ...Object.values(values)].join(' ')
+  const fill = (release: string, others: number, of: number) => ({ ...to(release), others, of })
+
+  it('counts the songs of others on an album songs go to', () => {
+    // A single of one song, onto an album somebody else has a song on.
+    const songs = [moving('single', 'album', { album: 'Potion', to: fill('album', 1, 14) })]
+    const fates = sortAlbumFates(songs)
+    expect(sortFilling(fates.get('album')!, said, String)).toBe('filling 1 14 2')
+    expect(sortFateText(fates.get('single')!, said, String)).toBe('fate.goneOne')
+    expect(counted(fates)).toMatchObject({ before: 2, after: 1, gone: ['Potion'], added: [] })
+  })
+
+  it('does not take an album for gone that others still have songs on', () => {
+    const songs = [moving('sampler', 'album', { album: 'Hits', others: 18 })]
+    const fates = sortAlbumFates(songs)
+    expect(sortFateText(fates.get('sampler')!, said, String)).toBe('fate.torn 18 19')
+    expect(counted(fates)).toMatchObject({ before: 1, after: 2, gone: [], torn: ['Hits'] })
+  })
+
+  it('goes by what was decided', () => {
+    const more = { to: fill('album', 0, 10) }
+    const songs = [
+      moving('old', 'album', { ...more, choice: 'skip' }),
+      moving('old', 'album', more),
+    ]
+    const text = () => sortFateText(sortAlbumFates(songs).get('old')!, said, String)
+    expect(text()).toBe('fate.torn 1 2')
+    songs[0]!.choice = ''
+    expect(text()).toBe('fate.gone 2')
+    songs.forEach((song) => (song.choice = 'skip'))
+    expect(text()).toBe('fate.stays')
+    expect(sortFilling(sortAlbumFates(songs).get('album')!, said, String)).toBe('tracks 0 10 0')
   })
 })

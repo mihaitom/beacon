@@ -32,6 +32,8 @@ export interface SortTarget {
   /** Its tracks, and how many of them the library has already. */
   of: number
   have: number
+  /** How many without any song of the run. Absent from an older library. */
+  others?: number
   /** Its disc, and how many tracks come before it there, where known. */
   at?: [number | null, number | null] | null
   /** AcoustID hears another version in the file. */
@@ -69,6 +71,8 @@ export interface SortSong {
   /** What its tags named when it was looked up, '' for none. Stays that when
    * the song is written. */
   release?: string
+  /** How many songs its album has that are not in the run. */
+  others?: number
   /** Missing until all are looked up. */
   why: SortWhy | ''
   /** Where it goes, or the better album that has it already. */

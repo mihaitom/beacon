@@ -30,7 +30,14 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import ReleaseThumb from '@/components/tagging/ReleaseThumb.vue'
-import { isMoving, sortAlbumLine, type SortAlbum } from '@/services/library/artistSorting'
+import {
+  isMoving,
+  sortAlbumLine,
+  sortFilling,
+  sortOrigins,
+  type SortAlbum,
+  type SortAlbumFate,
+} from '@/services/library/artistSorting'
 import { songsById } from '@/services/library/listening'
 import ListRow from './ListRow.vue'
 
@@ -42,6 +49,8 @@ export default {
     album: { type: Object as PropType<SortAlbum>, required: true },
     /** What the album of those out on compilations only is called. */
     aloneName: { type: String, default: '' },
+    /** What becomes of the albums, by their key. */
+    fates: { type: Map as PropType<Map<string, SortAlbumFate>>, required: true },
     current: { type: Boolean, default: false },
     locked: { type: Boolean, default: false },
   },
@@ -57,15 +66,15 @@ export default {
       return sortAlbumLine(this.album, this.$t, this.$te)
     },
     state(): string {
-      const { moving: n } = this
-      const comes = this.$t('tools.sort.comes', { n: this.$n(n) }, n)
-      const { target } = this.album
-      if (!target?.of) return comes
-      const then = this.$t('tools.sort.afterwards', {
-        n: this.$n(Math.min(target.have + n, target.of)),
-        of: this.$n(target.of),
-      })
-      return `${comes}, ${then}`
+      const { moving: n, album } = this
+      const fate = this.fates.get(album.key)
+      const filling = fate ? sortFilling(fate, this.$t, this.$n) : ''
+      const origins = sortOrigins(album.songs)
+      const from =
+        origins.length > 1
+          ? this.$t('tools.sort.fromMany', { n: this.$n(origins.length) })
+          : this.$t('tools.sort.fromOne', { album: origins[0]!.song.album })
+      return `${filling || this.$t('tools.sort.comes', { n: this.$n(n) }, n)} · ${from}`
     },
   },
   methods: { songsById },

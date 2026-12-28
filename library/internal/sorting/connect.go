@@ -104,8 +104,10 @@ type Target struct {
 	Of          int      `json:"of"` // its tracks
 	// At is its disc and how many tracks come before it there, if known.
 	At []*int `json:"at"`
-	// Have is how many of them are there without the songs of the run.
+	// Have is how many of them are there without the songs that move.
 	Have int `json:"have"`
+	// Others is how many are there without any song of the run.
+	Others int `json:"others"`
 	// OtherSound: AcoustID hears another version in the file.
 	OtherSound bool `json:"otherSound,omitempty"`
 }

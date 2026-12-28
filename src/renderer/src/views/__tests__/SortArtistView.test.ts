@@ -40,6 +40,7 @@ const target = (release: string, more: Partial<SortTarget> = {}): SortTarget => 
   types: ['Album'],
   of: 11,
   have: 6,
+  others: 6,
   ...more,
 })
 const song = (id: string, more: Partial<SortSong> = {}): SortSong => ({
@@ -164,7 +165,8 @@ describe('SortArtistView', () => {
   })
 
   it('says how many albums there are before and after', async () => {
-    await show(sortRun([song('Crazy', { release: 'a' }), song('Sweet', { release: 'b' })]))
+    const to = target('Showcase', { others: 0 })
+    await show(sortRun([song('Crazy', { release: 'a', to }), song('Sweet', { release: 'b', to })]))
     const figures = wrapper.findAll('.sort-sum__figure').map((figure) => figure.text())
     expect(figures).toEqual([
       `2${t('tools.sort.albums.before')}`,
@@ -346,7 +348,9 @@ describe('SortArtistView', () => {
       sortRun([song('Crazy'), song('Strange'), song('Alone', { why: 'best', to: undefined })]),
     )
     expect(names()).toEqual(['Showcase'])
-    expect(wrapper.text()).toContain(t('tools.sort.afterwards', { n: '8', of: '11' }))
+    expect(wrapper.text()).toContain(t('tools.sort.filling', { n: '6', of: '11', after: '8' }))
+    // "Alone" stays there.
+    expect(wrapper.text()).toContain(t('tools.sort.fate.torn', { n: '1', of: '3' }))
     await wrapper
       .find(`input[aria-label="${t('importing.pick', { name: 'Crazy' })}"]`)
       .setValue(false)
@@ -483,11 +487,11 @@ describe('SortArtistView', () => {
   )
 
   it.each([
-    ['moves', 'free'],
-    ['there', 'taken'],
-  ] as const)('says whether the track there is free: %s', async (why, room) => {
+    ['moves', 'becomes'],
+    ['there', 'room.takenTrack'],
+  ] as const)('says which track it is there: %s', async (why, room) => {
     await show(sortRun([song('Crazy', { why, to: target('Showcase', { at: [2, 4] }) })]))
-    const said = t(`tools.sort.room.${room}Track`, { track: '2-5' })
+    const said = t(`tools.sort.${room}`, { track: '2-5' })
     expect(wrapper.find('.list-detail__detail').text()).toContain(said)
   })
 

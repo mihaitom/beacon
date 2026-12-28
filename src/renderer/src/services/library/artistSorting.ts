@@ -40,42 +40,120 @@ function goalOf(song: SortSong): string {
 
 const aloneKey = ({ by }: SortSong): string => `alone ${by?.id || by?.name}`
 
+/** What a sorting does to one album, counted in songs in the library, those
+ * of others on it included. */
+export interface SortAlbumFate {
+  name: string
+  was: number
+  leave: number
+  come: number
+  /** Its tracks, 0 where nobody knows. */
+  of: number
+}
+
+/** What its songs are on now, as `sortAlbumFates` knows it. */
+export function sortOrigin({ release, albumId }: SortSong): string {
+  return release || `album ${albumId}`
+}
+
+/** The albums the songs of a run are on or go to, by the release or, without
+ * one, the album in the library. */
+export function sortAlbumFates(
+  songs: readonly SortSong[],
+  aloneName = '',
+): Map<string, SortAlbumFate> {
+  const fates = new Map<string, SortAlbumFate>()
+  const fateOf = (key: string, name: string, others = 0, of = 0): SortAlbumFate => {
+    const known = fates.get(key)
+    if (known) {
+      known.of ||= of
+      return known
+    }
+    const fate = { name, was: others, leave: 0, come: 0, of }
+    fates.set(key, fate)
+    return fate
+  }
+  for (const song of songs) {
+    if (song.why === 'gone') continue
+    const { now, others } = song
+    const from = fateOf(sortOrigin(song), now?.album || song.album, others, now?.of)
+    from.was++
+    const goal = goalOf(song)
+    const to = [song.to, song.maybe].find((target) => target?.release === goal)
+    // One that is left where it is still has its row, which says what is there.
+    if (song.why === 'moves' && song.to)
+      fateOf(song.to.release, song.to.album, song.to.others, song.to.of)
+    if (!goal) continue
+    from.leave++
+    fateOf(goal, to?.album ?? aloneName, to?.others, to?.of).come++
+  }
+  return fates
+}
+
+export const sortThen = ({ was, leave, come }: SortAlbumFate): number => was - leave + come
+
+/** What becomes of an album songs leave, in a few words. */
+export function sortFateText(fate: SortAlbumFate, t: Translate, n: Count): string {
+  const { was, leave } = fate
+  if (!leave) return t('tools.sort.fate.stays')
+  if (sortThen(fate) <= 0)
+    return was > 1 ? t('tools.sort.fate.gone', { n: n(was) }) : t('tools.sort.fate.goneOne')
+  return t('tools.sort.fate.torn', { n: n(was - leave), of: n(was) })
+}
+
+/** How full an album is, and will be. */
+export function sortFilling(fate: SortAlbumFate, t: Translate, n: Count): string {
+  const { was, of } = fate
+  const then = sortThen(fate)
+  if (!of) return ''
+  const said = { n: n(Math.min(was, of)), of: n(of), after: n(Math.min(then, of)) }
+  if (then === was) return t('tools.sort.tracks', said)
+  return t(`tools.sort.${was ? 'filling' : 'fillingNew'}`, said)
+}
+
 /** On how many albums the songs of a run are, and what becomes of those. */
 export interface SortAlbumCounts {
   before: number
   after: number
-  /** The names of those all songs leave, and of those that are new. */
+  /** The names of those that go, are new, get songs or lose some. */
   gone: string[]
   added: string[]
+  fuller: string[]
+  torn: string[]
 }
 
-/** The albums the songs of a run were on, and are on once it is written.
- * Null where none moves. */
-export function sortAlbumCounts(
-  songs: readonly SortSong[],
-  aloneName = '',
-): SortAlbumCounts | null {
-  const before = new Map<string, string>()
-  const after = new Map<string, string>()
-  let moves = false
-  for (const song of songs) {
-    if (song.why === 'gone') continue
-    const was = song.release || `album ${song.albumId}`
-    const goal = goalOf(song)
-    const to = [song.to, song.maybe].find((target) => target?.release === goal)
-    before.set(was, song.album)
-    after.set(goal || was, goal ? (to?.album ?? aloneName) : song.album)
-    moves ||= Boolean(goal)
-  }
-  if (!moves) return null
-  const only = (albums: Map<string, string>, others: Map<string, string>): string[] =>
-    [...albums].filter(([key]) => !others.has(key)).map(([, name]) => name)
+/** Null where none moves. */
+export function sortAlbumCounts(fates: ReadonlyMap<string, SortAlbumFate>): SortAlbumCounts | null {
+  const all = [...fates.values()]
+  if (!all.some(({ leave }) => leave)) return null
+  const names = (which: (fate: SortAlbumFate) => unknown): string[] =>
+    all.filter(which).map(({ name }) => name)
   return {
-    before: before.size,
-    after: after.size,
-    gone: only(before, after),
-    added: only(after, before),
+    before: all.filter(({ was }) => was).length,
+    after: all.filter(sortThen).length,
+    gone: names((fate) => fate.was && !sortThen(fate)),
+    added: names((fate) => !fate.was && sortThen(fate)),
+    fuller: names(({ was, come }) => was && come),
+    torn: names((fate) => fate.leave && !fate.come && sortThen(fate)),
   }
+}
+
+/** Songs that go to an album, by the one they are on. */
+export interface SortOrigin {
+  key: string
+  song: SortSong
+  songs: SortSong[]
+}
+
+export function sortOrigins(songs: readonly SortSong[]): SortOrigin[] {
+  const origins = new Map<string, SortOrigin>()
+  for (const song of songs) {
+    const key = sortOrigin(song)
+    const origin = origins.get(key)
+    if (origin) origin.songs.push(song)
+    else origins.set(key, { key, song, songs: [song] })
+  }
+  return [...origins.values()]
 }
 
 /** Whether a run has anything left to decide or to do. */
@@ -161,21 +239,19 @@ const kindOf = (types: readonly string[], t: Translate, te: Exists): string =>
 
 /** Whose album it is, when it came out and as what. */
 export function sortAlbumLine({ target }: SortAlbum, t: Translate, te: Exists): string {
-  const about = target
-    ? [target.date.slice(0, 4), kindOf(target.types, t, te)]
-    : [t('tools.sort.aloneAlbum')]
-  return about.filter(Boolean).join(' · ')
+  return target ? sortReleaseLine(target, t, te) : t('tools.sort.aloneAlbum')
 }
 
-/** When an album came out, as what, and how much of it is there. */
-export function sortTargetAbout(
-  { date, types, of, have }: SortTarget,
-  t: Translate,
-  te: Exists,
-  n: Count,
-): string {
+/** When an album came out, and as what. */
+export function sortReleaseLine({ date, types }: SortTarget, t: Translate, te: Exists): string {
+  return [date.slice(0, 4), kindOf(types, t, te)].filter(Boolean).join(' · ')
+}
+
+/** The same, and how much of it is there. */
+export function sortTargetAbout(target: SortTarget, t: Translate, te: Exists, n: Count): string {
+  const { of, have } = target
   const there = of ? t('tools.sort.tracks', { n: n(Math.min(have, of)), of: n(of) }) : ''
-  return [date.slice(0, 4), kindOf(types, t, te), there].filter(Boolean).join(' · ')
+  return [sortReleaseLine(target, t, te), there].filter(Boolean).join(' · ')
 }
 
 /** Why a song is where it is, or what may become of it, in a few words. */
@@ -211,12 +287,20 @@ export function sortVerdict(song: SortSong, t: Translate): string {
 /** Whether its track on an album is free. */
 export function sortRoom({ why }: SortSong, { at }: SortTarget, t: Translate): string {
   const what = why === 'there' ? 'taken' : 'free'
+  const track = trackOf(at)
+  return track ? t(`tools.sort.room.${what}Track`, { track }) : t(`tools.sort.room.${what}`)
+}
+
+function trackOf(at: SortTarget['at']): string {
   const [disc, before] = at ?? []
-  if (typeof before !== 'number') return t(`tools.sort.room.${what}`)
-  const track = String(before + 1)
-  return t(`tools.sort.room.${what}Track`, {
-    track: (disc ?? 1) > 1 ? `${disc}-${track}` : track,
-  })
+  if (typeof before !== 'number') return ''
+  return (disc ?? 1) > 1 ? `${disc}-${before + 1}` : String(before + 1)
+}
+
+/** Which track of the album it goes to a song becomes, '' where nobody knows. */
+export function sortBecomes(target: SortTarget | null, t: Translate): string {
+  const track = trackOf(target?.at)
+  return track && t('tools.sort.becomes', { track })
 }
 
 /** By the album they go to, the fullest first. */

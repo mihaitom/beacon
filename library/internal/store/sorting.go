@@ -97,6 +97,24 @@ func (s *Store) ReleaseTracks(ctx context.Context, release string) ([]ReleaseTra
 	return out, rows.Err()
 }
 
+// SongsWithoutRelease are those that name none, with the album they are on.
+func (s *Store) SongsWithoutRelease(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, album_id FROM song WHERE missing = 0 AND mbz_album_id = ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var song, album string
+		if err := rows.Scan(&song, &album); err != nil {
+			return nil, err
+		}
+		out[song] = album
+	}
+	return out, rows.Err()
+}
+
 // ReleaseGroups are those of the releases songs name, by the release.
 func (s *Store) ReleaseGroups(ctx context.Context) (map[string]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT lower(mbz_album_id), max(lower(mbz_release_group_id)) FROM song
