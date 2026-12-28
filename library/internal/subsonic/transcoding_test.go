@@ -202,6 +202,60 @@ func TestAnEstimatedLengthIsTheLengthSent(t *testing.T) {
 	}
 }
 
+// ffmpeg refuses 7.1 as AAC, and more than 7.1 as FLAC, before its first byte.
+func TestSurroundIsBroughtDownToWhatTheFormatTakes(t *testing.T) {
+	surround := func(root, name, layout string) {
+		file := filepath.Join(root, name)
+		out, err := exec.Command("ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=channel_layout="+layout+":sample_rate=48000",
+			"-t", "1", "-metadata", "title="+layout, "-c:a", "pcm_s16le", file).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v %s", layout, err, out)
+		}
+	}
+	e := newEnvWith(t, func(t *testing.T, root string) {
+		defaultMusic(t, root)
+		surround(root, "a.wav", "7.1")
+		surround(root, "b.wav", "7.1.4")
+	})
+	songs := map[string]string{}
+	rows, err := e.store.DB().Query(`SELECT path, id FROM song WHERE channels > 2`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var path, id string
+		if err := rows.Scan(&path, &id); err != nil {
+			t.Fatal(err)
+		}
+		songs[path] = id
+	}
+	if len(songs) != 2 {
+		t.Fatalf("songs with more than two channels: %v", songs)
+	}
+	channels := func(format string, body []byte) string {
+		file := filepath.Join(t.TempDir(), "out."+format)
+		if err := os.WriteFile(file, body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, _ := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=channels", "-of", "csv=p=0", file).CombinedOutput()
+		return strings.TrimSpace(string(out))
+	}
+	for _, c := range []struct{ path, format, want string }{{"a.wav", "aac", "6"}, {"b.wav", "aac", "6"}, {"b.wav", "flac", "8"}} {
+		id := songs[c.path]
+		_, body := e.get("stream", auth(owner, ownerPw, "id", id, "format", c.format))
+		if got := channels(c.format, body); got != c.want {
+			t.Errorf("stream %s as %s: %q channels, want %s", c.path, c.format, got, c.want)
+		}
+		d := decision(e.decide(id, "song", `{"name": "t", "platform": "t", "transcodingProfiles": [{"container": "`+c.format+`", "audioCodec": "`+c.format+`", "protocol": "http"}]}`))
+		params, _ := d["transcodeParams"].(string)
+		_, body = e.get("getTranscodeStream", auth(owner, ownerPw, "mediaId", id, "mediaType", "song", "transcodeParams", params))
+		if got := channels(c.format, body); got != c.want {
+			t.Errorf("getTranscodeStream %s as %s: %q channels, want %s", c.path, c.format, got, c.want)
+		}
+	}
+}
+
 func TestATranscodeThatCannotStartOrHangsIsAnError(t *testing.T) {
 	e := newEnv(t)
 	gain := e.ids["Gain"]

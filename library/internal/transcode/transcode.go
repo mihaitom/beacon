@@ -37,7 +37,8 @@ var Formats = map[string]Format{
 	// Opus is 48 kHz whatever goes in.
 	"opus": {Name: "opus", ContentType: "audio/ogg", DefaultKbps: 128, MaxKbps: 510, MaxChannels: 8, MaxSampleRate: 48000,
 		codec: "libopus", muxer: "ogg", suffixes: []string{"opus"}, overhead: 0.05},
-	"aac": {Name: "aac", ContentType: "audio/aac", DefaultKbps: 256, MaxKbps: 512, MaxChannels: 8, MaxSampleRate: 96000,
+	// ADTS, the stream's framing, has no way to say 7.1.
+	"aac": {Name: "aac", ContentType: "audio/aac", DefaultKbps: 256, MaxKbps: 512, MaxChannels: 6, MaxSampleRate: 96000,
 		codec: "aac", muxer: "adts", suffixes: []string{"aac"}, overhead: 0.05},
 	"flac": {Name: "flac", ContentType: "audio/flac", MaxChannels: 8, codec: "flac", muxer: "flac", suffixes: []string{"flac"}},
 }
@@ -54,8 +55,9 @@ type Request struct {
 	AppFormat  string
 	AppMaxKbps int
 	// The file.
-	Suffix string
-	Kbps   int
+	Suffix   string
+	Kbps     int
+	Channels int // 0 for unknown
 }
 
 // Decision is the file (Raw) or a transcode to Format at Kbps (0 for a
@@ -130,8 +132,12 @@ func Decide(q Request) Decision {
 	if f.DefaultKbps == 0 {
 		kbps = 0
 	}
-	kbps, _, _ = f.fit(kbps, 0, 0)
-	return Decision{Format: f, Kbps: kbps}
+	kbps, channels, _ := f.fit(kbps, q.Channels, 0)
+	d := Decision{Format: f, Kbps: kbps}
+	if channels != q.Channels {
+		d.Channels = channels
+	}
+	return d
 }
 
 func lowest(a, b int) int {

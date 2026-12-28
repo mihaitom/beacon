@@ -109,9 +109,9 @@ func TestTheFirstTranscodingProfileTheLibraryCanMeetIsTaken(t *testing.T) {
 			0, Decision{Format: Formats["aac"], Kbps: 256, Channels: 2, SampleRate: 48000},
 			Stream{Codec: "aac", Channels: 2, SampleRate: 48000}},
 		"an Equals above the file's is brought up to": {
-			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("aac", "aac", "http")}, CodecProfiles: []CodecProfile{
-				limit("aac", "audioChannels", "Equals", true, "8", "7")}},
-			0, Decision{Format: Formats["aac"], Kbps: 256, Channels: 7}, Stream{Codec: "aac", Channels: 7}},
+			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("opus", "opus", "http")}, CodecProfiles: []CodecProfile{
+				limit("opus", "audioChannels", "Equals", true, "8", "7")}},
+			0, Decision{Format: Formats["opus"], Kbps: 128, Channels: 7}, Stream{Codec: "opus", Channels: 7}},
 		"a bit rate below 1 kbps is still a limit": {
 			ClientInfo{MaxTranscodingAudioBitrate: 400, TranscodingProfiles: []TranscodingProfile{profile("opus", "opus", "http")}},
 			0, Decision{Format: Formats["opus"], Kbps: 1}, Stream{Codec: "opus", Bitrate: 1000}},

@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Own library: a deleted song no longer comes back after a restart
 - Own library: a paused measuring no longer holds up scans or the next measuring
 - Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
+- Own library: 7.1 songs play in apps that ask for AAC
 - Own library: songs added from another server can be edited by other programs too
 - Own library: duplicates Beacon moved aside are no longer listed as missing files
 - Now Playing with the artwork hidden: the next song slides into place smoothly, without its cover flickering
