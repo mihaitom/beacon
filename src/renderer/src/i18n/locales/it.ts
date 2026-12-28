@@ -1055,7 +1055,6 @@ export default {
       thereToo: 'Già nell’album, poi ci sarà due volte: {file}',
       soundsLike: 'Suona come: {song}',
       soundsRather: 'Suona più come: {song}',
-      soundMore: '+{n} altro | +{n} altri',
       soundSongs: 'AcoustID associa a questo suono',
       soundEntries: '{n} voce | {n} voci',
       soundSongsHint:
@@ -1071,7 +1070,8 @@ export default {
       showMissing: 'Mostra il brano mancante | Mostra i {n} brani mancanti',
     },
     pair: {
-      choose: 'Scegli la traccia per {title}',
+      other: 'Altra traccia',
+      assign: 'Assegna una traccia',
       none: 'Nessuna traccia corrispondente in questa edizione',
       given: 'Traccia già assegnata a {file}',
       taken: 'Ora: {file}',

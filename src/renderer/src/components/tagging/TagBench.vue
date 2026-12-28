@@ -105,6 +105,9 @@
                 <template v-if="$slots.about" #about="{ file }">
                   <slot name="about" :file="file" />
                 </template>
+                <template v-if="$slots.mark" #mark="{ file }">
+                  <slot name="mark" :file="file" />
+                </template>
               </tag-review>
               <!-- Another edition is on its way: this one's values are not
                - its. -->
@@ -147,6 +150,9 @@
                 >
                   <template v-if="$slots.about" #about="{ file }">
                     <slot name="about" :file="file" />
+                  </template>
+                  <template v-if="$slots.mark" #mark="{ file }">
+                    <slot name="mark" :file="file" />
                   </template>
                 </tag-compare>
               </div>
@@ -1075,8 +1081,14 @@ export default {
   padding: 4px 4px 28px;
 }
 
+/* Its height is the bench's, so what stays beside a long list in it can go
+ * by that instead of by the window. Positioned, as a virtual list measures
+ * from there to where it begins (offsetTop), and drew too few rows. */
 .tag-bench__main {
-  container-type: inline-size;
+  position: relative;
+  container-type: size;
+  --list-detail-top: 0px;
+  --list-detail-height: calc(100cqh - 32px);
 }
 
 .tag-bench__content {
@@ -1146,6 +1158,13 @@ export default {
   .tag-bench__editions,
   .tag-bench__main {
     overflow: visible;
+  }
+
+  .tag-bench__main {
+    position: static;
+    container-type: inline-size;
+    --list-detail-top: initial;
+    --list-detail-height: initial;
   }
 
   .tag-bench__foot {

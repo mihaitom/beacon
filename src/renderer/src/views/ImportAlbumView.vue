@@ -46,6 +46,17 @@
         @update:replace="replace([file.id], $event)"
       />
     </template>
+    <template #mark="{ file }">
+      <span
+        v-if="thereOf[file.id]"
+        class="text-body-small import-album__mark"
+        :class="
+          isUpgrade(thereOf[file.id]!) ? 'import-album__mark--better' : 'text-medium-emphasis'
+        "
+      >
+        {{ $t(`importing.bench.${markOf(file.id)}`) }}
+      </span>
+    </template>
     <template #actions="{ saved }">
       <import-library-select v-if="files.length && !saved" class="import-album__library" />
     </template>
@@ -211,6 +222,7 @@ export default {
     this.follow(false)
   },
   methods: {
+    isUpgrade,
     follow(on: boolean): void {
       if (on === this.following) return
       this.following = on
@@ -341,6 +353,14 @@ export default {
         this.listenAgain()
       }, LISTENING_MS)
     },
+    /** What the list says about a song the library has: that a better one came
+     * in, or what is to become of the two. */
+    markOf(id: string): string {
+      const there = this.thereOf[id]!
+      if (this.replacing.includes(id)) return 'replace'
+      if (!isUpgrade(there)) return 'there'
+      return there.damaged ? 'damaged' : 'quality.better'
+    },
     fileOf(id: string): ImportFile {
       return this.files.find((file) => file.id === id)!
     },
@@ -411,5 +431,15 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
+}
+
+.import-album__mark {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-album__mark--better {
+  color: rgb(var(--v-theme-primary));
 }
 </style>

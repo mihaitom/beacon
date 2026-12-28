@@ -1043,7 +1043,6 @@ export default {
       thereToo: 'Already in the album, there twice afterwards: {file}',
       soundsLike: 'Sounds like: {song}',
       soundsRather: 'Sounds more like: {song}',
-      soundMore: '+{n} other | +{n} others',
       soundSongs: 'AcoustID files under this sound',
       soundEntries: '{n} entry | {n} entries',
       soundSongsHint:
@@ -1058,7 +1057,8 @@ export default {
       showMissing: 'Show the missing song | Show the {n} missing songs',
     },
     pair: {
-      choose: 'Choose the track for {title}',
+      other: 'Another track',
+      assign: 'Assign a track',
       none: 'No matching track on this edition',
       given: 'Track already taken by {file}',
       taken: 'Currently: {file}',

@@ -160,6 +160,7 @@ async function pick(): Promise<void> {
 
 const review = () => wrapper.findComponent(TagReview)
 const compare = () => wrapper.findComponent(TagCompare)
+const rows = () => compare().findAll('[data-list-row]')
 const whatChanges = () => wrapper.findComponent(TagWhatChanges)
 /** The fields are folded beside an edition. */
 const unfold = () => whatChanges().find('button[aria-expanded]').trigger('click')
@@ -387,7 +388,8 @@ describe('matching', () => {
       fields: { b: { title: ['One'] } },
     })
     vi.mocked(loadRelease).mockResolvedValue(swapped)
-    const label = t('tagging.pair.choose', { title: '2' })
+    await rows()[1]!.trigger('click')
+    const label = `${t('tagging.pair.other')}: 2`
     await compare().find(`button[aria-label="${label}"]`).trigger('click')
     await flushPromises()
     const tracks = [...document.querySelectorAll<HTMLElement>('[role="listbox"] .v-list-item')]
@@ -579,16 +581,6 @@ describe('matching', () => {
 })
 
 describe('a song that is not to stay', () => {
-  const menuOf = async (at: number) => {
-    await wrapper.findAll('button.tag-compare-row__track')[at]!.trigger('click')
-    await flushPromises()
-  }
-  const fromMenu = async (text: string) => {
-    ;[...document.querySelectorAll<HTMLElement>('.v-list-item')]
-      .find((item) => item.textContent?.trim() === text)!
-      .click()
-    await flushPromises()
-  }
   const shown = () =>
     compare()
       .props('files')
@@ -606,8 +598,7 @@ describe('a song that is not to stay', () => {
   it('goes to the trash, and its track is free for another', async () => {
     const asked = vi.fn()
     emitter.on('deleteSongs', asked)
-    await menuOf(0)
-    await fromMenu(t('tagging.single.toTrash'))
+    await click(t('tagging.single.toTrash'))
     emitter.off('deleteSongs', asked)
     expect(asked).toHaveBeenCalledWith({ songs: ['a'], name: '1' })
     // It is there until it is deleted.
@@ -620,12 +611,17 @@ describe('a song that is not to stay', () => {
   })
 
   it('loses its tags only after a question, and is none of the album then', async () => {
-    await menuOf(0)
-    await fromMenu(t('tagging.single.toClear'))
+    // The question has a button of the same name.
+    const clear = () =>
+      compare()
+        .findAll('button')
+        .find((b) => b.text() === t('tagging.single.toClear'))!
+        .trigger('click')
+    await clear()
     await click(t('common.cancel'))
     expect(assignSongs).not.toHaveBeenCalled()
-    await menuOf(0)
-    await fromMenu(t('tagging.single.toClear'))
+    await clear()
+    await flushPromises()
     await click(t('tagging.single.toClear'))
     expect(vi.mocked(assignSongs).mock.calls[0]![0]).toMatchObject({
       files: [{ id: 'a' }],
@@ -640,8 +636,7 @@ describe('a song that is not to stay', () => {
       dropped: [],
       failed: { a: new NotWritten('', '') },
     })
-    await menuOf(0)
-    await fromMenu(t('tagging.single.toClear'))
+    await click(t('tagging.single.toClear'))
     await click(t('tagging.single.toClear'))
     expect(shown()).toEqual(['a', 'b'])
     expect(wrapper.text()).toContain(t('tagging.lostTrack'))

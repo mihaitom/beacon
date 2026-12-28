@@ -121,7 +121,11 @@ export default {
   position: sticky;
   /* A page that scrolls by itself begins below the bar: it sets its own. */
   top: var(--list-detail-top, calc(var(--v-layout-top, 0px) + 12px));
-  max-height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px) - 96px);
+  /* Nor does one that has a head and a foot of its own go by the window. */
+  max-height: var(
+    --list-detail-height,
+    calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px) - 96px)
+  );
   overflow-y: auto;
   outline: none;
   scroll-margin: var(--list-detail-top, calc(var(--v-layout-top, 0px) + 12px)) 0 80px;

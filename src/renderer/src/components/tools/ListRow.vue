@@ -5,6 +5,7 @@
       'list-row--current': current || (pickable && picked),
       'list-row--opens': clickable,
       'list-row--pickable': pickable,
+      'list-row--muted': muted,
     }"
   >
     <span class="list-row__cover">
@@ -21,15 +22,19 @@
         @keydown.space="hear"
       >
         <name-and-artist :name="name" :artist="artist" />
-        <span v-if="line" class="text-body-small text-medium-emphasis">{{ line }}</span>
-        <span
-          v-if="refusal || state"
-          class="text-body-small"
-          :class="`text-${refusal ? 'error' : tone || (chosen ? 'primary' : 'medium-emphasis')}`"
-          :role="refusal ? 'alert' : undefined"
-        >
-          {{ refusal || state }}
+        <span v-if="line" class="text-body-small text-medium-emphasis list-row__line">
+          {{ line }}
         </span>
+        <slot name="state">
+          <span
+            v-if="refusal || state"
+            class="text-body-small"
+            :class="`text-${refusal ? 'error' : tone || (chosen ? 'primary' : 'medium-emphasis')}`"
+            :role="refusal ? 'alert' : undefined"
+          >
+            {{ refusal || state }}
+          </span>
+        </slot>
       </component>
       <slot />
     </div>
@@ -46,7 +51,7 @@
       :model-value="ticked"
       :indeterminate="partly"
       :disabled="locked"
-      :aria-label="$t('importing.pick', { name })"
+      :aria-label="tickLabel || $t('importing.pick', { name })"
       color="primary"
       density="compact"
       class="list-row__tick"
@@ -94,6 +99,11 @@ export default {
     tickable: { type: Boolean, default: false },
     ticked: { type: Boolean, default: false },
     partly: { type: Boolean, default: false },
+    /** What the tick does, where that is more than picking the entry. */
+    tickLabel: { type: String, default: '' },
+    /** Nothing is done to it, or there is no file: what the row says about
+     * that stays as clear as the others, and so does its tick. */
+    muted: { type: Boolean, default: false },
     /** It cannot be ticked or picked. */
     locked: { type: Boolean, default: false },
   },
@@ -160,6 +170,12 @@ export default {
   border-radius: 4px;
   background: rgba(var(--v-theme-on-surface), 0.06);
   color: rgba(var(--v-theme-on-surface), 0.35);
+}
+
+.list-row--muted .list-row__cover,
+.list-row--muted .name-and-artist,
+.list-row--muted .list-row__line {
+  opacity: 0.55;
 }
 
 .list-row__middle {

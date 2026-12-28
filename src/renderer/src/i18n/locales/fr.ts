@@ -1059,7 +1059,6 @@ export default {
       thereToo: 'Déjà dans l’album, il y sera ensuite en double : {file}',
       soundsLike: 'Ressemble à : {song}',
       soundsRather: 'Ressemble plutôt à : {song}',
-      soundMore: '+{n} autre | +{n} autres',
       soundSongs: 'AcoustID classe sous ce son',
       soundEntries: '{n} entrée | {n} entrées',
       soundSongsHint:
@@ -1075,7 +1074,8 @@ export default {
       showMissing: 'Afficher le morceau manquant | Afficher les {n} morceaux manquants',
     },
     pair: {
-      choose: 'Choisir la piste pour {title}',
+      other: 'Autre piste',
+      assign: 'Attribuer une piste',
       none: 'Aucune piste correspondante sur cette édition',
       given: 'Piste déjà attribuée à {file}',
       taken: 'Actuellement : {file}',

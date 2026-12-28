@@ -1075,7 +1075,6 @@ export default {
       thereToo: 'Schon im Album, danach doppelt: {file}',
       soundsLike: 'Klingt nach: {song}',
       soundsRather: 'Klingt eher nach: {song}',
-      soundMore: '+{n} weiterer | +{n} weitere',
       soundSongs: 'AcoustID führt unter diesem Klang',
       soundEntries: '{n} Eintrag | {n} Einträge',
       soundSongsHint:
@@ -1091,7 +1090,8 @@ export default {
       showMissing: 'Den fehlenden Song zeigen | Die {n} fehlenden Songs zeigen',
     },
     pair: {
-      choose: 'Titel für {title} wählen',
+      other: 'Anderer Track',
+      assign: 'Track zuweisen',
       none: 'Kein passender Track auf dieser Ausgabe',
       given: 'Track schon vergeben an {file}',
       taken: 'Zurzeit: {file}',

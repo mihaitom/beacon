@@ -1,29 +1,22 @@
 <template>
-  <p v-if="text" class="text-body-small sound-says" :class="look.colour">
-    <v-icon v-if="look.icon" :icon="look.icon" size="14" class="sound-says__icon" />
-    <span>
-      {{ text }}
-      <v-menu v-if="filed.length > 1" location="bottom start" max-width="420">
-        <template #activator="{ props: menu }">
-          <button v-bind="menu" type="button" class="sound-says__more">
-            {{ $t('tagging.fit.soundMore', { n: $n(filed.length - 1) }, filed.length - 1) }}
-          </button>
-        </template>
-        <v-card class="sound-says__songs">
-          <p class="eyebrow-label">{{ $t('tagging.fit.soundSongs') }}</p>
-          <ul class="sound-says__list">
-            <li v-for="{ song, entries } in filed" :key="song" class="text-body-medium">
-              <span>{{ song }}</span>
-              <span class="text-body-small text-medium-emphasis sound-says__entries">
-                {{ $t('tagging.fit.soundEntries', { n: $n(entries) }, entries) }}
-              </span>
-            </li>
-          </ul>
-          <p class="text-body-small text-medium-emphasis">{{ $t('tagging.fit.soundSongsHint') }}</p>
-        </v-card>
-      </v-menu>
-    </span>
-  </p>
+  <div v-if="text" class="sound-says">
+    <p class="text-body-small sound-says__song" :class="look.colour">
+      <v-icon v-if="look.icon" :icon="look.icon" size="14" class="sound-says__icon" />
+      <span>{{ text }}</span>
+    </p>
+    <div v-if="filed.length > 1" class="sound-says__filed">
+      <p class="text-body-small text-medium-emphasis">{{ $t('tagging.fit.soundSongs') }}</p>
+      <ul class="sound-says__list">
+        <li v-for="{ song: one, entries } in filed" :key="one" class="text-body-medium">
+          <span>{{ one }}</span>
+          <span class="text-body-small text-medium-emphasis sound-says__entries">
+            {{ $t('tagging.fit.soundEntries', { n: $n(entries) }, entries) }}
+          </span>
+        </li>
+      </ul>
+      <p class="text-body-small text-medium-emphasis">{{ $t('tagging.fit.soundSongsHint') }}</p>
+    </div>
+  </div>
 </template>
 
 <script lang="ts">
@@ -71,9 +64,12 @@ export default {
 
 <style scoped>
 .sound-says {
+  overflow-wrap: anywhere;
+}
+
+.sound-says__song {
   display: flex;
   gap: 4px;
-  overflow-wrap: anywhere;
 }
 
 .sound-says__icon {
@@ -81,36 +77,17 @@ export default {
   margin-top: 2px;
 }
 
-.sound-says__more {
-  appearance: none;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.sound-says__more:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 1px;
-}
-
-.sound-says__songs {
+.sound-says__filed {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .sound-says__list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;

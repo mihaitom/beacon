@@ -272,6 +272,24 @@ describe('replacing what the library has', () => {
     expect(sent()).toMatchObject({ files: ['a', 'b', 'e'], replace: { a: 'old-a', b: 'old-b' } })
   })
 
+  it('says in the list which songs are there, and what becomes of them', async () => {
+    answer([
+      file('a', { there: [there({ id: 'old-a', quality: 'better' })] }),
+      file('b', { there: [there({ id: 'old-b', damaged: true })] }),
+      file('c', { there: [there({ id: 'old-c' })] }),
+      file('d'),
+    ])
+    await toReview()
+    const rows = () => wrapper.findAll('[role="listitem"]').map((row) => row.text())
+    const [better, damaged, same, fresh] = rows()
+    expect(better).toContain(t('importing.bench.quality.better'))
+    expect(damaged).toContain(t('importing.bench.damaged'))
+    expect(same).toContain(t('importing.bench.there'))
+    expect(fresh).not.toContain(t('importing.bench.there'))
+    await click(replaceAll(2))
+    expect(rows()[0]).toContain(t('importing.bench.replace'))
+  })
+
   it('replaces nothing by itself', async () => {
     answer([file('a', { there: [there({ quality: 'better' })] }), file('b')])
     await toReview()
@@ -301,8 +319,11 @@ describe('replacing what the library has', () => {
       answer([file('a', { there: [there({ checking: true })] }), other])
       await toReview()
       expect(document.body.textContent).toContain(t('importing.bench.listening'))
+      const rows = wrapper.findAll('[data-list-row]')
+      await rows[1]!.trigger('click')
       tickReplace().click()
       await flushPromises()
+      await rows[0]!.trigger('click')
       answer([file('a', { there: [there({ damaged: true })] }), other])
       await vi.advanceTimersByTimeAsync(3000)
       expect(document.body.textContent).toContain(t('importing.bench.damaged'))

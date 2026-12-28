@@ -260,6 +260,13 @@ export function valueText(values: readonly string[] = []): string {
   return values.join('; ')
 }
 
+/** A song's artist where that is not the album's, whose page says it once: in
+ * every row it would only take the place of the titles. */
+export function ownArtist({ fields }: TagFile, album = ''): string {
+  const artist = valueText(fields.artist)
+  return [album, valueText(fields.albumartist)].includes(artist) ? '' : artist
+}
+
 /** The edits with one more: typing the old value back undoes it. Compared
  * to the letter, or a space typed between two words would vanish. */
 export function withEdit(

@@ -14,7 +14,10 @@ function says(songs: (typeof song)[], verdict?: SoundVerdict) {
     props: { sound: { id: 'x', sure: true, songs }, verdict },
     global: { plugins: [createVuetify(), i18n] },
   })
-  const colour = wrapper.classes().find((name) => /^text-(error|success|warning|medium)/.test(name))
+  const colour = wrapper
+    .get('.sound-says__song')
+    .classes()
+    .find((name) => /^text-(error|success|warning|medium)/.test(name))
   return { text: wrapper.text(), colour }
 }
 

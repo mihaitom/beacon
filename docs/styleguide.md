@@ -330,7 +330,8 @@ artist beside it in the same size (`NameAndArtist.vue`, also the heading of a
 detail), a line of
 details and a line for what is special about it, and a tick at the end where an
 entry can be left out. It has no arrow and no buttons: a click shows the
-detail, and what can be done is there. Deciding about one goes on to the next
+detail, and what can be done is there. One nothing is done to is `muted`, but
+not its tick and what the row says about it. Deciding about one goes on to the next
 undecided one. Arrow keys go through the list, space plays; what a detail has to
 load waits until an entry is settled on (`settled.ts`). Sorting an artist's songs
 (`views/SortArtistView.vue`), the matches of many albums, the import, the
@@ -390,8 +391,8 @@ group has one filled button that acts on all of it or on what is ticked, and
 says how many that is. A row says in a few words what sets the album apart
 ("8 new, 4 already there"); beside the list are the reasons one by one, the
 tracks of the album it joins, and the way to its page. On that page a
-song the library has says under its row how the two files compare, with a tick
-to replace the old one; what Beacon suggests is in `primary`, never ticked by
+song the library has says so in its row, and beside the list how the two files
+compare, with a tick to replace the old one; what Beacon suggests is in `primary`, never ticked by
 itself.
 
 A list for acting on many albums is `components/tools/AlbumWorklist.vue` with
@@ -406,8 +407,16 @@ The page an album's tags are edited on (`components/tagging/TagBench.vue`, for
 an album of the library and for one in the import folder alike) is a
 workbench. The editions stay on the left, as cards of one height with the cover
 filling it; what does not fit on a line is cut and said on hover. On the right
-comes first whether it is the album at all, in a sentence and in numbers, then
-the files beside the edition's songs; what would change is folded to a line.
+comes first whether it is the album at all, in a sentence and in numbers; what
+would change is folded to a line. Then come the edition's songs disc by disc, as
+a list with one of them beside it (`TagCompare.vue`, `EntryList.vue`): a row says
+which track a file was taken for and whether it is that song, a missing one is
+muted and has nothing to play, and files without a track are groups of their own
+below. The detail (`TagCompareDetail.vue`) has the file and the track beside each
+other, another track for it, what it sounds like, what is written into it, and
+the ways to clear or delete it. What was typed by hand is looked over in the same
+kind of list (`TagReview.vue`). The artist stands in a row only where it is not
+the album's (`ownArtist`).
 Where it is narrow the editions are a strip above. Each side scrolls on
 its own, and there is one bar of buttons at the foot that stays in reach. The new
 cover lights the top of the page, blurred and faint enough for text to stay on
