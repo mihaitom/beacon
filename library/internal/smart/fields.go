@@ -9,6 +9,10 @@ const (
 	boolean
 	// timestamp is Unix milliseconds, or NULL for never.
 	timestamp
+	// date is text as the tags have it, whole or in part ("1969",
+	// "1969-09-26"), compared as text, as on Navidrome: "1969-09-26" is
+	// after "1969", and no date ("") before every other.
+	date
 	// multi is a list per song (genres, credited artists, moods): a rule
 	// holds when one of its values matches, isNot when none does.
 	multi
@@ -39,6 +43,8 @@ var fields = map[string]field{
 	"lyrics":               {kind: text, expr: "s.lyrics", missing: "s.lyrics = ''"},
 	"sorttitle":            {kind: text, expr: "s.sort_title", missing: "s.sort_title = ''"},
 	"sortalbum":            {kind: text, expr: "s.sort_album", missing: "s.sort_album = ''"},
+	"sortartist":           sortName("s.artists"),
+	"sortalbumartist":      sortName("s.album_artists"),
 	"discsubtitle":         {kind: text, expr: "s.disc_subtitle", missing: "s.disc_subtitle = ''"},
 	"filepath":             {kind: text, expr: "s.path"},
 	"filetype":             {kind: text, expr: "s.suffix"},
@@ -67,11 +73,26 @@ var fields = map[string]field{
 	"rgalbumgain": {kind: number, expr: "s.rg_album_gain", missing: "s.rg_album_gain IS NULL"},
 	"rgalbumpeak": {kind: number, expr: "s.rg_album_peak", missing: "s.rg_album_peak IS NULL"},
 
+	"albumduration":  {kind: number, expr: "al.duration"},
+	"albumsongcount": {kind: number, expr: "al.song_count"},
+	"albumsize":      {kind: number, expr: "al.size"},
+
+	"date":         {kind: date, expr: "s.date"},
+	"originaldate": {kind: date, expr: "s.original_date"},
+	"releasedate":  {kind: date, expr: "s.release_date"},
+
+	// Naming it lets the rules see missing songs (Criteria.NamesMissing).
+	"missing":     {kind: boolean, expr: "(s.missing != 0)"},
 	"compilation": {kind: boolean, expr: "(s.compilation != 0)"},
 	"hascoverart": {kind: boolean, expr: "(COALESCE(al.cover_version, '') != '')"},
 
 	"dateadded":    {kind: timestamp, expr: "(s.created_at * 1000)"},
 	"datemodified": {kind: timestamp, expr: "(s.mtime * 1000)"},
+
+	"albumdateadded": {kind: timestamp, expr: "(al.created_at * 1000)"},
+	// When its newest file was changed; al.updated_at is when a scan last
+	// wrote the album.
+	"albumdatemodified": {kind: timestamp, expr: "(SELECT max(m.mtime) * 1000 FROM song m WHERE m.album_id = s.album_id AND s.album_id != '' AND m.missing = 0)"},
 
 	// The owner's marks and plays. Ratings and counts read 0 where there
 	// are none, as Navidrome's defaults; dates stay NULL.
@@ -98,15 +119,28 @@ var fields = map[string]field{
 		sort: "s.artist"},
 	"albumartist": {kind: multi, expr: "SELECT a.name AS v FROM album_artist aa JOIN artist a ON a.id = aa.artist_id WHERE aa.album_id = s.album_id",
 		sort: "COALESCE(al.album_artist, s.album_artist)"},
+	// Navidrome has these two and leaves them empty since it credits several
+	// artists to a song; here they are the ids of all of them.
+	"mbz_artist_id": {kind: multi, expr: "SELECT a.mbz_artist_id AS v FROM song_artist sa JOIN artist a ON a.id = sa.artist_id WHERE sa.song_id = s.id AND a.mbz_artist_id != ''",
+		sort: "(SELECT a.mbz_artist_id FROM song_artist sa JOIN artist a ON a.id = sa.artist_id WHERE sa.song_id = s.id ORDER BY sa.position LIMIT 1)"},
+	"mbz_album_artist_id": {kind: multi, expr: "SELECT a.mbz_artist_id AS v FROM album_artist aa JOIN artist a ON a.id = aa.artist_id WHERE aa.album_id = s.album_id AND a.mbz_artist_id != ''",
+		sort: "(SELECT a.mbz_artist_id FROM album_artist aa JOIN artist a ON a.id = aa.artist_id WHERE aa.album_id = s.album_id ORDER BY aa.position LIMIT 1)"},
 	"mood":        {kind: multi, expr: "SELECT value AS v FROM json_each(s.moods)", sort: "s.moods"},
 	"releasetype": {kind: multi, expr: "SELECT value AS v FROM json_each(s.release_types)", sort: "s.release_types"},
 	"recordlabel": {kind: multi, expr: "SELECT value AS v FROM json_each(s.labels)", sort: "s.labels"},
+}
+
+// sortName is the first credit's sort name in a song's list of credits.
+func sortName(credits string) field {
+	expr := "COALESCE(json_extract(" + credits + ", '$[0].sort'), '')"
+	return field{kind: text, expr: expr, missing: expr + " = ''"}
 }
 
 // aliases are Navidrome's other names for a field.
 var aliases = map[string]string{
 	"albumtype":             "releasetype",
 	"label":                 "recordlabel",
+	"recordingdate":         "date",
 	"replaygain_track_gain": "rgtrackgain",
 	"replaygain_track_peak": "rgtrackpeak",
 	"replaygain_album_gain": "rgalbumgain",

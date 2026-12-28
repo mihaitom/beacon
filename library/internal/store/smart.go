@@ -132,6 +132,11 @@ func (s *Store) smartSongs(ctx context.Context, c *smart.Criteria, owner string,
 		return nil, err
 	}
 	in, libArgs := libs.clause("s.library_id")
+	present := `s.missing = 0`
+	if c.NamesMissing() {
+		// Missing ones as Tools > Missing files lists them, none deleted here.
+		present = `(s.missing = 0 OR ` + lostSong + `)`
+	}
 	args := []any{owner, owner, owner}
 	args = append(args, libArgs...)
 	args = append(args, where.Args...)
@@ -141,7 +146,7 @@ func (s *Store) smartSongs(ctx context.Context, c *smart.Criteria, owner string,
 		LEFT JOIN annotation an_al ON an_al.user_id = ? AND an_al.item_type = 'album' AND an_al.item_id = s.album_id
 		LEFT JOIN annotation an_ar ON an_ar.user_id = ? AND an_ar.item_type = 'artist'
 			AND an_ar.item_id = (SELECT sa.artist_id FROM song_artist sa WHERE sa.song_id = s.id ORDER BY sa.position LIMIT 1)
-		WHERE s.missing = 0 AND `+in+` AND (`+where.Where+`)
+		WHERE `+present+` AND `+in+` AND (`+where.Where+`)
 		ORDER BY `+c.OrderBy(), args...)
 	if err != nil {
 		return nil, err
