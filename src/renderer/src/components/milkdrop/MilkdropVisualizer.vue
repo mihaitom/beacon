@@ -63,6 +63,7 @@ import {
   type ZoomText,
   type MilkdropCaption,
 } from '@/services/milkdrop/captions'
+import { LyricPicture, drawsLyrics, showLyric } from '@/services/milkdrop/lyricPicture'
 import { nextStep } from '@/services/milkdrop/pacing'
 import { renderSize } from '@/services/milkdrop/renderSize'
 import { RenderScale } from '@/services/milkdrop/resolution'
@@ -150,6 +151,9 @@ interface Runtime {
   lines: LineLayer
   /** The line being sung, in the picture (see lyricLayer.ts). */
   lyrics: LyricLayer
+  /** The same, for a preset that draws it itself (see lyricPicture.ts). */
+  lyricPicture: LyricPicture
+  drawsLyrics: boolean
   labelIsName: boolean
   /** The song's analysed beat, or the one heard live (see liveBeats.ts). */
   beats: BeatSource
@@ -250,6 +254,8 @@ export default {
         bla: new BlaKeeper(),
         lines: new LineLayer(),
         lyrics: new LyricLayer(),
+        lyricPicture: new LyricPicture(),
+        drawsLyrics: false,
         labelIsName: false,
         beats: new BeatSource(),
         heard: null,
@@ -337,6 +343,8 @@ export default {
     if (this.rt.presetKey) clearStarting(this.rt.presetKey)
     cancelAnimationFrame(this.rt.frame)
     showLines(null)
+    showLyric(null)
+    this.rt.lyricPicture.clear()
     clearTimeout(this.rt.labelTimer)
     clearTimeout(this.rt.preparingTimer)
     this.rt.observer?.disconnect()
@@ -425,6 +433,13 @@ export default {
       )
       showBeat(beat)
       showLines(this.drawLines)
+      const lyric = this.lyric?.() ?? null
+      const canvas = this.rt.canvas
+      showLyric(
+        this.rt.drawsLyrics && canvas
+          ? this.rt.lyricPicture.step(this.rt.visualizer, lyric, now, canvas.height > canvas.width)
+          : null,
+      )
       if (waveform) {
         // Mono: connect decodes one channel. Frames come at ~43/s, so a
         // frame at 60 Hz sometimes draws the same samples twice.
@@ -438,7 +453,7 @@ export default {
       } else {
         this.rt.visualizer.render()
       }
-      this.rt.lyrics.draw(this.rt.visualizer, this.lyric?.() ?? null, now, beat)
+      this.rt.lyrics.draw(this.rt.visualizer, this.rt.drawsLyrics ? null : lyric, now, beat)
       if (this.rt.renderScale?.end(now) != null) this.resize()
       if (this.rt.renderScale?.overloaded) this.giveUp()
       if (this.rt.framesDrawn < STARTED_FRAMES && ++this.rt.framesDrawn === STARTED_FRAMES) {
@@ -505,6 +520,8 @@ export default {
         const known = demanding ? this.knownScale(key) : null
         if (this.rt.renderScale?.presetChanged(demanding, known) != null) this.resize()
         this.rt.presetData = preset
+        this.rt.drawsLyrics = drawsLyrics(preset)
+        this.rt.lyricPicture.clear()
         this.rt.captions = file.captions
         this.rt.caption = null
         this.rt.reportsZoom = file.reportsZoom === true

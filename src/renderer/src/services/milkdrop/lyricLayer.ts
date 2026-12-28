@@ -25,7 +25,7 @@ export interface LyricNow {
 // How fast a line arrives: most of the way there after twice this.
 const ARRIVE_MS = 220
 // A line with nothing after it (a solo the sheet does not mark) goes.
-const MAX_HOLD_MS = 10_000
+export const MAX_HOLD_MS = 10_000
 // How much of the line goes into the preset's image per frame. It adds up
 // over the frames a preset keeps: much more, and bright ones wash out.
 const TRACE = 0.05
@@ -131,29 +131,44 @@ void main() {
   color = vec4(light * word.r + tint * glow * (1.0 - word.r), word.r + shade) * arrived;
 }`
 
+/** The text in rows no wider than `maxWidth`, set in the app's font: at
+ * `size`, or smaller for a long line and for one without spaces to break
+ * at. Leaves the context ready to draw each row around its middle. */
+export function fitRows(
+  context: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  size: number,
+): { rows: string[]; size: number; rowHeight: number } {
+  const family = getComputedStyle(document.body).fontFamily || 'sans-serif'
+  const measure = (part: string) => context.measureText(part).width
+  const lay = () => {
+    context.font = `700 ${size}px ${family}`
+    return balancedRows(text, maxWidth, measure)
+  }
+  let rows = lay()
+  for (let i = 0; i < 12; i++) {
+    if (rows.length <= MAX_ROWS && rows.every((row) => measure(row) <= maxWidth)) break
+    size *= 0.9
+    rows = lay()
+  }
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  return { rows, size, rowHeight: size * 1.2 }
+}
+
 function drawText(canvas: HTMLCanvasElement, text: string, portrait: boolean): boolean {
   const context = canvas.getContext('2d')
   if (!context) return false
   const { width, height } = canvas
-  const family = getComputedStyle(document.body).fontFamily || 'sans-serif'
-  let size = width * (portrait ? 0.085 : 0.052)
-  const setSize = () => (context.font = `700 ${size}px ${family}`)
-  const maxWidth = width * TEXT_WIDTH
-  const measure = (part: string) => context.measureText(part).width
-  setSize()
-  let rows = balancedRows(text, maxWidth, measure)
-  // Smaller for a long line, or for one without spaces to break at.
-  for (let i = 0; i < 12; i++) {
-    if (rows.length <= MAX_ROWS && rows.every((row) => measure(row) <= maxWidth)) break
-    size *= 0.9
-    setSize()
-    rows = balancedRows(text, maxWidth, measure)
-  }
+  const { rows, size, rowHeight } = fitRows(
+    context,
+    text,
+    width * TEXT_WIDTH,
+    width * (portrait ? 0.085 : 0.052),
+  )
   context.clearRect(0, 0, width, height)
-  context.textAlign = 'center'
-  context.textBaseline = 'middle'
   context.lineJoin = 'round'
-  const rowHeight = size * 1.2
   rows.forEach((row, i) => {
     const y = height / 2 + (i - (rows.length - 1) / 2) * rowHeight
     // Presets go from black to white within a beat: the shade keeps the
