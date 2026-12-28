@@ -13,6 +13,8 @@ on:
             - tsconfig*.json
             - env.d.ts
             - vitest.config.ts
+            - scripts/**/*.mjs
+            - scripts/__tests__/**
             - vitest.browser.config.ts
             - package.json
             - pnpm-lock.yaml
@@ -26,6 +28,8 @@ on:
             - tsconfig*.json
             - env.d.ts
             - vitest.config.ts
+            - scripts/**/*.mjs
+            - scripts/__tests__/**
             - vitest.browser.config.ts
             - package.json
             - pnpm-lock.yaml

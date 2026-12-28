@@ -47,7 +47,7 @@ has_changes() {
 # report their own verdict.
 pids=""
 
-if has_changes '^(src/|tsconfig.*\.json|env\.d\.ts|vitest\.config\.ts|vitest\.browser\.config\.ts)'; then
+if has_changes '^(src/|tsconfig.*\.json|env\.d\.ts|vitest\.config\.ts|vitest\.browser\.config\.ts|scripts/(.*\.mjs|__tests__/))'; then
   # One after the other: each takes every core it can get, and the type-check
   # beside them saved nothing (measured 2026-12-22).
   (
@@ -56,7 +56,7 @@ if has_changes '^(src/|tsconfig.*\.json|env\.d\.ts|vitest\.config\.ts|vitest\.br
     if has_changes '^(src/|tsconfig.*\.json|env\.d\.ts)'; then
       run "type-check" "pnpm type-check"
     fi
-    if has_changes '^(src/renderer/|vitest\.config\.ts|vitest\.browser\.config\.ts)'; then
+    if has_changes '^(src/renderer/|vitest\.config\.ts|vitest\.browser\.config\.ts|scripts/(.*\.mjs|__tests__/))'; then
       run "Vue unit tests" "pnpm test:unit"
       run "browser layout tests" "pnpm test:layout"
     fi
