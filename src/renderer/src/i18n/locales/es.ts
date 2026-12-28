@@ -957,7 +957,14 @@ export default {
       open: 'Elige una opción',
       keep: 'Se queda como está',
       clear: 'Se quitan el título, el artista, el álbum y la portada',
-      groups: { clear: 'Claras', there: 'Repetidas', open: 'Por elegir' },
+      groups: {
+        clear: 'Claras',
+        there: 'Repetidas',
+        open: 'Por elegir',
+        none: 'Sin álbum encontrado',
+      },
+      noneHint:
+        'No se conoce ningún álbum de estas canciones, a menudo porque solo se publicaron sueltas. Se quedan como están. Puedes buscar tú mismo un álbum para cada una.',
       gathered: '{done} de {total}',
       keepWhich: 'Tienes esta canción {n} veces. ¿Qué archivo debe quedarse?',
       noneRight:

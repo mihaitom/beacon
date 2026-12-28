@@ -939,7 +939,14 @@ export default {
       open: 'Please choose',
       keep: 'Stays as it is',
       clear: 'Title, artist, album and cover are removed',
-      groups: { clear: 'Clear', there: 'There more than once', open: 'Please choose' },
+      groups: {
+        clear: 'Clear',
+        there: 'There more than once',
+        open: 'Please choose',
+        none: 'No album found',
+      },
+      noneHint:
+        'No album is known for these songs, often because they were only released on their own. They stay as they are. You can search for an album yourself for each of them.',
       gathered: '{done} of {total}',
       keepWhich: 'You have this song {n} times. Which file should stay?',
       noneRight: 'None is sure to have the right tags, so choose the album too.',

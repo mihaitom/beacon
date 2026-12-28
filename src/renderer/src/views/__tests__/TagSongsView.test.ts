@@ -449,6 +449,17 @@ describe('TagSongsView', () => {
       expect(chooseForSound).not.toHaveBeenCalled()
     })
 
+    it('shows those no album is known for apart, so that none seems to be missing', async () => {
+      found({ a: { clear: true, songs: [songOf([optionOf('r1')])] } })
+      await open('', false, true)
+      const chip = wrapper
+        .findAllComponents({ name: 'VChip' })
+        .find((one) => one.text().includes(t('tagging.single.groups.none')))!
+      expect(chip.text()).toContain('2')
+      await chip.trigger('click')
+      expect(ids()).toEqual(['b', 'c'])
+    })
+
     it('puts an album aside that has no songs left, and says when none has', async () => {
       there = {}
       await open('', false, true)
