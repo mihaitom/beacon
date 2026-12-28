@@ -32,6 +32,8 @@ declare module 'butterchurn' {
     setRendererSize(width: number, height: number, opts?: { pixelRatio?: number }): void
     /** Without `audioLevels` it reads the connected audio node itself. */
     render(opts?: {
+      /** Seconds since the last frame; measured when left out. */
+      elapsedTime?: number
       audioLevels?: {
         timeByteArray: Uint8Array
         timeByteArrayL: Uint8Array

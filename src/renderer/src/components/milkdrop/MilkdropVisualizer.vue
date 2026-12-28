@@ -53,6 +53,7 @@ import {
 import { ORBIT_LENGTH, ORBIT_SAMPLER, orbitsFor } from '@/services/milkdrop/orbits'
 import { BlaKeeper } from '@/services/milkdrop/bla'
 import { LineLayer, showLines } from '@/services/milkdrop/lineLayer'
+import { LyricLayer, type LyricNow } from '@/services/milkdrop/lyricLayer'
 import { PictureFade, type FadePicture } from '@/services/milkdrop/pictureFade'
 import { i18n } from '@/i18n'
 import {
@@ -147,6 +148,8 @@ interface Runtime {
   bla: BlaKeeper
   /** Lines a preset draws in its shader (see lineLayer.ts). */
   lines: LineLayer
+  /** The line being sung, in the picture (see lyricLayer.ts). */
+  lyrics: LyricLayer
   labelIsName: boolean
   /** The song's analysed beat, or the one heard live (see liveBeats.ts). */
   beats: BeatSource
@@ -199,6 +202,11 @@ export default {
       type: Function as PropType<(() => BeatNow | null) | null>,
       default: null,
     },
+    /** The line being sung, read every frame; null for none. */
+    lyric: {
+      type: Function as PropType<(() => LyricNow | null) | null>,
+      default: null,
+    },
   },
   emits: {
     /** `key` is more than this device can draw; it is remembered as such
@@ -241,6 +249,7 @@ export default {
         renderScale: null,
         bla: new BlaKeeper(),
         lines: new LineLayer(),
+        lyrics: new LyricLayer(),
         labelIsName: false,
         beats: new BeatSource(),
         heard: null,
@@ -334,6 +343,7 @@ export default {
     if (this.rt.visualizer && this.rt.analyser) {
       this.rt.visualizer.disconnectAudio(this.rt.analyser)
     }
+    this.rt.lyrics.clear()
     // Kept, with every preset it compiled, for the next time Milkdrop
     // shows; parking hands back the GPU memory it draws into.
     if (this.rt.visualizer && this.rt.canvas && this.rt.audio) {
@@ -407,14 +417,13 @@ export default {
       if (!this.playing && this.ready) return
       this.rt.renderScale?.begin()
       const waveform = this.waveform ? (this.waveform() ?? SILENCE) : null
-      showBeat(
-        this.rt.beats.at(
-          this.beat?.() ?? null,
-          now,
-          this.newSamples(waveform),
-          this.rt.analyser?.context.sampleRate ?? CAST_SAMPLE_RATE,
-        ),
+      const beat = this.rt.beats.at(
+        this.beat?.() ?? null,
+        now,
+        this.newSamples(waveform),
+        this.rt.analyser?.context.sampleRate ?? CAST_SAMPLE_RATE,
       )
+      showBeat(beat)
       showLines(this.drawLines)
       if (waveform) {
         // Mono: connect decodes one channel. Frames come at ~43/s, so a
@@ -429,6 +438,7 @@ export default {
       } else {
         this.rt.visualizer.render()
       }
+      this.rt.lyrics.draw(this.rt.visualizer, this.lyric?.() ?? null, now, beat)
       if (this.rt.renderScale?.end(now) != null) this.resize()
       if (this.rt.renderScale?.overloaded) this.giveUp()
       if (this.rt.framesDrawn < STARTED_FRAMES && ++this.rt.framesDrawn === STARTED_FRAMES) {

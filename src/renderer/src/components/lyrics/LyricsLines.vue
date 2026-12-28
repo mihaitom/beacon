@@ -51,6 +51,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import { activeLineIndex } from '@/services/lyrics/activeLine'
 import type { LyricLine } from '@/services/lyrics/parseLrc'
 
 /** The lines themselves: the status message, the plain text, or the synced
@@ -122,17 +123,8 @@ export default {
       if (!this.interactive) return undefined
       return this.calibrating ? this.$t('lyrics.calibrateHere') : this.$t('lyrics.seekHere')
     },
-    // Index of the last line whose timestamp has passed — lines are always
-    // time-sorted ascending (see services/lyrics/parseLrc.ts), so this is
-    // "how far into the list has playback gotten."
     activeIndex(): number {
-      if (!this.synced) return -1
-      let index = -1
-      for (let i = 0; i < this.lines.length; i++) {
-        if (this.lines[i]!.time > this.position) break
-        index = i
-      }
-      return index
+      return this.synced ? activeLineIndex(this.lines, this.position) : -1
     },
   },
   watch: {

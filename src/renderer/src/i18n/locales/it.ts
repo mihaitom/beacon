@@ -1750,6 +1750,9 @@ export default {
     poolHint: 'Sceglie tra il {n} preset selezionato. | Sceglie tra i {n} preset selezionati.',
     poolEmptyHint:
       'Sceglie tra tutti i preset. Selezionane alcuni qui sotto per scegliere solo tra quelli.',
+    lyrics: 'Mostra il testo nell’immagine',
+    lyricsHint:
+      'Riga per riga, per i brani con testo sincronizzato e finché il pannello del testo è chiuso.',
     presetsTitle: 'Preset',
     presetsHint:
       'Fai clic su un nome per mostrarlo subito. Quelli selezionati sono il gruppo da cui sceglie il cambio automatico.',

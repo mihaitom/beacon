@@ -1760,6 +1760,9 @@ export default {
     poolHint: 'Choisit parmi le {n} preset coché. | Choisit parmi les {n} presets cochés.',
     poolEmptyHint:
       'Choisit parmi tous les presets. Cochez-en ci-dessous pour ne choisir que parmi ceux-là.',
+    lyrics: 'Afficher les paroles dans l’image',
+    lyricsHint:
+      'Ligne par ligne, pour les titres aux paroles synchronisées et tant que le panneau des paroles est fermé.',
     presetsTitle: 'Presets',
     presetsHint:
       'Cliquez sur un nom pour l’afficher tout de suite. Les presets cochés forment la sélection du changement automatique.',
