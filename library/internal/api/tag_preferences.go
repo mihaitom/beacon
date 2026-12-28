@@ -11,10 +11,11 @@ import (
 // settingTagPreferences holds the TagPreferences as JSON.
 const settingTagPreferences = "tag_preferences"
 
-// releaseTypes are MusicBrainz' primary and secondary types, in its spelling.
+// releaseTypes are MusicBrainz' primary and secondary types, in its spelling,
+// and Best-of: a compilation of one artist's songs, told apart by connect.
 var releaseTypes = []string{
 	"Album", "Single", "EP", "Broadcast", "Other",
-	"Compilation", "Soundtrack", "Spokenword", "Interview", "Audiobook", "Audio drama", "Live",
+	"Compilation", "Best-of", "Soundtrack", "Spokenword", "Interview", "Audiobook", "Audio drama", "Live",
 	"Remix", "DJ-mix", "Mixtape/Street", "Demo", "Field recording",
 }
 

@@ -343,6 +343,7 @@ export default {
     // MusicBrainz's release types, as the server sends them (lower-case;
     // 'dj-mix' looked up as djmix).
     releaseTypes: {
+      bestof: 'Best-of',
       album: 'Album',
       single: 'Single',
       ep: 'EP',
@@ -1899,7 +1900,7 @@ export default {
     },
     tagPreferences: {
       title: 'Preferred editions',
-      hint: 'When a match with MusicBrainz finds several editions that fit equally well, these come first. Unwanted types move down but stay in the list.',
+      hint: 'When a match with MusicBrainz finds several editions that fit equally well, these come first. Unwanted types move down but stay in the list. "Best-of" means compilations of a single artist. Not listed, they count as compilations, and as albums when an artist is sorted.',
       countries: 'Preferred countries',
       types: 'Preferred types',
       avoidTypes: 'Unwanted types',
@@ -3627,9 +3628,11 @@ export default {
         equal: 'Only complete albums',
         gather: 'Gather on compilations',
         dissolveHint:
-          'Songs move from samplers of various artists to albums, EPs and singles of their own. A best-of of the artist counts as an album.',
+          'Songs move from samplers of various artists to albums, EPs and singles of their own.',
         equalHint: 'Songs only move where they complete an album some songs of are there.',
         gatherHint: 'Scattered songs gather on as few compilations as possible.',
+        bestOfAlbum: 'A best-of of the artist counts as an album.',
+        bestOfListed: 'A best-of of the artist goes by its place in the settings.',
       },
       ask: {
         take: 'Move {n} songs anyway?',

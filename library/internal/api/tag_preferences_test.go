@@ -23,8 +23,8 @@ func TestTagPreferences(t *testing.T) {
 		t.Errorf("at first %+v", got.TagPreferences)
 	}
 
-	want := TagPreferences{Types: []string{"EP", "Album"}, AvoidTypes: []string{"Mixtape/Street"}, Countries: []string{"XE", "DE"}}
-	body := `{"tagPreferences": {"types": ["EP", "Album"], "avoidTypes": ["Mixtape/Street"], "countries": ["XE", "DE"]}}`
+	want := TagPreferences{Types: []string{"EP", "Album", "Best-of"}, AvoidTypes: []string{"Mixtape/Street"}, Countries: []string{"XE", "DE"}}
+	body := `{"tagPreferences": {"types": ["EP", "Album", "Best-of"], "avoidTypes": ["Mixtape/Street"], "countries": ["XE", "DE"]}}`
 	if _, got := as[Settings](e, http.MethodPatch, "/settings", admin, adminPw, body); !reflect.DeepEqual(got.TagPreferences, want) || !got.ExternalInfo {
 		t.Errorf("answered %+v", got)
 	}

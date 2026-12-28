@@ -89,7 +89,7 @@ def _option(recording: dict, release: dict, track: dict) -> dict:
 def kind_rank(release: dict, preferences: Preferences) -> tuple:
     """How far back an album's kind puts it: by the library's settings, and
     where those say nothing, the artist's own album before a compilation."""
-    types = mb_release.types_of(release)
+    types = preferences.types_of(release)
     wanted = preferences.types
     # What sets it apart says more than being an album: a compilation is one too.
     said = [t for t in types[1:] if t in wanted] or [t for t in types[:1] if t in wanted]

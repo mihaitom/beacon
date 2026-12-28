@@ -746,6 +746,9 @@ sorted apart.
   2026-12-27): compilations avoided means samplers of various artists. It comes
   right after the other albums, before EPs and singles (`_Sorting.kind`). Only
   for sorting; a search for one album still goes by MusicBrainz' types.
+- "Best-of" can be listed among the preferred or unwanted types for itself
+  (2026-12-28), and is a kind of its own then, in sorting and in searches
+  (`Preferences.types_of`).
 - Everything anew starts a second edition of an album that is there only as the
   last resort, after best-ofs and singles (2026-12-27): a second file of a song
   otherwise made two albums of one name. An edition at least half there is one

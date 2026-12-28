@@ -349,6 +349,7 @@ export default {
     // MusicBrainz's release types, as the server sends them (lower-case;
     // 'dj-mix' looked up as djmix).
     releaseTypes: {
+      bestof: 'Grandes éxitos',
       album: 'Álbum',
       single: 'Sencillo',
       ep: 'EP',
@@ -1931,7 +1932,7 @@ export default {
     },
     tagPreferences: {
       title: 'Ediciones preferidas',
-      hint: 'Si la comparación con MusicBrainz encuentra varias ediciones que encajan igual de bien, estas van primero. Los tipos no deseados bajan, pero siguen en la lista.',
+      hint: 'Si la comparación con MusicBrainz encuentra varias ediciones que encajan igual de bien, estas van primero. Los tipos no deseados bajan, pero siguen en la lista. «Grandes éxitos» son las recopilaciones de un solo artista. Si no figuran, cuentan como recopilaciones, y como álbumes al ordenar un artista.',
       countries: 'Países preferidos',
       types: 'Tipos preferidos',
       avoidTypes: 'Tipos no deseados',
@@ -3684,10 +3685,12 @@ export default {
         equal: 'Solo completar álbumes',
         gather: 'Reunir en recopilaciones',
         dissolveHint:
-          'Las canciones pasan de las recopilaciones de varios artistas a los álbumes, EP y sencillos de sus artistas. Un grandes éxitos del artista cuenta como álbum.',
+          'Las canciones pasan de las recopilaciones de varios artistas a los álbumes, EP y sencillos de sus artistas.',
         equalHint: 'Las canciones solo se mueven si completan un álbum del que ya hay canciones.',
         gatherHint:
           'Las canciones dispersas se reúnen en la menor cantidad posible de recopilaciones.',
+        bestOfAlbum: 'Un grandes éxitos del artista cuenta como álbum.',
+        bestOfListed: 'Un grandes éxitos del artista sigue su lugar en los ajustes.',
       },
       ask: {
         take: '¿Mover {n} canciones de todos modos?',

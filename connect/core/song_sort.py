@@ -30,7 +30,7 @@ from core import (
     song_names,
     song_sound,
 )
-from core.tag_match import Preferences
+from core.tag_match import Preferences, is_best_of
 
 _COMPILATION = "Compilation"
 # Songs asked about by name in one question. In their length hardly any has
@@ -176,11 +176,6 @@ def _by_its_artist(recording: dict, release: dict) -> bool:
 def is_compilation(release: dict) -> bool:
     """Not all samplers of various artists are filed as one."""
     return _COMPILATION in mb_release.types_of(release) or mb_release.is_various(release)
-
-
-def _is_best_of(release: dict) -> bool:
-    """A compilation of one artist's songs."""
-    return is_compilation(release) and not mb_release.is_various(release)
 
 
 def _is_single(release: dict) -> bool:
@@ -694,15 +689,21 @@ class _Sorting:
 
     def is_compilation(self, release: dict) -> bool:
         """Where compilations are avoided, that means samplers of various
-        artists: a best-of is an album of its artist's."""
-        if self.mode is Compilations.DISSOLVE and _is_best_of(release):
+        artists: a best-of is an album of its artist's. One listed for itself
+        is a kind of its own."""
+        own = self.mode is Compilations.DISSOLVE or self.preferences.names_best_of
+        if own and is_best_of(release):
             return False
         return is_compilation(release)
 
     def kind(self, release: dict) -> tuple:
         """How far back its kind puts it, see kind_rank(). A best-of comes
-        right after the other albums."""
-        best_of = _is_best_of(release) and not self.is_compilation(release)
+        right after the other albums, unless the settings list it."""
+        best_of = (
+            self.mode is Compilations.DISSOLVE
+            and not self.preferences.names_best_of
+            and is_best_of(release)
+        )
         if best_of:
             group = release["release-group"]
             types = [t for t in group.get("secondary-types") or [] if t != _COMPILATION]

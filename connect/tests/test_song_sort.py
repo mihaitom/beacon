@@ -398,6 +398,30 @@ def test_a_best_of_is_an_album_of_its_artists(fresh):
     assert out(single(4), sampler(1), there={1: 3}) == "best"
 
 
+@pytest.mark.parametrize("mode", list(Compilations))
+@pytest.mark.parametrize("fresh", [False, True])
+def test_a_best_of_listed_for_itself_comes_where_it_is_put(fresh, mode):
+    def out(types, *releases, avoid=("Compilation",), there=None):
+        songs = {1: (int(releases[0]["id"][:8]), list(releases))}
+        wanted = Preferences(types=types, avoid_types=avoid)
+        return sorted_out(songs, there or {}, mode, wanted, fresh=fresh)[1]
+
+    last, first = ("Album", "Single", "Best-of"), ("Best-of", "Album", "Single")
+    assert out(last, single(4), best_of(2), there={2: 3}) == "best"
+    assert out(last, single(4), album(5), there={5: 3}) == uid(5)
+    assert out(first, single(4), best_of(2), there={2: 3}) == uid(2)
+    # Avoided for itself, whatever is said about compilations.
+    none = ("Compilation", "Best-of")
+    assert out(("Album",), single(4), best_of(2), avoid=none, there={2: 3}) == "best"
+
+
+def test_a_best_of_is_not_taken_apart_for_singles_that_come_first():
+    wanted = Preferences(types=("Album", "Single", "Best-of"), avoid_types=("Compilation",))
+    whole = best_of(9, of=4)
+    songs = {n: (9, [track(whole, n), track(single(n), n)]) for n in range(1, 5)}
+    assert set(sorted_out(songs, {}, preferences=wanted, fresh=True).values()) == {"best"}
+
+
 def test_a_best_of_of_a_kind_avoided_is_no_place():
     remixes = on(2, more=["Compilation", "Remix"], **{"track-count": 10})
     songs = {1: (1, [sampler(1), remixes])}

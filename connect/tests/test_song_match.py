@@ -72,6 +72,9 @@ def test_the_artists_own_album_comes_before_a_compilation():
         ({"types": ("Compilation",)}, [4, 5, 1, 2, 3]),
         ({"types": ("Album", "Compilation")}, [1, 3, 4, 5, 2]),
         ({"types": ("Live",)}, [3, 1, 2, 4, 5]),
+        # Of one artist, and listed for itself.
+        ({"types": ("Best-of",)}, [4, 1, 2, 3, 5]),
+        ({"types": ("Compilation",), "avoid_types": ("Best-of",)}, [5, 1, 2, 3, 4]),
     ],
 )
 def test_the_librarys_settings_say_which_kind_comes_first(preferences, order):

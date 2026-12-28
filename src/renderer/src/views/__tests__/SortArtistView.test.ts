@@ -329,6 +329,16 @@ describe('SortArtistView', () => {
   it('says how compilations are treated by the settings', async () => {
     await show(null)
     expect(wrapper.text()).toContain(t('tools.sort.ways.dissolveHint'))
+    expect(wrapper.text()).toContain(t('tools.sort.ways.bestOfAlbum'))
+  })
+
+  it('does not call a best-of an album where the settings list it', async () => {
+    vi.mocked(getOwnLibrarySettings).mockResolvedValue({
+      tagPreferences: { types: ['Album', 'Best-of'], avoidTypes: ['Compilation'], countries: [] },
+    } as never)
+    await show(null)
+    expect(wrapper.text()).toContain(t('tools.sort.ways.bestOfListed'))
+    expect(wrapper.text()).not.toContain(t('tools.sort.ways.bestOfAlbum'))
   })
 
   it.each(['strange', 'unheard'] as const)('leads to the sound check: %s', async (why) => {

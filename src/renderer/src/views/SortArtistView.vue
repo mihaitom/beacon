@@ -61,7 +61,7 @@
               "
             />
             <p v-if="way" class="text-body-small text-medium-emphasis">
-              {{ $t(`tools.sort.ways.${way}Hint`) }}
+              {{ wayHint }}
             </p>
           </div>
           <v-switch
@@ -420,6 +420,8 @@ export default {
       adjusting: false,
       /** What the settings say about compilations, '' until that is known. */
       usual: '' as SortRun['compilations'],
+      /** Best-ofs have their own place in the settings. */
+      bestOfListed: false,
       picked: null as SortGroup | null,
       pickedDoubt: null as SortDoubt | null,
       limit: STEP,
@@ -471,6 +473,13 @@ export default {
     way(): SortRun['compilations'] {
       return this.options.compilations || this.run?.compilations || this.usual
     },
+    wayHint(): string {
+      const { way } = this
+      if (!way) return ''
+      const hint = this.$t(`tools.sort.ways.${way}Hint`)
+      if (this.bestOfListed) return `${hint} ${this.$t('tools.sort.ways.bestOfListed')}`
+      return way === 'dissolve' ? `${hint} ${this.$t('tools.sort.ways.bestOfAlbum')}` : hint
+    },
     /** How it is sorted, for who does not want to adjust anything. */
     rules(): string {
       const { way } = this
@@ -478,7 +487,7 @@ export default {
       return [
         fresh ? '' : this.$t('tools.sort.rule'),
         whole || fresh ? '' : this.$t('tools.sort.ruleWhole'),
-        way ? this.$t(`tools.sort.ways.${way}Hint`) : '',
+        this.wayHint,
         alone && (way === 'dissolve' || !way)
           ? this.$t('tools.sort.ruleAlone', { name: alone })
           : '',
@@ -687,6 +696,7 @@ export default {
     async readUsual(): Promise<void> {
       try {
         const { types = [], avoidTypes = [] } = (await getOwnLibrarySettings()).tagPreferences ?? {}
+        this.bestOfListed = [...types, ...avoidTypes].includes('Best-of')
         // As connect reads them (Compilations.of in core/song_sort.py).
         if (avoidTypes.includes('Compilation')) this.usual = 'dissolve'
         else this.usual = types.includes('Compilation') ? 'gather' : 'equal'

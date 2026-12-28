@@ -345,7 +345,8 @@ Administrators can change what is in the files, in the browser:
   types that come first in that list, and types you do not want. This decides
   between editions that fit equally well; how well one fits does not change, and
   unwanted ones only move down. Many CDs and most downloads are filed under
-  Europe or Worldwide rather than one country, so add those too.
+  Europe or Worldwide rather than one country, so add those too. "Best-of" is
+  a compilation of a single artist, to be ranked apart from samplers.
 - **The cover** comes from the Cover Art Archive, or from Deezer or the iTunes
   Store if it has none. Those two are searched by artist and title, so look at
   the picture: it may be another edition's.

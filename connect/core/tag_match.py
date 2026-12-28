@@ -243,6 +243,14 @@ _PREFERRED_TYPE = 0.45
 _PREFERRED_COUNTRY = 0.45
 
 
+# A kind MusicBrainz has not: a compilation of one artist's songs.
+BEST_OF = "Best-of"
+
+
+def is_best_of(release: dict) -> bool:
+    return "Compilation" in mb_release.types_of(release) and not mb_release.is_various(release)
+
+
 @dataclass(frozen=True)
 class Preferences:
     """Which editions to list first. They only order: neither the score
@@ -266,8 +274,20 @@ class Preferences:
 
         return cls(names("types"), names("avoidTypes"), names("countries"))
 
-    def bonus(self, release: dict) -> float:
+    @property
+    def names_best_of(self) -> bool:
+        return BEST_OF in (*self.types, *self.avoid_types)
+
+    def types_of(self, release: dict) -> list[str]:
+        """Its types as the settings have them: a best-of is a compilation
+        until it is listed for itself."""
         types = mb_release.types_of(release)
+        if self.names_best_of and is_best_of(release):
+            return [BEST_OF if t == "Compilation" else t for t in types]
+        return types
+
+    def bonus(self, release: dict) -> float:
+        types = self.types_of(release)
         points = _PREFERRED_COUNTRY * _rank(self.countries, mb_release.countries_of(release))
         if any(t in self.avoid_types for t in types):
             return points + _AVOIDED
@@ -1301,8 +1321,9 @@ async def _groups_with(
 
     def order(id: str) -> tuple:
         entry = by_id[id]
-        avoided = any(t in preferences.avoid_types for t in mb_release.types_of(entry))
-        preferred = _rank(preferences.types, mb_release.types_of(entry))
+        types = preferences.types_of(entry)
+        avoided = any(t in preferences.avoid_types for t in types)
+        preferred = _rank(preferences.types, types)
         return avoided, -preferred, mb_release.type_rank(entry), mb_release.date_of(entry), id
 
     return sorted(common or (), key=order)[:_MAX_GROUPS]

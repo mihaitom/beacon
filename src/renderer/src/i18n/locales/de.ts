@@ -345,6 +345,7 @@ export default {
     // MusicBrainz's release types, as the server sends them (lower-case;
     // 'dj-mix' looked up as djmix).
     releaseTypes: {
+      bestof: 'Best-of',
       album: 'Album',
       single: 'Single',
       ep: 'EP',
@@ -1949,7 +1950,7 @@ export default {
     },
     tagPreferences: {
       title: 'Bevorzugte Ausgaben',
-      hint: 'Findet der Abgleich mit MusicBrainz mehrere Ausgaben, die gleich gut passen, stehen diese oben. Unerwünschte Typen rutschen nach unten, bleiben aber in der Liste.',
+      hint: 'Findet der Abgleich mit MusicBrainz mehrere Ausgaben, die gleich gut passen, stehen diese oben. Unerwünschte Typen rutschen nach unten, bleiben aber in der Liste. „Best-of“ meint die Kompilationen eines einzelnen Künstlers. Ohne eigenen Eintrag zählen sie zu den Kompilationen, beim Sortieren eines Künstlers als Album.',
       countries: 'Bevorzugte Länder',
       types: 'Bevorzugte Typen',
       avoidTypes: 'Unerwünschte Typen',
@@ -3694,9 +3695,11 @@ export default {
         equal: 'Nur Alben ergänzen',
         gather: 'Auf Compilations sammeln',
         dissolveHint:
-          'Songs ziehen von Samplern verschiedener Künstler auf Alben, EPs und Singles ihrer eigenen. Ein Best-of des Künstlers zählt als Album.',
+          'Songs ziehen von Samplern verschiedener Künstler auf Alben, EPs und Singles ihrer eigenen.',
         equalHint: 'Songs ziehen nur um, wenn sie ein Album ergänzen, von dem schon Songs da sind.',
         gatherHint: 'Verstreute Songs sammeln sich auf möglichst wenigen Compilations.',
+        bestOfAlbum: 'Ein Best-of des Künstlers zählt als Album.',
+        bestOfListed: 'Für ein Best-of des Künstlers gilt sein Platz in den Einstellungen.',
       },
       ask: {
         take: '{n} Songs trotzdem verschieben?',

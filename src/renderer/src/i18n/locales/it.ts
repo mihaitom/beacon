@@ -346,6 +346,7 @@ export default {
     // MusicBrainz's release types, as the server sends them (lower-case;
     // 'dj-mix' looked up as djmix).
     releaseTypes: {
+      bestof: 'Best of',
       album: 'Album',
       single: 'Singolo',
       ep: 'EP',
@@ -1925,7 +1926,7 @@ export default {
     },
     tagPreferences: {
       title: 'Edizioni preferite',
-      hint: 'Quando il confronto con MusicBrainz trova più edizioni che corrispondono ugualmente bene, queste vengono prima. I tipi indesiderati scendono ma restano nella lista.',
+      hint: 'Quando il confronto con MusicBrainz trova più edizioni che corrispondono ugualmente bene, queste vengono prima. I tipi indesiderati scendono ma restano nella lista. «Best of» sono le raccolte di un solo artista. Se non è in elenco, contano come raccolte, e come album quando si riordina un artista.',
       countries: 'Paesi preferiti',
       types: 'Tipi preferiti',
       avoidTypes: 'Tipi indesiderati',
@@ -3671,9 +3672,11 @@ export default {
         equal: 'Completa soltanto gli album',
         gather: 'Riunisci su raccolte',
         dissolveHint:
-          'I brani passano dalle raccolte di artisti vari agli album, EP e singoli dei loro artisti. Un best of dell’artista conta come album.',
+          'I brani passano dalle raccolte di artisti vari agli album, EP e singoli dei loro artisti.',
         equalHint: 'I brani si spostano solo se completano un album di cui ci sono già brani.',
         gatherHint: 'I brani sparsi si raccolgono sul minor numero possibile di raccolte.',
+        bestOfAlbum: 'Un best of dell’artista conta come album.',
+        bestOfListed: 'Un best of dell’artista segue il suo posto nelle impostazioni.',
       },
       ask: {
         take: 'Spostare comunque {n} brani?',

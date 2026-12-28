@@ -132,7 +132,7 @@ Listen before you change anything. AcoustID is sometimes wrong too, for example 
 
 Yes. Open the artist and click **Sort albums anew** beside their name. Beacon looks up every song on MusicBrainz and shows which album each one belongs on. Nothing is written until you confirm it, and you can undo it for 30 days.
 
-- Your preferred and avoided types (Settings > Tags & files) decide. With compilations avoided, songs move from samplers of various artists to the albums, EPs and singles of their own. A best-of of the artist counts as an album. You can choose differently for one run under **Adjust**.
+- Your preferred and avoided types (Settings > Tags & files) decide. With compilations avoided, songs move from samplers of various artists to the albums, EPs and singles of their own. A best-of of the artist counts as an album, unless you add "Best-of" to one of the lists: then it comes where you put it, for example after singles. You can choose differently for one run under **Adjust**.
 - Albums that are at least half there stay together, unless you switch that off.
 - Songs only out on compilations go on as few of them as possible. Or switch on an album of their own for each artist: that album does not really exist, and the compilation's name is lost.
 - "Another version" lists songs an album has in another length or version, often because yours is the radio edit or a live recording. They do not go there unless you take them. With an album of their own for each artist switched on, they go into that one, unless you choose "Leave it".
