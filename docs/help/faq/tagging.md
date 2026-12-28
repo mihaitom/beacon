@@ -106,13 +106,27 @@ Every file that changes is written anew, so a backup or snapshot stores all of t
 
 Often. If most songs of an album are clearly longer or shorter than MusicBrainz says, Beacon puts it under "Needs a look", however well the tags fit.
 
-For more certainty, choose "Check by sound too" when Beacon asks how closely to look, before the search starts. AcoustID then says which song each file really is, and an album with another song in it is put under "Needs a look" as well. Only songs without an AcoustID that Beacon has never heard before are listened to for that. "Listen to everything again" also finds files whose AcoustID is wrong. Once Beacon has checked your whole library by sound, "Check by sound too" is no longer there: the search uses what was heard anyway. Listening needs a free AcoustID key, and for thousands of songs it takes hours.
+For more certainty, choose "Check by sound too" when Beacon asks how closely to look, before the search starts. AcoustID then says which song each file really is, and an album with another song in it is put under "Needs a look" as well. Only songs without an AcoustID that Beacon has never heard before are listened to for that, and albums whose lengths look wrong. "Listen to everything again" also finds files whose AcoustID is wrong. Once Beacon has checked your whole library by sound, "Check by sound too" is no longer there: the search uses what was heard anyway. Listening needs a free AcoustID key, and for thousands of songs it takes hours.
 
 AcoustID does not know every recording. If it knows none of an album's songs, Beacon says so: with rare music that is normal, with a well-known album it is worth a listen.
 
 ## Can Beacon check my whole library for wrong tags?
 
-Yes, without changing anything: Tools > Tags & files > **Recognize songs**. AcoustID listens to every song, and Beacon lists those that sound like another one than their tags say. "To the album" beside a song leads to its album's tags. "Sounds different" at the top of the page counts the albums concerned and leads to the same list.
+Yes, without changing anything: Tools > Tags & files > **Recognize songs**. AcoustID listens to every song, and Beacon lists those that sound like another one than their tags say. Click a song to compare it, and "To the album" leads to its album's tags. "Sounds different" at the top of the page counts the albums concerned and leads to the same list.
+
+## What are "Loose songs"?
+
+Songs that are filed together without being from one album, for example under "[Unknown Album]" or "[standalone recordings]". When you look up many albums at once, they get a group of their own in the results. Click it, and Beacon looks for each song by itself: by its sound if it was listened to, and you can search by artist and title as well.
+
+You then see the same groups as for songs that sound like another one (see the next question), and one more: **No album found**. No album is known for these, often because the song was only released on its own. They stay as they are, and nothing is wrong with them. You can still search for an album for each of them yourself.
+
+## What happens to a song when I empty its tags?
+
+The file stays where it is and keeps its name, and you can still play the song. Title, artist, album, cover and whatever else belonged to the wrong song, such as lyrics, are removed. The measured loudness and any comment stay.
+
+In the library the song then shows its file name as the title and is under "[Unknown Album]". The next time you look that album up, it is among the loose songs again. You can undo it for 30 days.
+
+Empty the tags only if they are surely wrong and you do not know the song. If only the album is missing, leave the song as it is.
 
 ## Hundreds of songs sound like another one. Do I have to go through them all?
 
@@ -135,9 +149,9 @@ Listen before you change anything. AcoustID is sometimes wrong too, for example 
 Yes. Open the artist and click **Sort albums anew** beside their name. Beacon looks up every song on MusicBrainz and shows which album each one belongs on. Nothing is written until you confirm it, and you can undo it for 30 days.
 
 - Your preferred and avoided types (Settings > Tags & files) decide. With compilations avoided, songs move from samplers of various artists to the albums, EPs and singles of their own. A best-of of the artist counts as an album, unless you add "Best-of" to one of the lists: then it comes where you put it, for example after singles. You can choose differently for one run under **Adjust**.
-- Albums that are at least half there stay together, unless you switch that off.
+- First choose how to sort. **Fill up albums** completes the albums you already have and leaves most songs where they are: albums that are at least half there stay together, unless you change that under **Adjust**. **Put everything together anew** places every song anew, so that the albums get as full as possible. That is for a collection that is very mixed up.
 - Songs only out on compilations go on as few of them as possible. Or switch on an album of their own for each artist: that album does not really exist, and the compilation's name is lost.
-- "Another version" lists songs an album has in another length or version, often because yours is the radio edit or a live recording. They do not go there unless you take them. With an album of their own for each artist switched on, they go into that one, unless you choose "Leave it".
+- "To decide" lists songs that an album has in another length or version, often because yours is the radio edit or a live recording. They are sorted into "Nearly as long", "Another length" and "Another version". Listen to a few, then move them one by one or all at once. If you do nothing, they stay where they are, or go into the album of their own for each artist if you switched that on.
 
 This works for "Various Artists" too. With thousands of songs, looking them up takes hours. It goes on on the server, and Tools > Tags & files shows how far it is. The result is behind the same button on the artist's page, until you click **Done** or sort another artist. Songs that sound like another one are left out: correct those first. Songs changed since then are marked, and one click looks them up again.
 
@@ -161,7 +175,7 @@ If a part is not among the albums you picked, Beacon says so but does not add it
 
 ## How can I tell whether a song is what MusicBrainz says?
 
-Listen to it: the headphones beside a song or an album play a short excerpt, without counting as a play.
+Listen to it: the headphones on a song or an album play a short excerpt, without counting as a play. In lists they appear when you point at a row.
 
 ## Why was an album not written with the others?
 

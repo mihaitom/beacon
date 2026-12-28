@@ -39,11 +39,11 @@ They are added like the others, with the tags of the album they are from. The qu
 
 ## Can I listen to a song before I add it?
 
-Yes. The headphones beside a song or an album play a short excerpt, and so does "Preview" in the right-click menu. Open the album and, where the library has a song already, you can listen to its copy too and compare. It counts as no play.
+Yes. The headphones on a song or an album, which appear in lists when you point at a row, play a short excerpt, and so does "Preview" in the right-click menu. Open the album and, where the library has a song already, you can listen to its copy too and compare. It counts as no play.
 
 ## Why does an album need a look?
 
-Because its files lack a title, artist or album name, and no edition at MusicBrainz clearly fits. The list says why: there are more songs than the edition has, a song could be another one, or the files name no artist. Missing songs alone are no reason, as long as those that are there surely belong to the album. Open the album to choose another edition or to edit the tags by hand, or add it as it is.
+Because its files lack a title, artist or album name, and no edition at MusicBrainz clearly fits. If MusicBrainz does not know the album, Beacon looks for it at Deezer and in the iTunes Store too. The list says why: there are more songs than the edition has, a song could be another one, or the files name no artist. Missing songs alone are no reason, as long as those that are there surely belong to the album. Open the album to choose another edition or to edit the tags by hand, or add it as it is.
 
 ## The library already has a song. What happens to the new file?
 

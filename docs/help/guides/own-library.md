@@ -336,7 +336,8 @@ Administrators can change what is in the files, in the browser:
   clear matches are taken over with one button. By default only missing values
   and covers are filled in; "Match everything" replaces existing ones too.
   Albums that need a look are only written if you tick them, and a click opens
-  one, with the cover it would get. The results also have a button that undoes everything written. It is
+  one, with the cover it would get. "Loose songs" are filed together without
+  being from one album, and are looked for one by one. The results also have a button that undoes everything written. It is
   there until you discard them or start another search; after that, each album
   can still be undone in the history.
 - **By hand:** "Edit by hand" on the same page. Album fields are filled in once
@@ -371,8 +372,8 @@ change would split an album or join it with another one. Good to know:
   says which and why.
 - MP3 tags are written as ID3v2.4, whatever version they had.
 - Favourites, ratings, plays and playlists stay with their songs. When two
-  albums become one, what was marked on the albums themselves goes to that one,
-  and an undo does not divide it up again.
+  albums become one, what was marked on the albums themselves goes to that one.
+  An undo within 30 days gives each of them back what it had before.
 - **Undo** is under Tools > Tags & files, for 30 days. It puts back only what still is
   as Beacon wrote it, and says what it left alone. An undo can be undone too.
 
