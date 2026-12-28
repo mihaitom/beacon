@@ -202,6 +202,13 @@ type Matcher interface {
 	Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error)
 }
 
+// Pictures says whether somebody else has a cover for a release whose own has
+// none: another edition's in the archive, or a shop's. An error says nothing
+// about it.
+type Pictures interface {
+	HasCover(ctx context.Context, releaseGroup, artist, album string) (bool, error)
+}
+
 // MaxMatched is how many files connect takes (routes/tagging.py).
 const MaxMatched = 500
 
@@ -526,6 +533,8 @@ const (
 	ListenPath = "/library-import/listen"
 	JudgePath  = "/library-import/judge"
 	CoverPath  = "/library-import/cover"
+	// HasCoverPath only says whether there is one.
+	HasCoverPath = "/library-import/has-cover"
 )
 
 // NewConnect is a Matcher for connect at address.
@@ -592,6 +601,14 @@ func (c *Connect) Cover(ctx context.Context, id, releaseGroup, artist, album str
 		return nil, nil
 	}
 	return body, err
+}
+
+func (c *Connect) HasCover(ctx context.Context, releaseGroup, artist, album string) (bool, error) {
+	var answer struct {
+		Cover bool `json:"cover"`
+	}
+	err := c.Ask(ctx, HasCoverPath, map[string]string{"releaseGroup": releaseGroup, "artist": artist, "album": album}, &answer)
+	return answer.Cover, err
 }
 
 // Ask posts what to a route of connect and reads its answer into out, unless

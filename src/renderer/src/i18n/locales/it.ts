@@ -3753,6 +3753,7 @@ export default {
       doneLeft: 'Fatto, {n} lasciati così',
       right: 'sistemati',
       fine: 'già a posto',
+      nothingMore: 'nient’altro da trovare',
       needsYou: 'ha bisogno di te | hanno bisogno di te',
       leave: 'Lascia così',
       left: '{n} lasciati così',
@@ -3827,6 +3828,9 @@ export default {
     overview: {
       all: 'Tutti gli album',
       incomplete: 'Incompleti',
+      searched: 'Nient’altro da trovare',
+      searchedHint:
+        'Né MusicBrainz né Deezer o iTunes hanno ciò che manca qui. Puoi completarlo a mano o cercare di nuovo questi album più avanti.',
       title: 'Qui manca qualcosa',
       found: 'Album trovati',
       search: 'Cerca un album da modificare',

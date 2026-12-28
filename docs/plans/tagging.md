@@ -559,6 +559,10 @@ all: with two libraries joined, album by album takes too long.
   gets nothing of the edition found, its date included.
 - Tags written without their cover, because no service answered, count as not
   finished. Trying again finds the cover alone; the undo takes back both.
+- **Covers the release does not have** are asked for during the search: another
+  edition's in the archive, then Deezer, then the iTunes Store, by artist and
+  title (`cover_art.exists`). One album at a time and slowly, as Apple allows
+  about twenty requests a minute. Where it was found is kept for the writing.
 - Files are not renamed along.
 - Measured with 1,500 albums (18,000 songs) on local disk: 0.26 s of work per
   album found, on top of MusicBrainz' own pace. The

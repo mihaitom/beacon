@@ -3780,6 +3780,7 @@ export default {
       doneLeft: 'Terminé, {n} laissés tels quels',
       right: 'corrigés',
       fine: 'déjà en ordre',
+      nothingMore: 'plus rien à trouver',
       needsYou: 'a besoin de vous | ont besoin de vous',
       leave: 'Laisser tel quel',
       left: '{n} laissés tels quels',
@@ -3855,6 +3856,9 @@ export default {
     overview: {
       all: 'Tous les albums',
       incomplete: 'Incomplets',
+      searched: 'Plus rien à trouver',
+      searchedHint:
+        'Ni MusicBrainz, ni Deezer, ni iTunes n’ont ce qui manque ici. Vous pouvez le compléter à la main ou rechercher ces albums plus tard.',
       title: 'Il manque quelque chose ici',
       found: 'Albums trouvés',
       search: 'Chercher un album à modifier',

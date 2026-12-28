@@ -319,7 +319,8 @@ Administrators can change what is in the files, in the browser:
 - **What needs it:** below the steps are the albums that lack something: a year,
   a cover, a genre, a track number, a title.
   Pick what to look for above the covers and click an album to edit it. The
-  search there finds every album, complete ones too. "Sounds different" leads to
+  search there finds every album, complete ones too. What a search found
+  nothing for is under "Nothing more to find". "Sounds different" leads to
   songs that are not what their tags say, once Beacon has checked them by sound.
 - **An album:** choose "Edit tags" in the album's menu or on its page. Beacon
   asks MusicBrainz right away and lists the editions that fit, with their

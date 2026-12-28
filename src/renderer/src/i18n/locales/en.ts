@@ -3708,6 +3708,7 @@ export default {
       doneLeft: 'Done, {n} left as is',
       right: 'put right',
       fine: 'already fine',
+      nothingMore: 'nothing more to find',
       needsYou: 'needs you | need you',
       leave: 'Leave as is',
       left: '{n} left as is',
@@ -3782,6 +3783,9 @@ export default {
     overview: {
       all: 'All albums',
       incomplete: 'Incomplete',
+      searched: 'Nothing more to find',
+      searchedHint:
+        'Neither MusicBrainz nor Deezer or iTunes has what is missing here. You can fill it in by hand or look these albums up again later.',
       title: 'Something is missing here',
       found: 'Albums found',
       search: 'Find an album to edit',

@@ -89,7 +89,15 @@ func (j *Job) Load(ctx context.Context) error {
 		}
 		groups[a.Group] = true
 	}
+	searched := map[string][]string{}
+	for _, a := range j.albums {
+		maps.Copy(searched, a.nobodyHas())
+	}
 	j.mu.Unlock()
+	// A run from before that was kept.
+	if err := j.store.TagsSearched(ctx, searched, true); err != nil {
+		return err
+	}
 	return j.suspect(ctx, groups)
 }
 
@@ -329,19 +337,26 @@ func (j *Job) reached(ctx context.Context, a *album) error {
 // look asks for an album and works out what its match would change.
 func (j *Job) look(ctx context.Context, a *album) (*album, *found, error) {
 	next, f, err := j.lookAt(ctx, a)
-	if ctx.Err() != nil || (next.State == Found && next.Locked == 0 && err == nil) {
+	if ctx.Err() != nil {
 		return next, f, err
 	}
-	// What did not go well may be the folder's fault.
-	if away := j.reached(ctx, a); away != nil {
-		return next, nil, away
+	if next.State != Found || next.Locked > 0 || err != nil {
+		// What did not go well may be the folder's fault.
+		if away := j.reached(ctx, a); away != nil {
+			return next, nil, away
+		}
+	}
+	if err == nil {
+		if err := j.store.TagsSearched(ctx, next.nobodyHas(), false); err != nil {
+			j.log.Error("what nobody has for an album not recorded", "album", a.Name, "err", err)
+		}
 	}
 	return next, f, err
 }
 
 func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 	next := *a
-	next.Error, next.Detail = "", ""
+	next.Error, next.Detail, next.Cover = "", "", ""
 	files, err := j.read(ctx, a)
 	if err != nil {
 		return &next, nil, err
@@ -390,6 +405,9 @@ func (j *Job) lookAt(ctx context.Context, a *album) (*album, *found, error) {
 	next.State, next.Release, next.Clear, next.Doubts = Found, match.ReleaseID(), match.Clear, match.Doubts
 	next.Incomplete, next.Judged = match.Incomplete, importing.Judging
 	next.Joins, next.Group, next.Unknown = a.joined(), groupOf(match), unknown(sounds)
+	if next.Cover, err = j.coverOf(ctx, a, files, match); err != nil {
+		return &next, nil, err
+	}
 	f := &found{Release: match.Release}
 	for try := range 3 {
 		if err = j.weigh(ctx, &next, f, files, match); !errors.Is(err, tagwrite.ErrChanged) || try == 2 {
@@ -450,20 +468,86 @@ type pictured struct {
 	HasCover     bool   `json:"hasCover"`
 }
 
+// album.Cover
+const (
+	coverElsewhere = "elsewhere"
+	coverNowhere   = "nowhere"
+)
+
+// uncovered: neither a file nor its album has a picture.
+func (j *Job) uncovered(ctx context.Context, files []tagging.File) (bool, error) {
+	if slices.ContainsFunc(files, func(f tagging.File) bool { return f.HasCover }) {
+		return false, nil
+	}
+	for _, id := range albumsOf(files) {
+		if _, has, err := j.store.AlbumPicture(ctx, id); err != nil || has {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// coverOf is album.Cover. No answer is none: the tags do not wait for it.
+func (j *Job) coverOf(ctx context.Context, a *album, files []tagging.File, match *importing.Match) (string, error) {
+	pictures, able := j.matcher.(importing.Pictures)
+	var release pictured
+	if err := json.Unmarshal(match.Release, &release); err != nil || release.HasCover || !able {
+		return "", err
+	}
+	if bare, err := j.uncovered(ctx, files); err != nil || !bare {
+		return "", err
+	}
+	has, err := pictures.HasCover(ctx, release.ReleaseGroup, release.Artist, release.Title)
+	switch {
+	case err != nil:
+		j.log.Info("not known whether there is a cover", "album", a.Name, "err", err)
+		return "", nil
+	case has:
+		return coverElsewhere, nil
+	}
+	return coverNowhere, nil
+}
+
+// nobodyHas are the gaps its search found nothing for, by the id of each
+// album it is: store.TagsSearched. A number, a name or an artist is for
+// somebody to put right, whatever was found.
+func (a *album) nobodyHas() map[string][]string {
+	if a.Locked > 0 || (a.State != None && a.Release == "") || a.unsearched() {
+		return nil
+	}
+	fills := func(fields ...string) bool {
+		return slices.ContainsFunc(fields, func(f string) bool {
+			return slices.Contains(a.Missing.Fields, f) || slices.Contains(a.All.Fields, f)
+		})
+	}
+	var kinds []string
+	if !fills("date", "originaldate") {
+		kinds = append(kinds, store.GapYear)
+	}
+	if !fills("genre") {
+		kinds = append(kinds, store.GapGenre)
+	}
+	if a.State == None || a.Cover == coverNowhere {
+		kinds = append(kinds, store.GapCover)
+	}
+	out := map[string][]string{}
+	for _, id := range a.ids() {
+		out[id] = kinds
+	}
+	return out
+}
+
 // weigh fills in what both ways of writing would do.
 func (j *Job) weigh(ctx context.Context, a *album, f *found, files []tagging.File, match *importing.Match) error {
 	var release pictured
 	if err := json.Unmarshal(match.Release, &release); err != nil {
 		return err
 	}
-	cover := release.HasCover && !slices.ContainsFunc(files, func(f tagging.File) bool { return f.HasCover })
+	cover := release.HasCover || a.Cover == coverElsewhere
 	if cover {
-		for _, id := range albumsOf(files) {
-			_, has, err := j.store.AlbumPicture(ctx, id)
-			if err != nil {
-				return err
-			}
-			cover = cover && !has
+		var err error
+		if cover, err = j.uncovered(ctx, files); err != nil {
+			return err
 		}
 	}
 	want := func(f tagging.File, mode string) map[string][]string {

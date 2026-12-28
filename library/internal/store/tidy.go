@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -21,9 +22,10 @@ const (
 
 // The states of a tidy_item.
 const (
-	tidyFound = ""
-	tidyLeft  = "left"
-	tidyDone  = "done"
+	tidyFound    = ""
+	tidyLeft     = "left"
+	tidyDone     = "done"
+	tidySearched = "searched"
 )
 
 // An artist counts as scattered with so many albums there is one song of, if
@@ -31,8 +33,9 @@ const (
 const scatteredFrom = 10
 
 // TidyCount is how far a step is: what was put right, was fine already, needs
-// somebody, and was left as it is. Of these, Fresh only came with new music.
-type TidyCount struct{ Right, Fine, Open, Left, Fresh int }
+// somebody, was left as it is, and lacks what nobody has (tags only). Of Open,
+// Fresh only came with new music.
+type TidyCount struct{ Right, Fine, Open, Left, NothingMore, Fresh int }
 
 // tidyItems are what a step has found before, by id.
 func (s *Store) tidyItems(ctx context.Context, step string) (map[string]string, error) {
@@ -112,6 +115,38 @@ func (s *Store) LeaveTidy(ctx context.Context, step, id string, leave bool) erro
 	return s.setTidy(ctx, step, id, tidyLeft, lacks)
 }
 
+// TagsSearched keeps what a search found nobody to have: the gaps, by the
+// album's id. Of these it keeps those the album has. An album counts as
+// AlbumGap.Searched while it lacks nothing else, so also once what was found
+// is written. One left as it is stays so; with onlyNew, so does one that was
+// searched before.
+func (s *Store) TagsSearched(ctx context.Context, nobodyHas map[string][]string, onlyNew bool) error {
+	if len(nobodyHas) == 0 {
+		return nil
+	}
+	all, err := s.albumGaps(ctx, ` AND album_id IN (SELECT value FROM json_each(?))`, jsonList(slices.Collect(maps.Keys(nobodyHas))))
+	if err != nil {
+		return err
+	}
+	lacked := map[string][]string{}
+	for _, a := range all {
+		kinds := slices.DeleteFunc(slices.Clone(a.Lacks), func(kind string) bool { return !slices.Contains(nobodyHas[a.ID], kind) })
+		if len(kinds) > 0 {
+			lacked[a.ID] = kinds
+		} else if a.Searched && !onlyNew {
+			if err := s.setTidy(ctx, TidyTags, a.ID, tidyFound, nil); err != nil {
+				return err
+			}
+		}
+	}
+	list, _ := json.Marshal(lacked)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO tidy_item (step, item_id, state, lacked)
+		SELECT 'tags', key, 'searched', value FROM json_each(?) WHERE true
+		ON CONFLICT (step, item_id) DO UPDATE SET state = excluded.state, lacked = excluded.lacked
+		WHERE state = '' OR (state = 'searched' AND NOT ?)`, string(list), onlyNew)
+	return err
+}
+
 // stillLeft: an album left as it is lacks nothing it did not lack then.
 func stillLeft(lacks []string, lacked string) bool {
 	var then []string
@@ -174,6 +209,8 @@ func (s *Store) TidyTagsCount(ctx context.Context, fresh map[string]bool) (TidyC
 		switch {
 		case a.Left:
 			n.Left++
+		case a.Searched:
+			n.NothingMore++
 		case len(a.Lacks) > 0:
 			n.Open++
 			open = append(open, a)

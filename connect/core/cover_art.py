@@ -10,6 +10,7 @@ its own hosts only.
 import asyncio
 import base64
 import logging
+import time
 from collections import OrderedDict
 from urllib.parse import urlsplit
 
@@ -208,14 +209,12 @@ async def of_shop_release(release: str, with_thumbnail: bool = True) -> tuple[by
     return *await _of_shop(shop, url, with_thumbnail), shop
 
 
-async def _from_deezer(
-    artist: str, title: str, country: str, with_thumbnail: bool
-) -> tuple[bytes, str]:
+async def _on_deezer(artist: str, title: str, country: str) -> str:
     try:
         entries = await deezer.search_albums(artist, title)
     except deezer.DeezerError as e:
         raise Unavailable(str(e)) from e
-    url = _pick(
+    return _pick(
         [
             (
                 (e.get("artist") or {}).get("name") or "",
@@ -229,19 +228,14 @@ async def _from_deezer(
         artist,
         title,
     )
-    if not url:
-        raise NoCover
-    return await _of_shop("deezer", url, with_thumbnail)
 
 
-async def _from_itunes(
-    artist: str, title: str, country: str, with_thumbnail: bool
-) -> tuple[bytes, str]:
+async def _on_itunes(artist: str, title: str, country: str) -> str:
     try:
         results = await itunes.search_albums(artist, title, country)
     except itunes.ItunesError as e:
         raise Unavailable(str(e)) from e
-    url = _pick(
+    return _pick(
         [
             (r.get("artistName") or "", r.get("collectionName") or "", r.get("artworkUrl100") or "")
             for r in results
@@ -249,9 +243,56 @@ async def _from_itunes(
         artist,
         title,
     )
-    if not url:
-        raise NoCover
-    return await _of_shop("itunes", url, with_thumbnail)
+
+
+# Where exists() found a cover, so that find() need not search for it again.
+_FOUND_KEPT = 5000
+_found: OrderedDict[tuple[str, str], tuple[str, str]] = OrderedDict()
+
+# A run over thousands of albums asks exists(), and nobody waits for it: well
+# below Deezer's fifty requests in five seconds and Apple's twenty a minute.
+_PAUSES = {"deezer": 1.0, "itunes": 4.0}
+_one_at_a_time = asyncio.Lock()
+_next_at: dict[str, float] = {}
+
+
+async def _unhurried(shop: str) -> None:
+    await asyncio.sleep(_next_at.get(shop, 0.0) - time.monotonic())
+    _next_at[shop] = time.monotonic() + _PAUSES[shop]
+
+
+async def exists(release_group: str, artist: str, title: str, country: str) -> bool:
+    """Whether find() would have a cover for a release that has none of its
+    own in the archive. Unavailable where one that did not answer may."""
+    away: list[str] = []
+    if release_group:
+        url = f"{_BASE_URL}/release-group/{release_group}/front-250"
+        try:
+            await _image(url, _MAX_THUMBNAIL)
+            return True
+        except NoCover:
+            pass
+        except Unavailable as e:
+            away.append(f"archive: {e}")
+    if deezer.plain(artist) and deezer.plain(title):
+        if (artist, title) in _found:
+            return True
+        async with _one_at_a_time:
+            for shop, ask in (("deezer", _on_deezer), ("itunes", _on_itunes)):
+                await _unhurried(shop)
+                try:
+                    url = await ask(artist, title, country)
+                except Unavailable as e:
+                    away.append(f"{shop}: {e}")
+                    continue
+                if url:
+                    _found[artist, title] = shop, url
+                    if len(_found) > _FOUND_KEPT:
+                        _found.popitem(last=False)
+                    return True
+    if away:
+        raise Unavailable(", ".join(away))
+    return False
 
 
 async def find(
@@ -272,9 +313,14 @@ async def find(
     except Unavailable as e:
         away.append(f"archive: {e}")
     if deezer.plain(artist) and deezer.plain(title):
-        for source, ask in (("deezer", _from_deezer), ("itunes", _from_itunes)):
+        known = _found.get((artist, title), ("", ""))
+        for source, ask in (("deezer", _on_deezer), ("itunes", _on_itunes)):
+            if known[0] == "itunes" and source == "deezer":
+                continue  # exists() asked it first
             try:
-                return *await ask(artist, title, country, with_thumbnail), source
+                url = known[1] if source == known[0] else await ask(artist, title, country)
+                if url:
+                    return *await _of_shop(source, url, with_thumbnail), source
             except NoCover:
                 continue
             except Unavailable as e:

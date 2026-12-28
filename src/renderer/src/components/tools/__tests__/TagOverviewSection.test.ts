@@ -257,6 +257,27 @@ it('counts and looks again without the albums left as they are', async () => {
   expect(vi.mocked(listAlbumGaps).mock.calls.length).toBe(before + 1)
 })
 
+it('keeps albums there is nothing more to find for apart from the incomplete ones', async () => {
+  vi.mocked(listAlbumGaps).mockResolvedValue(
+    page([album('1')], { tidy: 990, left: 3, searched: 5 }),
+  )
+  await mountAt()
+  const chipOf = (key: string) =>
+    wrapper.findAll('.v-chip').find((c) => c.text().includes(t(`tools.overview.${key}`)))!
+  expect(chipOf('incomplete').text()).toContain('2')
+  expect(chipOf('searched').text()).toContain('5')
+  await chipOf('searched').trigger('click')
+  await flushPromises()
+  expect(asked()).toMatchObject({ lacks: 'searched' })
+  expect(router.currentRoute.value.query).toEqual({ lacks: 'searched' })
+})
+
+it('opens that group from its address, also when it is empty by now', async () => {
+  await mountAt('/tools/tags?lacks=searched')
+  expect(asked()).toMatchObject({ lacks: 'searched' })
+  expect(wrapper.text()).toContain(t('tools.overview.searchedHint'))
+})
+
 it('looks again once tags were changed', async () => {
   await mountAt()
   vi.mocked(listAlbumGaps).mockResolvedValue(page([], { tidy: 1000, lacks: {} }))
@@ -307,6 +328,14 @@ describe('searching for many albums', () => {
     await start(300)
     expect(search).toHaveBeenCalledWith({ lacks: 'year', q: '' }, '')
     expect(router.currentRoute.value.name).toBe('tag-bulk')
+  })
+
+  it('looks up again those there was nothing more to find for', async () => {
+    known(null)
+    vi.mocked(listAlbumGaps).mockResolvedValue(page([album('1')], { total: 5, searched: 5 }))
+    await mountAt('/tools/tags?lacks=searched')
+    await start(5)
+    expect(search).toHaveBeenCalledWith({ lacks: 'searched', q: '' }, '')
   })
 
   it('goes over the whole library again, and shows then all that would change', async () => {

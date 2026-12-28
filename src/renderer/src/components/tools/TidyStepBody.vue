@@ -309,16 +309,24 @@ export default {
     },
     figures(): { key: 'right' | 'fine' | 'open' | 'stays'; count: number; words: string }[] {
       const { right, fine, open } = this.numbers
-      const stays = this.key === 'names' ? this.steps.names.stays : 0
+      const stays = this.key === 'names' ? this.steps.names.stays : (this.numbers.nothingMore ?? 0)
       if (!right && !fine && !open && !stays) return []
       if (this.key === 'duplicates' && !this.steps.duplicates.searched) return []
       return [
         { key: 'right', count: right, words: this.$t('tools.steps.right') },
         { key: 'fine', count: fine, words: this.$t('tools.steps.fine') },
         { key: 'open', count: open, words: this.$t('tools.steps.needsYou', open) },
-        // Why is in the preview.
+        // Why is in the preview of the names, or in the group of its own.
         ...(stays
-          ? [{ key: 'stays' as const, count: stays, words: this.$t('tools.steps.names.cannot') }]
+          ? [
+              {
+                key: 'stays' as const,
+                count: stays,
+                words: this.$t(
+                  `tools.steps.${this.key === 'names' ? 'names.cannot' : 'nothingMore'}`,
+                ),
+              },
+            ]
           : []),
       ]
     },

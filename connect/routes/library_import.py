@@ -4,6 +4,7 @@
   POST /library-import/listen   what AcoustID knows songs of the library as
   POST /library-import/judge    whether songs heard before are what their tags say
   POST /library-import/cover    a release's cover, as the picture itself
+  POST /library-import/has-cover  whether there is one where the release has none
 
 All from the library only (library/internal/importing), which looks for
 matches before anybody opens the page; the page itself asks through
@@ -82,6 +83,12 @@ class KnownSong(BaseModel):
 
 class JudgeRequest(BaseModel):
     songs: list[KnownSong] = Field(min_length=1, max_length=_MAX_SOUNDS)
+
+
+class Uncovered(BaseModel):
+    releaseGroup: Text = ""
+    artist: Text = ""
+    album: Text = ""
 
 
 class ImportedAlbum(BaseModel):
@@ -166,6 +173,19 @@ def judge(req: JudgeRequest, x_library_token: str | None = Header(default=None))
     check_library_token(x_library_token)
     sounds = _sounds({song.id: song.sound for song in req.songs})
     return {"tagged": {song.id: _tagged(song, sounds[song.id]) for song in req.songs if song.title}}
+
+
+@router.post("/has-cover")
+async def has_cover(req: Uncovered, x_library_token: str | None = Header(default=None)) -> dict:
+    check_library_token(x_library_token)
+    try:
+        # In the store /cover asks without a country: what is promised here is
+        # fetched there.
+        there = await cover_art.exists(mb_ask.mbid(req.releaseGroup), req.artist, req.album, "")
+    except cover_art.Unavailable as e:
+        logger.warning(f"[import] no answer about a cover of {req.album!r}: {e}")
+        raise HTTPException(status_code=503, detail="cover_unreachable") from e
+    return {"cover": there}
 
 
 @router.post("/cover")

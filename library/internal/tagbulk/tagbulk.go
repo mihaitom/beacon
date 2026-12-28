@@ -184,6 +184,9 @@ type album struct {
 	Group string `json:"group,omitempty"`
 	// Judged is the importing.Judging it was found by.
 	Judged int `json:"judged,omitempty"`
+	// Cover is who else has one for an album without, where its release has
+	// none: coverElsewhere or coverNowhere, "" where that is not known.
+	Cover string `json:"cover,omitempty"`
 	// Apart are albums it was taken apart from by hand, Asked the unions with
 	// it that no release has shown to be one (unionKey).
 	Apart []string `json:"apart,omitempty"`

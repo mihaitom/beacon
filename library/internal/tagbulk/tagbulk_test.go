@@ -33,6 +33,10 @@ type musicbrainz struct {
 	match map[string]func(importing.MatchRequest) (*importing.Match, error)
 	asked []importing.MatchRequest
 	cover []byte
+	// elsewhere is the answer about covers a release does not have itself.
+	elsewhere    bool
+	elsewhereErr error
+	wondered     int
 	// asking is called while an album is being asked for.
 	asking func(ctx context.Context)
 }
@@ -62,6 +66,11 @@ func (m *musicbrainz) Cover(context.Context, string, string, string, string) ([]
 		return nil, errors.New("away")
 	}
 	return m.cover, nil
+}
+
+func (m *musicbrainz) HasCover(context.Context, string, string, string) (bool, error) {
+	m.wondered++
+	return m.elsewhere, m.elsewhereErr
 }
 
 // says is a match giving every file these fields.
@@ -430,6 +439,141 @@ func TestACoverOnlyWhereThereIsNone(t *testing.T) {
 	if e.of("Bare").CoverArt == before {
 		t.Error("the page keeps showing the old one")
 	}
+}
+
+func TestACoverFromElsewhereWhereTheReleaseHasNone(t *testing.T) {
+	e := newEnv(t)
+	e.mb.cover, e.mb.elsewhere = picture(t), true
+	e.album("Bare", nil)
+	e.album("Folder", nil)
+	if err := os.WriteFile(filepath.Join(e.root, "Folder/cover.jpg"), picture(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.album("Own", nil)
+	e.scan()
+	e.mb.match["Bare"], e.mb.match["Folder"], e.mb.match["Own"] = says("r1", nil), says("r2", nil), covered("r3", nil)
+	e.search()
+	if a := e.of("Bare"); !a.Missing.Cover || !a.All.Cover {
+		t.Errorf("%+v", a)
+	}
+	if a := e.of("Folder"); a.Missing.Cover || e.mb.wondered != 1 {
+		t.Errorf("asked %d times, %+v", e.mb.wondered, a)
+	}
+	e.write(Missing, "Bare")
+	e.work()
+	e.is("Bare", Written, "")
+	if img, _ := taglib.ReadImage(filepath.Join(e.root, "Bare/1.flac")); !bytes.Equal(img, e.mb.cover) {
+		t.Error("no cover written")
+	}
+}
+
+// gaps are the albums that still lack something, and those that lack only
+// what nobody has.
+func (e *env) gaps() (open, nothingMore []string) {
+	e.t.Helper()
+	all, err := e.store.AlbumGaps(e.ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for _, a := range all {
+		switch {
+		case a.Incomplete():
+			open = append(open, a.Name)
+		case a.Searched:
+			nothingMore = append(nothingMore, a.Name)
+		}
+	}
+	slices.Sort(open)
+	slices.Sort(nothingMore)
+	return open, nothingMore
+}
+
+func (e *env) nothingMoreFor(when string, want ...string) {
+	e.t.Helper()
+	if _, got := e.gaps(); !slices.Equal(got, want) {
+		e.t.Errorf("%s: nothing more for %v, want %v", when, got, want)
+	}
+}
+
+func TestAnAlbumNobodyHasMoreForIsNoLongerIncomplete(t *testing.T) {
+	e := newEnv(t)
+	dated := map[string][]string{"DATE": {"1990"}}
+	e.album("Unknown", dated)
+	e.album("Empty", dated)
+	e.album("Year", nil) // MusicBrainz has its year, not its genre
+	e.album("Numbers", dated, map[string][]string{"DATE": {"1990"}, "TRACKNUMBER": {"1"}})
+	e.album("Tidy", map[string][]string{"DATE": {"1990"}, "GENRE": {"Rock"}})
+	for _, n := range []string{"Empty", "Tidy"} {
+		if err := taglib.WriteImage(filepath.Join(e.root, n, "1.flac"), picture(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.scan()
+	for _, n := range []string{"Empty", "Numbers", "Tidy"} {
+		e.mb.match[n] = says("r-"+n, nil)
+	}
+	e.mb.match["Year"] = says("r-year", year)
+	e.nothingMoreFor("before a search")
+	e.search()
+	e.nothingMoreFor("searched", "Empty", "Unknown")
+	if open, _ := e.gaps(); !slices.Equal(open, []string{"Numbers", "Year"}) {
+		t.Errorf("open: %v", open)
+	}
+	if n, _, err := e.store.TidyTagsCount(e.ctx, nil); err != nil || n != (store.TidyCount{Fine: 1, Open: 2, NothingMore: 2}) {
+		t.Errorf("%+v %v", n, err)
+	}
+
+	// What was found is written: the rest nobody has. Taken back, it is open.
+	e.write(Missing, "Year")
+	e.work()
+	e.nothingMoreFor("written", "Empty", "Unknown", "Year")
+	e.undo()
+	e.work()
+	e.nothingMoreFor("taken back", "Empty", "Unknown")
+
+	// Searched again, there is something by now.
+	e.mb.match["Empty"] = says("r-Empty", map[string][]string{"genre": {"Rock"}})
+	e.search("Empty")
+	e.nothingMoreFor("found after all", "Unknown")
+}
+
+func TestWithoutAnAnswerAboutTheCoverAnAlbumStaysIncomplete(t *testing.T) {
+	e := newEnv(t)
+	e.mb.elsewhereErr = errors.New("busy")
+	e.album("Bare", nil)
+	e.scan()
+	e.mb.match["Bare"] = says("r1", nil)
+	e.search()
+	e.is("Bare", Found, "")
+	e.nothingMoreFor("no answer")
+	e.mb.elsewhereErr = nil
+	e.search()
+	e.nothingMoreFor("answered", "Bare")
+}
+
+func TestARunFromBeforeSaysWhatNobodyHas(t *testing.T) {
+	e := newEnv(t)
+	for _, n := range []string{"Bare", "Pictured", "Left"} {
+		e.album(n, nil)
+		if n != "Bare" {
+			if err := taglib.WriteImage(filepath.Join(e.root, n, "1.flac"), picture(t)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		e.mb.match[n] = says("r-"+n, nil)
+	}
+	e.scan()
+	e.mb.elsewhereErr = errors.New("nobody asked then")
+	e.search()
+	if _, err := e.store.DB().Exec(`DELETE FROM tidy_item`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.LeaveTidy(e.ctx, store.TidyTags, e.of("Left").ID, true); err != nil {
+		t.Fatal(err)
+	}
+	e.restart()
+	// Whether somebody has a cover for the other one was never asked.
+	e.nothingMoreFor("started", "Pictured")
 }
 
 func TestACoverNobodyHasKeepsNothingElseBack(t *testing.T) {

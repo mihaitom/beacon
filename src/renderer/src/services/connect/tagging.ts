@@ -200,7 +200,9 @@ export interface TagChangeList {
 export const ALBUM_LACKS = ['album', 'title', 'artist', 'year', 'number', 'genre', 'cover'] as const
 export type AlbumLack = (typeof ALBUM_LACKS)[number]
 /** 'all' is every album, also those that lack nothing. */
-export type AlbumFilter = AlbumLack | 'all' | ''
+/** Besides what is lacking: every album, those a search found nothing more for,
+ * or the incomplete ones. */
+export type AlbumFilter = AlbumLack | 'all' | 'searched' | ''
 
 export interface AlbumGap {
   id: string
@@ -223,6 +225,9 @@ export interface AlbumGapPage {
   open?: number
   /** Left as they are: only a search or 'all' lists them. */
   left?: number
+  /** Lack only what a search found nobody to have: only a search, 'all' or
+   * 'searched' lists them. */
+  searched?: number
   /** Of `found`, which is a page. */
   total: number
   found: AlbumGap[]

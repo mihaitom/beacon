@@ -36,6 +36,8 @@ type TidyStep struct {
 	Fine  int `json:"fine"`
 	Open  int `json:"open"`
 	Left  int `json:"left"`
+	// NothingMore lack what nobody has, the albums only.
+	NothingMore int `json:"nothingMore"`
 	// Fresh are those of Open that came with new music.
 	Fresh int `json:"fresh"`
 }

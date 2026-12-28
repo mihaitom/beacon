@@ -16,6 +16,8 @@ export interface TidyNumbers {
   open: number
   /** Left as it is by an administrator. */
   left: number
+  /** Lack what a search found nobody to have: albums, of a newer library. */
+  nothingMore?: number
   /** Those of `open`, and of what is unheard, that came with new music. */
   fresh: number
 }

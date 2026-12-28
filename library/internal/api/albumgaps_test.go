@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -188,5 +189,47 @@ func TestANewLibraryNamesItsFilesAsAllTheOthersDo(t *testing.T) {
 	}
 	if got := add("Jazz"); got == "{title}" || got == "{album}/{title}" {
 		t.Errorf("beside two that differ: %v", got)
+	}
+}
+
+func TestAlbumsNobodyHasMoreForAreAGroupOfTheirOwn(t *testing.T) {
+	e := newEnv(t) // the album "A" lacks an artist and a number too
+	e.tidyAlbum("Tidy", tidySong("Tidy", "Two", "Björk", "1"))
+	for _, name := range []string{"Bare", "Barren"} {
+		song := tidySong(name, "One", "Björk", "1")
+		delete(song, "GENRE")
+		e.tidyAlbum(name, song)
+	}
+	e.rescan()
+	nobodyHas := map[string][]string{}
+	for _, name := range []string{"A", "Barren", "Tidy"} {
+		nobodyHas[e.text(`SELECT id FROM album WHERE name = '`+name+`'`)] = []string{"year", "genre", "cover"}
+	}
+	if err := e.store.TagsSearched(context.Background(), nobodyHas, false); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(key, value string) map[string]any {
+		q := credentials(admin, adminPw)
+		q.Set(key, value)
+		_, out := e.do("GET", "/tagging/albums", q, "")
+		return out
+	}
+	out := ask("lacks", "")
+	if got := gapsOf(out); len(got) != 2 || got["A"] == nil || got["Bare"] == nil {
+		t.Errorf("incomplete: %v", got)
+	}
+	if out["searched"] != 1.0 || out["open"] != 2.0 || out["tidy"] != 1.0 || out["lacks"].(map[string]any)["genre"] != 2.0 {
+		t.Errorf("counted: %v", out)
+	}
+	if got := gapsOf(ask("lacks", "searched")); len(got) != 1 || got["Barren"] == nil {
+		t.Errorf("nothing more: %v", got)
+	}
+	if gapsOf(ask("q", "barren"))["Barren"] == nil {
+		t.Error("not found by its name")
+	}
+	steps := e.steps("GET", "", "")
+	e.expectStep("nothing more", steps, "tags", [4]float64{0, 1, 2, 0})
+	if n := steps["tags"].(map[string]any)["nothingMore"]; n != 1.0 {
+		t.Errorf("%v searched", n)
 	}
 }

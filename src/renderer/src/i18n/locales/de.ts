@@ -3775,6 +3775,7 @@ export default {
       doneLeft: 'Erledigt, {n} so gelassen',
       right: 'in Ordnung gebracht',
       fine: 'passte schon',
+      nothingMore: 'nichts mehr zu finden',
       needsYou: 'braucht dich | brauchen dich',
       leave: 'So lassen',
       left: '{n} so gelassen',
@@ -3849,6 +3850,9 @@ export default {
     overview: {
       all: 'Alle Alben',
       incomplete: 'Unvollständig',
+      searched: 'Nichts mehr zu finden',
+      searchedHint:
+        'Was hier fehlt, haben weder MusicBrainz noch Deezer oder iTunes. Du kannst es von Hand ergänzen oder die Alben später noch einmal suchen.',
       title: 'Hier fehlt etwas',
       found: 'Gefundene Alben',
       search: 'Album zum Bearbeiten suchen',

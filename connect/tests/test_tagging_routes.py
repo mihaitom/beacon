@@ -415,6 +415,7 @@ def archive(monkeypatch):
     client = httpx.AsyncClient(transport=httpx.MockTransport(handle), follow_redirects=False)
     monkeypatch.setattr(cover_art, "_client", client)
     cover_art._editions.clear()
+    cover_art._found.clear()
     return asked, answers
 
 
@@ -668,6 +669,64 @@ async def test_no_cover_only_when_everybody_answered(archive, shops):
     shops[0]["itunes"] = cover_art.itunes.ItunesError("down")
     with pytest.raises(cover_art.Unavailable):
         await look()
+
+
+@pytest.fixture
+def paused(monkeypatch):
+    """The pauses made instead of being waited for."""
+    now = [1000.0]
+    waited: list[float] = []
+
+    async def sleep(seconds):
+        waited.append(max(seconds, 0.0))
+        now[0] += waited[-1]
+
+    monkeypatch.setattr(cover_art.asyncio, "sleep", sleep)
+    monkeypatch.setattr(cover_art.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(cover_art, "_next_at", {})
+    return waited
+
+
+async def there(title="One"):
+    return await cover_art.exists(GROUP, "Alpha", title, "")
+
+
+async def test_another_editions_cover_counts_before_a_shop_is_asked(archive, shops, paused):
+    archive[1][art("release-group", GROUP, 250)] = httpx.Response(200, content=JPEG)
+    assert await there()
+    assert shops[1] == []
+
+
+@pytest.mark.parametrize("shop", ["deezer", "itunes"])
+async def test_a_shops_cover_is_not_searched_for_twice(archive, shops, paused, shop):
+    large = {"deezer": deezer_art(1000), "itunes": itunes_art(1200)}[shop]
+    shops[0][shop] = [("Alpha", "One", large if shop == "deezer" else itunes_art(100))]
+    archive[1][large] = httpx.Response(200, content=JPEG)
+    assert await there()
+    asked = len(shops[1])
+    assert await there()
+    found = await cover_art.find(RELEASE, GROUP, "Alpha", "One", "", with_thumbnail=False)
+    assert found == (JPEG, "", shop)
+    assert len(shops[1]) == asked
+
+
+async def test_nobody_has_a_cover_only_when_everybody_answered(archive, shops, paused):
+    shops[0]["deezer"] = [("Alpha", "One (burnt)", deezer_art(1000))]
+    assert not await there()
+    shops[0]["deezer"] = cover_art.deezer.DeezerError("busy")
+    with pytest.raises(cover_art.Unavailable):
+        await there()
+    # One that has it is enough.
+    shops[0]["itunes"] = [("Alpha", "One", itunes_art(100))]
+    assert await there()
+
+
+async def test_the_shops_are_asked_slowly(archive, shops, paused):
+    for title in ("One", "Two", "Three"):
+        assert not await there(title)
+    assert [name for name, *_ in shops[1]] == ["deezer", "itunes"] * 3
+    # Twenty a minute is Apple's limit.
+    assert sum(paused) >= 2 * 60 / 20
 
 
 def test_a_cover_says_where_it_is_from(client, own_library, library_api, archive, shops):

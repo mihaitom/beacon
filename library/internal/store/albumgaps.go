@@ -29,6 +29,8 @@ type AlbumGap struct {
 	SoundsOther bool
 	// Left: an administrator leaves it as it is, for what it lacks now.
 	Left bool
+	// Searched: a search has shown that nobody has what it lacks now.
+	Searched bool
 }
 
 // AlbumGaps are the albums with songs there, those lacking most first.
@@ -36,12 +38,18 @@ type AlbumGap struct {
 // A hole in the numbers is no gap: those are songs that are not there, which
 // no tag brings back.
 func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
+	return s.albumGaps(ctx, "")
+}
+
+// albumGaps are those of the albums that which, a condition on their songs,
+// leaves.
+func (s *Store) albumGaps(ctx context.Context, which string, args ...any) ([]AlbumGap, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT al.id, al.name, al.album_artist, al.cover_version,
 			g.album, g.title, g.artist, g.year, g.number, g.genre,
 			al.cover_path = '' AND al.cover_song_id = '', g.songs,
 			al.id IN (SELECT s.album_id FROM sound_check c JOIN song s ON s.id = c.song_id
 				WHERE s.missing = 0 AND `+soundsOther+`),
-			coalesce(t.state = 'left', 0), coalesce(t.lacked, '[]')
+			coalesce(t.state = 'left', 0), coalesce(t.state = 'searched', 0), coalesce(t.lacked, '[]')
 		FROM (SELECT album_id,
 				max(album = '') AS album, max(untitled) AS title,
 				max(artist = '') AS artist,
@@ -49,10 +57,10 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 				min(track > 0 OR track_side != '') = 0
 					OR count(DISTINCT max(disc, 1) || '-' || track || track_side) < count(*) AS number,
 				max(genres = '[]') AS genre, count(*) AS songs
-			FROM song WHERE missing = 0 GROUP BY album_id) g
+			FROM song WHERE missing = 0`+which+` GROUP BY album_id) g
 		JOIN album al ON al.id = g.album_id
 		LEFT JOIN tidy_item t ON t.step = 'tags' AND t.item_id = al.id
-		ORDER BY al.order_album_artist, al.order_name, al.id`)
+		ORDER BY al.order_album_artist, al.order_name, al.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +75,7 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 		for i := range lacks {
 			into = append(into, &lacks[i])
 		}
-		into = append(into, &a.Songs, &a.SoundsOther, &a.Left, &lacked)
+		into = append(into, &a.Songs, &a.SoundsOther, &a.Left, &a.Searched, &lacked)
 		if err := rows.Scan(into...); err != nil {
 			return nil, err
 		}
@@ -78,12 +86,16 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 				a.Lacks = append(a.Lacks, kind)
 			}
 		}
-		a.Left = a.Left && len(a.Lacks) > 0 && stillLeft(a.Lacks, lacked)
+		still := len(a.Lacks) > 0 && stillLeft(a.Lacks, lacked)
+		a.Left, a.Searched = a.Left && still, a.Searched && still
 		out = append(out, a)
 	}
 	slices.SortStableFunc(out, func(a, b AlbumGap) int { return cmp.Compare(len(b.Lacks), len(a.Lacks)) })
 	return out, rows.Err()
 }
+
+// Incomplete: it lacks something somebody may still put right.
+func (a AlbumGap) Incomplete() bool { return len(a.Lacks) > 0 && !a.Left && !a.Searched }
 
 // Says whether the album's name and artist have all the words.
 func (a AlbumGap) Says(words []string) bool {

@@ -485,6 +485,11 @@ it('says which files cannot be renamed, and leads to the reasons', async () => {
   expect(renamed).toHaveBeenCalledWith({ library: 1, name: 'Music', pattern: '{title}' })
 })
 
+it('counts the albums there is nothing more to find for beside those that need somebody', async () => {
+  await show(tidySteps({ tags: { open: 1, nothingMore: 7 } }))
+  expect(wrapper.text()).toMatch(new RegExp(`${s('nothingMore')}\\s*7`))
+})
+
 it('lets a search that was stopped be skipped', async () => {
   const bulk = useTagBulkStore()
   bulk.run = bulkRun([], { state: 'stopped' })

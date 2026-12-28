@@ -6,7 +6,7 @@
       <section ref="albums" class="tag-overview__albums">
         <div class="tag-overview__head">
           <h2 class="section-title">
-            {{ $t(`tools.overview.${words ? 'found' : lacks === 'all' ? 'all' : 'title'}`) }}
+            {{ $t(`tools.overview.${heading}`) }}
           </h2>
           <div class="library-filter tag-overview__tools">
             <v-text-field
@@ -70,6 +70,9 @@
           </template>
         </div>
 
+        <p v-if="lacks === 'searched'" class="text-body-medium text-medium-emphasis">
+          {{ $t('tools.overview.searchedHint') }}
+        </p>
         <p v-if="searchFailure" class="text-body-medium text-error" role="alert">
           {{ searchFailure }}
         </p>
@@ -219,7 +222,8 @@ export default {
       page: null as AlbumGapPage | null,
       albums: [] as AlbumGap[],
       lacks:
-        ([...ALBUM_LACKS, 'all'] as const).find((kind) => kind === lacks) ?? ('' as AlbumFilter),
+        ([...ALBUM_LACKS, 'all', 'searched'] as const).find((kind) => kind === lacks) ??
+        ('' as AlbumFilter),
       typed: (typeof q === 'string' ? q : '') as string | null,
       words: typeof q === 'string' ? q.trim() : '',
       loading: false,
@@ -236,6 +240,10 @@ export default {
     }
   },
   computed: {
+    heading(): string {
+      if (this.words) return 'found'
+      return this.lacks === 'all' || this.lacks === 'searched' ? this.lacks : 'title'
+    },
     kinds(): { key: AlbumLack; count: number }[] {
       const counts = this.page?.lacks ?? {}
       return ALBUM_LACKS.map((key) => ({ key, count: counts[key] ?? 0 })).filter(
@@ -245,7 +253,7 @@ export default {
     /** Which albums at all, then what one of them lacks. */
     filters(): Filter[][] {
       if (!this.page) return []
-      const { albums, tidy, left = 0 } = this.page
+      const { albums, tidy, left = 0, searched = 0 } = this.page
       const every = {
         key: 'all' as const,
         label: this.$t('tools.overview.all'),
@@ -255,8 +263,14 @@ export default {
       const incomplete = {
         key: '' as const,
         label: this.$t('tools.overview.incomplete'),
-        count: albums - tidy - left,
+        count: albums - tidy - left - searched,
         on: !this.lacks && !this.words,
+      }
+      const nothingMore = {
+        key: 'searched' as const,
+        label: this.$t('tools.overview.searched'),
+        count: searched,
+        on: this.lacks === 'searched',
       }
       const single = this.kinds.map(({ key, count }) => ({
         key,
@@ -264,7 +278,12 @@ export default {
         count,
         on: key === this.lacks,
       }))
-      return [this.bulk ? [every, incomplete] : [incomplete], single].filter(({ length }) => length)
+      const which = [
+        ...(this.bulk ? [every] : []),
+        incomplete,
+        ...(searched || nothingMore.on ? [nothingMore] : []),
+      ]
+      return [which, single].filter(({ length }) => length)
     },
     /** Whether the library can search for many albums at once. */
     bulk(): boolean {
@@ -343,7 +362,7 @@ export default {
     },
     filter(kind: AlbumFilter): void {
       clearTimeout(this.timer)
-      const single = kind !== '' && kind !== 'all'
+      const single = kind !== '' && kind !== 'all' && kind !== 'searched'
       if (!single) this.typed = ''
       this.words = (this.typed ?? '').trim()
       this.lacks = single && this.lacks === kind ? '' : kind

@@ -93,6 +93,12 @@ somebody has a new album and wants it in, or one album put right.
 - **Heard** is a song only as long as the verdict is about its tags as they are:
   tagged anew it has to be listened to again.
 - **Left for tags** holds until the album lacks something other than then.
+- **Nothing more to find** (`searched`) is an album whose search found nobody to
+  have the year, genre or cover it lacks. What nobody has is kept, not the album
+  as such: once what was found is written it moves there by itself, and out of
+  it when it lacks something else. A name, an artist or a number is for somebody
+  to put right, so it stays open. A cover counts only once the archive, Deezer
+  and the iTunes Store have all answered.
 - **Scattered** is an artist on at least ten albums with only one song, those
   being at least half of their albums: 97 artists in a real library. Any other
   artist can be searched for in the step. Sorted counts once a run has written

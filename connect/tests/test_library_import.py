@@ -49,7 +49,7 @@ def sent(files):
     ]
 
 
-@pytest.mark.parametrize("path", ["match", "listen", "judge", "cover"])
+@pytest.mark.parametrize("path", ["match", "listen", "judge", "cover", "has-cover"])
 def test_only_for_the_library(client, library, path):
     body = {"files": [{"id": "s1"}], "songs": [{"id": "s1"}], "release": RELEASE}
     assert client.post(f"/library-import/{path}", json=body).status_code == 401
@@ -361,6 +361,27 @@ def test_the_route_says_none_and_away_apart(client, library, monkeypatch):
     assert (r.status_code, r.json()) == (200, {"match": None, "shopsAway": False})
     monkeypatch.setattr(tag_match, "best", away)
     assert client.post("/library-import/match", json=body, headers=HEADERS).status_code == 503
+
+
+def test_whether_there_is_a_cover(client, library, monkeypatch):
+    answers = iter([True, False, cover_art.Unavailable("busy")])
+
+    async def exists(*asked):
+        assert asked == (GROUP, "Alpha", "One", "")
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(cover_art, "exists", exists)
+    body = {"releaseGroup": GROUP, "artist": "Alpha", "album": "One"}
+
+    def ask():
+        return client.post("/library-import/has-cover", json=body, headers=HEADERS)
+
+    assert ask().json() == {"cover": True}
+    assert ask().json() == {"cover": False}
+    assert ask().status_code == 503
 
 
 def test_a_cover_comes_as_the_picture(client, library, monkeypatch):

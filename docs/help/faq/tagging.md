@@ -70,7 +70,9 @@ If two albums became one, an undo within 30 days makes them two again, each with
 
 ## Why does an album count as incomplete?
 
-Because it lacks an album name, a title, an artist, a year, a genre or a cover, or because a track number is missing or there twice. A gap in the numbers counts too: Beacon cannot know whether you left that song out on purpose.
+Because it lacks an album name, a title, an artist, a year, a genre or a cover, or because a track number is missing or there twice. Songs you do not have are no reason.
+
+If a search has shown that nobody has the year, genre or cover an album lacks, it moves to "Nothing more to find" and is no longer asked about. Missing names, artists and track numbers stay incomplete, as only you can put those right. Beacon looks albums in that group up again only if you ask for it: pick the group and start the search from there.
 
 ## Beacon opens the wrong edition, or finds none. What can I do?
 
