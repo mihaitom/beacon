@@ -93,6 +93,10 @@ data/
   carries no owner, so it stays in `beacon.json` for good as what every
   account starts with; an account's first change makes its own list
   (`core/radio_stations.py`).
+- **A Plex account can have two folders.** Its settings lie under the address
+  it signs in at, its linked servers and radio stations under the server's id
+  (`plex://<id>`), which stays the same whichever address is used. Anything
+  that moves or removes an account has to take both.
 - **The play history stays one database.** The administrator's statistics ask
   across accounts, and a device key has to find its account. Removing a user
   means their folder and their rows there.
