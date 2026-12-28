@@ -111,7 +111,7 @@ describe('sortAlbumFates', () => {
     const songs = [moving('single', 'album', { album: 'Potion', to: fill('album', 1, 14) })]
     const fates = sortAlbumFates(songs)
     expect(sortFilling(fates.get('album')!, said, String)).toBe('filling 1 14 2')
-    expect(sortFateText(fates.get('single')!, said, String)).toBe('fate.goneOne')
+    expect(sortFateText(fates.get('single')!, said, String)).toBe('fate.gone')
     expect(counted(fates)).toMatchObject({ before: 2, after: 1, gone: ['Potion'], added: [] })
   })
 
@@ -131,7 +131,7 @@ describe('sortAlbumFates', () => {
     const text = () => sortFateText(sortAlbumFates(songs).get('old')!, said, String)
     expect(text()).toBe('fate.torn 1 2')
     songs[0]!.choice = ''
-    expect(text()).toBe('fate.gone 2')
+    expect(text()).toBe('fate.gone')
     songs.forEach((song) => (song.choice = 'skip'))
     expect(text()).toBe('fate.stays')
     expect(sortFilling(sortAlbumFates(songs).get('album')!, said, String)).toBe('tracks 0 10 0')

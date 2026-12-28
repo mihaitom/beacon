@@ -7,25 +7,17 @@
       <p class="text-body-medium text-medium-emphasis">{{ line }}</p>
       <p v-if="filling" class="text-body-medium">{{ filling }}</p>
     </header>
-    <section v-for="origin in origins" :key="origin.key" class="sort-album__origin">
-      <p class="eyebrow-label">{{ $t('tools.sort.fromAlbum') }}</p>
-      <p class="sort-album__old">
-        <router-link
-          :to="{ name: 'album-detail', params: { id: origin.song.albumId } }"
-          :title="$t('tools.sort.openOld')"
-          class="sort-album__from"
-          >{{ origin.song.album }}</router-link
-        >
-        <span class="text-body-small text-medium-emphasis">{{ origin.about }}</span>
-      </p>
-      <p class="text-body-medium sort-album__fate">
-        <v-icon :icon="origin.icon" size="18" />
-        {{ origin.fate }}
-      </p>
-      <div class="sort-album__songs">
+    <div class="sort-album__songs">
+      <template v-for="{ key, song: first, songs } in origins" :key="key">
+        <sort-origin-line
+          v-if="songs.length > 1"
+          :song="first"
+          :fate="fates.get(key)"
+          class="sort-album__origin"
+        />
         <!-- On an album of many artists its own says whose it is. -->
         <list-row
-          v-for="song in origin.songs"
+          v-for="song in songs"
           :key="song.id"
           :name="song.title"
           :artist="song.artist === album.artist ? '' : song.artist"
@@ -43,9 +35,10 @@
           <template v-if="song.coverArt" #cover>
             <cover-art :cover-art-id="song.coverArt" :size="44" />
           </template>
+          <sort-origin-line v-if="songs.length === 1" :song="song" :fate="fates.get(key)" />
         </list-row>
-      </div>
-    </section>
+      </template>
+    </div>
     <v-btn
       v-if="albumId"
       variant="tonal"
@@ -63,14 +56,10 @@ import NameAndArtist from '@/components/tools/NameAndArtist.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import type { SortSong } from '@/services/connect/artistSort'
 import {
-  isOnCompilation,
   sortAlbumLine,
   sortBecomes,
-  sortFateText,
   sortFilling,
   sortOrigins,
-  sortReleaseLine,
-  sortThen,
   sortVerdict,
   type SortAlbum,
   type SortAlbumFate,
@@ -79,12 +68,13 @@ import {
 import { songToHear } from '@/services/library/listening'
 import { formatDuration } from '@/services/library/songFormat'
 import ListRow from './ListRow.vue'
+import SortOriginLine from './SortOriginLine.vue'
 
 /** The songs that go to an album, by the album they come from and with what
  * becomes of that. Any of them can be left there. */
 export default {
   name: 'SortAlbumDetail',
-  components: { CoverArt, ListRow, NameAndArtist },
+  components: { CoverArt, ListRow, NameAndArtist, SortOriginLine },
   props: {
     album: { type: Object as PropType<SortAlbum>, required: true },
     aloneName: { type: String, default: '' },
@@ -106,18 +96,11 @@ export default {
       const fate = this.fates.get(this.album.key)
       return fate ? sortFilling(fate, this.$t, this.$n) : ''
     },
-    origins(): (SortOrigin & { about: string; fate: string; icon: string })[] {
-      return sortOrigins(this.album.songs).map((origin) => {
-        const { now } = origin.song
-        const fate = this.fates.get(origin.key)
-        const goes = fate && fate.leave > 0 && !sortThen(fate)
-        return {
-          ...origin,
-          about: now ? sortReleaseLine(now, this.$t, this.$te) : '',
-          fate: fate ? sortFateText(fate, this.$t, this.$n) : '',
-          icon: goes ? 'mdi-close' : fate?.leave ? 'mdi-call-split' : 'mdi-check',
-        }
-      })
+    /** Albums of one song first: those have no heading, and below another's
+     * they would seem to come from that. */
+    origins(): SortOrigin[] {
+      const several = ({ songs }: SortOrigin): number => Number(songs.length > 1)
+      return sortOrigins(this.album.songs).sort((a, b) => several(a) - several(b))
     },
   },
   methods: {
@@ -130,7 +113,7 @@ export default {
     /** What is wrong with it where it is. That nothing is would read as if it
      * spoke of the album it goes to. */
     stateOf(song: SortSong): string {
-      if (!song.fits || (song.fits === 'listed' && !isOnCompilation(song))) return ''
+      if (!song.fits || song.fits === 'listed') return ''
       return this.$t('tools.sort.soFar', { said: sortVerdict(song, this.$t) })
     },
   },
@@ -145,35 +128,17 @@ export default {
   gap: 16px;
 }
 
-.sort-album__origin {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 100%;
-}
-
-.sort-album__old {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-  overflow-wrap: anywhere;
-}
-
-.sort-album__fate {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .sort-album__songs {
-  margin-top: 8px;
+  width: 100%;
   overflow: hidden;
   border: 1px solid var(--beacon-hairline);
   border-radius: 8px;
 }
 
-.sort-album__from {
-  color: rgb(var(--v-theme-primary));
+/* Heads the songs below it. */
+.sort-album__origin {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--beacon-hairline);
+  background: rgba(var(--v-theme-on-surface), 0.04);
 }
 </style>

@@ -96,8 +96,7 @@ export const sortThen = ({ was, leave, come }: SortAlbumFate): number => was - l
 export function sortFateText(fate: SortAlbumFate, t: Translate, n: Count): string {
   const { was, leave } = fate
   if (!leave) return t('tools.sort.fate.stays')
-  if (sortThen(fate) <= 0)
-    return was > 1 ? t('tools.sort.fate.gone', { n: n(was) }) : t('tools.sort.fate.goneOne')
+  if (sortThen(fate) <= 0) return t('tools.sort.fate.gone')
   return t('tools.sort.fate.torn', { n: n(was - leave), of: n(was) })
 }
 

@@ -345,9 +345,10 @@ with a way back to it.
 Two ways to do a thing that need explaining are two cards beside each other,
 each with what it does and when it is the right one (`SortHow.vue`), instead of a
 segmented control. What a run changes in numbers is before and after in large
-figures, with the names behind them (`SortAlbumSum.vue`). Songs that move are
-grouped by the album they leave, each with what becomes of it: it goes, is
-split up, or stays.
+figures, with the names behind them (`SortAlbumSum.vue`). Songs that move
+are one list, each with the album it leaves and what becomes of that
+(`SortOriginLine.vue`); an album several of them leave says it once, as a heading
+above them.
 The tool is part of the address (`/tools/missing`), every tool stays mounted, and a tab carries a count of
 what waits on its tool, so there is a reason to open it without opening it
 first.
