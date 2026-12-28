@@ -17,36 +17,47 @@
       </v-btn>
     </tool-head>
 
-    <template v-if="songs.length">
-      <ul class="beacon-panel beacon-panel--flush deleted__list">
-        <li v-for="song in songs" :key="song.id">
-          <work-row :name="song.title" :line="lineOf(song)" :state="stateOf(song)">
-            <template #action>
-              <v-btn
-                variant="text"
-                rounded="pill"
-                size="small"
-                prepend-icon="mdi-restore"
-                :disabled="song.fileGone || busy !== null"
-                :loading="busy === song.id"
-                @click="restore(song)"
-              >
-                {{ $t('tools.deleted.restore') }}
-              </v-btn>
-            </template>
-          </work-row>
-        </li>
-      </ul>
-      <infinite-scroll-trigger
-        :disabled="!hasMore || loadingMore || busy !== null || !!loadError"
-        @trigger="more"
-      />
-    </template>
-    <empty-state
-      v-else-if="list && !loadError"
-      icon="mdi-delete-empty-outline"
-      :title="$t('tools.deleted.none')"
-    />
+    <entry-list :entries="songs">
+      <template #empty>
+        <empty-state
+          v-if="list && !loadError"
+          icon="mdi-delete-empty-outline"
+          :title="$t('tools.deleted.none')"
+        />
+      </template>
+      <template #list="{ current, open }">
+        <div class="beacon-panel beacon-panel--flush">
+          <list-row
+            v-for="song in songs"
+            :key="song.id"
+            :name="song.title"
+            :line="[song.artist, song.album].filter(Boolean).join(' · ') || song.path"
+            :state="stateOf(song)"
+            opens
+            :current="song.id === current"
+            @open="open(song.id)"
+          />
+        </div>
+        <infinite-scroll-trigger
+          :disabled="!hasMore || loadingMore || busy !== null || !!loadError"
+          @trigger="more"
+        />
+      </template>
+      <template #detail="{ entry: song }">
+        <gone-song-detail :song="song" :notes="notesOf(song)" :libraries="false">
+          <v-btn
+            variant="tonal"
+            rounded="pill"
+            prepend-icon="mdi-restore"
+            :disabled="song.fileGone || busy !== null"
+            :loading="busy === song.id"
+            @click="restore(song)"
+          >
+            {{ $t('tools.deleted.restore') }}
+          </v-btn>
+        </gone-song-detail>
+      </template>
+    </entry-list>
 
     <ask-dialog ref="ask" />
   </section>
@@ -69,8 +80,10 @@ import { formatNumber } from '@/services/library/statsFormat'
 import { emitter } from '@/emitter'
 import { isCalledOff, useTurnsStore } from '@/stores/turns'
 import { describeHeld } from './held'
+import EntryList from './EntryList.vue'
+import GoneSongDetail from './GoneSongDetail.vue'
+import ListRow from './ListRow.vue'
 import ToolHead from './ToolHead.vue'
-import WorkRow from './WorkRow.vue'
 
 /** Marks emptying the trash in flight, where a song id marks a restore. */
 const EMPTY = '*'
@@ -87,7 +100,15 @@ const REFUSALS = ['occupied', 'trash_gone', 'read_only', 'move_failed', 'not_fou
  */
 export default {
   name: 'DeletedSection',
-  components: { AskDialog, EmptyState, InfiniteScrollTrigger, ToolHead, WorkRow },
+  components: {
+    AskDialog,
+    EmptyState,
+    EntryList,
+    GoneSongDetail,
+    InfiniteScrollTrigger,
+    ListRow,
+    ToolHead,
+  },
   emits: ['count'],
   data() {
     return {
@@ -123,14 +144,15 @@ export default {
     date(unix: number): string {
       return new Date(unix * 1000).toLocaleDateString(this.$i18n.locale)
     },
-    lineOf(song: DeletedSong): string {
-      return [song.artist, song.path].filter(Boolean).join(' · ')
-    },
     stateOf(song: DeletedSong): string {
-      if (song.fileGone) return this.$t('tools.deleted.fileGone')
+      // The end of a long line is cut off: when it goes matters most.
+      return this.notesOf(song).reverse().join(' · ')
+    },
+    notesOf(song: DeletedSong): string[] {
+      if (song.fileGone) return [this.$t('tools.deleted.fileGone')]
       const dates = { deleted: this.date(song.deletedAt), goes: this.date(song.goesAt) }
       const held = song.duplicate ? this.$t('tools.deleted.duplicate') : describeHeld(song, this.$t)
-      return [held, this.$t('tools.deleted.dates', dates)].filter(Boolean).join(' · ')
+      return [held, this.$t('tools.deleted.dates', dates)].filter(Boolean)
     },
     say(level: 'success' | 'information' | 'error', message: string): void {
       emitter.emit('toast', { level, title: this.$t('tools.deleted.title'), message })
@@ -143,9 +165,16 @@ export default {
     },
     async load(): Promise<void> {
       try {
-        const list = await listDeleted()
+        const wanted = this.songs.length
+        let list = await listDeleted()
+        let { songs } = list
+        // As far as it was loaded, or going on in a long list would end.
+        while (songs.length < Math.min(wanted, list.total) && list.songs.length) {
+          list = await listDeleted(songs.length)
+          songs = [...songs, ...list.songs]
+        }
         this.list = list
-        this.songs = list.songs
+        this.songs = songs
         this.loadError = ''
       } catch (error) {
         this.loadError = this.$t('tools.missing.loadFailed', { error: String(error) })
@@ -226,10 +255,5 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 20px;
-}
-
-.deleted__list {
-  margin: 0;
-  list-style: none;
 }
 </style>

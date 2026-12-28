@@ -32,45 +32,57 @@
       />
     </div>
 
-    <template v-if="songs.length">
-      <ul class="beacon-panel beacon-panel--flush missing__list">
-        <li v-for="song in songs" :key="song.id">
-          <work-row :name="song.title" :line="lineOf(song)" :state="stateOf(song)">
-            <template #action>
-              <v-btn
-                variant="text"
-                rounded="pill"
-                size="small"
-                prepend-icon="mdi-file-replace-outline"
-                :disabled="removing !== null"
-                @click="successorOf = song"
-              >
-                {{ $t('tools.missing.successor') }}
-              </v-btn>
-              <v-btn
-                icon="mdi-delete-outline"
-                variant="text"
-                size="small"
-                :aria-label="$t('tools.missing.remove')"
-                :title="song.waiting ? $t('tools.missing.waitingHint') : $t('tools.missing.remove')"
-                :disabled="song.waiting || removing !== null"
-                :loading="removing === song.id"
-                @click="remove(song)"
-              />
-            </template>
-          </work-row>
-        </li>
-      </ul>
-      <infinite-scroll-trigger
-        :disabled="!hasMore || loadingMore || removing !== null || !!loadError"
-        @trigger="more"
-      />
-    </template>
-    <empty-state
-      v-else-if="list && !loadError"
-      icon="mdi-check-circle-outline"
-      :title="$t('tools.missing.none')"
-    />
+    <entry-list :key="library" :entries="songs">
+      <template #empty>
+        <empty-state
+          v-if="list && !loadError"
+          icon="mdi-check-circle-outline"
+          :title="$t('tools.missing.none')"
+        />
+      </template>
+      <template #list="{ current, open }">
+        <div class="beacon-panel beacon-panel--flush">
+          <list-row
+            v-for="song in songs"
+            :key="song.id"
+            :name="song.title"
+            :line="[song.artist, song.album].filter(Boolean).join(' · ') || song.path"
+            :state="stateOf(song)"
+            opens
+            :current="song.id === current"
+            @open="open(song.id)"
+          />
+        </div>
+        <infinite-scroll-trigger
+          :disabled="!hasMore || loadingMore || removing !== null || !!loadError"
+          @trigger="more"
+        />
+      </template>
+      <template #detail="{ entry: song }">
+        <gone-song-detail :song="song" :notes="notesOf(song)" :libraries="libraries.length > 1">
+          <v-btn
+            variant="tonal"
+            rounded="pill"
+            prepend-icon="mdi-file-replace-outline"
+            :disabled="removing !== null"
+            @click="successorOf = song"
+          >
+            {{ $t('tools.missing.successor') }}
+          </v-btn>
+          <v-btn
+            variant="text"
+            rounded="pill"
+            color="error"
+            prepend-icon="mdi-delete-outline"
+            :disabled="song.waiting || removing !== null"
+            :loading="removing === song.id"
+            @click="remove(song)"
+          >
+            {{ $t('tools.missing.remove') }}
+          </v-btn>
+        </gone-song-detail>
+      </template>
+    </entry-list>
 
     <ask-dialog ref="ask" />
     <missing-successor-dialog
@@ -99,12 +111,13 @@ import {
   type OwnLibrary,
 } from '@/services/connect/ownLibrary'
 import { isOutcomeUnknown, type Turn } from '@/services/connect/patiently'
-import { formatSize } from '@/services/library/songFormat'
 import { formatNumber } from '@/services/library/statsFormat'
 import MissingSuccessorDialog from './MissingSuccessorDialog.vue'
 import { describeHeld } from './held'
+import EntryList from './EntryList.vue'
+import GoneSongDetail from './GoneSongDetail.vue'
+import ListRow from './ListRow.vue'
 import ToolHead from './ToolHead.vue'
-import WorkRow from './WorkRow.vue'
 import { emitter } from '@/emitter'
 import { isCalledOff, useTurnsStore } from '@/stores/turns'
 
@@ -125,10 +138,12 @@ export default {
   components: {
     AskDialog,
     EmptyState,
+    EntryList,
+    GoneSongDetail,
     InfiniteScrollTrigger,
+    ListRow,
     MissingSuccessorDialog,
     ToolHead,
-    WorkRow,
   },
   emits: ['count'],
   data() {
@@ -173,7 +188,7 @@ export default {
   },
   watch: {
     library() {
-      this.load()
+      this.load(0)
     },
     'list.total'(total: number | undefined) {
       this.$emit('count', total ?? 0)
@@ -183,19 +198,17 @@ export default {
     number(value: number): string {
       return formatNumber(value, this.$i18n.locale)
     },
-    lineOf(song: MissingSong): string {
-      const library = this.libraries.length > 1 ? song.library : ''
-      return [song.artist, library, song.path, formatSize(song.size)].filter(Boolean).join(' · ')
+    since(song: MissingSong): string {
+      const when = new Date(song.missingSince * 1000).toLocaleDateString(this.$i18n.locale)
+      return this.$t('tools.missing.since', { when })
     },
     stateOf(song: MissingSong): string {
-      const when = new Date(song.missingSince * 1000).toLocaleDateString(this.$i18n.locale)
-      return [
-        describeHeld(song, this.$t),
-        this.$t('tools.missing.since', { when }),
-        song.waiting ? this.$t('tools.missing.waiting') : '',
-      ]
-        .filter(Boolean)
-        .join(' · ')
+      const waiting = song.waiting ? this.$t('tools.missing.waiting') : ''
+      return [waiting, this.since(song), describeHeld(song, this.$t)].filter(Boolean).join(' · ')
+    },
+    notesOf(song: MissingSong): string[] {
+      const waiting = song.waiting ? this.$t('tools.missing.waitingHint') : ''
+      return [describeHeld(song, this.$t), this.since(song), waiting].filter(Boolean)
     },
     /** Only for the filter: without it the list still works. */
     async loadLibraries(): Promise<void> {
@@ -205,13 +218,20 @@ export default {
         this.libraries = []
       }
     },
-    async load(): Promise<void> {
+    async load(upTo?: number): Promise<void> {
+      const wanted = upTo ?? this.songs.length
       const asked = ++this.asked
       try {
-        const list = await listMissing(0, this.library)
+        let list = await listMissing(0, this.library)
+        let { songs } = list
+        // As far as it was loaded, or going on in a long list would end.
+        while (songs.length < Math.min(wanted, list.total) && list.songs.length) {
+          list = await listMissing(songs.length, this.library)
+          songs = [...songs, ...list.songs]
+        }
         if (asked !== this.asked) return
         this.list = list
-        this.songs = list.songs
+        this.songs = songs
         this.loadError = ''
       } catch (error) {
         if (asked !== this.asked) return
@@ -316,10 +336,5 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 20px;
-}
-
-.missing__list {
-  margin: 0;
-  list-style: none;
 }
 </style>

@@ -116,11 +116,40 @@ describe('DeletedSection', () => {
   it('puts a song back and lists again', async () => {
     mountIt()
     await flushPromises()
-    buttonIn(document.body.querySelector('li')!, 'Put back').click()
+    buttonIn(document.body.querySelector('.gone-song')!, 'Put back').click()
     await flushPromises()
     expect(restoreDeleted).toHaveBeenCalledWith('a', expect.anything())
     expect(listDeleted).toHaveBeenCalledTimes(2)
     expect(said).toEqual(['Title a is back.'])
+  })
+
+  it('puts back the song that was clicked', async () => {
+    const wrapper = mountIt()
+    await flushPromises()
+    await wrapper.findAll('[data-list-row]')[1]!.trigger('click')
+    buttonIn(document.body.querySelector('.gone-song')!, 'Put back').click()
+    await flushPromises()
+    expect(restoreDeleted).toHaveBeenCalledWith('b', expect.anything())
+  })
+
+  it('goes on to the song after one put back, however far down the list', async () => {
+    const all = ['a', 'b', 'c', 'd'].map((id) => song(id))
+    vi.mocked(listDeleted).mockImplementation(async (offset = 0) => ({
+      total: all.length,
+      songs: all.slice(offset, offset + 2),
+    }))
+    const wrapper = mountIt()
+    await flushPromises()
+    wrapper.findComponent({ name: 'InfiniteScrollTrigger' }).vm.$emit('trigger')
+    await flushPromises()
+    await wrapper.findAll('[data-list-row]')[2]!.trigger('click')
+    vi.mocked(restoreDeleted).mockImplementation(async () => {
+      all.splice(2, 1)
+      return { restored: true }
+    })
+    buttonIn(document.body.querySelector('.gone-song')!, 'Put back').click()
+    await flushPromises()
+    expect(wrapper.find('.gone-song').text()).toContain('Title d')
   })
 
   it('says a new file stands where the old one was', async () => {
@@ -129,7 +158,7 @@ describe('DeletedSection', () => {
     )
     mountIt()
     await flushPromises()
-    buttonIn(document.body.querySelector('li')!, 'Put back').click()
+    buttonIn(document.body.querySelector('.gone-song')!, 'Put back').click()
     await flushPromises()
     expect(said.at(-1)).toContain('A new file is at its old place.')
   })
@@ -151,7 +180,7 @@ describe('DeletedSection', () => {
     mountIt()
     await flushPromises()
     expect(document.body.textContent).toContain('Its file is deleted for good')
-    const button = buttonIn(document.body.querySelector('li')!, 'Put back')
+    const button = buttonIn(document.body.querySelector('.gone-song')!, 'Put back')
     expect(button.disabled).toBe(true)
   })
 

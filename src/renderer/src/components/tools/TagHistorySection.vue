@@ -9,42 +9,60 @@
     <p v-else-if="list && !list.total" class="text-body-medium text-medium-emphasis">
       {{ $t('tools.tags.none') }}
     </p>
-    <p v-if="failure" class="text-body-small text-error" role="alert">{{ failure }}</p>
 
-    <div v-if="changes.length" class="tag-history__output">
-      <template v-for="day in days" :key="day.key">
-        <h3 class="eyebrow-label tag-history__day">{{ day.label }}</h3>
-        <ul class="beacon-panel beacon-panel--flush tag-history__list">
-          <li v-for="change in day.changes" :key="change.id" class="tag-history__change">
-            <tag-history-batch
-              v-if="change.batch"
-              :change="change"
-              :busy="busy"
-              :running="running"
-              @undo="undo"
-              @menu="openMenu"
-            />
-            <tag-history-change
-              v-else
-              :change="change"
-              :busy="busy"
-              @undo="undo"
-              @menu="openMenu"
-            />
-          </li>
-        </ul>
+    <entry-list :entries="changes" :within="inside?.id" @leave="inside = null">
+      <template #list="{ current, open }">
+        <div class="tag-history__output">
+          <template v-for="day in days" :key="day.key">
+            <h3 class="eyebrow-label tag-history__day">{{ day.label }}</h3>
+            <div class="beacon-panel beacon-panel--flush">
+              <tag-history-row
+                v-for="change in day.changes"
+                :key="change.id"
+                :change="change"
+                :current="change.id === current"
+                :refusal="refusals[change.id]"
+                @open="open(change.id)"
+                @contextmenu="openMenu($event, change)"
+              />
+            </div>
+          </template>
+          <v-btn
+            v-if="hasMore"
+            variant="text"
+            size="small"
+            :loading="loadingMore"
+            class="tag-history__more"
+            @click="more"
+          >
+            {{ $t('tools.missing.more') }}
+          </v-btn>
+        </div>
       </template>
-      <v-btn
-        v-if="hasMore"
-        variant="text"
-        size="small"
-        :loading="loadingMore"
-        class="tag-history__more"
-        @click="more"
-      >
-        {{ $t('tools.missing.more') }}
-      </v-btn>
-    </div>
+      <template #detail="{ entry }">
+        <tag-history-batch
+          v-if="entry.batch"
+          :key="entry.id"
+          :change="entry"
+          :busy="busy"
+          :running="running"
+          :refusals="refusals"
+          :inside="inside"
+          @look="inside = $event"
+          @undo="undo"
+          @undo-all="undoRun(entry)"
+          @menu="openMenu"
+        />
+        <tag-history-change
+          v-else
+          :key="`one-${entry.id}`"
+          :change="entry"
+          :busy="busy.includes(entry.id)"
+          :refusal="refusals[entry.id]"
+          @undo="undo(entry)"
+        />
+      </template>
+    </entry-list>
     <ask-dialog ref="ask" />
     <library-item-menu ref="menu" />
   </section>
@@ -63,14 +81,20 @@ import {
   type TagChangeList,
   type TagChangeSummary,
 } from '@/services/connect/tagging'
+import { albumOfTagChange } from '@/services/library/tagHistoryTelling'
+import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
 import { isCalledOff } from '@/stores/turns'
+import EntryList from './EntryList.vue'
 import TagHistoryBatch from './TagHistoryBatch.vue'
 import TagHistoryChange from './TagHistoryChange.vue'
+import TagHistoryRow from './TagHistoryRow.vue'
 
 /** Said until the library has answered with its own figure. */
 const KEPT_DAYS = 30
 const PAGE = 50
+/** The most the library gives at once. */
+const MOST = 100
 
 /**
  * The tags changed and files renamed in the last 30 days
@@ -80,7 +104,14 @@ const PAGE = 50
  */
 export default {
   name: 'TagHistorySection',
-  components: { AskDialog, LibraryItemMenu, TagHistoryBatch, TagHistoryChange },
+  components: {
+    AskDialog,
+    EntryList,
+    LibraryItemMenu,
+    TagHistoryBatch,
+    TagHistoryChange,
+    TagHistoryRow,
+  },
   data() {
     return {
       KEPT_DAYS,
@@ -90,7 +121,10 @@ export default {
       loadingMore: false,
       /** The changes being undone, by id. */
       busy: [] as string[],
-      failure: '',
+      /** Why changes could not be taken back, by id. */
+      refusals: {} as Record<string, string>,
+      /** The album looked at, of many changed at once. */
+      inside: null as TagChangeSummary | null,
       // Follows a change found running that nobody here started.
       following: null as AbortController | null,
     }
@@ -126,16 +160,17 @@ export default {
     this.following?.abort()
   },
   methods: {
-    /** The cover names the album as it is now: al-<id>, or al-<id>_<version>. */
-    openMenu(event: MouseEvent, { coverArt }: TagChangeSummary): void {
-      const album = coverArt?.match(/^al-([^_]+)/)?.[1]
+    openMenu(event: MouseEvent, change: TagChangeSummary): void {
+      const album = albumOfTagChange(change)
       if (!album) return
       event.preventDefault()
       void (this.$refs.menu as InstanceType<typeof LibraryItemMenu>).openAlbum(event, album)
     },
     async load(): Promise<void> {
       try {
-        const list = await listTagChanges({ limit: PAGE })
+        const list = await listTagChanges({
+          limit: Math.min(Math.max(this.changes.length, PAGE), MOST),
+        })
         this.list = list
         this.changes = list.changes
         this.loadError = ''
@@ -178,7 +213,7 @@ export default {
       // The keyboard still reaches a button that is loading.
       if (!confirmed && this.busy.includes(change.id)) return
       this.busy = [...this.busy, change.id]
-      this.failure = ''
+      delete this.refusals[change.id]
       try {
         await useTaggingStore().undo(change, { confirmed })
       } catch (error) {
@@ -194,11 +229,31 @@ export default {
           if (yes) await this.undo(change, true)
           return
         }
-        this.failure = isOutcomeUnknown(error)
+        this.refusals[change.id] = isOutcomeUnknown(error)
           ? this.$t('tagging.noAnswer')
           : describeTagError(error, this.$t)
         // It was taken back meanwhile, or is not kept any more.
         await this.load()
+      } finally {
+        this.busy = this.busy.filter((id) => id !== change.id)
+      }
+    },
+    /** All albums of a run, which the library still has. */
+    async undoRun(change: TagChangeSummary): Promise<void> {
+      const n = useTagBulkStore().run?.undoable ?? 0
+      const agreed = await (this.$refs.ask as InstanceType<typeof AskDialog>).ask({
+        title: this.$t('tagging.bulk.undo.title', { n: this.$n(n) }, n),
+        lines: [this.$t('tagging.bulk.undo.text')],
+        confirm: this.$t('common.undo'),
+        cancel: this.$t('common.cancel'),
+      })
+      if (!agreed) return
+      this.busy = [...this.busy, change.id]
+      delete this.refusals[change.id]
+      try {
+        await useTagBulkStore().undo()
+      } catch (error) {
+        this.refusals[change.id] = describeTagError(error, this.$t)
       } finally {
         this.busy = this.busy.filter((id) => id !== change.id)
       }
@@ -215,15 +270,6 @@ export default {
 .tag-history__output {
   display: flex;
   flex-direction: column;
-}
-
-.tag-history__list {
-  list-style: none;
-  margin: 0;
-}
-
-.tag-history__change + .tag-history__change {
-  border-top: 1px solid var(--beacon-hairline);
 }
 
 .tag-history__day {

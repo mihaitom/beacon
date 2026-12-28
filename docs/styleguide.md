@@ -331,10 +331,12 @@ entry can be left out. It has no arrow and no buttons: a click shows the
 detail, and what can be done is there. Deciding about one goes on to the next
 undecided one. Arrow keys go through the list, space plays; what a detail has to
 load waits until an entry is settled on (`settled.ts`). Sorting an artist's songs
-(`views/SortArtistView.vue`), the matches of many albums and the import are built
-this way. The lists that are not yet use `WorkRow.vue`, for an album and a song
-alike, with its actions at the end: an icon alone only where it is as plain as
-the bin.
+(`views/SortArtistView.vue`), the matches of many albums, the import, the
+history, missing songs and the trash are built this way. `EntryList.vue` keeps
+track of the current entry: once it has left the list, the one that took its
+place. An entry made of others, such as many albums tagged at once in the
+history, lists them in its detail; one of them takes the place of that detail,
+with a way back to it.
 The tool is part of the address (`/tools/missing`), every tool stays mounted, and a tab carries a count of
 what waits on its tool, so there is a reason to open it without opening it
 first.

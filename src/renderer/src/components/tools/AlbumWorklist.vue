@@ -56,12 +56,13 @@
             class="library-search"
           />
         </div>
-        <p v-if="!shown.length" class="text-body-medium">{{ $t('importing.noHits') }}</p>
-        <list-and-detail v-else :opened="opened" :current="current!.id" @close="opened = false">
-          <template #list>
+        <entry-list :key="group" :entries="shown">
+          <template #empty>
+            <p class="text-body-medium">{{ $t('importing.noHits') }}</p>
+          </template>
+          <template #list="{ current, open }">
             <div class="beacon-panel beacon-panel--flush">
               <v-virtual-scroll
-                :key="group"
                 renderless
                 :items="shown"
                 :item-height="ROW_ESTIMATE"
@@ -72,8 +73,8 @@
                     <slot
                       name="row"
                       :album="album"
-                      :current="album.id === current!.id"
-                      :open="() => openRow(album.id)"
+                      :current="album.id === current"
+                      :open="() => open(album.id)"
                       :ticked="ticked.has(album.id)"
                       :tick="(on: boolean) => tick(album.id, on)"
                     />
@@ -82,8 +83,8 @@
               </v-virtual-scroll>
             </div>
           </template>
-          <template #detail><slot name="detail" :album="current!" /></template>
-        </list-and-detail>
+          <template #detail="{ entry }"><slot name="detail" :album="entry" /></template>
+        </entry-list>
       </template>
     </section>
   </div>
@@ -91,7 +92,7 @@
 
 <script lang="ts">
 import type { PropType, SlotsType } from 'vue'
-import ListAndDetail from './ListAndDetail.vue'
+import EntryList from './EntryList.vue'
 
 export interface WorkGroup {
   key: string
@@ -119,7 +120,7 @@ const SEARCH_FROM = 12
  */
 export default {
   name: 'AlbumWorklist',
-  components: { ListAndDetail },
+  components: { EntryList },
   props: {
     label: { type: String, required: true },
     tabs: { type: Array as PropType<WorkGroup[]>, required: true },
@@ -152,11 +153,6 @@ export default {
       SPARE_ROWS,
       words: '' as string | null,
       ticked: new Set<string>(),
-      /** The album clicked last, and where it stood in the list. */
-      row: '',
-      at: 0,
-      /** Its detail was asked for, in a window too narrow for both. */
-      opened: false,
     }
   },
   computed: {
@@ -168,12 +164,6 @@ export default {
       const words = this.searchable ? (this.words ?? '').trim().toLocaleLowerCase() : ''
       if (!words) return albums
       return albums.filter((album) => this.textOf(album).toLocaleLowerCase().includes(words))
-    },
-    /** The one with its detail beside it. Once it has left the list, the one
-     * that took its place. */
-    current(): Album | undefined {
-      const { shown } = this
-      return shown.find(({ id }) => id === this.row) ?? shown[Math.min(this.at, shown.length - 1)]
     },
     /** Also those the search hides: what is done must not turn from them to
      * whatever is shown. */
@@ -188,22 +178,9 @@ export default {
     group() {
       this.clear()
       this.words = ''
-      this.row = ''
-      this.at = 0
-      this.opened = false
-    },
-    shown(shown: Album[]) {
-      const at = shown.findIndex(({ id }) => id === this.row)
-      if (at >= 0) this.at = at
-      else this.opened = false
     },
   },
   methods: {
-    openRow(id: string): void {
-      this.row = id
-      this.at = this.shown.findIndex((album) => album.id === id)
-      this.opened = true
-    },
     clear(): void {
       this.ticked = new Set()
     },
