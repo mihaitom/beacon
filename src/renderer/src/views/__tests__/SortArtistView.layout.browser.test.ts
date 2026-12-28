@@ -1,7 +1,7 @@
 // Real-browser test: whether the list and its detail are beside each other or
 // one at a time is decided by the width of the page, which jsdom has not.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { page as browser } from 'vitest/browser'
+import { page as browser, userEvent } from 'vitest/browser'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -131,6 +131,17 @@ it('shows one of them at a time where there is not, and comes back to the row', 
   await expect.poll(() => seen(row(30).element)).toBe(true)
   const page = wrapper.find('.sort-artist').element
   expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth)
+})
+
+it('shows the headphones only on the row pointed at', async () => {
+  await show(1200)
+  const shown = (n: number) =>
+    getComputedStyle(
+      row(n).element.closest('.list-row')!.querySelector('.listen-button--on-cover')!,
+    ).opacity
+  row(1).element.scrollIntoView({ block: 'center' })
+  await userEvent.hover(row(1).element)
+  await expect.poll(() => [shown(0), shown(1)]).toEqual(['0', '1'])
 })
 
 it('plays from anywhere on the cover', async () => {

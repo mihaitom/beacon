@@ -226,6 +226,7 @@
                     :locked="writing || sending"
                     @open="openRow(album.key)"
                     @skip="skip"
+                    @contextmenu="openAlbumMenu($event, album.key)"
                   />
                 </template>
                 <template v-else>
@@ -237,6 +238,7 @@
                     :refusal="refusalOf(song)"
                     :rival="rivalOf(song)"
                     @open="openRow(song.id)"
+                    @contextmenu="openSongMenu($event, song)"
                   />
                 </template>
               </div>
@@ -258,6 +260,7 @@
                 :alone-name="run.options.alone"
                 :locked="writing || sending"
                 @skip="skip"
+                @menu="openSongMenu"
               />
               <sort-song-detail
                 v-else-if="song"
@@ -267,6 +270,7 @@
                 :rival="rivalOf(song)"
                 :locked="writing"
                 @choose="decide(song.id, $event)"
+                @contextmenu="openSongMenu($event, song)"
               />
             </template>
           </list-and-detail>
@@ -331,6 +335,7 @@
       </footer>
     </template>
     <ask-dialog ref="ask" />
+    <library-item-menu ref="menu" />
   </div>
 </template>
 
@@ -338,6 +343,7 @@
 import AskDialog from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
+import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
 import ListAndDetail from '@/components/tools/ListAndDetail.vue'
 import SortAlbumDetail from '@/components/tools/SortAlbumDetail.vue'
@@ -392,6 +398,7 @@ export default {
   components: {
     AskDialog,
     EmptyState,
+    LibraryItemMenu,
     ListAndDetail,
     SegmentedControl,
     SortAlbumDetail,
@@ -716,6 +723,18 @@ export default {
       if (!next || this.failure || this.row !== id) return
       this.limit = Math.max(this.limit, this.keys.indexOf(next) + 1)
       this.row = next
+    },
+    openSongMenu(event: MouseEvent, { id, why }: SortSong): void {
+      if (why === 'gone') return
+      event.preventDefault()
+      void (this.$refs.menu as InstanceType<typeof LibraryItemMenu>).openSong(event, id)
+    },
+    /** One that is still to be made has nothing to offer. */
+    openAlbumMenu(event: MouseEvent, release: string): void {
+      const album = this.there[release]
+      if (!album) return
+      event.preventDefault()
+      void (this.$refs.menu as InstanceType<typeof LibraryItemMenu>).openAlbum(event, album)
     },
     rivalOf(song: SortSong): string {
       return song.choice ? '' : (this.chosenFor[this.trackOf(song)]?.album ?? '')

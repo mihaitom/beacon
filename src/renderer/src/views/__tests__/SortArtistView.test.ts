@@ -14,6 +14,7 @@ import { songToHear } from '@/services/library/listening'
 import { useAuthStore } from '@/stores/auth'
 import { useArtistSortStore } from '@/stores/artistSort'
 import { usePlaybackStore } from '@/stores/playback'
+import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import SortArtistView from '../SortArtistView.vue'
 
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
@@ -171,6 +172,35 @@ describe('SortArtistView', () => {
     ])
     expect(wrapper.text()).toContain(many('albums.gone', 2))
     expect(wrapper.text()).toContain(many('albums.added', 1))
+  })
+
+  it('has the menus of songs and albums on a right-click', async () => {
+    await show(
+      sortRun([
+        song('Crazy', { release: 'a' }),
+        song('Sweet', { release: 'Showcase', albumId: 'here', why: 'best', to: undefined }),
+        song('Lost', { release: 'b', to: target('New one') }),
+        song('Gone', { why: 'gone', to: undefined }),
+      ]),
+    )
+    const menu = wrapper.getComponent(LibraryItemMenu).vm
+    const album = vi.spyOn(menu, 'openAlbum').mockResolvedValue()
+    const one = vi.spyOn(menu, 'openSong').mockResolvedValue()
+    const click = (name: string) =>
+      wrapper
+        .findAll('.list-row')
+        .find((row) => row.find('.name-and-artist__name').text() === name)!
+        .trigger('contextmenu')
+
+    await click('Showcase')
+    await click('New one')
+    // Not in the library yet: there is no album to act on.
+    expect(album.mock.calls.map(([, id]) => id)).toEqual(['here'])
+    await click('Lost')
+    await open('stays')
+    await click('Sweet')
+    await click('Gone')
+    expect(one.mock.calls.map(([, id]) => id)).toEqual(['Lost', 'Sweet'])
   })
 
   it.each(['moves', 'maybe'])('plays a song without choosing it: %s', async (group) => {

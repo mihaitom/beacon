@@ -23,6 +23,7 @@
         :ticked="song.choice !== 'skip'"
         :locked="locked"
         @tick="$emit('skip', [song.id], !$event)"
+        @contextmenu.prevent="$emit('menu', $event, song)"
       >
         <template v-if="song.coverArt" #cover>
           <cover-art :cover-art-id="song.coverArt" :size="44" />
@@ -76,6 +77,7 @@ export default {
   },
   emits: {
     skip: (songs: string[], skip: boolean) => songs.length > 0 && typeof skip === 'boolean',
+    menu: (event: MouseEvent, song: SortSong) => !!event && !!song,
   },
   computed: {
     line(): string {

@@ -172,6 +172,22 @@ export default {
   color: rgba(var(--v-theme-on-surface), 0.35);
 }
 
+/* Only over the cover of the row pointed at or gone to by keyboard, or in all
+ * of them there is something in front of the picture. Touch has no hover. */
+@media (hover: hover) {
+  .list-row__cover > .listen-button--on-cover {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .list-row:hover .listen-button--on-cover,
+  .list-row:has(:focus-visible) .listen-button--on-cover,
+  .list-row .listen-button--playing,
+  .list-row .listen-button--on-cover.v-btn--loading {
+    opacity: 1;
+  }
+}
+
 .list-row--muted .list-row__cover,
 .list-row--muted .name-and-artist,
 .list-row--muted .list-row__line {

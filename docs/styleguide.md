@@ -325,7 +325,8 @@ A list to work through is `ListAndDetail.vue`: the list on the left, all about
 the current entry beside it, so that nothing unfolds and the list never jumps.
 Below 760px of its own width there is one at a time, the detail with a way back.
 Every row is `ListRow.vue`, in the list and for the songs in a detail alike: the
-cover, which plays it and always shows the headphones, then the name with the
+cover, which plays it and shows the headphones while the row is pointed at
+(always on touch), then the name with the
 artist beside it in the same size (`NameAndArtist.vue`, also the heading of a
 detail), a line of
 details and a line for what is special about it, and a tick at the end where an
