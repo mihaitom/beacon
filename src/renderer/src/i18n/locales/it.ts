@@ -3522,9 +3522,15 @@ export default {
       keepAll: 'Lascia qui tutti i {n}',
       rival: 'Resta in {album}. Il posto va a quello di {other}',
       moveAll: 'Sposta tutti i {n}',
-      ruleFresh:
-        'Tutti i brani vengono staccati dai loro album e distribuiti di nuovo, per ottenere album il più possibile completi. Vale anche per gli album già presenti in gran parte.',
-      hows: { fill: 'Completa gli album', fresh: 'Ricomponi tutto' },
+      hows: {
+        fill: 'Completa gli album',
+        fillDoes: 'I brani sparsi completano gli album che hai già. La maggior parte resta dov’è.',
+        fillWhen: 'Adatto se solo alcuni brani sono nel posto sbagliato.',
+        fresh: 'Ricomponi tutto',
+        freshDoes:
+          'Ogni brano viene assegnato di nuovo, anche se il suo album è quasi completo, per ottenere album il più possibile completi. Un album viene diviso solo se così i suoi brani si uniscono ad altri.',
+        freshWhen: 'Adatto se la raccolta è molto in disordine.',
+      },
       ruleWhole: 'Gli album presenti almeno per metà restano insieme.',
       ruleAlone: 'I brani usciti solo su raccolte vanno in "{name}".',
       adjust: 'Modifica',
@@ -3567,7 +3573,12 @@ export default {
       keepIt: 'Lascia qui',
       willMove: 'Verrà spostato',
       decide: 'Decidi di nuovo',
-      albumCounts: 'Album: {before} prima, {after} dopo',
+      albums: {
+        before: 'album e singoli prima',
+        after: 'dopo',
+        gone: 'Uno confluisce in altri | {n} confluiscono in altri',
+        added: 'Uno è nuovo | {n} sono nuovi',
+      },
       decideSum: 'Puoi decidere per un brano | Puoi decidere per {n} brani',
       left: 'Lasciato qui da te',
       unchosen: 'Se non fai nulla, resta su {album}',

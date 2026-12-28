@@ -851,6 +851,66 @@ class TestAfresh:
         places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
         assert Why.MOVES not in [p.why for p in places]
 
+    def test_an_album_is_not_taken_apart_onto_a_single_for_each_song(self):
+        # A second edition, mostly empty, comes after all singles.
+        first, second = (album(n, of=20, group=500) for n in (8, 9))
+        songs = {n: (8, [first]) for n in range(1, 9)}
+        songs |= {n: (9, [second, single(n, of=1)]) for n in (11, 12, 13)}
+        assert set(self.afresh(songs).values()) == {"best"}
+
+    def test_an_album_does_not_change_to_another_edition_for_nothing(self):
+        few, most = album(8, of=4, group=500), album(9, of=20, group=500)
+        songs = {n: (9, [few, most]) for n in (1, 2)}
+        assert set(self.afresh(songs).values()) == {"best"}
+        # With a song that is on the other one it does.
+        assert self.afresh({**songs, 3: (8, [few])}) == {1: uid(8), 2: uid(8), 3: "best"}
+
+    @pytest.mark.parametrize("status", ["Withdrawn", "Promotion"])
+    def test_an_album_goes_back_together_with_songs_that_fill_others(self, status):
+        """Most of it is on an album of its own, one song with another's."""
+        whole = album(9, of=20, status=status)
+        songs = {n: (9, [whole, album(8, of=4)]) for n in (1, 2, 3)}
+        songs[4] = (9, [whole, album(7, of=4)])
+        songs[5] = (6, [album(6, of=9), album(7, of=4)])
+        placed = self.afresh(songs)
+        if status == "Withdrawn":
+            assert {placed[n] for n in range(1, 5)} == {"best"}
+        else:
+            assert placed == {**dict.fromkeys((1, 2, 3), uid(8)), 4: uid(7), 5: uid(7)}
+
+    def test_what_stays_of_an_album_gets_back_what_would_be_alone(self):
+        whole = album(9, of=20)
+        songs = {n: (9, [whole]) for n in (1, 2)}
+        songs[3] = (9, [whole, album(8, of=1)])
+        songs[4] = (9, [whole, album(7, of=2)])
+        placed = self.afresh(songs, {7: 1})
+        # The other one completes an album.
+        assert (placed[3], placed[4]) == ("best", uid(7))
+
+    def test_an_album_of_a_kind_avoided_is_not_put_back_together(self):
+        remixes = album(9, more=["Remix"])
+        # Of various artists, but not filed as a compilation.
+        various = album(9, **VARIOUS)
+        for whole, kinds in ((remixes, ("Remix",)), (various, ())):
+            songs = {n: (9, [whole, album(n + 10)]) for n in (1, 2, 3)}
+            placed = self.afresh(songs, preferences=Preferences(avoid_types=kinds))
+            assert placed == {n: uid(n + 10) for n in songs}
+
+    def test_a_song_does_not_go_back_to_an_album_it_is_not_on(self):
+        songs = {n: (9, [album(9, of=4)]) for n in (1, 2)} | {3: (9, [album(8)])}
+        assert self.afresh(songs) == {1: "best", 2: "best", 3: uid(8)}
+
+    def test_a_song_does_not_go_back_to_a_track_another_one_got(self):
+        whole, other = album(9, of=20), album(8, of=1)
+        recordings = {
+            uid(1): recording(1, track(whole, 1), track(other, 1)),
+            uid(2): recording(2, track(whole, 1)),
+        }
+        songs = [Song("1", uid(9), 200, (uid(1),)), Song("2", uid(7), 200, (uid(2),))]
+        shelves = {uid(9): Shelf({"1"}), uid(7): Shelf({"2"})}
+        places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, fresh=True)
+        assert [p.option and p.option["release"] for p in places] == [uid(8), uid(9)]
+
 
 def on_an_album(query):
     return "primarytype" in query

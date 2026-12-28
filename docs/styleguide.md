@@ -341,6 +341,10 @@ track of the current entry: once it has left the list, the one that took its
 place. An entry made of others, such as many albums tagged at once in the
 history, lists them in its detail; one of them takes the place of that detail,
 with a way back to it.
+Two ways to do a thing that need explaining are two cards beside each other,
+each with what it does and when it is the right one (`SortHow.vue`), instead of a
+segmented control. What a run changes in numbers is before and after in large
+figures, with the names behind them (`SortAlbumSum.vue`).
 The tool is part of the address (`/tools/missing`), every tool stays mounted, and a tab carries a count of
 what waits on its tool, so there is a reason to open it without opening it
 first.

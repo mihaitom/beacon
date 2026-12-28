@@ -8,7 +8,8 @@ came out on compilations alone go on as few of them as possible. What may be
 another version of the song is only suggested.
 
 Or, if asked for, all of it afresh (`_Sorting.afresh`): no song belongs
-anywhere yet, and the fullest albums are made of them.
+anywhere yet, and the fullest albums are made of them. One is taken apart only
+where that brings songs together, not to scatter them (`keep_together`).
 """
 
 import asyncio
@@ -879,6 +880,7 @@ class _Sorting:
             open_[release] = {}
             self.editions[song_match._group(self.releases[release])].add(release)
         gone = self.join_editions(held)
+        gone |= self.keep_together(wanted)
         homeless = []
         for id, releases in wanted.items():
             releases -= gone  # a second file would bring one back
@@ -940,6 +942,71 @@ class _Sorting:
                         gone.add(release)
                         break
         return gone
+
+    def keep_together(self, waiting: Iterable[str]) -> set[str]:
+        """Puts albums back together that were taken apart for nothing: their
+        songs would be on more albums, or on as many. Each release is filled
+        for itself, without a look at what that leaves of others. `waiting`
+        are the songs without a place yet. Gives the releases that no song is
+        on any more."""
+        # Where they are is where most of them will stay.
+        kept = {self.songs[id].release for id in waiting}
+        gone: set[str] = set()
+        while back := self.scattered(kept):
+            release, songs = back
+            for id in songs:
+                left = self.places[id].option["release"]
+                self.staying[left] -= 1
+                for slot in self.slots.pop(id, []):
+                    self.taken[slot].discard(id)
+                self.stay(id)
+                self.places[id] = Place(id, Why.BEST)
+                if self.staying[left] <= 0:
+                    gone.add(left)
+            gone.discard(release)
+        return gone
+
+    def scattered(self, kept: Container[str]) -> tuple[str, list[str]] | None:
+        """An album taken apart for nothing, and the songs to go back to it."""
+        off: dict[str, list[str]] = defaultdict(list)
+        for id, place in self.places.items():
+            song = self.songs[id]
+            # Not one that is wrong where it is.
+            if place.why is Why.MOVES and song.release in self.releases and self.tagged(song):
+                off[song.release].append(id)
+        for release, songs in sorted(off.items(), key=lambda o: (-len(o[1]), o[0])):
+            known = self.releases[release]
+            if self.kind(known)[0]:
+                continue
+            if self.mode is Compilations.DISSOLVE and self.is_compilation(known):
+                continue
+            onto: dict[str, list[str]] = defaultdict(list)
+            for id in songs:
+                onto[self.places[id].option["release"]].append(id)
+            # Those that are there for these songs alone.
+            alone = [r for r in onto if self.staying[r] == len(onto[r]) and r not in kept]
+            if self.staying[release] > 0 or release in kept:
+                # What went to an album with others filled that up.
+                songs = [id for r in alone for id in onto[r]]
+            # A song goes from a single or a bootleg to an album, but not
+            # several to one each.
+            better = any(self.worth(r) < self.worth(release) for r in alone)
+            if len(alone) > better and all(map(self.is_open, songs)):
+                return release, songs
+        return None
+
+    def worth(self, id: str) -> tuple:
+        """Its kind, roughly: the lower the better."""
+        release = self.releases[id]
+        sampler = self.mode is not Compilations.GATHER and self.is_compilation(release)
+        # One withdrawn since was an album all the same, a bootleg never was.
+        real = _is_official(release) or release["status"] == "Withdrawn"
+        return (not real, self.kind(release)[1], sampler, _is_single(release))
+
+    def is_open(self, id: str) -> bool:
+        """Whether nobody took the track it had."""
+        now = self.tagged(self.songs[id])
+        return not (now and self.on(now)) and not any(map(self.taken.get, self.left.get(id, ())))
 
     def room(
         self, release: str, songs: set[str], held: Container[str], reserved: Container[tuple]

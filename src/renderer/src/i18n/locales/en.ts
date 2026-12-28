@@ -3477,9 +3477,16 @@ export default {
       keepAll: 'Leave all {n} here',
       rival: 'Stays on {album}. The one on {other} gets the place',
       moveAll: 'Move all {n}',
-      ruleFresh:
-        'All songs are taken off their albums and shared out anew, so that the albums get as full as possible. That includes albums that are mostly there.',
-      hows: { fill: 'Fill up albums', fresh: 'Put everything together anew' },
+      hows: {
+        fill: 'Fill up albums',
+        fillDoes:
+          'Scattered songs complete the albums you already have. Most of it stays where it is.',
+        fillWhen: 'Good when only a few songs are in the wrong place.',
+        fresh: 'Put everything together anew',
+        freshDoes:
+          'Every song is placed anew, even if its album is almost complete, so that the albums get as full as possible. An album is only taken apart if that brings its songs together with others.',
+        freshWhen: 'Good when the collection is very mixed up.',
+      },
       ruleWhole: 'Albums that are at least half there stay together.',
       ruleAlone: 'Songs only out on compilations go into "{name}".',
       adjust: 'Adjust',
@@ -3522,7 +3529,12 @@ export default {
       keepIt: 'Leave it here',
       willMove: 'Is going to move',
       decide: 'Decide again',
-      albumCounts: 'Albums: {before} before, {after} after',
+      albums: {
+        before: 'albums and singles before',
+        after: 'after',
+        gone: 'One goes into others | {n} go into others',
+        added: 'One is new | {n} are new',
+      },
       decideSum: 'You can decide about one song | You can decide about {n} songs',
       left: 'You left it here',
       unchosen: 'If you do nothing, it stays on {album}',

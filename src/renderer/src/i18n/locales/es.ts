@@ -3531,9 +3531,16 @@ export default {
       keepAll: 'Dejar aquí las {n}',
       rival: 'Se queda en {album}. El sitio es para la de {other}',
       moveAll: 'Mover las {n}',
-      ruleFresh:
-        'Todas las canciones se separan de sus álbumes y se reparten de nuevo para que queden los álbumes más completos posibles. También las de álbumes que ya están en gran parte.',
-      hows: { fill: 'Completar álbumes', fresh: 'Recomponer todo' },
+      hows: {
+        fill: 'Completar álbumes',
+        fillDoes:
+          'Las canciones dispersas completan los álbumes que ya tienes. La mayoría se queda donde está.',
+        fillWhen: 'Va bien si solo algunas canciones están en el lugar equivocado.',
+        fresh: 'Recomponer todo',
+        freshDoes:
+          'Cada canción se asigna de nuevo, aunque su álbum esté casi completo, para que queden los álbumes más completos posibles. Un álbum solo se separa si así sus canciones se juntan con otras.',
+        freshWhen: 'Va bien si la colección está muy desordenada.',
+      },
       ruleWhole: 'Los álbumes que están al menos a la mitad se quedan juntos.',
       ruleAlone: 'Las canciones que solo salieron en recopilaciones van a "{name}".',
       adjust: 'Ajustar',
@@ -3577,7 +3584,12 @@ export default {
       keepIt: 'Dejarla aquí',
       willMove: 'Se moverá',
       decide: 'Decidir de nuevo',
-      albumCounts: 'Álbumes: {before} antes, {after} después',
+      albums: {
+        before: 'álbumes y sencillos antes',
+        after: 'después',
+        gone: 'Uno se integra en otros | {n} se integran en otros',
+        added: 'Uno es nuevo | {n} son nuevos',
+      },
       decideSum: 'Puedes decidir sobre una canción | Puedes decidir sobre {n} canciones',
       left: 'La dejaste aquí',
       unchosen: 'Si no haces nada, se queda en {album}',

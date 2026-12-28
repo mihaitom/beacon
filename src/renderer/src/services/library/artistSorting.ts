@@ -40,23 +40,42 @@ function goalOf(song: SortSong): string {
 
 const aloneKey = ({ by }: SortSong): string => `alone ${by?.id || by?.name}`
 
-/** On how many albums the songs of a run were, and are once it is written.
+/** On how many albums the songs of a run are, and what becomes of those. */
+export interface SortAlbumCounts {
+  before: number
+  after: number
+  /** The names of those all songs leave, and of those that are new. */
+  gone: string[]
+  added: string[]
+}
+
+/** The albums the songs of a run were on, and are on once it is written.
  * Null where none moves. */
 export function sortAlbumCounts(
   songs: readonly SortSong[],
-): { before: number; after: number } | null {
-  const before = new Set<string>()
-  const after = new Set<string>()
+  aloneName = '',
+): SortAlbumCounts | null {
+  const before = new Map<string, string>()
+  const after = new Map<string, string>()
   let moves = false
   for (const song of songs) {
     if (song.why === 'gone') continue
     const was = song.release || `album ${song.albumId}`
     const goal = goalOf(song)
-    before.add(was)
-    after.add(goal || was)
+    const to = [song.to, song.maybe].find((target) => target?.release === goal)
+    before.set(was, song.album)
+    after.set(goal || was, goal ? (to?.album ?? aloneName) : song.album)
     moves ||= Boolean(goal)
   }
-  return moves ? { before: before.size, after: after.size } : null
+  if (!moves) return null
+  const only = (albums: Map<string, string>, others: Map<string, string>): string[] =>
+    [...albums].filter(([key]) => !others.has(key)).map(([, name]) => name)
+  return {
+    before: before.size,
+    after: after.size,
+    gone: only(before, after),
+    added: only(after, before),
+  }
 }
 
 /** Whether a run has anything left to decide or to do. */

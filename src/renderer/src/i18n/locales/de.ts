@@ -3542,9 +3542,16 @@ export default {
       keepAll: 'Alle {n} hier lassen',
       rival: 'Bleibt auf {album}. Den Platz bekommt der Song von {other}',
       moveAll: 'Alle {n} verschieben',
-      ruleFresh:
-        'Alle Songs werden von ihren Alben gelöst und neu verteilt, sodass möglichst vollständige Alben entstehen. Das gilt auch für Alben, die schon zum großen Teil da sind.',
-      hows: { fill: 'Alben auffüllen', fresh: 'Alles neu zusammenstellen' },
+      hows: {
+        fill: 'Alben auffüllen',
+        fillDoes:
+          'Verstreute Songs ergänzen die Alben, die du schon hast. Das meiste bleibt, wo es ist.',
+        fillWhen: 'Gut, wenn nur einzelne Songs am falschen Platz sind.',
+        fresh: 'Alles neu zusammenstellen',
+        freshDoes:
+          'Jeder Song wird neu zugeordnet, auch wenn sein Album schon fast vollständig ist, sodass möglichst volle Alben entstehen. Ein Album wird nur zerlegt, wenn seine Songs dadurch mit anderen zusammenkommen.',
+        freshWhen: 'Gut, wenn die Sammlung stark durcheinander ist.',
+      },
       ruleWhole: 'Alben, die mindestens zur Hälfte da sind, bleiben zusammen.',
       ruleAlone: 'Songs, die es nur auf Compilations gibt, kommen in "{name}".',
       adjust: 'Anpassen',
@@ -3588,7 +3595,12 @@ export default {
       keepIt: 'Hier lassen',
       willMove: 'Wird verschoben',
       decide: 'Neu entscheiden',
-      albumCounts: 'Alben: vorher {before}, nachher {after}',
+      albums: {
+        before: 'Alben und Singles vorher',
+        after: 'nachher',
+        gone: 'Eins geht in anderen auf | {n} gehen in anderen auf',
+        added: 'Eins kommt neu dazu | {n} kommen neu dazu',
+      },
       decideSum: 'Bei einem Song kannst du entscheiden | Bei {n} Songs kannst du entscheiden',
       left: 'Von dir hier gelassen',
       unchosen: 'Wenn du nichts tust, bleibt er auf {album}',

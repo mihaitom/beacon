@@ -136,6 +136,7 @@ it('shows one of them at a time where there is not, and comes back to the row', 
 it('plays from anywhere on the cover', async () => {
   await show(1200)
   const cover = wrapper.find<HTMLElement>('.list-row__cover').element
+  cover.scrollIntoView({ block: 'center' })
   const { left, top, width, height } = cover.getBoundingClientRect()
   for (const [x, y] of [
     [3, 3],

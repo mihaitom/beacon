@@ -164,7 +164,13 @@ describe('SortArtistView', () => {
 
   it('says how many albums there are before and after', async () => {
     await show(sortRun([song('Crazy', { release: 'a' }), song('Sweet', { release: 'b' })]))
-    expect(wrapper.text()).toContain(t('tools.sort.albumCounts', { before: '2', after: '1' }))
+    const figures = wrapper.findAll('.sort-sum__figure').map((figure) => figure.text())
+    expect(figures).toEqual([
+      `2${t('tools.sort.albums.before')}`,
+      `1${t('tools.sort.albums.after')}`,
+    ])
+    expect(wrapper.text()).toContain(many('albums.gone', 2))
+    expect(wrapper.text()).toContain(many('albums.added', 1))
   })
 
   it.each(['moves', 'maybe'])('plays a song without choosing it: %s', async (group) => {
@@ -258,7 +264,9 @@ describe('SortArtistView', () => {
 
   it('puts everything together anew when told to', async () => {
     await show(sortRun([song('Crazy')]))
-    await click(t('tools.sort.hows.fresh'))
+    await wrapper
+      .find(`[role="radio"][aria-label="${t('tools.sort.hows.fresh')}"]`)
+      .trigger('click')
     expect(calls.setOptions).toHaveBeenCalledWith(expect.objectContaining({ fresh: true }))
   })
 

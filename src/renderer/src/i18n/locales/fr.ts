@@ -3541,9 +3541,16 @@ export default {
       keepAll: 'Laisser les {n} ici',
       rival: 'Reste sur {album}. La place revient à celui de {other}',
       moveAll: 'Déplacer les {n}',
-      ruleFresh:
-        'Tous les titres sont détachés de leurs albums et répartis à nouveau pour obtenir des albums aussi complets que possible. Cela vaut aussi pour les albums déjà présents en grande partie.',
-      hows: { fill: 'Compléter les albums', fresh: 'Tout recomposer' },
+      hows: {
+        fill: 'Compléter les albums',
+        fillDoes:
+          'Les titres dispersés complètent les albums que vous avez déjà. La plupart restent où ils sont.',
+        fillWhen: 'Convient si seuls quelques titres sont au mauvais endroit.',
+        fresh: 'Tout recomposer',
+        freshDoes:
+          'Chaque titre est attribué à nouveau, même si son album est presque complet, pour obtenir des albums aussi complets que possible. Un album n’est séparé que si ses titres en rejoignent ainsi d’autres.',
+        freshWhen: 'Convient si la collection est très mélangée.',
+      },
       ruleWhole: 'Les albums présents au moins à moitié restent ensemble.',
       ruleAlone: 'Les titres sortis uniquement sur des compilations vont dans « {name} ».',
       adjust: 'Ajuster',
@@ -3588,7 +3595,12 @@ export default {
       keepIt: 'Laisser ici',
       willMove: 'Sera déplacé',
       decide: 'Décider à nouveau',
-      albumCounts: 'Albums : {before} avant, {after} après',
+      albums: {
+        before: 'albums et singles avant',
+        after: 'après',
+        gone: 'Un est absorbé par d’autres | {n} sont absorbés par d’autres',
+        added: 'Un est nouveau | {n} sont nouveaux',
+      },
       decideSum: 'Vous pouvez décider pour un titre | Vous pouvez décider pour {n} titres',
       left: 'Vous l’avez laissé ici',
       unchosen: 'Si vous ne faites rien, il reste sur {album}',

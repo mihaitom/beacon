@@ -27,12 +27,7 @@
     <template v-else>
       <section v-if="!(run && writing)" class="beacon-panel sort-artist__options">
         <h2 class="eyebrow-label panel-title">{{ $t('tools.sort.options') }}</h2>
-        <segmented-control
-          :model-value="options.fresh ? 'fresh' : 'fill'"
-          :options="hows"
-          :label="$t('tools.sort.options')"
-          @update:model-value="setOption({ fresh: $event === 'fresh' })"
-        />
+        <sort-how :fresh="options.fresh" @update:fresh="setOption({ fresh: $event })" />
         <p class="text-body-medium text-medium-emphasis sort-artist__intro">{{ rules }}</p>
         <v-btn
           variant="tonal"
@@ -148,14 +143,7 @@
         <template v-if="placed">
           <div v-if="run.state === 'ready'" class="sort-artist__result">
             <h2 class="section-title">{{ sum }}</h2>
-            <p v-if="counts" class="text-body-large">
-              {{
-                $t('tools.sort.albumCounts', {
-                  before: $n(counts.before),
-                  after: $n(counts.after),
-                })
-              }}
-            </p>
+            <sort-album-sum v-if="counts" :counts="counts" />
             <p v-if="grouped.maybe.length" class="text-body-medium text-medium-emphasis">
               {{
                 $t('tools.sort.decideSum', { n: $n(grouped.maybe.length) }, grouped.maybe.length)
@@ -354,6 +342,8 @@ import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
 import ListAndDetail from '@/components/tools/ListAndDetail.vue'
 import SortAlbumDetail from '@/components/tools/SortAlbumDetail.vue'
 import SortAlbumRow from '@/components/tools/SortAlbumRow.vue'
+import SortAlbumSum from '@/components/tools/SortAlbumSum.vue'
+import SortHow from '@/components/tools/SortHow.vue'
 import SortSongDetail from '@/components/tools/SortSongDetail.vue'
 import SortSongRow from '@/components/tools/SortSongRow.vue'
 import ToolProgress from '@/components/tools/ToolProgress.vue'
@@ -370,6 +360,7 @@ import {
   sortAlbums,
   sortGroupOf,
   type SortAlbum,
+  type SortAlbumCounts,
   type SortGroup,
   sortDoubtOf,
   type SortDoubt,
@@ -405,6 +396,8 @@ export default {
     SegmentedControl,
     SortAlbumDetail,
     SortAlbumRow,
+    SortAlbumSum,
+    SortHow,
     SortSongDetail,
     SortSongRow,
     TagHardlinks,
@@ -472,7 +465,7 @@ export default {
       const { way } = this
       const { whole, alone, fresh } = this.options
       return [
-        this.$t(fresh ? 'tools.sort.ruleFresh' : 'tools.sort.rule'),
+        fresh ? '' : this.$t('tools.sort.rule'),
         whole || fresh ? '' : this.$t('tools.sort.ruleWhole'),
         way ? this.$t(`tools.sort.ways.${way}Hint`) : '',
         alone && (way === 'dissolve' || !way)
@@ -481,12 +474,6 @@ export default {
       ]
         .filter(Boolean)
         .join(' ')
-    },
-    hows(): SegmentedOption[] {
-      return ['fill', 'fresh'].map((value) => ({
-        value,
-        title: this.$t(`tools.sort.hows.${value}`),
-      }))
     },
     ways(): SegmentedOption[] {
       return ['dissolve', 'equal', 'gather'].map((value) => ({
@@ -533,8 +520,8 @@ export default {
     albums(): SortAlbum[] {
       return sortAlbums(this.grouped.moves)
     },
-    counts(): { before: number; after: number } | null {
-      return sortAlbumCounts(this.run?.songs ?? [])
+    counts(): SortAlbumCounts | null {
+      return sortAlbumCounts(this.run?.songs ?? [], this.options.alone)
     },
     listed(): number {
       if (!this.group) return 0
@@ -820,7 +807,7 @@ export default {
 .sort-artist__result {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 12px;
 }
 
 .sort-artist__intro {
