@@ -427,6 +427,78 @@ func TestOnlyRulesNamingMissingChooseMissingSongs(t *testing.T) {
 	}
 }
 
+// Sorting by artist, album artist, album or title gives the order of
+// Navidrome's song lists, not the plain names.
+func TestSmartPlaylistsAreSortedLikeSongLists(t *testing.T) {
+	e := newSmartEnv(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.st.db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`DELETE FROM song`)
+	exec(`INSERT INTO artist (id, key, name, order_name, created_at, updated_at) VALUES
+		('beatles', 'b', 'The Beatles', 'beatles', 0, 0), ('cure', 'c', 'The Cure', 'cure', 0, 0), ('abba', 'a', 'ABBA', 'abba', 0, 0)`)
+	album := func(id, name, order, artist, orderArtist string) {
+		exec(`INSERT INTO album (id, library_id, key, name, order_name, album_artist, order_album_artist, created_at, updated_at)
+			SELECT ?, id, ?, ?, ?, ?, ?, 0, 0 FROM library`, id, id, name, order, artist, orderArtist)
+	}
+	// Ids against the order wanted, so none of it comes from them.
+	album("z-help", "Help!", "help!", "The Beatles", "beatles")
+	album("y-white", "The White Album", "white album", "The Beatles", "beatles")
+	album("x-dis", "Disintegration", "disintegration", "The Cure", "cure")
+	song := func(id, title, order, artist, album string, disc, track int, release string) {
+		exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title, album_id, disc, track, release_date, year, created_at, updated_at)
+			SELECT ?, id, ?, 0, 1, ?, ?, ?, ?, ?, ?, 1970, 0, 0 FROM library`, id, id, title, order, album, disc, track, release)
+		exec(`INSERT INTO song_artist (song_id, artist_id, position) VALUES (?, ?, 0)`, id, artist)
+	}
+	song("w3", "The End", "end", "beatles", "y-white", 2, 1, "1968")
+	song("w1", "Élan", "elan", "beatles", "y-white", 1, 2, "1968")
+	song("w2", "Zoo", "zoo", "beatles", "y-white", 1, 1, "1968")
+	song("h1", "Help!", "help!", "beatles", "z-help", 1, 2, "1965")
+	song("h2", "Act", "act", "abba", "z-help", 1, 1, "1965")
+	song("d1", "Lullaby", "lullaby", "cure", "x-dis", 1, 1, "1989")
+	// Not grouped yet: no album, no artist but the tags'.
+	exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title, artist, album, album_artist, created_at, updated_at)
+		SELECT 'new', id, 'new', 0, 1, 'New', 'new', 'Blur', 'Mix', 'Blur', 0, 0 FROM library`)
+
+	for _, tc := range []struct {
+		name, sort string
+		want       []string
+	}{
+		// Release dates come after the album's name: they tell editions apart.
+		{"artist", `"sort": "artist"`, []string{"h2", "h1", "w2", "w1", "w3", "new", "d1"}},
+		{"album artist", `"sort": "albumartist"`, []string{"h2", "h1", "w2", "w1", "w3", "new", "d1"}},
+		{"album", `"sort": "album"`, []string{"d1", "h2", "h1", "new", "w2", "w1", "w3"}},
+		{"descending turns every column round", `"sort": "-album"`, []string{"w3", "w1", "w2", "new", "h1", "h2", "d1"}},
+		{"and so does order", `"sort": "album", "order": "desc"`, []string{"w3", "w1", "w2", "new", "h1", "h2", "d1"}},
+		{"a title keeps its article", `"sort": "title"`, []string{"h2", "w1", "h1", "d1", "new", "w3", "w2"}},
+		{"no sort is by title", `"limit": 2`, []string{"h2", "w1"}},
+		{"another field after it decides first", `"sort": "albumartist,title"`, []string{"h2", "w1", "h1", "w3", "w2", "new", "d1"}},
+		{"only the last field goes on", `"sort": "year,artist"`, []string{"new", "h2", "h1", "w2", "w1", "w3", "d1"}},
+		{"an unknown last field does not count", `"sort": "album,nonsense"`, []string{"d1", "h2", "h1", "new", "w2", "w1", "w3"}},
+		{"the limit cuts the order", `"sort": "album", "limit": 2, "offset": 1`, []string{"h2", "h1"}},
+		{"a percentage too", `"sort": "-album", "limitPercent": 30`, []string{"w3", "w1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := e.songs(e.me, `{"all": [{"all": []}], `+tc.sort+`}`); !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+	// Two editions of an album follow each other by their release dates.
+	exec(`UPDATE album SET order_name = 'help!' WHERE id = 'y-white'`)
+	if got := e.songs(e.me, `{"all": [{"is": {"artist": "The Beatles"}}], "sort": "artist"}`); !slices.Equal(got, []string{"h1", "w2", "w1", "w3"}) {
+		t.Errorf("editions: %v", got)
+	}
+	// A sort tag stands for the whole title, article and all.
+	exec(`UPDATE song SET sort_title = 'End' WHERE id = 'w3'`)
+	if got := e.songs(e.me, `{"all": [{"all": []}], "sort": "title", "limit": 3}`); !slices.Equal(got, []string{"h2", "w1", "w3"}) {
+		t.Errorf("sort tag: %v", got)
+	}
+}
+
 func TestOffsetSkipsTheFirstSongs(t *testing.T) {
 	e := newSmartEnv(t)
 	if got := e.songs(e.me, `{"all": [{"all": []}], "sort": "title", "offset": 1, "limit": 1}`); !slices.Equal(got, []string{"paranoid"}) {

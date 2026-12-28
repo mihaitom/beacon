@@ -47,9 +47,10 @@ type node struct {
 	value    json.RawMessage
 }
 
+// sortKey is one sort field: the columns it orders by, all in its direction.
 type sortKey struct {
-	expr string
-	desc bool
+	columns []string
+	desc    bool
 }
 
 // Parse reads rules and checks that every one of them can run.
@@ -197,7 +198,7 @@ func parseSort(sortRaw, orderRaw json.RawMessage) ([]sortKey, error) {
 			continue
 		}
 		if part == "random" {
-			out = append(out, sortKey{expr: "random()"})
+			out = append(out, sortKey{columns: []string{"random()"}})
 			continue
 		}
 		f, ok := lookup(part)
@@ -211,10 +212,17 @@ func parseSort(sortRaw, orderRaw json.RawMessage) ([]sortKey, error) {
 		if f.kind == text {
 			expr += " COLLATE NOCASE"
 		}
-		out = append(out, sortKey{expr: expr, desc: desc != flip})
+		columns := []string{expr}
+		if f.order != nil {
+			columns = f.order
+		}
+		out = append(out, sortKey{columns: columns, desc: desc != flip})
 	}
 	if len(out) == 0 {
-		out = []sortKey{{expr: "s.title COLLATE NOCASE", desc: flip}}
+		out = []sortKey{{columns: titleOrder, desc: flip}}
+	}
+	for i := range out[:len(out)-1] {
+		out[i].columns = out[i].columns[:1]
 	}
 	return out, nil
 }
@@ -222,12 +230,13 @@ func parseSort(sortRaw, orderRaw json.RawMessage) ([]sortKey, error) {
 // OrderBy is the ORDER BY list, ties broken by the song's id so the same
 // rules give the same order.
 func (c *Criteria) OrderBy() string {
-	parts := make([]string, 0, len(c.sorts)+1)
+	var parts []string
 	for _, k := range c.sorts {
-		if k.desc {
-			parts = append(parts, k.expr+" DESC")
-		} else {
-			parts = append(parts, k.expr)
+		for _, column := range k.columns {
+			if k.desc {
+				column += " DESC"
+			}
+			parts = append(parts, column)
 		}
 	}
 	return strings.Join(append(parts, "s.id"), ", ")

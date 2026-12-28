@@ -1,5 +1,11 @@
 package smart
 
+import (
+	"strings"
+
+	"github.com/mihaitom/beacon/library/internal/tags"
+)
+
 // kind is what a field holds, and so which operators it takes.
 type kind int
 
@@ -32,13 +38,45 @@ type field struct {
 	missing string
 	// sort is what to order by, where expr is not.
 	sort string
+	// order is a list's order, for sorting by this field to give the same:
+	// the columns after the first only count where no other sort field
+	// follows, or they would settle every tie before it.
+	order []string
+}
+
+// The orders Navidrome's song lists have (persistence/mediafile_repository.go),
+// by names folded and without their article. Unlike Navidrome's, they follow
+// sort tags where a file has them, as the library's own lists do. A song not
+// grouped yet has only its tags.
+var (
+	artistName = "COALESCE((SELECT a.order_name FROM song_artist sa JOIN artist a ON a.id = sa.artist_id" +
+		" WHERE sa.song_id = s.id ORDER BY sa.position LIMIT 1), lower(s.artist))"
+	albumArtistName = "COALESCE(al.order_album_artist, lower(s.album_artist))"
+	albumName       = "COALESCE(al.order_name, lower(s.album))"
+
+	titleOrder       = []string{titleName()}
+	artistOrder      = []string{artistName, albumName, "s.release_date", "s.disc", "s.track"}
+	albumArtistOrder = []string{albumArtistName, albumName, "s.release_date", "s.disc", "s.track"}
+	albumOrder       = []string{albumName, "s.album_id", "s.disc", "s.track", artistName, "s.title COLLATE NOCASE"}
+)
+
+// titleName is a title folded, its article kept: Navidrome leaves it out of
+// artists' and albums' names only, order_title does so for titles as well.
+func titleName() string {
+	first := "lower(substr(s.title, 1, instr(s.title, ' ')))"
+	articles := make([]string, len(tags.IgnoredArticles))
+	for i, a := range tags.IgnoredArticles {
+		articles[i] = "'" + strings.ToLower(a) + " '"
+	}
+	return "(CASE WHEN s.sort_title = '' AND " + first + " IN (" + strings.Join(articles, ", ") + ") THEN " + first +
+		" ELSE '' END || s.order_title)"
 }
 
 // fields are Navidrome's names (model/criteria/fields.go) the library has
 // something for. Lower case: Navidrome reads them case-insensitively.
 var fields = map[string]field{
-	"title":                {kind: text, expr: "s.title"},
-	"album":                {kind: text, expr: "COALESCE(al.name, s.album)", missing: "COALESCE(al.name, s.album) = ''"},
+	"title":                {kind: text, expr: "s.title", order: titleOrder},
+	"album":                {kind: text, expr: "COALESCE(al.name, s.album)", missing: "COALESCE(al.name, s.album) = ''", order: albumOrder},
 	"comment":              {kind: text, expr: "s.comment", missing: "s.comment = ''"},
 	"lyrics":               {kind: text, expr: "s.lyrics", missing: "s.lyrics = ''"},
 	"sorttitle":            {kind: text, expr: "s.sort_title", missing: "s.sort_title = ''"},
@@ -116,9 +154,9 @@ var fields = map[string]field{
 	"genre": {kind: multi, expr: "SELECT g.name AS v FROM song_genre sg JOIN genre g ON g.id = sg.genre_id WHERE sg.song_id = s.id",
 		sort: "(SELECT g.name FROM song_genre sg JOIN genre g ON g.id = sg.genre_id WHERE sg.song_id = s.id ORDER BY sg.position LIMIT 1)"},
 	"artist": {kind: multi, expr: "SELECT a.name AS v FROM song_artist sa JOIN artist a ON a.id = sa.artist_id WHERE sa.song_id = s.id",
-		sort: "s.artist"},
+		order: artistOrder},
 	"albumartist": {kind: multi, expr: "SELECT a.name AS v FROM album_artist aa JOIN artist a ON a.id = aa.artist_id WHERE aa.album_id = s.album_id",
-		sort: "COALESCE(al.album_artist, s.album_artist)"},
+		order: albumArtistOrder},
 	// Navidrome has these two and leaves them empty since it credits several
 	// artists to a song; here they are the ids of all of them.
 	"mbz_artist_id": {kind: multi, expr: "SELECT a.mbz_artist_id AS v FROM song_artist sa JOIN artist a ON a.id = sa.artist_id WHERE sa.song_id = s.id AND a.mbz_artist_id != ''",

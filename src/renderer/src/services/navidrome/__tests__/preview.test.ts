@@ -188,6 +188,23 @@ describe('order and size', () => {
     expect(ids({ all: [], sort: '-year' }, shuffled)).toEqual(['duet', 'kob', 'new'])
   })
 
+  it('sorts names like the server: no article, an album in track order', () => {
+    const song = (id: string, title: string, artist: string, album: string, track: number) =>
+      makeSong(id, { title, artist, album, albumId: album, discNumber: 1, trackNumber: track })
+    const songs = [
+      song('w2', 'The End', 'The Beatles', 'The White Album', 2),
+      song('w1', 'Zoo', 'The Beatles', 'The White Album', 1),
+      song('cure', 'Élan', 'The Cure', 'Wish', 1),
+      song('abba', 'Fernando', 'ABBA', 'Arrival', 1),
+    ]
+
+    expect(ids({ all: [], sort: 'artist' }, songs)).toEqual(['abba', 'w1', 'w2', 'cure'])
+    expect(ids({ all: [], sort: 'album' }, songs)).toEqual(['abba', 'w1', 'w2', 'cure'])
+    expect(ids({ all: [], sort: '-album' }, songs)).toEqual(['cure', 'w2', 'w1', 'abba'])
+    // Neither server leaves the article out of a title.
+    expect(ids({ all: [], sort: 'title' }, songs)).toEqual(['cure', 'abba', 'w2', 'w1'])
+  })
+
   it('keeps a random order stable while the rules are being edited', () => {
     const first = ids({ all: [], sort: 'random' }, catalogue)
 

@@ -207,7 +207,7 @@ function combine(
   return unsure ? null : conjunction === 'all'
 }
 
-function sortKey(song: Song, field: string): string | number | null {
+function sortKey(song: Song, field: string): SortKey {
   const def = fieldDef(field)
   if (!def) return null
   switch (def.kind) {
@@ -224,6 +224,45 @@ function sortKey(song: Song, field: string): string | number | null {
   }
 }
 
+/** A name as the servers sort it: without accents, and without its article
+ * where they leave it out (artists and albums, not titles). */
+function orderName(name: string, article: 'without' | 'with'): string {
+  const folded = name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  return article === 'with'
+    ? folded
+    : folded.replace(/^(the|el|la|los|las|le|les|os|as|o|a) (?=.)/, '')
+}
+
+type SortKey = string | number | null
+
+/** What a song sorts by. An artist's songs go on by album and an album's by
+ * track, as in the servers' song lists. */
+function sortKeys(song: Song, field: string): SortKey[] {
+  const track = [song.discNumber ?? 0, song.trackNumber ?? 0]
+  const album = orderName(song.album, 'without') || null
+  switch (field) {
+    case 'title':
+      return [orderName(song.title, 'with')]
+    case 'artist':
+      return [orderName(song.artist, 'without'), album, ...track]
+    case 'album':
+      return [album, song.albumId, ...track]
+    default:
+      return [sortKey(song, field)]
+  }
+}
+
+function compareKeys(left: SortKey[], right: SortKey[], direction: number): number {
+  for (const [i, a] of left.entries()) {
+    const b = right[i]!
+    if (a === b) continue
+    // Songs without a value go last either way.
+    if (a === null || b === null) return a === null ? 1 : -1
+    return (a < b ? -1 : 1) * direction
+  }
+  return 0
+}
+
 /** Stable while the rules are being edited, so "random" does not reshuffle
  * the preview on every keystroke. */
 function scatter(id: string): number {
@@ -238,13 +277,10 @@ function sorted(songs: Song[], rules: SmartRules): Song[] {
     rules.sort && 'field' in rules.sort ? rules.sort : { field: 'title', descending: false }
   if (sort.field === 'random') return [...songs].sort((a, b) => scatter(a.id) - scatter(b.id))
   const direction = sort.descending ? -1 : 1
-  return [...songs].sort((a, b) => {
-    const left = sortKey(a, sort.field)
-    const right = sortKey(b, sort.field)
-    // Songs without a value go last either way.
-    if (left === null || right === null) return left === right ? 0 : left === null ? 1 : -1
-    return (left < right ? -1 : left > right ? 1 : 0) * direction
-  })
+  return songs
+    .map((song) => ({ song, keys: sortKeys(song, sort.field) }))
+    .sort((a, b) => compareKeys(a.keys, b.keys, direction))
+    .map(({ song }) => song)
 }
 
 export function previewRules(

@@ -31,7 +31,6 @@ on a device, what is decided and what is not.
 ## Library
 
 - [Own library: another edition of an album that is there](library/sorting-an-artist-leftovers.md) - when sorting an artist's songs; look at a new run first
-- [Own library: sort smart playlists like song lists](library/smart-playlist-sorting-like-song-lists.md) - as Navidrome 0.66: without "The", albums in track order; changes existing playlists' order
 - [Smart playlist rules: eight fields Navidrome knows and the own library refuses](library/smart-playlist-fields-navidrome-has.md) - only for rules written by other apps or imported from Navidrome; needs a migration or new tags
 - [Own library: sign in with OpenID Connect](library/sign-in-with-openid-connect.md) - wanted, not for the next version; a draft with the open questions, a forward auth's header is set aside
 - [Deezer lookups fail or go wrong when an artist was renamed](library/deezer-lookup-with-renamed-artists.md) - seen with one artist only, deliberately not built; ISRC lookup is the smallest step
