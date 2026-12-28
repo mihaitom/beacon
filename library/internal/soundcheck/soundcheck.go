@@ -116,6 +116,8 @@ type Job struct {
 	// The rivals the listed ones were found among, for Run alone.
 	settled    bool
 	settledFor [][]store.Rival
+	// unread are pairs with a file that could not be read, and when that was.
+	unread map[store.RivalPair]time.Time
 }
 
 // New is a job that does nothing until Run.
@@ -125,7 +127,7 @@ func New(s *store.Store, matcher importing.Matcher, log *slog.Logger) *Job {
 	lengths, _ := matcher.(importing.Lengths)
 	prints := &duplicates.Chromaprint{FFmpeg: loudness.FFmpeg(), Log: log}
 	return &Job{store: s, listener: listener, judges: judges, lengths: lengths, log: log, wake: make(chan struct{}, 1),
-		waiting: map[string]bool{}, patience: time.Minute, reachable: ondisk.Reachable,
+		waiting: map[string]bool{}, unread: map[store.RivalPair]time.Time{}, patience: time.Minute, reachable: ondisk.Reachable,
 		likeness: prints.Likeness, forget: func() { prints.Keep(nil) },
 		able: func() bool { return duplicates.CanFingerprint(loudness.FFmpeg()) },
 		fingerprint: func(ctx context.Context, path string) (string, error) {
@@ -158,6 +160,10 @@ func (j *Job) Start(ctx context.Context, again bool) error {
 	j.wakeUp()
 	return nil
 }
+
+// Accepted tells it that tags were said to be right, or no longer are: whose
+// those of the files beside are may be another one's now.
+func (j *Job) Accepted() { j.wakeUp() }
 
 func (j *Job) wakeUp() {
 	select {

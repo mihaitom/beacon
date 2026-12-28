@@ -296,7 +296,7 @@ def _one_song(sound: Sound) -> set[str]:
     return {s["id"] for s in songs[0]} if _is_one_song(sound, songs) else set()
 
 
-def _songs_of(sound: Sound) -> list[tuple[str, int, list[str]]]:
+def _songs_of(sound: Sound, most: int | None = _MAX_HEARD) -> list[tuple[str, int, list[str]]]:
     """The songs a sound may be, likeliest first: the name, how many of its
     recordings are that song, and those to ask about."""
     songs = _by_song(sound) or [sound.songs]
@@ -307,7 +307,7 @@ def _songs_of(sound: Sound) -> list[tuple[str, int, list[str]]]:
         ids = mb_release.once([id for s in entries if (id := mb_ask.mbid(s["id"]))])
         if ids:
             name = song_sound.name_of(entries[0]) if entries[0].get("title") else ""
-            out.append((name, len(ids), ids[: _MAX_HEARD_OTHER if at else _MAX_HEARD]))
+            out.append((name, len(ids), ids[: _MAX_HEARD_OTHER if at else most]))
     return out
 
 
@@ -344,14 +344,20 @@ def _without_tagged(file: File, sound: Sound) -> Sound:
     return replace(sound, songs=[s for s in sound.songs if mb_ask.mbid(s["id"]) != tagged])
 
 
-def _is_plain_version(file: File, listed: list[dict]) -> bool:
+def _is_plain_version(file: File, option: dict, recordings: list[dict]) -> bool:
     """Whether a file with another one's tags is surely this version of the
     song: as long as it, and no other version is. AcoustID files a remix or a
     radio edit with the song, so its word alone is not enough here."""
-    if not song_names.same_song(file.title, listed[0]["title"]):
+    if not song_names.same_song(file.title, option["title"]):
         return False
-    close = [o for o in listed if o["length"] and abs(o["length"] - file.duration) <= _SAME_CUT]
-    return listed[0] in close and len({_song_key(o) for o in close}) == 1
+    versions = [_option(r, release, track) for r in recordings for release, track in _tracks(r)]
+    close = [o for o in versions if o["length"] and not _is_another_cut(o["length"], file)]
+    as_long = option["length"] and not _is_another_cut(option["length"], file)
+    return bool(as_long) and len({_song_key(o) for o in close}) == 1
+
+
+def _is_another_cut(length: float, file: File) -> bool:
+    return abs(length - file.duration) > _SAME_CUT
 
 
 async def heard(
@@ -370,7 +376,10 @@ async def heard(
     sounds = sounds | {
         f.id: _without_tagged(f, sounds[f.id]) for f in files if rivals.get(f.id) and f.id in sounds
     }
-    maybe = {id: _songs_of(sound) for id, sound in sounds.items()}
+    # A version not asked about may be as long as the file too.
+    maybe = {
+        id: _songs_of(sound, None if rivals.get(id) else _MAX_HEARD) for id, sound in sounds.items()
+    }
     wanted = mb_release.once([id for songs in maybe.values() for *_, ids in songs for id in ids])
     found = await _recordings(wanted)
     known = {
@@ -382,20 +391,25 @@ async def heard(
     elsewhere = await _elsewhere(files, sounds, library)
     out = {}
     for file in files:
-        songs, first = [], False
+        songs, first, versions = [], False, []
         for at, (name, entries, ids) in enumerate(maybe.get(file.id, [])):
             recordings = [found[id] for id in ids if id in found]
             if listed := options(recordings, file.duration, preferences, shared, there):
                 listed = await _with_shelves(listed, there, library)
                 songs.append(_as_song(name, entries, listed, file.duration))
-                first = first or at == 0
+                if at == 0:
+                    first, versions = True, recordings
         if songs:
             # The right song in another cut is for the user to pick.
             length = songs[0]["options"][0]["length"]
             one = first and not _off(length, file.duration) and bool(_one_song(sounds[file.id]))
             if file.id in rivals:
                 # Strays under the sound are no doubt here: the title tells them.
-                one = first and rivals[file.id] and _is_plain_version(file, songs[0]["options"])
+                one = (
+                    first
+                    and rivals[file.id]
+                    and _is_plain_version(file, songs[0]["options"][0], versions)
+                )
             clear = one and songs[0]["fits"]
             out[file.id] = {"clear": clear, "one": one, "songs": songs}
             if file.id in elsewhere:

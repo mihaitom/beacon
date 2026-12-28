@@ -358,7 +358,7 @@ func (s *Server) tidyLeave(r *http.Request, c *caller) (any, error) {
 	var err error
 	switch req.Step {
 	case store.TidySound:
-		err = s.store.AcceptSound(r.Context(), []string{req.ID}, req.Leave)
+		err = s.acceptSound(r.Context(), []string{req.ID}, req.Leave)
 	case store.TidyTags, store.TidyArtists:
 		err = s.store.LeaveTidy(r.Context(), req.Step, req.ID, req.Leave)
 	case store.TidyDuplicates:

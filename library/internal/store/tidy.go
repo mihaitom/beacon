@@ -359,10 +359,10 @@ func (s *Store) TidySoundCount(ctx context.Context, since int64) (n TidyCount, u
 		return
 	}
 	err = s.db.QueryRowContext(ctx, `SELECT
-		count(*) FILTER (WHERE t.item_id IS NOT NULL AND NOT c.accepted AND NOT `+soundsOther+` AND `+judged+`),
-		count(*) FILTER (WHERE t.item_id IS NULL AND c.verdict = 'same' AND `+judged+` AND NOT `+soundsOther+`),
+		count(*) FILTER (WHERE t.item_id IS NOT NULL AND NOT `+saidRight+` AND NOT `+soundsOther+` AND `+judged+`),
+		count(*) FILTER (WHERE t.item_id IS NULL AND c.verdict = 'same' AND `+judged+` AND NOT `+saidRight+`),
 		count(*) FILTER (WHERE `+soundsOther+`),
-		count(*) FILTER (WHERE c.accepted AND c.verdict = 'other' AND `+judged+`),
+		count(*) FILTER (WHERE `+saidRight+`),
 		count(*) FILTER (WHERE `+toHear+`)
 		FROM song s LEFT JOIN sound_check c ON c.song_id = s.id
 			LEFT JOIN tidy_item t ON t.step = 'sound' AND t.item_id = s.id
@@ -456,7 +456,7 @@ func (s *Store) leftSongs(ctx context.Context, which string, args ...any) ([]Lef
 
 // LeftSounds are the songs whose tags somebody said are right.
 func (s *Store) LeftSounds(ctx context.Context) ([]LeftItem, error) {
-	return s.leftSongs(ctx, `c.accepted AND c.verdict = 'other' AND `+judged)
+	return s.leftSongs(ctx, saidRight)
 }
 
 // LeftDuplicates are the songs kept apart, one for all that are apart from

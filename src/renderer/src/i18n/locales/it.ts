@@ -3668,7 +3668,7 @@ export default {
         unknown: 'MusicBrainz non conosce il brano',
         unlisted: 'Secondo MusicBrainz non è sul suo album',
         unheard: 'Non ancora riconosciuto, controllalo prima dal suono',
-        strange: 'Suona come un altro brano, vedi il controllo del suono',
+        strange: 'Suono e tag potrebbero non corrispondere, vedi il controllo del suono',
         gone: 'Non è più nella libreria',
         changed: 'Modificato nel frattempo',
       },
@@ -3959,7 +3959,7 @@ export default {
         "{done} gruppi risolti. | {done} gruppi risolti, {skipped} saltati (modificati dall'ultima scansione o non spostabili).",
       keepWhich: 'Quale copia di {title} tenere',
       damaged: 'Danneggiato: la fine è probabilmente rumore',
-      misnamed: 'Suona come un brano diverso da quello nei tag',
+      misnamed: 'I tag sono di un brano diverso da quello che si sente',
       soundHint:
         'Probabilmente una delle copie ha il nome sbagliato. La copia che resta mantiene i suoi tag; puoi correggerli prima o dopo.',
       acceptAllSound:

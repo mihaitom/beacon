@@ -1,12 +1,14 @@
 package soundcheck
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math"
 	"reflect"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -21,8 +23,8 @@ const (
 	fits = 3.0
 	// Another one has to fit so much worse, or either could be it.
 	apart = 2.0
-	// So many files that cannot be read in a row, and it is not the files.
-	unreadInARow = 3
+	// Two files of which one could not be read are tried again after that.
+	unreadFor = time.Hour
 )
 
 // findRivals compares what was not yet, and has the songs listed whose tags
@@ -39,19 +41,32 @@ func (j *Job) findRivals(ctx context.Context) {
 	}
 }
 
+// compareRivals leaves out what cannot be read now. That holds up neither the
+// other pairs nor what is known already.
 func (j *Job) compareRivals(ctx context.Context) error {
 	if j.likeness == nil || !j.able() {
 		return nil
 	}
 	pairs, err := j.store.RivalsToCompare(ctx)
-	if err != nil || len(pairs) == 0 {
+	if err != nil {
 		return err
 	}
-	j.log.Info("comparing songs tagged as one recording", "pairs", len(pairs))
+	pairs = slices.DeleteFunc(pairs, func(p store.RivalPair) bool { return time.Since(j.unread[p]) < unreadFor })
+	if len(pairs) == 0 {
+		return nil
+	}
 	defer j.forget()
 	var mu sync.Mutex
-	unread := 0
-	var last error
+	compared, unread := 0, 0
+	var last, unsaved error
+	defer func() {
+		if compared > 0 {
+			j.log.Info("compared songs tagged as one recording", "pairs", compared)
+		}
+		if unread > 0 {
+			j.log.Warn("some songs tagged as one recording could not be compared", "pairs", unread, "err", last)
+		}
+	}()
 	for some := range slices.Chunk(pairs, atOnce) {
 		var ids []string
 		for _, p := range some {
@@ -73,39 +88,45 @@ func (j *Job) compareRivals(ctx context.Context) error {
 			if !here || !too {
 				continue
 			}
+			inReach := func() bool { return j.reachable(a.LibraryPath) && j.reachable(b.LibraryPath) }
 			wg.Go(func() {
 				limit <- struct{}{}
 				defer func() { <-limit }()
-				mu.Lock()
-				over := unread >= unreadInARow
-				mu.Unlock()
-				if over || j.hasStarted() || ctx.Err() != nil {
+				if j.hasStarted() || ctx.Err() != nil || !inReach() {
 					return
 				}
 				likeness, err := j.likeness(ctx, a, b)
-				if err == nil {
-					p.Likeness = likeness
-					err = j.store.SaveRivalPair(ctx, p)
+				if err != nil {
+					// Not the files' fault where the folder went away meanwhile.
+					if ctx.Err() == nil && inReach() {
+						mu.Lock()
+						defer mu.Unlock()
+						j.unread[p] = time.Now()
+						unread, last = unread+1, err
+					}
+					return
 				}
+				known := p
+				known.Likeness = likeness
+				err = j.store.SaveRivalPair(ctx, known)
 				mu.Lock()
 				defer mu.Unlock()
 				if err != nil {
-					unread++
-					last = err
+					unsaved = err
 				} else {
-					unread = 0
+					compared++
 				}
 			})
 		}
 		wg.Wait()
-		if unread >= unreadInARow {
-			return last
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if unsaved != nil {
+			return unsaved
 		}
 		if j.hasStarted() {
 			return errors.New("a check was started")
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
 		}
 	}
 	return nil
@@ -190,8 +211,22 @@ func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFou
 		if right[song.ID] {
 			continue
 		}
-		sure := slices.ContainsFunc(song.Pairs, func(p store.RivalPair) bool { return right[p.Other] && p.Differ() })
-		out = append(out, store.RivalFound{ID: song.ID, Recording: song.Recording, Sure: sure})
+		found := store.RivalFound{ID: song.ID, Recording: song.Recording}
+		owners := slices.DeleteFunc(slices.Clone(song.Pairs), func(p store.RivalPair) bool { return !right[p.Other] })
+		if len(owners) > 0 {
+			// Several only where somebody said so of them.
+			owner := slices.MinFunc(owners, func(a, b store.RivalPair) int {
+				if a.Differ() != b.Differ() {
+					if a.Differ() {
+						return -1
+					}
+					return 1
+				}
+				return cmp.Or(cmp.Compare(off(byID[a.Other]), off(byID[b.Other])), cmp.Compare(a.Other, b.Other))
+			})
+			found.Owner, found.Sure = owner.Other, owner.Differ()
+		}
+		out = append(out, found)
 	}
 	return out
 }

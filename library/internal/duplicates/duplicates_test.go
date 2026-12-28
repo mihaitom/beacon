@@ -240,6 +240,18 @@ func TestWhatWasHeardInASongGoesIntoTheSearch(t *testing.T) {
 	if got := misnamed(); !slices.Equal(got, []string{a}) {
 		t.Errorf("misnamed %v", got)
 	}
+	// Those with the tags of another file as well, but not while in doubt.
+	e.exec(`UPDATE song SET mbz_recording_id = 'rec'`)
+	e.exec(`UPDATE sound_check SET verdict = 'same', recording = 'rec', rival_for = 'rec'`)
+	e.exec(`INSERT INTO sound_rival (song_id, other_id, acoustid, other_acoustid, likeness)
+		SELECT ?1, id, '', '', 0.1 FROM song WHERE id <> ?1`, a)
+	if got := misnamed(); len(got) != 0 {
+		t.Errorf("misnamed for a doubt: %v", got)
+	}
+	e.exec(`UPDATE sound_check SET rival_sure = 1`)
+	if got := misnamed(); !slices.Equal(got, []string{a}) {
+		t.Errorf("with the tags of another one: %v", got)
+	}
 	e.exec(`UPDATE song SET title = 'Two' WHERE id = ?`, a)
 	if got := misnamed(); len(got) != 0 {
 		t.Errorf("still misnamed under its new name: %v", got)

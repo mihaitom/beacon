@@ -119,6 +119,10 @@ func (s *Store) SaveVerdicts(ctx context.Context, checks []SoundCheck) error {
 	return s.saveSoundChecks(ctx, checks, false)
 }
 
+// sameAsAccepted: a song that sounds like its tags was accepted for having them
+// rightly (soundrivals.go), which holds for the recording they name.
+const sameAsAccepted = `(verdict = 'same' AND lower(recording) = lower(excluded.recording))`
+
 func (s *Store) saveSoundChecks(ctx context.Context, checks []SoundCheck, heard bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -133,7 +137,7 @@ func (s *Store) saveSoundChecks(ctx context.Context, checks []SoundCheck, heard 
 			SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM song WHERE id = ?
 			ON CONFLICT (song_id) DO UPDATE SET
 				accepted = accepted AND title = excluded.title AND artist = excluded.artist
-					AND abs(duration - excluded.duration) < 1 AND (? OR excluded.verdict <> 'same'),
+					AND abs(duration - excluded.duration) < 1 AND (? OR excluded.verdict <> 'same' OR `+sameAsAccepted+`),
 				choice = CASE WHEN title = excluded.title AND artist = excluded.artist
 					AND abs(duration - excluded.duration) < 1 THEN choice ELSE '' END,
 				title = excluded.title, artist = excluded.artist, artists = excluded.artists,
@@ -201,7 +205,8 @@ func (s *Store) SettleSounds(ctx context.Context) error {
 			artists = excluded.artists, recording = excluded.recording, duration = excluded.duration,
 			mtime = excluded.mtime, size = excluded.size, verdict = excluded.verdict,
 			heard_title = excluded.heard_title, heard_artist = excluded.heard_artist,
-			accepted = 0, choice = ''`)
+			accepted = accepted AND title = excluded.title AND artist = excluded.artist
+				AND abs(duration - excluded.duration) < 1 AND `+sameAsAccepted+`, choice = ''`)
 	return err
 }
 
@@ -289,8 +294,8 @@ func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) 
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album_id, s.album, s.path, s.duration,
 		c.heard_title, c.heard_artist, coalesce(al.cover_version, ''), c.choice,
 		CASE WHEN `+hasRival+` THEN (SELECT json_object('id', o.id, 'path', o.path,
-			'sure', json(iif(c.rival_sure, 'true', 'false')), 'alike', json(iif(r.likeness >= 0.2, 'true', 'false')))
-			`+rivalOf+` ORDER BY r.likeness >= 0.2, o.path LIMIT 1) ELSE '' END
+			'sure', json(iif(c.rival_sure AND o.id = c.rival_owner, 'true', 'false')), 'alike', json(iif(r.likeness >= 0.2, 'true', 'false')))
+			`+rivalOf+` ORDER BY o.id = c.rival_owner DESC, r.likeness >= 0.2, o.path LIMIT 1) ELSE '' END
 		FROM sound_check c JOIN song s ON s.id = c.song_id LEFT JOIN album al ON al.id = s.album_id
 		WHERE s.missing = 0 AND `+soundsOther+`
 		ORDER BY s.album_artist COLLATE NOCASE, s.album COLLATE NOCASE, s.album_id, s.disc, s.track, s.path LIMIT ?`, limit)

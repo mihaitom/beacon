@@ -3681,7 +3681,8 @@ export default {
         unknown: 'MusicBrainz no conoce la canción',
         unlisted: 'Según MusicBrainz, no está en su álbum',
         unheard: 'Aún sin reconocer, compruébala primero por el sonido',
-        strange: 'Suena como otra canción, consulta la comprobación por sonido',
+        strange:
+          'Puede que el sonido y las etiquetas no coincidan, consulta la comprobación por sonido',
         gone: 'Ya no está en la biblioteca',
         changed: 'Modificada desde entonces',
       },
@@ -3974,7 +3975,7 @@ export default {
         '{done} grupos resueltos. | {done} grupos resueltos, {skipped} omitidos (cambiados desde el último escaneo o imposibles de mover).',
       keepWhich: 'Qué copia de {title} conservar',
       damaged: 'Dañado: el final probablemente es ruido',
-      misnamed: 'Suena a otra canción que la que dicen sus etiquetas',
+      misnamed: 'Las etiquetas son de otra canción que la que se oye',
       soundHint:
         'Seguramente una de las copias tiene el nombre equivocado. La copia que se queda conserva sus etiquetas; puedes corregirlas antes o después.',
       acceptAllSound:

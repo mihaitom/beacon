@@ -126,9 +126,12 @@ type RivalFound struct {
 	ID        string `json:"id"`
 	Recording string `json:"recording"`
 	Sure      bool   `json:"sure"`
+	// Owner is the file whose tags they are, "" where nobody can say.
+	Owner string `json:"owner"`
 }
 
-// SaveRivals has these songs listed, and no others.
+// SaveRivals has these songs listed, and no others. Accepted ones keep what was
+// found, to be back at once when that is taken back.
 func (s *Store) SaveRivals(ctx context.Context, found []RivalFound) error {
 	if found == nil {
 		found = []RivalFound{}
@@ -142,13 +145,14 @@ func (s *Store) SaveRivals(ctx context.Context, found []RivalFound) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE sound_check SET rival_for = '', rival_sure = 0
-		WHERE rival_for <> '' AND song_id NOT IN (SELECT value ->> 'id' FROM json_each(?))`, string(list)); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE sound_check SET rival_for = '', rival_sure = 0, rival_owner = ''
+		WHERE rival_for <> '' AND NOT accepted AND song_id NOT IN (SELECT value ->> 'id' FROM json_each(?))`, string(list)); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE sound_check SET rival_for = n.recording, rival_sure = n.sure
-		FROM (SELECT value ->> 'id' AS id, value ->> 'recording' AS recording, value ->> 'sure' AS sure FROM json_each(?)) n
-		WHERE song_id = n.id AND (rival_for <> n.recording OR rival_sure <> n.sure)`, string(list)); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE sound_check SET rival_for = n.recording, rival_sure = n.sure, rival_owner = n.owner
+		FROM (SELECT value ->> 'id' AS id, value ->> 'recording' AS recording, value ->> 'sure' AS sure,
+			value ->> 'owner' AS owner FROM json_each(?)) n
+		WHERE song_id = n.id AND (rival_for <> n.recording OR rival_sure <> n.sure OR rival_owner <> n.owner)`, string(list)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -157,11 +161,19 @@ func (s *Store) SaveRivals(ctx context.Context, found []RivalFound) error {
 // rivalOf finds the other files with the tags of the song s that do not sound
 // like it. They may be gone or tagged anew since it was listed.
 const rivalOf = `FROM song o JOIN sound_rival r ON (r.song_id = s.id AND r.other_id = o.id) OR (r.other_id = s.id AND r.song_id = o.id)
-	WHERE o.missing = 0 AND r.likeness >= 0 AND r.likeness < 0.8 AND lower(o.mbz_recording_id) = c.rival_for`
+	WHERE o.missing = 0 AND r.likeness >= 0 AND r.likeness < 0.8 AND lower(o.mbz_recording_id) = lower(s.mbz_recording_id)`
 
 // hasRival: the tags of the song s are, or may be, another file's.
 const hasRival = `(c.rival_for <> '' AND c.rival_for = lower(s.mbz_recording_id) AND NOT c.accepted AND ` + judged + `
 	AND EXISTS (SELECT 1 ` + rivalOf + `))`
+
+// saidRight: somebody said that the tags of the song s are right, against what
+// was found.
+const saidRight = `(c.accepted AND ` + judged + ` AND (c.verdict = 'other'
+	OR (c.verdict = 'same' AND s.mbz_recording_id <> '' AND EXISTS (SELECT 1 ` + rivalOf + `))))`
+
+// strangeTags: the tags of the song s are surely not its own.
+const strangeTags = `((c.verdict = 'other' AND NOT c.accepted AND ` + judged + `) OR (c.rival_sure AND ` + hasRival + `))`
 
 // SoundRival is the other file with a song's tags.
 type SoundRival struct {

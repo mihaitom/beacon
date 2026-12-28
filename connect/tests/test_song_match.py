@@ -455,6 +455,22 @@ async def test_two_versions_as_long_as_the_file_are_for_a_listener(musicbrainz):
     assert not answer["a"]["clear"]
 
 
+async def test_no_version_as_long_is_overlooked_among_many(musicbrainz):
+    # The one as long as the file comes last, or is on more albums than shown.
+    named = {1: "Harbour", **dict.fromkeys(range(2, 9), "Harbour (Ann remix)")}
+    named[9] = "Harbour (Ben remix)"
+    found = [recording(1, on(1))]
+    for n, title in list(named.items())[1:]:
+        found.append(recording(n, on(n, seconds=240), title=title))
+        found[-1]["releases"][0]["media"][0]["track"][0]["title"] = title
+    files = [file("a", title="Harbour", seconds=240, mb_recording=uid(1))]
+    for last, clear in ((9, False), (8, True)):
+        musicbrainz[1]["recording"] = {"recordings": found[:last]}
+        heard = sound(*((n, t, "The Piers") for n, t in named.items() if n <= last))
+        answer = await song_match.heard(files, {"a": heard}, Preferences(), rivals={"a": True})
+        assert answer["a"]["clear"] is clear
+
+
 async def test_the_length_of_what_the_tags_name(musicbrainz):
     known = recording(1, on(1, seconds=200)) | {"length": 210_000}
     musicbrainz[1]["recording"] = {"recordings": [known]}

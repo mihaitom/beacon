@@ -664,8 +664,13 @@ be renamed, as another one had their place, and that were no duplicates either.
   release, and always as doubtful: elsewhere it is likely another mastering.
 - The suggestion leaves the tagged recording out (`song_match.heard`, `rivals`).
   It is chosen beforehand only where the title is the same song, the length is
-  within 3 seconds and no other version is as long. In the sample that was 12 of
-  43; the others get their options, or a search by name.
+  within 3 seconds and no other version is as long, for which all recordings
+  AcoustID names are asked about. In the sample that was 12 of 43, before all of
+  them were; the others get their options, or a search by name.
+- Sorting an artist's songs leaves all of them where they are until it is decided,
+  doubtful ones too, and with them the right file: which one that is nobody knows,
+  and the wrong one would take its place on the album.
+- What cannot be read is tried again after an hour and holds up no other pair.
 - The other file never counts as "already there", as it would be suggested for
   the trash.
 

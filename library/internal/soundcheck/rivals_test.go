@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -35,13 +38,13 @@ func TestWhoseTheTagsAreIsToldByTheLength(t *testing.T) {
 		group []store.Rival
 		want  string
 	}{
-		"one fits":                 {group(differ, 101, 140), "1 sure"},
-		"one of three fits":        {group(differ, 130, 99, 140), "0 sure 2 sure"},
+		"one fits":                 {group(differ, 101, 140), "1 sure of 0"},
+		"one of three fits":        {group(differ, 130, 99, 140), "0 sure of 1 2 sure of 1"},
 		"both fit":                 {group(differ, 100.5, 102.5), "0 1"},
 		"hardly worse":             {group(differ, 102.8, 103.2), "0 1"},
 		"none fits":                {group(differ, 120, 140), "0 1"},
-		"nearly the same":          {group(alike, 100, 140), "1"},
-		"somebody said so":         {accepted, "0 sure"},
+		"nearly the same":          {group(alike, 100, 140), "1 of 0"},
+		"somebody said so":         {accepted, "0 sure of 1"},
 		"somebody said so of both": {both, ""},
 	} {
 		lengths := map[string]float64{}
@@ -53,6 +56,9 @@ func TestWhoseTheTagsAreIsToldByTheLength(t *testing.T) {
 			got += " " + found.ID
 			if found.Sure {
 				got += " sure"
+			}
+			if found.Owner != "" {
+				got += " of " + found.Owner
 			}
 		}
 		if got != "" {
@@ -82,6 +88,9 @@ func rivals(t *testing.T, durations map[string]float64) *env {
 	}
 	e.exec(`UPDATE sound_check SET recording = 'REC', duration = (SELECT duration FROM song WHERE id = song_id)`)
 	e.job.forget = func() {}
+	e.job.likeness = func(context.Context, store.DuplicateCandidate, store.DuplicateCandidate) (float64, error) {
+		return 0.05, nil
+	}
 	e.job.lengths = lengthOf(100)
 	return e
 }
@@ -139,6 +148,11 @@ func TestAFileWithTheTagsOfAnotherOneIsListed(t *testing.T) {
 		t.Errorf("there: %v %v", there, err)
 	}
 
+	// Nor is what it sounds like to be trusted when its songs are sorted.
+	if sounds, err := e.store.SoundsAsTagged(t.Context(), []string{"Real", "Mix"}); err != nil || len(sounds) != 1 || sounds["Real"].ID == "" {
+		t.Errorf("as tagged: %v %v", sounds, err)
+	}
+
 	// Compared once, also after a restart.
 	e.job.settled = false
 	e.job.findRivals(t.Context())
@@ -170,6 +184,168 @@ func TestAFileWithTheTagsOfAnotherOneIsListed(t *testing.T) {
 	if got := e.listed(); !slices.Equal(got, []string{"Real for Mix sure=true alike=false"}) {
 		t.Error(got)
 	}
+	left := func() (out []string) {
+		songs, err := e.store.LeftSounds(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range songs {
+			out = append(out, s.ID)
+		}
+		return out
+	}
+	if n, _, _, err := e.store.TidySoundCount(t.Context(), 0); err != nil || n.Left != 1 || n.Open != 1 || n.Right+n.Fine != 0 {
+		t.Errorf("counted %+v %v", n, err)
+	}
+	if got := left(); !slices.Equal(got, []string{"Mix"}) {
+		t.Errorf("to be taken back: %v", got)
+	}
+	// Taken back it is there at once, and the right one off the list again.
+	if err := e.store.AcceptSound(t.Context(), []string{"Mix"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.listed(); !slices.Contains(got, want[0]) || len(left()) != 0 {
+		t.Errorf("taken back: %v, left %v", got, left())
+	}
+	e.job.findRivals(t.Context())
+	if got := e.listed(); !slices.Equal(got, want) {
+		t.Errorf("taken back: %v", got)
+	}
+}
+
+func TestACopyOfTheOtherFileIsNoSecondOneOfTheSongEither(t *testing.T) {
+	e := rivals(t, map[string]float64{"Real": 100, "Mix": 140, "Copy": 100})
+	// Never compared itself, as its tags name something else.
+	e.exec(`UPDATE song SET mbz_recording_id = 'else' WHERE id = 'Copy'`)
+	e.exec(`UPDATE sound_check SET recording = 'else' WHERE song_id = 'Copy'`)
+	e.exec(`UPDATE song_sound SET acoustid = 'Real', songs = '[{"id": "rec", "title": "Yesterday"}]' WHERE song_id = 'Copy'`)
+	heard := []store.HeardAs{{ID: "Mix", AcoustID: "Mix", Recordings: []string{"rec"}, Duration: 100}}
+	there := func() (out []string) {
+		found, err := e.store.HeardThere(t.Context(), heard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range found["Mix"] {
+			out = append(out, s.ID)
+		}
+		return out
+	}
+	if got := there(); !slices.Contains(got, "Copy") {
+		t.Fatalf("before they were compared: %v", got)
+	}
+	e.job.findRivals(t.Context())
+	if got := there(); len(got) != 0 {
+		t.Errorf("there: %v", got)
+	}
+}
+
+func TestTheFileTheTagsBelongToIsNamed(t *testing.T) {
+	e := rivals(t, map[string]float64{"Real": 100, "AMix": 140, "BMix": 150})
+	e.job.findRivals(t.Context())
+	if got := e.listed(); !slices.Equal(got, []string{"AMix for Real sure=true alike=false", "BMix for Real sure=true alike=false"}) {
+		t.Error(got)
+	}
+	// Gone, they are nobody's that is known until they are looked at again.
+	e.exec(`UPDATE song SET missing = 1 WHERE id = 'Real'`)
+	if got := e.listed(); !slices.Equal(got, []string{"AMix for BMix sure=false alike=false", "BMix for AMix sure=false alike=false"}) {
+		t.Error(got)
+	}
+}
+
+func TestTagsSaidToBeRightStaySoWithOtherArtists(t *testing.T) {
+	for change, stays := range map[string]bool{
+		`artists = '[{"name": "A & B"}]'`:                       true,
+		`artists = '[{"name": "A & B"}]', title = 'Tomorrow'`:   false,
+		`artists = '[{"name": "A & B"}]', artist = 'C'`:         false,
+		`mbz_recording_id = 'mix'`:                              false,
+		`mbz_recording_id = 'rec', artists = '[{"name": "C"}]'`: true,
+	} {
+		for name, settle := range map[string]func(e *env) error{
+			"by the recording": func(e *env) error { return e.store.SettleSounds(t.Context()) },
+			"by the names": func(e *env) error {
+				songs, err := e.store.SongsToHear(t.Context())
+				if err != nil || len(songs) != 1 {
+					return fmt.Errorf("%d songs, %v", len(songs), err)
+				}
+				return e.store.SaveVerdicts(t.Context(), []store.SoundCheck{{Song: songs[0], Verdict: store.SoundSame}})
+			},
+		} {
+			e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
+			e.job.findRivals(t.Context())
+			if err := e.store.AcceptSound(t.Context(), []string{"Mix"}, true); err != nil {
+				t.Fatal(err)
+			}
+			e.exec(`UPDATE song SET ` + change + ` WHERE id = 'Mix'`)
+			if err := settle(e); err != nil {
+				t.Fatal(name, err)
+			}
+			var accepted, judged bool
+			if err := e.store.DB().QueryRow(`SELECT c.accepted, c.artists = s.artists AND c.title = s.title FROM sound_check c JOIN song s ON s.id = c.song_id
+				WHERE s.id = 'Mix'`).Scan(&accepted, &judged); err != nil || !judged || accepted != stays {
+				t.Errorf("%s, %s: accepted %v, judged %v, %v", change, name, accepted, judged, err)
+			}
+		}
+	}
+}
+
+func TestAnUnreadableFileHoldsUpNoOther(t *testing.T) {
+	songs := map[string]float64{"Real": 100, "Mix": 140}
+	for i := range 6 {
+		songs[fmt.Sprint("Broken", i)] = 150
+	}
+	e := rivals(t, songs)
+	var tried atomic.Int32
+	e.job.likeness = func(_ context.Context, a, b store.DuplicateCandidate) (float64, error) {
+		tried.Add(1)
+		if strings.Contains(a.ID+b.ID, "Broken") {
+			return 0, errors.New("nothing to be decoded")
+		}
+		return 0.05, nil
+	}
+	e.job.findRivals(t.Context())
+	want := []string{"Mix for Real sure=true alike=false"}
+	if got := e.listed(); !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+	// Not tried over and over, and what is decided is still heeded.
+	tried.Store(0)
+	if err := e.store.AcceptSound(t.Context(), []string{"Mix"}, true); err != nil {
+		t.Fatal(err)
+	}
+	e.job.findRivals(t.Context())
+	if got := e.listed(); tried.Load() != 0 || !slices.Equal(got, []string{"Real for Mix sure=true alike=false"}) {
+		t.Errorf("tried %d again, listed %v", tried.Load(), got)
+	}
+	for p := range e.job.unread {
+		e.job.unread[p] = time.Now().Add(-2 * unreadFor)
+	}
+	e.job.findRivals(t.Context())
+	if tried.Load() == 0 {
+		t.Error("never tried again")
+	}
+}
+
+func TestACheckThatStartsComesFirst(t *testing.T) {
+	songs := map[string]float64{}
+	for i := range 7 { // 21 pairs, all in one go
+		songs[fmt.Sprint(i)] = 100
+	}
+	e := rivals(t, songs)
+	var tried atomic.Int32
+	e.job.likeness = func(context.Context, store.DuplicateCandidate, store.DuplicateCandidate) (float64, error) {
+		tried.Add(1)
+		e.job.mu.Lock()
+		defer e.job.mu.Unlock()
+		e.job.running = true
+		return 0.05, nil
+	}
+	e.job.findRivals(t.Context())
+	if n := tried.Load(); n == 0 || n > 2*fingerprintsAtOnce {
+		t.Errorf("%d pairs compared beside a check", n)
+	}
+	if got := e.listed(); len(got) != 0 {
+		t.Errorf("settled half way: %v", got)
+	}
 }
 
 func TestSongsThatSoundTheSameAreNoRivals(t *testing.T) {
@@ -193,15 +369,13 @@ func TestSongsThatSoundTheSameAreNoRivals(t *testing.T) {
 
 func TestRivalsAreLookedForAgainAfterAFailure(t *testing.T) {
 	e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
-	var broken error = errors.New("the share is away")
-	e.job.likeness = func(context.Context, store.DuplicateCandidate, store.DuplicateCandidate) (float64, error) {
-		return 0, broken
-	}
+	away := true
+	e.job.reachable = func(string) bool { return !away }
 	e.job.findRivals(t.Context())
 	if got := e.listed(); len(got) != 0 {
 		t.Errorf("unread: %v", got)
 	}
-	broken, e.job.lengths = nil, lengthOf(0)
+	away, e.job.lengths = false, lengthOf(0)
 	e.job.findRivals(t.Context())
 	if got := e.listed(); len(got) != 0 {
 		t.Errorf("without a length: %v", got)

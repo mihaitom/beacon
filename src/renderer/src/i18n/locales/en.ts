@@ -3623,7 +3623,7 @@ export default {
         unknown: 'MusicBrainz does not know the song',
         unlisted: 'MusicBrainz does not have it on its album',
         unheard: 'Not recognized yet, check it by sound first',
-        strange: 'Sounds like another song, see the sound check',
+        strange: 'Sound and tags may not match, see the sound check',
         gone: 'No longer in the library',
         changed: 'Changed since',
       },
@@ -3911,7 +3911,7 @@ export default {
         '{done} groups resolved. | {done} groups resolved, {skipped} skipped (changed since the last scan, or could not be moved).',
       keepWhich: 'Which copy of {title} to keep',
       damaged: 'Damaged: the end is probably noise',
-      misnamed: 'Sounds like another song than its tags say',
+      misnamed: 'Its tags belong to another song than the one heard',
       soundHint:
         'One of the copies probably has the wrong name. The copy that stays keeps its tags, and you can correct them before or after.',
       acceptAllSound:

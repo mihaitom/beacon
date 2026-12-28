@@ -3692,7 +3692,8 @@ export default {
         unknown: 'MusicBrainz ne connaît pas le titre',
         unlisted: 'Selon MusicBrainz, pas sur son album',
         unheard: 'Pas encore reconnu, à vérifier d’abord par le son',
-        strange: 'Ressemble à un autre titre, voir la vérification par le son',
+        strange:
+          'Le son et les tags ne correspondent peut-être pas, voir la vérification par le son',
         gone: "N'est plus dans la bibliothèque",
         changed: 'Modifié depuis',
       },
@@ -3989,7 +3990,7 @@ export default {
         '{done} groupes résolus. | {done} groupes résolus, {skipped} ignorés (modifiés depuis la dernière analyse ou impossibles à déplacer).',
       keepWhich: 'Quelle copie de {title} garder',
       damaged: 'Endommagé : la fin est sans doute du bruit',
-      misnamed: 'Ressemble à un autre morceau que celui de ses tags',
+      misnamed: 'Les tags sont ceux d’un autre morceau que celui qu’on entend',
       soundHint:
         'Une des copies a sans doute un mauvais nom. La copie qui reste garde ses tags ; vous pouvez les corriger avant ou après.',
       acceptAllSound:

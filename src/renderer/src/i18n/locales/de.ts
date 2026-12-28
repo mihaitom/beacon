@@ -3692,7 +3692,7 @@ export default {
         unknown: 'MusicBrainz kennt den Song nicht',
         unlisted: 'Laut MusicBrainz nicht auf seinem Album',
         unheard: 'Noch nicht erkannt, erst am Klang prüfen',
-        strange: 'Klingt nach einem anderen Song, siehe Klangprüfung',
+        strange: 'Klang und Tags passen vielleicht nicht zusammen, siehe Klangprüfung',
         gone: 'Nicht mehr in der Bibliothek',
         changed: 'Seitdem geändert',
       },
@@ -3988,7 +3988,7 @@ export default {
         '{done} Gruppen aufgelöst. | {done} Gruppen aufgelöst, {skipped} übersprungen (seit dem letzten Scan geändert oder nicht verschiebbar).',
       keepWhich: 'Welche Kopie von {title} behalten',
       damaged: 'Beschädigt: am Ende ist wahrscheinlich Rauschen',
-      misnamed: 'Klingt nach einem anderen Song, als in den Tags steht',
+      misnamed: 'Die Tags gehören zu einem anderen Song als dem, der zu hören ist',
       soundHint:
         'Wahrscheinlich ist eine Kopie falsch benannt. Die Kopie, die bleibt, behält ihre Tags. Berichtigen kannst du sie vorher oder nachher.',
       acceptAllSound:

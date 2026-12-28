@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -127,8 +128,16 @@ func (s *Server) soundAccept(r *http.Request, c *caller) (any, error) {
 	if len(req.Songs) > maxOthers {
 		return nil, badBody("too many songs")
 	}
-	if err := s.store.AcceptSound(r.Context(), req.Songs, req.Accepted); err != nil {
+	if err := s.acceptSound(r.Context(), req.Songs, req.Accepted); err != nil {
 		return nil, err
 	}
 	return s.soundStatus(r, c)
+}
+
+func (s *Server) acceptSound(ctx context.Context, songs []string, accepted bool) error {
+	err := s.store.AcceptSound(ctx, songs, accepted)
+	if err == nil && s.sounds != nil {
+		s.sounds.Accepted()
+	}
+	return err
 }
