@@ -403,7 +403,8 @@ func (b *builder) column(n node, f field) (string, error) {
 		if n.op == "is" {
 			return e + " = " + b.arg(v) + collate, nil
 		}
-		// A date never set is not counted, as on Navidrome (NULL != x).
+		// As on Navidrome, a time that never was is not counted (NULL != x),
+		// but a date the tags do not have is ('' != x).
 		return e + " != " + b.arg(v) + collate, nil
 	case "gt", "lt", "after", "before":
 		if f.kind == boolean {

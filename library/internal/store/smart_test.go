@@ -368,6 +368,7 @@ func TestSmartFieldsForRulesWrittenElsewhere(t *testing.T) {
 		// date is before every other.
 		{`{"is": {"date": "1959"}}`, nil},
 		{`{"is": {"date": 1970}}`, []string{"paranoid"}},
+		{`{"isNot": {"date": "1970"}}`, []string{"blue", "sowhat"}},
 		{`{"after": {"date": "1959"}}`, []string{"blue", "paranoid"}},
 		{`{"before": {"date": "1960"}}`, []string{"blue", "sowhat"}},
 		{`{"startsWith": {"recordingdate": "1959-08"}}`, []string{"blue"}},
@@ -395,6 +396,17 @@ func TestSmartFieldsForRulesWrittenElsewhere(t *testing.T) {
 		})
 	}
 	exec(`UPDATE song SET release_date = ? WHERE id = 'sowhat'`, today)
+	// Sorted by the first id there is, though the first artist has none.
+	exec(`UPDATE artist SET mbz_artist_id = 'mb-z' WHERE id = 'sabbath'`)
+	exec(`INSERT INTO artist (id, key, name, order_name, mbz_artist_id, created_at, updated_at) VALUES
+		('a', 'a', 'A', 'a', 'mb-a', 0, 0), ('zz', 'zz', 'Zz', 'zz', 'mb-zz', 0, 0)`)
+	exec(`INSERT INTO song_artist (song_id, artist_id, position) VALUES ('sowhat', 'a', 5)`)
+	exec(`INSERT INTO album_artist (album_id, artist_id, position) VALUES ('kob', 'zz', 5)`)
+	for field, want := range map[string][]string{"mbz_artist_id": {"sowhat", "blue", "paranoid"}, "mbz_album_artist_id": {"paranoid", "blue", "sowhat"}} {
+		if got := e.songs(e.me, `{"all": [{"isPresent": {"`+field+`": true}}], "sort": "`+field+`"}`); !slices.Equal(got, want) {
+			t.Errorf("sorted by %s: %v, want %v", field, got, want)
+		}
+	}
 	if got := e.songs(e.me, `{"all": [{"inTheLast": {"releasedate": 3}}]}`); !slices.Equal(got, []string{"sowhat"}) {
 		t.Errorf("released today: %v", got)
 	}
@@ -461,7 +473,7 @@ func TestSmartPlaylistsAreSortedLikeSongLists(t *testing.T) {
 	song("d1", "Lullaby", "lullaby", "cure", "x-dis", 1, 1, "1989")
 	// Not grouped yet: no album, no artist but the tags'.
 	exec(`INSERT INTO song (id, library_id, path, mtime, size, title, order_title, artist, album, album_artist, created_at, updated_at)
-		SELECT 'new', id, 'new', 0, 1, 'New', 'new', 'Blur', 'Mix', 'Blur', 0, 0 FROM library`)
+		SELECT 'new', id, 'new', 0, 1, 'New', 'new', 'The Blur', 'The Mix', 'The Blur', 0, 0 FROM library`)
 
 	for _, tc := range []struct {
 		name, sort string

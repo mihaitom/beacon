@@ -47,12 +47,12 @@ type field struct {
 // The orders Navidrome's song lists have (persistence/mediafile_repository.go),
 // by names folded and without their article. Unlike Navidrome's, they follow
 // sort tags where a file has them, as the library's own lists do. A song not
-// grouped yet has only its tags.
+// grouped yet has only its tags, whose accents SQL cannot fold.
 var (
 	artistName = "COALESCE((SELECT a.order_name FROM song_artist sa JOIN artist a ON a.id = sa.artist_id" +
-		" WHERE sa.song_id = s.id ORDER BY sa.position LIMIT 1), lower(s.artist))"
-	albumArtistName = "COALESCE(al.order_album_artist, lower(s.album_artist))"
-	albumName       = "COALESCE(al.order_name, lower(s.album))"
+		" WHERE sa.song_id = s.id ORDER BY sa.position LIMIT 1), " + withoutArticle("lower(s.artist)") + ")"
+	albumArtistName = "COALESCE(al.order_album_artist, " + withoutArticle("lower(s.album_artist)") + ")"
+	albumName       = "COALESCE(al.order_name, " + withoutArticle("lower(s.album)") + ")"
 
 	titleOrder       = []string{titleName()}
 	artistOrder      = []string{artistName, albumName, "s.release_date", "s.disc", "s.track"}
@@ -60,16 +60,27 @@ var (
 	albumOrder       = []string{albumName, "s.album_id", "s.disc", "s.track", artistName, "s.title COLLATE NOCASE"}
 )
 
-// titleName is a title folded, its article kept: Navidrome leaves it out of
-// artists' and albums' names only, order_title does so for titles as well.
-func titleName() string {
-	first := "lower(substr(s.title, 1, instr(s.title, ' ')))"
+// articleOf is the article a lower-case name begins with and the space after
+// it, and the condition that it has one.
+func articleOf(name string) (article, has string) {
+	article = "substr(" + name + ", 1, instr(" + name + ", ' '))"
 	articles := make([]string, len(tags.IgnoredArticles))
 	for i, a := range tags.IgnoredArticles {
 		articles[i] = "'" + strings.ToLower(a) + " '"
 	}
-	return "(CASE WHEN s.sort_title = '' AND " + first + " IN (" + strings.Join(articles, ", ") + ") THEN " + first +
-		" ELSE '' END || s.order_title)"
+	return article, article + " IN (" + strings.Join(articles, ", ") + ")"
+}
+
+func withoutArticle(name string) string {
+	_, has := articleOf(name)
+	return "CASE WHEN " + has + " THEN substr(" + name + ", instr(" + name + ", ' ') + 1) ELSE " + name + " END"
+}
+
+// titleName is a title folded, its article kept: Navidrome leaves it out of
+// artists' and albums' names only, order_title does so for titles as well.
+func titleName() string {
+	article, has := articleOf("lower(s.title)")
+	return "(CASE WHEN s.sort_title = '' AND " + has + " THEN " + article + " ELSE '' END || s.order_title)"
 }
 
 // fields are Navidrome's names (model/criteria/fields.go) the library has
@@ -160,9 +171,9 @@ var fields = map[string]field{
 	// Navidrome has these two and leaves them empty since it credits several
 	// artists to a song; here they are the ids of all of them.
 	"mbz_artist_id": {kind: multi, expr: "SELECT a.mbz_artist_id AS v FROM song_artist sa JOIN artist a ON a.id = sa.artist_id WHERE sa.song_id = s.id AND a.mbz_artist_id != ''",
-		sort: "(SELECT a.mbz_artist_id FROM song_artist sa JOIN artist a ON a.id = sa.artist_id WHERE sa.song_id = s.id ORDER BY sa.position LIMIT 1)"},
+		sort: "(SELECT a.mbz_artist_id FROM song_artist sa JOIN artist a ON a.id = sa.artist_id WHERE sa.song_id = s.id AND a.mbz_artist_id != '' ORDER BY sa.position LIMIT 1)"},
 	"mbz_album_artist_id": {kind: multi, expr: "SELECT a.mbz_artist_id AS v FROM album_artist aa JOIN artist a ON a.id = aa.artist_id WHERE aa.album_id = s.album_id AND a.mbz_artist_id != ''",
-		sort: "(SELECT a.mbz_artist_id FROM album_artist aa JOIN artist a ON a.id = aa.artist_id WHERE aa.album_id = s.album_id ORDER BY aa.position LIMIT 1)"},
+		sort: "(SELECT a.mbz_artist_id FROM album_artist aa JOIN artist a ON a.id = aa.artist_id WHERE aa.album_id = s.album_id AND a.mbz_artist_id != '' ORDER BY aa.position LIMIT 1)"},
 	"mood":        {kind: multi, expr: "SELECT value AS v FROM json_each(s.moods)", sort: "s.moods"},
 	"releasetype": {kind: multi, expr: "SELECT value AS v FROM json_each(s.release_types)", sort: "s.release_types"},
 	"recordlabel": {kind: multi, expr: "SELECT value AS v FROM json_each(s.labels)", sort: "s.labels"},

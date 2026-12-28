@@ -228,7 +228,7 @@ import { preloadImage } from '@/services/preloadImage'
 import type { Song } from '@/types/library'
 import { serverPart } from '@/services/library/mergeServers'
 import { useLibraryStore } from '@/stores/library'
-import type { Playlist } from '@/types/library'
+import type { Album, Artist, Playlist } from '@/types/library'
 
 /** Long enough that typing a word does not rerun the preview per key,
  * short enough that it still answers "while typing". */
@@ -297,6 +297,12 @@ export default {
     songs(): Song[] {
       return serverPart(this.libraryStore.visibleSongs, '')
     },
+    albums(): Album[] {
+      return serverPart(this.libraryStore.visibleAlbums, '')
+    },
+    artists(): Artist[] {
+      return serverPart(this.libraryStore.visibleArtists, '')
+    },
     libraryStore() {
       return useLibraryStore()
     },
@@ -357,6 +363,12 @@ export default {
     songs() {
       this.schedulePreview()
     },
+    albums() {
+      this.schedulePreview()
+    },
+    artists() {
+      this.schedulePreview()
+    },
     'previewCovers.0'(cover: string | undefined) {
       void this.showLeadCover(cover ?? null)
     },
@@ -371,6 +383,7 @@ export default {
     void this.libraryStore.fetchAllSongs().catch(() => {})
     void this.libraryStore.fetchPlaylists().catch(() => {})
     void this.libraryStore.fetchArtists().catch(() => {})
+    void this.libraryStore.fetchAlbums().catch(() => {})
   },
   beforeUnmount() {
     if (this.previewTimer) clearTimeout(this.previewTimer)
@@ -411,7 +424,7 @@ export default {
       return (this.$refs.password as InstanceType<typeof NavidromePasswordDialog>).ask()
     },
     suggestionsFor(field: string): Suggestion[] {
-      return suggestionsFor(field, this.songs, serverPart(this.libraryStore.visibleArtists, ''))
+      return suggestionsFor(field, this.songs, this.artists)
     },
     setChildren(children: TopNode[]): void {
       this.rules = { ...this.rules, children }
@@ -448,6 +461,8 @@ export default {
       this.preview = previewRules(this.rules, this.songs, {
         now: Date.now(),
         playlistSongs: this.playlistSongs,
+        albums: this.albums,
+        artists: this.artists,
       })
     },
     /** Fetches the songs of playlists the rules name, once each, and runs
