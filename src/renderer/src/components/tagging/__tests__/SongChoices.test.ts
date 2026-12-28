@@ -9,6 +9,7 @@ import { i18n } from '@/i18n'
 import { findPreview } from '@/services/connect/previews'
 import type { SongAlbums, SongOption } from '@/services/connect/tagging'
 import { usePlaybackStore } from '@/stores/playback'
+import ListRow from '@/components/tools/ListRow.vue'
 import SongChoices from '../SongChoices.vue'
 
 vi.mock('@/services/connect/previews', () => ({ findPreview: vi.fn() }))
@@ -42,7 +43,7 @@ it('holds the length of each song against the file', () => {
     song('Three', 0),
     song('Four', 190),
   )
-  const said = rows.findAll('li').map((row) => row.text())
+  const said = rows.findAllComponents(ListRow).map((row) => row.text())
   expect(said[0]).toMatch(/3:22.*Length fits/)
   expect(said[1]).toMatch(/4:40.*1:20 longer/)
   expect(said[2]).not.toMatch(/fits|longer|shorter/)
@@ -71,9 +72,10 @@ it('plays nothing where there is no clip, and does not ask again', async () => {
   const playback = usePlaybackStore()
   playback.startTracksPreview = vi.fn()
   vi.mocked(findPreview).mockResolvedValue(null)
-  const listen = mountFor(song('One', 200)).find('button')
-  await listen.trigger('click')
+  const wrapper = mountFor(song('One', 200))
+  await wrapper.find('button').trigger('click')
   await flushPromises()
   expect(playback.startTracksPreview).not.toHaveBeenCalled()
-  expect(listen.attributes('disabled')).toBeDefined()
+  // Only the one that picks it is left.
+  expect(wrapper.findAll('button').map((b) => b.attributes('aria-pressed'))).toEqual(['false'])
 })

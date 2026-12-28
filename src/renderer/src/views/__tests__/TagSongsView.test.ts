@@ -44,6 +44,7 @@ import { useSongAssignStore } from '@/stores/songAssign'
 import { useSoundCheckStore } from '@/stores/soundCheck'
 import SongAssignDetail from '@/components/tagging/SongAssignDetail.vue'
 import SongAssignRow from '@/components/tagging/SongAssignRow.vue'
+import SongThere from '@/components/tagging/SongThere.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
 import TagSongsView from '../TagSongsView.vue'
 
@@ -139,7 +140,7 @@ async function open(query = '', all = false, loose = false): Promise<void> {
 
 const row = (at: number) => wrapper.findAllComponents(SongAssignRow)[at]!
 const detail = () => wrapper.findComponent(SongAssignDetail)
-const show = (at: number) => row(at).trigger('click')
+const show = (at: number) => row(at).find('[data-list-row]').trigger('click')
 
 async function click(text: string, within: { findAll: VueWrapper['findAll'] } = wrapper) {
   await within
@@ -163,7 +164,8 @@ async function except(text: string) {
 
 const filePick = (id: string) =>
   detail()
-    .findAll('.song-there__pick')
+    .findComponent(SongThere)
+    .findAll('button[aria-pressed]')
     .find((pick) => pick.text().includes(`B/${id}.mp3`))!
 
 /** Keeps this file of the song shown, else the one it is about. */

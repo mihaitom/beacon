@@ -6,47 +6,31 @@
     <p v-if="!hasRight" class="text-body-medium text-medium-emphasis song-there__none">
       {{ $t('tagging.single.noneRight') }}
     </p>
-    <ul class="song-there__files">
-      <li v-for="one in there.files" :key="one.id" class="song-there__file">
-        <listen-button
-          :song-id="one.id"
-          :name="names[one.id] ?? one.path"
-          :load="() => songToHear(one.id)"
-        />
-        <button
-          type="button"
-          class="song-there__pick"
-          :class="{ 'song-there__pick--kept': isKept(one) }"
-          :aria-pressed="isKept(one)"
-          :disabled="disabled || isLocked(one)"
-          @click="$emit('keep', one.id)"
-        >
-          <span class="song-there__line">
-            <span class="text-body-medium song-there__name" :title="one.path">
-              {{ names[one.id] }}
-            </span>
-            <span class="text-body-medium song-there__right">
-              {{ soundsLike(one) }}
-              <template v-if="differ">
-                ·
-                <span :class="one.worse ? 'text-medium-emphasis' : 'text-success'">
-                  {{ $t(`tagging.single.quality.${one.worse ? 'worse' : 'better'}`) }}
-                </span>
-              </template>
-            </span>
+    <div class="beacon-panel beacon-panel--flush">
+      <list-row
+        v-for="one in there.files"
+        :key="one.id"
+        :name="names[one.id] ?? one.path"
+        :title="one.path"
+        :line="tagsOf(one)"
+        :state="soundsLike(one)"
+        :tone="differ && !one.worse ? 'success' : ''"
+        whole
+        :hears="one.id"
+        :load="() => songToHear(one.id)"
+        pickable
+        :picked="isKept(one)"
+        :locked="disabled || isLocked(one)"
+        @pick="$emit('keep', one.id)"
+      >
+        <template v-if="keeps" #end>
+          <span class="text-body-small">
+            <v-icon :icon="stays(one) ? 'mdi-check' : 'mdi-delete-outline'" size="16" />
+            {{ $t(`tagging.single.${stays(one) ? 'stays' : 'goes'}`) }}
           </span>
-          <span class="song-there__line">
-            <span class="text-body-small text-medium-emphasis song-there__tags">
-              {{ tagsOf(one) }}
-            </span>
-            <span v-if="keeps" class="text-body-small song-there__right">
-              <v-icon :icon="stays(one) ? 'mdi-check' : 'mdi-delete-outline'" size="16" />
-              {{ $t(`tagging.single.${stays(one) ? 'stays' : 'goes'}`) }}
-            </span>
-          </span>
-        </button>
-      </li>
-    </ul>
+        </template>
+      </list-row>
+    </div>
     <p v-if="losing.length" class="text-body-small text-warning song-there__losing">
       {{ $t('tools.duplicates.losingReach', { names: losing.join(', ') }) }}
     </p>
@@ -55,17 +39,17 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import ListRow from '@/components/tools/ListRow.vue'
 import type { SongElsewhere, SongFile, TagFile } from '@/services/connect/tagging'
 import { songToHear } from '@/services/library/listening'
 import { differInLength, withRightTags } from '@/services/library/songAssigning'
 import { formatDuration } from '@/services/library/songFormat'
-import ListenButton from './ListenButton.vue'
 
 /** All files of a song with wrong tags: which are better, and a click on the
  * one to be kept. */
 export default {
   name: 'SongThere',
-  components: { ListenButton },
+  components: { ListRow },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     there: { type: Object as PropType<SongElsewhere>, required: true },
@@ -112,12 +96,14 @@ export default {
         .filter(Boolean)
         .join(' · ')
     },
-    /** With its length only where that tells the files apart. */
-    soundsLike({ format, bitrate, duration }: SongFile): string {
+    /** With its length only where that tells the files apart, and which is the
+     * better one where they differ. */
+    soundsLike({ format, bitrate, duration, worse }: SongFile): string {
       return [
         differInLength(this.there.files) ? formatDuration(duration || null) : '',
         format,
         bitrate ? `${this.$n(bitrate)} kbit/s` : '',
+        this.differ ? this.$t(`tagging.single.quality.${worse ? 'worse' : 'better'}`) : '',
       ]
         .filter(Boolean)
         .join(' · ')
@@ -143,75 +129,6 @@ export default {
 
 .song-there__none {
   margin-bottom: 10px;
-}
-
-.song-there__files {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.song-there__file {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.song-there__pick {
-  appearance: none;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--beacon-hairline);
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.song-there__pick:hover:not(:disabled) {
-  background: var(--beacon-hover);
-}
-
-.song-there__pick:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 1px;
-}
-
-.song-there__pick--kept {
-  border-color: rgba(var(--v-theme-primary), 0.45);
-  background: rgba(var(--v-theme-primary), 0.1);
-}
-
-.song-there__line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.song-there__name,
-.song-there__tags {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.song-there__name {
-  font-weight: 600;
-}
-
-.song-there__right {
-  flex: none;
-  font-variant-numeric: tabular-nums;
 }
 
 .song-there__losing {

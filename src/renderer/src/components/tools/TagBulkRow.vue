@@ -1,6 +1,7 @@
 <template>
   <list-row
     :name="album.name || $t('tagging.unnamed')"
+    :artist="album.artist"
     :line="bulkLine(album, $t, $n)"
     :state="bulkState(album, mode, $t, $n)"
     :refusal="bulkRefusal(album, $t)"

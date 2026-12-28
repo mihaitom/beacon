@@ -141,11 +141,11 @@ const kindOf = (types: readonly string[], t: Translate, te: Exists): string =>
   types.map((type) => releaseTypeName(type, t, te)).join(' + ')
 
 /** Whose album it is, when it came out and as what. */
-export function sortAlbumLine({ artist, target }: SortAlbum, t: Translate, te: Exists): string {
+export function sortAlbumLine({ target }: SortAlbum, t: Translate, te: Exists): string {
   const about = target
     ? [target.date.slice(0, 4), kindOf(target.types, t, te)]
     : [t('tools.sort.aloneAlbum')]
-  return [artist, ...about].filter(Boolean).join(' · ')
+  return about.filter(Boolean).join(' · ')
 }
 
 /** When an album came out, as what, and how much of it is there. */

@@ -1,6 +1,7 @@
 <template>
   <list-row
     :name="album.target?.album ?? aloneName"
+    :artist="album.artist"
     :line="line"
     :state="state"
     opens

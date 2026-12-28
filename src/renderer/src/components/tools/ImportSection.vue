@@ -124,6 +124,7 @@
               v-for="entry in folder.taken"
               :key="`${entry.id}@${entry.at}`"
               :name="entry.name || $t('tagging.unnamed')"
+              :artist="entry.artist"
               :line="takenLine(entry)"
               :state="when(entry.at)"
               :hears="entry.albumId"
@@ -562,9 +563,8 @@ export default {
         this.stopping = false
       }
     },
-    takenLine({ artist, songs, left, replaced, library }: ImportTaken): string {
+    takenLine({ songs, left, replaced, library }: ImportTaken): string {
       return [
-        artist,
         this.$t('importing.songsAdded', { n: this.$n(songs) }, songs),
         replaced ? this.$t('importing.replaced', { n: this.$n(replaced) }, replaced) : '',
         left ? this.$t('importing.left', { n: this.$n(left) }, left) : '',

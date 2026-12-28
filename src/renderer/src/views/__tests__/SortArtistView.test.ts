@@ -107,9 +107,9 @@ async function click(text: string): Promise<void> {
   await flushPromises()
 }
 const rows = () => wrapper.findAll<HTMLElement>('[data-list-row]')
-const names = () => rows().map((row) => row.find('.list-row__name').text())
+const names = () => rows().map((row) => row.find('.name-and-artist__name').text())
 /** What the detail beside the list is about. */
-const about = () => wrapper.find('.list-detail__detail h3').text()
+const about = () => wrapper.find('.list-detail__detail h3 .name-and-artist__name').text()
 const open = async (group: string) => {
   await wrapper
     .findAll('.v-chip')

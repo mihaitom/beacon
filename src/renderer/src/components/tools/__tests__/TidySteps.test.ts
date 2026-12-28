@@ -28,6 +28,7 @@ import {
   skipTidyStep,
   type TidySteps as Steps,
 } from '@/services/connect/tidySteps'
+import { albumSongs, songToHear } from '@/services/library/listening'
 import { bulkAlbum, bulkRun, effect } from '@/services/connect/__tests__/bulkFixtures'
 import { tidySteps } from '@/services/connect/__tests__/tidyFixtures'
 import { useSoundCheckStore } from '@/stores/soundCheck'
@@ -58,6 +59,10 @@ vi.mock('@/services/connect/soundCheck', () => ({
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
   getAcoustId: vi.fn(),
+}))
+vi.mock('@/services/library/listening', () => ({
+  albumSongs: vi.fn().mockResolvedValue([]),
+  songToHear: vi.fn().mockResolvedValue([]),
 }))
 vi.mock('@/services/connect/accountSettings', () => ({
   pushAccountSettings: vi.fn().mockResolvedValue({}),
@@ -240,6 +245,40 @@ it('leaves something as it is, and brings it back', async () => {
   await click(t('tools.steps.left', { n: '1' }))
   await click(s('back'))
   expect(leaveTidy).toHaveBeenLastCalledWith('artists', 'ar', false)
+})
+
+it('plays what is named from its cover, and what was left as it is', async () => {
+  const hear = async (name: string) => {
+    await wrapper.find(`[aria-label="${t('library.preview')}: ${name}"]`).trigger('click')
+    await flushPromises()
+  }
+  const song = {
+    id: 'so',
+    title: 'Song',
+    artist: 'Band',
+    albumId: 'al',
+    album: 'Album',
+    path: '',
+    duration: 1,
+    heardTitle: 'Another',
+    heardArtist: 'Else',
+  }
+  await show(tidySteps({ sound: { open: 1, left: 1, finds: [song] } }))
+  for (const said of ['Band', 'Album', 'Another - Else']) expect(wrapper.text()).toContain(said)
+  await hear('Song')
+  expect(songToHear).toHaveBeenLastCalledWith('so')
+  vi.mocked(listTidyLeft).mockResolvedValue([
+    { id: 'old', name: 'Old', artist: 'Band', coverArt: '' },
+  ])
+  await click(t('tools.steps.left', { n: '1' }))
+  await hear('Old')
+  expect(songToHear).toHaveBeenLastCalledWith('old')
+  wrapper.unmount()
+
+  const album = { id: 'al', name: 'Album', artist: 'Band', coverArt: '', lacks: ['genre'] } as never
+  await show(tidySteps({ tags: { open: 1, finds: [album] } }))
+  await hear('Album')
+  expect(albumSongs).toHaveBeenLastCalledWith(['al'])
 })
 
 it('sorts any artist found by name', async () => {

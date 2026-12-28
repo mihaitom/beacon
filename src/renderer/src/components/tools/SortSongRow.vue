@@ -1,7 +1,8 @@
 <template>
   <list-row
     :name="song.title"
-    :line="`${song.artist} · ${song.album}`"
+    :artist="song.artist"
+    :line="song.album"
     :state="rival ? $t('tools.sort.rival', { album: song.album, other: rival }) : state"
     :chosen="taken"
     :refusal="refusal"

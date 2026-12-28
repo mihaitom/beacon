@@ -325,14 +325,17 @@ A list to work through is `ListAndDetail.vue`: the list on the left, all about
 the current entry beside it, so that nothing unfolds and the list never jumps.
 Below 760px of its own width there is one at a time, the detail with a way back.
 Every row is `ListRow.vue`, in the list and for the songs in a detail alike: the
-cover, which plays it and always shows the headphones, then the name, a line of
+cover, which plays it and always shows the headphones, then the name with the
+artist beside it in the same size (`NameAndArtist.vue`, also the heading of a
+detail), a line of
 details and a line for what is special about it, and a tick at the end where an
 entry can be left out. It has no arrow and no buttons: a click shows the
 detail, and what can be done is there. Deciding about one goes on to the next
 undecided one. Arrow keys go through the list, space plays; what a detail has to
 load waits until an entry is settled on (`settled.ts`). Sorting an artist's songs
 (`views/SortArtistView.vue`), the matches of many albums, the import, the
-history, missing songs and the trash are built this way. `EntryList.vue` keeps
+history, missing songs, the trash and songs assigned one by one
+(`views/TagSongsView.vue`) are built this way. `EntryList.vue` keeps
 track of the current entry: once it has left the list, the one that took its
 place. An entry made of others, such as many albums tagged at once in the
 history, lists them in its detail; one of them takes the place of that detail,
@@ -350,7 +353,9 @@ the same three numbers in every step (put right, already fine, needs you), up to
 three of its findings, and its buttons. Only the next step's main button is
 filled, and a button says what it does, with the number or the value ("Look at
 38 new names", never "Continue"). A finding has the clear fix right on it and
-"Leave as is"; what takes more than a click leads to its page. Done, skipped
+"Leave as is"; what takes more than a click leads to its page. Findings are
+`TidyFind.vue`: a `ListRow.vue` with its buttons beside it, below the name where
+it is narrow, and no detail, as there are three at most. Done, skipped
 and left count as settled. Once all are, the steps are one line, which also says
 what came since, and they can be put away for the account.
 Below are the albums as covers, each a link to the page it is put right on, with
@@ -362,8 +367,11 @@ from what is there to do, in pictures, not from a column of buttons.
 
 Many songs to decide on (`views/TagSongsView.vue`) are a list with the choice
 beside it, in groups picked with counting chips; settling one goes on to the
-next. What to choose from stands one below the other, all as wide, with what
-tells the entries apart on the right (`SongChoices.vue`, `SongThere.vue`), and
+next. What to choose from are rows too (`ListRow.vue` with `pickable`): a click
+anywhere picks one, which gets a filled tick in place of the circle, and what
+tells them apart is on the right (`SongChoices.vue`, `SongThere.vue`,
+`SongOptionCard.vue`). Only its cover and a button of its own do something else.
+An album's track list is no such list but a small table (`TrackRows.vue`), and
 only what is in doubt is asked: a song that is clear is a line, not a choice. The
 exceptions are one menu below, "None of these", in whole sentences that say what
 happens, and only those that apply (`SongAssignDetail.vue`). The songs that sound like another one are such a list, under the check

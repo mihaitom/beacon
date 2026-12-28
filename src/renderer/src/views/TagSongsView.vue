@@ -94,55 +94,55 @@
           {{ $t('tagging.single.keepBetter', { n: $n(bestOnes.length) }, bestOnes.length) }}
         </v-btn>
       </div>
-      <div class="tag-songs__body">
-        <ul
-          v-if="listed.length"
-          ref="list"
-          class="beacon-panel beacon-panel--flush tag-songs__list"
-        >
-          <li v-for="file in listed" :key="file.id">
+      <list-and-detail
+        v-if="current"
+        :opened="detailOpen"
+        :current="current.id"
+        @close="detailOpen = false"
+      >
+        <template #list>
+          <div class="beacon-panel beacon-panel--flush">
             <song-assign-row
+              v-for="file in listed"
+              :key="file.id"
               :file="file"
               :choice="choiceOf(file.id)"
               :current="file === current"
               :locked="!isWritable(file, hardlinks)"
               :written="written.includes(file.id)"
               :failed="file.id in failed"
-              @click="show(file.id)"
+              class="tag-songs__row"
+              @open="show(file.id)"
             />
-          </li>
-        </ul>
-        <!-- Whoever is at it is not to be taken to another song. -->
-        <div
-          v-if="current"
-          ref="detail"
-          class="tag-songs__detail"
-          tabindex="-1"
-          @focusin="shownId = current.id"
-        >
-          <song-assign-detail
-            :key="current.id"
-            :file="current"
-            :choice="choiceOf(current.id)"
-            :found="found[current.id]"
-            :named="named[current.id]"
-            :sound="sounds[current.id]"
-            :locked="!isWritable(current, hardlinks)"
-            :unwritable="unwritable"
-            :spared="spared(current.id)"
-            :busy="writing.includes(current.id)"
-            :written="written.includes(current.id)"
-            :failure="failed[current.id]"
-            :beside="all ? wrong : undefined"
-            :heard="heard[current.id]"
-            :more="many && more"
-            @next="showNext(current!.id)"
-            @choose="(choice, settled) => choose(current!.id, choice, settled)"
-            @update:named="named[current.id] = $event"
-            @trash="trash(current)"
-          />
-        </div>
-      </div>
+          </div>
+        </template>
+        <template #detail>
+          <!-- Whoever is at it is not to be taken to another song. -->
+          <div ref="detail" class="tag-songs__detail" tabindex="-1" @focusin="shownId = current.id">
+            <song-assign-detail
+              :key="current.id"
+              :file="current"
+              :choice="choiceOf(current.id)"
+              :found="found[current.id]"
+              :named="named[current.id]"
+              :sound="sounds[current.id]"
+              :locked="!isWritable(current, hardlinks)"
+              :unwritable="unwritable"
+              :spared="spared(current.id)"
+              :busy="writing.includes(current.id)"
+              :written="written.includes(current.id)"
+              :failure="failed[current.id]"
+              :beside="all ? wrong : undefined"
+              :heard="heard[current.id]"
+              :more="many && more"
+              @next="showNext(current!.id)"
+              @choose="(choice, settled) => choose(current!.id, choice, settled)"
+              @update:named="named[current.id] = $event"
+              @trash="trash(current)"
+            />
+          </div>
+        </template>
+      </list-and-detail>
     </template>
 
     <footer class="tag-songs__foot">
@@ -210,6 +210,7 @@ import SongAssignDetail from '@/components/tagging/SongAssignDetail.vue'
 import SongAssignRow from '@/components/tagging/SongAssignRow.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
 import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
+import ListAndDetail from '@/components/tools/ListAndDetail.vue'
 import SoundCheckPanel from '@/components/tools/SoundCheckPanel.vue'
 import SoundCheckSummary from '@/components/tools/SoundCheckSummary.vue'
 import { emitter } from '@/emitter'
@@ -274,6 +275,7 @@ export default {
   name: 'TagSongsView',
   components: {
     EmptyState,
+    ListAndDetail,
     SongAssignDetail,
     SongAssignRow,
     SoundCheckPanel,
@@ -305,6 +307,8 @@ export default {
       named: {} as Record<string, SongAlbums[]>,
       /** The song beside the list, once somebody chose one. */
       shownId: '',
+      /** Its detail was asked for, in a window too narrow for both. */
+      detailOpen: false,
       choices: {} as Record<string, SongChoice>,
       hardlinks: false,
       /** Of all: every song it was about. */
@@ -697,23 +701,17 @@ export default {
       if (!next) return
       this.shownId = next.id
       await this.$nextTick()
-      const detail = this.$refs.detail as HTMLElement | undefined
       // What had the focus is gone with the other song.
-      detail?.focus({ preventScroll: true })
-      if (detail) detail.scrollTop = 0
-      const row = (this.$refs.list as HTMLElement | undefined)?.querySelector('[aria-current]')
-      row?.scrollIntoView?.({ block: 'nearest' })
+      ;(this.$refs.detail as HTMLElement | undefined)?.focus({ preventScroll: true })
     },
     openGroup(group: Group): void {
       this.group = group
       this.shownId = ''
+      this.detailOpen = false
     },
-    async show(id: string): Promise<void> {
+    show(id: string): void {
       this.shownId = id
-      await this.$nextTick()
-      // In a narrow window it is below the list; beside it nothing moves.
-      const detail = this.$refs.detail as HTMLElement | undefined
-      detail?.scrollIntoView?.({ block: 'nearest' })
+      this.detailOpen = true
     },
     async read(): Promise<void> {
       this.loading = true
@@ -926,7 +924,6 @@ export default {
 
 <style scoped>
 .tag-songs {
-  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -939,21 +936,8 @@ export default {
   max-width: 1400px;
 }
 
-.tag-songs__body {
-  display: grid;
-  grid-template-columns: minmax(320px, 5fr) minmax(0, 8fr);
-  align-items: start;
-  gap: 20px;
-}
-
-/* Stays beside a long list; one longer than the window scrolls by itself. */
 .tag-songs__detail {
   outline: none;
-  position: sticky;
-  top: calc(var(--v-layout-top, 0px) + 12px);
-  max-height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px) - 96px);
-  overflow-y: auto;
-  scroll-margin: 12px 0 80px;
 }
 
 .tag-songs__head {
@@ -995,25 +979,10 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 
-.tag-songs__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* Hundreds of them, most far out of sight. The scroll margin keeps the one
- * gone on to clear of the bar at the bottom. */
-.tag-songs__list > li {
+/* Hundreds of them, most far out of sight. */
+.tag-songs__row {
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 64px;
-}
-
-.tag-songs__list :deep([aria-current]) {
-  scroll-margin: 80px 0 96px;
-}
-
-.tag-songs__list > li:not(:last-child) {
-  border-bottom: 1px solid var(--beacon-hairline);
+  contain-intrinsic-block-size: auto 69px;
 }
 
 .tag-songs__foot {
@@ -1033,17 +1002,5 @@ export default {
 
 .tag-songs__say {
   flex: 1 1 200px;
-}
-
-@container (max-width: 820px) {
-  .tag-songs__body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tag-songs__detail {
-    position: static;
-    max-height: none;
-    overflow: visible;
-  }
 }
 </style>

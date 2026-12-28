@@ -53,7 +53,8 @@ async function show(width: number) {
   await expect.poll(() => names()[0]).toBe('Album 0')
   return wrapper.find('.tag-bulk').element
 }
-const names = () => wrapper.findAll('.list-detail__list .list-row__name').map((name) => name.text())
+const names = () =>
+  wrapper.findAll('.list-detail__list .name-and-artist__name').map((name) => name.text())
 const row = (name: string) =>
   wrapper.findAll<HTMLElement>('[data-list-row]').find((one) => one.text().startsWith(name))!
 const detail = () => wrapper.find<HTMLElement>('.list-detail__detail').element

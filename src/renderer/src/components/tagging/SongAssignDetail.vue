@@ -1,5 +1,5 @@
 <template>
-  <section class="beacon-panel song-detail" :aria-label="title">
+  <div class="song-detail">
     <header class="song-detail__head">
       <listen-button
         :song-id="file.id"
@@ -12,7 +12,7 @@
           class="text-body-large song-detail__title"
           :class="{ 'song-detail__title--wrong': heard && !written && choice.kind !== 'keep' }"
         >
-          {{ title }}
+          <name-and-artist :name="title" :artist="valueText(file.fields.artist)" />
         </h2>
         <p class="text-body-small text-medium-emphasis" :title="file.path">{{ about }}</p>
         <p v-if="heard && !written" class="text-body-medium">
@@ -73,17 +73,16 @@
         </div>
         <div>
           <h3 class="eyebrow-label song-detail__step">{{ $t('tagging.single.whichAlbum') }}</h3>
-          <ul class="song-detail__albums">
-            <li v-for="option in shown.options" :key="keyOf(option)">
-              <div class="song-detail__album">
-                <song-option-card
-                  :option="option"
-                  :song="shown.song"
-                  :duration="file.duration"
-                  :picked="keyOf(option) === chosenKey"
-                  :disabled="busy"
-                  @click="$emit('choose', withAlbum(option), true)"
-                />
+          <div class="beacon-panel beacon-panel--flush">
+            <div v-for="option in shown.options" :key="keyOf(option)" class="song-detail__album">
+              <song-option-card
+                :option="option"
+                :song="shown.song"
+                :duration="file.duration"
+                :picked="keyOf(option) === chosenKey"
+                :disabled="busy"
+                @pick="$emit('choose', withAlbum(option), true)"
+              >
                 <v-btn
                   :icon="opened === keyOf(option) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
                   variant="text"
@@ -93,15 +92,15 @@
                   :aria-expanded="opened === keyOf(option)"
                   @click="opened = opened === keyOf(option) ? '' : keyOf(option)"
                 />
-              </div>
+              </song-option-card>
               <song-album-tracks
                 v-if="opened === keyOf(option)"
                 :file="file"
                 :option="option"
                 :beside="beside"
               />
-            </li>
-          </ul>
+            </div>
+          </div>
           <div v-if="chosenKey" class="song-detail__chosen">
             <p class="text-body-medium text-medium-emphasis" role="status">
               {{ $t('tagging.single.chosenHint') }}
@@ -184,11 +183,12 @@
         </v-menu>
       </div>
     </template>
-  </section>
+  </div>
 </template>
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import NameAndArtist from '@/components/tools/NameAndArtist.vue'
 import {
   describeTagError,
   searchSong,
@@ -221,7 +221,15 @@ interface Exception {
  * albums. Keyed by the file, so what is typed is one file's. */
 export default {
   name: 'SongAssignDetail',
-  components: { ListenButton, SongAlbumTracks, SongChoices, SongOptionCard, SongThere, SoundSays },
+  components: {
+    ListenButton,
+    NameAndArtist,
+    SongAlbumTracks,
+    SongChoices,
+    SongOptionCard,
+    SongThere,
+    SoundSays,
+  },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
     choice: { type: Object as PropType<SongChoice>, required: true },
@@ -267,11 +275,7 @@ export default {
     },
     about(): string {
       const { file } = this
-      return [
-        valueText(file.fields.artist),
-        formatDuration(file.duration || null),
-        fileName(file.path),
-      ]
+      return [formatDuration(file.duration || null), fileName(file.path)]
         .filter(Boolean)
         .join(' · ')
     },
@@ -366,6 +370,7 @@ export default {
   },
   methods: {
     songsToHear,
+    valueText,
     keyOf({ release, track }: SongOption): string {
       return `${release}/${track}`
     },
@@ -448,10 +453,6 @@ export default {
   overflow-wrap: anywhere;
 }
 
-.song-detail__title {
-  font-weight: 600;
-}
-
 .song-detail__title--wrong {
   text-decoration: line-through;
   text-decoration-color: rgba(var(--v-theme-error), 0.7);
@@ -476,19 +477,8 @@ export default {
   margin-bottom: 8px;
 }
 
-.song-detail__album {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.song-detail__albums {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.song-detail__album:not(:last-child) {
+  border-bottom: 1px solid var(--beacon-hairline);
 }
 
 .song-detail__chosen {

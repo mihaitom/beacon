@@ -1,8 +1,8 @@
 <template>
   <div class="sort-song">
     <header>
-      <h3 class="text-title-large">{{ song.title }}</h3>
-      <p class="text-body-medium text-medium-emphasis">{{ song.artist }} · {{ song.album }}</p>
+      <h3 class="text-title-large"><name-and-artist :name="song.title" :artist="song.artist" /></h3>
+      <p class="text-body-medium text-medium-emphasis">{{ song.album }}</p>
     </header>
     <p v-if="refusal" class="text-body-medium text-error">{{ refusal }}</p>
     <sort-places :song="song" :alone-name="aloneName" />
@@ -38,6 +38,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import NameAndArtist from '@/components/tools/NameAndArtist.vue'
 import type { SortSong } from '@/services/connect/artistSort'
 import {
   isSortLeft,
@@ -51,7 +52,7 @@ import SortPlaces from './SortPlaces.vue'
  * there is one. */
 export default {
   name: 'SortSongDetail',
-  components: { SortPlaces },
+  components: { NameAndArtist, SortPlaces },
   props: {
     song: { type: Object as PropType<SortSong>, required: true },
     /** What the album of those out on compilations only is called. */

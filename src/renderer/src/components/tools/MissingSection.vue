@@ -46,7 +46,8 @@
             v-for="song in songs"
             :key="song.id"
             :name="song.title"
-            :line="[song.artist, song.album].filter(Boolean).join(' · ') || song.path"
+            :artist="song.artist"
+            :line="song.album || song.path"
             :state="stateOf(song)"
             opens
             :current="song.id === current"

@@ -1,24 +1,31 @@
 <template>
-  <div class="list-row" :class="{ 'list-row--current': current, 'list-row--opens': opens }">
+  <div
+    class="list-row"
+    :class="{
+      'list-row--current': current || (pickable && picked),
+      'list-row--opens': clickable,
+      'list-row--pickable': pickable,
+    }"
+  >
     <span class="list-row__cover">
       <slot name="cover"><v-icon icon="mdi-music-note" size="20" /></slot>
       <listen-button v-if="load" ref="listen" on-cover :song-id="hears" :name="name" :load="load" />
     </span>
     <div class="list-row__middle">
       <component
-        :is="opens ? 'button' : 'div'"
+        :is="opens || pickable ? 'button' : 'div'"
         v-bind="main"
         class="list-row__main"
         :class="{ 'list-row__main--whole': whole }"
-        @click="opens && $emit('open')"
+        @click="opens ? $emit('open') : pickable && $emit('pick')"
         @keydown.space="hear"
       >
-        <span class="list-row__name">{{ name }}</span>
+        <name-and-artist :name="name" :artist="artist" />
         <span v-if="line" class="text-body-small text-medium-emphasis">{{ line }}</span>
         <span
           v-if="refusal || state"
           class="text-body-small"
-          :class="refusal ? 'text-error' : chosen ? 'text-primary' : 'text-medium-emphasis'"
+          :class="`text-${refusal ? 'error' : tone || (chosen ? 'primary' : 'medium-emphasis')}`"
           :role="refusal ? 'alert' : undefined"
         >
           {{ refusal || state }}
@@ -26,6 +33,14 @@
       </component>
       <slot />
     </div>
+    <div v-if="$slots.end" class="list-row__end"><slot name="end" /></div>
+    <v-icon
+      v-if="pickable"
+      :icon="picked ? 'mdi-check-circle' : 'mdi-circle-outline'"
+      :color="picked ? 'primary' : undefined"
+      size="22"
+      class="list-row__pick"
+    />
     <v-checkbox-btn
       v-if="tickable"
       :model-value="ticked"
@@ -42,22 +57,27 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import NameAndArtist from '@/components/tools/NameAndArtist.vue'
 import ListenButton from '@/components/tagging/ListenButton.vue'
 import type { Song } from '@/types/library'
 
 /** An album or a song in a list to work through: its cover, which plays it,
  * which one it is, what is special about it, and a tick where it can be left
- * out. All there is to do about it is in the detail beside (ListAndDetail). */
+ * out. All there is to do about it is in the detail beside (ListAndDetail).
+ * There the same row is one of several to pick from. */
 export default {
   name: 'ListRow',
-  components: { ListenButton },
+  components: { ListenButton, NameAndArtist },
   props: {
     name: { type: String, required: true },
+    artist: { type: String, default: '' },
     line: { type: String, default: '' },
     /** What sets it apart from the others in its list. */
     state: { type: String, default: '' },
     /** The state is what somebody decided. */
     chosen: { type: Boolean, default: false },
+    /** The state asks for somebody, or says how it went. */
+    tone: { type: String as PropType<'' | 'warning' | 'success' | 'error'>, default: '' },
     /** Why nothing came of it, in place of the state. */
     refusal: { type: String, default: '' },
     /** Nothing is cut off: for a row inside a detail. */
@@ -65,18 +85,28 @@ export default {
     /** A click opens its detail, which is there while it is `current`. */
     opens: { type: Boolean, default: false },
     current: { type: Boolean, default: false },
+    /** One of several, of which a click anywhere on the row picks this one. */
+    pickable: { type: Boolean, default: false },
+    picked: { type: Boolean, default: false },
     /** What is played, without `load` nothing is. */
     hears: { type: [String, Array] as PropType<string | string[]>, default: '' },
     load: { type: Function as PropType<(() => Promise<Song[]>) | null>, default: null },
     tickable: { type: Boolean, default: false },
     ticked: { type: Boolean, default: false },
     partly: { type: Boolean, default: false },
+    /** It cannot be ticked or picked. */
     locked: { type: Boolean, default: false },
   },
-  emits: { open: () => true, tick: (on: boolean) => typeof on === 'boolean' },
+  emits: { open: () => true, pick: () => true, tick: (on: boolean) => typeof on === 'boolean' },
   computed: {
+    clickable(): boolean {
+      return this.opens || (this.pickable && !this.locked)
+    },
     main(): Record<string, unknown> {
-      if (!this.opens) return {}
+      if (!this.opens)
+        return this.pickable
+          ? { type: 'button', 'aria-pressed': this.picked, disabled: this.locked }
+          : {}
       return {
         type: 'button',
         'data-list-row': '',
@@ -161,6 +191,34 @@ button.list-row__main {
   cursor: pointer;
 }
 
+/* And its whole width, but for the buttons in it. */
+.list-row--pickable {
+  position: relative;
+}
+
+.list-row--pickable .list-row__main::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.list-row--pickable .list-row__cover {
+  z-index: 1;
+}
+
+.list-row--pickable .list-row__cover:not(:has(button)) {
+  pointer-events: none;
+}
+
+/* Vuetify's lie above, and would keep the click from the row. */
+.list-row--pickable :deep(.v-icon) {
+  pointer-events: none;
+}
+
+.list-row__main:disabled {
+  cursor: default;
+}
+
 .list-row__main:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 2px;
@@ -172,15 +230,35 @@ button.list-row__main {
   white-space: nowrap;
 }
 
+/* A long name is cut off before the artist is. */
+.list-row__main:not(.list-row__main--whole) > .name-and-artist {
+  display: flex;
+}
+
+.list-row__main:not(.list-row__main--whole) > .name-and-artist > :deep(*) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.list-row__main:not(.list-row__main--whole) > .name-and-artist > :deep(:nth-child(2)) {
+  flex: none;
+  max-width: 50%;
+}
+
 .list-row__main--whole > * {
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
-.list-row__name {
-  font-weight: 600;
+.list-row__end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
 }
 
+.list-row__pick,
 .list-row__tick {
   flex: none;
 }

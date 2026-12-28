@@ -63,40 +63,43 @@
       hide-details
       class="tidy-step__search"
     />
-    <ul v-if="finds.length" class="tidy-step__finds">
-      <li v-for="find in finds" :key="find.id" class="tidy-step__find">
-        <cover-art :cover-art-id="find.coverArt" :size="40" />
-        <span class="tidy-step__text">
-          <span class="tidy-step__name">{{ find.name }}</span>
-          <span class="text-body-small text-medium-emphasis">{{ find.line }}</span>
-        </span>
-        <span class="tidy-step__buttons">
-          <v-btn
-            variant="tonal"
-            rounded="pill"
-            size="small"
-            :aria-label="`${find.fix}: ${find.name}`"
-            :to="find.to"
-            :loading="busy === `fix ${find.id}`"
-            :disabled="!!busy"
-            @click="find.act?.()"
-          >
-            {{ find.fix }}
-          </v-btn>
-          <v-btn
-            v-if="find.leaves"
-            variant="text"
-            rounded="pill"
-            size="small"
-            :aria-label="`${$t('tools.steps.leave')}: ${find.name}`"
-            :disabled="!!busy"
-            @click="leave(find.id, true)"
-          >
-            {{ $t('tools.steps.leave') }}
-          </v-btn>
-        </span>
-      </li>
-    </ul>
+    <div v-if="finds.length" class="beacon-panel beacon-panel--flush">
+      <tidy-find
+        v-for="find in finds"
+        :key="find.id"
+        :name="find.name"
+        :artist="find.artist"
+        :line="find.line"
+        :state="find.state"
+        :cover-art="find.coverArt"
+        :hears="find.hears"
+        :load="find.load"
+      >
+        <v-btn
+          variant="tonal"
+          rounded="pill"
+          size="small"
+          :aria-label="`${find.fix}: ${find.name}`"
+          :to="find.to"
+          :loading="busy === `fix ${find.id}`"
+          :disabled="!!busy"
+          @click="find.act?.()"
+        >
+          {{ find.fix }}
+        </v-btn>
+        <v-btn
+          v-if="find.leaves"
+          variant="text"
+          rounded="pill"
+          size="small"
+          :aria-label="`${$t('tools.steps.leave')}: ${find.name}`"
+          :disabled="!!busy"
+          @click="leave(find.id, true)"
+        >
+          {{ $t('tools.steps.leave') }}
+        </v-btn>
+      </tidy-find>
+    </div>
     <p v-else-if="words && !finding" class="text-body-medium text-medium-emphasis">
       {{ $t('tools.steps.artists.none') }}
     </p>
@@ -160,13 +163,16 @@
       <p v-if="key === 'duplicates'" class="text-body-small text-medium-emphasis">
         {{ $t('tools.steps.duplicates.back') }}
       </p>
-      <ul class="tidy-step__finds tidy-step__finds--left">
-        <li v-for="item in left" :key="item.id" class="tidy-step__find">
-          <cover-art :cover-art-id="item.coverArt" :size="40" />
-          <span class="tidy-step__text">
-            <span class="tidy-step__name">{{ item.name || $t('tagging.unnamed') }}</span>
-            <span class="text-body-small text-medium-emphasis">{{ item.artist }}</span>
-          </span>
+      <div class="beacon-panel beacon-panel--flush tidy-step__left">
+        <tidy-find
+          v-for="item in left"
+          :key="item.id"
+          :name="item.name || $t('tagging.unnamed')"
+          :artist="item.artist"
+          :cover-art="item.coverArt"
+          :hears="item.id"
+          :load="hearLeft(item)"
+        >
           <v-btn
             variant="tonal"
             rounded="pill"
@@ -177,8 +183,8 @@
           >
             {{ $t('tools.steps.back') }}
           </v-btn>
-        </li>
-      </ul>
+        </tidy-find>
+      </div>
     </template>
   </div>
 </template>
@@ -186,7 +192,6 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import CoverArt from '@/components/library/CoverArt.vue'
 import type { SortRun } from '@/services/connect/artistSort'
 import {
   listDuplicates,
@@ -208,6 +213,7 @@ import {
   type TidyStepKey,
   type TidySteps,
 } from '@/services/connect/tidySteps'
+import { albumSongs, songToHear } from '@/services/library/listening'
 import { waitingMatches, type TidyStepView } from '@/services/library/tidySteps'
 import { useArtistSortStore } from '@/stores/artistSort'
 import { useSoundCheckStore } from '@/stores/soundCheck'
@@ -215,8 +221,10 @@ import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
 import { useTidyStepsStore } from '@/stores/tidySteps'
 import { isCalledOff, useTurnsStore } from '@/stores/turns'
+import type { Song } from '@/types/library'
 import SoundCheckPanel from './SoundCheckPanel.vue'
 import TagBulkProgress from './TagBulkProgress.vue'
+import TidyFind from './TidyFind.vue'
 import ToolProgress from './ToolProgress.vue'
 
 const TYPING_MS = 250
@@ -236,8 +244,14 @@ interface Action {
 interface Find {
   id: string
   name: string
-  line: string
+  artist?: string
+  line?: string
+  /** Why it is named. */
+  state: string
   coverArt: string
+  /** What the cover plays; an artist is not played. */
+  hears?: string
+  load?: () => Promise<Song[]>
   fix: string
   to?: RouteLocationRaw
   act?: () => void
@@ -249,7 +263,7 @@ interface Find {
  * pages it leads to. */
 export default {
   name: 'TidyStepBody',
-  components: { CoverArt, SoundCheckPanel, TagBulkProgress, ToolProgress },
+  components: { SoundCheckPanel, TagBulkProgress, TidyFind, ToolProgress },
   props: {
     view: { type: Object as PropType<TidyStepView>, required: true },
     steps: { type: Object as PropType<TidySteps>, required: true },
@@ -329,10 +343,14 @@ export default {
           return this.steps.sound.finds.map((song) => ({
             id: song.id,
             name: song.title,
-            line: this.$t('tools.steps.sound.heard', {
+            artist: song.artist,
+            line: song.album,
+            state: this.$t('tools.steps.sound.heard', {
               song: [song.heardTitle, song.heardArtist].filter(Boolean).join(' - '),
             }),
             coverArt: song.coverArt ?? '',
+            hears: song.id,
+            load: () => songToHear(song.id),
             fix: this.$t('tools.steps.sound.compare'),
             to: { name: 'sound-check' },
             act: () => (useSoundCheckStore().lastShown = song.id),
@@ -344,7 +362,7 @@ export default {
           return (this.words ? this.named : this.steps.artists.finds).map((artist) => ({
             id: artist.id,
             name: artist.name,
-            line: this.$t(
+            state: this.$t(
               'tools.steps.artists.spread',
               { n: this.$n(artist.albums), single: this.$n(artist.single) },
               artist.albums,
@@ -465,10 +483,11 @@ export default {
       const find = {
         id: album.id,
         name: album.name || this.$t('tagging.unnamed'),
-        line: [album.artist, ...album.lacks.map((kind) => this.$t(`tools.overview.lacks.${kind}`))]
-          .filter(Boolean)
-          .join(' · '),
+        artist: album.artist,
+        state: album.lacks.map((kind) => this.$t(`tools.overview.lacks.${kind}`)).join(' · '),
         coverArt: album.coverArt,
+        hears: album.id,
+        load: () => albumSongs([album.id]),
         leaves: true,
       }
       if (match && this.bulk?.state === 'ready' && bulkGroup(match, 'missing') === 'clear')
@@ -503,8 +522,9 @@ export default {
       const unsure = best.losingIfKept?.length || best.damaged || group.kind === 'sound'
       return {
         id: group.id,
-        name: [best.title, best.artist].filter(Boolean).join(' - '),
-        line: group.songs
+        name: best.title,
+        artist: best.artist,
+        state: group.songs
           .map(({ suffix, bitrate, album }) =>
             [suffix.toUpperCase(), bitrate ? `${this.$n(bitrate)} kbit/s` : '', album]
               .filter(Boolean)
@@ -512,6 +532,8 @@ export default {
           )
           .join(' · '),
         coverArt: best.id,
+        hears: best.id,
+        load: () => songToHear(best.id),
         leaves: true,
         ...(unsure
           ? {
@@ -566,6 +588,11 @@ export default {
     },
     async skip(skip: boolean): Promise<void> {
       await this.run('skip', () => useTidyStepsStore().change(() => skipTidyStep(this.key, skip)))
+    },
+    /** Duplicates left apart come under an id of several songs. */
+    hearLeft({ id }: TidyLeft): (() => Promise<Song[]>) | null {
+      if (this.key === 'sound') return () => songToHear(id)
+      return this.key === 'tags' ? () => albumSongs([id]) : null
     },
     async toggleLeft(): Promise<void> {
       if (this.left) this.left = null
@@ -657,41 +684,9 @@ export default {
   max-width: 340px;
 }
 
-.tidy-step__finds {
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--beacon-hairline);
-  border-radius: 10px;
-  list-style: none;
-}
-
-.tidy-step__finds--left {
+.tidy-step__left {
   max-height: 340px;
   overflow-y: auto;
-}
-
-.tidy-step__find {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  padding: 9px 14px;
-}
-
-.tidy-step__find + .tidy-step__find {
-  border-top: 1px solid var(--beacon-hairline);
-}
-
-.tidy-step__text {
-  display: flex;
-  flex: 1 1 260px;
-  flex-direction: column;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.tidy-step__name {
-  font-weight: 600;
 }
 
 .tidy-step__buttons {

@@ -53,7 +53,7 @@ it('keeps only the albums on screen, wherever the page is scrolled to', async ()
   })
   await flushPromises()
   const names = () =>
-    wrapper.findAll('.list-detail__list .list-row__name').map((name) => name.text())
+    wrapper.findAll('.list-detail__list .name-and-artist__name').map((name) => name.text())
   await expect.poll(() => names()[0]).toBe('Album 0')
   expect(names().length).toBeLessThan(60)
   // Until the rows are measured the page ends after the first few.

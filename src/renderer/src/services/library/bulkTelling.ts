@@ -22,10 +22,9 @@ const FIELDS_NAMED = 3
 const WEIGHTS = ['sound', 'lengths', 'pairs', 'extra', 'missing', 'score']
 
 export function bulkLine(album: BulkAlbum, t: Translate, n: Count): string {
-  const { artist, songs, parts = [], beside = [] } = album
+  const { songs, parts = [], beside = [] } = album
   const count = t('tagging.match.songCount', { n: n(songs) }, songs)
   return [
-    artist,
     parts.length > 1 ? t('tagging.bulk.parts', { songs: count, n: n(parts.length) }) : count,
     beside.length ? t('tagging.bulk.beside', { n: n(beside.length) }, beside.length) : '',
   ]

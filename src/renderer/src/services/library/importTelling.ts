@@ -27,10 +27,9 @@ export function importName({ name, folder }: ImportAlbum, t: Translate): string 
 }
 
 export function importLine(album: ImportAlbum, t: Translate, n: Count): string {
-  const { artist, year, songs, folders, formats, size } = album
+  const { year, songs, folders, formats, size } = album
   const count = t('tagging.match.songCount', { n: n(songs) }, songs)
   return [
-    artist,
     year || '',
     isJoined(album) ? t('importing.fromFolders', { songs: count, n: n(folders!.length) }) : count,
     formats.join(', '),

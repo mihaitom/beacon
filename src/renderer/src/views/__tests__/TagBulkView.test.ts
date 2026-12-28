@@ -70,7 +70,7 @@ const open = (group: string) =>
 const rows = () => wrapper.findAll('[data-list-row]')
 const expand = (n = 0) => rows()[n]!.trigger('click').then(flushPromises)
 /** What the detail beside the list is about. */
-const about = () => wrapper.find('.bulk-details h3').text()
+const about = () => wrapper.find('.bulk-details h3 .name-and-artist__name').text()
 const tick = (name: string) =>
   wrapper.find(`input[aria-label="${t('importing.pick', { name })}"]`).setValue(true)
 

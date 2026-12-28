@@ -1,8 +1,8 @@
 <template>
   <div class="bulk-details">
     <header>
-      <h3 class="text-title-large bulk-details__title">
-        {{ album.name || $t('tagging.unnamed') }}
+      <h3 class="text-title-large">
+        <name-and-artist :name="album.name || $t('tagging.unnamed')" :artist="album.artist" />
       </h3>
       <p class="text-body-medium text-medium-emphasis">{{ bulkLine(album, $t, $n) }}</p>
     </header>
@@ -72,6 +72,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import NameAndArtist from '@/components/tools/NameAndArtist.vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { getBulkRelease, type BulkAlbum, type BulkMode } from '@/services/connect/tagBulk'
 import type { ReleaseCandidate } from '@/services/connect/tagging'
@@ -90,6 +91,7 @@ import { SETTLED_MS } from './settled'
  * against that, and what would change. */
 export default {
   name: 'TagBulkDetails',
+  components: { NameAndArtist },
   props: {
     album: { type: Object as PropType<BulkAlbum>, required: true },
     mode: { type: String as PropType<BulkMode>, required: true },
@@ -202,10 +204,6 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-
-.bulk-details__title {
-  overflow-wrap: anywhere;
 }
 
 .bulk-details__sides {

@@ -1,6 +1,7 @@
 <template>
   <list-row
     :name="importName(album, $t)"
+    :artist="album.artist"
     :line="importLine(album, $t, $n)"
     :state="importState(album, { library, tags }, $t, $n).join(' · ')"
     :refusal="refusal"

@@ -1,15 +1,19 @@
 <template>
   <div class="sort-album">
     <header>
-      <h3 class="text-title-large">{{ album.target?.album ?? aloneName }}</h3>
+      <h3 class="text-title-large">
+        <name-and-artist :name="album.target?.album ?? aloneName" :artist="album.artist" />
+      </h3>
       <p class="text-body-medium text-medium-emphasis">{{ line }}</p>
     </header>
     <p class="eyebrow-label">{{ $t('tools.sort.coming') }}</p>
     <div class="sort-album__songs">
+      <!-- On an album of many artists its own says whose it is. -->
       <list-row
         v-for="song in album.songs"
         :key="song.id"
         :name="song.title"
+        :artist="song.artist === album.artist ? '' : song.artist"
         :line="lineOf(song)"
         :state="stateOf(song)"
         whole
@@ -44,6 +48,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import NameAndArtist from '@/components/tools/NameAndArtist.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import type { SortSong } from '@/services/connect/artistSort'
 import {
@@ -61,7 +66,7 @@ import ListRow from './ListRow.vue'
  * can be left there. */
 export default {
   name: 'SortAlbumDetail',
-  components: { CoverArt, ListRow },
+  components: { CoverArt, ListRow, NameAndArtist },
   props: {
     album: { type: Object as PropType<SortAlbum>, required: true },
     aloneName: { type: String, default: '' },
@@ -81,8 +86,6 @@ export default {
     songToHear,
     lineOf(song: SortSong): string {
       return [
-        // On an album of many artists its own says whose it is.
-        song.artist === this.album.artist ? '' : song.artist,
         formatDuration(song.duration),
         this.$t('tools.sort.from', { album: song.album }),
         song.now ? sortTargetAbout(song.now, this.$t, this.$te, this.$n) : '',

@@ -1,7 +1,9 @@
 <template>
   <div class="import-detail">
     <header>
-      <h3 class="text-title-large import-detail__name">{{ importName(album, $t) }}</h3>
+      <h3 class="text-title-large">
+        <name-and-artist :name="importName(album, $t)" :artist="album.artist" />
+      </h3>
       <p class="text-body-medium text-medium-emphasis">{{ importLine(album, $t, $n) }}</p>
     </header>
     <p v-if="refusal" class="text-body-medium text-error">{{ refusal }}</p>
@@ -33,6 +35,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import NameAndArtist from '@/components/tools/NameAndArtist.vue'
 import type { ImportAlbum, ImportAlbumIn, ImportTags } from '@/services/connect/importing'
 import {
   importLine,
@@ -50,7 +53,7 @@ import ImportJoinedTracks from './ImportJoinedTracks.vue'
  * on its page. */
 export default {
   name: 'ImportAlbumDetail',
-  components: { ImportJoinedTracks },
+  components: { ImportJoinedTracks, NameAndArtist },
   props: {
     album: { type: Object as PropType<ImportAlbum>, required: true },
     library: { type: Number, required: true },
@@ -80,10 +83,6 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-
-.import-detail__name {
-  overflow-wrap: anywhere;
 }
 
 .import-detail__said {

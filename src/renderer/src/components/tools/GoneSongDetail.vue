@@ -1,8 +1,8 @@
 <template>
   <div class="gone-song">
     <header>
-      <h3 class="text-title-large gone-song__text">{{ song.title }}</h3>
-      <p v-if="from" class="text-body-medium text-medium-emphasis">{{ from }}</p>
+      <h3 class="text-title-large"><name-and-artist :name="song.title" :artist="song.artist" /></h3>
+      <p v-if="song.album" class="text-body-medium text-medium-emphasis">{{ song.album }}</p>
     </header>
     <div>
       <p v-for="note in notes" :key="note" class="text-body-medium">{{ note }}</p>
@@ -17,6 +17,7 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import NameAndArtist from '@/components/tools/NameAndArtist.vue'
 import type { DeletedSong, MissingSong } from '@/services/connect/ownLibrary'
 import { formatSize } from '@/services/library/songFormat'
 
@@ -24,6 +25,7 @@ import { formatSize } from '@/services/library/songFormat'
  * the slot what can be done. */
 export default {
   name: 'GoneSongDetail',
+  components: { NameAndArtist },
   props: {
     song: { type: Object as PropType<MissingSong | DeletedSong>, required: true },
     /** What hangs on it, and since when it is gone. */
@@ -32,9 +34,6 @@ export default {
     libraries: { type: Boolean, default: false },
   },
   computed: {
-    from(): string {
-      return [this.song.artist, this.song.album].filter(Boolean).join(' · ')
-    },
     about(): string {
       const { library, size } = this.song
       return [this.libraries ? library : '', formatSize(size)].filter(Boolean).join(' · ')
