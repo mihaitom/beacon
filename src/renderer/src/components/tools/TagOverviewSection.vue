@@ -500,7 +500,7 @@ export default {
 
 .tag-overview__columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 24cqi);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 30cqi);
   gap: 32px;
   align-items: start;
 }
@@ -616,7 +616,14 @@ export default {
   }
 }
 
-/* Measured on the tools page. */
+/* Measured on the tools page. From here on the history has room for its list
+ * and the detail beside it (ListAndDetail.vue, 760px). */
+@container (min-width: 1850px) {
+  .tag-overview__columns {
+    grid-template-columns: minmax(0, 1fr) 42cqi;
+  }
+}
+
 @container (max-width: 999px) {
   .tag-overview__filters {
     flex-direction: column;

@@ -43,9 +43,14 @@ export default {
 <style scoped>
 .tag-changes {
   display: grid;
-  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+  grid-template-columns: fit-content(11rem) minmax(0, 1fr);
   gap: 4px 16px;
   margin: 0;
+}
+
+/* A long name wraps rather than take the room of the values. */
+.tag-changes__label {
+  min-width: 7rem;
 }
 
 .tag-changes__values {

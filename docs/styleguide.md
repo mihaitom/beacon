@@ -371,7 +371,8 @@ Below are the albums as covers, each a link to the page it is put right on, with
 chips that carry a count over them - first all albums and all incomplete ones,
 then after a hairline each thing that can be lacking. Between them a chip with
 an arrow leads to the songs that sound like another one: a link, not a filter.
-Beside them is the history by day. A tool with something to work through starts
+Beside them is the history by day, on a wide page with almost half of it: there
+its detail is beside its list. A tool with something to work through starts
 from what is there to do, in pictures, not from a column of buttons.
 
 Many songs to decide on (`views/TagSongsView.vue`) are a list with the choice
