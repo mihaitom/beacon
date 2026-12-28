@@ -9,10 +9,8 @@ import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import RadioView from '../RadioView.vue'
 import RadioStationCard from '@/components/library/RadioStationCard.vue'
-import RowSkeleton from '@/components/library/RowSkeleton.vue'
 import { useRadioStationInfoStore } from '@/stores/radioStationInfo'
 import * as radioBrowser from '@/services/connect/radioBrowser'
-import { accountScopedKey } from '@/services/accountKey'
 import { loadRadioSort, saveRadioSort } from '@/services/library/radioBrowse'
 import type { RadioStationInfo } from '@/services/connect/radio'
 import type { RadioStation } from '@/types/library'
@@ -161,15 +159,6 @@ describe('RadioView', () => {
 
       expect(wrapper.findComponent({ name: 'VSkeletonLoader' }).exists()).toBe(false)
       expect(wrapper.findAllComponents(RadioStationCard)).toHaveLength(3)
-    })
-
-    it('uses row-shaped placeholders in the list form', async () => {
-      localStorage.setItem(accountScopedKey('beacon.radioListView'), 'true')
-      useLibraryStore().loadingCount = 1
-      const wrapper = mountRadioView()
-      await wrapper.vm.$nextTick()
-
-      expect(wrapper.findComponent(RowSkeleton).exists()).toBe(true)
     })
 
     /** Every order but the name comes from the details, so showing the

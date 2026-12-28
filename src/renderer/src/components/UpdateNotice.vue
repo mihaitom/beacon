@@ -37,6 +37,7 @@ import { defineComponent } from 'vue'
 import { emitter } from '@/emitter'
 import type { AppEvents } from '@/types/events'
 import packageJson from '../../../../package.json'
+import { reloadPage } from '@/services/reloadPage'
 
 /** The reload hint for a web tab running an older build than the one
  * deployed (services/buildCheck.ts). Lives at the foot of toast.vue's stack
@@ -72,7 +73,7 @@ export default defineComponent({
     },
     reload() {
       this.reloading = true
-      window.location.reload()
+      reloadPage()
     },
   },
 })

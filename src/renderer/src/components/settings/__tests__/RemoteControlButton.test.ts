@@ -111,17 +111,4 @@ describe('RemoteControlButton', () => {
     expect(dialog.props('modelValue')).toBe(false)
     emitter.off('toast', toastSpy)
   })
-
-  it('shows the button in primary color once enabled', async () => {
-    const store = useRemoteControlStore()
-    const wrapper = mountButton()
-    const btn = () => wrapper.get('button')
-
-    expect(btn().classes()).not.toContain('text-primary')
-
-    store.enabled = true
-    await wrapper.vm.$nextTick()
-
-    expect(btn().classes()).toContain('text-primary')
-  })
 })

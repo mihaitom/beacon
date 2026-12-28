@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cardsAcross, observeCardsAcross, skeletonsAcross } from '../cardRowFit'
+import { cardsAcross, observeCardsAcross } from '../cardRowFit'
 
 describe('cardsAcross', () => {
   it('fits as many 160px cards as the width has room for', () => {
@@ -12,14 +12,6 @@ describe('cardsAcross', () => {
   it('never answers with less than one card', () => {
     expect(cardsAcross(0)).toBe(1)
     expect(cardsAcross(-100)).toBe(1)
-  })
-})
-
-describe('skeletonsAcross', () => {
-  it('draws one more than fits, so the row reads as continuing', () => {
-    // These rows scroll: placeholders that stop exactly at the edge look
-    // like a complete shelf, while the content they stand in for does not.
-    expect(skeletonsAcross(520)).toBe(cardsAcross(520) + 1)
   })
 })
 

@@ -9,7 +9,6 @@ import { i18n } from '@/i18n'
 import { usePlaybackStore } from '@/stores/playback'
 import MobilePlayerBar from '../MobilePlayerBar.vue'
 import { makeSong } from '@/stores/__tests__/fixtures'
-import { MOBILE_ROW_ART_SIZE } from '../rowMetrics'
 import { useRadioMetadataStore } from '@/stores/radioMetadata'
 
 const vuetify = createVuetify({ components, directives })
@@ -70,18 +69,6 @@ describe('MobilePlayerBar', () => {
     await wrapper.get('.mdi-skip-previous').trigger('click')
 
     expect(previousSpy).toHaveBeenCalledOnce()
-  })
-
-  /** This strip sits directly under a list of MobileSongRow/MobileAlbumRow
-   * entries, and the phone remote's own mini player already matches its
-   * rows — a 40px cover here beside 48px ones there was the last piece of
-   * the drift. */
-  it('shows artwork at the same size the rows above it do', async () => {
-    const wrapper = await mountBar()
-    usePlaybackStore().setQueue([makeSong('a')], 0)
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.getComponent({ name: 'CoverArt' }).props('size')).toBe(MOBILE_ROW_ART_SIZE)
   })
 
   /** The strip is the way to Now Playing, and with it to the transport

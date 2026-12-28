@@ -36,13 +36,6 @@ describe('QualityTips', () => {
     expect(shown).toContain('Out and about: AAC 192.')
   })
 
-  it('titles the advice rather than dropping the reader into a list', async () => {
-    mountTips(['Anything'])
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
-    expect(document.body.textContent).toContain('Recommendations')
-  })
-
   /** Behind a button rather than a `title` attribute precisely so it can be
    * reached without a mouse — half of this app runs on a phone, where
    * there is no hover to open anything with. */

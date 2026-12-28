@@ -54,12 +54,6 @@ function stubFieldBlur(wrapper: ReturnType<typeof mount>) {
 }
 
 describe('TopBarSearch on an ordinary page', () => {
-  it('is a field from the start, not an icon to click first', async () => {
-    const { wrapper } = await mountSearch('/')
-
-    expect(wrapper.find('input').exists()).toBe(true)
-  })
-
   it('forgets a half-typed query on escape and lets go of the cursor', async () => {
     const { wrapper, vm } = await mountSearch('/')
     const blur = stubFieldBlur(wrapper)

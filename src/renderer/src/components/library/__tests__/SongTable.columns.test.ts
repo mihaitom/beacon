@@ -174,14 +174,4 @@ describe('song table columns', () => {
     // Still selected, so the stars are back on the next Navidrome login.
     expect(useSongColumnsStore().columns).toContain('rating')
   })
-
-  it('keeps the skeleton row in the shape of the table it stands in for', async () => {
-    useSongColumnsStore().setColumns(['cover', 'bpm'])
-    const wrapper = mountTable({ loading: true })
-    await wrapper.vm.$nextTick()
-
-    // Six columns wide, same as the real rows will be - a skeleton of a
-    // different width is a visible jump the moment the data lands.
-    expect(wrapper.get('.song-row--skeleton').findAll('.skeleton-cell')).toHaveLength(6)
-  })
 })

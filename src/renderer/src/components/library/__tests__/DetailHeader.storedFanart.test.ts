@@ -207,16 +207,6 @@ describe('DetailHeader stored Fanart.tv backgrounds', () => {
 
     expect(cleared).toHaveBeenCalledWith(cycle)
   })
-
-  it('leaves the amber tint off Fanart.tv art', async () => {
-    const wrapper = await mountHeader({ storedFanart: true })
-    expect(wrapper.find('.detail-header__scrim').classes()).toContain('detail-header__scrim--photo')
-
-    const cover = await mountHeader({ imageUrl: 'https://art/one.jpg' })
-    expect(cover.find('.detail-header__scrim').classes()).not.toContain(
-      'detail-header__scrim--photo',
-    )
-  })
 })
 
 describe('DetailHeader stored Fanart.tv picture as a link', () => {

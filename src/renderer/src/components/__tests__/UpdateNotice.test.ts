@@ -6,7 +6,10 @@ import * as directives from 'vuetify/directives'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import packageJson from '../../../../../package.json'
+import { reloadPage } from '@/services/reloadPage'
 import UpdateNotice from '../UpdateNotice.vue'
+
+vi.mock('@/services/reloadPage', () => ({ reloadPage: vi.fn() }))
 
 const vuetify = createVuetify({ components, directives })
 
@@ -17,7 +20,7 @@ function mountNotice() {
 describe('UpdateNotice', () => {
   afterEach(() => {
     emitter.all.clear()
-    vi.unstubAllGlobals()
+    vi.mocked(reloadPage).mockReset()
   })
 
   it('stays hidden until a newer build is announced', async () => {
@@ -40,23 +43,19 @@ describe('UpdateNotice', () => {
   })
 
   it('goes away on "later" without reloading', async () => {
-    const reload = vi.fn()
-    vi.stubGlobal('location', { ...window.location, reload })
     const wrapper = mountNotice()
     emitter.emit('buildUpdate', { version: null })
     await wrapper.vm.$nextTick()
     await wrapper.find('.update-notice-later').trigger('click')
     expect(wrapper.find('.update-notice').exists()).toBe(false)
-    expect(reload).not.toHaveBeenCalled()
+    expect(reloadPage).not.toHaveBeenCalled()
   })
 
   it('reloads the page on "reload"', async () => {
-    const reload = vi.fn()
-    vi.stubGlobal('location', { ...window.location, reload })
     const wrapper = mountNotice()
     emitter.emit('buildUpdate', { version: null })
     await wrapper.vm.$nextTick()
     await wrapper.find('.update-notice-reload').trigger('click')
-    expect(reload).toHaveBeenCalledTimes(1)
+    expect(reloadPage).toHaveBeenCalledTimes(1)
   })
 })

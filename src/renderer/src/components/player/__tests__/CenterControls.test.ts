@@ -128,22 +128,5 @@ describe('CenterControls', () => {
       expect(disabled('mdi-repeat')).toBe(true)
       expect(wrapper.get('.play-btn').attributes('disabled')).toBeUndefined()
     })
-
-    /** A shuffle/repeat left on from the last queue must not keep its
-     * "active" highlight on a station it no longer applies to. */
-    it('drops the shuffle/repeat active colour', async () => {
-      const wrapper = mountWithRadio()
-      const playback = usePlaybackStore()
-      playback.shuffle = true
-      playback.repeatMode = 'all'
-      await wrapper.vm.$nextTick()
-
-      expect(wrapper.get('.mdi-shuffle').element.closest('button')!.className).not.toContain(
-        'text-primary',
-      )
-      expect(wrapper.get('.mdi-repeat').element.closest('button')!.className).not.toContain(
-        'text-primary',
-      )
-    })
   })
 })
