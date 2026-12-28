@@ -308,14 +308,15 @@ def reorder_moves(current: list[str], target: list[str]) -> list[tuple[str, int,
 # ── Internet radio stations (self-hosted — see core/radio_stations.py) ──────
 # Shared by every bridge module (jellyfin_bridge.py, plex_bridge.py, ...) —
 # not a real-server API translation like the rest of a bridge's handlers,
-# these four instead read/write connect's own local station list, so the
-# logic is identical regardless of which backend a session actually talks
-# to. `media` is unused but kept in the signature for each bridge's uniform
-# per-endpoint dispatch-table type.
+# these four instead read/write the station list connect keeps for the
+# account, so the logic is identical regardless of which backend a session
+# actually talks to. Whose list it is hangs on the client: `media.account`,
+# set where a client is given to an account (core/linked_servers.py's
+# attach() and build(), routes/devices.py for a login without a name).
 
 
-async def get_internet_radio_stations(_params: dict, _media: object) -> dict:
-    stations = radio_stations.list_stations()
+async def get_internet_radio_stations(_params: dict, media) -> dict:
+    stations = radio_stations.list_stations(media.account)
     return {
         "internetRadioStations": {
             "internetRadioStation": [
@@ -331,18 +332,22 @@ async def get_internet_radio_stations(_params: dict, _media: object) -> dict:
     }
 
 
-async def create_internet_radio_station(params: dict, _media: object) -> dict:
+async def create_internet_radio_station(params: dict, media) -> dict:
     # client.ts sends the Subsonic-conventional "homepageUrl" (lowercase p)
     # query param — distinct from the raw response's "homePageUrl" above.
     radio_stations.create(
-        params.get("name", ""), params.get("streamUrl", ""), params.get("homepageUrl", "")
+        media.account,
+        params.get("name", ""),
+        params.get("streamUrl", ""),
+        params.get("homepageUrl", ""),
     )
     return {}
 
 
-async def update_internet_radio_station(params: dict, _media: object) -> dict:
+async def update_internet_radio_station(params: dict, media) -> dict:
     station_id = params["id"]
     updated = radio_stations.update(
+        media.account,
         station_id,
         params.get("name", ""),
         params.get("streamUrl", ""),
@@ -353,8 +358,8 @@ async def update_internet_radio_station(params: dict, _media: object) -> dict:
     return {}
 
 
-async def delete_internet_radio_station(params: dict, _media: object) -> dict:
+async def delete_internet_radio_station(params: dict, media) -> dict:
     station_id = params["id"]
-    if not radio_stations.delete(station_id):
+    if not radio_stations.delete(media.account, station_id):
         raise ValueError(f"No such radio station: {station_id}")
     return {}

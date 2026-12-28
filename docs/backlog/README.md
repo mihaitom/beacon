@@ -8,7 +8,7 @@ links to it.
 An item is removed when it is done, not ticked off. A finished feature with
 a design worth keeping moves to [plans/](../plans/), a case that took real
 digging to [investigations/](../investigations/README.md). Name a file after
-what is to be done or what is missing (`stations-per-account`), and keep the
+what is to be done or what is missing (`sign-in-with-openid-connect`), and keep the
 status in the file's first lines: when it was found, whether it was ever seen
 on a device, what is decided and what is not.
 
@@ -27,10 +27,6 @@ on a device, what is decided and what is not.
 ## Playback
 
 - [Keep playing while the media server restarts: what is left](playback/keep-playing-while-the-media-server-restarts.md) - built for casts 2026-12-25; the app's own next song and a look at a real update are open
-
-## Radio
-
-- [Radio stations are global instead of per account](radio/stations-per-account.md) - the migration is decided (every account branches off the existing list), not built
 
 ## Library
 

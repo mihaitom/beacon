@@ -139,7 +139,7 @@ def _everything_arrived(data, device_key):
     assert cast_permissions.outside_policy("subsonic", NAVIDROME) == ("admins", [])
     assert cast_permissions.known_accounts("subsonic", NAVIDROME) == ["alice", "bob"]
     assert cast_permissions.known_plex_account("server-token", PLEX) == "carol"
-    assert radio_stations.list_stations() == [STATION]
+    assert radio_stations.common_list() == [STATION]
     assert external_source.get_source("s1")["token"] == "t0k"
     assert log_level.initial_level() == "DEBUG"
     assert api_keys.stored("fanart") == "own-key"
@@ -182,9 +182,9 @@ def test_everything_is_found_at_its_new_place(data, old):
 
 def test_the_next_start_changes_nothing(data, old):
     data_migration.run()
-    radio_stations.delete("1")
+    installation().update(lambda data: data.update(radio_stations=[]))
     data_migration.run()
-    assert radio_stations.list_stations() == []
+    assert radio_stations.common_list() == []
     assert installation().read()["layout"] == data_migration.LAYOUT
     assert len(list(data.glob("migration-backup-*"))) == 1
 
@@ -215,7 +215,7 @@ def test_a_failure_leaves_the_old_files_and_the_next_start_gets_through(
 
 
 def test_what_did_not_arrive_stops_it(data, old, monkeypatch):
-    monkeypatch.setattr(radio_stations, "list_stations", list)
+    monkeypatch.setattr(radio_stations, "common_list", list)
     with pytest.raises(MigrationFailed, match="radio stations"):
         data_migration.run()
     assert (data / "radio_stations.json").exists()
@@ -263,7 +263,7 @@ def test_damaged_files_stop_nothing_and_are_kept(data, old):
     (data / "log_level.txt").write_bytes(b"\xff\xfe")
     data_migration.run()
     assert (_backup(data) / "linked_servers.json").read_text() == "{broken"
-    assert radio_stations.list_stations() == []
+    assert radio_stations.common_list() == []
     assert account_settings.load("subsonic", NAVIDROME, "alice")["locale"] == "de"
 
 
@@ -290,7 +290,6 @@ def test_a_beacon_json_without_a_layout_is_not_a_finished_migration(data, old):
 
 def test_a_damaged_beacon_json_does_not_bring_old_files_back(data, old):
     data_migration.run()
-    radio_stations.create("New", "https://new")
     (data / "beacon.json").write_text("{broken")
     (data / "account_settings.json").write_text(
         json.dumps({"h": _settings(NAVIDROME, "alice", locale="old")})

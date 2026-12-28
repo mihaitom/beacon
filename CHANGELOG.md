@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - The Remote Control can do nearly everything the phone view can, such as editing playlists, managing the queue and starting Discovery Radio
 - On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
+- On Jellyfin and Plex, every account has its own radio stations. Everyone starts with the list there is now, and changes no longer affect the others
 - All tools share the same layout, and some have clearer names
 - Settings show more clearly what applies to this device, to all accounts or is synced
 - The Milkdrop visual Milky Way looks better
