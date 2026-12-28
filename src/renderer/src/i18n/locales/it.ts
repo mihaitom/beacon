@@ -952,7 +952,14 @@ export default {
       open: 'Da scegliere',
       keep: 'Resta com’è',
       clear: 'Titolo, artista, album e copertina vengono rimossi',
-      groups: { clear: 'Chiari', there: 'Più copie', open: 'Da scegliere' },
+      groups: {
+        clear: 'Chiari',
+        there: 'Più copie',
+        open: 'Da scegliere',
+        none: 'Nessun album trovato',
+      },
+      noneHint:
+        'Per questi brani non si conosce alcun album, spesso perché sono usciti solo singolarmente. Restano come sono. Puoi cercare tu un album per ciascuno.',
       gathered: '{done} di {total}',
       keepWhich: 'Hai questo brano {n} volte. Quale file deve restare?',
       noneRight: 'Nessuno ha di sicuro i tag giusti, quindi scegli anche l’album.',

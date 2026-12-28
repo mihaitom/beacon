@@ -94,6 +94,12 @@
           {{ $t('tagging.single.keepBetter', { n: $n(bestOnes.length) }, bestOnes.length) }}
         </v-btn>
       </div>
+      <p
+        v-else-if="shownGroup === 'none'"
+        class="text-body-medium text-medium-emphasis tag-songs__hint"
+      >
+        {{ $t('tagging.single.noneHint') }}
+      </p>
       <list-and-detail
         v-if="current"
         :opened="detailOpen"
@@ -264,7 +270,7 @@ const AT_ONCE = 50
 const MOST = 1000
 
 /** In the order they are gone through: what needs no more than a look first. */
-const GROUPS = ['clear', 'there', 'open'] as const
+const GROUPS = ['clear', 'there', 'open', 'none'] as const
 type Group = (typeof GROUPS)[number]
 
 /** Songs that were tagged as one album and are not from it, or with `all`
@@ -449,18 +455,24 @@ export default {
     },
     /** By what was suggested: a song stays where it is when decided. */
     grouped(): Record<Group, TagFile[]> {
-      const groups: Record<Group, TagFile[]> = { clear: [], there: [], open: [] }
+      const groups: Record<Group, TagFile[]> = { clear: [], there: [], open: [], none: [] }
       for (const file of this.files) {
         const { kind } = suggestionFor(this.found[file.id])
-        groups[kind === 'song' ? 'clear' : kind === 'there' ? 'there' : 'open'].push(file)
+        // Among all, one nobody knows is still to be decided (choiceOf).
+        const rest = kind === 'keep' && !this.all ? 'none' : 'open'
+        groups[kind === 'song' ? 'clear' : kind === 'there' ? 'there' : rest].push(file)
       }
       return groups
     },
-    /** Each with how many are still to be dealt with. */
+    /** Each with how many are still to be dealt with, or stay as they are. */
     groups(): { key: Group; count: number }[] {
       const waits = (key: Group, choice: SongChoice) =>
-        key === 'clear' ? choice.kind === 'song' : isOpen(choice)
-      return GROUPS.map((key) => ({
+        key === 'clear'
+          ? choice.kind === 'song'
+          : key === 'none'
+            ? choice.kind === 'keep'
+            : isOpen(choice)
+      return GROUPS.filter((key) => key !== 'none' || this.grouped.none.length).map((key) => ({
         key,
         count: this.grouped[key].filter(
           ({ id }) => !this.written.includes(id) && waits(key, this.choiceOf(id)),

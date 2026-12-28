@@ -953,7 +953,14 @@ export default {
       open: 'À choisir',
       keep: 'Reste tel quel',
       clear: 'Le titre, l’artiste, l’album et la pochette sont supprimés',
-      groups: { clear: 'Sans doute', there: 'En plusieurs exemplaires', open: 'À choisir' },
+      groups: {
+        clear: 'Sans doute',
+        there: 'En plusieurs exemplaires',
+        open: 'À choisir',
+        none: 'Aucun album trouvé',
+      },
+      noneHint:
+        'Aucun album n’est connu pour ces morceaux, souvent parce qu’ils ne sont sortis que seuls. Ils restent tels quels. Vous pouvez chercher vous-même un album pour chacun.',
       gathered: '{done} sur {total}',
       keepWhich: 'Vous avez ce morceau {n} fois. Quel fichier doit rester ?',
       noneRight: 'Aucun n’a les bons tags à coup sûr : choisissez donc aussi l’album.',

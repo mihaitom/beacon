@@ -971,7 +971,14 @@ export default {
       open: 'Bitte wählen',
       keep: 'Bleibt, wie er ist',
       clear: 'Titel, Künstler, Album und Cover werden entfernt',
-      groups: { clear: 'Eindeutig', there: 'Mehrfach da', open: 'Bitte wählen' },
+      groups: {
+        clear: 'Eindeutig',
+        there: 'Mehrfach da',
+        open: 'Bitte wählen',
+        none: 'Kein Album gefunden',
+      },
+      noneHint:
+        'Zu diesen Songs ist kein Album bekannt, oft weil sie nur einzeln erschienen sind. Sie bleiben, wie sie sind. Du kannst bei jedem selbst nach einem Album suchen.',
       gathered: '{done} von {total}',
       keepWhich: 'Du hast den Song {n}-mal. Welche Datei soll bleiben?',
       noneRight: 'Keine hat sicher die richtigen Tags, wähl deshalb auch das Album.',
