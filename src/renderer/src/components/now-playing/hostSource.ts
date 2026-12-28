@@ -16,6 +16,8 @@ import { NoCoverArtError, fetchCoverArtBatched } from '@/services/connect/coverA
 import { getAudioEngine } from '@/services/audioEngine'
 import { COVER_SIZE, type MilkdropCover } from '@/services/milkdrop/textures'
 import type { BeatNow } from '@/services/milkdrop/beatSignal'
+import type { LyricNow } from '@/services/milkdrop/lyricLayer'
+import { activeLineIndex } from '@/services/lyrics/activeLine'
 import { FILE_SOURCE, useLyricsStore } from '@/stores/lyrics'
 import { useMilkdropStore } from '@/stores/milkdrop'
 import { useAppearanceStore } from '@/stores/appearance'
@@ -154,6 +156,19 @@ export function lyricsSourceUrl(): string | null {
   return lyricsPageUrl(lyrics.source, lyrics.remoteId)
 }
 
+/** The line for Milkdrop to draw: none while the lyrics panel shows them
+ * already, or without timestamps. */
+export function milkdropLyric(
+  api: Pick<HostNowPlayingApi, 'currentSong' | 'showLyrics' | 'localPosition'>,
+): LyricNow | null {
+  if (!useMilkdropStore().settings.lyrics || api.showLyrics) return null
+  const lyrics = useLyricsStore()
+  if (!lyrics.synced || !api.currentSong || lyrics.songId !== api.currentSong.id) return null
+  const index = activeLineIndex(lyrics.lines, api.localPosition - lyrics.offset)
+  const line = lyrics.lines[index]
+  return line ? { key: `${lyrics.songId}:${index}`, text: line.text } : null
+}
+
 function hostRadio(api: HostNowPlayingApi): NowPlayingRadio | null {
   const station = api.radioStation
   if (!station) return null
@@ -214,6 +229,7 @@ export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
       waveform: () => api.milkdropWaveform(),
       analyser: () => getAudioEngine().getAnalyser(),
       beat: () => api.milkdropBeat(),
+      lyric: () => milkdropLyric(api),
     }),
     appearance: computed(() => {
       const appearance = useAppearanceStore()

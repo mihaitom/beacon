@@ -44,12 +44,14 @@ describe('sanitizeMilkdropSettings', () => {
         intervalSeconds: 5,
         preferred: ['a', 7, 'a', 'b'],
         preset: 'builtin:x',
+        lyrics: 'yes',
       }),
     ).toEqual({
       switchMode: 'time',
       intervalSeconds: 15,
       preferred: ['a', 'b'],
       preset: 'builtin:x',
+      lyrics: false,
     })
   })
 

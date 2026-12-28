@@ -30,6 +30,8 @@ export interface MilkdropSettings {
   /** The preset chosen by hand: the one shown for good in 'fixed', the one
    * to start from otherwise. Null lets the first one be picked at random. */
   preset: string | null
+  /** Whether the line being sung is drawn into the picture. */
+  lyrics: boolean
 }
 
 /** The timer's choices, roughly doubling: short times want fine steps,
@@ -57,6 +59,7 @@ const DEFAULTS: MilkdropSettings = {
   intervalSeconds: 60,
   preferred: [],
   preset: null,
+  lyrics: false,
 }
 
 /** Whatever is stored, or came over the wire from another build, as a
@@ -75,7 +78,7 @@ export function sanitizeMilkdropSettings(raw: unknown): MilkdropSettings {
     ? [...new Set(value.preferred.filter((key): key is string => typeof key === 'string'))]
     : []
   const preset = typeof value.preset === 'string' ? value.preset : null
-  return { switchMode, intervalSeconds, preferred, preset }
+  return { switchMode, intervalSeconds, preferred, preset, lyrics: value.lyrics === true }
 }
 
 function loadSettings(): MilkdropSettings {

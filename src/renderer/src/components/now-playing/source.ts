@@ -5,6 +5,7 @@ import type { VisualizerFrame } from '@/services/connect/types'
 import type { LyricLine } from '@/services/lyrics/parseLrc'
 import type { MilkdropCover } from '@/services/milkdrop/textures'
 import type { BeatNow } from '@/services/milkdrop/beatSignal'
+import type { LyricNow } from '@/services/milkdrop/lyricLayer'
 import type { ThemePreference } from '@/plugins/theme'
 
 /** A song as the Now Playing presentation needs it - the app's own Song
@@ -110,6 +111,9 @@ export interface NowPlayingMilkdrop {
    * there is none (and always on the guest page), which leaves the preset
    * to its own detection. */
   beat: () => BeatNow | null
+  /** The line to draw into the picture right now, read every frame; null
+   * for none (and always on the guest page, which has no switch for it). */
+  lyric: () => LyricNow | null
 }
 
 /** What a given host allows the presentation to do. The app turns everything

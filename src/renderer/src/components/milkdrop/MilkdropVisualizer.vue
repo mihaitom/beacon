@@ -53,6 +53,7 @@ import {
 import { ORBIT_LENGTH, ORBIT_SAMPLER, orbitsFor } from '@/services/milkdrop/orbits'
 import { BlaKeeper } from '@/services/milkdrop/bla'
 import { LineLayer, showLines } from '@/services/milkdrop/lineLayer'
+import { LyricLayer, type LyricNow } from '@/services/milkdrop/lyricLayer'
 import { PictureFade, type FadePicture } from '@/services/milkdrop/pictureFade'
 import { i18n } from '@/i18n'
 import {
@@ -62,6 +63,7 @@ import {
   type ZoomText,
   type MilkdropCaption,
 } from '@/services/milkdrop/captions'
+import { LyricPicture, drawsLyrics, showLyric } from '@/services/milkdrop/lyricPicture'
 import { nextStep } from '@/services/milkdrop/pacing'
 import { renderSize } from '@/services/milkdrop/renderSize'
 import { RenderScale } from '@/services/milkdrop/resolution'
@@ -147,6 +149,11 @@ interface Runtime {
   bla: BlaKeeper
   /** Lines a preset draws in its shader (see lineLayer.ts). */
   lines: LineLayer
+  /** The line being sung, in the picture (see lyricLayer.ts). */
+  lyrics: LyricLayer
+  /** The same, for a preset that draws it itself (see lyricPicture.ts). */
+  lyricPicture: LyricPicture
+  drawsLyrics: boolean
   labelIsName: boolean
   /** The song's analysed beat, or the one heard live (see liveBeats.ts). */
   beats: BeatSource
@@ -199,6 +206,11 @@ export default {
       type: Function as PropType<(() => BeatNow | null) | null>,
       default: null,
     },
+    /** The line being sung, read every frame; null for none. */
+    lyric: {
+      type: Function as PropType<(() => LyricNow | null) | null>,
+      default: null,
+    },
   },
   emits: {
     /** `key` is more than this device can draw; it is remembered as such
@@ -241,6 +253,9 @@ export default {
         renderScale: null,
         bla: new BlaKeeper(),
         lines: new LineLayer(),
+        lyrics: new LyricLayer(),
+        lyricPicture: new LyricPicture(),
+        drawsLyrics: false,
         labelIsName: false,
         beats: new BeatSource(),
         heard: null,
@@ -328,12 +343,15 @@ export default {
     if (this.rt.presetKey) clearStarting(this.rt.presetKey)
     cancelAnimationFrame(this.rt.frame)
     showLines(null)
+    showLyric(null)
+    this.rt.lyricPicture.clear()
     clearTimeout(this.rt.labelTimer)
     clearTimeout(this.rt.preparingTimer)
     this.rt.observer?.disconnect()
     if (this.rt.visualizer && this.rt.analyser) {
       this.rt.visualizer.disconnectAudio(this.rt.analyser)
     }
+    this.rt.lyrics.clear()
     // Kept, with every preset it compiled, for the next time Milkdrop
     // shows; parking hands back the GPU memory it draws into.
     if (this.rt.visualizer && this.rt.canvas && this.rt.audio) {
@@ -407,15 +425,21 @@ export default {
       if (!this.playing && this.ready) return
       this.rt.renderScale?.begin()
       const waveform = this.waveform ? (this.waveform() ?? SILENCE) : null
-      showBeat(
-        this.rt.beats.at(
-          this.beat?.() ?? null,
-          now,
-          this.newSamples(waveform),
-          this.rt.analyser?.context.sampleRate ?? CAST_SAMPLE_RATE,
-        ),
+      const beat = this.rt.beats.at(
+        this.beat?.() ?? null,
+        now,
+        this.newSamples(waveform),
+        this.rt.analyser?.context.sampleRate ?? CAST_SAMPLE_RATE,
       )
+      showBeat(beat)
       showLines(this.drawLines)
+      const lyric = this.lyric?.() ?? null
+      const canvas = this.rt.canvas
+      showLyric(
+        this.rt.drawsLyrics && canvas
+          ? this.rt.lyricPicture.step(this.rt.visualizer, lyric, now, canvas.height > canvas.width)
+          : null,
+      )
       if (waveform) {
         // Mono: connect decodes one channel. Frames come at ~43/s, so a
         // frame at 60 Hz sometimes draws the same samples twice.
@@ -429,6 +453,7 @@ export default {
       } else {
         this.rt.visualizer.render()
       }
+      this.rt.lyrics.draw(this.rt.visualizer, this.rt.drawsLyrics ? null : lyric, now, beat)
       if (this.rt.renderScale?.end(now) != null) this.resize()
       if (this.rt.renderScale?.overloaded) this.giveUp()
       if (this.rt.framesDrawn < STARTED_FRAMES && ++this.rt.framesDrawn === STARTED_FRAMES) {
@@ -495,6 +520,8 @@ export default {
         const known = demanding ? this.knownScale(key) : null
         if (this.rt.renderScale?.presetChanged(demanding, known) != null) this.resize()
         this.rt.presetData = preset
+        this.rt.drawsLyrics = drawsLyrics(preset)
+        this.rt.lyricPicture.clear()
         this.rt.captions = file.captions
         this.rt.caption = null
         this.rt.reportsZoom = file.reportsZoom === true

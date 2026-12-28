@@ -10,6 +10,7 @@
       'now-playing--wide-stage': isLandscape && source.ui.artworkHidden,
       'now-playing--photo': photoOnly,
       'now-playing--artwork-hidden': source.ui.artworkHidden,
+      'now-playing--milkdrop': source.milkdrop.active,
     }"
   >
     <!-- Always dark, over the artwork - on a light theme in that theme's
@@ -32,6 +33,7 @@
           :waveform="source.milkdrop.mode === 'cast' ? source.milkdrop.waveform : null"
           :analyser="source.milkdrop.analyser"
           :beat="source.milkdrop.beat"
+          :lyric="source.milkdrop.lyric"
           @too-heavy="source.milkdropTooHeavy"
         />
       </now-playing-backdrop>
@@ -603,6 +605,18 @@ export default {
     rgba(0, 0, 0, var(--photo-scrim)) 0%,
     rgba(0, 0, 0, calc(var(--photo-scrim) * 0.55)) 25%,
     rgba(0, 0, 0, 0) 55%
+  );
+}
+
+/* Over Milkdrop only the corner the title stands in: across the whole width
+ * it took a third of the light from the lower part of the picture, and from
+ * the lyrics a preset draws there. */
+.now-playing--milkdrop:not(.now-playing--landscape) .now-playing__bottom-scrim {
+  background: radial-gradient(
+    ellipse 60% 34% at 0% 100%,
+    rgba(0, 0, 0, 0.75) 0%,
+    rgba(0, 0, 0, 0.5) 50%,
+    rgba(0, 0, 0, 0) 100%
   );
 }
 

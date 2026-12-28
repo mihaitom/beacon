@@ -1725,6 +1725,8 @@ export default {
     switchFixedHint: 'The preset picked below stays on screen.',
     poolHint: 'Picks from the {n} ticked preset. | Picks from the {n} ticked presets.',
     poolEmptyHint: 'Picks from all presets. Tick some below to pick only from those.',
+    lyrics: 'Show lyrics in the picture',
+    lyricsHint: 'Line by line, for songs with synced lyrics and while the lyrics panel is closed.',
     presetsTitle: 'Presets',
     presetsHint:
       'Click a name to show it now. The ticked ones are the pool an automatic change picks from.',
