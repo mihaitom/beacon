@@ -1499,6 +1499,7 @@ export default {
         equalizer: 'Ecualizador',
         quality_limit: 'Límite de calidad',
         browser_unsupported: 'Formato del navegador',
+        browser_seeking: 'Salto exacto',
         device_rejected_stream: 'Rechazado',
         relay_format_limit: 'Convertida para el dispositivo',
         transitions: 'Transiciones',
@@ -1515,6 +1516,8 @@ export default {
           'Un altavoz tiene un ecualizador, por lo que no se puede enviar el archivo tal cual',
         quality_limit: 'La fuente supera el límite de calidad fijado en los ajustes',
         browser_unsupported: 'El navegador no puede reproducir el formato de origen',
+        browser_seeking:
+          'Reempaquetado sin pérdidas, porque Safari no salta con exactitud en este formato',
         device_rejected_stream:
           'El dispositivo rechazó la transmisión original de la emisora, así que Beacon la convierte',
         relay_format_limit:

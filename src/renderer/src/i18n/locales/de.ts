@@ -1517,6 +1517,7 @@ export default {
         equalizer: 'Equalizer',
         quality_limit: 'Qualitätsgrenze',
         browser_unsupported: 'Browser-Format',
+        browser_seeking: 'Genaues Springen',
         device_rejected_stream: 'Gerät abgelehnt',
         relay_format_limit: 'Für das Gerät umgewandelt',
         transitions: 'Übergänge',
@@ -1533,6 +1534,8 @@ export default {
           'Ein Lautsprecher hat einen Equalizer, dadurch ist unverändertes Senden nicht möglich',
         quality_limit: 'Quelle liegt über der in den Einstellungen gewählten Qualitätsgrenze',
         browser_unsupported: 'Quellformat kann vom Browser nicht abgespielt werden',
+        browser_seeking:
+          'Verlustfrei neu verpackt, weil Safari in diesem Format nicht genau springt',
         device_rejected_stream:
           'Das Gerät hat den Stream des Senders abgelehnt, Beacon wandelt ihn deshalb um',
         relay_format_limit:

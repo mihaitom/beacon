@@ -1474,6 +1474,7 @@ export default {
         equalizer: 'Equalizer',
         quality_limit: 'Quality limit',
         browser_unsupported: 'Browser format',
+        browser_seeking: 'Exact seeking',
         device_rejected_stream: 'Device refused',
         relay_format_limit: 'Converted for the device',
         transitions: 'Transitions',
@@ -1489,6 +1490,7 @@ export default {
         equalizer: 'A speaker has an equalizer, which rules out sending the file as-is',
         quality_limit: 'Source is above the quality limit set in Settings',
         browser_unsupported: 'Source format cannot be played by the browser',
+        browser_seeking: 'Repackaged without loss, as Safari does not seek exactly in this format',
         device_rejected_stream:
           "The device refused the station's own stream, so Beacon converts it",
         relay_format_limit:

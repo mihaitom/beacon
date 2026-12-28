@@ -1500,6 +1500,7 @@ export default {
         equalizer: 'Égaliseur',
         quality_limit: 'Limite de qualité',
         browser_unsupported: 'Format navigateur',
+        browser_seeking: 'Saut précis',
         device_rejected_stream: 'Refusé',
         relay_format_limit: 'Convertie pour l’appareil',
         transitions: 'Transitions',
@@ -1515,6 +1516,8 @@ export default {
         equalizer: "Une enceinte a un égaliseur, ce qui empêche d'envoyer le fichier tel quel",
         quality_limit: 'La source dépasse la limite de qualité définie dans les réglages',
         browser_unsupported: 'Le navigateur ne peut pas lire le format source',
+        browser_seeking:
+          'Réemballé sans perte, car Safari ne se positionne pas avec précision dans ce format',
         device_rejected_stream:
           "L'appareil a refusé le flux d'origine de la station, Beacon le convertit donc",
         relay_format_limit:

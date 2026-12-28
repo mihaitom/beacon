@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import {
   BITRATES,
@@ -301,6 +301,47 @@ describe('streamQuality', () => {
           plan({ format: 'm4a', bitRate: null }, { format: 'original', bitrate: 0 }).reasons,
         ).toEqual([])
       })
+    })
+  })
+
+  describe('FLAC on Original, which Safari does not seek in correctly', () => {
+    const original = { format: 'original' as const, bitrate: 0 }
+
+    function browser(vendor: string, touch: boolean) {
+      vi.spyOn(navigator, 'vendor', 'get').mockReturnValue(vendor)
+      vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('maybe')
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: touch && query === '(pointer: coarse)',
+      }))
+    }
+
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('is re-wrapped losslessly on an iPhone', () => {
+      browser('Apple Computer, Inc.', true)
+
+      expect(plan({ format: 'FLAC', bitRate: 900 }, original)).toEqual({
+        quality: { format: 'flac', bitrate: 0 },
+        reasons: ['browser_seeking'],
+      })
+    })
+
+    it('stays untouched on a Mac, where HLS through Web Audio is silent', () => {
+      browser('Apple Computer, Inc.', false)
+
+      expect(plan({ format: 'flac', bitRate: 900 }, original).quality.format).toBe('original')
+    })
+
+    it('stays untouched on an Android phone, which seeks in it correctly', () => {
+      browser('Google Inc.', true)
+
+      expect(plan({ format: 'flac', bitRate: 900 }, original).quality.format).toBe('original')
+    })
+
+    it('leaves a format Safari seeks in correctly alone', () => {
+      browser('Apple Computer, Inc.', true)
+
+      expect(plan({ format: 'mp3', bitRate: 320 }, original).quality.format).toBe('original')
     })
   })
 

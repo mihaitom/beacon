@@ -35,19 +35,24 @@ Read top to bottom; the first row that matches wins.
 | Source                                       | Setting        | Result                      | Told as               |
 | -------------------------------------------- | -------------- | --------------------------- | --------------------- |
 | a format this browser cannot decode          | Original       | re-wrapped as FLAC          | `browser_unsupported` |
+| FLAC, on an iPhone or iPad                   | Original       | re-wrapped as FLAC, in HLS  | `browser_seeking`     |
 | anything else                                | Original       | untouched                   | -                     |
 | a format this browser cannot decode          | any conversion | converted to the chosen one | `browser_unsupported` |
 | lossless (flac, wav, alac, ape, wv, aiff, …) | any conversion | converted to the chosen one | `quality_limit`       |
 | bitrate above the chosen number              | any conversion | converted to the chosen one | `quality_limit`       |
 | everything else                              | any            | untouched                   | -                     |
 
-Three things worth knowing about this table:
+Four things worth knowing about this table:
 
 - **Original is the one setting that converts nothing it does not have to.**
   It reaches for FLAC only where the alternative is silence, and FLAC
   changes the container rather than the audio, so what comes out is still
-  every bit of the original. Anything the browser can decode is handed over
-  untouched.
+  every bit of the original. Anything else the browser can decode is handed
+  over untouched.
+- **FLAC is re-wrapped for iPhones and iPads.** Safari plays the file, but
+  jumps to the wrong place in it and shows the time it was asked for, so
+  lyrics and seek bar run seconds off the sound. In an HLS playlist it lands
+  exactly. Safari on a Mac still gets the file itself.
 - **"Below the limit" is left alone even when the format differs.** MP3 at
   128 with AAC 192 chosen stays MP3: the setting is a ceiling, not a target,
   and re-encoding one lossy format into another only loses.

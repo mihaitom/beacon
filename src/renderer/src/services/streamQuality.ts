@@ -7,6 +7,7 @@
  */
 
 import { accountScopedKey } from '@/services/accountKey'
+import { isCoarsePointer } from '@/services/coarsePointer'
 
 export type StreamFormat = 'original' | 'mp3' | 'aac' | 'opus'
 
@@ -234,7 +235,8 @@ function hidesUndecodableAlac(suffix: string, bitRate: number | null): boolean {
 const LOSSLESS = new Set(['flac', 'wav', 'alac', 'ape', 'wv', 'aiff', 'aif', 'dsf', 'dff'])
 
 /** Why a track is being converted, as a stream-info reason key. */
-export type LocalTranscodeReason = 'quality_limit' | 'browser_unsupported' | 'transitions'
+export type LocalTranscodeReason =
+  'quality_limit' | 'browser_unsupported' | 'browser_seeking' | 'transitions'
 
 export interface LocalStreamPlan {
   /** What to actually request. `original` means the untouched file, even
@@ -248,6 +250,19 @@ export interface LocalStreamPlan {
 const PLAY_ORIGINAL: LocalStreamPlan = {
   quality: { format: 'original', bitrate: 0 },
   reasons: [],
+}
+
+/** Sources Safari plays but does not seek in correctly: it guesses the
+ * place from the bitrate, seek table or not, and its clock then runs seconds
+ * off the sound (docs/investigations/phone-and-browser/safari-seeks-to-the-wrong-place.md). */
+const SAFARI_MISSEEKS = new Set(['flac'])
+
+/** Whether `suffix` has to go out as HLS here to be seekable. iPhone and
+ * iPad only: on a Mac the element runs through Web Audio (webAudioAllowed()
+ * in services/audioEngine.ts), where WebKit plays HLS silently
+ * (https://bugs.webkit.org/show_bug.cgi?id=180696). */
+function needsHlsToSeek(suffix: string | null): boolean {
+  return suffix != null && SAFARI_MISSEEKS.has(suffix) && prefersHls() && isCoarsePointer()
 }
 
 /** What Original asks for when the source cannot be decoded here: FLAC,
@@ -285,8 +300,11 @@ export function plan(
   // chose. The rescue only changes the container (connect's
   // LOSSLESS_FORMAT, routes/local_stream.py).
   if (setting.format === 'original') {
-    if (!undecodable) return PLAY_ORIGINAL
-    return { quality: losslessRescue(), reasons: ['browser_unsupported'] }
+    if (undecodable) return { quality: losslessRescue(), reasons: ['browser_unsupported'] }
+    if (needsHlsToSeek(suffix)) {
+      return { quality: losslessRescue(), reasons: ['browser_seeking'] }
+    }
+    return PLAY_ORIGINAL
   }
 
   const overLimit =

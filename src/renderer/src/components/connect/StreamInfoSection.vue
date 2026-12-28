@@ -346,7 +346,7 @@ export default {
      * keys, weightiest first, translated below. Casting gets them from
      * connect (see the REASON_* constants in core/streamer.py); local
      * playback decides them client-side, since the decision itself is made
-     * there (see plan()). `browser_unsupported` is the one key with no
+     * there (see plan()). `browser_seeking` and `browser_unsupported` have no
      * backend counterpart: a cast device's own format limits are a
      * different question, already covered by `device_limit`. */
     reasonKeys(): string[] {

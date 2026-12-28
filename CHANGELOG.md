@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Security, own library: a lyrics file that links to somewhere outside the music folder is no longer read
 - Every device on your account now shows the same lyrics for a song, and a match you pick by hand stays (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
+- Lyrics and the seek bar no longer run seconds off the music on an iPhone or iPad after jumping within a FLAC song or taking playback back from a speaker (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected
 - Own library: "Remove all" under missing songs and deleting an album only take the songs you were shown
 - Own library: a deleted song no longer comes back after a restart
