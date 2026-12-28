@@ -829,7 +829,8 @@ export default {
         disk: 'La carpeta nueva está en otro disco',
       },
       stays: 'Estos se quedan donde están',
-      duplicateHint: '¿La misma canción dos veces? Ordena primero en Herramientas > Duplicados.',
+      duplicateHint:
+        '¿La misma canción dos veces? Ordena primero en Herramientas > Duplicados. Si suenan distinto, las etiquetas de una están mal: el reconocimiento de canciones, en las herramientas de etiquetas, las muestra.',
       why: {
         missing: 'Falta este valor: {about}',
         taken: 'Allí ya hay otro archivo, o es el sitio de una canción que falta: {path}',
@@ -959,6 +960,7 @@ export default {
       clear: 'Se quitan el título, el artista, el álbum y la portada',
       groups: {
         clear: 'Claras',
+        rival: 'Mismas etiquetas, otro sonido',
         there: 'Repetidas',
         open: 'Por elegir',
         none: 'Sin álbum encontrado',
@@ -3725,6 +3727,13 @@ export default {
       },
     },
     sound: {
+      rival: {
+        hint: 'Dos archivos llevan las etiquetas de la misma canción, pero suenan distinto. Beacon compara su duración con MusicBrainz para saber cuál es el correcto y propone qué es el otro.',
+        theirs: 'Estas etiquetas son de otro archivo:',
+        either: 'Otro archivo tiene las mismas etiquetas. No está claro cuál es el correcto:',
+        alike: 'Casi igual que otro archivo con estas etiquetas, quizá la misma canción dos veces:',
+        right: 'Las etiquetas de este archivo son correctas',
+      },
       retryUnreadable: 'Volver a intentar los ilegibles',
       cut: 'Aquí están los primeros {n} de {of}. Los demás aparecen cuando hayas corregido estos o los hayas quitado de la lista.',
       failure: {

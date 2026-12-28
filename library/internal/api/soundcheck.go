@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/mihaitom/beacon/library/internal/soundcheck"
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
 // Whether songs sound like what their tags say (soundcheck.Job).
@@ -45,6 +46,9 @@ type OtherSong struct {
 	CoverArt    string  `json:"coverArt"` // its album's
 	// What soundChoose was told, absent for nothing.
 	Choice json.RawMessage `json:"choice,omitempty"`
+	// The other file with its tags, absent for one that sounds like another
+	// song.
+	Rival *store.SoundRival `json:"rival,omitempty"`
 }
 
 // WithSoundCheck gives the API the job.

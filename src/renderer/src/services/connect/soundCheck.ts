@@ -22,6 +22,16 @@ export interface SoundCheckStatus {
   unreadable: number
 }
 
+/** The other file with a song's tags, which sounds different. */
+export interface SoundRival {
+  id: string
+  path: string
+  /** The tags are that file's. Otherwise nobody can say whose they are. */
+  sure: boolean
+  /** The two sound nearly the same, and may be one song after all. */
+  alike: boolean
+}
+
 /** A song that sounds like another one than its tags say. */
 export interface OtherSong {
   id: string
@@ -37,6 +47,8 @@ export interface OtherSong {
   coverArt?: string
   /** What chooseForSound() was given last. */
   choice?: unknown
+  /** Absent for one that sounds like another song. */
+  rival?: SoundRival
 }
 
 const PATH = '/own-library/sound-check'

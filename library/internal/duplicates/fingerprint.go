@@ -115,6 +115,24 @@ func (c *Chromaprint) Heard(ctx context.Context, a, b store.DuplicateCandidate) 
 	return editShare(fa, fb) >= minEditShare, nil
 }
 
+// Likeness is how much of the shorter of two songs is found in the longer,
+// from 0 to 1, and negative where one of them has no fingerprint. An error is
+// a file that could not be read just now.
+func (c *Chromaprint) Likeness(ctx context.Context, a, b store.DuplicateCandidate) (float64, error) {
+	fa, err := c.fingerprint(ctx, a)
+	if err != nil {
+		return 0, err
+	}
+	fb, err := c.fingerprint(ctx, b)
+	if err != nil {
+		return 0, err
+	}
+	if min(len(fa), len(fb)) < editWindow {
+		return -1, nil
+	}
+	return editShare(fa, fb), nil
+}
+
 // MatchRemembered is Match for a song whose file is gone: its fingerprint
 // only from what an earlier search kept, none computed, so nothing is
 // tried on a file that is not there.

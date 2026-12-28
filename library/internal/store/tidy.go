@@ -360,7 +360,7 @@ func (s *Store) TidySoundCount(ctx context.Context, since int64) (n TidyCount, u
 	}
 	err = s.db.QueryRowContext(ctx, `SELECT
 		count(*) FILTER (WHERE t.item_id IS NOT NULL AND NOT c.accepted AND NOT `+soundsOther+` AND `+judged+`),
-		count(*) FILTER (WHERE t.item_id IS NULL AND c.verdict = 'same' AND `+judged+`),
+		count(*) FILTER (WHERE t.item_id IS NULL AND c.verdict = 'same' AND `+judged+` AND NOT `+soundsOther+`),
 		count(*) FILTER (WHERE `+soundsOther+`),
 		count(*) FILTER (WHERE c.accepted AND c.verdict = 'other' AND `+judged+`),
 		count(*) FILTER (WHERE `+toHear+`)

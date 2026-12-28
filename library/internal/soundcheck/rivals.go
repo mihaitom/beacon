@@ -1,0 +1,197 @@
+package soundcheck
+
+import (
+	"context"
+	"errors"
+	"math"
+	"reflect"
+	"slices"
+	"sync"
+
+	"github.com/mihaitom/beacon/library/internal/importing"
+	"github.com/mihaitom/beacon/library/internal/store"
+)
+
+// Which of the songs with the tags of one recording has them rightly
+// (store/soundrivals.go). It starts by itself once the songs were heard, and
+// takes no place in the list of tasks: each pair is compared once.
+
+const (
+	// A file is as long as its track but for so many seconds.
+	fits = 3.0
+	// Another one has to fit so much worse, or either could be it.
+	apart = 2.0
+	// So many files that cannot be read in a row, and it is not the files.
+	unreadInARow = 3
+)
+
+// findRivals compares what was not yet, and has the songs listed whose tags
+// are another file's.
+func (j *Job) findRivals(ctx context.Context) {
+	if err := j.compareRivals(ctx); err != nil {
+		if ctx.Err() == nil {
+			j.log.Warn("songs with the same tags are compared later", "err", err)
+		}
+		return
+	}
+	if err := j.settleRivals(ctx); err != nil && ctx.Err() == nil {
+		j.log.Warn("whose the tags of several files are is looked up later", "err", err)
+	}
+}
+
+func (j *Job) compareRivals(ctx context.Context) error {
+	if j.likeness == nil || !j.able() {
+		return nil
+	}
+	pairs, err := j.store.RivalsToCompare(ctx)
+	if err != nil || len(pairs) == 0 {
+		return err
+	}
+	j.log.Info("comparing songs tagged as one recording", "pairs", len(pairs))
+	defer j.forget()
+	var mu sync.Mutex
+	unread := 0
+	var last error
+	for some := range slices.Chunk(pairs, atOnce) {
+		var ids []string
+		for _, p := range some {
+			ids = append(ids, p.Song, p.Other)
+		}
+		songs, err := j.store.CandidatesOf(ctx, ids)
+		if err != nil {
+			return err
+		}
+		byID := map[string]store.DuplicateCandidate{}
+		for _, song := range songs {
+			byID[song.ID] = song
+		}
+		var wg sync.WaitGroup
+		limit := make(chan struct{}, fingerprintsAtOnce)
+		for _, p := range some {
+			a, here := byID[p.Song]
+			b, too := byID[p.Other]
+			if !here || !too {
+				continue
+			}
+			wg.Go(func() {
+				limit <- struct{}{}
+				defer func() { <-limit }()
+				mu.Lock()
+				over := unread >= unreadInARow
+				mu.Unlock()
+				if over || j.hasStarted() || ctx.Err() != nil {
+					return
+				}
+				likeness, err := j.likeness(ctx, a, b)
+				if err == nil {
+					p.Likeness = likeness
+					err = j.store.SaveRivalPair(ctx, p)
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if err != nil {
+					unread++
+					last = err
+				} else {
+					unread = 0
+				}
+			})
+		}
+		wg.Wait()
+		if unread >= unreadInARow {
+			return last
+		}
+		if j.hasStarted() {
+			return errors.New("a check was started")
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
+func (j *Job) hasStarted() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.running
+}
+
+func (j *Job) settleRivals(ctx context.Context) error {
+	groups, err := j.store.Rivals(ctx)
+	if err != nil {
+		return err
+	}
+	if j.settled && reflect.DeepEqual(groups, j.settledFor) {
+		return nil
+	}
+	var asked []importing.TaggedTrack
+	for _, group := range groups {
+		for _, song := range group {
+			asked = append(asked, importing.TaggedTrack{ID: song.ID, Recording: song.Recording, Track: song.Track})
+		}
+	}
+	lengths := map[string]float64{}
+	if j.lengths != nil {
+		for some := range slices.Chunk(asked, importing.MaxSounds) {
+			told, err := j.lengths.Lengths(ctx, some)
+			if err != nil {
+				return err
+			}
+			for id, length := range told {
+				lengths[id] = length
+			}
+		}
+	}
+	var found []store.RivalFound
+	for _, group := range groups {
+		found = append(found, whoseTags(group, lengths)...)
+	}
+	if err := j.store.SaveRivals(ctx, found); err != nil {
+		return err
+	}
+	j.settled, j.settledFor = true, groups
+	return nil
+}
+
+// whoseTags answers which songs of a recording have the tags of another one.
+// It is the file as long as its track that has its own, or the one somebody
+// said so of. Where neither tells, all of them are listed as doubtful.
+func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFound {
+	off := func(song store.Rival) float64 {
+		if length := lengths[song.ID]; length > 0 && song.Duration > 0 {
+			return math.Abs(length - song.Duration)
+		}
+		return math.Inf(1)
+	}
+	byID := map[string]store.Rival{}
+	for _, song := range group {
+		byID[song.ID] = song
+	}
+	isRight := func(song store.Rival) bool {
+		if song.Accepted {
+			return true
+		}
+		if off(song) > fits {
+			return false
+		}
+		return !slices.ContainsFunc(song.Pairs, func(p store.RivalPair) bool {
+			its := off(byID[p.Other])
+			// Of one without a length nobody knows how badly it fits.
+			return byID[p.Other].Accepted || math.IsInf(its, 1) || its <= fits || its < off(song)+apart
+		})
+	}
+	right := map[string]bool{}
+	for _, song := range group {
+		right[song.ID] = isRight(song)
+	}
+	var out []store.RivalFound
+	for _, song := range group {
+		if right[song.ID] {
+			continue
+		}
+		sure := slices.ContainsFunc(song.Pairs, func(p store.RivalPair) bool { return right[p.Other] && p.Differ() })
+		out = append(out, store.RivalFound{ID: song.ID, Recording: song.Recording, Sure: sure})
+	}
+	return out
+}

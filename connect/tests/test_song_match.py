@@ -414,3 +414,49 @@ async def test_a_song_there_under_its_right_name_is_told(musicbrainz):
     found = await song_match.heard(files, sounds, Preferences(), library)
     assert found["a"]["elsewhere"] == there
     assert "elsewhere" not in found["b"]
+
+
+@pytest.mark.parametrize(
+    ("rivals", "seconds", "title", "clear"),
+    [
+        ({"a": True}, 240, "Harbour (Ann remix)", True),
+        # Nobody knows whose the tags are.
+        ({"a": False}, 240, "Harbour (Ann remix)", False),
+        # As long as neither, or a stray under the same sound.
+        ({"a": True}, 246, "Harbour (Ann remix)", False),
+        ({"a": True}, 240, "Lanterns", False),
+    ],
+)
+async def test_a_file_with_the_tags_of_another_one_is_another_version(
+    musicbrainz, rivals, seconds, title, clear
+):
+    remix = recording(2, on(2, seconds=240), title=title)
+    remix["releases"][0]["media"][0]["track"][0]["title"] = title
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1)), remix]}
+    heard = sound((1, "Harbour", "The Piers"), (2, title, "The Piers"))
+    files = [file("a", title="Harbour", seconds=seconds, mb_recording=uid(1))]
+    found = await song_match.heard(files, {"a": heard}, Preferences(), rivals=rivals)
+    assert found["a"]["clear"] is clear
+    offered = {o["title"] for song in found["a"]["songs"] for o in song["options"]}
+    assert ("Harbour" in offered) is not rivals["a"]
+
+
+async def test_two_versions_as_long_as_the_file_are_for_a_listener(musicbrainz):
+    versions = {2: "Harbour (Ann remix)", 3: "Harbour (Ben remix)"}
+    found = [recording(1, on(1))]
+    for n, title in versions.items():
+        found.append(recording(n, on(n, seconds=240), title=title))
+        found[-1]["releases"][0]["media"][0]["track"][0]["title"] = title
+    musicbrainz[1]["recording"] = {"recordings": found}
+    named = {1: "Harbour", **versions}
+    heard = sound(*((n, title, "The Piers") for n, title in named.items()))
+    files = [file("a", title="Harbour", seconds=240, mb_recording=uid(1))]
+    answer = await song_match.heard(files, {"a": heard}, Preferences(), rivals={"a": True})
+    assert not answer["a"]["clear"]
+
+
+async def test_the_length_of_what_the_tags_name(musicbrainz):
+    known = recording(1, on(1, seconds=200)) | {"length": 210_000}
+    musicbrainz[1]["recording"] = {"recordings": [known]}
+    asked = {"on it": (uid(1), uid(101)), "elsewhere": (uid(1), ""), "gone": (uid(2), "")}
+    assert await song_match.lengths(asked) == {"on it": 200, "elsewhere": 210}

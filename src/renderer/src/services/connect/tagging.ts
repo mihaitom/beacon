@@ -567,15 +567,17 @@ export interface FoundSongs {
 }
 
 /** `beside` are other songs with wrong tags: they say nothing about what the
- * library has. */
+ * library has. `rivals` are those of the files whose tags another file has too,
+ * and whether they are surely that one's. */
 export function findSongs(
   files: MatchFile[],
   sounds: HeardSounds,
   beside: string[] = [],
+  rivals: Record<string, boolean> = {},
 ): Promise<FoundSongs> {
   return fetchConnect<FoundSongs>('/own-library/tagging/songs', {
     method: 'POST',
-    body: { files, sounds, beside },
+    body: { files, sounds, beside, rivals },
   })
 }
 

@@ -95,10 +95,10 @@
         </v-btn>
       </div>
       <p
-        v-else-if="shownGroup === 'none'"
+        v-else-if="shownGroup === 'none' || shownGroup === 'rival'"
         class="text-body-medium text-medium-emphasis tag-songs__hint"
       >
-        {{ $t('tagging.single.noneHint') }}
+        {{ $t(shownGroup === 'none' ? 'tagging.single.noneHint' : 'tools.sound.rival.hint') }}
       </p>
       <list-and-detail
         v-if="current"
@@ -270,7 +270,7 @@ const AT_ONCE = 50
 const MOST = 1000
 
 /** In the order they are gone through: what needs no more than a look first. */
-const GROUPS = ['clear', 'there', 'open', 'none'] as const
+const GROUPS = ['clear', 'rival', 'there', 'open', 'none'] as const
 type Group = (typeof GROUPS)[number]
 
 /** Songs that were tagged as one album and are not from it, or with `all`
@@ -455,8 +455,18 @@ export default {
     },
     /** By what was suggested: a song stays where it is when decided. */
     grouped(): Record<Group, TagFile[]> {
-      const groups: Record<Group, TagFile[]> = { clear: [], there: [], open: [], none: [] }
+      const groups: Record<Group, TagFile[]> = {
+        clear: [],
+        rival: [],
+        there: [],
+        open: [],
+        none: [],
+      }
       for (const file of this.files) {
+        if (this.heard[file.id]?.rival) {
+          groups.rival.push(file)
+          continue
+        }
         const { kind } = suggestionFor(this.found[file.id])
         // Among all, one nobody knows is still to be decided (choiceOf).
         const rest = kind === 'keep' && !this.all ? 'none' : 'open'
@@ -471,8 +481,11 @@ export default {
           ? choice.kind === 'song'
           : key === 'none'
             ? choice.kind === 'keep'
-            : isOpen(choice)
-      return GROUPS.filter((key) => key !== 'none' || this.grouped.none.length).map((key) => ({
+            : key === 'rival'
+              ? choice.kind !== 'keep'
+              : isOpen(choice)
+      const always = (key: Group) => key !== 'none' && key !== 'rival'
+      return GROUPS.filter((key) => always(key) || this.grouped[key].length).map((key) => ({
         key,
         count: this.grouped[key].filter(
           ({ id }) => !this.written.includes(id) && waits(key, this.choiceOf(id)),
@@ -815,7 +828,14 @@ export default {
           await this.openNext()
           continue
         }
-        const some = await lookUpSongs(this.unread.slice(0, AT_ONCE), this.all ? this.wrong : [])
+        const next = this.unread.slice(0, AT_ONCE)
+        const rivals = Object.fromEntries(
+          next.flatMap((id) => {
+            const rival = this.heard[id]?.rival
+            return rival ? [[id, rival.sure]] : []
+          }),
+        )
+        const some = await lookUpSongs(next, this.all ? this.wrong : [], rivals)
         for (const { file, sound, found } of some) {
           const { id } = file
           if (sound) this.sounds[id] = sound

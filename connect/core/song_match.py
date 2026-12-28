@@ -10,6 +10,7 @@ chosen for it, as for any album (tag_match.compared).
 import asyncio
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import replace
 from typing import NamedTuple
 
 from core import (
@@ -325,15 +326,50 @@ async def _recordings(ids: list[str]) -> dict[str, dict]:
     return {id: recording for id, recording in kept.items() if recording}
 
 
+async def lengths(songs: Mapping[str, tuple[str, str]]) -> dict[str, float]:
+    """How long the track is that each song's tags name, given as (recording,
+    track of a release): the recording's own length where that has none."""
+    found = await _recordings(mb_release.once([recording for recording, _ in songs.values()]))
+    out = {}
+    for id, (recording, track) in songs.items():
+        if known := found.get(recording):
+            its = {t["id"]: t.get("length") for _, t in _tracks(known)}
+            if length := its.get(track) or known.get("length"):
+                out[id] = length / 1000
+    return out
+
+
+def _without_tagged(file: File, sound: Sound) -> Sound:
+    tagged = mb_ask.mbid(file.mb_recording)
+    return replace(sound, songs=[s for s in sound.songs if mb_ask.mbid(s["id"]) != tagged])
+
+
+def _is_plain_version(file: File, listed: list[dict]) -> bool:
+    """Whether a file with another one's tags is surely this version of the
+    song: as long as it, and no other version is. AcoustID files a remix or a
+    radio edit with the song, so its word alone is not enough here."""
+    if not song_names.same_song(file.title, listed[0]["title"]):
+        return False
+    close = [o for o in listed if o["length"] and abs(o["length"] - file.duration) <= _SAME_CUT]
+    return listed[0] in close and len({_song_key(o) for o in close}) == 1
+
+
 async def heard(
     files: list[File],
     sounds: dict[str, Sound],
     preferences: Preferences,
     library: Shelves | None = None,
+    rivals: Mapping[str, bool] | None = None,
 ) -> dict[str, dict]:
     """For each file AcoustID knows: the songs it may be with the albums each
     is on, whether there is no doubt which song it is (`one`), and whether the
-    first album can be taken unseen too (`clear`)."""
+    first album can be taken unseen too (`clear`). `rivals` are the files whose
+    tags another one has too that sounds different, and whether they are surely
+    that one's: then it is none of what they name."""
+    rivals = rivals or {}
+    sounds = sounds | {
+        f.id: _without_tagged(f, sounds[f.id]) for f in files if rivals.get(f.id) and f.id in sounds
+    }
     maybe = {id: _songs_of(sound) for id, sound in sounds.items()}
     wanted = mb_release.once([id for songs in maybe.values() for *_, ids in songs for id in ids])
     found = await _recordings(wanted)
@@ -357,6 +393,9 @@ async def heard(
             # The right song in another cut is for the user to pick.
             length = songs[0]["options"][0]["length"]
             one = first and not _off(length, file.duration) and bool(_one_song(sounds[file.id]))
+            if file.id in rivals:
+                # Strays under the sound are no doubt here: the title tells them.
+                one = first and rivals[file.id] and _is_plain_version(file, songs[0]["options"])
             clear = one and songs[0]["fits"]
             out[file.id] = {"clear": clear, "one": one, "songs": songs}
             if file.id in elsewhere:

@@ -10,12 +10,25 @@
       <div class="song-detail__names">
         <h2
           class="text-body-large song-detail__title"
-          :class="{ 'song-detail__title--wrong': heard && !written && choice.kind !== 'keep' }"
+          :class="{ 'song-detail__title--wrong': isWrong }"
         >
           <name-and-artist :name="title" :artist="valueText(file.fields.artist)" />
         </h2>
         <p class="text-body-small text-medium-emphasis" :title="file.path">{{ about }}</p>
-        <p v-if="heard && !written" class="text-body-medium">
+        <template v-if="heard?.rival && !written">
+          <p class="text-body-medium">
+            <span class="song-detail__sounds">{{ $t(`tools.sound.rival.${rivalry}`) }}</span>
+          </p>
+          <p class="text-body-small text-medium-emphasis song-detail__rival">
+            <listen-button
+              :song-id="heard.rival.id"
+              :name="heard.rival.path"
+              :load="() => songToHear(heard!.rival!.id)"
+            />
+            {{ heard.rival.path }}
+          </p>
+        </template>
+        <p v-else-if="heard && !written" class="text-body-medium">
           <span class="song-detail__sounds">{{ $t('tools.sound.sounds') }}</span>
           {{ [heard.heardArtist, heard.heardTitle].filter(Boolean).join(' - ') }}
         </p>
@@ -199,7 +212,7 @@ import {
   type TagFile,
 } from '@/services/connect/tagging'
 import type { OtherSong } from '@/services/connect/soundCheck'
-import { songsToHear } from '@/services/library/listening'
+import { songsToHear, songToHear } from '@/services/library/listening'
 import { withRightTags, type SongChoice } from '@/services/library/songAssigning'
 import { formatDuration } from '@/services/library/songFormat'
 import { fileName, valueText } from '@/services/library/tagEditing'
@@ -273,6 +286,16 @@ export default {
     title(): string {
       return valueText(this.file.fields.title) || fileName(this.file.path)
     },
+    /** Whose tags are another file's only maybe, may be right. */
+    isWrong(): boolean {
+      const { heard } = this
+      if (!heard || this.written || this.choice.kind === 'keep') return false
+      return heard.rival?.sure ?? true
+    },
+    rivalry(): 'theirs' | 'alike' | 'either' {
+      const { rival } = this.heard ?? {}
+      return rival?.sure ? 'theirs' : rival?.alike ? 'alike' : 'either'
+    },
     about(): string {
       const { file } = this
       return [formatDuration(file.duration || null), fileName(file.path)]
@@ -328,6 +351,7 @@ export default {
       const { kind } = this.choice
       if (kind === 'clear') return this.$t('tagging.single.clear')
       if (kind !== 'keep') return ''
+      if (this.heard?.rival) return this.$t('tools.sound.rival.right')
       return this.$t(this.beside ? 'tools.sound.accept' : 'tagging.single.keep')
     },
     exceptions(): Exception[] {
@@ -336,7 +360,9 @@ export default {
       const all: (Exception & { fits: boolean })[] = [
         {
           fits: this.choice.kind !== 'keep',
-          text: this.$t(`tagging.single.${this.beside ? 'tagsRight' : 'toKeep'}`),
+          text: this.heard?.rival
+            ? this.$t('tools.sound.rival.right')
+            : this.$t(`tagging.single.${this.beside ? 'tagsRight' : 'toKeep'}`),
           icon: 'mdi-check',
           run: settle('keep'),
         },
@@ -370,6 +396,7 @@ export default {
   },
   methods: {
     songsToHear,
+    songToHear,
     valueText,
     keyOf({ release, track }: SongOption): string {
       return `${release}/${track}`
@@ -460,6 +487,12 @@ export default {
 
 .song-detail__sounds {
   color: rgb(var(--v-theme-primary));
+}
+
+.song-detail__rival {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .song-detail__to-album {

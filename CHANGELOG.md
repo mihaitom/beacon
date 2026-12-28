@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - **Edit tags in Beacon's own library**, by hand or from MusicBrainz, for one song or thousands of albums. Every change can be undone for 30 days
   - Tools > Tags & files leads you through a whole collection step by step
-  - Finds songs that are not what their tags say, by their sound
+  - Finds songs that are not what their tags say, by their sound, also where two different recordings have the same tags
   - Uses Deezer and the iTunes Store for new releases MusicBrainz does not have yet
   - Moves scattered songs to the albums they belong on, and renames files to match their tags
 - **Import new albums into Beacon's own library.** Beacon tags and names what arrives in a folder mounted at `/import`, and adds it once you confirm

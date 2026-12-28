@@ -151,6 +151,9 @@ class SongsRequest(BaseModel):
     files: Files
     sounds: Sounds
     beside: Beside
+    # Those of the files whose tags another one has too, and whether they are
+    # surely that one's (song_match.heard).
+    rivals: dict[SongId, bool] = Field(default_factory=dict, max_length=_MAX_FILES)
 
 
 class SongSearch(BaseModel):
@@ -386,7 +389,7 @@ async def songs(
     try:
         files, sounds = _files(req.files), _sounds(req.sounds)
         shelves = _shelves(session, mb_release.once([f.id for f in files] + req.beside))
-        found = await song_match.heard(files, sounds, preferences, shelves)
+        found = await song_match.heard(files, sounds, preferences, shelves, req.rivals)
     except mb_ask.Unavailable as e:
         raise _refusal(e) from e
     return {"songs": found}

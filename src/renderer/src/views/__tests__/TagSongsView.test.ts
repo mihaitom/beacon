@@ -496,6 +496,33 @@ describe('TagSongsView', () => {
     })
   })
 
+  it('has a group for files with the tags of another one, and says which that is', async () => {
+    const rival = { id: 'x', path: 'F/x.mp3', sure: true, alike: false }
+    vi.mocked(listOtherSongs).mockResolvedValue([
+      { id: 'a', rival },
+      { id: 'b', rival: { ...rival, sure: false } },
+      { id: 'c' },
+    ] as OtherSong[])
+    await open('', true)
+    expect(vi.mocked(findSongs).mock.calls[0]![3]).toEqual({ a: true, b: false })
+    await wrapper
+      .findAll('.v-chip')
+      .find((chip) => chip.text().includes(t('tagging.single.groups.rival')))!
+      .trigger('click')
+    await flushPromises()
+    expect(wrapper.findAllComponents(SongAssignRow).map((r) => r.props('file').id)).toEqual([
+      'a',
+      'b',
+    ])
+    await show(0)
+    expect(detail().text()).toContain(t('tools.sound.rival.theirs'))
+    expect(detail().text()).toContain('F/x.mp3')
+    await show(1)
+    expect(detail().text()).toContain(t('tools.sound.rival.either'))
+    // Its tags may be right, so they are not struck out.
+    expect(detail().find('.song-detail__title--wrong').exists()).toBe(false)
+  })
+
   describe('about every song that sounds like another one', () => {
     const copy = (id: string, change: Partial<SongFile> = {}): SongFile => ({
       id,

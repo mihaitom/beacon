@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -61,6 +62,10 @@ func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]S
 	if len(sounds)+len(recordings) == 0 {
 		return out, nil
 	}
+	others, err := s.otherSounds(ctx, slices.Collect(maps.Keys(asked)))
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album, s.path, s.duration, lower(s.mbz_recording_id),
 			coalesce(`+soundsOther+`, 0), coalesce(c.verdict = 'same' AND `+judged+`, 0),
 			CASE WHEN h.sure AND abs(h.duration - s.duration) < 1 THEN h.acoustid ELSE '' END, coalesce(h.songs, '')
@@ -95,10 +100,40 @@ func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]S
 			same = append(append(same, sounds[sound]...), mostlyHeard(heard, recordings)...)
 		}
 		for _, song := range same {
+			if others[song.ID][there.ID] || (sound != "" && others[song.ID][sound]) {
+				continue
+			}
 			if song.ID != there.ID && math.Abs(song.Duration-duration) <= sameLength && !slices.Contains(out[song.ID], there) {
 				out[song.ID] = append(out[song.ID], there)
 			}
 		}
+	}
+	return out, rows.Err()
+}
+
+// otherSounds are the files compared with songs and found to be another
+// recording, by the songs' ids: each by its own and by what it sounds as. Both
+// may be filed under the recordings of one song.
+func (s *Store) otherSounds(ctx context.Context, songs []string) (map[string]map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `WITH asked AS (SELECT value AS id FROM json_each(?))
+		SELECT song_id, other_id, other_acoustid FROM sound_rival JOIN asked ON id = song_id WHERE likeness >= 0 AND likeness < ?
+		UNION ALL
+		SELECT other_id, song_id, acoustid FROM sound_rival JOIN asked ON id = other_id WHERE likeness >= 0 AND likeness < ?`,
+		jsonList(songs), rivalsUnder, rivalsUnder)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]bool{}
+	for rows.Next() {
+		var song, other, sound string
+		if err := rows.Scan(&song, &other, &sound); err != nil {
+			return nil, err
+		}
+		if out[song] == nil {
+			out[song] = map[string]bool{}
+		}
+		out[song][other], out[song][sound] = true, true
 	}
 	return out, rows.Err()
 }

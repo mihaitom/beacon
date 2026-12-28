@@ -68,7 +68,7 @@ func (s *Store) SoundsAsTagged(ctx context.Context, songs []string) (map[string]
 	return s.sounds(ctx, `SELECT s.id, h.acoustid, h.sure, h.songs FROM song_sound h JOIN song s ON s.id = h.song_id
 		JOIN sound_check c ON c.song_id = s.id
 		WHERE s.id IN (SELECT value FROM json_each(?)) AND abs(h.duration - s.duration) < 1
-			AND h.sure AND c.verdict = 'same' AND `+judged, songs)
+			AND h.sure AND c.verdict = 'same' AND `+judged+` AND NOT `+soundsOther, songs)
 }
 
 func (s *Store) sounds(ctx context.Context, query string, songs []string) (map[string]Sound, error) {

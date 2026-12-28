@@ -84,12 +84,16 @@ type Job struct {
 	store    *store.Store
 	listener importing.Listener // nil without connect
 	judges   importing.Judge    // nil without connect
+	lengths  importing.Lengths  // nil without connect
 	log      *slog.Logger
 
 	fingerprint func(ctx context.Context, path string) (string, error)
 	able        func() bool // to make fingerprints
-	reachable   func(root string) bool
-	patience    time.Duration
+	// likeness is Chromaprint.Likeness, and forget drops what it kept for it.
+	likeness  func(ctx context.Context, a, b store.DuplicateCandidate) (float64, error)
+	forget    func()
+	reachable func(root string) bool
+	patience  time.Duration
 
 	mu        sync.Mutex // also over what is recorded of running
 	running   bool
@@ -109,14 +113,20 @@ type Job struct {
 	judging sync.Mutex // one at a time gives songs tagged anew their verdict
 	// judgeNext is when connect is asked again after it did not answer.
 	judgeNext time.Time
+	// The rivals the listed ones were found among, for Run alone.
+	settled    bool
+	settledFor [][]store.Rival
 }
 
 // New is a job that does nothing until Run.
 func New(s *store.Store, matcher importing.Matcher, log *slog.Logger) *Job {
 	listener, _ := matcher.(importing.Listener)
 	judges, _ := matcher.(importing.Judge)
-	return &Job{store: s, listener: listener, judges: judges, log: log, wake: make(chan struct{}, 1),
+	lengths, _ := matcher.(importing.Lengths)
+	prints := &duplicates.Chromaprint{FFmpeg: loudness.FFmpeg(), Log: log}
+	return &Job{store: s, listener: listener, judges: judges, lengths: lengths, log: log, wake: make(chan struct{}, 1),
 		waiting: map[string]bool{}, patience: time.Minute, reachable: ondisk.Reachable,
+		likeness: prints.Likeness, forget: func() { prints.Keep(nil) },
 		able: func() bool { return duplicates.CanFingerprint(loudness.FFmpeg()) },
 		fingerprint: func(ctx context.Context, path string) (string, error) {
 			return duplicates.LookupFingerprint(ctx, loudness.FFmpeg(), path)
@@ -264,6 +274,7 @@ func (j *Job) Run(ctx context.Context) {
 			continue
 		}
 		j.settleAll(ctx)
+		j.findRivals(ctx)
 		select {
 		case <-ctx.Done():
 			return

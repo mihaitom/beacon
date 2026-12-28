@@ -829,7 +829,8 @@ export default {
         disk: 'La nuova cartella è su un altro disco',
       },
       stays: 'Questi restano dove sono',
-      duplicateHint: 'Lo stesso brano due volte? Prima fai ordine in Strumenti > Duplicati.',
+      duplicateHint:
+        'Lo stesso brano due volte? Prima fai ordine in Strumenti > Duplicati. Se suonano diversi, i tag di uno sono sbagliati: il riconoscimento dei brani, negli strumenti per i tag, li elenca.',
       why: {
         missing: 'Manca questo valore: {about}',
         taken: 'Lì c’è già un altro file, o è il posto di un brano mancante: {path}',
@@ -954,6 +955,7 @@ export default {
       clear: 'Titolo, artista, album e copertina vengono rimossi',
       groups: {
         clear: 'Chiari',
+        rival: 'Stessi tag, altro suono',
         there: 'Più copie',
         open: 'Da scegliere',
         none: 'Nessun album trovato',
@@ -3711,6 +3713,13 @@ export default {
       },
     },
     sound: {
+      rival: {
+        hint: 'Due file hanno i tag dello stesso brano, ma suonano diversi. Beacon confronta la durata con MusicBrainz per capire quale è giusto e propone che cosa è l’altro.',
+        theirs: 'Questi tag sono di un altro file:',
+        either: 'Un altro file ha gli stessi tag. Non è chiaro quale sia giusto:',
+        alike: 'Quasi uguale a un altro file con questi tag, forse lo stesso brano due volte:',
+        right: 'I tag di questo file sono giusti',
+      },
       retryUnreadable: 'Riprova quelli non leggibili',
       cut: 'Qui ci sono i primi {n} di {of}. Gli altri seguono quando avrai corretto questi o li avrai tolti dall’elenco.',
       failure: {

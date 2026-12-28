@@ -817,7 +817,8 @@ export default {
         disk: 'The new folder is on another disk',
       },
       stays: 'These stay where they are',
-      duplicateHint: 'The same song twice? Tidy up under Tools > Duplicates first.',
+      duplicateHint:
+        'The same song twice? Tidy up under Tools > Duplicates first. If they sound different, the tags of one are wrong: Tools > Tags & files > Recognize songs lists those.',
       why: {
         missing: 'No value for: {about}',
         taken: 'Another file is there already, or a missing song: {path}',
@@ -941,6 +942,7 @@ export default {
       clear: 'Title, artist, album and cover are removed',
       groups: {
         clear: 'Clear',
+        rival: 'Same tags, other sound',
         there: 'There more than once',
         open: 'Please choose',
         none: 'No album found',
@@ -3666,6 +3668,13 @@ export default {
       },
     },
     sound: {
+      rival: {
+        hint: 'Two files name the same song in their tags, and sound different. Beacon compares their lengths with MusicBrainz to tell which one is right, and suggests what the other one is.',
+        theirs: 'These tags belong to another file:',
+        either: 'Another file has the same tags. Which one is right is not clear:',
+        alike: 'Nearly the same as another file with these tags, maybe the same song twice:',
+        right: 'The tags of this file are right',
+      },
       retryUnreadable: 'Try the unreadable ones again',
       cut: 'The first {n} of {of} are listed. The others follow once you have put these right or taken them off the list.',
       failure: {

@@ -827,7 +827,8 @@ export default {
         disk: 'Le nouveau dossier est sur un autre disque',
       },
       stays: 'Ceux-ci restent où ils sont',
-      duplicateHint: 'Le même morceau en double ? Faites d’abord le tri dans Outils > Doublons.',
+      duplicateHint:
+        'Le même morceau en double ? Faites d’abord le tri dans Outils > Doublons. S’ils sonnent différemment, les tags de l’un sont faux : la reconnaissance des morceaux, dans les outils de tags, les affiche.',
       why: {
         missing: 'Cette valeur manque : {about}',
         taken: 'Un autre fichier s’y trouve déjà, ou c’est la place d’un morceau manquant : {path}',
@@ -955,6 +956,7 @@ export default {
       clear: 'Le titre, l’artiste, l’album et la pochette sont supprimés',
       groups: {
         clear: 'Sans doute',
+        rival: 'Mêmes tags, autre son',
         there: 'En plusieurs exemplaires',
         open: 'À choisir',
         none: 'Aucun album trouvé',
@@ -3736,6 +3738,14 @@ export default {
       },
     },
     sound: {
+      rival: {
+        hint: 'Deux fichiers portent les tags du même morceau, mais sonnent différemment. Beacon compare leur durée avec MusicBrainz pour trouver le bon, et propose ce qu’est l’autre.',
+        theirs: 'Ces tags sont ceux d’un autre fichier :',
+        either: 'Un autre fichier a les mêmes tags. On ne sait pas lequel est le bon :',
+        alike:
+          'Presque identique à un autre fichier avec ces tags, peut-être le même morceau en double :',
+        right: 'Les tags de ce fichier sont corrects',
+      },
       retryUnreadable: 'Réessayer les illisibles',
       cut: 'Voici les {n} premiers sur {of}. Les autres suivent une fois ceux-ci corrigés ou retirés de la liste.',
       failure: {

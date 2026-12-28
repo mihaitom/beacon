@@ -130,9 +130,10 @@ Empty the tags only if they are surely wrong and you do not know the song. If on
 
 ## Hundreds of songs sound like another one. Do I have to go through them all?
 
-No. Beacon looks all of them up at once and sorts them into three groups:
+No. Beacon looks all of them up at once and sorts them into groups:
 
 - **Clear:** song and album are chosen already. Look over the list and save them together.
+- **Same tags, other sound:** two files name the same song and sound different, for example the album version and a remix. The file as long as MusicBrainz says keeps its tags, and only the other one is listed, with a suggestion where there is one. If the lengths do not tell which is right, both are listed and nothing is chosen for you: play both, and pick the right version or say that the tags are right. Beacon compares such files by itself once the library was checked by sound, which can take a few minutes.
 - **There more than once:** the song is in your library in several files, whether their tags are right or not. Beacon shows the quality of each and what is known of its tags: heard to be right, not confirmed by sound, or wrong. Click the file that should stay, or keep the best one of all songs with one button. When you save, the file you keep gets the right tags and the others go to the trash for 30 days, from where you can put them back. Their favourites, ratings, playlist places and plays move to the one you keep. If none of the files is sure to have the right tags, choose the album as well. If some accounts cannot see the best file, the files differ in length by more than three seconds, or the album is not clear, the button leaves that song for you to decide. Under "None of these" you can also keep all files and give the one with the wrong tags another album. A song that would complete an album you have is under "Clear" instead, unless there are more files of it with wrong tags.
 - **Please choose:** these need you. Once you have picked an album, Beacon goes on to the next song. Where nothing offered is right, "None of these" has the ways out: search for another song, empty the tags, or say that AcoustID is wrong and the tags are right, which takes the song off the list for good.
 

@@ -841,7 +841,8 @@ export default {
         disk: 'Der neue Ordner liegt auf einem anderen Datenträger',
       },
       stays: 'Diese bleiben, wo sie sind',
-      duplicateHint: 'Gleicher Song doppelt? Räum erst unter Werkzeuge > Duplikate auf.',
+      duplicateHint:
+        'Gleicher Song doppelt? Räum erst unter Werkzeuge > Duplikate auf. Klingen sie verschieden, sind die Tags bei einem falsch: Werkzeuge > Tags & Dateien > Songs erkennen listet sie auf.',
       why: {
         missing: 'Dieser Wert fehlt: {about}',
         taken:
@@ -973,6 +974,7 @@ export default {
       clear: 'Titel, Künstler, Album und Cover werden entfernt',
       groups: {
         clear: 'Eindeutig',
+        rival: 'Gleiche Tags, anderer Klang',
         there: 'Mehrfach da',
         open: 'Bitte wählen',
         none: 'Kein Album gefunden',
@@ -3735,6 +3737,14 @@ export default {
       },
     },
     sound: {
+      rival: {
+        hint: 'Zwei Dateien nennen in ihren Tags denselben Song, klingen aber verschieden. Beacon vergleicht ihre Länge mit MusicBrainz, um die richtige zu finden, und schlägt vor, was die andere ist.',
+        theirs: 'Diese Tags gehören zu einer anderen Datei:',
+        either: 'Eine andere Datei hat dieselben Tags. Welche stimmt, ist unklar:',
+        alike:
+          'Fast gleich wie eine andere Datei mit diesen Tags, vielleicht derselbe Song doppelt:',
+        right: 'Die Tags dieser Datei stimmen',
+      },
       retryUnreadable: 'Nicht lesbare noch einmal versuchen',
       cut: 'Hier stehen die ersten {n} von {of}. Die übrigen folgen, sobald du diese berichtigt oder von der Liste genommen hast.',
       failure: {

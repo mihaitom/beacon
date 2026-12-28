@@ -353,9 +353,11 @@ export default {
             name: song.title,
             artist: song.artist,
             line: song.album,
-            state: this.$t('tools.steps.sound.heard', {
-              song: [song.heardTitle, song.heardArtist].filter(Boolean).join(' - '),
-            }),
+            state: song.rival
+              ? this.$t('tagging.single.groups.rival')
+              : this.$t('tools.steps.sound.heard', {
+                  song: [song.heardTitle, song.heardArtist].filter(Boolean).join(' - '),
+                }),
             coverArt: song.coverArt ?? '',
             hears: song.id,
             load: () => songToHear(song.id),

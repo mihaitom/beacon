@@ -3,6 +3,7 @@
   POST /library-import/match    the release an album's files likely are
   POST /library-import/listen   what AcoustID knows songs of the library as
   POST /library-import/judge    whether songs heard before are what their tags say
+  POST /library-import/lengths  how long the tracks are that songs' tags name
   POST /library-import/cover    a release's cover, as the picture itself
   POST /library-import/has-cover  whether there is one where the release has none
 
@@ -24,6 +25,7 @@ from core import (
     media_login,
     shop_match,
     shop_releases,
+    song_match,
     song_sound,
     tag_match,
 )
@@ -83,6 +85,16 @@ class KnownSong(BaseModel):
 
 class JudgeRequest(BaseModel):
     songs: list[KnownSong] = Field(min_length=1, max_length=_MAX_SOUNDS)
+
+
+class TaggedTrack(BaseModel):
+    id: SongId
+    recording: Text = ""
+    track: Text = ""
+
+
+class LengthsRequest(BaseModel):
+    songs: list[TaggedTrack] = Field(min_length=1, max_length=_MAX_SOUNDS)
 
 
 class Uncovered(BaseModel):
@@ -173,6 +185,18 @@ def judge(req: JudgeRequest, x_library_token: str | None = Header(default=None))
     check_library_token(x_library_token)
     sounds = _sounds({song.id: song.sound for song in req.songs})
     return {"tagged": {song.id: _tagged(song, sounds[song.id]) for song in req.songs if song.title}}
+
+
+@router.post("/lengths")
+async def lengths(req: LengthsRequest, x_library_token: str | None = Header(default=None)) -> dict:
+    check_library_token(x_library_token)
+    asked = {
+        s.id: (id, mb_ask.mbid(s.track)) for s in req.songs if (id := mb_ask.mbid(s.recording))
+    }
+    try:
+        return {"lengths": await song_match.lengths(asked)}
+    except mb_ask.Unavailable as e:
+        raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
 
 
 @router.post("/has-cover")

@@ -15,6 +15,7 @@ from core import (
     media_login,
     recommendations,
     recording_cache,
+    song_match,
     song_sound,
     tag_match,
 )
@@ -49,7 +50,7 @@ def sent(files):
     ]
 
 
-@pytest.mark.parametrize("path", ["match", "listen", "judge", "cover", "has-cover"])
+@pytest.mark.parametrize("path", ["match", "listen", "judge", "lengths", "cover", "has-cover"])
 def test_only_for_the_library(client, library, path):
     body = {"files": [{"id": "s1"}], "songs": [{"id": "s1"}], "release": RELEASE}
     assert client.post(f"/library-import/{path}", json=body).status_code == 401
@@ -791,3 +792,21 @@ def test_the_route_asks_about_the_editions_there(client, library, monkeypatch):
         {"match": None, "shopsAway": False},
         [([BARE], ["s1"], True)],
     )
+
+
+def test_the_library_learns_how_long_a_track_is(client, library, monkeypatch):
+    async def lengths(songs):
+        assert songs == {"s1": (RELEASE, "")}
+        return {"s1": 200.5}
+
+    monkeypatch.setattr(song_match, "lengths", lengths)
+    songs = [{"id": "s1", "recording": RELEASE, "track": "no id"}, {"id": "s2"}]
+    answer = client.post("/library-import/lengths", json={"songs": songs}, headers=HEADERS)
+    assert answer.json() == {"lengths": {"s1": 200.5}}
+
+    async def away(songs):
+        raise mb_ask.Unavailable("away")
+
+    monkeypatch.setattr(song_match, "lengths", away)
+    answer = client.post("/library-import/lengths", json={"songs": songs}, headers=HEADERS)
+    assert answer.status_code == 503

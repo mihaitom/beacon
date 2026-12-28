@@ -50,9 +50,9 @@ const judged = `(c.title = s.title AND c.artist = s.artist AND c.artists = s.art
 	AND c.recording = s.mbz_recording_id AND abs(c.duration - s.duration) < 1
 	AND (c.verdict <> 'unreadable' OR (c.mtime = s.mtime AND c.size = s.size)))`
 
-// soundsOther: the song s sounds like another one, and nobody has said that its
-// tags are right.
-const soundsOther = `(c.verdict = 'other' AND NOT c.accepted AND ` + judged + `)`
+// soundsOther: the song s sounds like another one, or has the tags of another
+// file, and nobody has said that they are right.
+const soundsOther = `((c.verdict = 'other' AND NOT c.accepted AND ` + judged + `) OR ` + hasRival + `)`
 
 // SongsToHear are the songs without a verdict on what they are now, those of
 // a folder together.
@@ -280,13 +280,17 @@ type OtherSong struct {
 	HeardArtist string
 	CoverArt    string // its album's
 	Choice      json.RawMessage
+	Rival       *SoundRival // nil for one that sounds like another song
 }
 
 // OtherSongs lists those not accepted, the songs of an album together, up to
 // limit.
 func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album_id, s.album, s.path, s.duration,
-		c.heard_title, c.heard_artist, coalesce(al.cover_version, ''), c.choice
+		c.heard_title, c.heard_artist, coalesce(al.cover_version, ''), c.choice,
+		CASE WHEN `+hasRival+` THEN (SELECT json_object('id', o.id, 'path', o.path,
+			'sure', json(iif(c.rival_sure, 'true', 'false')), 'alike', json(iif(r.likeness >= 0.2, 'true', 'false')))
+			`+rivalOf+` ORDER BY r.likeness >= 0.2, o.path LIMIT 1) ELSE '' END
 		FROM sound_check c JOIN song s ON s.id = c.song_id LEFT JOIN album al ON al.id = s.album_id
 		WHERE s.missing = 0 AND `+soundsOther+`
 		ORDER BY s.album_artist COLLATE NOCASE, s.album COLLATE NOCASE, s.album_id, s.disc, s.track, s.path LIMIT ?`, limit)
@@ -297,14 +301,19 @@ func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) 
 	out := []OtherSong{}
 	for rows.Next() {
 		var o OtherSong
-		var version, choice string
+		var version, choice, rival string
 		if err := rows.Scan(&o.ID, &o.Title, &o.Artist, &o.AlbumID, &o.Album, &o.Path, &o.Duration,
-			&o.HeardTitle, &o.HeardArtist, &version, &choice); err != nil {
+			&o.HeardTitle, &o.HeardArtist, &version, &choice, &rival); err != nil {
 			return nil, err
 		}
 		o.CoverArt = albumCoverID(o.AlbumID, version)
 		if choice != "" {
 			o.Choice = json.RawMessage(choice)
+		}
+		if rival != "" {
+			if err := json.Unmarshal([]byte(rival), &o.Rival); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, o)
 	}

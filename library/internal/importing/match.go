@@ -193,6 +193,21 @@ type Judge interface {
 	Judge(ctx context.Context, songs []HeardSong) (map[string]string, error)
 }
 
+// TaggedTrack is what a song's tags name: a recording, and where it is on a
+// release.
+type TaggedTrack struct {
+	ID        string `json:"id"`
+	Recording string `json:"recording"`
+	Track     string `json:"track"`
+}
+
+// Lengths tells how long the tracks are, in seconds, by the songs' ids:
+// without those MusicBrainz has no length of. It takes MaxSounds songs at
+// once.
+type Lengths interface {
+	Lengths(ctx context.Context, songs []TaggedTrack) (map[string]float64, error)
+}
+
 // Matcher asks MusicBrainz and the cover archives.
 type Matcher interface {
 	// Match is nil for an album nobody asked has; an error says nothing about
@@ -529,10 +544,11 @@ type Connect struct {
 
 // The routes connect answers with.
 const (
-	MatchPath  = "/library-import/match"
-	ListenPath = "/library-import/listen"
-	JudgePath  = "/library-import/judge"
-	CoverPath  = "/library-import/cover"
+	MatchPath   = "/library-import/match"
+	ListenPath  = "/library-import/listen"
+	JudgePath   = "/library-import/judge"
+	LengthsPath = "/library-import/lengths"
+	CoverPath   = "/library-import/cover"
 	// HasCoverPath only says whether there is one.
 	HasCoverPath = "/library-import/has-cover"
 )
@@ -592,6 +608,14 @@ func (c *Connect) Judge(ctx context.Context, songs []HeardSong) (map[string]stri
 	}
 	err := c.Ask(ctx, JudgePath, map[string]any{"songs": songs}, &answer)
 	return answer.Tagged, err
+}
+
+func (c *Connect) Lengths(ctx context.Context, songs []TaggedTrack) (map[string]float64, error) {
+	var answer struct {
+		Lengths map[string]float64 `json:"lengths"`
+	}
+	err := c.Ask(ctx, LengthsPath, map[string]any{"songs": songs}, &answer)
+	return answer.Lengths, err
 }
 
 func (c *Connect) Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error) {

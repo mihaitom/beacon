@@ -644,6 +644,31 @@ MusicBrainz, so it is not part of measuring and nothing has to wait for it.
   with right tags written differently ("A presents B", "A vs. B", medleys).
   Those are told apart since; of 150 others, 2 were listed.
 
+### Two sounds with the tags of one recording
+
+Built 2026-12-28 (`store/soundrivals.go`, `soundcheck/rivals.go`). AcoustID files
+a remix or a radio edit under the recording of the song too, so each of two
+different files counted as what its tags say. It showed as files that could not
+be renamed, as another one had their place, and that were no duplicates either.
+
+- In a library of 35,000 songs 317 recordings were the tags of more than one
+  sound. Of 81 such pairs 66 had less than a fifth of their fingerprints in
+  common, 13 between that and 80 %, and two were the same.
+- Only pairs AcoustID has under two ids are compared, by the whole fingerprint,
+  as the search for duplicates does. Each once (`sound_rival`), in the background
+  after a check and every five minutes, and never while a check runs.
+- Whose the tags are is told by the length of the track they name: within 3
+  seconds, and the other one further off. That decided 222 of the 317. Otherwise
+  all are listed as doubtful. "The tags are right" decides it too.
+- Those between a fifth and 80 % are listed only as the same track of the same
+  release, and always as doubtful: elsewhere it is likely another mastering.
+- The suggestion leaves the tagged recording out (`song_match.heard`, `rivals`).
+  It is chosen beforehand only where the title is the same song, the length is
+  within 3 seconds and no other version is as long. In the sample that was 12 of
+  43; the others get their options, or a search by name.
+- The other file never counts as "already there", as it would be suggested for
+  the trash.
+
 ### All of them at once
 
 Built 2026-12-26: `TagSongsView.vue` with `all` (`/tools/tags/sound`), as 832
