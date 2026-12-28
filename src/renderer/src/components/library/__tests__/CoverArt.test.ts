@@ -740,6 +740,32 @@ describe('CoverArt', () => {
     expect(hasImage(wrapper)).toBe(true)
   })
 
+  it('keeps its picture on screen while a larger copy of it is fetched', async () => {
+    const wrapper = await scrollIntoRest(mountCover({ size: 156 }))
+    requests[0]!.succeed()
+    await flush()
+
+    await wrapper.setProps({ size: 164 })
+    await flush()
+
+    expect(requests[1]).toMatchObject({ id: 'cover-1', size: 320 })
+    expect(hasImage(wrapper)).toBe(true)
+    requests[1]!.succeed()
+    await flush()
+    expect(wrapper.findComponent({ name: 'VImg' }).props('src')).toBe('blob:cover-2')
+  })
+
+  it('drops its picture at once when the cover becomes another one', async () => {
+    const wrapper = await scrollIntoRest(mountCover())
+    requests[0]!.succeed()
+    await flush()
+
+    await wrapper.setProps({ coverArtId: 'cover-2' })
+    await flush()
+
+    expect(hasImage(wrapper)).toBe(false)
+  })
+
   it('does not orphan a still-queued load when candidates change before it ever starts', async () => {
     for (let i = 0; i < MAX; i++) await scrollIntoRest(mountCover())
     // The (MAX+1)th has no slot yet - still sitting in `waiting`.

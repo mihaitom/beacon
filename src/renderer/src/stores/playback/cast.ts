@@ -150,7 +150,11 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
     // cleared again and simply stayed on the player bar.
     this.leaveRadio()
 
-    await this.adoptCastPreview(status)
+    // Awaited only where there is a preview: applyCastStatus() has just
+    // taken over the new song's position, and an await before its index
+    // lets the app render the old song at 0:00 - Now Playing then took the
+    // next song's card down and built it, cover included, anew.
+    if (status.preview || this.preview) await this.adoptCastPreview(status)
     await this.adoptCastQueue(status)
   },
 
@@ -202,6 +206,14 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
       this.currentIndex = status.current_song_index
       void this.maybeAutoplay()
       return
+    }
+
+    // The song itself may already be known where only the rest of the queue
+    // changed (connect topping it up as a song begins): moved on to at once,
+    // for the same reason as in reconcileFromStatus().
+    const index = status.current_song_index
+    if (this.queue[index] && this.queue[index].id === remoteQueueIds[index]) {
+      this.currentIndex = index
     }
 
     const key = `${remoteQueueIds.join(',')}|${remoteOriginalIds.join(',')}`

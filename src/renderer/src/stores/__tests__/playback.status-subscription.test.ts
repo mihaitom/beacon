@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { mount } from '@vue/test-utils'
-import { defineComponent } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, watch } from 'vue'
 import { useConnectStore } from '../connect'
 import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
+import type { ConnectStatus } from '@/services/connect/types'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import { getAudioEngine } from '@/services/audioEngine'
 import { makeSong, makeStatus } from './fixtures'
@@ -105,5 +106,43 @@ describe('the connect status subscription', () => {
     tick(8, 220)
     await Promise.resolve()
     expect(scrobble.mock.calls.filter(([, submission]) => submission)).toHaveLength(2)
+  })
+
+  // Position and song used to arrive a render apart, so Now Playing drew the
+  // old song at 0:00 in between and rebuilt the next song's card.
+  it.each([
+    ['the same queue', ['a', 'b']],
+    ['a queue connect has topped up', ['a', 'b', 'new']],
+  ])('moves on to the next song and its position in one render, with %s', async (_, queue) => {
+    mount(AppLike)
+    const playback = usePlaybackStore()
+    const connect = useConnectStore()
+    vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
+      scrobble: vi.fn().mockResolvedValue(undefined),
+      getSong: vi.fn(() => new Promise(() => {})),
+    } as unknown as SubsonicClient)
+    const songs = [makeSong('a', { duration: 300 }), makeSong('b', { duration: 200 })]
+    playback.setQueue(songs, 0)
+    const tick = (index: number, elapsed: number, ids: string[]) => {
+      connect.status = {
+        ...castingStatus(index, elapsed),
+        queue: ids,
+        original_queue: ids,
+        current_song: songs[index] as unknown as ConnectStatus['current_song'],
+      }
+    }
+    tick(0, 295, ['a', 'b'])
+    await flushPromises()
+
+    const rendered: string[] = []
+    watch(
+      () => `${playback.currentSong?.id} ${playback.localPosition < 10 ? 'start' : 'end'}`,
+      (state) => rendered.push(state),
+      { flush: 'post' },
+    )
+    tick(1, 1, queue)
+    await flushPromises()
+
+    expect(rendered).toEqual(['b start'])
   })
 })

@@ -183,6 +183,15 @@ interface Candidate {
   favicon: RadioFaviconRequest | null
 }
 
+/** Whether two candidate lists ask for the same pictures, at whatever size.
+ * By the whole address rather than the cover's id, which is only unique
+ * within one media server. */
+function samePictures(a: Candidate[], b: Candidate[]): boolean {
+  const pictures = (list: Candidate[]): string =>
+    JSON.stringify(list.map((c) => [c.url.replace(/([?&]size=)\d+/, '$1'), c.favicon]))
+  return pictures(a) === pictures(b)
+}
+
 /** A failed cover fetch, carrying the status it failed with — `undefined`
  * for a request that never got an answer at all (offline, connection
  * reset, a backend restarting mid-request). Both shapes matter: only the
@@ -447,10 +456,17 @@ export default {
     // Watching the whole (always-freshly-built, see candidates() above)
     // array catches every reason its contents could have changed, not just
     // these two props specifically.
-    candidates() {
+    candidates(now: Candidate[], before: Candidate[]) {
       this.failedCount = 0
       this.cancelRetry()
       this.retryCount = 0
+      // The same picture for a box that has outgrown its tier: what is on
+      // screen stays until the larger copy is here.
+      if (this.displaySrc && samePictures(now, before)) {
+        this.abortLoad()
+        this.queueLoad()
+        return
+      }
       // A different cover entirely — drop what's on screen and fetch the new
       // one if this instance had already earned its place (an always-visible
       // instance like the player bar's own art, on every track change).
