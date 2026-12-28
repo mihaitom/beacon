@@ -372,6 +372,10 @@ describe('QueueDrawer reveal animation layout', () => {
       )
       .toEqual(['1', '1'])
 
+    // The drawer drops the delays by the clock once the reveal should be over,
+    // while the transitions wait for frames: on a busy machine they were gone
+    // before the first one started. Held until the delays are read.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     playback.setQueue([makeSong('x'), makeSong('y'), makeSong('z')], 0)
     drawers.peekQueueDrawer(playback.queue)
 
@@ -380,7 +384,7 @@ describe('QueueDrawer reveal animation layout', () => {
     // three entered together. Read from the running transitions, whose delay
     // is fixed when they start: a row's style would show the late delay too,
     // and sampling opacity mid-flight depends on when the timer gets to run.
-    const delays = await enterDelays([0, 1, 2])
+    const delays = await enterDelays([0, 1, 2]).finally(() => vi.useRealTimers())
     expect(delays[1]).toBeGreaterThan(delays[0]!)
     expect(delays[2]).toBeGreaterThan(delays[1]!)
 

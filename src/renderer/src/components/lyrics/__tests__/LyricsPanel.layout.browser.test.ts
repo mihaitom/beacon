@@ -91,6 +91,13 @@ function firstLineOffset(): { offset: number; fadeEndsAt: number } {
   }
 }
 
+/** How far the line is from the middle of the box, as a part of its height. */
+function offCentre(box: Element, line: Element): number {
+  const outer = box.getBoundingClientRect()
+  const inner = line.getBoundingClientRect()
+  return Math.abs(inner.top + inner.height / 2 - outer.top - outer.height / 2) / outer.height
+}
+
 describe('LyricsPanel edge mask', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -225,12 +232,15 @@ describe('LyricsPanel scrolling', () => {
     const active = document.querySelector('.lyrics-panel__line--active') as HTMLElement
     expect(active).not.toBeNull()
 
-    const scrollRect = scroll.getBoundingClientRect()
-    const activeRect = active.getBoundingClientRect()
-    const activeCentre = activeRect.top + activeRect.height / 2 - scrollRect.top
-    // Centred in the box, not parked at the top.
-    expect(scroll.scrollTop).toBeGreaterThan(0)
-    expect(Math.abs(activeCentre - scrollRect.height / 2)).toBeLessThan(scrollRect.height * 0.15)
+    // Centred in the box, not parked at the top. Waited for: on a busy machine
+    // the scrolling can take longer than any fixed time.
+    await vi.waitFor(
+      () => {
+        expect(scroll.scrollTop).toBeGreaterThan(0)
+        expect(offCentre(scroll, active)).toBeLessThan(0.15)
+      },
+      { timeout: 5000 },
+    )
   })
 
   it('re-centres when the lines change but the playing index does not', async () => {
@@ -242,6 +252,17 @@ describe('LyricsPanel scrolling', () => {
     await page.viewport(1200, 800)
     const wrapper = await mountPanel(true, 60, 160)
     const lyrics = useLyricsStore()
+    // Or the first scrolling, still under way, would do the second one's work.
+    await vi.waitFor(
+      () =>
+        expect(
+          offCentre(
+            document.querySelector('.lyrics-panel__scroll')!,
+            document.querySelector('.lyrics-panel__line--active')!,
+          ),
+        ).toBeLessThan(0.15),
+      { timeout: 5000 },
+    )
     const indexBefore = document.querySelectorAll('.lyrics-panel__line--past').length
 
     lyrics.lines = lyrics.lines.map((line, i) => ({
@@ -256,9 +277,6 @@ describe('LyricsPanel scrolling', () => {
     // ...and it is back in the middle rather than off-screen.
     const scroll = document.querySelector('.lyrics-panel__scroll') as HTMLElement
     const active = document.querySelector('.lyrics-panel__line--active') as HTMLElement
-    const scrollRect = scroll.getBoundingClientRect()
-    const activeRect = active.getBoundingClientRect()
-    const activeCentre = activeRect.top + activeRect.height / 2 - scrollRect.top
-    expect(Math.abs(activeCentre - scrollRect.height / 2)).toBeLessThan(scrollRect.height * 0.2)
+    await vi.waitFor(() => expect(offCentre(scroll, active)).toBeLessThan(0.2), { timeout: 5000 })
   })
 })

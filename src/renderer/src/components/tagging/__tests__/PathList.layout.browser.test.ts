@@ -59,9 +59,8 @@ it('draws and fetches only what is looked at, anywhere in the list', async () =>
     scroller.scrollTop = scroller.scrollHeight * part
     scroller.dispatchEvent(new Event('scroll'))
   }
-  await settled()
+  await vi.waitFor(() => expect(drawn().at(-1)!.text()).toContain('the last'), { timeout: 5000 })
   const last = drawn().at(-1)!
-  expect(last.text()).toContain('the last')
   expect(drawn().length).toBeLessThan(100)
   expect(load.mock.calls.length).toBeLessThanOrEqual(3)
 

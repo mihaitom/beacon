@@ -25,6 +25,10 @@ export default defineConfig({
         },
     },
     plugins: [vue(), milkdropPresets()],
+    // Not the one of vitest.browser.config.ts: each would throw the other's
+    // bundled dependencies away, and the browser tests then fail to load files
+    // while theirs are made anew.
+    cacheDir: 'node_modules/.vite-unit',
     test: {
         environment: 'jsdom',
         // Every file still gets a window and modules of its own, but the
@@ -85,7 +89,7 @@ export default defineConfig({
             deps: { inline: [/vuetify/, /@pinia\/testing/] },
         },
         // Nearly half the files import all of Vuetify, hundreds of modules each
-        // time. Bundled once (into node_modules/.vite) that is three. Their
+        // time. Bundled once (into the cacheDir above) that is three. Their
         // stylesheets are left out, as vitest empties them anyway.
         deps: {
             optimizer: {

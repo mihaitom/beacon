@@ -95,9 +95,13 @@ async function expectWindowed(
   await expect.poll(() => rows().length, POLL).toBeGreaterThan(0)
   expect(rows().length).toBeLessThan(SONG_COUNT / 4)
 
-  await scrollToEnd()
+  // Again until it gets there: on a busy machine the list may not have its
+  // full height yet the first time.
   await expect
-    .poll(() => rows().some((row) => row.textContent?.includes(lastText)), POLL)
+    .poll(async () => {
+      await scrollToEnd()
+      return rows().some((row) => row.textContent?.includes(lastText))
+    }, POLL)
     .toBe(true)
 }
 
@@ -131,8 +135,6 @@ describe('long mobile lists', () => {
     expect(rows().length).toBeLessThan(SONG_COUNT / 4)
 
     // ...and still reaches the end of a long one.
-    // Again until it gets there: on a busy machine the list may not have its
-    // full height yet the first time.
     await expect
       .poll(async () => {
         await scrollToEnd()
