@@ -10,6 +10,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { bulkAlbum, bulkRun, effect } from '@/services/connect/__tests__/bulkFixtures'
 import { getBulkRelease, type BulkAlbum, type BulkRun } from '@/services/connect/tagBulk'
+import { fetchCoverPreview } from '@/services/connect/tagging'
 import { useAuthStore } from '@/stores/auth'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
@@ -20,6 +21,10 @@ import TagBulkView from '../TagBulkView.vue'
 vi.mock('@/services/connect/tagBulk', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagBulk')>()),
   getBulkRelease: vi.fn(),
+}))
+vi.mock('@/services/connect/tagging', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/tagging')>()),
+  fetchCoverPreview: vi.fn(),
 }))
 
 const vuetify = createVuetify({ components, directives })
@@ -270,6 +275,51 @@ describe('the album beside the list', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('The Match'))
     expect(getBulkRelease).toHaveBeenCalledWith('a')
     expect(wrapper.find('.bulk-details').text()).toContain(said(doubts[0]!))
+  })
+
+  describe('the cover it would get', () => {
+    const found = {
+      id: 'r1',
+      releaseGroup: 'g1',
+      title: 'The Match',
+      artist: 'Band',
+      date: '',
+      types: [],
+    }
+    const image = () => wrapper.find('.bulk-details img[src^="data:"]')
+    const withCover = (id: string) => bulkAlbum(id, { missing: effect({ cover: true }) })
+    beforeEach(() => {
+      vi.mocked(getBulkRelease).mockResolvedValue(found as never)
+      vi.mocked(fetchCoverPreview).mockReset()
+    })
+
+    it('is shown, with a word of caution for one found by its name', async () => {
+      vi.mocked(fetchCoverPreview).mockResolvedValue({
+        thumbnail: 'data:image/png;base64,AA',
+        source: 'deezer',
+      })
+      await show([withCover('a')])
+      await vi.waitFor(() => expect(image().exists()).toBe(true))
+      expect(vi.mocked(fetchCoverPreview).mock.calls[0]![0]).toMatchObject(found)
+      expect(wrapper.text()).toContain('Deezer')
+      expect(wrapper.text()).toContain(t('tagging.bulk.coverByName'))
+    })
+
+    it('is not asked for where none would be written', async () => {
+      await show([bulkAlbum('a')])
+      await vi.waitFor(() => expect(wrapper.text()).toContain('The Match'))
+      expect(fetchCoverPreview).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['none', () => vi.mocked(fetchCoverPreview).mockResolvedValue(null)],
+      ['failed', () => vi.mocked(fetchCoverPreview).mockRejectedValue(new Error('away'))],
+    ])('says so when there is no picture: %s', async (key, answer) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      answer()
+      await show([withCover('a')])
+      await vi.waitFor(() => expect(wrapper.text()).toContain(t(`tagging.cover.${key}`)))
+    })
   })
 
   it('asks for no match the arrow keys only pass by', async () => {

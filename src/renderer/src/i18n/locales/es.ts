@@ -787,6 +787,8 @@ export default {
       match: 'En MusicBrainz',
       noMatch: 'No se encontró nada que encaje',
       matchUnread: 'No se pudo leer el resultado',
+      newCover: 'Portada nueva',
+      coverByName: 'Encontrada por artista y título, así que puede ser de otra edición.',
       against: 'Lo que habla en contra',
       changes: 'Cambiaría: {fields}',
       openPage: 'Revisar álbum',

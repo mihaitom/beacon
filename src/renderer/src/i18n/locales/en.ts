@@ -777,6 +777,8 @@ export default {
       match: 'At MusicBrainz',
       noMatch: 'Nothing that fits was found',
       matchUnread: 'The match could not be read',
+      newCover: 'New cover',
+      coverByName: 'Found by artist and title, so it may be of another edition.',
       against: 'What speaks against it',
       changes: 'Would change: {fields}',
       openPage: 'Check album',

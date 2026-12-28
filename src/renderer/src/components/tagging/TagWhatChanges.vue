@@ -109,16 +109,9 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
-import type { ReleaseCover, TagFile } from '@/services/connect/tagging'
+import { COVER_SOURCES, type ReleaseCover, type TagFile } from '@/services/connect/tagging'
 import type { GroupSummary } from '@/services/library/tagEditing'
 import TagChange from './TagChange.vue'
-
-/** Names, the same in every language. */
-const COVER_SOURCES = {
-  archive: 'Cover Art Archive',
-  deezer: 'Deezer',
-  itunes: 'iTunes Store',
-}
 
 /** What an album is known by. The rest is folded: a barcode is not looked
  * at before every save. */

@@ -647,6 +647,34 @@ export async function fetchReleaseCover(
   }
 }
 
+/** Names, the same in every language. */
+export const COVER_SOURCES: Record<ReleaseCover['source'], string> = {
+  archive: 'Cover Art Archive',
+  deezer: 'Deezer',
+  itunes: 'iTunes Store',
+}
+
+export type CoverPreview = Pick<ReleaseCover, 'thumbnail' | 'source'>
+
+/** The cover a run over many albums would write, as a small picture; null when
+ * nobody has one. */
+export async function fetchCoverPreview(
+  release: Pick<ReleaseMatch['release'], 'id' | 'releaseGroup' | 'artist' | 'title'>,
+  signal?: AbortSignal,
+): Promise<CoverPreview | null> {
+  const { id, releaseGroup, artist, title } = release
+  try {
+    return await fetchConnect<CoverPreview>('/own-library/tagging/cover-preview', {
+      method: 'POST',
+      body: { release: id, releaseGroup, artist, album: title },
+      signal,
+    })
+  } catch (error) {
+    if (ownLibraryErrorKey(error) === 'no_cover') return null
+    throw error
+  }
+}
+
 /** The small cover of just this edition, '' when the archive has none. */
 export async function fetchEditionCover(release: string, signal?: AbortSignal): Promise<string> {
   const { thumbnail } = await fetchConnect<{ thumbnail: string }>(

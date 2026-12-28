@@ -12,6 +12,8 @@ page tags are edited on.
                                          from Deezer and the iTunes Store
   POST   /own-library/tagging/edition-cover
                                          a small one, to tell editions apart
+  POST   /own-library/tagging/cover-preview
+                                         a small one, of what a run would take
   POST   /own-library/tagging/cover      a release's cover, handed to the library
   GET, POST, DELETE
          /own-library/tagging/acoustid   the administrator's key at AcoustID
@@ -469,6 +471,25 @@ async def cover(req: CoverRequest, session: SessionState = Depends(_administrato
         raise HTTPException(status_code=502, detail=COVER_UNREACHABLE) from e
     kept = await _ask_library(session, "POST", "tagging/covers", image, _COVER_SECONDS)
     return {"id": kept.get("id") or "", "thumbnail": thumbnail, "source": source}
+
+
+@router.post("/cover-preview")
+async def cover_preview(req: CoverRequest, session: SessionState = Depends(_administrator)):
+    id = _release_id(req.release)
+    if not id:
+        raise HTTPException(status_code=404, detail=RELEASE_NOT_FOUND)
+    group = mb_ask.mbid(req.releaseGroup)
+    try:
+        if shop := shop_releases.shop_of(id):
+            thumbnail, source = await cover_art.of_edition(id), shop
+        else:
+            thumbnail, source = await cover_art.preview(id, group, req.artist, req.album)
+    except cover_art.NoCover as e:
+        raise HTTPException(status_code=404, detail="no_cover") from e
+    except cover_art.Unavailable as e:
+        logger.info(f"[tagging] small cover of {id}: {e}")
+        raise HTTPException(status_code=502, detail=COVER_UNREACHABLE) from e
+    return {"thumbnail": thumbnail, "source": source}
 
 
 @router.post("/edition-cover")

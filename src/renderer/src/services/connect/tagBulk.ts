@@ -151,9 +151,11 @@ export async function discardBulk(): Promise<void> {
   await fetchConnect(PATH, { method: 'DELETE' })
 }
 
+export type BulkRelease = ReleaseCandidate & { releaseGroup: string }
+
 /** The release found for an album, null without one. */
-export async function getBulkRelease(album: string): Promise<ReleaseCandidate | null> {
-  const { release } = await fetchConnect<{ release: ReleaseCandidate | null }>(
+export async function getBulkRelease(album: string): Promise<BulkRelease | null> {
+  const { release } = await fetchConnect<{ release: BulkRelease | null }>(
     `${PATH}/albums/${encodeURIComponent(album)}`,
   )
   return release

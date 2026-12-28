@@ -787,6 +787,8 @@ export default {
       match: 'Su MusicBrainz',
       noMatch: 'Non è stato trovato nulla di adatto',
       matchUnread: 'Impossibile leggere il risultato',
+      newCover: 'Nuova copertina',
+      coverByName: 'Trovata per artista e titolo, quindi può essere di un’altra edizione.',
       against: 'Cosa parla contro',
       changes: 'Cambierebbe: {fields}',
       openPage: 'Controlla album',

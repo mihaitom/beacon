@@ -23,6 +23,7 @@
             <span class="bulk-details__name">{{ release.title }}</span>
             <span class="text-body-small text-medium-emphasis">{{ theirs }}</span>
             <span v-if="edition" class="text-body-small text-medium-emphasis">{{ edition }}</span>
+            <bulk-cover v-if="newCover" :key="release.id" :release="release" />
           </template>
           <span v-else class="text-body-small text-medium-emphasis" role="status">
             {{
@@ -72,10 +73,15 @@
 
 <script lang="ts">
 import type { PropType } from 'vue'
+import BulkCover from '@/components/tools/BulkCover.vue'
 import NameAndArtist from '@/components/tools/NameAndArtist.vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { getBulkRelease, type BulkAlbum, type BulkMode } from '@/services/connect/tagBulk'
-import type { ReleaseCandidate } from '@/services/connect/tagging'
+import {
+  getBulkRelease,
+  type BulkAlbum,
+  type BulkMode,
+  type BulkRelease,
+} from '@/services/connect/tagBulk'
 import {
   bulkAgainst,
   bulkChanges,
@@ -91,7 +97,7 @@ import { SETTLED_MS } from './settled'
  * against that, and what would change. */
 export default {
   name: 'TagBulkDetails',
-  components: { NameAndArtist },
+  components: { BulkCover, NameAndArtist },
   props: {
     album: { type: Object as PropType<BulkAlbum>, required: true },
     mode: { type: String as PropType<BulkMode>, required: true },
@@ -101,7 +107,7 @@ export default {
   emits: { split: () => true },
   data() {
     return {
-      release: null as ReleaseCandidate | null,
+      release: null as BulkRelease | null,
       loading: false,
       failed: false,
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -154,6 +160,10 @@ export default {
       const { date, country, types, formats, disambiguation } = this.release!
       const kind = types.map((type) => releaseTypeName(type, this.$t, this.$te)).join(' + ')
       return [date.slice(0, 4), kind, formats, country, disambiguation].filter(Boolean).join(' · ')
+    },
+    newCover(): boolean {
+      const { album, mode } = this
+      return album.state === 'found' && album[mode].cover
     },
     /** What a match would change; nothing to say once that is done. */
     changes(): string {

@@ -12,6 +12,7 @@ import base64
 import logging
 import time
 from collections import OrderedDict
+from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
 import httpx
@@ -245,9 +246,16 @@ async def _on_itunes(artist: str, title: str, country: str) -> str:
     )
 
 
-# Where exists() found a cover, so that find() need not search for it again.
+# Where exists() or preview() found a cover, so that find() need not search for it again.
 _FOUND_KEPT = 5000
 _found: OrderedDict[tuple[str, str], tuple[str, str]] = OrderedDict()
+
+
+def _keep(artist: str, title: str, shop: str, url: str) -> None:
+    _found[artist, title] = shop, url
+    if len(_found) > _FOUND_KEPT:
+        _found.popitem(last=False)
+
 
 # A run over thousands of albums asks exists(), and nobody waits for it: well
 # below Deezer's fifty requests in five seconds and Apple's twenty a minute.
@@ -286,9 +294,7 @@ async def exists(release_group: str, artist: str, title: str, country: str) -> b
                     away.append(f"{shop}: {e}")
                     continue
                 if url:
-                    _found[artist, title] = shop, url
-                    if len(_found) > _FOUND_KEPT:
-                        _found.popitem(last=False)
+                    _keep(artist, title, shop, url)
                     return True
     if away:
         raise Unavailable(", ".join(away))
@@ -305,9 +311,48 @@ async def find(
 ) -> tuple[bytes, str, str]:
     """(cover, thumbnail, which source it is from), from the first that has
     it. NoCover only when every one of them answered."""
+
+    async def of_shop(shop: str, url: str) -> tuple[bytes, str]:
+        return await _of_shop(shop, url, with_thumbnail)
+
+    archive = front(release, release_group, with_thumbnail)
+    (cover, thumbnail), source = await _first(archive, of_shop, artist, title, country)
+    return cover, thumbnail, source
+
+
+async def preview(release: str, release_group: str, artist: str, title: str) -> tuple[str, str]:
+    """(the small picture as a data URL, its source) of what find() would
+    take without a country, as a run over many albums does."""
+
+    async def of_archive() -> bytes:
+        try:
+            return await _image(f"{_BASE_URL}/release/{release}/front-250", _MAX_THUMBNAIL)
+        except NoCover:
+            if not release_group:
+                raise
+            url = f"{_BASE_URL}/release-group/{release_group}/front-250"
+            return await _image(url, _MAX_THUMBNAIL)
+
+    async def of_shop(shop: str, url: str) -> bytes:
+        small = await _image(_sizes(shop, url)[1], _MAX_THUMBNAIL, _SHOP_HOSTS[shop])
+        _keep(artist, title, shop, url)
+        return small
+
+    small, source = await _first(of_archive(), of_shop, artist, title, "")
+    return f"data:{image_type(small)};base64,{base64.b64encode(small).decode()}", source
+
+
+async def _first[T](
+    archive: Awaitable[T],
+    of_shop: Callable[[str, str], Awaitable[T]],
+    artist: str,
+    title: str,
+    country: str,
+) -> tuple[T, str]:
+    """What the first source has, and which it is."""
     away: list[str] = []
     try:
-        return *await front(release, release_group, with_thumbnail), "archive"
+        return await archive, "archive"
     except NoCover:
         pass
     except Unavailable as e:
@@ -316,11 +361,11 @@ async def find(
         known = _found.get((artist, title), ("", ""))
         for source, ask in (("deezer", _on_deezer), ("itunes", _on_itunes)):
             if known[0] == "itunes" and source == "deezer":
-                continue  # exists() asked it first
+                continue  # it was asked first then
             try:
                 url = known[1] if source == known[0] else await ask(artist, title, country)
                 if url:
-                    return *await _of_shop(source, url, with_thumbnail), source
+                    return await of_shop(source, url), source
             except NoCover:
                 continue
             except Unavailable as e:

@@ -786,6 +786,8 @@ export default {
       match: 'Sur MusicBrainz',
       noMatch: 'Rien trouvé qui corresponde',
       matchUnread: 'Le résultat n’a pas pu être lu',
+      newCover: 'Nouvelle pochette',
+      coverByName: 'Trouvée par artiste et titre, elle peut donc être celle d’une autre édition.',
       against: 'Ce qui parle contre',
       changes: 'Changerait : {fields}',
       openPage: 'Vérifier l’album',

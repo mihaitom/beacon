@@ -32,6 +32,7 @@ ROUTES = [
     ("POST", "/songs", {"files": FILES, "sounds": {}}),
     ("POST", "/songs/search", {"title": "Harbour"}),
     ("POST", "/cover", {"release": RELEASE}),
+    ("POST", "/cover-preview", {"release": RELEASE}),
     ("GET", "/acoustid", None),
     ("POST", "/edition-cover", {"release": RELEASE}),
     ("POST", "/acoustid", {}),
@@ -695,6 +696,46 @@ async def test_another_editions_cover_counts_before_a_shop_is_asked(archive, sho
     archive[1][art("release-group", GROUP, 250)] = httpx.Response(200, content=JPEG)
     assert await there()
     assert shops[1] == []
+
+
+PREVIEWED = {"release": RELEASE, "releaseGroup": GROUP, "artist": "Alpha", "album": "One"}
+
+
+@pytest.mark.parametrize("source", ["release", "group", "deezer", "itunes"])
+def test_the_preview_is_what_would_be_written(
+    client, own_library, library_api, archive, shops, source
+):
+    small, large = {
+        "release": (art("release", RELEASE, 250), art("release", RELEASE, 1200)),
+        "group": (art("release-group", GROUP, 250), art("release-group", GROUP, 1200)),
+        "deezer": (deezer_art(250), deezer_art(1000)),
+        "itunes": (itunes_art(250), itunes_art(1200)),
+    }[source]
+    if source in shops[0]:
+        found = large if source == "deezer" else itunes_art(100)
+        shops[0][source] = [("Alpha", "One", found)]
+    archive[1][small] = httpx.Response(200, content=PNG)
+    r = client.post(f"{URL}/cover-preview", json=PREVIEWED)
+    thumbnail, of = r.json()["thumbnail"], r.json()["source"]
+    assert thumbnail.startswith("data:image/png;base64,")
+    assert of == (source if source in shops[0] else "archive")
+    # Only the small one is fetched, and nothing goes to the library.
+    assert large not in archive[0]
+    assert not [c for c in library_api[0] if c["url"].endswith("/covers")]
+    # Writing does not search for it again.
+    asked = len(shops[1])
+    client.post(f"{URL}/cover-preview", json=PREVIEWED)
+    assert len(shops[1]) == asked
+
+
+def test_how_a_preview_is_refused(client, own_library, library_api, archive, shops):
+    def refused():
+        r = client.post(f"{URL}/cover-preview", json=PREVIEWED)
+        return r.status_code, r.json()["detail"]
+
+    assert refused() == (404, "no_cover")
+    shops[0]["itunes"] = cover_art.itunes.ItunesError("busy")
+    assert refused() == (502, "cover_unreachable")
 
 
 @pytest.mark.parametrize("shop", ["deezer", "itunes"])

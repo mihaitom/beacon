@@ -336,7 +336,7 @@ Administrators can change what is in the files, in the browser:
   clear matches are taken over with one button. By default only missing values
   and covers are filled in; "Match everything" replaces existing ones too.
   Albums that need a look are only written if you tick them, and a click opens
-  one. The results also have a button that undoes everything written. It is
+  one, with the cover it would get. The results also have a button that undoes everything written. It is
   there until you discard them or start another search; after that, each album
   can still be undone in the history.
 - **By hand:** "Edit by hand" on the same page. Album fields are filled in once

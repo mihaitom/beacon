@@ -798,6 +798,9 @@ export default {
       match: 'Bei MusicBrainz',
       noMatch: 'Nichts Passendes gefunden',
       matchUnread: 'Der Treffer ließ sich nicht laden',
+      newCover: 'Neues Cover',
+      coverByName:
+        'Über Künstler und Titel gefunden, es kann also zu einer anderen Ausgabe gehören.',
       against: 'Was dagegen spricht',
       changes: 'Würde sich ändern: {fields}',
       openPage: 'Album prüfen',

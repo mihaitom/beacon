@@ -27,7 +27,7 @@ import {
   type TagFields,
   type TagFile,
 } from '@/services/connect/tagging'
-import { getBulkRelease } from '@/services/connect/tagBulk'
+import { getBulkRelease, type BulkRelease } from '@/services/connect/tagBulk'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { emitter } from '@/emitter'
 import { assignSongs, NotWritten } from '@/services/library/songAssigning'
@@ -1124,7 +1124,7 @@ describe('opened from the results for many albums', () => {
     useTagBulkStore().settle = settle
     vi.mocked(getBulkRelease)
       .mockReset()
-      .mockResolvedValue({ id: 'r1' } as ReleaseCandidate)
+      .mockResolvedValue({ id: 'r1' } as BulkRelease)
   })
   afterEach(() => window.history.replaceState(null, ''))
 
