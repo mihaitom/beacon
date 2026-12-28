@@ -1,8 +1,8 @@
 # Safari seeks to the wrong place in a file and shows the right time
 
 **Status: fixed 2026-12-28 for FLAC on iPhone and iPad**, not yet checked on
-the phone with the real implementation. Open: MP3 without a Xing header, and
-Safari on a Mac, see the end.
+the phone with the real implementation. Open: MP3 without a Xing header, raw
+AAC, and Safari on a Mac, see the end.
 
 ## Symptom
 
@@ -31,6 +31,10 @@ the element's clock.
 | MP3, constant bitrate          | start at 1:40         | right               |
 | MP3, variable, Xing header     | start at 1:40         | right               |
 | MP3, variable, no Xing header  | start at 1:40         | more than 8 s off   |
+| AAC in ADTS (`.aac`)           | start at 1:40         | more than 8 s off   |
+| AAC in M4A                     | start at 1:40         | right               |
+| ALAC in M4A                    | start at 1:40         | right               |
+| WAV                            | start at 1:40         | right               |
 | FLAC in fMP4, HLS playlist     | start at 1:40, 2:45   | right               |
 | the same as a growing playlist | playing from 0:00     | right               |
 
@@ -62,8 +66,12 @@ tests run Chromium, which seeks correctly in every one of these files.
 
 ## Open
 
-- **MP3 with a variable bitrate and no Xing header** is as far off. The
-  file's suffix does not tell it apart, connect would have to look inside.
+- **MP3 with a variable bitrate and no Xing header, and AAC in ADTS** are as
+  far off, and Safari gets their length wrong too (509 s and 586 s for the
+  240 s file). Both are rare. Re-wrapping them as FLAC would seek right but
+  multiply the data for a lossy file. Better would be connect cutting their
+  frames into HLS segments as they are. The MP3 is not told apart by its
+  suffix; a length far from the library's gives it away.
 - **Safari on a Mac** gets the file itself, so it may be off as well. HLS is
   no way out there: the element runs through Web Audio, and WebKit plays an
   HLS source silently through it
