@@ -365,6 +365,10 @@ func TestAMatchLeavesNothingOfAnotherArtist(t *testing.T) {
 	m.Release = json.RawMessage(`{"id":"r1"}`)
 	m.Fields["s"]["mb_release"], m.Fields["s"]["mb_albumartist"] = []string{"r1"}, []string{"a1"}
 	check("albumartistsort", "compilation")
+	s.Fields["barcode"], s.Fields["label"], s.Fields["date"] = []string{"123"}, []string{"Old"}, []string{"1999"}
+	check("albumartistsort", "barcode", "compilation", "label")
+	s.Fields["mb_release"] = []string{"r1"}
+	check("albumartistsort", "compilation")
 }
 
 // A share that is not mounted shows an empty folder.

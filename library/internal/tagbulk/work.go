@@ -613,7 +613,7 @@ func (j *Job) effect(ctx context.Context, files []tagging.File, want func(taggin
 	kept := changes[:0]
 	for _, c := range changes {
 		for _, fit := range p.Fitted[c.ID] {
-			if c.Fields[fit.Field] = fit.Values; fit.Values == nil || sameValues(fit.Field, fields[c.ID][fit.Field], fit.Values) {
+			if c.Fields[fit.Field] = fit.Values; fit.Values == nil || importing.SameValues(fit.Field, fields[c.ID][fit.Field], fit.Values) {
 				delete(c.Fields, fit.Field)
 			}
 		}

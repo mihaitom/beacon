@@ -118,7 +118,7 @@ func (j *Job) listens() string {
 func knownSounds(files []tagging.File) map[string]string {
 	out := map[string]string{}
 	for _, f := range files {
-		if ids := clean("acoustid", f.Fields["acoustid"]); len(ids) == 1 {
+		if ids := importing.Clean("acoustid", f.Fields["acoustid"]); len(ids) == 1 {
 			if id := strings.ToLower(ids[0]); acoustID.MatchString(id) {
 				out[f.ID] = id
 			}

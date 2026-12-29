@@ -13,6 +13,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/tagbulk"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"github.com/mihaitom/beacon/library/internal/tagrun"
+	"github.com/mihaitom/beacon/library/internal/tags"
 	"github.com/mihaitom/beacon/library/internal/task"
 )
 
@@ -332,13 +333,16 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 	return append(out, j.settled(ctx, id, moved)...), nil
 }
 
-// retagged: the file is no longer tagged as the song that was sorted. A file
-// without a title goes by its name, which says nothing here.
+// retagged: the file is no longer tagged as the song that was sorted. It is
+// read as a scan does, which takes the first of several ids. A file without
+// a title goes by its name, which says nothing here.
 func retagged(s Song, has map[string][]string) bool {
-	title, recording := strings.TrimSpace(strings.Join(has["title"][:min(1, len(has["title"]))], "")), strings.Join(has["mb_recording"], "")
-	return !strings.EqualFold(strings.Join(has["mb_release"], ""), s.Release) ||
-		(title != "" && title != s.Title) ||
-		(s.recording != "" && !strings.EqualFold(recording, s.recording))
+	now := tags.Parse(map[string][]string{"TITLE": has["title"], "ARTIST": has["artist"], "ARTISTS": has["artists"],
+		"MUSICBRAINZ_ALBUMID": has["mb_release"], "MUSICBRAINZ_TRACKID": has["mb_recording"]})
+	return !strings.EqualFold(now.MBAlbumID, s.Release) ||
+		(now.Title != "" && now.Title != s.Title) ||
+		(now.DisplayArtist != "" && now.DisplayArtist != s.Artist) ||
+		(s.recording != "" && !strings.EqualFold(now.MBRecordingID, s.recording))
 }
 
 // taken are the songs whose track another one has: since they were sorted,

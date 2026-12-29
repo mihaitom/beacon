@@ -277,7 +277,10 @@ export function withEdit(
 ): TagFields {
   const { [field]: _, ...others } = edits
   if (!values || (original && valueText(values) === valueText(original))) return others
-  return { ...others, [field]: values }
+  // Edited as one text, several names stay several.
+  const wereSeveral = (original?.length ?? 0) > 1 && field !== 'comment' && !holdsSeveral(field)
+  const [text = ''] = values
+  return { ...others, [field]: wereSeveral && values.length === 1 ? text.split('; ') : values }
 }
 
 /** Everything decided about an album, laid over its files. */
@@ -290,17 +293,79 @@ export interface TagEdits {
   matched: Record<string, TagFields>
   /** Groups of the match that are not taken. */
   unticked: ReadonlySet<string>
+  /** The match is only to fill in what is missing. Groups that would replace
+   * a value are unticked then; this is about what does not go beside it. */
+  onlyMissing?: boolean
 }
 
 /** What is taken from the match for a file. An empty list is a value
  * MusicBrainz lacks, not one to remove. */
 function takenFields(file: TagFile, edits: TagEdits): TagFields {
+  const match = edits.matched[file.id]
+  if (!match) return {}
   const taken = Object.fromEntries(
-    Object.entries(edits.matched[file.id] ?? {}).filter(
+    Object.entries(match).filter(
       ([field, values]) => values.length > 0 && !edits.unticked.has(groupOf(field)),
     ),
   )
-  return edits.matched[file.id] ? withoutOld(file, taken, edits) : taken
+  return withoutOld(file, edits.onlyMissing ? besideOld(file, taken, match) : taken, edits)
+}
+
+/** Fields that differ from one edition of an album to the next, and when a
+ * file is of another one than the match: as the library has it
+ * (library/internal/importing/edition.go). */
+const EDITION: readonly string[] = [
+  'mb_release',
+  'mb_releasetrack',
+  'date',
+  'tracktotal',
+  'disctotal',
+  'discsubtitle',
+  'media',
+  'barcode',
+  'catalognumber',
+  'label',
+  'releasecountry',
+  'releasestatus',
+  'albumversion',
+]
+
+/** Barcodes or catalogue numbers without what is only written in some
+ * places: "CK 64935" and "ck-64935", the zeros in front. */
+function codes(values: readonly string[] = []): string[] {
+  const bare = (code: string): string =>
+    code
+      .replace(/[^\p{L}\p{Nd}]/gu, '')
+      .toLowerCase()
+      .replace(/^0+/, '')
+  return values.map(bare).filter(Boolean)
+}
+
+function isOtherEdition(has: TagFields, match: TagFields): boolean {
+  if (has.mb_release?.length && !sameValues('mb_release', has.mb_release, match.mb_release)) {
+    return true
+  }
+  return ['barcode', 'catalognumber'].some((field) => {
+    const [mine, theirs] = [codes(has[field]), codes(match[field])]
+    // One release can have several, of which a file names one.
+    return mine.length > 0 && theirs.length > 0 && !mine.some((code) => theirs.includes(code))
+  })
+}
+
+/** Without what is filled in beside a value that stays and says something
+ * else: details of an edition beside another one's. */
+function besideOld(file: TagFile, taken: TagFields, match: TagFields): TagFields {
+  const then = { ...file.fields, ...taken }
+  const isOther = (field: string): boolean =>
+    !!then[field]?.length && !sameValues(field, then[field], match[field])
+  const wrong = new Set([
+    ...(isOtherEdition(then, match) ? EDITION : []),
+    ...(isOther('albumartist') ? ['compilation'] : []),
+    ...(isOther('disc') ? ['discsubtitle'] : []),
+  ])
+  return Object.fromEntries(
+    Object.entries(taken).filter(([field]) => !wrong.has(field) || file.fields[field]?.length),
+  )
 }
 
 /** What goes with names: ids, sort names, and whether it is a compilation. */
@@ -332,14 +397,23 @@ function withoutOld(file: TagFile, taken: TagFields, edits: TagEdits): TagFields
   if (!Object.keys(taken).length) return taken
   const typed = { ...edits.album, ...edits.songs[file.id] }
   const out = { ...taken }
-  for (const { names, with: fields } of OF_NAMES) {
-    const isOther = (name: string): boolean =>
-      !!taken[name] && !sameName(valueText(file.fields[name]), valueText(taken[name]))
-    if (names.length && !names.some(isOther)) continue
+  const takeAway = (fields: readonly string[]): void => {
     for (const field of fields) {
       const keeps = field in out || field in typed || edits.unticked.has(groupOf(field))
       if (!keeps && file.fields[field]?.length) out[field] = []
     }
+  }
+  const match = edits.matched[file.id]!
+  const newEdition = !edits.onlyMissing && !edits.unticked.has(groupOf('mb_release'))
+  if (newEdition && isOtherEdition(file.fields, match)) {
+    // The year of another edition is better than none.
+    const hasYear = !!match.originaldate?.length || !!file.fields.originaldate?.length
+    takeAway(EDITION.filter((field) => field !== 'date' || hasYear))
+  }
+  for (const { names, with: fields } of OF_NAMES) {
+    const isOther = (name: string): boolean =>
+      !!taken[name] && !sameName(valueText(file.fields[name]), valueText(taken[name]))
+    if (!names.length || names.some(isOther)) takeAway(fields)
   }
   return out
 }

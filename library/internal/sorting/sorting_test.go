@@ -450,6 +450,7 @@ func TestASongCorrectedDuringTheWritingIsLeft(t *testing.T) {
 	for name, tags := range map[string]map[string][]string{
 		"title":     {"TITLE": {"Really Another"}},
 		"recording": {"MUSICBRAINZ_TRACKID": {"another"}},
+		"artist":    {"ARTIST": {"Right Artist"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := hits(t)
@@ -465,6 +466,26 @@ func TestASongCorrectedDuringTheWritingIsLeft(t *testing.T) {
 			}
 			e.is("Hits/1.flac", "ALBUM", "Hits")
 		})
+	}
+}
+
+// The library knows only the first of several, and joins several artists.
+func TestASongWithSeveralValuesIsWritten(t *testing.T) {
+	e := hits(t)
+	e.retag("Hits/1.flac", map[string][]string{"MUSICBRAINZ_TRACKID": {"first", "second"}, "ARTIST": {"Patsy", "Guest"}})
+	e.start("Various Artists", Options{Alone: "Single songs"})
+	e.ok(e.job.Write(e.ctx, false))
+	if s := e.work().song("Crazy"); s.State != Written {
+		t.Errorf("%+v", s)
+	}
+}
+
+func TestAnArtistCorrectedBeforeTheWritingCounts(t *testing.T) {
+	e := hits(t)
+	e.start("Various Artists", Options{})
+	e.retag("Hits/1.flac", map[string][]string{"ARTIST": {"Right Artist"}})
+	if s := e.status().song("Crazy"); s.Why != Changed || s.Artist != "Right Artist" {
+		t.Errorf("%+v", s)
 	}
 }
 

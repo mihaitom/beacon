@@ -428,7 +428,7 @@ func (s *Song) isOn(now store.SortSong) {
 
 // outdated: its tags are not those it was sorted by.
 func (s *Song) outdated(now store.SortSong) bool {
-	return s.Title != now.Title || s.Release != now.Release || (s.recording != "" && s.recording != now.Recording) ||
+	return s.Title != now.Title || s.Artist != now.Artist || s.Release != now.Release || (s.recording != "" && s.recording != now.Recording) ||
 		(s.Why == Strange) != now.Other
 }
 

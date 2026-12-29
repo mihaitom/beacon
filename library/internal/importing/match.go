@@ -492,12 +492,12 @@ var ofNames = []struct{ names, with []string }{
 // What the match does not say and is of another song or album is taken away,
 // as the page does it (services/library/tagEditing.ts, withoutOld).
 func (m *Match) fieldsOf(s *song) map[string][]string {
-	fields := m.Fields[s.ID]
-	if len(fields) == 0 {
-		return fields
+	match := m.Fields[s.ID]
+	if len(match) == 0 {
+		return match
 	}
-	fields = maps.Clone(fields)
-	for _, field := range Stale(s.Fields, fields, fields) {
+	fields := maps.Clone(match)
+	for _, field := range append(OfOldEdition(s.Fields, match), Stale(s.Fields, match, match)...) {
 		fields[field] = []string{}
 	}
 	return fields

@@ -1126,6 +1126,36 @@ describe('values there are already', () => {
     await flushPromises()
     expect(what.props('unticked')).toEqual([])
   })
+
+  it('stay in files that can only be written later', async () => {
+    vi.mocked(readTags).mockResolvedValue([
+      file('a', { title: ['Mine'], genre: ['Pop'] }, { locked: 'hardlinked' }),
+      file('b', {}),
+    ])
+    await open()
+    await pick()
+    whatChanges().vm.$emit('update:mode', 'missing')
+    await flushPromises()
+    expect(whatChanges().props('unticked')).toEqual([])
+    await wrapper.findComponent({ name: 'VSwitch' }).vm.$emit('update:modelValue', true)
+    await flushPromises()
+    expect(whatChanges().props('unticked')).toEqual(['title', 'genre'])
+  })
+
+  it('are replaced where their tick is set, and stay again once it is taken away', async () => {
+    await open()
+    await pick()
+    const what = whatChanges()
+    what.vm.$emit('update:mode', 'missing')
+    await flushPromises()
+    for (const off of [['title'], ['title', 'genre'], ['genre']]) {
+      what.vm.$emit('update:unticked', off)
+      await flushPromises()
+      expect([...what.props('unticked')].sort()).toEqual([...off].sort())
+    }
+    await click(t('common.save'))
+    expect(sent().changes[0].fields).toEqual({ title: ['One'] })
+  })
 })
 
 describe('opened from the results for many albums', () => {
@@ -1162,6 +1192,17 @@ describe('opened from the results for many albums', () => {
     expect(whatChanges().props('unticked')).toEqual(['title'])
     // It has a genre, the other song has none.
     await compare().findAll<HTMLInputElement>('input[type="checkbox"]')[0]!.setValue(true)
+    expect(whatChanges().props('unticked')).toEqual(['title', 'genre'])
+  })
+
+  it('replaces nothing when the edition arrives while the form is open', async () => {
+    let arrive: (found: ReleaseMatch) => void = () => {}
+    vi.mocked(loadRelease).mockReturnValue(new Promise((resolve) => (arrive = resolve)))
+    await openResult()
+    await click(t('tagging.byHand'))
+    arrive(match())
+    await flushPromises()
+    await click(t('tagging.match.title'))
     expect(whatChanges().props('unticked')).toEqual(['title', 'genre'])
   })
 

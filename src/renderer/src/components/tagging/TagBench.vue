@@ -127,7 +127,7 @@
                 </tag-verdict>
                 <tag-what-changes
                   v-if="taking.length"
-                  v-model:unticked="unticked"
+                  :unticked="off"
                   ticks
                   folds
                   :files="taking"
@@ -138,6 +138,7 @@
                   :cover-state="coverState"
                   :cover-mode="coverMode"
                   @update:cover-mode="coverMode = $event as CoverMode"
+                  @update:unticked="setTicks"
                   @update:mode="setMode($event as BulkMode)"
                 />
                 <tag-compare
@@ -394,6 +395,8 @@ export default {
       unticked: [] as string[],
       /** Values there are stay, until their tick is set. */
       onlyMissing: !!this.source.onlyMissing,
+      /** Groups ticked by hand though they replace values then. */
+      replacing: [] as string[],
       cover: null as ReleaseCover | null,
       coverState: '' as '' | 'loading' | 'failed',
       // An album tagged as the wrong one has the wrong cover as well.
@@ -501,19 +504,43 @@ export default {
         album: this.albumEdits,
         songs: this.songEdits,
         matched: this.shownMatch?.fields ?? {},
-        unticked: new Set(this.unticked),
+        unticked: new Set(this.off),
+        onlyMissing: this.onlyMissing,
       }
     },
     changes(): FileChange[] {
       return albumChanges(this.taking, this.edits, this.hardlinks, this.knownArtists)
     },
-    /** With every tick set: an unticked field keeps its line. */
+    /** An unticked field keeps its line. */
     groups(): GroupSummary[] {
-      return summarizeGroups(this.allChanges)
+      const now = new Map(summarizeGroups(this.changes).map((group) => [group.key, group]))
+      return summarizeGroups(this.allChanges).flatMap((group) => {
+        const shown = this.off.includes(group.key) ? group : now.get(group.key)
+        return shown ? [shown] : []
+      })
     },
+    /** With every tick set. */
     allChanges(): FileChange[] {
-      const all = { ...this.edits, unticked: new Set<string>() }
+      const all = {
+        album: this.albumEdits,
+        songs: this.songEdits,
+        matched: this.shownMatch?.fields ?? {},
+        unticked: new Set<string>(),
+        onlyMissing: this.onlyMissing,
+      }
       return albumChanges(this.taking, all, this.hardlinks, this.knownArtists)
+    },
+    /** Where only what is missing is filled in: groups that would replace a
+     * value, whichever songs, pairs or files have come to it by now. */
+    kept(): string[] {
+      if (!this.onlyMissing) return []
+      return this.replaced.filter(
+        (group) =>
+          !this.replacing.includes(group) && !(this.source.joins && JOINING_GROUPS.includes(group)),
+      )
+    },
+    off(): string[] {
+      return [...new Set([...this.kept, ...this.unticked])]
     },
     replaced(): string[] {
       return replacingGroups(this.allChanges)
@@ -668,36 +695,28 @@ export default {
       this.skipped = []
       this.ticked = false
       this.unticked = []
+      this.replacing = []
       this.cover = null
       this.coverState = ''
     },
     leaveOut(ids: string[]): void {
-      const before = replacingGroups(this.changes)
       if (this.optional) {
         this.$emit('update:leftOut', ids)
-        void this.$nextTick(() => this.keepWhatIsThere(before))
         return
       }
       this.skipped = ids
       this.ticked = true
-      this.keepWhatIsThere(before)
     },
-    /** Where only what is missing is filled in: songs taken in, or paired
-     * anew, may have values the others lacked. What was replaced before is
-     * so on purpose. */
-    keepWhatIsThere(before: readonly string[] = []): void {
-      if (!this.onlyMissing) return
-      const now = replacingGroups(this.changes).filter(
-        (group) =>
-          !before.includes(group) && !(this.source.joins && JOINING_GROUPS.includes(group)),
-      )
-      if (now.length) this.unticked = [...this.unticked, ...now]
+    setTicks(off: string[]): void {
+      const on = this.off.filter((group) => !off.includes(group))
+      this.replacing = [...this.replacing, ...on.filter((group) => this.replaced.includes(group))]
+      this.unticked = off.filter((group) => !this.kept.includes(group))
     },
     /** Starts the ticks anew. */
     setMode(mode: BulkMode): void {
       this.onlyMissing = mode === 'missing'
       this.unticked = []
-      this.keepWhatIsThere()
+      this.replacing = []
       if (this.coverMode !== 'leave') this.coverMode = this.onlyMissing ? 'missing' : 'replace'
     },
     /** Ticks set by hand stay; only what is now heard to be another song
@@ -741,16 +760,13 @@ export default {
         if (!still()) return
         this.pairedWith = sounds
         if (same) {
-          const replaced = replacingGroups(this.changes)
           this.leaveOutMisfits(match, this.match)
           this.match = match
-          this.keepWhatIsThere(replaced)
           return
         }
         this.dropMatch()
         this.leaveOutMisfits(match, null)
         this.match = match
-        this.keepWhatIsThere()
         void this.loadCover(match)
       } catch (error) {
         if (!still()) return
@@ -811,12 +827,10 @@ export default {
       try {
         const paired = await this.loadMatch(match.release.id, this.sounds, chosen)
         if (this.left || this.match !== match) return
-        const replaced = replacingGroups(this.changes)
         if (meanwhile) this.leaveOutMisfits(paired, match)
         this.match = paired
         this.pairedWith = this.sounds
         this.chosen = chosen
-        this.keepWhatIsThere(replaced)
         if (wanted && !this.optional) this.leaveOut(this.skipped.filter((id) => id !== wanted))
       } catch (error) {
         if (this.left) return

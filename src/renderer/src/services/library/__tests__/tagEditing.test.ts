@@ -346,6 +346,67 @@ describe('fileChanges', () => {
   })
 })
 
+describe('a match of another edition', () => {
+  const old = file('a', {
+    albumartist: ['Foo'],
+    mb_release: [ID],
+    barcode: ['111'],
+    discsubtitle: ['Bonus'],
+    date: ['1999'],
+  })
+  const match = {
+    albumartist: ['Various Artists'],
+    compilation: ['1'],
+    mb_release: ['r2'],
+    label: ['New'],
+    media: ['CD'],
+    genre: ['Rock'],
+  }
+  const change = (fields: TagFields, off: string[], onlyMissing: boolean, has = old) =>
+    fileChanges(has, edits({ matched: { a: fields }, unticked: new Set(off), onlyMissing }), NOBODY)
+
+  it('adds nothing of it beside the old one where only gaps are filled', () => {
+    expect(change(match, ['mbids', 'albumartist'], true)).toEqual({ genre: ['Rock'] })
+    // It says so by its barcode alone.
+    const byCode = file('a', { barcode: ['0111'] })
+    const fields = { barcode: ['222'], mb_release: ['r2'], label: ['New'], genre: ['Rock'] }
+    expect(change(fields, ['barcode'], true, byCode)).toEqual({ genre: ['Rock'] })
+  })
+
+  it('fills them in for the same edition', () => {
+    const same = file('a', { barcode: ['0111'] })
+    const fields = { barcode: ['11-1'], label: ['New'] }
+    expect(change(fields, ['barcode'], true, same)).toEqual({ label: ['New'] })
+  })
+
+  it('adds them once the edition itself is to be replaced', () => {
+    const fields = { ...match, barcode: ['111'] }
+    const changed = change(fields, ['albumartist'], true)
+    expect(changed).toMatchObject({ label: ['New'], media: ['CD'] })
+    // Nothing there is taken away without its own tick.
+    expect(changed).not.toHaveProperty('discsubtitle')
+  })
+
+  it('leaves nothing of the old one where all is taken', () => {
+    expect(change(match, [], false)).toMatchObject({ barcode: [], discsubtitle: [] })
+    // The year of another edition is better than none.
+    expect(change(match, [], false)).not.toHaveProperty('date')
+    expect(change({ ...match, originaldate: ['1990'] }, [], false)).toHaveProperty('date', [])
+    expect(change(match, ['mbids'], false)).not.toHaveProperty('barcode')
+    expect(change({ ...match, mb_release: [ID] }, [], false)).not.toHaveProperty('barcode')
+  })
+})
+
+describe('withEdit', () => {
+  it('keeps several names several though they are typed as one text', () => {
+    const typed = (text: string, original: string[], field = 'artist') =>
+      withEdit({}, field, [text], original)[field]
+    expect(typed('Ann; Bobby', ['Ann', 'Bob'])).toEqual(['Ann', 'Bobby'])
+    expect(typed('Ann; Bobby', ['Ann; Bob'])).toEqual(['Ann; Bobby'])
+    expect(typed('a; c', ['a', 'b'], 'comment')).toEqual(['a; c'])
+  })
+})
+
 describe('albumChanges', () => {
   it('names old and new, and only the files that change', () => {
     const files = [file('a', { date: ['1999'] }), file('b', { date: ['2000'] })]
