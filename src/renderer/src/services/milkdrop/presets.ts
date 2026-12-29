@@ -17,8 +17,8 @@ export interface MilkdropPresetFile {
   captions?: MilkdropCaption[]
   /** Whether it reports how far it has zoomed in - see captions.ts. */
   reportsZoom?: boolean
-  /** Whether it can draw the lyrics beside its middle (lyricPicture.ts). */
-  lyricsBeside?: boolean
+  /** Whether it has the lyrics standing over water (lyricPicture.ts). */
+  lyricsOverWater?: boolean
 }
 
 /** One preset to pick from: one Beacon ships (`builtin:<slug>`) or one the

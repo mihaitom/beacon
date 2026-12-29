@@ -20,6 +20,9 @@ export interface LyricNow {
   /** Tells a repeated line from the one before it. */
   key: string
   text: string
+  /** Seconds until the next line is sung, and from this one to it; absent
+   * where none follows. */
+  next?: { in: number; after: number }
 }
 
 // How fast a line arrives: most of the way there after twice this.

@@ -35,6 +35,22 @@ describe('LyricPicture', () => {
     expect(at(12_000, null).singing).toBe(false)
   })
 
+  it('lets a line over water go before the next one comes, a short one later', () => {
+    const over = (ms: number, ahead: number, after: number) =>
+      picture.step(
+        visualizer,
+        { ...line('a'), next: { in: ahead, after } },
+        ms,
+        lyricShape(true, 1600, 900),
+      )
+    expect(over(0, 1.5, 6).here).toBe(0)
+    expect(over(700, 0.8, 6)).toMatchObject({ here: -1, gone: 0, singing: true })
+    expect(over(800, 0.7, 6).here).toBe(-1)
+    picture.clear()
+    expect(over(2000, 0.8, 2).here).toBe(0)
+    expect(over(2400, 0.4, 2).here).toBe(-1)
+  })
+
   it('lets a line go that nothing follows, and does not bring it back', () => {
     at(0, 'a')
     expect(at(10_000, 'a').here).toBe(-1)
@@ -45,9 +61,9 @@ describe('LyricPicture', () => {
 
 describe('lyricShape', () => {
   it('goes beside the middle only where the preset and the picture have room', () => {
-    const under = lyricShape(false, 1600, 900)
-    expect(lyricShape(true, 1600, 900)).not.toEqual(under)
-    expect(lyricShape(true, 900, 900)).toEqual(under)
+    const { width, height } = lyricShape(false, 1600, 900)
+    expect(lyricShape(true, 1600, 900)).not.toMatchObject({ width, height })
+    expect(lyricShape(true, 900, 900)).toMatchObject({ width, height })
   })
 })
 

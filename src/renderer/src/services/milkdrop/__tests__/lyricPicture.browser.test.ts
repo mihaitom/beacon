@@ -22,6 +22,42 @@ function shaderErrors(sources: Record<'warp' | 'comp', { frag: string }>): strin
 }
 
 describe('LyricPicture', () => {
+  it('starts a line falling from where it stood', () => {
+    // Nothing lets go before the first frame.
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    let drawn: HTMLCanvasElement | null = null
+    const image = {
+      samplers: { lyrics: {} },
+      bindTexture: (_: unknown, canvas: HTMLCanvasElement) => (drawn = canvas),
+    }
+    const visualizer = { renderer: { gl: {}, image } } as never
+    const picture = new LyricPicture()
+    const shape = lyricShape(true, 1600, 900)
+    /** The box round what is drawn in one channel. */
+    const box = (channel: number) => {
+      const { width, height } = drawn!
+      const { data } = drawn!.getContext('2d')!.getImageData(0, 0, width, height)
+      const found = { left: width, right: 0, top: height, bottom: 0 }
+      for (let i = channel; i < data.length; i += 4) {
+        if (data[i]! < 128) continue
+        const x = ((i - channel) / 4) % width
+        const y = Math.floor(i / 4 / width)
+        found.left = Math.min(found.left, x)
+        found.right = Math.max(found.right, x)
+        found.top = Math.min(found.top, y)
+        found.bottom = Math.max(found.bottom, y)
+      }
+      return found
+    }
+    picture.step(visualizer, { key: 'a', text: 'Hello from the other side' }, 0, shape)
+    const stood = box(0)
+    picture.step(visualizer, null, 100, shape)
+    const falls = box(1)
+    for (const side of ['left', 'right', 'top', 'bottom'] as const) {
+      expect(Math.abs(falls[side] - stood[side])).toBeLessThanOrEqual(2)
+    }
+  })
+
   afterEach(() => {
     showLyric(null)
     vi.restoreAllMocks()
@@ -53,7 +89,7 @@ describe('LyricPicture', () => {
       // Drawing passes over a shader that does not compile.
       expect(shaderErrors(visualizer.shaderSources(file.preset))).toEqual([])
       visualizer.loadPreset(file.preset, 0)
-      const shape = lyricShape(file.lyricsBeside === true, WIDTH, HEIGHT)
+      const shape = lyricShape(file.lyricsOverWater === true, WIDTH, HEIGHT)
       const picture = new LyricPicture()
       let now = 0
       /** Bright pixels where the words stand, after `frames` more. */

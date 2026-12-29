@@ -36,6 +36,13 @@ describe('milkdropLyric', () => {
     expect(at(22)?.key).not.toBe(at(12)?.key)
   })
 
+  it('says when the next line comes, but not where the singing ends', () => {
+    expect(at(12)?.next).toEqual({ in: 8, after: 10 })
+    expect(at(22)?.next).toBeUndefined()
+    useLyricsStore().lines.push({ time: 30, text: '' })
+    expect(at(22)?.next).toBeUndefined()
+  })
+
   it('follows the timing the listener corrected', () => {
     useLyricsStore().offset = 5
     expect(at(12)).toBeNull()

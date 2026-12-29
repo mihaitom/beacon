@@ -154,7 +154,7 @@ interface Runtime {
   /** The same, for a preset that draws it itself (see lyricPicture.ts). */
   lyricPicture: LyricPicture
   drawsLyrics: boolean
-  lyricsBeside: boolean
+  lyricsOverWater: boolean
   labelIsName: boolean
   /** The song's analysed beat, or the one heard live (see liveBeats.ts). */
   beats: BeatSource
@@ -257,7 +257,7 @@ export default {
         lyrics: new LyricLayer(),
         lyricPicture: new LyricPicture(),
         drawsLyrics: false,
-        lyricsBeside: false,
+        lyricsOverWater: false,
         labelIsName: false,
         beats: new BeatSource(),
         heard: null,
@@ -443,7 +443,7 @@ export default {
               this.rt.visualizer,
               lyric,
               now,
-              lyricShape(this.rt.lyricsBeside, canvas.width, canvas.height),
+              lyricShape(this.rt.lyricsOverWater, canvas.width, canvas.height),
             )
           : null,
       )
@@ -528,7 +528,7 @@ export default {
         if (this.rt.renderScale?.presetChanged(demanding, known) != null) this.resize()
         this.rt.presetData = preset
         this.rt.drawsLyrics = drawsLyrics(preset)
-        this.rt.lyricsBeside = file.lyricsBeside === true
+        this.rt.lyricsOverWater = file.lyricsOverWater === true
         this.rt.lyricPicture.clear()
         this.rt.captions = file.captions
         this.rt.caption = null

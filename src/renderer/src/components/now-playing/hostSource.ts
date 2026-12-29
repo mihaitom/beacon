@@ -164,9 +164,15 @@ export function milkdropLyric(
   if (!useMilkdropStore().settings.lyrics || api.showLyrics) return null
   const lyrics = useLyricsStore()
   if (!lyrics.synced || !api.currentSong || lyrics.songId !== api.currentSong.id) return null
-  const index = activeLineIndex(lyrics.lines, api.localPosition - lyrics.offset)
+  const position = api.localPosition - lyrics.offset
+  const index = activeLineIndex(lyrics.lines, position)
   const line = lyrics.lines[index]
-  return line ? { key: `${lyrics.songId}:${index}`, text: line.text } : null
+  if (!line) return null
+  const now: LyricNow = { key: `${lyrics.songId}:${index}`, text: line.text }
+  const next = lyrics.lines[index + 1]
+  // An empty line marks the end of the singing: nothing comes after it.
+  if (next?.text) now.next = { in: next.time - position, after: next.time - line.time }
+  return now
 }
 
 function hostRadio(api: HostNowPlayingApi): NowPlayingRadio | null {
