@@ -53,7 +53,7 @@ def library_api(monkeypatch):
 
     fake = MagicMock()
     fake.request = request
-    monkeypatch.setattr(http_client, "client", lambda: fake)
+    monkeypatch.setattr(http_client, "strict_client", lambda: fake)
     return calls, answers
 
 

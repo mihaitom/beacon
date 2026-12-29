@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from starlette.routing import Route
 
 import main
+from core import auth
 from main import (
     _asyncio_exception_handler,
     _ColorLevelFormatter,
@@ -242,6 +243,25 @@ def test_debug_router_absent_at_the_default_info_level(monkeypatch, tmp_path):
         assert resp.status_code == 401
     finally:
         importlib.reload(main)
+
+
+@pytest.mark.parametrize("origin", ["null", "http://localhost:5173"])
+def test_only_the_desktop_app_answers_other_origins(monkeypatch, origin):
+    import importlib
+
+    def allowed() -> str | None:
+        with TestClient(main.app) as client:
+            answer = client.get("/health", headers={"Origin": origin})
+        return answer.headers.get("access-control-allow-origin")
+
+    monkeypatch.setattr(auth, "HOSTED", True)
+    try:
+        importlib.reload(main)
+        assert allowed() is None
+    finally:
+        monkeypatch.undo()
+        importlib.reload(main)
+    assert allowed() == origin
 
 
 # ── CORS headers on errors raised outside the CORS middleware ────────────────

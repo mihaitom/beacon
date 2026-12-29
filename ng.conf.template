@@ -32,7 +32,16 @@ server {
   gzip_types        text/plain text/css application/json application/javascript application/x-javascript text/xml application/xml application/xml+rss text/javascript;
   gzip_comp_level   9;
 
+  # nginx resolves "..", encoded or not, before it picks a location, while a
+  # reverse proxy in front may have gone by the path as it was sent.
+  if ($request_uri ~* "^[^?]*(/|%2f|%5c|\\\\)(\.|%2e)(\.|%2e)(/|%2f|%5c|\\\\|\?|$)") {
+    return 400;
+  }
+
   location / {
+    # Not inside another site's page.
+    add_header X-Frame-Options "SAMEORIGIN";
+    add_header Content-Security-Policy "frame-ancestors 'self'";
     root /usr/share/nginx/html;
     try_files $uri $uri/ /index.html =404;
   }
@@ -45,6 +54,8 @@ server {
   # unchanged).
   location = /index.html {
     add_header Cache-Control "no-cache";
+    add_header X-Frame-Options "SAMEORIGIN";
+    add_header Content-Security-Policy "frame-ancestors 'self'";
     root /usr/share/nginx/html;
   }
 
@@ -69,6 +80,8 @@ server {
   # exactly this).
   location /api/ {
     proxy_pass http://127.0.0.1:${PORT}/;
+    # Compared with the browser's Origin (connect/core/auth.py).
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Connect-Token "${CONNECT_INTERNAL_TOKEN}";
@@ -91,6 +104,7 @@ server {
   # than the 1 MB nginx takes by default. Handed on as it arrives.
   location = /api/play-history/import/listenbrainz-export {
     proxy_pass http://127.0.0.1:${PORT}/play-history/import/listenbrainz-export;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Connect-Token "${CONNECT_INTERNAL_TOKEN}";

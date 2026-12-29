@@ -16,9 +16,8 @@ is:
 - **`/party` and `/party/` have to get past the login in front of Beacon.**
   If Beacon sits behind Authentik, Authelia or another forward-auth, that
   path has to be let through without it - the setups below show how for
-  each. Without a forward-auth, an ordinary proxy host is enough and nothing
-  else changes: `/party/` is the only part a guest can use without Beacon's
-  own login. The online party's stream is part of it (`/party/api/listen`),
+  each. Beacon should not be reachable from the internet without such a login,
+  and `/party/` is all that has to be open for guests. The online party's stream is part of it (`/party/api/listen`),
   so nothing else needs opening for it.
 - **The `Host` header goes through unchanged.** Changing requests are
   checked against it (see "Browser hardening" under [Security model](#security-model)). All the proxies below
@@ -55,8 +54,8 @@ off.
 ## Example setups
 
 Each one opens `/party` to guests and leaves the rest of Beacon behind your
-login. Without a login in front of Beacon, any of them shortened to the
-plain proxy host does the job.
+login. That login is needed: Beacon is not made to be on the internet
+without one.
 
 <!-- tabs -->
 
@@ -146,9 +145,6 @@ the address only lives in one place. Locations added in the Advanced tab
 don't get the headers Nginx Proxy Manager adds on its own, which is why
 they are set here.
 
-Without a login in front, none of this is needed: an ordinary proxy host
-with an SSL certificate is all.
-
 ### Caddy
 
 A named matcher for the party path, handled before the protected rest:
@@ -181,8 +177,7 @@ beacon.example.com {
 other path starting with `/party`. Caddy keeps the `Host` header and sets
 `X-Forwarded-For` and `X-Forwarded-Proto` on its own. With Authelia, the
 `forward_auth` block is the one from Authelia's guide for Caddy; the
-`@party` handle stays as it is. Without a login in front,
-`reverse_proxy 192.168.1.10:7070` alone is the whole site block.
+`@party` handle stays as it is.
 
 ### Authelia
 

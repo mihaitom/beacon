@@ -195,3 +195,28 @@ def test_resolve_token_still_returns_a_fresh_token_when_persisting_fails(tmp_pat
 
     assert len(token) == 64
     assert not unwritable.exists()
+
+
+# ── Other web pages, behind an nginx that adds the token for everybody ───────
+
+
+@pytest.mark.parametrize(
+    ("headers", "status"),
+    [
+        ({}, 200),
+        ({"Origin": "http://testserver"}, 200),
+        ({"Origin": "https://beacon.example", "X-Forwarded-Host": "beacon.example"}, 200),
+        ({"Origin": "https://beacon.example", "Sec-Fetch-Site": "same-origin"}, 200),
+        ({"Origin": "null"}, 403),
+        ({"Origin": "https://evil.example"}, 403),
+        ({"Origin": "http://testserver:8080", "Sec-Fetch-Site": "same-site"}, 403),
+        ({"Sec-Fetch-Site": "cross-site"}, 403),
+    ],
+)
+def test_another_page_cannot_use_the_token_nginx_adds(client, monkeypatch, headers, status):
+    monkeypatch.setattr(auth, "HOSTED", True)
+    assert client.post("/remote/disable", headers=headers).status_code == status
+
+
+def test_the_desktop_app_has_no_origin_of_its_own(client):
+    assert client.post("/remote/disable", headers={"Origin": "null"}).status_code == 200

@@ -19,11 +19,12 @@ from urllib.parse import quote
 
 import httpx
 
+from core import redirects
 from core.client_id import PLEX, stable_id
 
 from . import http_client
 from .base import Track, routes_by_id, split_artwork_id
-from .login_errors import login_failed
+from .login_errors import json_answer, login_failed
 
 logger = logging.getLogger("connect.plex")
 
@@ -366,6 +367,8 @@ class PlexClient:
                 timeout=10,
             )
             response.raise_for_status()
+            if response.history and "MediaContainer" in json_answer(response):
+                redirects.remember(response)
             return True
         except Exception as e:
             logger.warning(f"[ping] {self.internal_url}/library/sections failed: {e}")

@@ -28,7 +28,7 @@ import threading
 
 import httpx
 
-from core import client_cert
+from core import client_cert, redirects
 
 # Generous enough for a library view loading many covers at once, bounded so
 # a runaway caller cannot exhaust the media server's own connection limit.
@@ -37,6 +37,8 @@ from core import client_cert
 _LIMITS = httpx.Limits(max_connections=32, max_keepalive_connections=16, keepalive_expiry=60.0)
 
 _client: httpx.Client | None = None
+# For answers that are handed on as they are (core/redirects.py).
+_strict: httpx.Client | None = None
 _lock = threading.Lock()
 
 
@@ -56,6 +58,22 @@ def client() -> httpx.Client:
     return _client
 
 
+def strict_client() -> httpx.Client:
+    """Like client(), but not led to other hosts: for an answer that goes
+    back to whoever asked."""
+    global _strict
+    if _strict is None:
+        with _lock:
+            if _strict is None:
+                _strict = httpx.Client(
+                    limits=_LIMITS,
+                    follow_redirects=True,
+                    event_hooks={"response": [redirects.check]},
+                    verify=client_cert.ssl_context(),
+                )
+    return _strict
+
+
 def get(url: str, **kwargs) -> httpx.Response:
     return client().get(url, **kwargs)
 
@@ -67,11 +85,12 @@ def post(url: str, **kwargs) -> httpx.Response:
 def close() -> None:
     """Drop the pool. Registered with atexit so a packaged app shutting down
     doesn't leave sockets open; also lets tests reset between cases."""
-    global _client
+    global _client, _strict
     with _lock:
-        if _client is not None:
-            _client.close()
-            _client = None
+        for one in (_client, _strict):
+            if one is not None:
+                one.close()
+        _client = _strict = None
 
 
 atexit.register(close)

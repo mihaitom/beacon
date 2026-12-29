@@ -7,6 +7,7 @@ transcoding) — robust for FFmpeg re-streaming to Sonos / AirPlay / Chromecast.
 import logging
 from urllib.parse import quote, urlencode
 
+from core import redirects
 from core.client_id import JELLYFIN, stable_id
 from lyrics.shared import CONNECT_VERSION
 
@@ -289,6 +290,8 @@ class JellyfinClient:
                 timeout=10,
             )
             response.raise_for_status()
+            if response.history and json_answer(response).get("ServerId"):
+                redirects.remember(response)
             return True
         except Exception as e:
             logger.warning(f"[ping] {self.internal_url}/Users/Me failed: {e}")

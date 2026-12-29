@@ -38,7 +38,7 @@ def navidrome_api(monkeypatch):
 
     fake = MagicMock()
     fake.request = request
-    monkeypatch.setattr(http_client, "client", lambda: fake)
+    monkeypatch.setattr(http_client, "strict_client", lambda: fake)
     return calls, answers
 
 
@@ -261,7 +261,7 @@ def test_an_unreachable_server_is_reported_as_such(client, navidrome, monkeypatc
     navidrome.navidrome_token = "jwt-1"
     fake = MagicMock()
     fake.request = MagicMock(side_effect=httpx.ConnectError("refused"))
-    monkeypatch.setattr(http_client, "client", lambda: fake)
+    monkeypatch.setattr(http_client, "strict_client", lambda: fake)
 
     r = client.get("/navidrome/api/playlist/pl1")
 

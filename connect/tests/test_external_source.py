@@ -522,6 +522,28 @@ def test_the_page_needs_the_secret(client, configured, app_requests):
     assert app_requests == []
 
 
+@pytest.mark.parametrize(
+    "path", ["%2e%2e/admin", "a/%2e%2e/%2e%2e/admin", "%252e%252e/admin", "%2e%2e%5cadmin"]
+)
+def test_the_page_stays_in_its_folder(client, configured, app_requests, path):
+    assert client.post(_ui(configured, path)).status_code == 404
+    assert app_requests == []
+
+
+def test_a_path_is_judged_however_often_it_is_encoded():
+    # Directly: the test client decodes twice, a real server once.
+    for path in ("../a", "a/%2e%2e", "%252e%252e/a", "%25252e./a"):
+        assert external_source.leaves_folder(path)
+    for path in ("", "a/b..c", "...", "100%25/a", "%zz"):
+        assert not external_source.leaves_folder(path)
+
+
+@pytest.mark.parametrize("end", ["#", "?", "/admin#", "/admin?x=1"])
+def test_an_address_cannot_cut_off_what_is_joined_on(end):
+    with pytest.raises(external_source.ExternalSourceError):
+        external_source.normalize_base_url(BASE + end)
+
+
 def test_the_page_is_sandboxed_and_stripped(client, configured, app_requests):
     _respond(
         app_requests,

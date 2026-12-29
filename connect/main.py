@@ -38,6 +38,7 @@ from core import (
     account_settings,
     api_keys,
     audiomuse,
+    auth,
     client_cert,
     data_migration,
     local_mixes,
@@ -506,11 +507,12 @@ app = FastAPI(
 # Who is asking, home network or outside, for the cast permission check
 # (core/client_origin.py).
 app.add_middleware(ClientOriginMiddleware)
-_ALLOWED_ORIGIN_REGEX = r"http://localhost(:[0-9]+)?"
+# "(?!)" matches nothing.
+_ALLOWED_ORIGIN_REGEX = "(?!)" if auth.HOSTED else r"http://localhost(:[0-9]+)?"
 # Electron's file:// page and the dev servers on localhost are the only
 # cross-origin callers; the Docker build is same-origin behind nginx, and
 # /device-link/v1/ answers any origin itself (routes/device_link.py).
-_ALLOWED_ORIGINS = ["null"]
+_ALLOWED_ORIGINS = [] if auth.HOSTED else ["null"]
 app.add_middleware(
     CORSMiddleware,
     # No cookies are ever used for auth here (X-Connect-Token/X-Connect-Session

@@ -6,6 +6,8 @@ import logging
 import secrets
 from urllib.parse import parse_qs, urlencode
 
+from core import redirects
+
 from . import http_client
 from .base import ReplayGain, Track, routes_by_id
 from .login_errors import SubsonicError, json_answer, login_failed
@@ -101,6 +103,7 @@ class SubsonicClient:
             error = subsonic.get("error", {})
             raise SubsonicError(error.get("code"), error.get("message", ""))
 
+        redirects.remember(response)
         # A server behind a reverse proxy commonly answers http:// with a 301
         # to https://, and every client here follows redirects (see
         # media/http_client.py) — so a login typed with the wrong scheme
@@ -265,7 +268,7 @@ class SubsonicClient:
         credential nor bring another kind (a password over the token).
         Returns the raw response: the caller decides what the library's
         answers mean."""
-        return http_client.client().request(
+        return http_client.strict_client().request(
             method,
             f"{self.internal_url}/library/v1/{path}",
             params={
@@ -309,7 +312,7 @@ class SubsonicClient:
         """One call to Navidrome's /api, authorised by `token`. Returns the
         raw response: the caller decides what a 401 means, and picks up the
         refreshed token Navidrome sends back with every answer."""
-        return http_client.client().request(
+        return http_client.strict_client().request(
             method,
             f"{self.internal_url}/api/{path}",
             headers={"X-ND-Authorization": f"Bearer {token}"},

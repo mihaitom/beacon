@@ -312,6 +312,8 @@ async def ui_passthrough(secret: str, source_id: str, path: str, request: Reques
     """A source's `ui/` folder, page, assets and the page's own API alike."""
     if not external_source.ui_secret_matches(secret):
         raise HTTPException(status_code=404)
+    if external_source.leaves_folder(path):
+        raise HTTPException(status_code=404)
     config = await _require_source(source_id)
 
     headers = {k: v for k, v in request.headers.items() if k.lower() in _UI_REQ_HEADERS}
