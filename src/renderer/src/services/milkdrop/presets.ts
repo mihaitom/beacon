@@ -1,6 +1,7 @@
 import type { MilkdropPreset } from 'butterchurn'
 import BUILTIN_INDEX from '@/assets/milkdrop/index.json'
 import type { OrbitTarget } from '@/services/milkdrop/orbits'
+import type { LyricsAs } from '@/services/milkdrop/lyricPicture'
 import type { MilkdropCaption } from '@/services/milkdrop/captions'
 
 /** A preset file as it sits in assets/milkdrop/presets/: Butterchurn's
@@ -17,8 +18,8 @@ export interface MilkdropPresetFile {
   captions?: MilkdropCaption[]
   /** Whether it reports how far it has zoomed in - see captions.ts. */
   reportsZoom?: boolean
-  /** Whether it has the lyrics standing over water (lyricPicture.ts). */
-  lyricsOverWater?: boolean
+  /** What it does with the lyrics, if not only read their picture. */
+  lyricsAs?: LyricsAs
 }
 
 /** One preset to pick from: one Beacon ships (`builtin:<slug>`) or one the

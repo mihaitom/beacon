@@ -34,13 +34,33 @@ const RING_SPEED = 170
 const JOINED = /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Devanagari}\p{Script=Bengali}]/u
 const RIGHT_TO_LEFT = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}]/u
 
-function pieces(row: string): string[] {
-  if (JOINED.test(row)) return row.split(/(\s+)/)
+function pieces(row: string, joined: boolean): string[] {
+  if (joined || JOINED.test(row)) return row.split(/(\s+)/)
   return Array.from(new Intl.Segmenter().segment(row), ({ segment }) => segment)
 }
 
-/** The letters of a row drawn around `middle`, each where it stands in it.
- * The context has the row's font set. */
+/** The letters of a row drawn around `middle`, and the middle of each;
+ * whole words where the font joins them (`joined`). The context has the
+ * row's font set. */
+export function standing(
+  context: CanvasRenderingContext2D,
+  row: string,
+  middle: number,
+  joined = false,
+): { text: string; x: number }[] {
+  const width = (text: string) => context.measureText(text).width
+  const whole = width(row)
+  const back = RIGHT_TO_LEFT.test(row)
+  let before = ''
+  return pieces(row, joined).flatMap((text) => {
+    // Up to its far side, less its own width: with the kerning before it.
+    const from = width(before + text) - width(text) / 2
+    before += text
+    return text.trim() ? [{ text, x: middle + (back ? whole / 2 - from : from - whole / 2) }] : []
+  })
+}
+
+/** The same, ready to fall. */
 export function lettersOf(
   context: CanvasRenderingContext2D,
   row: string,
@@ -49,32 +69,19 @@ export function lettersOf(
   size: number,
   water: number,
 ): FallingLetter[] {
-  const width = (text: string) => context.measureText(text).width
-  const whole = width(row)
-  const back = RIGHT_TO_LEFT.test(row)
-  const letters: FallingLetter[] = []
-  let before = ''
-  for (const text of pieces(row)) {
-    const wide = width(text)
-    // Up to its far side, less its own width: with the kerning before it.
-    const from = width(before + text) - wide / 2
-    before += text
-    if (!text.trim()) continue
-    letters.push({
-      text,
-      font: context.font,
-      size,
-      x: middle + (back ? whole / 2 - from : from - whole / 2),
-      y,
-      water,
-      delay: 0.45 * Math.random() ** 1.5,
-      gravity: 1400 + 2400 * Math.random(),
-      aside: 260 * (Math.random() - 0.5),
-      spin: 9 * (Math.random() - 0.5),
-      depth: 90 * (Math.random() - 0.5),
-    })
-  }
-  return letters
+  return standing(context, row, middle).map(({ text, x }) => ({
+    text,
+    font: context.font,
+    size,
+    x,
+    y,
+    water,
+    delay: 0.45 * Math.random() ** 1.5,
+    gravity: 1400 + 2400 * Math.random(),
+    aside: 260 * (Math.random() - 0.5),
+    spin: 9 * (Math.random() - 0.5),
+    depth: 90 * (Math.random() - 0.5),
+  }))
 }
 
 /** Seconds from the line's end until the letter meets the water. */

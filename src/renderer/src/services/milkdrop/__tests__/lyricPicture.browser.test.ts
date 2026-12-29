@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { butterchurn } from '@/services/milkdrop/butterchurn'
 import { loadPresetFile } from '@/services/milkdrop/presets'
+import { LineLayer, showLines } from '../lineLayer'
 import { LyricPicture, lyricShape, showLyric } from '../lyricPicture'
 
 const WIDTH = 256
@@ -32,7 +33,7 @@ describe('LyricPicture', () => {
     }
     const visualizer = { renderer: { gl: {}, image } } as never
     const picture = new LyricPicture()
-    const shape = lyricShape(true, 1600, 900)
+    const shape = lyricShape('water', 1600, 900)
     /** The box round what is drawn in one channel. */
     const box = (channel: number) => {
       const { width, height } = drawn!
@@ -60,6 +61,7 @@ describe('LyricPicture', () => {
 
   afterEach(() => {
     showLyric(null)
+    showLines(null)
     vi.restoreAllMocks()
   })
 
@@ -68,6 +70,7 @@ describe('LyricPicture', () => {
     ['beacon-cover-glow', [0, 0.65, 1, 0.16]],
     ['beacon-cover-stage', [0.52, 0.2, 0.48, 0.55]],
     ['beacon-milky-way', [0.1, 0.12, 0.8, 0.24]],
+    ['beacon-strange-attractors', [0.1, 0.6, 0.8, 0.25]],
   ] as const)(
     'puts the words on screen in %s',
     async (slug, [left, top, wide, high]) => {
@@ -89,7 +92,9 @@ describe('LyricPicture', () => {
       // Drawing passes over a shader that does not compile.
       expect(shaderErrors(visualizer.shaderSources(file.preset))).toEqual([])
       visualizer.loadPreset(file.preset, 0)
-      const shape = lyricShape(file.lyricsOverWater === true, WIDTH, HEIGHT)
+      const shape = lyricShape(file.lyricsAs, WIDTH, HEIGHT)
+      const lines = new LineLayer()
+      showLines((buffer, at) => lines.upload(visualizer, buffer, at))
       const picture = new LyricPicture()
       let now = 0
       /** Bright pixels where the words stand, after `frames` more. */

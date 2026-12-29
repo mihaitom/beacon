@@ -20,9 +20,9 @@ export interface LyricNow {
   /** Tells a repeated line from the one before it. */
   key: string
   text: string
-  /** Seconds until the next line is sung, and from this one to it; absent
-   * where none follows. */
-  next?: { in: number; after: number }
+  /** The next line, and the seconds until it is sung and from this one to
+   * it; absent where none follows. */
+  next?: { text: string; in: number; after: number }
 }
 
 // How fast a line arrives: most of the way there after twice this.
@@ -134,7 +134,17 @@ void main() {
   color = vec4(light * word.r + tint * glow * (1.0 - word.r), word.r + shade) * arrived;
 }`
 
-/** The text in rows no wider than `maxWidth`, set in the app's font: at
+/** What text is set in. */
+export interface Face {
+  weight: number
+  family: string
+}
+
+export function appFace(): Face {
+  return { weight: 700, family: getComputedStyle(document.body).fontFamily || 'sans-serif' }
+}
+
+/** The text in rows no wider than `maxWidth`, set in the app's font or `face`: at
  * `size`, or smaller for a long line and for one without spaces to break
  * at. Leaves the context ready to draw each row around its middle. */
 export function fitRows(
@@ -143,11 +153,11 @@ export function fitRows(
   maxWidth: number,
   size: number,
   maxRows = MAX_ROWS,
+  face = appFace(),
 ): { rows: string[]; size: number; rowHeight: number } {
-  const family = getComputedStyle(document.body).fontFamily || 'sans-serif'
   const measure = (part: string) => context.measureText(part).width
   const lay = () => {
-    context.font = `700 ${size}px ${family}`
+    context.font = `${face.weight} ${size}px ${face.family}`
     return balancedRows(text, maxWidth, measure)
   }
   let rows = lay()

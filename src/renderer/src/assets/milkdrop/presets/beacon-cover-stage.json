@@ -1,6 +1,6 @@
 {
  "name": "Beacon - Cover Stage",
- "lyricsOverWater": true,
+ "lyricsAs": "water",
  "preset": {
   "baseVals": {
    "decay": 1.0,

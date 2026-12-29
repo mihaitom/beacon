@@ -37,7 +37,7 @@ describe('milkdropLyric', () => {
   })
 
   it('says when the next line comes, but not where the singing ends', () => {
-    expect(at(12)?.next).toEqual({ in: 8, after: 10 })
+    expect(at(12)?.next).toEqual({ text: 'la', in: 8, after: 10 })
     expect(at(22)?.next).toBeUndefined()
     useLyricsStore().lines.push({ time: 30, text: '' })
     expect(at(22)?.next).toBeUndefined()

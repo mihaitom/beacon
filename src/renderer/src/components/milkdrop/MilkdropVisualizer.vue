@@ -63,7 +63,13 @@ import {
   type ZoomText,
   type MilkdropCaption,
 } from '@/services/milkdrop/captions'
-import { LyricPicture, drawsLyrics, lyricShape, showLyric } from '@/services/milkdrop/lyricPicture'
+import {
+  LyricPicture,
+  drawsLyrics,
+  lyricShape,
+  showLyric,
+  type LyricsAs,
+} from '@/services/milkdrop/lyricPicture'
 import { nextStep } from '@/services/milkdrop/pacing'
 import { renderSize } from '@/services/milkdrop/renderSize'
 import { RenderScale } from '@/services/milkdrop/resolution'
@@ -154,7 +160,7 @@ interface Runtime {
   /** The same, for a preset that draws it itself (see lyricPicture.ts). */
   lyricPicture: LyricPicture
   drawsLyrics: boolean
-  lyricsOverWater: boolean
+  lyricsAs: LyricsAs | undefined
   labelIsName: boolean
   /** The song's analysed beat, or the one heard live (see liveBeats.ts). */
   beats: BeatSource
@@ -257,7 +263,7 @@ export default {
         lyrics: new LyricLayer(),
         lyricPicture: new LyricPicture(),
         drawsLyrics: false,
-        lyricsOverWater: false,
+        lyricsAs: undefined,
         labelIsName: false,
         beats: new BeatSource(),
         heard: null,
@@ -443,7 +449,7 @@ export default {
               this.rt.visualizer,
               lyric,
               now,
-              lyricShape(this.rt.lyricsOverWater, canvas.width, canvas.height),
+              lyricShape(this.rt.lyricsAs, canvas.width, canvas.height),
             )
           : null,
       )
@@ -527,8 +533,8 @@ export default {
         const known = demanding ? this.knownScale(key) : null
         if (this.rt.renderScale?.presetChanged(demanding, known) != null) this.resize()
         this.rt.presetData = preset
-        this.rt.drawsLyrics = drawsLyrics(preset)
-        this.rt.lyricsOverWater = file.lyricsOverWater === true
+        this.rt.drawsLyrics = file.lyricsAs !== undefined || drawsLyrics(preset)
+        this.rt.lyricsAs = file.lyricsAs
         this.rt.lyricPicture.clear()
         this.rt.captions = file.captions
         this.rt.caption = null

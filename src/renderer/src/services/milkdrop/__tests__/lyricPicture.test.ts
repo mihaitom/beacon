@@ -13,7 +13,7 @@ const line = (key: string) => ({ key, text: key })
 describe('LyricPicture', () => {
   let picture: LyricPicture
   const at = (ms: number, key: string | null) =>
-    picture.step(visualizer, key ? line(key) : null, ms, lyricShape(false, 1600, 900))
+    picture.step(visualizer, key ? line(key) : null, ms, lyricShape(undefined, 1600, 900))
 
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
@@ -21,9 +21,9 @@ describe('LyricPicture', () => {
   })
 
   it('counts from when a line came, and from when the one before it ended', () => {
-    expect(at(0, null)).toEqual({ here: -1, gone: -1, singing: false })
+    expect(at(0, null)).toMatchObject({ here: -1, gone: -1, singing: false })
     at(1000, 'a')
-    expect(at(1500, 'a')).toEqual({ here: 0.5, gone: -1, singing: true })
+    expect(at(1500, 'a')).toMatchObject({ here: 0.5, gone: -1, singing: true })
     expect(at(3000, 'b')).toMatchObject({ here: 0, gone: 0 })
     expect(at(3500, 'b')).toMatchObject({ here: 0.5, gone: 0.5 })
   })
@@ -39,9 +39,9 @@ describe('LyricPicture', () => {
     const over = (ms: number, ahead: number, after: number) =>
       picture.step(
         visualizer,
-        { ...line('a'), next: { in: ahead, after } },
+        { ...line('a'), next: { text: 'b', in: ahead, after } },
         ms,
-        lyricShape(true, 1600, 900),
+        lyricShape('water', 1600, 900),
       )
     expect(over(0, 1.5, 6).here).toBe(0)
     expect(over(700, 0.8, 6)).toMatchObject({ here: -1, gone: 0, singing: true })
@@ -61,9 +61,9 @@ describe('LyricPicture', () => {
 
 describe('lyricShape', () => {
   it('goes beside the middle only where the preset and the picture have room', () => {
-    const { width, height } = lyricShape(false, 1600, 900)
-    expect(lyricShape(true, 1600, 900)).not.toMatchObject({ width, height })
-    expect(lyricShape(true, 900, 900)).toMatchObject({ width, height })
+    const { width, height } = lyricShape(undefined, 1600, 900)
+    expect(lyricShape('water', 1600, 900)).not.toMatchObject({ width, height })
+    expect(lyricShape('water', 900, 900)).toMatchObject({ width, height })
   })
 })
 
