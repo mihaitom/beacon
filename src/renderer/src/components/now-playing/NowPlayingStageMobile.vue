@@ -23,6 +23,7 @@
               variant="immersive"
               mobile
               class="now-playing__lyrics"
+              data-over-picture
             />
             <!-- Radio takes the same back face of the flip card: no lyrics to
                - show, but the station's own title log to read instead. -->
@@ -36,6 +37,7 @@
               :current-at="source.radio.titleLog[0]?.at ?? null"
               :pending="source.radio.searchPending"
               class="now-playing__lyrics now-playing__lyrics--title-log"
+              data-over-picture
               @load-more="source.loadOlderTitles()"
               @update:query="source.searchTitles($event)"
             />

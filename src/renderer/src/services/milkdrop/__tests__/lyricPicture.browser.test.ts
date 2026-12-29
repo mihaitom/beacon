@@ -71,6 +71,8 @@ describe('LyricPicture', () => {
     ['beacon-cover-stage', [0.52, 0.2, 0.48, 0.55]],
     ['beacon-milky-way', [0.1, 0.12, 0.8, 0.24]],
     ['beacon-strange-attractors', [0.1, 0.6, 0.8, 0.25]],
+    // Wherever there is room.
+    ['beacon-fractal-zoom', [0, 0, 1, 1]],
   ] as const)(
     'puts the words on screen in %s',
     async (slug, [left, top, wide, high]) => {

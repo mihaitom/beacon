@@ -33,6 +33,7 @@
               v-if="source.ui.lyricsOpen && source.song"
               variant="immersive"
               class="now-playing__lyrics"
+              data-over-picture
             />
             <!-- Radio takes the same half of the split (and the same back
                - face of the portrait flip card): no lyrics to show, but the
@@ -47,6 +48,7 @@
               :current-at="source.radio.titleLog[0]?.at ?? null"
               :pending="source.radio.searchPending"
               class="now-playing__lyrics now-playing__lyrics--title-log"
+              data-over-picture
               @load-more="source.loadOlderTitles()"
               @update:query="source.searchTitles($event)"
             />

@@ -6,7 +6,7 @@
     <!-- The canvas is put in from script: it outlives this component
      - (see services/milkdrop/parking.ts). -->
     <div ref="stage" class="milkdrop__stage" :class="{ 'milkdrop__stage--ready': ready }" />
-    <div class="milkdrop__corner">
+    <div class="milkdrop__corner" data-over-picture>
       <!-- The last preset keeps running while the next one loads; this
        - says that a change is on its way. -->
       <transition name="milkdrop-label">
@@ -70,6 +70,7 @@ import {
   showLyric,
   type LyricsAs,
 } from '@/services/milkdrop/lyricPicture'
+import { PictureWatch, type Area } from '@/services/milkdrop/lyricPlace'
 import { nextStep } from '@/services/milkdrop/pacing'
 import { renderSize } from '@/services/milkdrop/renderSize'
 import { RenderScale } from '@/services/milkdrop/resolution'
@@ -159,6 +160,8 @@ interface Runtime {
   lyrics: LyricLayer
   /** The same, for a preset that draws it itself (see lyricPicture.ts). */
   lyricPicture: LyricPicture
+  /** Where in the picture there is room for a line (see lyricPlace.ts). */
+  watch: PictureWatch
   drawsLyrics: boolean
   lyricsAs: LyricsAs | undefined
   labelIsName: boolean
@@ -262,6 +265,7 @@ export default {
         lines: new LineLayer(),
         lyrics: new LyricLayer(),
         lyricPicture: new LyricPicture(),
+        watch: new PictureWatch(),
         drawsLyrics: false,
         lyricsAs: undefined,
         labelIsName: false,
@@ -420,6 +424,24 @@ export default {
       canvas.height = height
       visualizer.setRendererSize(width, height, { pixelRatio: 1 })
     },
+    /** What Now Playing shows over the picture - it marks those elements
+     * with `data-over-picture`. */
+    coveredAreas(): Area[] {
+      const stage = this.$refs.stage as HTMLElement
+      const picture = stage.getBoundingClientRect()
+      const over = (stage.closest('.now-playing') ?? this.$el).querySelectorAll(
+        '[data-over-picture]',
+      )
+      return Array.from(over as NodeListOf<HTMLElement>, (element) => {
+        const box = element.getBoundingClientRect()
+        return {
+          left: (box.left - picture.left) / picture.width,
+          top: (box.top - picture.top) / picture.height,
+          right: (box.right - picture.left) / picture.width,
+          bottom: (box.bottom - picture.top) / picture.height,
+        }
+      })
+    },
     tick(now: number): void {
       this.rt.frame = requestAnimationFrame(this.tick)
       const next = nextStep(now, this.rt.nextStepAt)
@@ -450,6 +472,11 @@ export default {
               lyric,
               now,
               lyricShape(this.rt.lyricsAs, canvas.width, canvas.height),
+              {
+                aspect: canvas.width / canvas.height,
+                map: this.rt.watch.map,
+                covered: this.coveredAreas,
+              },
             )
           : null,
       )
@@ -466,6 +493,7 @@ export default {
       } else {
         this.rt.visualizer.render()
       }
+      if (lyric && canvas && this.rt.lyricsAs === 'halo') this.rt.watch.look(canvas, now)
       this.rt.lyrics.draw(this.rt.visualizer, this.rt.drawsLyrics ? null : lyric, now, beat)
       if (this.rt.renderScale?.end(now) != null) this.resize()
       if (this.rt.renderScale?.overloaded) this.giveUp()
@@ -536,6 +564,7 @@ export default {
         this.rt.drawsLyrics = file.lyricsAs !== undefined || drawsLyrics(preset)
         this.rt.lyricsAs = file.lyricsAs
         this.rt.lyricPicture.clear()
+        this.rt.watch.clear()
         this.rt.captions = file.captions
         this.rt.caption = null
         this.rt.reportsZoom = file.reportsZoom === true

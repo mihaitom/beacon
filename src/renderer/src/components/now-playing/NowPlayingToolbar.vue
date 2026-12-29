@@ -18,6 +18,7 @@
     <div
       v-if="hasPlayable"
       class="now-playing__toolbar"
+      data-over-picture
       :class="{
         'now-playing__toolbar--docked': docked,
         'now-playing__toolbar--inline': inline,

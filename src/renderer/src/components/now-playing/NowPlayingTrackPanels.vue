@@ -17,6 +17,7 @@
       v-for="panel in source.panels"
       :key="panel.key"
       class="now-playing__panel"
+      data-over-picture
       :class="{ 'now-playing__panel--chevrons': panel.kind === 'chevrons' }"
     >
       <next-up-marker v-if="panel.kind === 'chevrons'" :size="compact ? 30 : 44" />

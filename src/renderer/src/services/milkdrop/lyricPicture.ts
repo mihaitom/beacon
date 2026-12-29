@@ -1,5 +1,7 @@
 import type { MilkdropPreset, MilkdropVisualizer } from 'butterchurn'
 import { MAX_HOLD_MS, fitRows, type Face, type LyricNow } from './lyricLayer'
+import { haloOf } from './lyricHalo'
+import { findPlace, type Area, type BusyMap, type Standing } from './lyricPlace'
 import { FALL_SECONDS, drawFall, lettersOf, standing, type FallingLetter } from './lyricFall'
 import {
   prepareStrokes,
@@ -8,7 +10,7 @@ import {
   writtenRow,
   type WrittenLine,
 } from './lyricStrokes'
-import { setTexture } from './textures'
+import { setDataTexture, setTexture } from './textures'
 
 /** The line being sung, handed to a preset of Beacon's own that works it
  * into its scene itself, instead of being drawn over it (lyricLayer.ts).
@@ -17,6 +19,20 @@ import { setTexture } from './textures'
  * blue is the rings on it, and green comes apart (lyricFall.ts). Its
  * frame equations find the timing in `globalThis.beaconLyric`. */
 export const LYRICS_SAMPLER = 'lyrics'
+/** How much of the words is around each spot of it, in the same colours
+ * (lyricHalo.ts); only for a preset that asks for it. */
+export const LYRICS_HALO_SAMPLER = 'lyricshalo'
+/** Where each line stands, for the same: a texel for the line there now, one
+ * for the one before it. x, y and turn as in lyricPlace.ts, and how wide the
+ * sheet is on the picture, in its shorter side. */
+const LYRICS_PLACE_SAMPLER = 'lyricsplace'
+
+/** What a line finds its place in. */
+export interface LyricScene {
+  aspect: number
+  map: BusyMap | null
+  covered: () => Area[]
+}
 
 export interface LyricTiming {
   /** Seconds since the line came, below 0 for none. */
@@ -52,6 +68,9 @@ interface Shape {
   ahead: number
   /** Handed over as strokes to write (lyricStrokes.ts), not as a picture. */
   written: boolean
+  /** With their halo (lyricHalo.ts), and each line in a place of its own:
+   * the share of the picture's width their sheet takes up there. */
+  halo: number | null
 }
 
 // Wide and low, for the strip a scene has to spare under its middle; on a
@@ -66,11 +85,25 @@ const STRIP: Shape = {
   water: null,
   ahead: 0,
   written: false,
+  halo: null,
 }
 const STRIP_UPRIGHT: Shape = { ...STRIP, width: 1024 }
 // A line takes about as long to fall.
 const STRIP_OVER_WATER: Shape = { ...STRIP, water: 0.85, ahead: 0.9 }
 const STRIP_UPRIGHT_OVER_WATER: Shape = { ...STRIP_UPRIGHT, water: 0.85, ahead: 0.9 }
+// More of a block, which finds room in more places. Fading already when the
+// next one comes up.
+const BLOCK_HALO: Shape = {
+  ...STRIP,
+  width: 1280,
+  height: 640,
+  size: 96,
+  rows: 3,
+  share: 0.92,
+  ahead: 0.3,
+  halo: 0.56,
+}
+const BLOCK_UPRIGHT_HALO: Shape = { ...BLOCK_HALO, width: 1024, height: 768, rows: 4, halo: 0.9 }
 // For beside the middle. A preset tells it from a strip by its proportions.
 const BLOCK_OVER_WATER: Shape = {
   width: 1024,
@@ -82,6 +115,7 @@ const BLOCK_OVER_WATER: Shape = {
   water: 1,
   ahead: 0.9,
   written: false,
+  halo: null,
 }
 const STRIP_WRITTEN: Shape = { ...STRIP, size: 124, ahead: 0.6, written: true }
 const STRIP_UPRIGHT_WRITTEN: Shape = { ...STRIP_UPRIGHT, size: 124, ahead: 0.6, written: true }
@@ -92,13 +126,15 @@ const WRITE_SECONDS = 0.9
 
 /** What a preset does with the words other than reading them from the picture
  * (its file's `lyricsAs`): stands them over water, beside its middle where
- * the picture is wide enough, or writes them as lines. */
-export type LyricsAs = 'water' | 'lines'
+ * the picture is wide enough, writes them as lines, or bends its scene round
+ * them. */
+export type LyricsAs = 'water' | 'lines' | 'halo'
 
 /** The same object each time for the same answer. */
 export function lyricShape(as: LyricsAs | undefined, width: number, height: number): Shape {
   const upright = height > width
   if (as === 'lines') return upright ? STRIP_UPRIGHT_WRITTEN : STRIP_WRITTEN
+  if (as === 'halo') return upright ? BLOCK_UPRIGHT_HALO : BLOCK_HALO
   if (as === undefined) return upright ? STRIP_UPRIGHT : STRIP
   if (width >= height * BESIDE_FROM) return BLOCK_OVER_WATER
   return upright ? STRIP_UPRIGHT_OVER_WATER : STRIP_OVER_WATER
@@ -122,7 +158,15 @@ export function showLyric(timing: LyricTiming | null): void {
   ;(globalThis as { beaconLyric?: LyricTiming | null }).beaconLyric = timing
 }
 
+/** In the picture's shorter side. */
+function sheetWidth(shape: Shape, aspect: number): number {
+  return (shape.halo ?? 1) * Math.max(1, aspect)
+}
+
 const NOTHING_WRITTEN = { line: null, before: null }
+
+const OPEN_SCENE: LyricScene = { aspect: 16 / 9, map: null, covered: () => [] }
+const MIDDLE: Standing = { x: 0, y: 0, turn: 0, width: 0, height: 0 }
 
 export class LyricPicture {
   private canvas: HTMLCanvasElement | null = null
@@ -135,6 +179,8 @@ export class LyricPicture {
   private falls: { ended: number; letters: FallingLetter[] }[] = []
   private written: { line: WrittenLine | null; before: WrittenLine | null } = NOTHING_WRITTEN
   private lines = 0
+  private place: Standing | null = null
+  private placeBefore: Standing | null = null
 
   /** Before each frame, as the preset reads it while drawing. */
   step(
@@ -142,6 +188,7 @@ export class LyricPicture {
     line: LyricNow | null,
     now: number,
     shape: Shape,
+    scene: LyricScene = OPEN_SCENE,
   ): LyricTiming {
     const key = line?.text ? line.key : null
     if (key !== this.spent) this.spent = null
@@ -160,12 +207,14 @@ export class LyricPicture {
       this.before = { text: this.current.text, ended: now }
       if (shape.water !== null) this.letFall(this.current.text, now, shape)
       this.written = { line: null, before: this.written.line }
+      this.placeBefore = this.place
       this.current = null
       changed = true
     }
     if (!this.current && key !== null && key !== this.spent) {
       this.current = { key, text: line!.text, since: now }
       if (shape.written) this.written = { ...this.written, line: this.write(line!, shape) }
+      if (shape.halo !== null) this.place = this.placeFor(line!.text, shape, scene)
       changed = true
     }
     // Once more after the last ring, for an empty picture.
@@ -177,6 +226,7 @@ export class LyricPicture {
       if (!changed && line?.next) prepareStrokes(line.next.text)
     } else if (changed) {
       this.upload(visualizer, shape, now)
+      if (shape.halo !== null) this.uploadPlaces(visualizer, sheetWidth(shape, scene.aspect))
     }
     const gone = this.before ? now - this.before.ended : -1
     return {
@@ -194,6 +244,32 @@ export class LyricPicture {
     this.shape = null
     this.falls = []
     this.written = NOTHING_WRITTEN
+    this.place = null
+    this.placeBefore = null
+  }
+
+  private placeFor(text: string, shape: Shape, { aspect, map, covered }: LyricScene): Standing {
+    this.canvas ??= document.createElement('canvas')
+    const context = this.canvas.getContext('2d')
+    if (!context) return MIDDLE
+    const { rows, size } = this.lay(context, text, shape)
+    const widest = Math.max(...rows.map(({ row }) => context.measureText(row).width))
+    const pixel = sheetWidth(shape, aspect) / shape.width
+    // Only just the letters: findPlace leaves room around them.
+    const high = (rows.length - 1) * (rows[1] ? rows[1].y - rows[0]!.y : 0) + size
+    const room = { aspect, map, covered: covered(), last: this.placeBefore }
+    const words = { width: widest * pixel, height: high * pixel }
+    return { ...findPlace(words.width, words.height, room), ...words }
+  }
+
+  private uploadPlaces(visualizer: MilkdropVisualizer, sheet: number): void {
+    const texels = [this.place ?? MIDDLE, this.placeBefore ?? MIDDLE].flatMap(({ x, y, turn }) => [
+      x,
+      y,
+      turn,
+      sheet,
+    ])
+    setDataTexture(visualizer, LYRICS_PLACE_SAMPLER, Float32Array.from(texels), 2, 1)
   }
 
   private upload(visualizer: MilkdropVisualizer, shape: Shape, now: number): void {
@@ -202,9 +278,16 @@ export class LyricPicture {
     this.canvas.height = shape.height
     const context = this.canvas.getContext('2d')
     if (!context) return
-    const { width, height } = this.canvas
+    this.paint(context, shape, now)
+    setTexture(visualizer, LYRICS_SAMPLER, this.canvas)
+    const halo =
+      shape.halo !== null ? haloOf(shape, (small) => this.paint(small, shape, now)) : null
+    if (halo) setTexture(visualizer, LYRICS_HALO_SAMPLER, halo)
+  }
+
+  private paint(context: CanvasRenderingContext2D, shape: Shape, now: number): void {
     context.fillStyle = '#000'
-    context.fillRect(0, 0, width, height)
+    context.fillRect(0, 0, shape.width, shape.height)
     // Added up, so each keeps its channel where the two overlap.
     context.globalCompositeOperation = 'lighter'
     for (const { ended, letters } of this.falls) drawFall(context, letters, (now - ended) / 1000)
@@ -215,10 +298,9 @@ export class LyricPicture {
       if (!text) continue
       context.fillStyle = colour
       for (const { row, y } of this.lay(context, text, shape).rows) {
-        context.fillText(row, width / 2, y)
+        context.fillText(row, shape.width / 2, y)
       }
     }
-    setTexture(visualizer, LYRICS_SAMPLER, this.canvas)
   }
 
   /** The rows of a line and the height each is drawn at. */

@@ -101,7 +101,7 @@
        - and compact height). -->
       <now-playing-visualizer v-if="!isLandscape" :compact="compact" />
 
-      <div v-if="isLandscape" class="now-playing__side-controls">
+      <div v-if="isLandscape" class="now-playing__side-controls" data-over-picture>
         <slot name="controls" />
       </div>
 
