@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/testmusic"
 )
 
@@ -114,9 +115,193 @@ func TestAnArtistWithSongsThatFailedIsNotDone(t *testing.T) {
 	e.ok(err)
 	_, open, err := e.store.TidyArtistsCount(e.ctx, 0, doubles)
 	e.ok(err)
-	if len(open) != 1 || open[0].Name != "Bert" || open[0].Double != 1 || open[0].Songs != 3 {
+	if len(open) != 1 || open[0].Name != "Bert" || len(open[0].Doubles) != 1 || open[0].Songs != 3 {
 		t.Errorf("open %+v", open)
 	}
+}
+
+// steps are the names of the artists still open, and how many are settled as
+// sorted and as having nothing more to find.
+func (e *env) steps() (open []string, right, nothing int) {
+	e.t.Helper()
+	doubles, err := e.tags.Doubles(e.ctx)
+	e.ok(err)
+	n, all, err := e.store.TidyArtistsCount(e.ctx, 0, doubles)
+	e.ok(err)
+	for _, a := range all {
+		open = append(open, a.Name)
+	}
+	slices.Sort(open)
+	return open, n.Right, n.NothingMore
+}
+
+func (e *env) wantSteps(when string, right, nothing int, open ...string) {
+	e.t.Helper()
+	if o, r, n := e.steps(); !slices.Equal(o, open) || r != right || n != nothing {
+		e.t.Errorf("%s: open %v, %d right, %d nothing more", when, o, r, n)
+	}
+}
+
+// Joining does nothing for songs that are on an album each.
+func TestJoiningLeavesScatteredArtistsOpen(t *testing.T) {
+	e, of := twoArtists(t)
+	for i := range 12 {
+		n := strconv.Itoa(i)
+		e.edition("Dora", "Album "+n, "dora-"+n, "D"+n)
+		e.edition("Anna", "Single "+n, "anna-"+n, "S"+n)
+	}
+	e.scan()
+	of = append(of, Of{e.artist("Dora"), "Dora"})
+	e.ok(e.job.Start(e.ctx, of[2:], Options{Join: true}))
+	e.work()
+	e.ok(e.job.Discard(e.ctx))
+	e.wantSteps("nothing to join", 0, 0, "Anna", "Bert", "Dora")
+	e.ok(e.job.Start(e.ctx, of, Options{Join: true}))
+	e.work()
+	e.ok(e.job.Write(e.ctx, false))
+	e.work()
+	e.wantSteps("joined", 0, 1, "Anna", "Dora")
+	delete(e.mb.places, "A3")
+	e.ok(e.job.Discard(e.ctx))
+	e.ok(e.job.Start(e.ctx, of, Options{}))
+	e.work()
+	e.ok(e.job.Discard(e.ctx))
+	e.wantSteps("sorted", 0, 3)
+	// Dora has nothing to join, and that changes nothing about her.
+	doubles, err := e.tags.Doubles(e.ctx)
+	e.ok(err)
+	e.ok(e.store.ArtistsSorted(e.ctx, []string{of[2].ID}, store.Settling{Doubles: doubles}))
+	e.ok(e.job.Start(e.ctx, of[2:], Options{Join: true}))
+	e.work()
+	e.ok(e.job.Discard(e.ctx))
+	e.wantSteps("sorted, then joined", 1, 2)
+}
+
+// To turn a place down, or not to decide, is not to have found nothing.
+func TestAnArtistWhosePlacesWereTurnedDownStaysOpen(t *testing.T) {
+	e, of := twoArtists(t)
+	e.wantSteps("before", 0, 0, "Anna", "Bert")
+	e.mb.places["B3"] = to("bert-long", "t9", "Meadow")
+	e.ok(e.job.Start(e.ctx, of, Options{Join: true}))
+	run := e.work()
+	e.ok(e.job.Choose(e.ctx, []string{run.song("B3").ID}, Skip))
+	e.ok(e.job.Write(e.ctx, false))
+	e.work()
+	e.wantSteps("written without it", 1, 0, "Bert")
+	e.ok(e.job.Discard(e.ctx))
+
+	e.mb.places["B3"] = Place{Why: "best", Maybe: to("bert-live", "t9", "Meadow").To}
+	e.ok(e.job.Start(e.ctx, of[1:], Options{}))
+	e.work()
+	e.ok(e.job.Discard(e.ctx))
+	e.wantSteps("with a doubt", 1, 0, "Bert")
+}
+
+func TestAnArtistIsNotDoneWhileOneOfTheirSongsFailed(t *testing.T) {
+	e, of := twoArtists(t)
+	e.mb.places["A2"] = to("anna-other", "t9", "Harbour") // connect names no tags for it
+	e.ok(e.job.Start(e.ctx, of[:1], Options{Join: true}))
+	e.work()
+	e.ok(e.job.Write(e.ctx, false))
+	if run := e.work(); run.song("A3").State != Written || run.song("A2").State != Failed {
+		t.Fatalf("%+v", run.Songs)
+	}
+	var state string
+	e.ok(e.store.DB().QueryRow(`SELECT coalesce((SELECT state FROM tidy_item WHERE step = 'artists' AND item_id = ?), '')`, of[0].ID).Scan(&state))
+	if state != "" {
+		t.Errorf("settled as %q", state)
+	}
+}
+
+// What changed since was not looked at.
+func TestAnArtistWithAChangedSongIsNotSettled(t *testing.T) {
+	e, of := twoArtists(t)
+	e.wantSteps("before", 0, 0, "Anna", "Bert")
+	e.ok(e.job.Start(e.ctx, of, Options{Join: true}))
+	e.work()
+	e.retag("bert-short/1.flac", map[string][]string{"TITLE": {"B3 (live)"}})
+	e.scan()
+	if run := e.status(); run.song("B3 (live)").Why != Changed {
+		t.Fatalf("%+v", run.Songs)
+	}
+	e.ok(e.job.Write(e.ctx, false))
+	e.work()
+	e.wantSteps("written", 1, 0, "Bert")
+}
+
+func TestEveryArtistOfAnAlbumIsSettled(t *testing.T) {
+	e := newEnv(t)
+	for i := range 12 {
+		n := strconv.Itoa(i)
+		testmusic.Write(t, e.root, "both-"+n+"/1.flac", map[string][]string{"TITLE": {"T" + n}, "ARTIST": {"Anna"},
+			"ALBUM": {"Both " + n}, "ALBUMARTIST": {"Anna & Zed"}, "ALBUMARTISTS": {"Anna", "Zed"}, "TRACKNUMBER": {"1"},
+			"MUSICBRAINZ_ALBUMID": {"both-" + n}, "MUSICBRAINZ_TRACKID": {"rec-" + n}})
+	}
+	e.scan()
+	e.wantSteps("before", 0, 0, "Anna", "Zed")
+	e.ok(e.job.Start(e.ctx, []Of{{e.artist("Anna"), "Anna"}, {e.artist("Zed"), "Zed"}}, Options{}))
+	e.work()
+	e.ok(e.job.Discard(e.ctx))
+	e.wantSteps("after", 0, 2)
+}
+
+// An album is never in two libraries: each is sorted for itself.
+func TestLibrariesAreSortedApart(t *testing.T) {
+	e, of := twoArtists(t)
+	first := e.root
+	e.root = t.TempDir()
+	_, err := e.store.EnsureLibrary(e.ctx, "Second", e.root)
+	e.ok(err)
+	e.edition("Anna", "Harbour", "anna-long", "A4")
+	e.retag("anna-long/1.flac", map[string][]string{"MUSICBRAINZ_RELEASETRACKID": {"t3"}})
+	e.root = first
+	e.scan()
+	e.ok(e.job.Start(e.ctx, of[:1], Options{Join: true}))
+	run := e.work()
+	if len(e.mb.asked) != 2 {
+		t.Fatalf("asked %d times", len(e.mb.asked))
+	}
+	in := map[string]int{}
+	for i, r := range e.mb.asked {
+		for _, s := range r.Songs {
+			in[e.mb.titles[s.ID]] = i
+		}
+		for _, there := range r.There {
+			if (e.mb.titles[there.Song] == "A4") != (len(r.Songs) == 1) {
+				t.Errorf("question %d knows of %s", i, e.mb.titles[there.Song])
+			}
+		}
+	}
+	if len(in) != 4 || in["A1"] != in["A3"] || in["A1"] == in["A4"] {
+		t.Errorf("asked about %v", in)
+	}
+	if to := run.song("A3").To; to.Have != 2 {
+		t.Errorf("%d songs there, with those of the other library", to.Have)
+	}
+	// The song on that track is in the other library too.
+	e.ok(e.job.Write(e.ctx, false))
+	if s := e.work().song("A3"); s.State != Written {
+		t.Errorf("%+v", s)
+	}
+}
+
+// Counting takes a second, and somebody may choose another way meanwhile.
+func TestARunThatGoesOnIsNotDiscarded(t *testing.T) {
+	e, of := twoArtists(t)
+	e.ok(e.job.Start(e.ctx, of[1:], Options{Join: true}))
+	e.work()
+	id, artists := e.job.foundNothing()
+	if len(artists) != 1 {
+		t.Fatalf("nothing found for %v", artists)
+	}
+	e.ok(e.job.SetOptions(e.ctx, Options{Fresh: true}))
+	if err := e.job.discard(e.ctx, id, artists, nil); err != ErrBusy {
+		t.Errorf("%v", err)
+	}
+	if e.status() == nil {
+		t.Error("the run is gone")
+	}
+	e.wantSteps("after", 0, 0, "Anna", "Bert")
 }
 
 // Nobody has to leave an artist as they are by hand whom nothing helps.

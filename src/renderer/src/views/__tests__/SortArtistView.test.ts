@@ -306,6 +306,17 @@ describe('SortArtistView', () => {
     expect(calls.setOptions).toHaveBeenCalledWith(expect.objectContaining({ fresh: true }))
   })
 
+  it('takes no other way while something is on its way', async () => {
+    await show(sortRun([song('Crazy')]))
+    calls.setOptions.mockReturnValueOnce(new Promise(() => {}))
+    const way = (key: string) =>
+      wrapper.find(`[role="radio"][aria-label="${t(`tools.sort.hows.${key}`)}"]`)
+    await way('fresh').trigger('click')
+    expect(way('join').attributes('aria-disabled')).toBe('true')
+    await way('join').trigger('click')
+    expect(calls.setOptions).toHaveBeenCalledTimes(1)
+  })
+
   it('only joins editions when told to, with nothing to adjust', async () => {
     await show(
       sortRun([song('Crazy')], {

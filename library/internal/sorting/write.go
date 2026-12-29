@@ -3,6 +3,7 @@ package sorting
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -98,7 +99,7 @@ func (j *Job) idle() {
 }
 
 // over ends a writing or an undo with nothing left to do, and tells the steps
-// for tidying up what became of the artists (store.ArtistsSorted).
+// for tidying up what became of the artists (settle).
 func (j *Job) over(ctx context.Context) {
 	// What is still scattered is counted by album.
 	j.regroup(ctx, true)
@@ -111,22 +112,7 @@ func (j *Job) over(ctx context.Context) {
 	if j.run == nil || (j.run.State != Writing && j.run.State != Undoing) {
 		return
 	}
-	became := map[string]string{Writing: Written, Undoing: Undone}[j.run.State]
-	sorted, more := map[string]bool{}, map[string]bool{}
-	for _, s := range j.run.Songs {
-		goal, _ := s.goal()
-		sorted[s.For] = sorted[s.For] || s.State == became
-		more[s.For] = more[s.For] || goal != "" && s.open()
-	}
-	var did, nothing []string
-	for artist, is := range sorted {
-		if is {
-			did = append(did, artist)
-		} else if !more[artist] && became == Written {
-			nothing = append(nothing, artist)
-		}
-	}
-	if err := errors.Join(j.store.ArtistsSorted(ctx, did, became == Written, doubles), j.store.ArtistsSearched(ctx, nothing, doubles)); err != nil {
+	if err := j.settle(ctx, doubles); err != nil {
 		j.log.Error("the artists are not recorded as sorted", "err", err)
 	}
 	if j.unsaid == 0 && j.run.Done > 0 {
@@ -137,6 +123,22 @@ func (j *Job) over(ctx context.Context) {
 	if err := j.save(ctx); err != nil {
 		j.log.Error("the sorting is not recorded as over", "err", err)
 	}
+}
+
+// settle tells the steps for tidying up what became of the artists.
+func (j *Job) settle(ctx context.Context, doubles store.Doubles) error {
+	if j.run.State == Undoing {
+		var back []string
+		for _, s := range j.run.Songs {
+			if s.State == Undone {
+				back = append(append(back, s.For), s.Also...)
+			}
+		}
+		return j.store.ArtistsUnsorted(ctx, back)
+	}
+	did, nothing, _ := j.run.outcome()
+	by := store.Settling{Joined: j.run.Options.Join, Doubles: doubles}
+	return errors.Join(j.store.ArtistsSorted(ctx, did, by), j.store.ArtistsSearched(ctx, nothing, by))
 }
 
 func (j *Job) record(ctx context.Context, outcomes []outcome, done string) {
@@ -343,10 +345,12 @@ func (j *Job) taken(ctx context.Context, b *batch) (map[string]bool, error) {
 	out, given := map[string]bool{}, map[string]bool{}
 	for _, s := range b.songs {
 		_, target := s.goal()
-		out[s.ID] = given[target.Track] || slices.ContainsFunc(there, func(has store.ReleaseTrack) bool {
-			return !b.leaving[has.Song] && target.held(has)
+		place := fmt.Sprint(s.Library, target.Track)
+		out[s.ID] = given[place] || slices.ContainsFunc(there, func(has store.ReleaseTrack) bool {
+			// A run from before does not say which library.
+			return (s.Library == 0 || has.Library == s.Library) && !b.leaving[has.Song] && target.held(has)
 		})
-		given[target.Track] = true
+		given[place] = true
 	}
 	return out, nil
 }

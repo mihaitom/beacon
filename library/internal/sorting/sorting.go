@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 	"sync"
@@ -113,7 +114,11 @@ type Of struct {
 type Song struct {
 	ID string `json:"id"`
 	// For is the id of the artist it is sorted for.
-	For      string  `json:"for"`
+	For string `json:"for"`
+	// Also are the other artists of its album that are in the run.
+	Also []string `json:"also,omitempty"`
+	// Library is where its album is: one in another library is not the same.
+	Library  int64   `json:"library"`
 	Title    string  `json:"title"`
 	Artist   string  `json:"artist"`
 	AlbumID  string  `json:"albumId"`
@@ -385,7 +390,10 @@ func (j *Job) Start(ctx context.Context, artists []Of, o Options) error {
 	}
 	rows := make([]store.SortRunSong, len(songs))
 	for i, s := range songs {
-		song := &Song{ID: s.ID, For: sortedFor[s.ID]}
+		song := &Song{ID: s.ID}
+		if of := sortedFor[s.ID]; len(of) > 0 {
+			song.For, song.Also = of[0], of[1:]
+		}
 		song.describe(s)
 		run.Songs = append(run.Songs, song)
 		if rows[i], err = rowOf(song); err != nil {
@@ -415,7 +423,7 @@ func (s *Song) describe(now store.SortSong) {
 }
 
 func (s *Song) isOn(now store.SortSong) {
-	s.AlbumID, s.Album, s.CoverArt = now.AlbumID, now.Album, now.CoverArt
+	s.AlbumID, s.Album, s.CoverArt, s.Library = now.AlbumID, now.Album, now.CoverArt, now.Library
 }
 
 // outdated: its tags are not those it was sorted by.
@@ -427,22 +435,32 @@ func (s *Song) outdated(now store.SortSong) bool {
 // Discard forgets the run. What it wrote stays, and is in the history.
 func (j *Job) Discard(ctx context.Context) error {
 	id, artists := j.foundNothing()
+	var doubles store.Doubles
 	if len(artists) > 0 {
-		doubles, err := j.tagging.Doubles(ctx)
-		if err != nil {
-			return err
-		}
-		if err := j.store.ArtistsSearched(ctx, artists, doubles); err != nil {
+		var err error
+		if doubles, err = j.tagging.Doubles(ctx); err != nil {
 			return err
 		}
 	}
+	return j.discard(ctx, id, artists, doubles)
+}
+
+// discard is Discard once the albums there twice are counted, of a run with
+// that id that found nothing for the artists, if there are any.
+func (j *Job) discard(ctx context.Context, id string, artists []string, doubles store.Doubles) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.writing() {
 		return ErrBusy
 	}
-	if len(artists) > 0 && (j.run == nil || j.run.ID != id) {
-		return nil // another began meanwhile
+	if len(artists) > 0 && j.run != nil {
+		// Counting takes a while, and the run may go on meanwhile.
+		if now, still := j.nothingFound(); now != id || !slices.Equal(still, artists) {
+			return ErrBusy
+		}
+		if err := j.store.ArtistsSearched(ctx, artists, store.Settling{Joined: j.run.Options.Join, Doubles: doubles}); err != nil {
+			return err
+		}
 	}
 	if err := j.store.ReplaceSortRun(ctx, nil, nil); err != nil {
 		return err
@@ -451,25 +469,61 @@ func (j *Job) Discard(ctx context.Context) error {
 	return nil
 }
 
-// foundNothing are the artists of a run that is over with no song to move, and
-// with that they are settled. One that wrote something settled them itself.
 func (j *Job) foundNothing() (string, []string) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	return j.nothingFound()
+}
+
+// nothingFound are the artists of a run that is over with no song left to move
+// for whom it found nothing. One that wrote something settled them itself.
+func (j *Job) nothingFound() (string, []string) {
 	if j.run == nil || j.run.State != Ready {
 		return "", nil
 	}
-	for _, s := range j.run.Songs {
+	did, nothing, open := j.run.outcome()
+	if open || len(did) > 0 {
+		return "", nil
+	}
+	return j.run.ID, nothing
+}
+
+// outcome is what became of the artists: those with songs written, and those
+// nothing better was found for. One with songs that still could move, or that
+// failed or have changed, is neither, and open says that there are any. Nor is
+// one without a song written whose better place somebody turned down, or who has
+// a doubt nobody decided: that is not to have found nothing.
+func (r *Run) outcome() (did, nothing []string, open bool) {
+	type tally struct{ wrote, open, offered bool }
+	of := map[string]*tally{}
+	for _, s := range r.Songs {
 		goal, _ := s.goal()
-		if goal != "" || s.State != "" || s.Why == "" || s.Why == Changed {
-			return "", nil
+		is := tally{
+			wrote: s.State == Written,
+			open:  s.State != Written && (goal != "" || s.State == Failed || s.Why == Changed || s.Why == ""),
+			offered: s.Choice == Skip && (s.Why == moves || s.Why == alone) ||
+				s.Choice == "" && s.Maybe != nil,
+		}
+		for _, id := range append([]string{s.For}, s.Also...) {
+			t := of[id]
+			if t == nil {
+				t = &tally{}
+				of[id] = t
+			}
+			t.wrote, t.open, t.offered = t.wrote || is.wrote, t.open || is.open, t.offered || is.offered
 		}
 	}
-	ids := make([]string, len(j.run.Artists))
-	for i, a := range j.run.Artists {
-		ids[i] = a.ID
+	for _, id := range slices.Sorted(maps.Keys(of)) {
+		switch t := of[id]; {
+		case t.open:
+			open = true
+		case t.wrote:
+			did = append(did, id)
+		case !t.offered:
+			nothing = append(nothing, id)
+		}
 	}
-	return j.run.ID, ids
+	return did, nothing, open
 }
 
 // change is f on the run there is, if any, unless songs are being written.

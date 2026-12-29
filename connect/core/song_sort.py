@@ -626,6 +626,7 @@ class _Sorting:
         self.preferences = _with(preferences, compilations)
         self.whole_too = whole_too
         self.fresh = fresh
+        self.joining = join
         self.releases = {
             release["id"]: release
             for song in songs
@@ -1090,6 +1091,9 @@ class _Sorting:
         ]
 
     def allows(self, song: Song, release: dict, held: Container[str]) -> bool:
+        if self.joining:
+            # An edition of the album it is on: of that, no setting thinks better.
+            return _is_official(release)
         # One without an album may have been set aside by an earlier run.
         albums_only = self.mode is Compilations.DISSOLVE or not song.release
         return (

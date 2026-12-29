@@ -1,9 +1,10 @@
 package sorting
 
 import (
-	"cmp"
 	"context"
 	"errors"
+	"maps"
+	"slices"
 
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -92,20 +93,21 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	if err != nil {
 		return err
 	}
-	now := map[string]store.SortSong{}
+	now, in := map[string]store.SortSong{}, map[int64][]Asked{}
 	req := PlacesRequest{Compilations: o.Compilations, Whole: o.Whole, Alone: o.Alone != "", Fresh: o.Fresh, Join: o.Join}
 	for _, s := range songs {
 		now[s.ID] = s
 		if !s.Other && !unknowable[s.ID] {
-			req.Songs = append(req.Songs, asked(s))
+			in[s.Library] = append(in[s.Library], asked(s))
 		}
 	}
 	there, err := j.store.ReleaseTracks(ctx, "")
 	if err != nil {
 		return err
 	}
+	thereIn := map[int64][]There{}
 	for _, r := range there {
-		req.There = append(req.There, There(r))
+		thereIn[r.Library] = append(thereIn[r.Library], There(r))
 	}
 	if req.Groups, err = j.store.ReleaseGroups(ctx); err != nil {
 		return err
@@ -113,11 +115,17 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	if req.TagPreferences, err = importing.TagPreferences(ctx, j.store); err != nil {
 		return err
 	}
-	placed := &Places{Compilations: o.Compilations}
-	if len(req.Songs) > 0 {
-		if placed, err = j.sorter.Places(ctx, req); err != nil {
+	// Each library for itself: an album is never in two, so a song that joined
+	// one elsewhere would only have its tags.
+	placed := &Places{Compilations: o.Compilations, Places: map[string]Place{}}
+	for _, library := range slices.Sorted(maps.Keys(in)) {
+		req.Songs, req.There = in[library], thereIn[library]
+		some, err := j.sorter.Places(ctx, req)
+		if err != nil {
 			return unanswered(err)
 		}
+		placed.Compilations = some.Compilations
+		maps.Copy(placed.Places, some.Places)
 	}
 	left, err := j.store.SortedLeft(ctx)
 	if err != nil {
@@ -127,7 +135,12 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	if err != nil {
 		return err
 	}
-	have, others := map[string]int{}, map[string]int{}
+	type shelf struct {
+		library int64
+		album   string
+	}
+	have, others := map[shelf]int{}, map[string]int{}
+	onRelease := map[shelf]int{} // others, by release
 	for song, album := range loose {
 		if !inRun[song] {
 			others[album]++
@@ -135,10 +148,10 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	}
 	for _, r := range there {
 		if !inRun[r.Song] {
-			others[r.Release]++
+			onRelease[shelf{r.Library, r.Release}]++
 		}
 		if p, sorted := placed.Places[r.Song]; !sorted || p.Why != moves {
-			have[r.Release]++
+			have[shelf{r.Library, r.Release}]++
 		}
 	}
 	j.mu.Lock()
@@ -164,11 +177,14 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 			s.Place = placed.Places[id]
 			for _, t := range []*Target{s.To, s.Maybe, s.Now} {
 				if t != nil {
-					t.Have, t.Others = have[t.Release], others[t.Release]
+					at := shelf{n.Library, t.Release}
+					t.Have, t.Others = have[at], onRelease[at]
 				}
 			}
 		}
-		s.Others = others[cmp.Or(s.Release, s.AlbumID)]
+		if s.Others = others[s.AlbumID]; s.Release != "" {
+			s.Others = onRelease[shelf{s.Library, s.Release}]
+		}
 		if s.Choice == Take && s.Maybe == nil {
 			s.Choice = ""
 		}

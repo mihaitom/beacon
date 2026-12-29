@@ -333,6 +333,36 @@ func TestATypeIsOnlyAddedWhereItTellsThemApart(t *testing.T) {
 	}
 }
 
+// What sorting can join, and not whatever the pattern has one folder for.
+func TestOnlyEditionsOfOneAlbumAreThereTwice(t *testing.T) {
+	for name, one := range map[string]struct {
+		group, kind string
+		twice       int
+	}{
+		"another edition":       {"g1", "Album", 1},
+		"nobody knows":          {"", "Album", 1},
+		"another album":         {"g2", "Album", 0},
+		"a single":              {"g2", "Single", 0},
+		"a single of the album": {"g1", "Single", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := named(t, "{artist}/{album}/{track}")
+			e.release("lp", "1", "g1", "Album", 3)
+			e.release("cd", "2", one.group, one.kind, 1)
+			e.scan()
+			doubles, err := e.job.Doubles(e.ctx)
+			e.ok(err)
+			n := 0
+			for _, albums := range doubles {
+				n += len(albums)
+			}
+			if n != one.twice {
+				t.Errorf("%d there twice, want %d", n, one.twice)
+			}
+		})
+	}
+}
+
 // Two editions of the single: the one in the folder keeps that too.
 func TestOnlyOneEditionGetsTheFolderWithTheType(t *testing.T) {
 	e := named(t, "{artist}/{album}/{track}")

@@ -25,7 +25,8 @@ Measured on a copy, one artist after the other, with the type added to a folder
 (`Survivor (2001) [Single]`) counted as settled. That alone leaves 168 albums.
 
 - **Join albums** (new): every song stays on its album, and only editions of
-  the same album become one, by the rules there are (`join_editions`): all
+  the same album become one, whatever the settings say about compilations and
+  avoided types, by the rules there are (`join_editions`): all
   songs have room, never into an unofficial edition or a worse kind, and an
   album at least half there does not go into a mostly empty one. The default.
 - **Everything anew** as it is today.
@@ -38,8 +39,8 @@ Measured on a copy, one artist after the other, with the type added to a folder
 ## The step
 
 - The list gets a second reason beside "scattered": **an album there twice**.
-  It is what `foldersFor` shuts out, so the step and the renaming never
-  disagree. Of the 282 artists only 45 are scattered too; both together are 362.
+  It is what `foldersFor` shuts out because of another edition, or of what may
+  be one. Two different albums of one name are not in it: nothing joins them. Of the 282 artists only 45 are scattered too; both together are 362.
 - A row says why it is there: "3 albums there twice", "24 albums with one song".
 - Filter by reason, tick artists, tick all shown. The button says the number:
   "Sort 282 artists". Then the choice between the two ways.
@@ -78,9 +79,14 @@ Measured on a copy, one artist after the other, with the type added to a folder
 What the library does beyond that:
 
 - An artist of the run for whom nothing could be done counts as "nothing more to
-  be had" once it was written, and no longer as open. One more double, or ten
-  more scattered songs, bring them back. Songs that failed keep them open. A run
+  be had" once it was written, and no longer as open. Another double (by its
+  album, not by the number), or ten more scattered songs, bring them back. A run
   that found nothing at all settles its artists when it is put away with "Done".
+- Artists stay open with a song that failed or has changed since, or if nothing
+  was written for them and a place was turned down or a doubt not decided.
+  Joining settles only what is there twice, never that an artist is scattered.
+- Each library is sorted for itself, with a question of its own to connect: an
+  album is never in two of them.
 - `POST /sorting/start` takes `artists`, and still `artist` from an app that
   knows only one. A run is called "Klangkarussell +281" where there is room for
   one name only.

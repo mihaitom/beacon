@@ -62,6 +62,9 @@ type allotted struct {
 	// shut are the albums, by id, that would share a folder with another one
 	// the pattern cannot tell them from.
 	shut map[string]bool
+	// twice are those of shut that the album with the folder is, as far as
+	// anybody knows, another edition of.
+	twice map[string]bool
 	// added is what an album has behind the name of its folder.
 	added map[string]string
 }
@@ -85,7 +88,7 @@ type claim struct {
 // single beside its album, gets its type added; another edition of the same
 // one is shut out, as its type would not tell them apart.
 func foldersFor(pattern naming.Pattern, songs, all []store.NamedSong) allotted {
-	f := allotted{pattern: pattern, shut: map[string]bool{}, added: map[string]string{}}
+	f := allotted{pattern: pattern, shut: map[string]bool{}, twice: map[string]bool{}, added: map[string]string{}}
 	if !pattern.InFolder(naming.Album) {
 		return f
 	}
@@ -126,7 +129,7 @@ func foldersFor(pattern naming.Pattern, songs, all []store.NamedSong) allotted {
 	var named []*claim
 	for _, c := range late {
 		if !c.toldApart(taken) {
-			f.shut[c.id] = true
+			f.shut[c.id], f.twice[c.id] = true, c.edition(taken)
 			continue
 		}
 		f.added[c.id] = kinds[c.kind]
@@ -144,7 +147,7 @@ func foldersFor(pattern naming.Pattern, songs, all []store.NamedSong) allotted {
 	inTurn(named)
 	for _, c := range named {
 		if !take(taken, c) {
-			f.shut[c.id] = true
+			f.shut[c.id], f.twice[c.id] = true, c.edition(taken)
 			delete(f.added, c.id)
 		}
 	}
@@ -152,13 +155,13 @@ func foldersFor(pattern naming.Pattern, songs, all []store.NamedSong) allotted {
 }
 
 // Doubles are the albums the patterns have no folder for, as another edition has
-// it, by the first of their artists. It reads no folder.
+// it, and not just another release of the same name, by the first of their artists. It reads no folder.
 func (j *Job) Doubles(ctx context.Context) (store.Doubles, error) {
 	libs, err := j.store.Libraries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var shut []string
+	var twice []string
 	for _, lib := range libs {
 		pattern, err := naming.Parse(lib.Pattern)
 		if err != nil {
@@ -168,11 +171,13 @@ func (j *Job) Doubles(ctx context.Context) (store.Doubles, error) {
 		if err != nil {
 			return nil, err
 		}
-		for id := range foldersFor(pattern, all, all).shut {
-			shut = append(shut, id)
+		for id, is := range foldersFor(pattern, all, all).twice {
+			if is {
+				twice = append(twice, id)
+			}
 		}
 	}
-	return j.store.ByFirstArtist(ctx, shut)
+	return j.store.ByFirstArtist(ctx, twice)
 }
 
 func inTurn(claims []*claim) {
@@ -199,6 +204,16 @@ func take(taken map[string]*claim, c *claim) bool {
 		taken[folder] = c
 	}
 	return true
+}
+
+// edition: one that has its folders is the same album, or may be.
+func (c *claim) edition(taken map[string]*claim) bool {
+	for folder := range c.wants {
+		if by := taken[folder]; by != nil && (by.group == "" || c.group == "" || by.group == c.group) {
+			return true
+		}
+	}
+	return false
 }
 
 // toldApart: whoever has its folders is surely another release, of another

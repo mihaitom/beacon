@@ -6,13 +6,14 @@
       v-for="value in ways"
       :key="value"
       type="button"
+      :aria-disabled="disabled"
       role="radio"
       class="sort-how__way"
       :class="{ 'sort-how__way--picked': value === way }"
       :aria-checked="value === way"
       :aria-label="$t(`tools.sort.hows.${value}`)"
       :aria-describedby="`${id}-${value}`"
-      @click="value !== way && $emit('update:way', value)"
+      @click="!disabled && value !== way && $emit('update:way', value)"
     >
       <v-icon :icon="ICONS[value]" size="22" class="sort-how__icon" />
       <span class="sort-how__text">
@@ -44,6 +45,8 @@ export default {
   props: {
     way: { type: String as PropType<SortWay>, required: true },
     ways: { type: Array as PropType<SortWay[]>, required: true },
+    /** Without taking the focus from the one just picked. */
+    disabled: { type: Boolean, default: false },
   },
   emits: { 'update:way': (way: SortWay) => !!way },
   data() {
@@ -74,6 +77,10 @@ export default {
   transition:
     background 0.15s ease,
     border-color 0.15s ease;
+}
+
+.sort-how__way[aria-disabled='true'] {
+  cursor: default;
 }
 
 .sort-how__way:hover {

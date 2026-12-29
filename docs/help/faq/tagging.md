@@ -164,7 +164,7 @@ Yes, under Tools > Tags & files > Sort artists. The list has everyone with songs
 2. Tick the artists you want, or none for all that are shown.
 3. Once the songs are looked up, you see for each artist what would move. Untick an artist or a song to leave it as it is. Then one button writes all of it, and you can undo it for 30 days.
 
-Some albums stay there twice: no edition has room for all songs, or both have the same song. Those artists leave the list all the same, until another album of theirs is there twice.
+Some albums stay there twice: no edition has room for all songs, or both have the same song. Those artists leave the list all the same, until another album of theirs is there twice. Artists stay on it if their songs are still scattered over many albums, if a song could not be written, or if you turned down a place Beacon found.
 
 ## What does "Sounds more like" mean?
 

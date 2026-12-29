@@ -3,6 +3,7 @@ package sorting
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -168,7 +169,7 @@ func (j *Job) followLibrary(ctx context.Context) error {
 				s.Why = Strange
 			}
 		}
-		if *s != was {
+		if !reflect.DeepEqual(*s, was) {
 			changed = append(changed, s)
 		}
 	}

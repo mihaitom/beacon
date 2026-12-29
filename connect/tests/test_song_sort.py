@@ -1045,3 +1045,16 @@ class TestJoin:
         shelves = {uid(8): Shelf({"1", "3", "4"}), uid(9): Shelf({"2"}), uid(7): Shelf({"5"})}
         places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, join=True)
         assert [p.why.value for p in places] == ["best", "best", "unknown", "unheard", "unlisted"]
+
+    def test_no_setting_keeps_editions_apart(self):
+        kinds = [
+            (sampler, DISSOLVE, Preferences(avoid_types=("Compilation",))),
+            (album, EQUAL, Preferences(avoid_types=("Live",))),
+        ]
+        for kind, mode, preferences in kinds:
+            more = {} if kind is sampler else {"more": ["Live"]}
+            few, most = kind(8, of=4, group=500, **more), kind(9, of=6, group=500, **more)
+            songs = {1: (8, [few, most])} | {n: (9, [most]) for n in range(2, 5)}
+            for whole_too in (False, True):
+                joined = self.join(songs, mode=mode, preferences=preferences, whole_too=whole_too)
+                assert joined[1] == uid(9)

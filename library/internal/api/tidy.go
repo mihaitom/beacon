@@ -110,7 +110,7 @@ type TidyNames struct {
 func tidyArtistsOf(all []store.ScatteredArtist) []TidyArtist {
 	out := []TidyArtist{}
 	for _, a := range all {
-		out = append(out, TidyArtist{ID: a.ID, Name: a.Name, CoverArt: a.CoverArt, Albums: a.Albums, Single: a.Single, Doubles: a.Double, Scattered: a.Scattered(), Songs: a.Songs})
+		out = append(out, TidyArtist{ID: a.ID, Name: a.Name, CoverArt: a.CoverArt, Albums: a.Albums, Single: a.Single, Doubles: len(a.Doubles), Scattered: a.Scattered(), Songs: a.Songs})
 	}
 	return out
 }
@@ -120,7 +120,12 @@ func tidyArtistsOf(all []store.ScatteredArtist) []TidyArtist {
 func (s *Server) tidyArtistsNamed(r *http.Request, _ *caller) (any, error) {
 	q := r.URL.Query()
 	if q.Get("open") == "true" {
-		_, open, err := s.store.TidyArtistsCount(r.Context(), 0, s.names.doublesNow())
+		// Counted now: this may be the first page after a start or a sorting.
+		doubles, err := s.countDoubles(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		_, open, err := s.store.TidyArtistsCount(r.Context(), 0, doubles)
 		return map[string]any{"artists": tidyArtistsOf(open)}, err
 	}
 	found, err := s.store.ArtistsNamed(r.Context(), strings.Fields(tags.Fold(q.Get("q"))), tidyNamed, s.names.doublesNow())
@@ -232,9 +237,26 @@ type namesCount struct {
 	found TidyNames
 	open  []string // the songs
 	// doubles are none until they are counted.
-	doubles store.Doubles
+	doubles  store.Doubles
+	counting sync.Mutex // held while they are
 }
 
+// countDoubles counts the albums that are there twice, for all to see.
+func (s *Server) countDoubles(ctx context.Context) (store.Doubles, error) {
+	// One after the other, so that the last to begin is the one that stays.
+	s.names.counting.Lock()
+	defer s.names.counting.Unlock()
+	doubles, err := s.tagging.Doubles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.names.mu.Lock()
+	defer s.names.mu.Unlock()
+	s.names.doubles = doubles
+	return doubles, nil
+}
+
+// doublesNow are those counted last.
 func (n *namesCount) doublesNow() store.Doubles {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -274,15 +296,8 @@ func (s *Server) runsWriting() bool {
 
 func (s *Server) countNames(state string) {
 	// First, as it needs no folder: a library may be out of reach for long.
-	doubles, err := s.tagging.Doubles(s.ctx)
-	if err != nil {
-		if s.ctx.Err() == nil {
-			s.log.Warn("albums there twice not counted", "err", err)
-		}
-	} else {
-		s.names.mu.Lock()
-		s.names.doubles = doubles
-		s.names.mu.Unlock()
+	if _, err := s.countDoubles(s.ctx); err != nil && s.ctx.Err() == nil {
+		s.log.Warn("albums there twice not counted", "err", err)
 	}
 	found, open, err := s.lookAtNames(s.ctx)
 	if err != nil && s.ctx.Err() == nil {
@@ -392,7 +407,7 @@ func (s *Server) tidyLeave(r *http.Request, c *caller) (any, error) {
 		if req.Step == store.TidyArtists && req.Leave {
 			// Counted now: with too few of them the artist would soon be back.
 			var doubles store.Doubles
-			if doubles, err = s.tagging.Doubles(r.Context()); err == nil {
+			if doubles, err = s.countDoubles(r.Context()); err == nil {
 				err = s.store.LeaveArtist(r.Context(), req.ID, doubles)
 			}
 			break

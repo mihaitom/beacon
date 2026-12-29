@@ -42,6 +42,7 @@
         <sort-how
           :way="how"
           :ways="several ? ['join', 'fresh'] : ['fill', 'join', 'fresh']"
+          :disabled="sending"
           @update:way="setOption(sortWayOptions($event))"
         />
         <p v-if="how !== 'join'" class="text-body-medium text-medium-emphasis sort-artist__intro">

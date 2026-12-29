@@ -10,6 +10,7 @@ import (
 // SortSong is a song that may belong on another album.
 type SortSong struct {
 	ID        string
+	Library   int64
 	Title     string
 	Artist    string
 	AlbumID   string
@@ -32,26 +33,28 @@ func (s *Store) SongsToSort(ctx context.Context, artists []string, elsewhere boo
 		jsonList(artists), elsewhere)
 }
 
-// SortedFor says for which of the artists each of their songs is sorted: its
-// album's, or on a compilation of others its own.
-func (s *Store) SortedFor(ctx context.Context, artists []string) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT song, artist FROM (
-			SELECT s.id AS song, aa.artist_id AS artist, 0 AS way, aa.position AS position
+// SortedFor says for which of the artists each of their songs is sorted: those
+// of its album, the first one first, or on a compilation of others its own.
+func (s *Store) SortedFor(ctx context.Context, artists []string) (map[string][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, aa.artist_id, 0 AS way, aa.position AS position
 				FROM album_artist aa JOIN song s ON s.album_id = aa.album_id WHERE aa.artist_id IN (SELECT value FROM json_each(?1))
 			UNION ALL SELECT song_id, artist_id, 1, 0 FROM song_artist
-				WHERE position = 0 AND artist_id IN (SELECT value FROM json_each(?1)))
-		ORDER BY way DESC, position DESC`, jsonList(artists))
+				WHERE position = 0 AND artist_id IN (SELECT value FROM json_each(?1))
+		ORDER BY way, position`, jsonList(artists))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]string{}
+	out := map[string][]string{}
 	for rows.Next() {
 		var song, artist string
-		if err := rows.Scan(&song, &artist); err != nil {
+		var way, position int
+		if err := rows.Scan(&song, &artist, &way, &position); err != nil {
 			return nil, err
 		}
-		out[song] = artist // the last one is the first choice
+		if way == 0 || out[song] == nil {
+			out[song] = append(out[song], artist)
+		}
 	}
 	return out, rows.Err()
 }
@@ -62,7 +65,7 @@ func (s *Store) SortSongs(ctx context.Context, ids []string) ([]SortSong, error)
 }
 
 func (s *Store) sortSongs(ctx context.Context, which string, args ...any) ([]SortSong, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album_id, s.album, a.cover_version, s.duration,
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.library_id, s.title, s.artist, s.album_id, s.album, a.cover_version, s.duration,
 			lower(s.mbz_album_id), lower(s.mbz_recording_id), coalesce(`+soundsOther+`, 0)
 		FROM song s JOIN album a ON a.id = s.album_id LEFT JOIN sound_check c ON c.song_id = s.id
 		WHERE s.missing = 0 AND (`+which+`)
@@ -76,7 +79,7 @@ func (s *Store) sortSongs(ctx context.Context, which string, args ...any) ([]Sor
 	for rows.Next() {
 		var song SortSong
 		var version string
-		if err := rows.Scan(&song.ID, &song.Title, &song.Artist, &song.AlbumID, &song.Album, &version, &song.Duration,
+		if err := rows.Scan(&song.ID, &song.Library, &song.Title, &song.Artist, &song.AlbumID, &song.Album, &version, &song.Duration,
 			&song.Release, &song.Recording, &song.Other); err != nil {
 			return nil, err
 		}
@@ -100,11 +103,12 @@ func (s *Store) sortSongs(ctx context.Context, which string, args ...any) ([]Sor
 type ReleaseTrack struct {
 	Release, Track, Song string
 	Disc, Number         int
+	Library              int64
 }
 
 // ReleaseTracks are those of all songs that name a release, or this one.
 func (s *Store) ReleaseTracks(ctx context.Context, release string) ([]ReleaseTrack, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT lower(mbz_album_id), lower(mbz_release_track_id), id, disc, track FROM song
+	rows, err := s.db.QueryContext(ctx, `SELECT lower(mbz_album_id), lower(mbz_release_track_id), id, disc, track, library_id FROM song
 		WHERE missing = 0 AND mbz_album_id != '' AND (?1 = '' OR lower(mbz_album_id) = lower(?1))`, release)
 	if err != nil {
 		return nil, err
@@ -113,7 +117,7 @@ func (s *Store) ReleaseTracks(ctx context.Context, release string) ([]ReleaseTra
 	out := []ReleaseTrack{}
 	for rows.Next() {
 		var r ReleaseTrack
-		if err := rows.Scan(&r.Release, &r.Track, &r.Song, &r.Disc, &r.Number); err != nil {
+		if err := rows.Scan(&r.Release, &r.Track, &r.Song, &r.Disc, &r.Number, &r.Library); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
