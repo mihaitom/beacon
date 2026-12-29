@@ -6,6 +6,7 @@ import coverStage from '@/assets/milkdrop/presets/beacon-cover-stage.json'
 import coverGlow from '@/assets/milkdrop/presets/beacon-cover-glow.json'
 import type { SongAnalysis, SongAnalysisReply } from '@/services/connect/lights'
 import { showBeat } from '../beatSignal'
+import { showLyric } from '../lyricPicture'
 import { SongBeats } from '../songBeats'
 
 const getSongAnalysis = vi.hoisted(() => vi.fn<(songId: string) => Promise<SongAnalysisReply>>())
@@ -131,7 +132,7 @@ type Equations = { init_eqs_str: string; frame_eqs_str: string }
 function run(preset: Equations, bass = 1): () => Vars {
   const init = new Function('a', preset.init_eqs_str) as (a: Vars) => void
   const frame = new Function('a', preset.frame_eqs_str) as (a: Vars) => void
-  const a: Vars = { bass, mid: 1, treb: 1, bass_att: 1, mid_att: 1, treb_att: 1, time: 1 }
+  const a: Vars = { fps: 60, bass, mid: 1, treb: 1, bass_att: 1, mid_att: 1, treb_att: 1, time: 1 }
   init(a)
   return () => {
     a.time = a.time! + 1 / 60
@@ -208,5 +209,62 @@ describe('Ink & Paper where nobody sings', () => {
     }
     expect(sheets.size).toBeGreaterThan(2)
     expect(papers).toEqual(new Set([0, 1]))
+  })
+})
+
+describe('Ink & Paper turning its paper over with the bass', () => {
+  afterEach(() => {
+    showBeat(null)
+    showLyric(null)
+  })
+
+  const sing = (chorus: boolean) =>
+    showLyric({ here: 1, gone: -1, singing: true, chorus, line: null, before: null })
+
+  /** The frames the paper turns at, a beat every `every` frames. */
+  function turns(
+    step: () => Vars,
+    frames: number,
+    every: number,
+    each: (frame: number) => void = () => {},
+  ): number[] {
+    let paper = step().q4
+    const found: number[] = []
+    for (let i = 0; i < frames; i++) {
+      each(i)
+      showBeat({ index: 1000 + Math.floor(i / every), strength: 1 })
+      const now = step().q4
+      if (now !== paper) found.push(i)
+      paper = now
+    }
+    return found
+  }
+
+  it('does so as the chorus begins, and comes to rest on the chorus paper', () => {
+    const step = run(inkAndPaper.preset)
+    sing(false)
+    expect(turns(step, 300, 30)).toEqual([])
+    sing(true)
+    expect(turns(step, 300, 30).length).toBeGreaterThan(3)
+    expect(turns(step, 300, 30)).toEqual([])
+    expect(step().q4).toBe(1)
+  })
+
+  it('leaves the next chorus alone if it comes soon after', () => {
+    const step = run(inkAndPaper.preset)
+    sing(true)
+    turns(step, 300, 30)
+    sing(false)
+    turns(step, 600, 30)
+    sing(true)
+    // Only to the paper of the chorus.
+    expect(turns(step, 300, 30).length).toBeLessThanOrEqual(1)
+  })
+
+  it('never turns fast enough to be dangerous, however wild the song', () => {
+    const step = run(inkAndPaper.preset, 3)
+    const found = turns(step, 3600, 3, (frame) => sing(Math.floor(frame / 10) % 2 === 0))
+    expect(found.length).toBeGreaterThan(3)
+    for (let i = 1; i < found.length; i++) expect(found[i]! - found[i - 1]!).toBeGreaterThan(17)
   })
 })

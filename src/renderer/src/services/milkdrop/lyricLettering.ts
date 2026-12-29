@@ -10,7 +10,7 @@ import { wordTimes, wordsOf } from './lyricWords'
 /** A line of lyrics lettered by hand, for a preset that writes it word by
  * word (Ink & Paper, see lyricPicture.ts): every word in a pen, a size and
  * at an angle of its own, the ones that matter large, one now and then
- * underlined, and drawings of what is sung beside them (lyricDrawings.ts).
+ * underlined or landing with a burst, and drawings of what is sung beside them (lyricDrawings.ts).
  *
  * The whole line is one picture from the start. Red is the ink; green says
  * which mark (a word or a scribble) a spot belongs to, blue how far along
@@ -22,6 +22,8 @@ const enum Kind {
   Pen,
   Brush,
   Scribble,
+  /** Shoots outwards and is gone. */
+  Burst,
 }
 
 interface Pen {
@@ -44,6 +46,7 @@ export interface Word {
   weight: Weight
   /** Begins a row of its own. */
   fresh?: boolean
+  underlined?: boolean
 }
 
 let loading: Promise<unknown> | null = null
@@ -117,15 +120,22 @@ const pick = <T>(from: T[], random: () => number): T => from[Math.floor(random()
 const MOST_ROWS = 4
 const MOST_SCALE = 1.7
 
+// Of an underline, in sizes of its word: how far under the line the word
+// stands on, how thick, and how far it strays. Pens that write below that line
+// cross it, which looks right for one drawn by hand.
+const UNDERLINE = 0.2
+const UNDERLINE_WIDTH = 0.045
+const UNDERLINE_WOBBLE = 0.05
+
 /** The words in rows round the middle of the sheet, as large as they fit. */
-function place(
-  context: CanvasRenderingContext2D,
+export function place(
+  context: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
   words: Word[],
   { width, height }: { width: number; height: number },
   random: () => number,
 ): Placed[] {
   const app = appFace()
-  const chosen = words.map(({ text, weight, fresh }) => {
+  const chosen = words.map(({ text, weight, fresh, underlined }) => {
     const pen = pick(
       weight === 'big'
         ? [MARKER, MARKER, SALT]
@@ -138,6 +148,7 @@ function place(
     return {
       weight,
       fresh,
+      underlined,
       text: loud ? text.toLocaleUpperCase() : text,
       size: pen.size * SIZES[weight],
       family: `${pen.family}, ${app.family}`,
@@ -149,7 +160,17 @@ function place(
   const em = width * 0.058
   for (let scale = MOST_SCALE; ; scale *= 0.92) {
     const gap = em * scale * 0.32
-    const rows: { words: Placed[]; width: number; up: number; down: number }[] = []
+    interface Row {
+      words: Placed[]
+      width: number
+      up: number
+      down: number
+      /** How far up the corners of its slanted words come. */
+      corner: number
+      /** How far down an underline comes; 0 without one. */
+      under: number
+    }
+    const rows: Row[] = []
     for (const { family, lift, ...word } of chosen) {
       const size = word.size * em * scale
       const font = `${size}px ${family}`
@@ -161,20 +182,35 @@ function place(
       const up = ink.actualBoundingBoxAscent
       const down = Math.max(0, ink.actualBoundingBoxDescent)
       const placed = { ...word, font, size, width: wide, up, down, x: 0, y }
+      const slant = Math.sin(word.turn) * wide
+      const corner = up - y + Math.max(0, -slant)
+      const under = word.underlined
+        ? y +
+          size * UNDERLINE +
+          (size * (UNDERLINE_WIDTH + UNDERLINE_WOBBLE)) / 2 +
+          Math.max(0, slant)
+        : 0
       const row = rows[rows.length - 1]
       if (row && !word.fresh && row.width + gap + wide <= width * 0.78) {
         placed.x = row.width + gap
         row.width = placed.x + wide
         row.up = Math.max(row.up, up - y)
         row.down = Math.max(row.down, down + y)
+        row.corner = Math.max(row.corner, corner)
+        row.under = Math.max(row.under, under)
         row.words.push(placed)
       } else {
-        rows.push({ words: [placed], width: wide, up: up - y, down: down + y })
+        rows.push({ words: [placed], width: wide, up: up - y, down: down + y, corner, under })
       }
     }
-    // A tail may reach into the next row, between its letters.
-    const heightOf = (row: { up: number; down: number }) => row.up + row.down * 0.6 + gap * 0.4
-    const tall = rows.reduce((sum, row) => sum + heightOf(row), 0)
+    // A tail may reach into the next row, between its letters; an underline
+    // would cross them.
+    const heightOf = (row: Row, i: number) => {
+      const next = rows[i + 1]
+      const under = row.under && row.under + (next ? next.corner - next.up : 0)
+      return row.up + Math.max(row.down * 0.6, under) + gap * 0.4
+    }
+    const tall = rows.reduce((sum, row, i) => sum + heightOf(row, i), 0)
     const fits =
       rows.length <= MOST_ROWS &&
       tall <= height * 0.56 &&
@@ -186,7 +222,7 @@ function place(
       const room = Math.min(width * 0.12, width * 0.9 - row.width)
       const left = (width - row.width) / 2 + shifts[i]! * Math.max(0, room)
       const base = top + row.up
-      top += heightOf(row)
+      top += heightOf(row, i)
       return row.words.map((word) => ({ ...word, x: left + word.x, y: base + word.y }))
     })
   }
@@ -225,7 +261,7 @@ function wordMark(word: Placed, start: number, takes: number): Mark {
 
 function underlineMark(word: Placed, start: number, random: () => number): Mark {
   const { width, size } = word
-  const wobble = Array.from({ length: 11 }, () => (random() - 0.5) * size * 0.05)
+  const wobble = Array.from({ length: 11 }, () => (random() - 0.5) * size * UNDERLINE_WOBBLE)
   return {
     start,
     takes: 0.3,
@@ -239,10 +275,102 @@ function underlineMark(word: Placed, start: number, random: () => number): Mark 
       paint.addColorStop(1, colour(1))
       context.strokeStyle = paint
       context.lineCap = 'round'
-      context.lineWidth = size * 0.045 + wider
+      context.lineWidth = size * UNDERLINE_WIDTH + wider
       context.beginPath()
-      wobble.forEach((off, i) => context.lineTo((width * i) / 10, size * (0.2 - 0.004 * i) + off))
+      wobble.forEach((off, i) =>
+        context.lineTo((width * i) / 10, size * (UNDERLINE - 0.004 * i) + off),
+      )
       context.stroke()
+      context.restore()
+    },
+  }
+}
+
+const BURST_SECONDS = 0.5
+const LAND_SECONDS = 0.12
+const BURST_DASHES = 26
+// Its two rings of dashes: how far off the word each begins and ends, in
+// sizes of the word.
+const BURST_RINGS = [
+  [0.12, 0.26],
+  [0.38, 0.5],
+] as const
+
+export interface Dash {
+  from: [number, number]
+  to: [number, number]
+  /** How far out it begins and ends, 0 to 1. */
+  along: [number, number]
+}
+
+/** Dashes all round a word, pointing away from it, but none on another. */
+export function burstRound(word: Spread, others: Spread[], random: () => number): Dash[] {
+  const { width, up, down, size } = word
+  const x = word.x + width / 2
+  const y = word.y + (down - up) / 2
+  const across = width / 2
+  const high = (up + down) / 2
+  const most = BURST_RINGS[1][1]
+  // Evenly spaced along the ellipse: by angle they would crowd at its ends.
+  const fine = 360
+  const lengths = [0]
+  const spot = (angle: number, off: number): [number, number] => [
+    x + Math.cos(angle) * (across + off),
+    y + Math.sin(angle) * (high + off),
+  ]
+  for (let i = 1; i <= fine; i++) {
+    const [ax, ay] = spot(((i - 1) / fine) * 2 * Math.PI, size * 0.2)
+    const [bx, by] = spot((i / fine) * 2 * Math.PI, size * 0.2)
+    lengths.push(lengths[i - 1]! + Math.hypot(bx - ax, by - ay))
+  }
+  return BURST_RINGS.flatMap(([begin, end], ring) =>
+    Array.from({ length: BURST_DASHES }, (_, i): Dash => {
+      const share = (i + ring / 2 + (random() - 0.5) * 0.35) / BURST_DASHES
+      const wanted = (((share % 1) + 1) % 1) * lengths[fine]!
+      const angle = (lengths.findIndex((length) => length >= wanted) / fine) * 2 * Math.PI
+      const stray = (random() - 0.5) * 0.06
+      const [ax, ay] = spot(angle, size * (begin + stray))
+      // Straight away from the outline, not from the middle.
+      const [nx, ny] = [Math.cos(angle) / (across || 1), Math.sin(angle) / (high || 1)]
+      const reach = (size * (end - begin) * (0.7 + 0.5 * random())) / Math.hypot(nx, ny)
+      return {
+        from: [ax, ay],
+        to: [ax + nx * reach, ay + ny * reach],
+        along: [begin / most, Math.min(1, end / most)],
+      }
+    }),
+  ).filter(({ from, to }) =>
+    others.every((other) =>
+      [from, to].every(
+        ([px, py]) =>
+          px < other.x ||
+          px > other.x + other.width ||
+          py < other.y - other.up ||
+          py > other.y + other.down,
+      ),
+    ),
+  )
+}
+
+function burstMark(dashes: Dash[], size: number, start: number): Mark {
+  return {
+    start,
+    takes: BURST_SECONDS,
+    kind: Kind.Burst,
+    draw(context, colour, wider) {
+      context.save()
+      context.lineCap = 'round'
+      context.lineWidth = size * 0.045 + wider
+      for (const { from, to, along } of dashes) {
+        const paint = context.createLinearGradient(...from, ...to)
+        paint.addColorStop(0, colour(along[0]))
+        paint.addColorStop(1, colour(along[1]))
+        context.strokeStyle = paint
+        context.beginPath()
+        context.moveTo(...from)
+        context.lineTo(...to)
+        context.stroke()
+      }
       context.restore()
     },
   }
@@ -400,14 +528,20 @@ function marksOf(
     after,
     beats,
   )
+  const wanted = words.map(({ text }) => {
+    const drawing = drawingFor(text)
+    return drawing && drawings?.has(drawing) !== false ? drawing : null
+  })
+  // Before they are placed, as an underline needs room under its word.
+  const star = words.findIndex((word) => word.weight === 'big')
+  if (star >= 0 && !wanted.some(Boolean) && random() < 0.35) words[star]!.underlined = true
   const placed = place(context, words, size, random)
   const marks = placed.map((word, i) => wordMark(word, times[i]!.start, times[i]!.takes))
 
   const drawn = new Set<Strokes>()
   const taken: { x: number; y: number; size: number }[] = []
-  words.forEach((word, i) => {
-    const drawing = drawingFor(word.text)
-    if (!drawing || drawings?.has(drawing) === false) return
+  wanted.forEach((drawing, i) => {
+    if (!drawing) return
     if (drawn.has(drawing) || drawn.size >= MOST_DRAWINGS) return
     const spot = roomBeside(placed[i]!, placed, taken, size)
     if (!spot) return
@@ -415,10 +549,17 @@ function marksOf(
     taken.push(spot)
     marks.push(drawingMark(drawing, spot, times[i]!.start, random))
   })
-  const star = placed.findIndex((word) => word.weight === 'big')
-  if (!drawn.size && star >= 0 && random() < 0.35) {
+  if (words[star]?.underlined) {
     const { start, takes } = times[star]!
     marks.push(underlineMark(placed[star]!, start + takes, random))
+  }
+  // Or it lands with a bang, at once instead of stroke by stroke.
+  if (star >= 0 && !words[star]!.underlined && !taken.length && random() < 0.5) {
+    const word = placed[star]!
+    const { start } = times[star]!
+    marks[star] = wordMark(word, start, LAND_SECONDS)
+    const others = placed.filter((other) => other !== word)
+    marks.push(burstMark(burstRound(word, others, random), word.size, start + LAND_SECONDS / 2))
   }
   return marks.sort((a, b) => a.start - b.start)
 }

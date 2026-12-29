@@ -2,7 +2,7 @@
 // lettering itself is covered by lyricPicture.browser.test.ts.
 import { describe, expect, it } from 'vitest'
 import { drawingFor, songDrawings } from '../lyricDrawings'
-import { roomBeside, weighed } from '../lyricLettering'
+import { roomBeside, weighed, place, burstRound } from '../lyricLettering'
 
 describe('drawingFor', () => {
   it('knows a word in any of the languages, however it is written', () => {
@@ -95,5 +95,68 @@ describe('roomBeside', () => {
     expect(
       roomBeside(word, [{ x: 0, y: 1150, width: 1920, size: 1400, up: 1100, down: 50 }], [], sheet),
     ).toBeNull()
+  })
+})
+
+describe('place', () => {
+  // Stands in for a canvas: every pen writes 0.6 wide and 0.8 high.
+  const context = {
+    font: '',
+    measureText(text: string) {
+      const size = parseFloat(this.font)
+      return {
+        width: text.length * size * 0.6,
+        actualBoundingBoxAscent: size * 0.8,
+        actualBoundingBoxDescent: 0,
+      } as TextMetrics
+    },
+  }
+
+  it.each([0.05, 0.3, 0.5, 0.7, 0.95])('keeps the row below clear of an underline (%s)', (seed) => {
+    // Rolls that swing round the seed: slants and lifts of either sign.
+    let roll = seed
+    const random = () => (roll = (roll * 7.3 + 0.17) % 1)
+    const words = ['all', 'my', 'BROTHERS', 'carried', 'some', 'with', 'them', 'going', 'home'].map(
+      (text) => ({
+        text,
+        weight: text === 'BROTHERS' ? ('big' as const) : ('plain' as const),
+        underlined: text === 'BROTHERS',
+      }),
+    )
+    const placed = place(context, words, { width: 1920, height: 1200 }, random)
+    const star = placed[2]!
+    const lowest = star.y + star.size * 0.24 + Math.max(0, Math.sin(star.turn) * star.width)
+    const below = placed.slice(3).filter((word) => word.y > star.y + star.size * 0.6)
+    expect(below.length).toBeGreaterThan(0)
+    for (const word of below) {
+      const highest = word.y - word.up - Math.max(0, -Math.sin(word.turn) * word.width)
+      expect(highest).toBeGreaterThan(lowest)
+    }
+  })
+})
+
+describe('burstRound', () => {
+  const word = { x: 400, y: 300, width: 200, up: 80, down: 0, size: 100 }
+  const middle = [500, 260] as const
+
+  it('points away from the word on all sides', () => {
+    const dashes = burstRound(word, [], () => 0.5)
+    const off = ([x, y]: [number, number]) => Math.hypot(x - middle[0], y - middle[1])
+    for (const { from, to } of dashes) expect(off(to)).toBeGreaterThan(off(from))
+    for (const side of [-1, 1]) {
+      expect(dashes.some(({ from }) => (from[0] - middle[0]) * side > 100)).toBe(true)
+      expect(dashes.some(({ from }) => (from[1] - middle[1]) * side > 40)).toBe(true)
+    }
+  })
+
+  it('leaves out what would land on another word', () => {
+    const next = { ...word, x: 620 }
+    const dashes = burstRound(word, [next], () => 0.5)
+    expect(dashes.length).toBeGreaterThan(10)
+    for (const { from, to } of dashes) {
+      for (const [x, y] of [from, to]) {
+        expect(x > 620 && x < 820 && y > 220 && y < 300).toBe(false)
+      }
+    }
   })
 })
