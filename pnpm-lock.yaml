@@ -42,8 +42,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       '@fontsource/vt323':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.0
       '@mdi/font':
         specifier: ^7.4.47
         version: 7.4.47
@@ -489,8 +489,8 @@ packages:
   '@fontsource/rock-salt@6.0.0':
     resolution: {integrity: sha512-PuRt6heC/bx57nRrxPYtZQO3qQbaOigsIO3XM04HFf1RmPFnolEIu6twU/lfC9Ev+OvDLkA4QWU3UuUukqXmLg==}
 
-  '@fontsource/vt323@5.3.1':
-    resolution: {integrity: sha512-UM/neITYKqD6cuuc12as+f0EMMWmBSGkMJJKkqvdknrV/GMccu7fgb/2oxKJbK5N/HV9Euln7FM1X65dPeAH0Q==}
+  '@fontsource/vt323@6.0.0':
+    resolution: {integrity: sha512-PXx7lCjBSjVHvZcPi8UbTrfTVDRLbpR9g+lvx0BgxWl+ilU4/lgQj+MB7vwK68Gdn21WE5ZDOFjY8zjAhXRgdw==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3913,7 +3913,7 @@ snapshots:
 
   '@fontsource/rock-salt@6.0.0': {}
 
-  '@fontsource/vt323@5.3.1': {}
+  '@fontsource/vt323@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
