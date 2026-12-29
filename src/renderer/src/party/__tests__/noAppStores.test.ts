@@ -1,4 +1,4 @@
-// The guest page has no app stores (CLAUDE.md, "Now Playing is shared with
+// The guest page has no app stores (.claude/rules/frontend.md, "Now Playing is shared with
 // party guests"): one statically imported drags in the whole store layer,
 // which once grew the guest page's bundle by a tenth and ran the app's
 // login code on it. A lazy import() is fine - its chunk is only fetched when

@@ -12,6 +12,8 @@ connect/tone.wav
 connect/dist
 connect/build
 connect/packaging
+connect/CLAUDE.md
+library/CLAUDE.md
 connect/tests
 connect/**/__pycache__
 connect/.pytest_cache
