@@ -57,6 +57,8 @@ class PlacesRequest(BaseModel):
     alone: bool = False
     # All songs are placed anew, whatever they are on.
     fresh: bool = False
+    # Only editions of one album are put together, whatever else is asked.
+    join: bool = False
 
 
 class FieldsRequest(BaseModel):
@@ -126,6 +128,7 @@ async def places(req: PlacesRequest, x_library_token: str | None = Header(defaul
             req.alone,
             found.maybe,
             req.fresh,
+            req.join,
         )
 
     recordings = {song.id: song.recordings for song in found.songs}

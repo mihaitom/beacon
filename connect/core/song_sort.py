@@ -10,6 +10,9 @@ another version of the song is only suggested.
 Or, if asked for, all of it afresh (`_Sorting.afresh`): no song belongs
 anywhere yet, and the fullest albums are made of them. One is taken apart only
 where that brings songs together, not to scatter them (`keep_together`).
+
+Or only the editions of an album put together (`_Sorting.joined`): all other
+songs stay where they are.
 """
 
 import asyncio
@@ -613,7 +616,9 @@ _MOSTLY = 0.5
 
 
 class _Sorting:
-    def __init__(self, songs, recordings, shelves, preferences, compilations, whole_too, fresh):
+    def __init__(
+        self, songs, recordings, shelves, preferences, compilations, whole_too, fresh, join
+    ):
         self.songs = {song.id: song for song in songs}
         self.recordings = recordings
         self.shelves = shelves
@@ -737,6 +742,21 @@ class _Sorting:
     def whole(self, id: str) -> bool:
         of = self.releases[id].get("track-count") or 0
         return id in self.shelves and len(self.shelves[id].songs) * 2 >= of > 0
+
+    def joined(self) -> list[Place]:
+        """Every song where it is, but one edition of an album where one will do."""
+        for id, song in self.songs.items():
+            if not song.recordings:
+                why = Why.UNHEARD
+            elif not any(r in self.recordings for r in song.recordings):
+                why = Why.UNKNOWN
+            elif song.release and song.release not in self.releases:
+                why = Why.UNLISTED
+            else:
+                why = Why.BEST
+            self.places[id] = Place(id, why)
+        self.join_editions(frozenset())
+        return [self.with_now(self.places[id]) for id in self.songs]
 
     def run(self, alone: bool, maybe: Mapping[str, list[dict]]) -> list[Place]:
         leaving, loose, may_stay = [], [], []
@@ -1243,11 +1263,15 @@ def sort(
     alone: bool = False,
     maybe: Mapping[str, list[dict]] | None = None,
     fresh: bool = False,
+    join: bool = False,
 ) -> list[Place]:
     """Where each song belongs. `shelves` is all the library has, by release,
     these songs included. With `whole_too` albums mostly there are taken apart
     as well. With `alone` songs that came out on compilations only are set
     aside for an album of their artist's, instead of packed together. `maybe`
-    is Found.maybe. With `fresh` no song is held by the album it is on."""
-    sorting = _Sorting(songs, recordings, shelves, preferences, compilations, whole_too, fresh)
-    return sorting.run(alone, maybe or {})
+    is Found.maybe. With `fresh` no song is held by the album it is on. With
+    `join` only editions of one album come together, whatever else is asked."""
+    sorting = _Sorting(
+        songs, recordings, shelves, preferences, compilations, whole_too, fresh, join
+    )
+    return sorting.joined() if join else sorting.run(alone, maybe or {})

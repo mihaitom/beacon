@@ -81,6 +81,28 @@ def test_an_album_half_there_gives_its_song_only_when_all_is_put_together_anew(a
     assert ask("places", body | {"fresh": True})["places"]["s1"]["to"]["release"] == uid(9)
 
 
+def test_editions_are_only_joined_when_asked_to(ask, musicbrainz):
+    few, most = album(8, of=4, group=500), album(9, of=6, group=500)
+    musicbrainz[1]["recording"] = {
+        "recordings": [
+            recording(1, track(few, 1), track(most, 1)),
+            recording(2, track(most, 2), track(sampler(3), 2)),
+            recording(3, track(sampler(3), 3), track(most, 3)),
+        ]
+    }
+    there = [[uid(8), "", "s1", 1, 0], [uid(9), "", "s2", 1, 0], [uid(3), "", "s3", 1, 0]]
+    songs = [song(1, on=8), song(2, on=9), song(3, on=3)]
+    body = {"songs": songs, "there": there, "tagPreferences": AVOIDED}
+
+    def moved(**how):
+        places = ask("places", body | how)["places"]
+        return {id for id, place in places.items() if place["why"] == "moves"}
+
+    assert moved(join=True) == {"s1"}
+    # Sorting takes the sampler apart as well.
+    assert "s3" in moved()
+
+
 def test_a_track_that_is_taken_is_named_with_its_song(ask, musicbrainz):
     musicbrainz[1]["recording"] = {
         "recordings": [recording(1, track(sampler(1), 1), track(album(2), 1))]

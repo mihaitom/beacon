@@ -1008,3 +1008,40 @@ def test_a_sound_names_the_other_recordings_of_the_same_version():
     ]
     assert heard_as(sound, uid(1)) == {uid(1), uid(2)}
     assert heard_as(sound, uid(9)) == set()
+
+
+class TestJoin:
+    """Only editions of one album put together."""
+
+    def join(self, songs, there=None, **options):
+        songs = {n: (now, [track(r, n) for r in on]) for n, (now, on) in songs.items()}
+        return sorted_out(songs, there or {}, join=True, **options)
+
+    def test_the_smaller_edition_goes_into_the_one_with_room_for_all(self):
+        few, most = album(8, of=4, group=500), album(9, of=6, group=500)
+        songs = {1: (8, [few, most])} | {n: (9, [most]) for n in range(2, 5)}
+        assert self.join(songs) == {1: uid(9), 2: "best", 3: "best", 4: "best"}
+
+    def test_every_other_song_stays_where_it_is(self):
+        songs = {
+            # Off a sampler, and off a single: only sorting does that.
+            1: (1, [sampler(1), album(2)]),
+            2: (3, [single(3), album(2)]),
+            3: (2, [album(2)]),
+        }
+        assert set(self.join(songs).values()) == {"best"}
+        assert set(self.join(songs, fresh=True, whole_too=True).values()) == {"best"}
+        assert sorted_out(songs, {})[1] == uid(2)
+
+    def test_an_edition_with_a_song_nobody_knows_stays(self):
+        few, most = album(8, of=4, group=500), album(9, of=6, group=500)
+        recordings = {
+            uid(1): recording(1, track(few, 1), track(most, 1)),
+            uid(2): recording(2, track(most, 2)),
+        }
+        songs = [Song("1", uid(8), 200, (uid(1),)), Song("2", uid(9), 200, (uid(2),))]
+        songs += [Song("3", uid(8), 200, (uid(3),)), Song("4", uid(8), 200, ())]
+        songs += [Song("5", uid(7), 200, (uid(2),))]
+        shelves = {uid(8): Shelf({"1", "3", "4"}), uid(9): Shelf({"2"}), uid(7): Shelf({"5"})}
+        places = sort(songs, recordings, shelves, Preferences(), DISSOLVE, join=True)
+        assert [p.why.value for p in places] == ["best", "best", "unknown", "unheard", "unlisted"]
