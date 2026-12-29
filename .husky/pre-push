@@ -2,7 +2,7 @@
 
 # The test suites and the type-check, moved here from pre-commit, where they
 # held every commit up. Measured 2026-12-22: pytest ~50s on eight processes
-# (270s on one), test:unit ~55s (2026-12-28), vue-tsc ~35s, test:layout ~25s, go test
+# (270s on one), test:unit ~55s (2026-12-28), vue-tsc ~35s, test:layout ~80s, go test
 # ~30s.
 # CI runs them again, but only after the branch has left this machine.
 #
