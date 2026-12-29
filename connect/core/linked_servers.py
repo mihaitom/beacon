@@ -49,7 +49,7 @@ from media.login_errors import (
     LoginFailed,
     login_failed,
 )
-from media.plex import account_username_for_server_token
+from media.plex import login_behind_server_token
 
 logger = logging.getLogger("connect.linked_servers")
 
@@ -488,15 +488,17 @@ async def _remember_plex_account(server: LinkedServer, server_id: str, account_t
     does not name its account, plex.tv does. Moving in needs the name to
     know whose of Beacon's own data on that server it may take."""
     try:
-        name = await asyncio.to_thread(
-            account_username_for_server_token, account_token, server.credential
-        )
+        login = await asyncio.to_thread(login_behind_server_token, account_token, server.credential)
     except Exception as e:
         logger.warning(f"[linked-servers] Could not confirm the Plex account at plex.tv: {e}")
         return
-    if name:
+    if login and login.username and server_id == f"plex://{login.machine_identifier}":
         await asyncio.to_thread(
-            cast_permissions.remember_plex_account, server.credential, server_id, name
+            cast_permissions.remember_plex_account,
+            server.credential,
+            server_id,
+            login.username,
+            login.owned,
         )
 
 

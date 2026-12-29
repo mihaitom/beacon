@@ -17,6 +17,7 @@ import httpx
 import pytest
 
 import routes.pairing as routes_pairing
+from core import auth
 from delivery import credentials
 from main import app
 
@@ -624,7 +625,7 @@ def test_unpair_of_a_device_that_was_not_paired_is_a_404(client, default_session
 
 def test_on_a_server_only_an_admin_may_unpair(client, default_session, monkeypatch):
     forgotten = []
-    monkeypatch.setattr(routes_pairing, "_HOSTED", True)
+    monkeypatch.setattr(auth, "HOSTED", True)
     monkeypatch.setattr(
         routes_pairing.credentials, "delete", lambda name: forgotten.append(name) or True
     )

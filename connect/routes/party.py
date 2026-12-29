@@ -49,7 +49,7 @@ from core.party import (
 )
 from core.party_broadcast import Broadcaster
 from core.queue_jump import advance_now
-from core.session import registry
+from core.session import registry, require_authenticated_session
 from core.state import PORT, get_local_ip
 from core.trusted_proxies import client_ip, is_trusted_proxy
 from routes.coverart import cover_image
@@ -129,7 +129,10 @@ async def add_security_headers(request: Request, call_next):
 
 # ── Host (desktop, CONNECT_TOKEN) ───────────────────────────────────────────
 
-host_router = APIRouter(prefix="/party-host", dependencies=[Depends(require_token)])
+host_router = APIRouter(
+    prefix="/party-host",
+    dependencies=[Depends(require_token), Depends(require_authenticated_session)],
+)
 
 
 class EnableRequest(BaseModel):

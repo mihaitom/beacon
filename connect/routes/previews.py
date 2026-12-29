@@ -9,8 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from core import previews
 from core.auth import require_token
+from core.session import require_authenticated_session
 
-router = APIRouter(prefix="/previews", dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/previews",
+    dependencies=[Depends(require_token), Depends(require_authenticated_session)],
+)
 
 
 @router.get("/song")

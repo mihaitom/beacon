@@ -51,6 +51,7 @@ from media import (
 from media.base import UnknownServer
 from media.dispatch import subsonic_call
 from media.login_errors import LoginFailed
+from media.plex import PlexLogin
 
 # conftest.py replaces them for everybody else.
 _PINGS = {c: c.ping for c in (SubsonicClient, JellyfinClient, PlexClient)}
@@ -217,6 +218,7 @@ def session(main_server):
     state.account_server_url = main_server.url
     state.account_username = "alice"
     registry._sessions["test-session"] = state
+    registry.let_in("test-session", state)
     yield state
     registry._sessions.pop("test-session", None)
 
@@ -983,12 +985,13 @@ async def test_a_plex_login_is_named_by_plex_tv(monkeypatch, session, account_to
         return ResolvedAccount("", False, False, "plex://server-1")
 
     def at_plex_tv(account_token, server_token):
-        return "sam" if (account_token, server_token) == ("acct", "token") else ""
+        known = (account_token, server_token) == ("acct", "token")
+        return PlexLogin("sam", "server-1", False) if known else None
 
     monkeypatch.setattr(linked_servers, "_identity", identity)
     monkeypatch.setattr(linked_servers, "_settled", lambda kind, url: url)
     monkeypatch.setattr(linked_servers, "resolve_account", account)
-    monkeypatch.setattr(linked_servers, "account_username_for_server_token", at_plex_tv)
+    monkeypatch.setattr(linked_servers, "login_behind_server_token", at_plex_tv)
     await linked_servers.link(
         session,
         LinkedServer("", "", "plex", "http://a.example", "token"),

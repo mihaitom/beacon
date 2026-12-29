@@ -177,4 +177,42 @@ describe('ReconnectingEventSource', () => {
     expect(first.closed).toBe(false)
     source.stop()
   })
+
+  it('asks where to connect before every reconnect, and waits when nobody can say', async () => {
+    const nextUrl = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error('connect is down'))
+      .mockResolvedValue('/events?session=new')
+    const source = new ReconnectingEventSource('/events?session=old', {
+      onMessage: () => {},
+      nextUrl,
+    })
+    source.start()
+    expect(nextUrl).not.toHaveBeenCalled()
+
+    latest().onerror!()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(nextUrl).toHaveBeenCalledOnce()
+    expect(FakeEventSource.instances).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(FakeEventSource.instances).toHaveLength(2)
+    expect(latest().url).toBe('/events?session=new')
+    source.stop()
+  })
+
+  it('does not connect any more once stopped while asking', async () => {
+    let answer!: (url: string) => void
+    const source = new ReconnectingEventSource('/events', {
+      onMessage: () => {},
+      nextUrl: () => new Promise((resolve) => (answer = resolve)),
+    })
+    source.start()
+    latest().onerror!()
+    await vi.advanceTimersByTimeAsync(2000)
+    source.stop()
+    answer('/events')
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(FakeEventSource.instances).toHaveLength(1)
+  })
 })

@@ -152,7 +152,8 @@ def test_health_server_lock_reports_jellyfin_server_type(client, monkeypatch, se
 # specific UI once someone's actually logged in.
 
 
-def test_health_session_server_type_none_before_login(client):
+def test_health_session_server_type_none_before_login(client, default_session):
+    default_session.authenticated = False
     r = client.get("/health")
     assert r.json()["session_server_type"] is None
 

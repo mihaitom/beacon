@@ -132,7 +132,12 @@ def test_get_returns_empty_dict_for_an_unknown_account(client):
     assert resp.json() == {}
 
 
-def test_post_then_get_round_trips_through_http(client):
+@pytest.fixture
+def alice(default_session):
+    default_session.settings_identity = ("subsonic", "https://music.example.com", "alice")
+
+
+def test_post_then_get_round_trips_through_http(client, alice):
     post = client.post(
         "/account-settings",
         json={
@@ -156,7 +161,7 @@ def test_post_then_get_round_trips_through_http(client):
     assert get.json() == {"locale": "de", "autoplayBatchSize": 20}
 
 
-def test_post_a_single_field_does_not_clobber_previously_synced_ones(client):
+def test_post_a_single_field_does_not_clobber_previously_synced_ones(client, alice):
     client.post(
         "/account-settings",
         json={
@@ -178,6 +183,28 @@ def test_post_a_single_field_does_not_clobber_previously_synced_ones(client):
     )
 
     assert resp.json() == {"locale": "de", "recommendationsEnabled": False}
+
+
+def test_only_the_account_signed_in_is_read_and_changed(client, alice):
+    account_settings.save("subsonic", "https://music.example.com", "bob", {"locale": "fr"})
+    bob = {
+        "server_type": "subsonic",
+        "server_url": "https://music.example.com",
+        "username": "bob",
+    }
+    assert client.get("/account-settings", params=bob).status_code == 403
+    change = {**bob, "settings": {"locale": "de"}}
+    assert client.post("/account-settings", json=change).status_code == 403
+    assert account_settings.load(*bob.values()) == {"locale": "fr"}
+
+
+def test_a_login_nobody_could_name_has_no_settings(client, default_session):
+    default_session.settings_identity = None
+    whoever = {"server_type": "plex", "server_url": "http://plex", "username": "alice"}
+    account_settings.save(*whoever.values(), {"locale": "fr"})
+    assert client.get("/account-settings", params=whoever).json() == {}
+    client.post("/account-settings", json={**whoever, "settings": {"locale": "de"}})
+    assert account_settings.load(*whoever.values()) == {"locale": "fr"}
 
 
 def test_concurrent_saves_do_not_lose_each_other():

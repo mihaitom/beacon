@@ -350,7 +350,7 @@ def dispatch_args(
     """What target.play() is handed for a mix. The title is the first
     song's; the length is unknown (None), since the stream goes on."""
     return (
-        stream_url(session.session_id, fmt.content_type),
+        stream_url(session.stream_key, fmt.content_type),
         track.title,
         track.artist,
         session.media.get_cover_art_url(track.cover_art_id, internal=True),

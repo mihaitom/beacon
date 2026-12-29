@@ -161,7 +161,7 @@ describe('reconcileFromStatus / adoptCastQueue', () => {
     it("keeps the station's homepage by matching the library, so its logo survives", async () => {
       // The status carries only a title and a stream URL. Rebuilding the
       // station from those alone drops the homepage the logo is looked up
-      // from (see radioFaviconUrl), leaving the player bar and Now Playing
+      // from (see radioFaviconRequest), leaving the player bar and Now Playing
       // on the generic radio icon for the rest of the session.
       const playback = usePlaybackStore()
       const library = useLibraryStore()

@@ -573,12 +573,13 @@ builds the queue itself from the stored login and casts it:
   409 rather than being taken over.
 
 That cast goes into the account's own connect session, the one every browser
-of the account shares (`services/connect/session-id.ts`), so an open tab shows
-it and one opened later picks it up. The key remembers the session it was made
-in; a key from before that takes the account's session most recently in use.
-A browser signed in there keeps its own login. Only with no session of the
-account around does the key get one of its own (`key-<id>-...`), which no
-browser sees.
+of the account shares (`connect/core/session_keys.py`), so an open tab shows
+it and one opened later picks it up. A browser signed in there keeps its own
+login. Where the account uses its server under a second address, the session
+most recently in use is taken.
+
+A key only works while its account's server is one people may sign in at
+(`connect/core/allowed_servers.py`).
 
 Without either, 409 `no_speaker`. `GET /player/devices` lists what may be
 named.

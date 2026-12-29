@@ -88,6 +88,7 @@ import {
   type AudioMuseReason,
   type AudioMuseSettings,
 } from '@/services/connect/audiomuse'
+import { detailOf } from '@/services/connect/errorMessage'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import QualityTips from './QualityTips.vue'
 import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
@@ -215,7 +216,11 @@ export default {
         this.$emitter.emit('toast', {
           level: 'error',
           title,
-          message: this.$t('settings.audiomuseFailed'),
+          message: this.$t(
+            detailOf(error) === 'key_required'
+              ? 'settings.audiomuseKeyRequired'
+              : 'settings.audiomuseFailed',
+          ),
         })
         console.error('[settings] Failed to store the AudioMuse settings:', error)
       } finally {

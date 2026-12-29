@@ -13,7 +13,6 @@ See docs/plans/external-source.md.
 
 import asyncio
 import logging
-import os
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -23,17 +22,12 @@ from pydantic import BaseModel, Field
 from core import external_source, server_link
 from core.auth import require_token
 from core.external_source import ExternalSourceError
-from core.session import SessionState, require_authenticated_session
+from core.session import SessionState, manages_installation, require_authenticated_session
 
 logger = logging.getLogger("connect.external_source")
 
 router = APIRouter(prefix="/external-source", dependencies=[Depends(require_token)])
 ui_router = APIRouter(prefix="/external-ui")
-
-# A Docker install is shared by everyone signed in to it, and connect fetches
-# whatever the address points at: only an admin may set it there. On the
-# desktop the person signed in owns the machine.
-_HOSTED = bool(os.getenv("BEACON_HOSTED"))
 
 _PROBE_TIMEOUT = 5.0
 
@@ -95,10 +89,6 @@ async def close() -> None:
         _client = None
 
 
-def _may_configure(session: SessionState) -> bool:
-    return session.account_is_admin or not _HOSTED
-
-
 def _auth_header(config: dict) -> dict:
     return {"authorization": f"Bearer {config['token']}"} if config.get("token") else {}
 
@@ -144,7 +134,7 @@ def _describe(source: dict, session: SessionState) -> dict:
         "icon": source["icon"],
         "ui_path": f"/external-ui/{external_source.ui_secret()}/{source['id']}/",
     }
-    if _may_configure(session):
+    if manages_installation(session):
         described["base_url"] = source["base_url"]
         described["has_token"] = bool(source["token"])
         described["synced"] = source["synced"]
@@ -155,13 +145,13 @@ def _describe(source: dict, session: SessionState) -> dict:
 async def _sources(session: SessionState) -> dict:
     sources = await asyncio.to_thread(external_source.load_sources)
     return {
-        "may_configure": _may_configure(session),
+        "may_configure": manages_installation(session),
         "sources": [_describe(s, session) for s in sources],
     }
 
 
 def _require_configure(session: SessionState) -> None:
-    if not _may_configure(session):
+    if not manages_installation(session):
         raise HTTPException(status_code=403, detail="Server administrator rights required")
 
 
@@ -188,6 +178,10 @@ class ExternalSourceSettings(BaseModel):
 async def _save(source_id: str | None, req: ExternalSourceSettings, session: SessionState):
     _require_configure(session)
     old = await _require_source(source_id) if source_id else None
+    moved = old is not None and not external_source.same_app(old["base_url"], req.base_url)
+    if moved and old["token"] and req.token is None:
+        # Whoever changes the address must know the token: it goes there.
+        raise HTTPException(status_code=422, detail="token_required")
     token = req.token
     if token is None:
         token = old["token"] if old else ""

@@ -11,9 +11,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from core.auth import require_token
+from core.session import require_authenticated_session
 from lyrics import lookup
 
-router = APIRouter(prefix="/lyrics", dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/lyrics", dependencies=[Depends(require_token), Depends(require_authenticated_session)]
+)
 
 
 def _answer(result: Any) -> Any:

@@ -98,7 +98,7 @@ interface PlayOptions extends MixOptions, ReplayGainOptions {
 // Date.now() (wall-clock ms), not a simple per-device incrementing integer —
 // this connect session can now be shared live by more than one device at
 // once (a phone and the desktop app logged into the same account/server
-// compute the same session id, see computeConnectSessionId()), each with
+// share it, see connect/core/session_keys.py), each with
 // its own independent localStorage. A phone logging in for the first time
 // starts its own counter at 0/1 regardless of how far the desktop's had
 // already climbed for that same session — its very first, genuinely-newest

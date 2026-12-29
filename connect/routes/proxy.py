@@ -23,7 +23,7 @@ from starlette.requests import ClientDisconnect
 
 from core import client_cert, external_source, redirects
 from core.auth import require_token
-from core.session import SessionState, get_session
+from core.session import SessionState, require_authenticated_session
 from media import apply_image_cache_control, external_bridge, linked_bridge
 from media.base import subsonic_error
 from media.dispatch import bridge_for
@@ -273,13 +273,9 @@ async def _all_params(request: Request) -> list[tuple[str, str]]:
 
 
 @router.api_route("/rest/{path:path}", methods=_ALL_METHODS)
-async def proxy_subsonic(path: str, request: Request, session: SessionState = Depends(get_session)):
-    # get_session (not require_authenticated_session): nothing calls this
-    # for an unconfigured session in practice (stores/auth.ts's
-    # _authenticate() relies entirely on /config's own server-side
-    # media.ping() check now, no separate client-side pre-flight — see its
-    # comment) — kept as get_session anyway so a stray pre-/config request
-    # 503s cleanly below instead of 401ing confusingly.
+async def proxy_subsonic(
+    path: str, request: Request, session: SessionState = Depends(require_authenticated_session)
+):
     if not _METHOD_NAME.fullmatch(path):
         return subsonic_error(70, "no such method")
     item_id = external_bridge.external_id(path, request)
@@ -311,9 +307,13 @@ async def proxy_subsonic(path: str, request: Request, session: SessionState = De
     return await _proxy(request, f"{internal_url}/rest/{path}")
 
 
-# Last of all routes, behind the token: an unknown path answers 401 to
+# Last of all routes, behind the login: an unknown path answers 401 to
 # somebody without one, as every real route does, so what exists (the debug
 # routes at a lower log level, say) cannot be told by probing.
-@router.api_route("/{path:path}", methods=_ALL_METHODS)
+@router.api_route(
+    "/{path:path}",
+    methods=_ALL_METHODS,
+    dependencies=[Depends(require_authenticated_session)],
+)
 async def unknown_path(path: str):
     return JSONResponse({"error": "Not found"}, status_code=404)

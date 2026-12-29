@@ -514,16 +514,19 @@ def _plex_config(client, monkeypatch, owner_of_token, account_token="account-tok
     account token names `owner_of_token` if the server token is one of its
     own, nobody otherwise."""
     from media import ResolvedAccount
+    from media.plex import PlexLogin
     from routes import devices as devices_mod
 
     async def fake_resolve(media, hint=""):
         return ResolvedAccount("", False, False, PLEX_SERVER)
 
     def fake_confirm(account, server_token):
-        return owner_of_token if server_token == "server-token" else ""
+        if server_token != "server-token" or not owner_of_token:
+            return None
+        return PlexLogin(owner_of_token, "machine-abc", False)
 
     monkeypatch.setattr(devices_mod, "resolve_account", fake_resolve)
-    monkeypatch.setattr(devices_mod, "account_username_for_server_token", fake_confirm)
+    monkeypatch.setattr(devices_mod, "login_behind_server_token", fake_confirm)
     body = {
         "url": "http://10.0.0.5:32400",
         "credential": "server-token",

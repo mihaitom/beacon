@@ -1,9 +1,8 @@
 """routes/log_level.py — GET/POST the backend's own runtime log verbosity.
 
 Settings' log-level dropdown (SettingsView.vue) reads/writes this instead of
-requiring the LOG_LEVEL env var + a container restart. Machine-to-machine,
-gated by CONNECT_TOKEN like routes/remote.py's control plane — this is an
-app-level setting, not tied to any particular media-server login.
+requiring the LOG_LEVEL env var + a container restart. For everyone on this
+Beacon, so on a Docker install only an administrator sets it.
 """
 
 import logging
@@ -13,9 +12,10 @@ from pydantic import BaseModel
 
 from core.auth import require_token
 from core.log_level import LEVELS, apply, current_level
+from core.session import require_authenticated_session, require_installation_admin
 
 logger = logging.getLogger("connect.log_level")
-router = APIRouter(dependencies=[Depends(require_token)])
+router = APIRouter(dependencies=[Depends(require_token), Depends(require_authenticated_session)])
 
 
 class LogLevelRequest(BaseModel):
@@ -27,7 +27,7 @@ async def get_log_level():
     return {"level": current_level(), "levels": LEVELS}
 
 
-@router.post("/log-level")
+@router.post("/log-level", dependencies=[Depends(require_installation_admin)])
 async def set_log_level(req: LogLevelRequest):
     level = req.level.strip().upper()
     if level not in LEVELS:

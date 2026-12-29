@@ -499,12 +499,8 @@ export const useConnectStore = defineStore('connect', {
     /** Called from authStore.logout() — App.vue's authenticated watcher
      * already calls unsubscribeEvents() separately (clearing status/
      * connected), but devices/paired/errors/pendingTakeover would otherwise
-     * linger from the just-ended session. Concretely: `devices` entries
-     * carry in_use_by_session_id from *this* session's own now-cleared
-     * authStore.sessionId — without a reset, a device this session was
-     * just casting to would misleadingly read as "claimed by someone
-     * else" (comparing against sessionId === '') until the next natural
-     * refresh. Doesn't stop an active cast — a physical speaker doesn't
+     * linger from the just-ended session, telling the next account which
+     * speakers are its own. Doesn't stop an active cast — a physical speaker doesn't
      * care which account is signed into this window, same reasoning as
      * playbackStore.resetForLogout(). */
     resetForLogout(): void {

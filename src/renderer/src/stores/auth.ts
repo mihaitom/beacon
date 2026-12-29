@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
 import { buildSubsonicCredential } from '@/services/subsonic/client'
-import { computeConnectSessionId } from '@/services/connect/session-id'
 import { postConfig, getHealth } from '@/services/connect/config'
 import {
   signInName,
@@ -41,6 +40,8 @@ import type {
 } from '@/services/connect/types'
 
 const STORAGE_KEY = 'beacon.auth'
+
+let signingInAgain: Promise<void> | null = null
 
 // window.api (the Electron preload bridge) is absent in the web build — a
 // plain, unencrypted localStorage stand-in there is the best a browser
@@ -104,6 +105,9 @@ interface AuthState {
   apiUrl: string
   connectToken: string
   credential: string
+  // The key to this account's session on connect, from /config. It opens
+  // everything the account may do there and goes into the addresses of
+  // covers and streams, so it stays out of what others get to see.
   sessionId: string
   authenticated: boolean
   /** Whether this account may run the things a server keeps for its
@@ -217,12 +221,7 @@ export const useAuthStore = defineStore('auth', {
       if (!this.serverUrl || !this.credential) {
         throw new Error('_authenticate() called before serverUrl/credential are set')
       }
-      this.sessionId = computeConnectSessionId({
-        url: this.serverUrl,
-        serverType: this.serverType,
-        userId: this.userId,
-        username: this.username,
-      })
+      const { credential } = this
 
       // No separate client-side ping.view pre-flight here for Subsonic —
       // /config's own server-side media.ping() (see routes/devices.py)
@@ -245,6 +244,9 @@ export const useAuthStore = defineStore('auth', {
         ...(this.accessKey && !access.access ? { access_key: this.accessKey } : {}),
         ...access,
       })
+      // Signed out, or in as somebody else, while connect was asking.
+      if (this.credential !== credential) throw new Error('The login changed meanwhile')
+      this.sessionId = configured?.session ?? ''
       if (configured?.access_key) this.accessKey = configured.access_key
       rememberInternalAddress(this.serverUrl, configured?.internal_url ?? '')
 
@@ -256,6 +258,13 @@ export const useAuthStore = defineStore('auth', {
       useAudioMuseStore().reset()
       void useAudioMuseStore().ensure()
       await this.resolveAdminRole()
+    },
+
+    /** For a session connect no longer has: after a restart, or half an
+     * hour without a request. Once for everybody who notices at a time. */
+    signInAgain(): Promise<void> {
+      signingInAgain ??= this._authenticate().finally(() => (signingInAgain = null))
+      return signingInAgain
     },
 
     /** /config, and once more with the password if a login page answered or

@@ -241,6 +241,15 @@ def media_login_of(presented: str) -> dict | None:
     return media_login.unseal(row["media_login"], key_id, secret)
 
 
+def accounts_with_keys() -> list[Account]:
+    with play_history.transaction() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT server_type, server_url, username FROM accounts"
+            " JOIN device_keys ON accounts.id = account_id"
+        ).fetchall()
+    return [Account(*row) for row in rows]
+
+
 def any_key_has_scope(scope: str) -> bool:
     """Whether any account on this installation has a key with `scope`."""
     with play_history.transaction() as conn:

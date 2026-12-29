@@ -96,11 +96,7 @@ export interface ServerCapabilities {
    * already threads isAdmin through to a view via capabilitiesFor(), and a
    * second gating mechanism for one flag isn't worth it. True for every
    * server type; libraryScan's isAdmin===false branch below takes it away
-   * the same way it takes the scan button away — connect has no way to
-   * check this server-side (POST /log-level only carries CONNECT_TOKEN, an
-   * instance-wide secret every client already has, not an admin proof — see
-   * that route's own docstring), so this is UI-gating, not real
-   * enforcement, same caveat as libraryScan's. */
+   * the same way it takes the scan button away. connect checks it too. */
   logLevelControl: boolean
   /** Creating smart playlists and editing their rules. Navidrome and
    * Beacon's own library: the rules live in Navidrome's own API, which no

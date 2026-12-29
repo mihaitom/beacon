@@ -26,10 +26,10 @@ from core.session import (
     DEFAULT_SESSION_ID,
     SessionState,
     build_status_dict,
-    get_session,
     mark_delivery_failed,
     playback_duration,
     registry,
+    require_authenticated_session,
 )
 from core.state import (
     TEST_TONE_TRACK_ID,
@@ -89,7 +89,7 @@ _TRACK_END_TOLERANCE = 0.05
 
 
 @router.post("/resume-interrupted", dependencies=[Depends(require_token)])
-async def resume_interrupted(session: SessionState = Depends(get_session)):
+async def resume_interrupted(session: SessionState = Depends(require_authenticated_session)):
     """Pick playback back up after a device dropped out on its own.
 
     Raised by the toast the `interrupted` broadcast produces, so this is an
@@ -136,12 +136,22 @@ def _note_request(session: SessionState, request: Request, method: str) -> dict:
     return noted
 
 
+def _session_at(stream_key: str) -> SessionState | None:
+    """The session a device was sent to. One it was never sent to has no
+    session, and asking does not make one."""
+    if stream_key == DEFAULT_SESSION_ID:
+        return registry.get(DEFAULT_SESSION_ID)
+    return registry.by_stream_key(strip_stream_extension(stream_key))
+
+
 @router.head("/stream")
-@router.head("/stream/{session_id}")
-async def audio_stream_head(request: Request, session_id: str = DEFAULT_SESSION_ID):
+@router.head("/stream/{stream_key}")
+async def audio_stream_head(request: Request, stream_key: str = DEFAULT_SESSION_ID):
     """ffmpeg probes the URL with HEAD before streaming — answer without starting ffmpeg."""
     logger.debug("[stream] HEAD" + _cast_device_note(request))
-    session = await registry.get_or_create(strip_stream_extension(session_id))
+    session = _session_at(stream_key)
+    if session is None:
+        return _nothing_to_stream(FALLBACK_FORMAT.content_type)
     _note_request(session, request, "HEAD")
     return Response(
         media_type=session.state.current_output_format.content_type,
@@ -149,22 +159,21 @@ async def audio_stream_head(request: Request, session_id: str = DEFAULT_SESSION_
     )
 
 
-@router.head("/stream/radio/{session_id}")
-async def radio_stream_head(session_id: str = DEFAULT_SESSION_ID):
+@router.head("/stream/radio/{stream_key}")
+async def radio_stream_head(stream_key: str = DEFAULT_SESSION_ID):
     """Answered without starting ffmpeg, exactly like /stream's own HEAD
     above — a Sonos probes the URL before it will play it, and a route that
     only answers GET returns 405 to that probe. The speaker then reports
     ERROR_CORRUPT_FILE / ERROR_NO_PLAYABLE_CONTENT for a stream it never
     actually opened, which is a genuinely confusing thing to debug."""
-    await registry.get_or_create(session_id)
     return Response(
         media_type=FALLBACK_FORMAT.content_type,
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
-@router.get("/stream/radio/{session_id}")
-async def radio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
+@router.get("/stream/radio/{stream_key}")
+async def radio_stream(request: Request, stream_key: str = DEFAULT_SESSION_ID):
     """A radio station re-encoded to plain MP3 over http, for a device that
     refused the station's own stream.
 
@@ -177,7 +186,7 @@ async def radio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
     seen so far at once: the format becomes MP3, and the transport becomes
     plain http from this machine rather than https to a stranger's host.
 
-    No token, and the session id in the path, for exactly the reason
+    No token, and the stream key in the path, for exactly the reason
     /stream below has neither: the device dialling back in can't send one.
 
     Deliberately *not* counted in active_stream_connections. That counter
@@ -196,8 +205,8 @@ async def radio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
     file-like read-ahead buffer for this URL than it would for the
     station's own, since it has nothing here telling it otherwise. See
     IcyMuxer's own docstring for the live report this responds to."""
-    session = await registry.get_or_create(session_id)
-    radio_info = session.state.radio_info
+    session = _session_at(stream_key)
+    radio_info = session.state.radio_info if session else None
     if not radio_info:
         # Same shape as /stream's own no-track answer: a device that
         # reconnects after radio already stopped gets a clean end, not a
@@ -274,7 +283,7 @@ async def radio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
         # this station once; this connection is just one more subscriber to
         # its device-audio fan-out, same as any other cast target's own
         # connection here (multi-target casting subscribes more than once).
-        label = f"for {session_id}"
+        label = f"for {session.session_id}"
         logger.info(f"[stream] Serving relayed radio {label}: {radio_info['url'][:80]}")
         # When the device's own startup buffer began filling — the reference
         # radio_is_buffering() measures against instead of the dispatch. Only
@@ -299,7 +308,7 @@ async def radio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
     # re-encoded copy instead, fetched fresh for this one connection. See
     # retry_radio_via_proxy() in routes/playback.py, the only caller that
     # ever points a device here while in that mode.
-    logger.info(f"[stream] Re-encoding radio for {session_id}: {radio_info['url'][:80]}")
+    logger.info(f"[stream] Re-encoding radio for {session.session_id}: {radio_info['url'][:80]}")
     audio = _ending_on_source_failure(stream_tracks([radio_info["url"]]))
     if wants_icy:
         audio = _muxed_icy_audio(audio, IcyMuxer(DEVICE_METAINT, current_title, record_injection))
@@ -516,7 +525,7 @@ async def local_radio_stream(
     # Which start of the station this request belongs to - see
     # _local_player_note().
     conn: str | None = Query(default=None),
-    session: SessionState = Depends(get_session),
+    session: SessionState = Depends(require_authenticated_session),
     _token: None = Depends(require_token),
 ):
     """The same relayed station as /stream/radio above, for the app's own
@@ -612,6 +621,7 @@ async def local_radio_gap(
     seconds: float = Query(ge=0.0, le=86400.0),
     conn: str | None = Query(default=None),
     _token: None = Depends(require_token),
+    _session: SessionState = Depends(require_authenticated_session),
 ):
     """A local player saying it went silent for `seconds` while a relayed
     station was meant to be playing - sent once the sound is back.
@@ -874,14 +884,16 @@ def _schedule_track_end(session: SessionState, my_generation: int) -> None:
 
 
 @router.get("/stream")
-@router.get("/stream/{session_id}")
-async def audio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
+@router.get("/stream/{stream_key}")
+async def audio_stream(request: Request, stream_key: str = DEFAULT_SESSION_ID):
     # Cast devices call this URL back with no way to send custom headers, so
-    # the session id lives in the path itself (bare /stream is a compat alias
-    # for DEFAULT_SESSION_ID — same reasoning as why this route has never had
-    # token auth: the device dialing back in can't send one either). The
-    # dispatched URL ends in the output format's extension; same session.
-    session = await registry.get_or_create(strip_stream_extension(session_id))
+    # the session's stream key lives in the path itself, and is all that is
+    # asked for. The dispatched URL ends in the output format's extension;
+    # same session.
+    session = _session_at(stream_key)
+    if session is None:
+        logger.warning("[stream] No such session — returning 204" + _cast_device_note(request))
+        return _nothing_to_stream(FALLBACK_FORMAT.content_type)
     noted = _note_request(session, request, "GET")
     st = session.state
 
@@ -1064,12 +1076,12 @@ async def audio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
 
 
 @router.get("/status", dependencies=[Depends(require_token)])
-async def status(session: SessionState = Depends(get_session)):
+async def status(session: SessionState = Depends(require_authenticated_session)):
     return build_status_dict(session)
 
 
 @router.get("/stream-diagnostics", dependencies=[Depends(require_token)])
-async def stream_diagnostics(session: SessionState = Depends(get_session)):
+async def stream_diagnostics(session: SessionState = Depends(require_authenticated_session)):
     """How the cast stream reaches its device right now, for Now Playing's
     overlay while the log level is DEBUG (core/stream_diagnostics.py)."""
     return describe_stream(session)
@@ -1085,7 +1097,7 @@ HEARTBEAT_EVENT = "event: heartbeat\ndata: {}\n\n"
 
 
 @router.get("/events", dependencies=[Depends(require_token)])
-async def status_events(session: SessionState = Depends(get_session)):
+async def status_events(session: SessionState = Depends(require_authenticated_session)):
     queue = session.event_bus.subscribe()
 
     async def generator():
@@ -1122,7 +1134,7 @@ _VISUALIZER_QUEUE_FRAMES = 8
 
 @router.get("/visualizer", dependencies=[Depends(require_token)])
 async def visualizer_events(
-    session: SessionState = Depends(get_session),
+    session: SessionState = Depends(require_authenticated_session),
     waveform: bool = False,
 ):
     """Frequency-band frames for the fullscreen visualizer's 'cast' mode

@@ -1,6 +1,6 @@
 import { emitter } from '@/emitter'
 import { useAuthStore } from '@/stores/auth'
-import { isConnectError } from './types'
+import { isConnectError, isLoginFailedError } from './types'
 import { noteResponseStatus } from './pollGate'
 
 export class ConnectApiError extends Error {
@@ -47,13 +47,21 @@ function parseBody(text: string): unknown {
   }
 }
 
+/** Whether signing in again was refused, rather than not possible just now.
+ * Without a `detail` it is something in front of connect that answered. */
+function wasRefused(error: unknown): boolean {
+  if (!(error instanceof ConnectApiError)) return false
+  if (error.status !== 401 && error.status !== 403) return false
+  return isLoginFailedError(error.body) || extractDetail(error.body) !== null
+}
+
 interface FetchConnectOptions {
   method?: string
   body?: unknown
   /** Sent as it is instead of as JSON, for an upload. */
   file?: Blob
-  /** Skip attaching X-Connect-Session, for /config and the other calls that
-   * are about signing in somewhere. */
+  /** False for the calls about signing in somewhere: they work without a
+   * session, and a 401 is then the login tried, not this one's end. */
   withSession?: boolean
   /** The answer as a file rather than JSON, for a download. */
   blob?: boolean
@@ -84,7 +92,9 @@ export async function fetchConnect<T>(
   const headers: Record<string, string> = {
     'X-Connect-Token': auth.connectToken,
   }
-  if (withSession && auth.sessionId) {
+  // Signed in, it goes along with those as well: connect lets an account
+  // link a server it would not let a stranger sign in at.
+  if (auth.sessionId && path !== '/config' && (withSession || auth.authenticated)) {
     headers['X-Connect-Session'] = auth.sessionId
   }
   if (file) {
@@ -118,7 +128,8 @@ export async function fetchConnect<T>(
     // The connect session got reaped (30 min idle) but our credentials are
     // still valid — silently re-POST /config once and retry, instead of
     // bouncing the user to /login for something that isn't actually an auth
-    // failure. Only bail to a real 401 if the retry itself also fails.
+    // failure. Only bail to a real 401 if signing in again is refused; a
+    // media server that is away for a moment is no reason to sign out.
     //
     // Excludes /config itself: _authenticate() calls postConfig(), which
     // calls fetchConnect('/config', ...) — if the token is simply invalid
@@ -127,14 +138,17 @@ export async function fetchConnect<T>(
     // _authenticate() → postConfig() → /config → 401 → ...), recursing
     // forever instead of failing cleanly.
     if (!isRetry && path !== '/config') {
+      let signedOut = false
       try {
-        await auth._authenticate()
-        return await fetchConnect<T>(path, options, true)
-      } catch {
-        // fall through to the real 401 below
+        await auth.signInAgain()
+      } catch (error) {
+        signedOut = true
+        if (wasRefused(error)) auth.authenticated = false
       }
+      if (!signedOut) return await fetchConnect<T>(path, options, true)
+    } else {
+      auth.authenticated = false
     }
-    auth.authenticated = false
     const text = await response.text()
     const body = parseBody(text)
     throw new ConnectUnauthorizedError(

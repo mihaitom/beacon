@@ -238,7 +238,7 @@ export const useRemoteControlStore = defineStore('remoteControl', {
     startAgent(): void {
       if (agentSource) return
       const auth = useAuthStore()
-      agentSource = new RemoteAgentEventSource(auth.apiUrl, auth.connectToken)
+      agentSource = new RemoteAgentEventSource(auth.apiUrl, auth.connectToken, auth.sessionId)
       agentSource.onCommand = (message) => {
         // POST /remote/command (routes/remote.py) now blocks the phone's
         // request on this ack instead of returning as soon as it's
@@ -392,13 +392,6 @@ export const useRemoteControlStore = defineStore('remoteControl', {
           // time; see services/connect/streamInfoLabels.ts. Only while
           // casting: the rest of that panel describes this device's own
           // playback, which is not what the phone's sheet is about.
-          // Which connect session the phone should ask for anything
-          // derived from the media server - currently the waveform peaks
-          // its Now Playing screen draws. Not a secret, just an identifier
-          // (the same one remoteCoverArtUrl() puts in the artwork URL);
-          // the phone authenticates with its own password header, so this
-          // is the one thing it cannot work out for itself.
-          session_id: useAuthStore().sessionId,
           // The colours of the theme picked here, so the phone looks like
           // this window (see plugins/theme.ts's remotePalette()).
           theme: remotePalette(useAppearanceStore().$state),

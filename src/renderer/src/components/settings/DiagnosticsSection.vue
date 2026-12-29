@@ -29,8 +29,8 @@
           </v-btn>
         </div>
       </div>
-      <!-- Only for an account the server lets change it. -->
-      <div v-if="authStore.capabilities.logLevelControl" class="setting">
+      <!-- Only for whoever connect lets change it. -->
+      <div v-if="maySetLogLevel" class="setting">
         <p class="setting__description">{{ $t('settings.logLevelHint') }}</p>
         <div class="setting__scoped-row">
           <v-select
@@ -64,8 +64,7 @@ import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
  * The two halves of a bug report - the setup summary, and connect's log for
  * whoever may read it - each in a dialog of its own, since one is a short
  * form and the other a wide reader. Plus the backend's log verbosity, which
- * is installation-wide and answers to the media server's own admin flag
- * (capabilities.logLevelControl).
+ * is installation-wide and so an administrator's.
  */
 export default {
   name: 'DiagnosticsSection',
@@ -80,17 +79,14 @@ export default {
     }
   },
   created() {
-    // Skipped for an account that cannot see the control this feeds
-    // (capabilities.logLevelControl) - no point asking connect for
-    // something nobody here can act on.
-    if (this.authStore.capabilities.logLevelControl) void this.loadLogLevel()
+    // Skipped for an account that cannot see the control this feeds - no
+    // point asking connect for something nobody here can act on.
+    if (this.maySetLogLevel) void this.loadLogLevel()
   },
   computed: {
     scopeItems(): ScopeItem[] {
       // The report above the log level is for whoever asks for it.
-      return this.authStore.capabilities.logLevelControl
-        ? [{ id: 'report' }, { id: 'logLevel', scope: 'everyone' }]
-        : []
+      return this.maySetLogLevel ? [{ id: 'report' }, { id: 'logLevel', scope: 'everyone' }] : []
     },
     authStore() {
       return useAuthStore()
@@ -98,7 +94,10 @@ export default {
     /** The desktop app reads its own connect's log; on a server, the media
      * server's administrators do. connect checks this itself. */
     mayReadLog(): boolean {
-      return !!window.api || this.authStore.isAdmin === true
+      return this.authStore.managesInstallation
+    },
+    maySetLogLevel(): boolean {
+      return this.authStore.capabilities.logLevelControl && this.authStore.managesInstallation
     },
     logLevelOptions() {
       return [

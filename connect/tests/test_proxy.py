@@ -85,12 +85,14 @@ def test_proxy_keeps_sso_identities_from_the_media_server(client, default_sessio
 
 def test_proxy_keeps_beacons_own_token_and_session_from_the_media_server(client, default_session):
     from core.auth import TOKEN
+    from core.session import registry
 
+    registry.let_in("key", default_session)
     sent = _forwarded(
         client,
         default_session,
-        f"/rest/stream.view?u=a&t=b&s=c&id=1&token={TOKEN}&session=default",
-        {"X-Connect-Token": TOKEN, "X-Connect-Session": "default"},
+        f"/rest/stream.view?u=a&t=b&s=c&id=1&token={TOKEN}&session=key",
+        {"X-Connect-Token": TOKEN, "X-Connect-Session": "key"},
     )
     assert TOKEN not in sent["headers"].values()
     assert "x-connect-session" not in sent["headers"]

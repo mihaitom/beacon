@@ -40,6 +40,7 @@ from core import (
     play_history_import,
     queue_jump,
     server_link,
+    session_keys,
 )
 from core import session as session_module
 from core.claims import claims
@@ -226,7 +227,8 @@ def test_the_list_never_contains_a_key(client, on_server):
     assert "key_hash" not in text
 
 
-def test_making_a_key_needs_a_session(client):
+def test_making_a_key_needs_a_session(client, default_session):
+    default_session.authenticated = False
     assert client.post("/device-keys", json={"label": "x"}).status_code == 401
 
 
@@ -1148,6 +1150,11 @@ def settings_body(**settings) -> dict:
     }
 
 
+@pytest.fixture(autouse=True)
+def _settings_are_alices(default_session):
+    default_session.settings_identity = ALICE_SETTINGS
+
+
 def read_settings(client) -> dict:
     return client.get(
         "/account-settings",
@@ -1280,7 +1287,8 @@ def test_the_routes_use_the_sessions_account(client, signed_in):
     assert lyrics_offsets.load(ALICE) == {"s1": 1.5}
 
 
-def test_the_routes_need_a_verified_session(client):
+def test_the_routes_need_a_verified_session(client, default_session):
+    default_session.authenticated = False
     assert client.get("/lyrics-offsets").status_code == 401
     assert client.put("/lyrics-offsets", json={"offsets": {}}).status_code == 401
 
@@ -1429,7 +1437,8 @@ def test_sheets_stop_at_the_limit_but_known_ones_still_change(monkeypatch):
     assert lyrics_sheets.load(ALICE) == {"s1": PICKED}
 
 
-def test_sheets_need_a_verified_session_or_a_key(client, public):
+def test_sheets_need_a_verified_session_or_a_key(client, public, default_session):
+    default_session.authenticated = False
     assert client.get("/lyrics-sheets", params={"song_id": "s1"}).status_code == 401
     assert client.put("/lyrics-sheets", json={"song_id": "s1", **FOUND}).status_code == 401
     assert public.get("/device-link/lyrics-sheets?song_id=s1").status_code == 401
@@ -1691,7 +1700,8 @@ def test_a_docker_install_refuses_to_pair(client, signed_in, server, monkeypatch
     assert client.get("/server-link").json()["available"] is False
 
 
-def test_the_routes_need_a_session(client):
+def test_the_routes_need_a_session(client, default_session):
+    default_session.authenticated = False
     assert client.get("/server-link").status_code == 401
     assert client.put("/server-link", json={"url": URL, "key": "k"}).status_code == 401
     assert client.delete("/server-link").status_code == 401
@@ -3266,7 +3276,6 @@ COMMANDS = "/device-link/v1/player/commands"
 @pytest.fixture
 def as_server(monkeypatch):
     monkeypatch.setattr(server_link, "AVAILABLE", False)
-    player_server._key_sessions.clear()
     player_server._titles.clear()
     player_server._admin_checked.clear()
 
@@ -3448,6 +3457,7 @@ def test_starting_with_nothing_cast_needs_a_speaker(public, as_server, handlers,
     assert response.json()["detail"] == "no_speaker"
 
 
+@pytest.mark.real_session_ids
 def test_an_album_starts_on_the_named_speaker_with_the_keys_own_login(
     public, as_server, handlers, media_server
 ):
@@ -3470,8 +3480,6 @@ def test_an_album_starts_on_the_named_speaker_with_the_keys_own_login(
     )
     assert account == ALICE
     assert session.authenticated
-    # Not one anybody could guess and send as X-Connect-Session.
-    assert len(session.session_id) > len(f"key-{key.partition('.')[0]}-") + 16
     send(public, key, type="play_song", song_id="x2", devices=[{"type": "sonos", "name": "Den"}])
     assert handlers.play.await_args.args[1] is session
 
@@ -3495,11 +3503,16 @@ def account_key(session_id: str | None) -> str:
 DEN = [{"type": "sonos", "name": "Den"}]
 
 
+@pytest.mark.real_session_ids
 def test_a_cast_a_key_starts_lands_in_the_accounts_own_session(
     public, as_server, handlers, media_server
 ):
-    send(public, account_key("account-session"), type="play_song", song_id="s1", devices=DEN)
-    assert handlers.play.await_args.args[1].session_id == "account-session"
+    send(public, account_key(None), type="play_song", song_id="s1", devices=DEN)
+    session = handlers.play.await_args.args[1]
+    # The one a browser gets from /config for the same account.
+    assert session.session_id == session_keys.session_id_for(
+        "subsonic", "music.example", "alice", ""
+    )
 
 
 def test_a_browser_signed_in_there_keeps_its_own_login(public, on_server, handlers, media_server):
@@ -3517,6 +3530,7 @@ def test_a_key_older_than_that_takes_the_accounts_session_in_use(
     assert handlers.play.await_args.args[1] is on_server
 
 
+@pytest.mark.real_session_ids
 def test_a_key_never_takes_a_session_signed_in_as_somebody_else(
     public, as_server, default_session, handlers, media_server
 ):
@@ -3659,7 +3673,8 @@ def test_the_admin_role_is_asked_again_after_a_while(public, as_server, media_se
 def window(session, account=ALICE, **snapshot):
     session.account_server_type, session.account_server_url, session.account_username = account
     remote.renderer_connected = True
-    remote.snapshot = {"session_id": session.session_id, **snapshot}
+    remote.snapshot = snapshot
+    remote.session_id = session.session_id
     remote.snapshot_at = time.time()
 
 
@@ -3781,10 +3796,8 @@ def test_revoking_lets_go_of_the_keys_login(client, public, on_server, handlers,
     on_server.media = None
     send(public, key, type="play_song", song_id="s1", devices=[{"type": "sonos", "name": "Den"}])
     assert key_id in device_link._library_clients
-    assert key_id in player_server._key_sessions
     client.delete(f"/device-keys/{key_id}")
     assert key_id not in device_link._library_clients
-    assert key_id not in player_server._key_sessions
 
 
 def test_revoking_a_desktops_key_frees_the_speakers_it_reported(client, public, on_server):
@@ -4036,7 +4049,8 @@ def test_the_routes_keep_presets_under_the_sessions_account(client, on_server):
     assert client.get("/milkdrop-presets/p1").status_code == 404
 
 
-def test_the_preset_routes_need_a_verified_session(client):
+def test_the_preset_routes_need_a_verified_session(client, default_session):
+    default_session.authenticated = False
     assert client.get("/milkdrop-presets").status_code == 401
     assert client.put("/milkdrop-presets/p1", json={"name": "x", "preset": {}}).status_code == 401
 

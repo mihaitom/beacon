@@ -131,8 +131,7 @@ export default {
       return TYPE_ICONS[this.type] ?? 'mdi-speaker'
     },
     claimedByOther(): boolean {
-      const owner = this.device.in_use_by_session_id
-      return owner != null && owner !== useAuthStore().sessionId
+      return !!this.device.in_use_by_other
     },
     needsPairing(): boolean {
       return this.type === 'airplay' && !!this.device.needs_pairing

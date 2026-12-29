@@ -250,6 +250,11 @@ def _origin(url: str) -> tuple:
     return (parts.scheme, parts.hostname, parts.port)
 
 
+def same_app(url: str, other: str) -> bool:
+    """Whether both addresses lead to the same server."""
+    return _origin(url.strip()) == _origin(other.strip())
+
+
 def resolve_app_url(config: dict, url: str) -> str:
     """`url` as the page sent it, made absolute against the app's `ui/`
     folder and refused unless it points at the app itself.

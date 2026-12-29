@@ -1,5 +1,6 @@
 import type { ConnectStatus } from './types'
 import { noteSessionSeq } from './playback'
+import { currentSession } from './session'
 import { ReconnectingEventSource, type HeartbeatOptions } from './reconnectingEventSource'
 
 /** /events sends status or a heartbeat every 2s (connect/routes/stream.py's
@@ -11,7 +12,8 @@ export const EVENTS_HEARTBEAT: HeartbeatOptions = { event: 'heartbeat', staleAft
  * Wraps GET /events (via ReconnectingEventSource — see that file for why a
  * plain EventSource isn't enough). Auth travels as query params —
  * EventSource can't send custom headers (see connect/routes/stream.py,
- * require_token/get_session both accept ?token=/?session=).
+ * require_token/require_authenticated_session both accept
+ * ?token=/?session=).
  */
 export class ConnectEventSource {
   private source: ReconnectingEventSource | null = null
@@ -25,12 +27,17 @@ export class ConnectEventSource {
     private readonly sessionId: string,
   ) {}
 
+  private url(session: string): string {
+    const params = new URLSearchParams({ token: this.connectToken, session })
+    return `${this.connectUrl}/events?${params.toString()}`
+  }
+
   start(): void {
     if (this.source) return
-    const params = new URLSearchParams({ token: this.connectToken, session: this.sessionId })
     this.source = new ReconnectingEventSource(
-      `${this.connectUrl}/events?${params.toString()}`,
+      this.url(this.sessionId),
       {
+        nextUrl: async () => this.url(await currentSession()),
         onOpen: () => this.onConnectionChange?.(true),
         onError: () => this.onConnectionChange?.(false),
         onMessage: (event) => {

@@ -163,6 +163,9 @@ export default {
       certificate_expired: 'Il certificato client è scaduto.',
       other_account:
         'Le credenziali per la pagina di accesso appartengono a un utente diverso da quello inserito qui.',
+      server_not_allowed:
+        'Questo Beacon non accetta ancora questo server. Un amministratore può consentirlo nelle impostazioni.',
+      plex_unconfirmed: 'Plex non ha confermato questo accesso. Accedi di nuovo con Plex.',
       unknown: "L'accesso non è riuscito per un motivo sconosciuto.",
       connectUnreachable: 'Il backend di Beacon non risponde. Riavvia Beacon e riprova.',
     },
@@ -2143,6 +2146,23 @@ export default {
     libraryRefreshed: 'Libreria aggiornata: {count} brani caricati.',
     refreshLibraryFailed: 'Impossibile aggiornare la libreria.',
     castingTitle: 'Trasmissione',
+    loginServers: {
+      title: "Server per l'accesso",
+      what: 'Solo gli account di questi server possono accedere a questo Beacon. I loro amministratori gestiscono anche Beacon.',
+      mine: 'Hai effettuato l’accesso qui',
+      asked: 'Qualcuno ha provato ad accedere qui il {date}',
+      allow: 'Consenti',
+      dismiss: 'Ignora {address}',
+      remove: 'Rimuovi',
+      removeLabel: 'Rimuovi {address}',
+      allowTitle: 'Consentire questo server?',
+      allowText:
+        'Tutti gli account di {address} potranno accedere a questo Beacon, e i suoi amministratori potranno gestirlo. Consenti solo server di persone di cui ti fidi.',
+      removeTitle: 'Rimuovere questo server?',
+      removeText:
+        'Tutti gli account di {address} verranno disconnessi, e le app collegate a questi account smetteranno di funzionare.',
+      failed: 'Non ha funzionato. Riprova.',
+    },
     castPermissionsTitle: 'Chi può trasmettere',
     castPermissionsHint:
       'Decidi chi può trasmettere agli altoparlanti di questo server. Tutti possono comunque ascoltare in locale.',
@@ -2223,6 +2243,7 @@ export default {
     audiomuseSaved: 'Salvato',
     audiomuseRemoved: 'Connessione rimossa',
     audiomuseFailed: 'Impossibile salvare le impostazioni di AudioMuse-AI',
+    audiomuseKeyRequired: "Inserisci di nuovo il token: l'indirizzo è cambiato.",
     fixedPortWhat:
       "Home Assistant trova Beacon da solo. Una porta fissa serve solo dove non ci riesce, per esempio in un'altra sottorete o VLAN, e per altri strumenti. Ha effetto dopo il riavvio di Beacon.",
     fixedPortManual: 'Per la configurazione manuale: indirizzo {address}, porta {port}.',
@@ -4072,6 +4093,7 @@ export default {
     fromServer:
       'Arriva dal tuo server Beacon e si modifica lì. Un token inserito qui resta su questo computer.',
     tokenNone: 'Nessun token',
+    tokenRequired: "Inserisci di nuovo il token: l'indirizzo è cambiato.",
     reachable: 'Connesso a {name}',
     unreachable: 'Non raggiungibile: {reason}',
     help: 'Aiuto',

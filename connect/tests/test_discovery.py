@@ -11,7 +11,7 @@ def _unclaimed(device: dict) -> dict:
     return {
         **device,
         "in_use_by_name": None,
-        "in_use_by_session_id": None,
+        "in_use_by_other": False,
         "in_use_by_song": None,
     }
 
@@ -347,7 +347,7 @@ def test_discover_reports_claim_owner(client, default_session):
         r = client.get("/discover")
 
     device = r.json()["sonos"][0]
-    assert device["in_use_by_session_id"] == "owner-session"
+    assert device["in_use_by_other"] is True
     assert device["in_use_by_name"] == "alice"
     assert device["in_use_by_song"] == "Artist Name - Song Title"
 

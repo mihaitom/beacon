@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
+- **Administrators decide which media servers people can sign in at** (Docker). Servers already in use stay allowed, and on a new installation it is the server of the first administrator who signs in. Any other is refused until an administrator allows it under Settings > General. More in the [FAQ](docs/help/faq/signing-in.md)
+  - Plex: some accounts have to sign in once more
+- The room lights can be controlled by whoever may cast, and by nobody else (Docker)
+- API keys, the AudioMuse-AI settings and the log level are for administrators only (Docker). A new address for AudioMuse-AI or an external source needs its token entered again
 - The Remote Control can do nearly everything the phone view can, such as editing playlists, managing the queue and starting Discovery Radio
 - On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - On Jellyfin and Plex, every account has its own radio stations. Everyone starts with the list there is now, and changes no longer affect the others
@@ -39,7 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
-- Security improvements for the Docker version. Other websites can no longer show Beacon inside their own pages
+- Security improvements for sign-ins and for the Docker version. Other websites can no longer show Beacon inside their own pages
 - Security, own library: a lyrics file that links to somewhere outside the music folder is no longer read
 - Every device on your account now shows the same lyrics for a song, and a match you pick by hand stays (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - Lyrics and the seek bar no longer run seconds off the music on an iPhone or iPad after jumping within a FLAC song or taking playback back from a speaker (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))

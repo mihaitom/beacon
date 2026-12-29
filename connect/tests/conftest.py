@@ -19,7 +19,7 @@ from typing import ClassVar
 import pytest
 from fastapi.testclient import TestClient
 
-from core import auth, local_address, state
+from core import auth, local_address, session_keys, state
 from core import claims as claims_module
 from core import party as party_module
 from core import remote as remote_module
@@ -31,13 +31,14 @@ from routes import discovery as discovery_module
 
 
 @pytest.fixture
-def client():
+def client(default_session):
     """Synchronous TestClient — no network, no real devices needed.
 
     Sends the Connect API token, like nginx or the desktop app would. No
     X-Connect-Session header is set, so every request made through this
-    client lands in the single DEFAULT_SESSION_ID session — same as the old
-    single-global-session behavior. See the `default_session` fixture below.
+    client lands in the one signed-in session of the `default_session`
+    fixture below. A test about signing in sets its `authenticated`, or
+    sends a key of its own (see `real_session_ids`).
     """
     with TestClient(app) as c:
         c.headers.update({"X-Connect-Token": auth.TOKEN})
@@ -215,6 +216,8 @@ def _isolated_data_directory(monkeypatch, tmp_path):
     from core import api_keys, client_id
 
     monkeypatch.setenv("CONNECT_DATA_DIR", str(tmp_path / "data"))
+    # Resolved at import. Device keys are in there as well.
+    monkeypatch.setattr("core.play_history._DIR", str(tmp_path / "history"))
     monkeypatch.setattr(api_keys, "_cache", {})
     monkeypatch.setattr(client_id, "_LEGACY_DIR", str(tmp_path / "legacy"))
     client_id.forget_cached_ids()
@@ -472,6 +475,7 @@ def reset_state():
     session registry (all per-user playback state), the claim registry, the
     global device-discovery cache, and Remote Control state."""
     session_module.registry._sessions.clear()
+    session_module.registry._keys.clear()
     claims_module.claims._claims.clear()
     claims_module.claims._remote.clear()
     state.ctx.discovered = {"airplay": [], "chromecast": [], "dlna": [], "sonos": []}
@@ -490,6 +494,7 @@ def reset_state():
     remote_module.remote.disable()
     remote_module.remote.renderer_connected = False
     remote_module.remote.renderer_connections = 0
+    remote_module.remote.session_id = None
     remote_module.remote._attempts.clear()
     remote_module.remote._lockout_until.clear()
     remote_module.remote._lockout_strikes.clear()
@@ -616,6 +621,14 @@ def _single_network(monkeypatch, request):
     )
 
 
+@pytest.fixture(autouse=True)
+def _one_session(request, monkeypatch):
+    """/config signs in to `default_session`, whoever it is. The
+    `real_session_ids` marker leaves each account its own."""
+    if not request.node.get_closest_marker("real_session_ids"):
+        monkeypatch.setattr(session_keys, "session_id_for", lambda *_: DEFAULT_SESSION_ID)
+
+
 @pytest.fixture
 def default_session(reset_state) -> SessionState:
     """The SessionState any request through `client` (no X-Connect-Session
@@ -624,6 +637,7 @@ def default_session(reset_state) -> SessionState:
     global session. Depends on reset_state explicitly so it's inserted into
     the registry *after* that fixture clears it, not before."""
     session = SessionState(DEFAULT_SESSION_ID)
+    session.stream_key = DEFAULT_SESSION_ID
     session.media = SubsonicClient("")
     session.authenticated = True
     session_module.registry._sessions[DEFAULT_SESSION_ID] = session

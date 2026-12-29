@@ -26,7 +26,7 @@ AudioMuse-AI has to run and to have analysed your library first. On a large libr
 1. In AudioMuse-AI, open Administration > Setup Wizard and set an API token (`API_TOKEN`) if there is none yet.
 2. In Beacon, open Settings > Services > AudioMuse-AI, enter the address under which your Beacon reaches AudioMuse-AI (for example `http://audiomuse:8000` inside Docker, or the computer's address and port), paste the token and save.
 
-The line above the fields says at once whether it worked.
+The line above the fields says at once whether it worked. If the address changes later, enter the token again with it. On a Beacon server, only administrators see these settings.
 
 ## What do the messages in Settings mean?
 

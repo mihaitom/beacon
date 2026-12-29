@@ -34,27 +34,22 @@ surface must not appear there at all.
 ## The honest framing: this is a policy, not a security boundary
 
 Everything below enforces an administrative rule among the people sharing
-one deployment. It is not a wall against someone who holds the shared
-token, and the plan should not pretend otherwise. Two facts from the code
-decide that:
+one deployment. Two facts from the code decide how far it reaches:
 
 - `require_token` (`core/auth.py`) checks **one instance-wide**
   `CONNECT_TOKEN`, which nginx injects on every same-origin request (see
   `ng.conf.template`). On the HTTP level every user is the same caller.
-- The session id is **client-asserted and not a secret**. The renderer
-  computes it as a plain FNV-1a hash of
-  `normalizedServerUrl::serverType::(userId|username)`
-  (`services/connect/session-id.ts`) and sends it as `X-Connect-Session`.
-  Anyone who knows a target account's server URL, type and username can
-  compute that id and send it. The backend has no other way to tell who is
-  asking.
+- The session is not something a request can claim. `/config` verifies the
+  login and hands out a key to the account's session
+  (`core/session_keys.py`), and every route that is not part of signing in
+  wants that key (`tests/test_who_may_ask.py` lists the exceptions). The
+  key is a secret: what others get to see of a session, such as the address
+  a speaker streams from or who holds a device, does not contain it.
 
-Device claims (`core/claims.py`) already rest on exactly this trust: a
-session is whoever it says it is. Cast permissions inherit it. Making this
-a real boundary would mean per-account credentials or per-account tokens
-instead of the instance-wide one - a separate, much larger change, and one
-that would touch every route. Recorded here so nobody reads the rules file
-as stronger than it is.
+Which media servers count at all is an administrator's choice
+(`core/allowed_servers.py`): the server says who somebody is and whether they
+are an administrator, so an account on a server of one's own is worth nothing
+here until that server has been allowed.
 
 What _is_ verified: `/config` runs `media.ping()` and only sets
 `session.authenticated` afterwards (`routes/devices.py`), and the bridges
@@ -194,10 +189,8 @@ Shape, per server:
 URL normalization: the rule key is the _same_ for `http://host` and
 `https://host` (the frontend adopts `resolved_url` after `/config`, but a
 second session logging in over the other scheme would otherwise hash to a
-different server and miss the rules). `normalize_server_url()` follows the
-frontend's rule from `services/connect/session-id.ts`'s
-`normalizeServerUrl` (strip scheme and trailing slash, lowercase the
-authority, drop a default port). `core/account_settings.py` does not
+different server and miss the rules). `normalize_server_url()` strips scheme
+and trailing slash, lowercases the authority and drops a default port. `core/account_settings.py` does not
 normalize; that is a separate inconsistency.
 
 Reads and writes take the same care `account_settings.py` does: a

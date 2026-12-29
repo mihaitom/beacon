@@ -11,15 +11,18 @@ from fastapi import APIRouter, Depends
 
 from core import import_songs, previews, waveform
 from core.auth import require_token
-from core.session import SessionState, get_session
+from core.session import SessionState, require_authenticated_session
 
 logger = logging.getLogger("connect.waveform")
-router = APIRouter(prefix="/waveform", dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/waveform",
+    dependencies=[Depends(require_token), Depends(require_authenticated_session)],
+)
 
 
 @router.get("/{track_id}")
 async def get_waveform(
-    track_id: str, session: SessionState = Depends(get_session)
+    track_id: str, session: SessionState = Depends(require_authenticated_session)
 ) -> dict[str, list[float]]:
     # to_thread: get_stream_url() is a pure, instant string builder for
     # Subsonic/Jellyfin, but Plex's needs a real network lookup first (see

@@ -36,6 +36,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from core import (
+    allowed_servers,
     linked_servers,
     login_access,
     media_gate,
@@ -46,7 +47,7 @@ from core import (
 )
 from core.auth import require_token
 from core.party import RateLimiter
-from core.session import SessionState, require_authenticated_session
+from core.session import SessionState, get_session, require_authenticated_session
 from core.trusted_proxies import client_ip
 from media import http_client, login_target
 from media.base import UnknownServer, linked_client
@@ -204,7 +205,9 @@ def _sign_in(address: str, req: SignInRequest, client: str) -> dict:
 
 
 @router.post("/sign-in")
-async def sign_in(req: SignInRequest, request: Request):
+async def sign_in(
+    req: SignInRequest, request: Request, session: SessionState = Depends(get_session)
+):
     """404 not_own_library for any other server: the login then goes on as
     it always has. Otherwise the library's answer, the generated password
     in it, and the key to the access if one was needed."""
@@ -212,6 +215,9 @@ async def sign_in(req: SignInRequest, request: Request):
         raise HTTPException(
             status_code=403, detail="This deployment does not allow an access of one's own"
         )
+    # Signed in already, this is another server to link.
+    if not session.authenticated:
+        await asyncio.to_thread(allowed_servers.check, "subsonic", req.url)
     address = _sign_in_address(req)
     peer = request.client.host if request.client else ""
     client = client_ip(peer, request.headers.get("x-forwarded-for"))

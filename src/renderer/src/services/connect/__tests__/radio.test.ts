@@ -7,46 +7,12 @@ import {
   radioFaviconKey,
   radioFaviconRequest,
   RADIO_FAVICON_CACHE_VERSION,
-  radioFaviconUrl,
   resolveRadioStreamUrl,
 } from '../radio'
 
 vi.mock('../http', () => ({ fetchConnect: vi.fn() }))
 
-describe('radioFaviconUrl', () => {
-  it('builds the plain homepage-only URL when nothing else is given', () => {
-    const url = radioFaviconUrl('https://api.example', 'tok', 'https://station.example')
-    expect(url).toBe(
-      'https://api.example/radio-favicon?url=https%3A%2F%2Fstation.example&token=tok' +
-        `&v=${RADIO_FAVICON_CACHE_VERSION}`,
-    )
-  })
-
-  it('always carries the cache version, so a bump walks away from stale entries', () => {
-    // Not just cosmetic: a poisoned cache entry (see the constant's own
-    // comment) is unreachable from the app in every other way, and the
-    // only lever left is asking for a URL nothing has stored yet.
-    for (const url of [
-      radioFaviconUrl('https://api.example', 'tok', 'https://station.example'),
-      radioFaviconUrl('https://api.example', '', '', 96, 'https://cdn.example/icon.png'),
-    ]) {
-      expect(new URL(url).searchParams.get('v')).toBe(RADIO_FAVICON_CACHE_VERSION)
-    }
-  })
-
-  it('rounds min_size up to one of the shared size steps', () => {
-    // Every distinct min_size is another cache key, another backend lookup
-    // and another stored copy of one station's logo — the callers' natural
-    // 32/48/96/512 is four of those for what is at most two different
-    // images. See faviconSizeStep().
-    expect(radioFaviconUrl('https://api.example', 'tok', 'https://s.example', 32)).toContain(
-      'min_size=64',
-    )
-    expect(radioFaviconUrl('https://api.example', 'tok', 'https://s.example', 96)).toContain(
-      'min_size=512',
-    )
-  })
-
+describe('faviconSizeStep', () => {
   it('asks for the smaller step for a list row and the larger one for artwork', () => {
     expect(faviconSizeStep(32)).toBe(64)
     expect(faviconSizeStep(48)).toBe(64)
@@ -63,33 +29,6 @@ describe('radioFaviconUrl', () => {
 
   it('leaves "whatever you find" alone rather than rounding it up to a demand', () => {
     expect(faviconSizeStep(0)).toBe(0)
-  })
-
-  it('adds the Radio Browser favicon hint when given', () => {
-    const url = radioFaviconUrl(
-      'https://api.example',
-      'tok',
-      'https://station.example',
-      0,
-      'https://cdn.example/icon.png',
-    )
-    expect(url).toContain('hint=https%3A%2F%2Fcdn.example%2Ficon.png')
-  })
-
-  it('omits the hint for a station that never had one', () => {
-    const url = radioFaviconUrl('https://api.example', 'tok', 'https://station.example')
-    expect(url).not.toContain('hint=')
-  })
-
-  it('omits the token entirely when there is none', () => {
-    const url = radioFaviconUrl('https://api.example', '', 'https://station.example')
-    expect(url).not.toContain('token')
-  })
-
-  it('omits url entirely and relies on the hint when there is no homepage', () => {
-    const url = radioFaviconUrl('https://api.example', 'tok', '', 0, 'https://cdn.example/icon.png')
-    expect(url).not.toContain('url=')
-    expect(url).toContain('hint=https%3A%2F%2Fcdn.example%2Ficon.png')
   })
 })
 

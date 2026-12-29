@@ -30,7 +30,7 @@ def server_lock_env(monkeypatch):
 def test_config_sets_subsonic_url(client, default_session):
     r = client.post("/config", json={"url": "http://nav:4533", "credential": "token=abc"})
     assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    assert r.json()["status"] == "ok"
     assert isinstance(default_session.media, SubsonicClient)
     assert default_session.media.base_url == "http://nav:4533"
 
@@ -71,7 +71,7 @@ def test_config_jellyfin_type_creates_jellyfin_client(client, default_session):
         },
     )
     assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    assert r.json()["status"] == "ok"
     assert isinstance(default_session.media, JellyfinClient)
     assert default_session.media.base_url == "http://jf:8096"
     assert default_session.media.token == "jf-access-token"
@@ -89,7 +89,7 @@ def test_config_plex_type_creates_plex_client(client, default_session):
         },
     )
     assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    assert r.json()["status"] == "ok"
     assert isinstance(default_session.media, PlexClient)
     assert default_session.media.base_url == "http://plex:32400"
     assert default_session.media.token == "plex-server-token"
@@ -144,11 +144,11 @@ async def test_config_uses_the_newer_calls_result_even_if_its_ping_resolves_firs
 
     with patch.object(SubsonicClient, "ping", new=_ping):
         old_req = ConfigRequest(url="http://old:4533", credential="old-cred")
-        old_task = asyncio.create_task(configure(old_req, default_session))
+        old_task = asyncio.create_task(configure(old_req))
         await asyncio.sleep(0)  # let the older call start (and claim seq=1) first
 
         new_req = ConfigRequest(url="http://new:4533", credential="new-cred")
-        new_task = asyncio.create_task(configure(new_req, default_session))
+        new_task = asyncio.create_task(configure(new_req))
 
         await asyncio.gather(old_task, new_task)
 

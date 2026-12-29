@@ -1,9 +1,8 @@
 """routes/fanart.py — GET /fanart/artist, GET /fanart/image,
 GET /fanart/login-backdrops, POST /fanart/stored-images
 
-Artist images from Fanart.tv (core/fanart.py). Machine-to-machine
-(CONNECT_TOKEN), not session-scoped: like routes/recommendations.py, nothing
-here touches session.media. An artist Fanart.tv has nothing for comes back as
+Artist images from Fanart.tv (core/fanart.py). Nothing here
+touches session.media. An artist Fanart.tv has nothing for comes back as
 a null `art` rather than an error - the page works without it.
 
 The image route serves the actual bytes, disk-cached by core/fanart.py, so
@@ -21,14 +20,18 @@ from pydantic import BaseModel
 
 from core import fanart, login_backdrops
 from core.auth import require_token
+from core.session import require_authenticated_session
 
 router = APIRouter(prefix="/fanart", dependencies=[Depends(require_token)])
+
+# Not for the login page: its backdrops, and the image route that serves them.
+_SIGNED_IN = [Depends(require_authenticated_session)]
 
 # A month, matching the cache's own TTL and the app's other artwork paths.
 _CACHE_CONTROL = "public, max-age=2592000"
 
 
-@router.get("/artist")
+@router.get("/artist", dependencies=_SIGNED_IN)
 async def artist(name: str = Query(...)) -> dict:
     return {"art": await fanart.get_artist_art(name)}
 
@@ -40,7 +43,7 @@ class StoredImagesRequest(BaseModel):
     kind: Literal["background", "banner"] = "background"
 
 
-@router.post("/stored-images")
+@router.post("/stored-images", dependencies=_SIGNED_IN)
 async def stored_images(body: StoredImagesRequest) -> dict:
     """The images of one kind already downloaded, for the list pages'
     headers to cycle through - see core/fanart.py's stored_images()."""

@@ -6,10 +6,10 @@ An admin of a media server can restrict casting to a list of accounts
 play locally and use every other feature, they just cannot grab a speaker.
 See docs/plans/cast-permissions.md for the full plan and, importantly, for what
 this is *not*: it is a policy among the people sharing a deployment, not a
-security boundary. The shared CONNECT_TOKEN is instance-wide, and the
-session id is client-asserted and not a secret, so someone who holds the
-token can still act as any session. This file decides what an honest client
-is allowed to do, nothing stronger.
+security boundary. Which account a session belongs to is certain: /config
+asks the media server, and only a device that signed in has the key to the
+session (core/session_keys.py). A speaker itself takes music from anyone on
+its network, with or without Beacon.
 
 Rules are server-wide, in the server's server.json (core/accounts.py) -
 for Plex `plex://{machineIdentifier}` instead of a URL, since each client
@@ -30,9 +30,7 @@ listed accounts, only admins, or nobody. It can only narrow the home rule,
 never widen it. An entry without it treats outside like home.
 
 Written only server-side (see routes/cast_permissions.py). They deliberately
-do not live in an account's settings: that route takes the account identity
-as query parameters and is gated only by the shared token, so anyone could
-grant themselves permission there.
+do not live in an account's settings, which are the account's own to change.
 """
 
 import asyncio
@@ -185,12 +183,15 @@ def _token_key(server_token: str) -> str:
     return hashlib.sha256(server_token.encode("utf-8")).hexdigest()
 
 
-def remember_plex_account(server_token: str, server_id: str, username: str) -> None:
+def remember_plex_account(
+    server_token: str, server_id: str, username: str, owned: bool = False
+) -> None:
     """Remember which Plex account a server token belongs to, once plex.tv
-    has confirmed it at login (see routes/devices.py). The server token alone
-    cannot name its account, and the account token that can is not kept
-    anywhere, so a later /config with the same server token - a page reload,
-    an app restart - finds the name here.
+    has confirmed it at login (see routes/devices.py), and whether the server
+    is that account's own. The server token alone cannot name its account,
+    and the account token that can is not kept anywhere, so a later /config
+    with the same server token - a page reload, an app restart - finds the
+    name here. `server_id` has to be plex.tv's word too, not the server's.
 
     Best-effort, like record_account(): an unreadable store is left alone."""
     if not server_token or not username:
@@ -200,20 +201,34 @@ def remember_plex_account(server_token: str, server_id: str, username: str) -> N
         _name(data, "plex", server_id)
         data["plex_tokens"] = {
             **section(data, "plex_tokens"),
-            _token_key(server_token): username,
+            _token_key(server_token): {"username": username, "owned": owned},
         }
 
     server_file("plex", server_id).update(note, keep_damaged=True)
 
 
+def _plex_login(server_token: str, server_id: str) -> dict:
+    if not server_token:
+        return {}
+    tokens = section(server_file("plex", server_id).read(), "plex_tokens")
+    known = tokens.get(_token_key(server_token))
+    # Up to 2.1 only the name was kept.
+    return (
+        {"username": known} if isinstance(known, str) else section(tokens, _token_key(server_token))
+    )
+
+
 def known_plex_account(server_token: str, server_id: str) -> str:
     """The name remember_plex_account() stored for this token on this
     server, or "" when it was never confirmed."""
-    if not server_token:
-        return ""
-    tokens = section(server_file("plex", server_id).read(), "plex_tokens")
-    username = tokens.get(_token_key(server_token))
+    username = _plex_login(server_token, server_id).get("username")
     return username if isinstance(username, str) else ""
+
+
+def owns_plex_server(server_token: str, server_id: str) -> bool | None:
+    """None for a login remembered before this was kept."""
+    owned = _plex_login(server_token, server_id).get("owned")
+    return owned if isinstance(owned, bool) else None
 
 
 def set_policy(

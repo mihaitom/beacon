@@ -172,12 +172,10 @@ async def discover_all(verbose: bool = False) -> dict:
 
 
 def _annotate_claims(discovered: dict, session: SessionState, permitted: bool) -> dict:
-    """Attach in_use_by_session_id/in_use_by_name/in_use_by_song to each
+    """Attach in_use_by_other/in_use_by_name/in_use_by_song to each
     device in a fresh /discover response — computed per-request (not cached,
     unlike the device list itself) since claims change far more often than
-    the device list. Reports the raw owner regardless of who's asking; the
-    frontend decides "claimed by me" vs. "claimed by someone else" by
-    comparing against its own session id.
+    the device list.
 
     `permitted` (core/cast_permissions.py's may_cast, read off the event
     loop by the caller) drops every device an account that may not cast at
@@ -203,7 +201,7 @@ def _annotate_claims(discovered: dict, session: SessionState, permitted: bool) -
             entry = {
                 **device,
                 "in_use_by_name": holder_name(owner, group_type, device["name"]),
-                "in_use_by_session_id": owner,
+                "in_use_by_other": bool(owner) and owner != session.session_id,
                 "in_use_by_song": track_label(owner_session) if owner_session else None,
             }
             if group_type == "airplay":

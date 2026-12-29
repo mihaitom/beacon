@@ -70,6 +70,11 @@ REASON_CERTIFICATE_PASSWORD = "certificate_password"
 REASON_CERTIFICATE_EXPIRED = "certificate_expired"
 #: The login page signed in somebody else than the user name entered.
 REASON_OTHER_ACCOUNT = "other_account"
+#: No administrator of this Beacon has allowed signing in at this server.
+REASON_SERVER_NOT_ALLOWED = "server_not_allowed"
+#: plex.tv has not confirmed whose login this is, so nobody knows it is the
+#: server it says it is. A new sign-in asks plex.tv.
+REASON_PLEX_UNCONFIRMED = "plex_unconfirmed"
 #: Anything this can't place.
 REASON_UNKNOWN = "unknown"
 
@@ -118,6 +123,8 @@ _MESSAGES = {
     REASON_CERTIFICATE_PASSWORD: "The certificate's password is missing or wrong",
     REASON_CERTIFICATE_EXPIRED: "The client certificate has expired",
     REASON_OTHER_ACCOUNT: "The login page signs in a different user",
+    REASON_SERVER_NOT_ALLOWED: "This Beacon does not allow signing in at this server yet",
+    REASON_PLEX_UNCONFIRMED: "Plex has to confirm this account, please sign in again",
     REASON_UNKNOWN: "Sign-in failed",
 }
 
@@ -126,6 +133,8 @@ _MESSAGES = {
 _STATUS = {
     REASON_REJECTED: 401,
     REASON_FORBIDDEN: 403,
+    REASON_SERVER_NOT_ALLOWED: 403,
+    REASON_PLEX_UNCONFIRMED: 401,
     REASON_INVALID_URL: 400,
     REASON_ACCESS_INVALID: 400,
     REASON_ACCESS_NEEDS_HTTPS: 400,

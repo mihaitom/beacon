@@ -160,6 +160,7 @@ async def test_an_endless_stream_of_an_unknown_format_or_file_is_not_found(
 def _session(target=None):
     session = MagicMock()
     session.session_id = "s1"
+    session.stream_key = "s1"
     session.state.active_delivery = target
     session.state.clock.play_generation = 1
     session.event_bus.broadcast = AsyncMock()

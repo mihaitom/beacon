@@ -32,8 +32,12 @@ from core.recommendations import (
     get_artist_links_by_mbid,
     get_similar_artists,
 )
+from core.session import require_authenticated_session
 
-router = APIRouter(prefix="/recommendations", dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/recommendations",
+    dependencies=[Depends(require_token), Depends(require_authenticated_session)],
+)
 
 
 @router.get("/similar-artists")

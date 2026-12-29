@@ -663,9 +663,9 @@ class PartyState:
         self.cast_queue_seen = list(session.state.queue)
         self.cast_owned = True
 
-    def update_snapshot(self, raw: dict) -> None:
+    def update_snapshot(self, raw: dict, session_id: str) -> None:
         """The host's window pushed a snapshot (see receive_snapshot)."""
-        self.host_session_id = raw.get("session_id") or self.host_session_id
+        self.host_session_id = session_id
         self.tab_snapshot = raw
         self.tab_snapshot_at = time.time()
         self.remember_song(raw.get("current_song"))
@@ -840,7 +840,7 @@ class PartyState:
             },
         }
 
-    async def receive_snapshot(self, raw: dict) -> None:
+    async def receive_snapshot(self, raw: dict, session_id: str) -> None:
         """Every snapshot the renderer pushes to /remote/state comes
         through here as well - but only the host window's count. Another
         window on the same account pushes its own, and guests would flip
@@ -850,7 +850,7 @@ class PartyState:
         if self.host_tab and raw.get("party_tab") != self.host_tab:
             return
         previous = self.snapshot
-        self.update_snapshot(raw)
+        self.update_snapshot(raw, session_id)
         if self._cast_task is None or self._cast_task.done():
             self._cast_task = asyncio.create_task(self._follow_cast())
         if self._worth_telling(previous, self.snapshot):

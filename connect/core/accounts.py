@@ -49,8 +49,11 @@ def normalize_server_url(url: str) -> str:
     """The address without scheme, trailing slash, host case and a default
     port, so two ways of writing the same login are the same account.
 
-    Mirrors the renderer's normalizeServerUrl (services/connect/session-id.ts).
-    The frontend adopts /config's resolved_url after a redirect, but a second
+    The scheme goes too: a server behind a reverse proxy commonly answers
+    http:// with a redirect to https://, so a login typed without the "s"
+    works as well. Observed live 2026-08-23: a phone signed in that way saw
+    nothing of the cast its own account had started from the desktop, and
+    could take the speaker away from it. The frontend adopts /config's resolved_url after a redirect, but a second
     session logging in over the other scheme would otherwise be a stranger,
     and the casting rules would not apply to it."""
     rest = _SCHEME_RE.sub("", url.strip())
@@ -142,6 +145,13 @@ def _documents(server_dirs: list[str], name: str, private: bool) -> Iterator[Doc
             path = os.path.join(user_dir, name)
             if os.path.exists(path):
                 yield Document(path, private=private)
+
+
+def all_servers() -> Iterator[Document]:
+    for server_dir in _folders(_servers_dir()):
+        path = os.path.join(server_dir, "server.json")
+        if os.path.exists(path):
+            yield Document(path)
 
 
 def all_settings() -> Iterator[Document]:

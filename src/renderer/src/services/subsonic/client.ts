@@ -117,16 +117,15 @@ export class SubsonicClient {
     // other connect endpoint (see connect/routes/proxy.py + core/auth.py) —
     // it's a separate secret from the Subsonic credential above.
     private readonly connectToken: string = '',
-    // Which connect session's SessionState.media to bridge through for a
-    // Jellyfin-backed login (see connect/media/jellyfin_bridge.py) — inert
-    // for a Subsonic session, since routes/proxy.py's passthrough branch
-    // doesn't look at it, but required for Jellyfin: without it every /rest
-    // request here would resolve to the unconfigured DEFAULT_SESSION_ID
-    // instead of the session /config actually set up.
-    private readonly sessionId: string = '',
+    // The key to the connect session, which every /rest request has to show
+    // and which says whose media server it goes to.
+    private sessionId: string = '',
     // The linked server a call without an id is meant for, '' for the main
     // one. A call with an id goes where the id says (services/serverIds.ts).
     private readonly server: string = '',
+    // Signs in to connect again and answers the session's key, for a session
+    // connect no longer has.
+    private readonly signInAgain?: () => Promise<string>,
   ) {}
 
   private authParams(): URLSearchParams {
@@ -139,6 +138,24 @@ export class SubsonicClient {
     const headers: Record<string, string> = { 'X-Connect-Token': this.connectToken }
     if (this.sessionId) headers['X-Connect-Session'] = this.sessionId
     return headers
+  }
+
+  /** `send` once more after signing in again, if connect does not know the
+   * session any longer. A media server's own 401 has no `detail`. */
+  private async inSession(send: () => Promise<Response>): Promise<Response> {
+    const response = await send()
+    if (response.status !== 401 || !this.signInAgain) return response
+    const body = await response
+      .clone()
+      .json()
+      .catch(() => null)
+    if (typeof body?.detail !== 'string') return response
+    try {
+      this.sessionId = await this.signInAgain()
+    } catch {
+      return response
+    }
+    return send()
   }
 
   /** An array value is sent as a repeated key, Subsonic's convention for
@@ -154,9 +171,11 @@ export class SubsonicClient {
       else params.set(key, value)
     }
 
-    const response = await fetch(`${this.proxyBaseUrl}/rest/${endpoint}?${params.toString()}`, {
-      headers: this.requestHeaders(),
-    })
+    const response = await this.inSession(() =>
+      fetch(`${this.proxyBaseUrl}/rest/${endpoint}?${params.toString()}`, {
+        headers: this.requestHeaders(),
+      }),
+    )
     if (!response.ok) {
       throw new SubsonicHttpError(response.status)
     }
@@ -180,8 +199,8 @@ export class SubsonicClient {
   /** streamUrl/coverArtUrl become raw <audio src>/<img src> values — the
    * browser can't attach custom headers for those, so both the connect
    * token and the session id (see the constructor's sessionId comment)
-   * have to travel as query params instead (require_token/get_session both
-   * accept query-param fallbacks, see connect/core/auth.py + session.py).
+   * have to travel as query params instead (both have a
+   * query-param fallback, see connect/core/auth.py + session.py).
    *
    * `quality` other than 'original' points at connect's own transcoder
    * (connect/routes/local_stream.py) instead of the media server's bytes.
@@ -643,18 +662,22 @@ export class SubsonicClient {
     if (byIndex) params.set('currentIndex', String(currentIndex))
     else params.set('current', songIds[currentIndex] ?? '')
     params.set('position', String(Math.round(position * 1000)))
-    const query = new URLSearchParams()
-    if (this.connectToken) query.set('token', this.connectToken)
-    if (this.sessionId) query.set('session', this.sessionId)
     const endpoint = byIndex ? 'savePlayQueueByIndex.view' : 'savePlayQueue.view'
-    const url = `${this.proxyBaseUrl}/rest/${endpoint}?${query.toString()}`
-    const response = formPost
-      ? await fetch(url, {
-          method: 'POST',
-          body: params,
-          keepalive: keepalive && params.toString().length <= KEEPALIVE_BODY_LIMIT,
-        })
-      : await fetch(`${url}&${params.toString()}`, { keepalive })
+    const url = () => {
+      const query = new URLSearchParams()
+      if (this.connectToken) query.set('token', this.connectToken)
+      if (this.sessionId) query.set('session', this.sessionId)
+      return `${this.proxyBaseUrl}/rest/${endpoint}?${query.toString()}`
+    }
+    const response = await this.inSession(() =>
+      formPost
+        ? fetch(url(), {
+            method: 'POST',
+            body: params,
+            keepalive: keepalive && params.toString().length <= KEEPALIVE_BODY_LIMIT,
+          })
+        : fetch(`${url()}&${params.toString()}`, { keepalive }),
+    )
     if (!response.ok) {
       throw new SubsonicHttpError(response.status)
     }

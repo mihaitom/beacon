@@ -62,7 +62,8 @@ export interface DiscoveredDevice {
   location?: string
   // Sonos-only.
   ip?: string
-  in_use_by_session_id?: string | null
+  /** Another account's session holds it. */
+  in_use_by_other?: boolean
   in_use_by_name?: string | null
   in_use_by_song?: string | null
 }
@@ -154,6 +155,8 @@ export interface LoginFailedError {
     | 'certificate_password'
     | 'certificate_expired'
     | 'other_account'
+    | 'server_not_allowed'
+    | 'plex_unconfirmed'
     | 'unknown'
   // Set when the internal address failed, not the one signed in with.
   address?: 'internal'
@@ -251,6 +254,8 @@ export interface ConfigRequest {
 
 export interface ConfigResponse {
   status: string
+  // The key to the account's session, for X-Connect-Session and ?session=.
+  session: string
   // The account's internal address, if it has chosen one.
   internal_url?: string
   // Opens the account's access through a login page from this device.

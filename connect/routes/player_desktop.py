@@ -25,8 +25,7 @@ _REPEAT_ORDER = ("off", "all", "one")
 def _window(owner: KeyOwner) -> SessionState | None:
     if not remote.renderer_connected:
         return None
-    session_id = remote.snapshot.get("session_id")
-    session = registry.get(session_id) if session_id else None
+    session = registry.get(remote.session_id) if remote.session_id else None
     if session is None:
         return None
     signed_in = (

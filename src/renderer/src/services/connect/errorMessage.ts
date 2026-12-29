@@ -40,6 +40,12 @@ export function connectErrorMessage(error: unknown): { message: string; detail: 
   }
 }
 
+/** The `detail` connect refused a request with, where that is a key. */
+export function detailOf(error: unknown): unknown {
+  if (!(error instanceof ConnectApiError)) return undefined
+  return (error.body as { detail?: unknown } | null)?.detail
+}
+
 /** Why the address signed in with turned the login away, if connect said so. */
 export function loginFailureReason(error: unknown): LoginFailedError['reason'] | null {
   if (!(error instanceof ConnectApiError) || !isLoginFailedError(error.body)) return null

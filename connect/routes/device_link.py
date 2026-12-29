@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from core import (
     account_settings,
+    allowed_servers,
     api_keys,
     app_library,
     audiomuse,
@@ -171,6 +172,11 @@ async def _require_key(
     owner = None
     if x_beacon_device_key:
         owner = await asyncio.to_thread(device_keys.resolve, x_beacon_device_key)
+    # A key goes with the server its account is on.
+    if owner is not None and not await asyncio.to_thread(
+        allowed_servers.is_allowed, owner.account.server_type, owner.account.server_url
+    ):
+        owner = None
     if owner is None:
         limiter.hit(failures, *_KEY_FAILURES_PER_IP)
         limiter.prune(_KEY_FAILURES_PER_IP[1])

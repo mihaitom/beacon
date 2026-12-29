@@ -61,37 +61,54 @@ def test_require_authenticated_session_does_not_create_a_session(client):
     assert registry.get("never-seen-before") is None
 
 
-def test_get_session_falls_back_to_default_with_no_header_or_query():
-    from core.session import DEFAULT_SESSION_ID, SessionRegistry, get_session
+def test_a_session_opens_with_its_key_and_not_with_its_name(client):
+    from core.session import SessionState, registry
+
+    session = SessionState("s-alice")
+    session.authenticated = True
+    registry._sessions["s-alice"] = session
+    registry.let_in("the-key", session)
+
+    assert client.get("/status", headers={"X-Connect-Session": "the-key"}).status_code == 200
+    assert client.get("/status?session=the-key").status_code == 200
+    for name in ("s-alice", "default", session.stream_key):
+        assert client.get("/status", headers={"X-Connect-Session": name}).status_code == 401
+
+
+def test_a_session_that_is_gone_takes_its_keys_with_it():
+    from core.session import SessionRegistry
 
     registry = SessionRegistry()
-    # get_session uses the module-level registry, so patch it via the
-    # function's own closure isn't possible without importing the module —
-    # exercise the real module-level registry, isolated by the autouse
-    # reset_state fixture in conftest.py.
-    import core.session as session_module
+    session = asyncio.run(registry.get_or_create("s-alice"))
+    other = asyncio.run(registry.get_or_create("s-bob"))
+    registry.let_in("a", session)
+    registry.let_in("b", other)
+    asyncio.run(registry.remove("s-alice"))
+    asyncio.run(registry.get_or_create("s-alice"))
+    assert registry.by_key("a") is None
+    assert registry.by_key("b") is other
 
-    original_registry = session_module.registry
-    session_module.registry = registry
-    try:
-        session = asyncio.run(get_session(x_connect_session=None, session=None))
-        assert session.session_id == DEFAULT_SESSION_ID
-    finally:
-        session_module.registry = original_registry
+
+def test_get_session_keeps_no_session_for_somebody_not_signed_in():
+    from core.session import get_session, registry
+
+    session = asyncio.run(get_session(x_connect_session="from-header", session="from-query"))
+    assert not session.authenticated
+    assert registry.all() == []
 
 
 def test_get_session_prefers_header_over_query():
-    from core.session import get_session
+    from core.session import SessionState, get_session, registry
 
-    session = asyncio.run(get_session(x_connect_session="from-header", session="from-query"))
-    assert session.session_id == "from-header"
+    for name in ("header", "query"):
+        registry._sessions[name] = SessionState(name)
+        registry.let_in(f"from-{name}", registry._sessions[name])
 
+    def named(header, query):
+        return asyncio.run(get_session(x_connect_session=header, session=query)).session_id
 
-def test_get_session_uses_query_when_no_header():
-    from core.session import get_session
-
-    session = asyncio.run(get_session(x_connect_session=None, session="from-query"))
-    assert session.session_id == "from-query"
+    assert named("from-header", "from-query") == "header"
+    assert named(None, "from-query") == "query"
 
 
 def test_remove_pops_session():
@@ -148,6 +165,7 @@ def _stale_session(session_id: str, uri: str | None, streaming: bool = False):
     from core.session import SESSION_IDLE_TIMEOUT, registry
 
     session = asyncio.run(registry.get_or_create(session_id))
+    session.stream_key = session_id
     delivery = ChromecastDelivery("TV")
     delivery.stop = AsyncMock()
     delivery.current_uri = AsyncMock(return_value=uri)
@@ -719,6 +737,7 @@ def test_current_stream_dispatch_names_a_track_s_url_after_its_resolved_format()
     from core.streamer import OutputFormat
 
     session = SessionState("s")
+    session.stream_key = "s"
     session.state.current_output_format = OutputFormat(content_type="audio/flac")
 
     url, content_type = current_stream_dispatch(session)

@@ -81,7 +81,8 @@ def test_a_reported_url_on_the_leg_compares_as_built(two_networks):
 
 
 def test_a_device_playing_from_the_leg_still_plays_this_sessions_stream(two_networks):
-    session = SessionState("abc")
+    session = SessionState("s")
+    session.stream_key = "abc"
     assert stream_url("abc") == f"http://{DEFAULT}:{PORT}/stream/abc"
     assert is_this_sessions_stream(session, f"http://{LEG}:{PORT}/stream/abc.flac")
 
@@ -89,7 +90,8 @@ def test_a_device_playing_from_the_leg_still_plays_this_sessions_stream(two_netw
 def test_a_device_playing_the_relay_from_the_leg_still_plays_this_sessions_station(
     two_networks,
 ):
-    session = SessionState("abc")
+    session = SessionState("s")
+    session.stream_key = "abc"
     session.state.radio_info = {"url": "http://stream.example.com/live.mp3", "relayed": True}
     assert is_this_sessions_station(session, f"http://{LEG}:{PORT}/stream/radio/abc")
 
@@ -97,7 +99,8 @@ def test_a_device_playing_the_relay_from_the_leg_still_plays_this_sessions_stati
 def test_the_same_stream_from_another_machine_is_not_ours(two_networks):
     """Two Beacons signed in to one account share session ids, so only the
     address tells their streams apart."""
-    session = SessionState("abc")
+    session = SessionState("s")
+    session.stream_key = "abc"
     assert not is_this_sessions_stream(session, f"http://10.0.2.99:{PORT}/stream/abc.flac")
 
 

@@ -1971,10 +1971,10 @@ describe('resolveRemoteQuery', () => {
     useAuthStore().sessionId = 'mine'
     connect.devices = {
       sonos: [
-        { name: 'Held here', in_use_by_session_id: 'mine', in_use_by_name: 'Me' },
+        { name: 'Held here', in_use_by_other: false, in_use_by_name: 'Me' },
         {
           name: 'Held elsewhere',
-          in_use_by_session_id: 'theirs',
+          in_use_by_other: true,
           in_use_by_name: 'Anna',
           in_use_by_song: 'One More Time',
         },
@@ -2031,10 +2031,11 @@ describe('phone-scoped media URLs (remoteCoverArtUrl / remoteRadioFaviconUrl)', 
   it('builds cover URLs without the phone password, so a reload cannot take them away', () => {
     useAuthStore().sessionId = 'sess-1'
 
+    // Nor the session's key: it would open the whole account to the phone.
     const remote = toRemoteSong(makeSong('a', { coverArtId: 'cover1' }))
 
     expect(useRemoteControlStore().password).toBeNull()
-    expect(remote.cover_art_url).toBe('/remote/cover-art?id=cover1&session=sess-1')
+    expect(remote.cover_art_url).toBe('/remote/cover-art?id=cover1')
   })
 
   it('never puts the password in a cover URL, even while this app knows it', () => {

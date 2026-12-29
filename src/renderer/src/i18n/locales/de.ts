@@ -161,6 +161,10 @@ export default {
       certificate_expired: 'Das Client-Zertifikat ist abgelaufen.',
       other_account:
         'Der Zugang für die Anmeldeseite gehört zu einem anderen Benutzer als dem hier eingegebenen.',
+      server_not_allowed:
+        'Dieser Server ist hier noch nicht freigegeben. Ein Administrator kann ihn in den Einstellungen zulassen.',
+      plex_unconfirmed:
+        'Plex hat diese Anmeldung nicht bestätigt. Bitte melde dich neu mit Plex an.',
       unknown: 'Die Anmeldung ist aus unbekanntem Grund fehlgeschlagen.',
       connectUnreachable:
         'Beacons eigenes Backend antwortet nicht. Starte Beacon neu und versuch es noch einmal.',
@@ -2161,6 +2165,23 @@ export default {
     libraryRefreshed: 'Bibliothek aktualisiert - {count} Titel geladen.',
     refreshLibraryFailed: 'Bibliothek konnte nicht aktualisiert werden.',
     castingTitle: 'Casting',
+    loginServers: {
+      title: 'Server für die Anmeldung',
+      what: 'Nur mit Konten auf diesen Servern kann man sich hier anmelden. Wer dort Administrator ist, verwaltet auch dieses Beacon.',
+      mine: 'Hier bist du angemeldet',
+      asked: 'Hier wollte sich am {date} jemand anmelden',
+      allow: 'Zulassen',
+      dismiss: '{address} ausblenden',
+      remove: 'Entfernen',
+      removeLabel: '{address} entfernen',
+      allowTitle: 'Diesen Server zulassen?',
+      allowText:
+        'Dann können sich alle mit einem Konto auf {address} bei diesem Beacon anmelden, und Administratoren von dort können es verwalten. Lass nur Server von Leuten zu, denen du vertraust.',
+      removeTitle: 'Diesen Server entfernen?',
+      removeText:
+        'Alle, die über {address} angemeldet sind, werden abgemeldet, und Apps mit diesen Konten funktionieren nicht mehr.',
+      failed: 'Das hat nicht geklappt. Bitte versuche es noch einmal.',
+    },
     castPermissionsTitle: 'Wer casten darf',
     castPermissionsHint:
       'Lege fest, wer auf diesem Server auf Lautsprecher casten darf. Lokal hören können weiterhin alle.',
@@ -2241,6 +2262,7 @@ export default {
     audiomuseSaved: 'Gespeichert',
     audiomuseRemoved: 'Verbindung entfernt',
     audiomuseFailed: 'AudioMuse-AI-Einstellungen konnten nicht gespeichert werden',
+    audiomuseKeyRequired: 'Gib den Token noch einmal ein: Die Adresse hat sich geändert.',
     fixedPortWhat:
       'Home Assistant findet Beacon von selbst. Ein fester Port ist nur nötig, wo das nicht klappt, etwa in einem anderen Subnetz oder VLAN, und für andere Werkzeuge. Gilt nach einem Neustart von Beacon.',
     fixedPortManual: 'Für die Einrichtung von Hand: Adresse {address}, Port {port}.',
@@ -4103,6 +4125,7 @@ export default {
     fromServer:
       'Kommt von deinem Beacon-Server und wird dort geändert. Ein hier eingetragenes Token bleibt auf diesem Computer.',
     tokenNone: 'Kein Token',
+    tokenRequired: 'Gib den Token noch einmal ein: Die Adresse hat sich geändert.',
     reachable: 'Verbunden mit {name}',
     unreachable: 'Nicht erreichbar: {reason}',
     help: 'Hilfe',

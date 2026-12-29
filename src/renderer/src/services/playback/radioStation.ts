@@ -20,7 +20,7 @@ let radioStationsFetched = false
  * itself carries only a title and a stream URL (see ConnectStatus's
  * `radio`), which is everything the player *bar* needs but not enough
  * for its logo: that is looked up from the station's own homepage (see
- * radioFaviconUrl), and a station rebuilt without one shows the
+ * radioFaviconRequest), and a station rebuilt without one shows the
  * generic radio icon in the player bar and Now Playing for as long as
  * it keeps playing. Matched against the library's own station list
  * instead — by stream URL, then by name, since connect may report the

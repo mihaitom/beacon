@@ -67,6 +67,10 @@ export const coreActions: CoreActions & ThisType<LibraryContext> = {
       auth.connectToken,
       auth.sessionId,
       server,
+      async () => {
+        await auth.signInAgain()
+        return auth.sessionId
+      },
     )
   },
 

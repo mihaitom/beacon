@@ -35,6 +35,12 @@ Light takes a moment to get from Beacon to the lamps, and how long depends on th
 
 For the first second or two of a song, while Beacon works out its beats, the lights stay on steadily. After that they flash only where a beat is actually heard: through a breakdown without drums they stop flashing and breathe gently with what still plays, and a song without a steady beat, such as a ballad without drums or spoken word, gets no flashes at all - the brightness then only follows how loud the song is. The Calm style never flashes.
 
+## Who can control the lights?
+
+Whoever may cast at that moment: the lights are in the room the speakers are in. On a Beacon server, the rules under Settings > Casting for [who may cast](casting.md#can-i-keep-people-from-casting-from-outside-the-home-network) hold for them as well, including the one for outside the home network. That covers everything in the lights dialog, connecting and removing the bridge too. Everybody else does not see the lights at all.
+
+There is one bridge for the whole Beacon, not one per account. Connecting one takes a press of the button on the bridge itself.
+
 ## Beacon does not find my Hue bridge
 
 The search listens for the bridge on the local network (mDNS), the same way Beacon finds AirPlay and Chromecast devices, so it needs the same setup: in Docker, `network_mode: host`, and the bridge in the same network as Beacon, since mDNS does not cross subnets or VLANs. Where the search finds nothing, enter the bridge's address by hand; the Hue app shows it in the bridge's settings. Once paired, Beacon talks to the bridge directly - which ports, see [Networking](../guides/networking.md#who-talks-to-whom).

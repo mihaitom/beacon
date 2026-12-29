@@ -15,9 +15,9 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from core import fanart
+from core import cast_permissions, fanart
 from core.auth import require_token
-from core.session import SessionState, get_session
+from core.session import SessionState, require_authenticated_session
 from lights import config as lights_config
 from lights import hue
 from lights.analysis import ENERGY_RATE, HEARD, REST_RATE, SongLights
@@ -25,7 +25,9 @@ from lights.config import MAX_LEAD_MS, MIN_BRIGHTNESS
 from lights.controller import controller
 
 logger = logging.getLogger("connect.lights")
-router = APIRouter(prefix="/lights", dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/lights", dependencies=[Depends(require_token), Depends(require_authenticated_session)]
+)
 
 # A bridge found over mDNS stays listed this long before the next look -
 # bridges rarely move, and a search takes a few seconds of multicast.
@@ -71,6 +73,17 @@ def reset_discovery_for_tests() -> None:
     _found, _found_at, _refreshing = [], 0.0, None
 
 
+async def _may_light(session: SessionState = Depends(require_authenticated_session)) -> None:
+    """The lights are in the room the speakers are in: who may cast here and
+    now may steer them, bridge and all. One bridge serves the whole Beacon."""
+    refusal = await cast_permissions.authorize_async(session)
+    if refusal:
+        raise HTTPException(status_code=403, detail="cast_forbidden")
+
+
+_PERMITTED = [Depends(_may_light)]
+
+
 def _bridge(cfg: lights_config.LightsConfig) -> hue.Bridge:
     return hue.Bridge(cfg.bridge_host, cfg.bridge_id)
 
@@ -83,8 +96,39 @@ def _area_dict(area: hue.Area) -> dict:
     return {"id": area.area_id, "name": area.name, "lights": len(area.channels)}
 
 
+# What an account that may not use them sees: no lights here.
+_NO_LIGHTS = {
+    "paired": False,
+    "found": [],
+    "bridge": None,
+    "reachable": None,
+    "areas": None,
+    "area_id": None,
+    "enabled": False,
+    "picture": None,
+    "playing": False,
+    "start_error": None,
+}
+
+
 @router.get("")
-async def get_lights():
+async def get_lights(session: SessionState = Depends(require_authenticated_session)):
+    if await cast_permissions.authorize_async(session):
+        cfg = lights_config.LightsConfig()
+        return {
+            **_NO_LIGHTS,
+            "lead_ms": cfg.lead_ms,
+            "style": cfg.style,
+            "colour_mode": cfg.colour_mode,
+            "fixed_colour": cfg.fixed_colour,
+            "theme_colour": cfg.theme_colour,
+            "theme_follows_picture": cfg.theme_follows_picture,
+            "brightness": cfg.brightness,
+        }
+    return await _lights()
+
+
+async def _lights() -> dict:
     cfg = lights_config.get()
     areas = None
     reachable = None
@@ -117,7 +161,7 @@ async def get_lights():
     }
 
 
-@router.post("/discover")
+@router.post("/discover", dependencies=_PERMITTED)
 async def discover_bridges():
     bridges = await _refresh_found()
     return {"bridges": [{"host": b.host, "id": b.bridge_id} for b in bridges]}
@@ -127,7 +171,7 @@ class PairRequest(BaseModel):
     host: str = Field(min_length=1, max_length=255)
 
 
-@router.post("/pair")
+@router.post("/pair", dependencies=_PERMITTED)
 async def pair_bridge(req: PairRequest):
     try:
         bridge = await hue.identify(req.host.strip())
@@ -156,7 +200,7 @@ async def pair_bridge(req: PairRequest):
         app_id=pairing.app_id,
     )
     controller.retry_now()
-    return await get_lights()
+    return await _lights()
 
 
 # The bridge's resource ids. Checked because it goes into a bridge URL and
@@ -176,7 +220,7 @@ class LightsUpdate(BaseModel):
     brightness: int | None = Field(default=None, ge=MIN_BRIGHTNESS, le=100)
 
 
-@router.put("")
+@router.put("", dependencies=_PERMITTED)
 async def update_lights(req: LightsUpdate):
     cfg = lights_config.get()
     if not cfg.paired:
@@ -187,10 +231,10 @@ async def update_lights(req: LightsUpdate):
             changes[key] = changes[key].lower()
     lights_config.update(**changes)
     controller.retry_now()
-    return await get_lights()
+    return await _lights()
 
 
-@router.delete("")
+@router.delete("", dependencies=_PERMITTED)
 async def forget_lights():
     """Forgets the bridge. The pairing stays listed in the Hue app until
     removed there - the bridge offers no way to revoke it remotely."""
@@ -209,7 +253,7 @@ class PictureReport(BaseModel):
 @router.get("/picture")
 async def get_picture(
     song_id: str | None = Query(default=None, min_length=1, max_length=512),
-    session: SessionState = Depends(get_session),
+    session: SessionState = Depends(require_authenticated_session),
 ):
     """Only the picture: for the open dialog to follow a track change
     without asking the bridge each time, as GET /lights does. With
@@ -221,12 +265,15 @@ async def get_picture(
 
 
 @router.put("/picture", status_code=204)
-async def report_picture(req: PictureReport):
+async def report_picture(
+    req: PictureReport, session: SessionState = Depends(require_authenticated_session)
+):
     """What an app's Now Playing shows behind a song, so the lights take
     the colours of what is in the foreground."""
     if req.url is not None and not fanart.is_allowed_image_url(req.url):
         raise HTTPException(status_code=422, detail="not_fanart")
-    controller.set_picture(req.song_id, req.url)
+    if not await cast_permissions.authorize_async(session):
+        controller.set_picture(req.song_id, req.url)
 
 
 class LocalReport(BaseModel):
@@ -236,14 +283,17 @@ class LocalReport(BaseModel):
 
 
 @router.post("/local", status_code=204)
-async def report_local(req: LocalReport, session: SessionState = Depends(get_session)):
+async def report_local(
+    req: LocalReport, session: SessionState = Depends(require_authenticated_session)
+):
     """Local playback on a computer or a tablet, which the lights follow when
     nothing is being cast."""
-    controller.report_local(session.session_id, req.song_id, req.position, req.playing)
+    if not await cast_permissions.authorize_async(session):
+        controller.report_local(session.session_id, req.song_id, req.position, req.playing)
 
 
 @router.delete("/local", status_code=204)
-async def stop_local(session: SessionState = Depends(get_session)):
+async def stop_local(session: SessionState = Depends(require_authenticated_session)):
     controller.forget_local(session.session_id)
 
 
@@ -271,7 +321,7 @@ def _song_dict(song: SongLights) -> dict:
 @router.get("/analysis")
 async def song_analysis(
     song_id: str = Query(min_length=1, max_length=512),
-    session: SessionState = Depends(get_session),
+    session: SessionState = Depends(require_authenticated_session),
 ):
     """What the lights know about a song - its beats and loudness - for the
     dialog's preview and Milkdrop to play along with what is playing, so

@@ -170,6 +170,18 @@ def set_url(value: str) -> None:
     _forget_cached_state()
 
 
+def key_would_move(value: str) -> bool:
+    """Whether a new address would be sent the key entered for another."""
+    current = base_url()
+    if not value.strip() or not current or not api_keys.status(SERVICE)["configured"]:
+        return False
+    try:
+        new, old = urlsplit(normalise_url(value)), urlsplit(current)
+    except ValueError:
+        return False  # refused by set_url()
+    return (new.scheme, new.netloc) != (old.scheme, old.netloc)
+
+
 def set_shared_url(value: str) -> None:
     """The address a paired Beacon server lent along with its key."""
     try:

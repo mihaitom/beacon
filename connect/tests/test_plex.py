@@ -359,6 +359,7 @@ def test_list_resources_filters_to_servers_only(monkeypatch):
             "machine_identifier": "abc123",
             "url": "http://10.2.2.11:32400",
             "token": "server-tok",
+            "owned": False,
         }
     ]
 
@@ -452,15 +453,19 @@ def test_connection_url_uses_uri_for_https():
     assert _connection_url(connection) == "https://10-2-2-11.example.plex.direct:32400"
 
 
-def test_account_username_for_server_token_names_only_the_tokens_owner(monkeypatch):
+def test_a_server_token_names_only_its_own_login(monkeypatch):
     from media import plex
 
     monkeypatch.setattr(
         plex,
         "list_resources",
-        lambda account_token: [{"token": "own-server-token", "machine_identifier": "m"}],
+        lambda account_token: [
+            {"token": "own-server-token", "machine_identifier": "m", "owned": True},
+            {"token": "", "machine_identifier": "n", "owned": True},
+        ],
     )
     monkeypatch.setattr(plex, "get_account_username", lambda account_token: "alice")
 
-    assert plex.account_username_for_server_token("acct", "own-server-token") == "alice"
-    assert plex.account_username_for_server_token("acct", "someone-elses-token") == ""
+    assert plex.login_behind_server_token("acct", "own-server-token") == ("alice", "m", True)
+    assert plex.login_behind_server_token("acct", "someone-elses-token") is None
+    assert plex.login_behind_server_token("acct", "") is None

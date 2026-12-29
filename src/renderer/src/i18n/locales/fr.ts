@@ -164,6 +164,9 @@ export default {
       certificate_expired: 'Le certificat client a expiré.',
       other_account:
         "L'accès pour la page de connexion appartient à un autre utilisateur que celui saisi ici.",
+      server_not_allowed:
+        "Ce Beacon n'accepte pas encore ce serveur. Un administrateur peut l'autoriser dans les réglages.",
+      plex_unconfirmed: "Plex n'a pas confirmé cette connexion. Reconnecte-toi avec Plex.",
       unknown: 'La connexion a échoué pour une raison inconnue.',
       connectUnreachable: 'Le backend de Beacon ne répond pas. Redémarre Beacon et réessaie.',
     },
@@ -2156,6 +2159,23 @@ export default {
     libraryRefreshed: 'Bibliothèque actualisée - {count} titres chargés.',
     refreshLibraryFailed: "Impossible d'actualiser la bibliothèque.",
     castingTitle: 'Diffusion',
+    loginServers: {
+      title: 'Serveurs de connexion',
+      what: 'Seuls les comptes de ces serveurs peuvent se connecter à ce Beacon. Leurs administrateurs gèrent aussi Beacon.',
+      mine: 'Tu es connecté ici',
+      asked: "Quelqu'un a essayé de se connecter ici le {date}",
+      allow: 'Autoriser',
+      dismiss: 'Ignorer {address}',
+      remove: 'Retirer',
+      removeLabel: 'Retirer {address}',
+      allowTitle: 'Autoriser ce serveur ?',
+      allowText:
+        "Tous les comptes de {address} pourront se connecter à ce Beacon, et ses administrateurs pourront le gérer. N'autorise que les serveurs de personnes de confiance.",
+      removeTitle: 'Retirer ce serveur ?',
+      removeText:
+        'Tous les comptes de {address} seront déconnectés, et les applications liées à ces comptes ne fonctionneront plus.',
+      failed: "Cela n'a pas fonctionné. Réessaie.",
+    },
     castPermissionsTitle: 'Qui peut diffuser',
     castPermissionsHint:
       'Choisis qui peut diffuser sur les enceintes de ce serveur. Tout le monde peut toujours écouter en local.',
@@ -2237,6 +2257,7 @@ export default {
     audiomuseSaved: 'Enregistré',
     audiomuseRemoved: 'Connexion supprimée',
     audiomuseFailed: "Impossible d'enregistrer les réglages d'AudioMuse-AI",
+    audiomuseKeyRequired: "Saisis à nouveau le jeton : l'adresse a changé.",
     fixedPortWhat:
       "Home Assistant trouve Beacon tout seul. Un port fixe n'est nécessaire que là où il n'y parvient pas, par exemple dans un autre sous-réseau ou VLAN, et pour d'autres outils. Pris en compte après le redémarrage de Beacon.",
     fixedPortManual: 'Pour une configuration manuelle : adresse {address}, port {port}.',
@@ -4106,6 +4127,7 @@ export default {
     fromServer:
       'Vient de votre serveur Beacon et se modifie là-bas. Un jeton saisi ici reste sur cet ordinateur.',
     tokenNone: 'Aucun jeton',
+    tokenRequired: "Saisis à nouveau le jeton : l'adresse a changé.",
     reachable: 'Connecté à {name}',
     unreachable: 'Injoignable : {reason}',
     help: 'Aide',

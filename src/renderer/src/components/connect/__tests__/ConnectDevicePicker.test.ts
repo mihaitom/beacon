@@ -151,7 +151,7 @@ describe('ConnectDevicePicker', () => {
       const connect = useConnectStore()
       useAuthStore().sessionId = 'mine'
       connect.devices = makeDevices({
-        sonos: [{ name: 'Kitchen', in_use_by_session_id: 'theirs', in_use_by_name: 'Sam' }],
+        sonos: [{ name: 'Kitchen', in_use_by_other: true, in_use_by_name: 'Sam' }],
       })
       castTo([{ name: 'Study' }])
       const apply = vi.spyOn(usePlaybackStore(), 'applyTargets').mockResolvedValue()

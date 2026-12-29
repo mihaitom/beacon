@@ -63,6 +63,8 @@ class RemoteState:
         # When the snapshot arrived: its position was right then (see
         # routes/player_desktop.py).
         self.snapshot_at: float = 0.0
+        # The session of the window that pushed it (core/session.py).
+        self.session_id: str | None = None
         self.event_bus = EventBus()  # -> phone GET /remote/events
         self.command_bus = EventBus()  # -> renderer GET /remote/agent-events
         self._pending: dict[str, asyncio.Future] = {}

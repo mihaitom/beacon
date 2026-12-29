@@ -379,6 +379,15 @@ def test_the_machine_beacon_runs_on_may_read_the_log(log_path, default_session):
         assert _messages(c.get("/diagnostics/log").json()) == ["line"]
 
 
+def test_in_docker_a_local_address_is_no_reason_to_show_the_log(
+    log_path, default_session, monkeypatch
+):
+    monkeypatch.setattr("core.auth.HOSTED", True)
+    default_session.account_is_admin = False
+    with _client("127.0.0.1") as c:
+        assert c.get("/diagnostics/log").status_code == 403
+
+
 def test_an_admin_reads_the_log_from_anywhere(log_path, default_session):
     log_path.write_text("line\n")
     default_session.account_is_admin = True

@@ -35,7 +35,7 @@ vi.mock('@/services/connect/radioMetadata', () => ({
 }))
 
 // Only resolveRadioStreamUrl is used from here; the rest of the module
-// (radioFaviconUrl) stays real, same pattern as connect/playback below.
+// (radioFaviconRequest) stays real, same pattern as connect/playback below.
 vi.mock('@/services/connect/radio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/connect/radio')>()
   return { ...actual, resolveRadioStreamUrl: vi.fn() }

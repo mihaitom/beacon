@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from core import api_keys, audiomuse
 from core.auth import require_token
-from core.session import SessionState, require_authenticated_session
+from core.session import SessionState, require_authenticated_session, require_installation_admin
 
 router = APIRouter(prefix="/audiomuse", dependencies=[Depends(require_token)])
 
@@ -46,15 +46,18 @@ class MixRequest(BaseModel):
     exclude: list[ItemId] = Field(default_factory=list, max_length=1000)
 
 
-@router.get("/settings")
+@router.get("/settings", dependencies=[Depends(require_installation_admin)])
 def get_settings() -> dict:
     return audiomuse.settings_status()
 
 
 # Sync `def`: writes files, see routes/api_keys.py.
-@router.put("/settings")
+@router.put("/settings", dependencies=[Depends(require_installation_admin)])
 def put_settings(req: SettingsRequest) -> dict:
     if req.url is not None:
+        if req.key is None and audiomuse.key_would_move(req.url):
+            # Whoever changes the address must know the key: it goes there.
+            raise HTTPException(status_code=422, detail="key_required")
         try:
             audiomuse.set_url(req.url)
         except ValueError as e:

@@ -95,37 +95,13 @@ export function radioFaviconKey(request: RadioFaviconRequest): string {
   )
 }
 
-/** The single-icon URL. Still the right shape for anything that can only
- * hand a URL to an <img> and has no batching available to it — the phone's
- * remote-control UI (services/remoteControl/commands.ts) — but the app's
- * own views go through fetchRadioFaviconBatched() instead: a radio list
- * renders one of these per station, and fifty distinct URLs in the second
- * a view opens is the request shape that got a real user's IP banned. */
-export function radioFaviconUrl(
-  apiUrl: string,
-  token: string,
-  homePageUrl: string,
-  minSize = 0,
-  hint = '',
-): string {
-  const params = new URLSearchParams()
-  if (homePageUrl) params.set('url', homePageUrl)
-  const step = faviconSizeStep(minSize)
-  if (step > 0) params.set('min_size', String(step))
-  if (hint) params.set('hint', hint)
-  if (token) params.set('token', token)
-  params.set('v', RADIO_FAVICON_CACHE_VERSION)
-  return `${apiUrl}/radio-favicon?${params.toString()}`
-}
-
 /** The playable audio URL behind a station's own stream URL.
  *
  * A great many stations are published as a .m3u or .pls: a text file
  * naming where the audio actually is, which no player can do anything
  * with (see connect/core/playlist_url.py). This asks the backend to look
  * inside one — it can't be done here, since the playlist sits on the
- * station's own host with no CORS allowance for this app, the same reason
- * radioFaviconUrl() exists.
+ * station's own host with no CORS allowance for this app.
  *
  * Only for *local* playback: casting resolves this inside /play-url
  * itself, on the same backend that has to hand the URL to a device. The
@@ -154,7 +130,7 @@ export async function resolveRadioStreamUrl(url: string): Promise<string> {
  * full reasoning for why that is the default.
  *
  * A URL rather than a fetch, so auth travels as a query param the same way
- * radioFaviconUrl() and services/subsonic/client.ts's streamUrl() do: an
+ * services/subsonic/client.ts's streamUrl() do: an
  * `<audio src>` sends no headers of its own. The session id goes with it
  * for the same reason — the relay is owned by a session (see
  * core/session.py), and X-Connect-Session is a header this request cannot

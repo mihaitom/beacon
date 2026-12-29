@@ -99,6 +99,7 @@ timeout = 60
 addopts = "-m 'not live'"
 markers = [
     "live: hits real third-party APIs and media servers over the network; excluded by default, run with `-m live`",
+    "real_session_ids: /config gives each account its own session instead of the tests' one",
 ]
 
 [tool.coverage.run]

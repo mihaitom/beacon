@@ -14,6 +14,7 @@
  * moved off of it to avoid. */
 
 import { ReconnectingEventSource } from '@/services/connect/reconnectingEventSource'
+import { currentSession } from '@/services/connect/session'
 
 export interface RemoteCommandMessage {
   kind: 'command'
@@ -47,27 +48,30 @@ export class RemoteAgentEventSource {
   constructor(
     private readonly connectUrl: string,
     private readonly connectToken: string,
+    private readonly sessionId: string,
   ) {}
+
+  private url(session: string): string {
+    const params = new URLSearchParams({ token: this.connectToken, session })
+    return `${this.connectUrl}/remote/agent-events?${params.toString()}`
+  }
 
   start(): void {
     if (this.source) return
-    const params = new URLSearchParams({ token: this.connectToken })
-    this.source = new ReconnectingEventSource(
-      `${this.connectUrl}/remote/agent-events?${params.toString()}`,
-      {
-        onMessage: (event) => {
-          let message: RemoteCommandMessage | RemoteQueryMessage | RemotePhoneCountMessage
-          try {
-            message = JSON.parse(event.data)
-          } catch {
-            return // heartbeat comments never reach onmessage; ignore anything else malformed
-          }
-          if (message.kind === 'command') this.onCommand?.(message)
-          else if (message.kind === 'query') this.onQuery?.(message)
-          else if (message.kind === 'phones') this.onPhoneCount?.(message.count)
-        },
+    this.source = new ReconnectingEventSource(this.url(this.sessionId), {
+      nextUrl: async () => this.url(await currentSession()),
+      onMessage: (event) => {
+        let message: RemoteCommandMessage | RemoteQueryMessage | RemotePhoneCountMessage
+        try {
+          message = JSON.parse(event.data)
+        } catch {
+          return // heartbeat comments never reach onmessage; ignore anything else malformed
+        }
+        if (message.kind === 'command') this.onCommand?.(message)
+        else if (message.kind === 'query') this.onQuery?.(message)
+        else if (message.kind === 'phones') this.onPhoneCount?.(message.count)
       },
-    )
+    })
     this.source.start()
   }
 

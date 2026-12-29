@@ -164,6 +164,6 @@ export interface RadioStation {
   // ever set for a station played straight out of RadioView.vue's discover
   // dialog without being added first (see playBrowsedStation()'s own
   // comment); a saved/library station has no equivalent and relies on
-  // homePageUrl scraping instead (see radioFaviconUrl()'s own docstring).
+  // homePageUrl scraping instead (see connect/routes/radio.py).
   favicon?: string
 }

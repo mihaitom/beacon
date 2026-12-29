@@ -44,6 +44,7 @@ import logging
 import os
 import time
 
+from core.accounts import normalize_server_url
 from core.paths import data_dir
 
 logger = logging.getLogger("connect.radio_history")
@@ -75,6 +76,32 @@ _TRIM_FACTOR = 2
 def _session_dir(session_id: str) -> str:
     digest = hashlib.sha256(session_id.encode()).hexdigest()[:24]
     return os.path.join(_DIR, digest)
+
+
+def _legacy_session_id(server_type: str, url: str, identity: str) -> str:
+    """How sessions were named up to 2.1: 32-bit FNV-1a, by the frontend."""
+    text = f"{normalize_server_url(url)}::{server_type}::{identity}"
+    digest = 0x811C9DC5
+    units = text.encode("utf-16-le")
+    for i in range(0, len(units), 2):
+        digest = ((digest ^ int.from_bytes(units[i : i + 2], "little")) * 0x01000193) & 0xFFFFFFFF
+    return f"{digest:x}"
+
+
+def carry_over(session_id: str, server_type: str, url: str, identities: list[str]) -> None:
+    """Takes along what the account's session kept under its former name."""
+    target = _session_dir(session_id)
+    if os.path.exists(target):
+        return
+    for identity in identities:
+        former = _session_dir(_legacy_session_id(server_type, url, identity))
+        try:
+            os.rename(former, target)
+            return
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            logger.warning(f"[radio-history] could not carry over {former}: {e}")
 
 
 def _station_path(session_id: str, url: str) -> str:

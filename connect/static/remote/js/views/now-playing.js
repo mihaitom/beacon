@@ -680,11 +680,11 @@ export function renderNowPlaying(root) {
       liveReadout.classList.toggle('live-readout--off-air', !snapshot.playing);
       liveDot.classList.toggle('live-dot--on-air', !!snapshot.playing);
       liveTime.textContent = formatLiveTime(position);
-      void waveform.load(null, snapshot.session_id);
+      void waveform.load(null);
     } else {
       // Peaks are keyed on the track, so this is a no-op on every snapshot
       // but the first of a new one.
-      void waveform.load(song?.id ?? null, snapshot.session_id);
+      void waveform.load(song?.id ?? null);
       waveform.setDisabled(!song);
       if (!waveform.dragging) {
         waveform.setProgress(snapshot.position || 0, snapshot.duration || 0);

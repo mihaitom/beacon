@@ -1065,8 +1065,9 @@ def test_cover_art_requires_remote_password(client):
 
 def test_cover_art_404_when_no_media_server_configured(client, default_session):
     client.post("/remote/enable")
+    client.post("/remote/state", json={"snapshot": {}})
     resp = client.get(
-        f"/remote/cover-art?id=abc123&session={default_session.session_id}",
+        "/remote/cover-art?id=abc123",
         headers={"X-Remote-Password": remote.password},
     )
     assert resp.status_code == 404
@@ -1096,8 +1097,9 @@ def test_cover_art_serves_the_image_without_leaking_server_credentials(
     monkeypatch.setattr(coverart_module, "_get_subsonic_client", lambda: fake_client)
     coverart_module._reset_cache()
     client.post("/remote/enable")
+    client.post("/remote/state", json={"snapshot": {}})
     resp = client.get(
-        f"/remote/cover-art?id=abc123&session={default_session.session_id}",
+        "/remote/cover-art?id=abc123",
         headers={"X-Remote-Password": remote.password},
         follow_redirects=False,
     )
@@ -1123,7 +1125,7 @@ def test_waveform_requires_remote_password(client):
     assert resp.status_code == 401
 
 
-def test_waveform_returns_peaks_for_the_named_session(client, default_session, monkeypatch):
+def test_waveform_returns_peaks_for_the_windows_session(client, default_session, monkeypatch):
     default_session.media = SubsonicClient(
         "http://navidrome.example:4533", user="alice", password="secret"
     )
@@ -1136,8 +1138,9 @@ def test_waveform_returns_peaks_for_the_named_session(client, default_session, m
 
     monkeypatch.setattr("core.waveform.get_waveform", fake_get_waveform)
     client.post("/remote/enable")
+    client.post("/remote/state", json={"snapshot": {}})
     resp = client.get(
-        f"/remote/waveform?id=abc123&session={default_session.session_id}",
+        "/remote/waveform?id=abc123",
         headers={"X-Remote-Password": remote.password},
     )
 

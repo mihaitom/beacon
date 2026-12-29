@@ -140,7 +140,7 @@ _HISTORY_EPOCH_SCHEMA = (
 _KEY_MEDIA_LOGIN_SCHEMA = ("ALTER TABLE device_keys ADD COLUMN media_login BLOB",)
 
 # The connect session the key was made in: every device of an account
-# computes the same one (services/connect/session-id.ts), so what a key
+# shares it (core/session_keys.py), so what a key
 # starts there is what a browser of that account sees.
 _KEY_SESSION_SCHEMA = ("ALTER TABLE device_keys ADD COLUMN session_id TEXT",)
 

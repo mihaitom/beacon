@@ -12,9 +12,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from core import album_editions, deezer, previews
 from core.auth import require_token
+from core.session import require_authenticated_session
 
 logger = logging.getLogger("connect.deezer")
-router = APIRouter(prefix="/deezer", dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/deezer", dependencies=[Depends(require_token), Depends(require_authenticated_session)]
+)
 
 
 # "songs", not "tracks": ad-blocker lists block a /tracks segment (see

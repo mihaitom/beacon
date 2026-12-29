@@ -3,9 +3,9 @@
 The summary (GET /diagnostics) holds no addresses or names, so every signed-in
 session may ask for it. The log is different: it names addresses, speakers,
 accounts and songs, on a server those of every user. Only an administrator of
-the media server reads it there, or whoever sits at the machine Beacon runs
-on - which is always the case for the desktop app, whose window talks to its
-own connect over loopback. See core/diagnostics.py and core/log_reader.py.
+the media server reads it there. Without Docker it is also whoever sits at the
+machine Beacon runs on: the desktop app's window talks to its own connect over
+loopback. See core/diagnostics.py and core/log_reader.py.
 """
 
 import asyncio
@@ -15,7 +15,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
-from core import client_origin, diagnostics, log_names, log_reader
+from core import auth, client_origin, diagnostics, log_names, log_reader
 from core.auth import require_token
 from core.session import SessionState, require_authenticated_session
 
@@ -28,8 +28,10 @@ async def get_diagnostics(session: SessionState = Depends(require_authenticated_
 
 
 def _on_this_machine() -> bool:
-    """Whether the request comes from the machine connect runs on. Behind the
-    Docker image's nginx this is the browser's own address, not nginx's."""
+    """Whether the request comes from the machine connect runs on. Never in the
+    Docker image: a tunnel on the same host makes everybody look local there."""
+    if auth.HOSTED:
+        return False
     try:
         return ipaddress.ip_address(client_origin.current() or "").is_loopback
     except ValueError:

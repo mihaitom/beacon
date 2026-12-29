@@ -271,14 +271,14 @@ export function createWaveform({ onPreview, onSeek }) {
     /** Peaks for whichever track is playing, fetched once each. A null id
      * (radio, or nothing loaded) clears them rather than leaving the
      * previous track's shape under a new one. */
-    async load(songId, sessionId) {
+    async load(songId) {
       if (songId === loadedId) return;
       loadedId = songId;
       peaks = [];
       morph();
       if (!songId) return;
       try {
-        const result = await fetchWaveform(songId, sessionId);
+        const result = await fetchWaveform(songId);
         // The track can change while this is in flight; the previous one's
         // shape under the new one's name would be worse than none.
         if (loadedId !== songId) return;

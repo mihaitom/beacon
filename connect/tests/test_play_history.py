@@ -558,7 +558,8 @@ async def test_an_upstream_failure_is_reported_as_unavailable():
 # ── the routes ───────────────────────────────────────────────────────────
 
 
-def test_routes_need_a_verified_session(client):
+def test_routes_need_a_verified_session(client, default_session):
+    default_session.authenticated = False
     assert client.get("/play-history/summary").status_code == 401
     assert client.get("/play-history/charts").status_code == 401
     assert client.post("/play-history", json=listen()).status_code == 401

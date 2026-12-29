@@ -1,4 +1,5 @@
-// The way into the two bug report dialogs. Covers who is offered the log.
+// The way into the two bug report dialogs. Covers who is offered the
+// log, and who the log level.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -21,14 +22,17 @@ vi.mock('@/services/connect/diagnostics', () => ({
 
 const vuetify = createVuetify({ components, directives })
 
-function mayReadLog(): boolean {
-  const wrapper = mount(DiagnosticsSection, {
+function mountSection() {
+  return mount(DiagnosticsSection, {
     global: {
       plugins: [vuetify, i18n],
       mocks: { $emitter: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } },
     },
   })
-  return (wrapper.vm as unknown as { mayReadLog: boolean }).mayReadLog
+}
+
+function mayReadLog(): boolean {
+  return (mountSection().vm as unknown as { mayReadLog: boolean }).mayReadLog
 }
 
 describe('DiagnosticsSection', () => {
@@ -41,6 +45,13 @@ describe('DiagnosticsSection', () => {
     expect(mayReadLog()).toBe(false)
     useAuthStore().isAdmin = true
     expect(mayReadLog()).toBe(true)
+  })
+
+  it('shows the log level to an admin only', () => {
+    useAuthStore().isAdmin = false
+    expect(mountSection().find('.v-select').exists()).toBe(false)
+    useAuthStore().isAdmin = true
+    expect(mountSection().find('.v-select').exists()).toBe(true)
   })
 
   it('always offers it in the desktop app, whose backend is its own', () => {

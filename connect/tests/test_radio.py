@@ -1559,9 +1559,8 @@ def test_radio_stream_url_hands_back_a_plain_stream_url_unchanged(client):
 # ── /radio-metadata/* ────────────────────────────────────────────────────────
 
 
-def test_radio_metadata_start_requires_an_authenticated_session(client):
-    # No default_session fixture here - the session backing `client`'s
-    # requests was never authenticated at all.
+def test_radio_metadata_start_requires_an_authenticated_session(client, default_session):
+    default_session.authenticated = False
     r = client.post("/radio-metadata/start", json={"url": "http://station"})
     assert r.status_code == 401
 

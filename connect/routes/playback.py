@@ -191,7 +191,7 @@ async def retry_radio_via_proxy(session: SessionState, target) -> bool:
     if not st.radio_info or st.radio_info.get("proxied"):
         return False
 
-    url = radio_stream_url(session.session_id)
+    url = radio_stream_url(session.stream_key)
     logger.info(f"[play-url] {target} refused the station — retrying via {url}")
     try:
         await target.play(url, st.radio_info["title"], content_type=FALLBACK_FORMAT.content_type)
@@ -676,7 +676,7 @@ async def play_tracks(
 
         output_format = await _output_format_for(session, req, target, track)
         # After the format, not before it: the URL ends in its extension.
-        url = stream_url(session.session_id, output_format.content_type)
+        url = stream_url(session.stream_key, output_format.content_type)
 
         if target:
             refusal = await _refusal_to_cast(target, session, req.force)
@@ -863,7 +863,7 @@ async def _connect_station(
             # re-dispatch of this same station is told to expect —
             # retry_radio_via_proxy(), a device added mid-station.
             content_type = relay.source_content_type
-            dispatch_url = radio_stream_url(session.session_id)
+            dispatch_url = radio_stream_url(session.stream_key)
             dispatch_content_type = relay.device_content_type
         else:
             # The relay never got as far as a running ffmpeg: the
@@ -954,7 +954,7 @@ def _start_radio_position_tracker(
     # success the device is at Beacon's own endpoint, while `relayed` and
     # `dispatch_url` still say otherwise - so it is recomputed, not trusted.
     actual_dispatch_url = (
-        radio_stream_url(session.session_id)
+        radio_stream_url(session.stream_key)
         if relayed or st.radio_info.get("proxied")
         else dispatch_url
     )

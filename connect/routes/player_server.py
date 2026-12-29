@@ -10,14 +10,14 @@ A tab that is open follows through its status, as it does after a reload.
 import asyncio
 import logging
 import random
-import secrets
 import time
 from collections import OrderedDict
 from types import SimpleNamespace
 
 from fastapi import HTTPException, Response
 
-from core import app_library, linked_servers, media_login, now_playing, queue_jump
+from core import app_library, linked_servers, media_login, now_playing, queue_jump, session_keys
+from core.accounts import normalize_server_url
 from core.cast_permissions import may_cast
 from core.claims import claims
 from core.device_keys import LIBRARY, KeyOwner
@@ -66,8 +66,6 @@ _filling: set[str] = set()
 # The window's Song Radio asks for as many.
 _SONG_RADIO_LENGTH = 100
 
-# key id -> the session of the casts that key started itself.
-_key_sessions: dict[str, str] = {}
 
 # key id -> (checked at, admin). A key does not know whether its account is
 # an admin; the media server is asked with the key's login, like /config
@@ -339,33 +337,29 @@ def _refused(answer) -> None:
     raise HTTPException(status_code=502, detail=str(error))
 
 
-def _key_session_id(owner: KeyOwner) -> str:
+def _key_session_id(owner: KeyOwner, library) -> str:
     """Where a key starts a cast: the account's own session, which every
-    browser of that account shares, so they show it. A key made before keys
-    remembered it takes the account's session most recently in use, and
-    only without one a session of its own (not guessable: an authenticated
-    session id is all the cast routes ask for)."""
-    if owner.session_id:
-        stored = registry.get(owner.session_id)
-        # Never somebody else's: a browser signed in there as another account.
-        if stored is None or not stored.authenticated or _signed_in_as(stored, owner.account):
-            return owner.session_id
-    own = [
-        session
-        for session in registry.all()
-        if not session.session_id.startswith("key-") and _signed_in_as(session, owner.account)
-    ]
+    browser of that account shares, so they show it. The one signed in with
+    the key's login is the first choice, then the account's session most
+    recently in use, at another address of the server."""
+    login = media_login.capture(library)
+    session_id = session_keys.session_id_for(
+        login["server_type"],
+        normalize_server_url(login["url"]),
+        owner.account.username,
+        login["credential"],
+    )
+    for wanted in (owner.session_id, session_id):
+        stored = registry.get(wanted) if wanted else None
+        if stored is not None and _signed_in_as(stored, owner.account):
+            return stored.session_id
+    own = [session for session in registry.all() if _signed_in_as(session, owner.account)]
     if own:
         return max(own, key=lambda session: session.last_seen).session_id
-    session_id = _key_sessions.get(owner.key_id)
-    if session_id is None or registry.get(session_id) is None:
-        session_id = f"key-{owner.key_id}-{secrets.token_urlsafe(16)}"
-        _key_sessions[owner.key_id] = session_id
     return session_id
 
 
 def forget_key(key_id: str) -> None:
-    _key_sessions.pop(key_id, None)
     _admin_checked.pop(key_id, None)
 
 
@@ -397,7 +391,7 @@ def _signed_in_as(session: SessionState, account) -> bool:
 
 
 async def _key_session(owner: KeyOwner, library) -> SessionState:
-    session = await registry.get_or_create(_key_session_id(owner))
+    session = await registry.get_or_create(_key_session_id(owner, library))
     # A browser signed in there keeps its own, fresher login and the admin
     # role /config found.
     if not _signed_in_as(session, owner.account):
@@ -408,7 +402,7 @@ async def _key_session(owner: KeyOwner, library) -> SessionState:
         session.account_server_url = server_url
         session.account_username = username
         session.account_is_admin = await _is_admin(owner, library)
-        session.display_name = username or session.session_id
+        session.display_name = username
         session.authenticated = True
     session.touch()
     return session

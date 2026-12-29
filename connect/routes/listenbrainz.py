@@ -1,9 +1,7 @@
 """routes/listenbrainz.py — GET /listenbrainz/songs, /playlists, /playlists/{id} and
 /artists
 
-Machine-to-machine (CONNECT_TOKEN), not session-scoped: like
-routes/recommendations.py, nothing here touches
-session.media. The answer is a list of title/artist names (plus display
+Nothing here touches session.media. The answer is a list of title/artist names (plus display
 fields where ListenBrainz knows them) straight from ListenBrainz — finding
 the ones that exist in the library is the renderer's job (see
 core/listenbrainz.py's docstring for why).
@@ -21,9 +19,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from core import listenbrainz
 from core.auth import require_token
+from core.session import require_authenticated_session
 
 logger = logging.getLogger("connect.listenbrainz")
-router = APIRouter(prefix="/listenbrainz", dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/listenbrainz",
+    dependencies=[Depends(require_token), Depends(require_authenticated_session)],
+)
 
 # The stats ranges ListenBrainz accepts. Validated here rather than passed
 # through so a typo comes back as a 422 naming the alternatives, instead of

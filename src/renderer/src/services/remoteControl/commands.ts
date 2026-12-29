@@ -118,8 +118,6 @@ function songsEditable(playlist: Playlist): boolean {
 function remoteCoverArtUrl(coverArtId: string | null): string | null {
   if (!coverArtId) return null
   const params = new URLSearchParams({ id: coverArtId })
-  const sessionId = useAuthStore().sessionId
-  if (sessionId) params.set('session', sessionId)
   return `/remote/cover-art?${params.toString()}`
 }
 
@@ -1292,7 +1290,6 @@ export async function resolveRemoteQuery(
       // the UI to grey the row out with a hint instead of pretending the
       // device isn't there.
       const typeOrder: DeviceType[] = ['sonos', 'airplay', 'chromecast', 'dlna']
-      const sessionId = useAuthStore().sessionId
       // Matches connectStore.isVolumeCapable() (see connect/routes/volume.py).
       const volumeCapableTypes = new Set<DeviceType>(['sonos', 'airplay', 'chromecast', 'dlna'])
       const flatten = (
@@ -1316,7 +1313,7 @@ export async function resolveRemoteQuery(
             in_use_by_song: d.in_use_by_song ?? null,
             // Held by another session rather than this window - the sheet
             // offers "Take over" for these instead of a plain add.
-            claimed: d.in_use_by_session_id != null && d.in_use_by_session_id !== sessionId,
+            claimed: !!d.in_use_by_other,
             needs_pairing: !!d.needs_pairing,
             volume_capable: volumeCapableTypes.has(type),
           }))

@@ -77,7 +77,7 @@ from core.radio_station_info import station_info
 from core.session import SessionState, require_authenticated_session
 
 logger = logging.getLogger("connect.radio")
-router = APIRouter(dependencies=[Depends(require_token)])
+router = APIRouter(dependencies=[Depends(require_token), Depends(require_authenticated_session)])
 
 # Shared client, same reasoning as routes/proxy.py's get_client() — reused
 # across requests instead of paying a fresh connection setup per favicon.

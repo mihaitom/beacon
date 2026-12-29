@@ -22,7 +22,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import login_access, media_gate, media_login
+from core import allowed_servers, login_access, media_gate, media_login
 from core.auth import require_token
 from media.jellyfin import (
     authenticate_by_name,
@@ -53,7 +53,9 @@ def _address(url: str, access: dict | None) -> str:
 
 
 async def _entered_access(req: _ServerRequest, username: str = "", password: str = ""):
-    """(access, device key) for this login, see media_login.access_for()."""
+    """(access, device key) for this login, see media_login.access_for().
+    Every route here starts with it, before it asks the server anything."""
+    await asyncio.to_thread(allowed_servers.check, "jellyfin", req.url)
     if req.access and media_login.server_locked():
         raise HTTPException(
             status_code=403, detail="This deployment does not allow an access of one's own"

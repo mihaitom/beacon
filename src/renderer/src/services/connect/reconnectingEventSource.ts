@@ -7,6 +7,9 @@ interface ReconnectingEventSourceHandlers {
   onMessage: (event: MessageEvent) => void
   onOpen?: () => void
   onError?: () => void
+  /** Asked before every reconnect: the address to connect to now. Rejecting
+   * puts it off to the next try. */
+  nextUrl?: () => Promise<string>
 }
 
 /** A server that sends `event` whenever it has nothing else to say. Once
@@ -45,6 +48,7 @@ export class ReconnectingEventSource {
   private retryDelay = INITIAL_RETRY_MS
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private stopped = true
+  private reopening = false
   private staleTimer: ReturnType<typeof setTimeout> | null = null
   // When this connection last delivered anything, and whether its server
   // has sent a heartbeat yet - see HeartbeatOptions.
@@ -52,7 +56,7 @@ export class ReconnectingEventSource {
   private heartbeats = false
 
   constructor(
-    private readonly url: string,
+    private url: string,
     private readonly handlers: ReconnectingEventSourceHandlers,
     private readonly heartbeat?: HeartbeatOptions,
   ) {}
@@ -147,8 +151,23 @@ export class ReconnectingEventSource {
     }
   }
 
+  private async reopen(): Promise<void> {
+    if (this.handlers.nextUrl) {
+      this.reopening = true
+      try {
+        this.url = await this.handlers.nextUrl()
+      } catch {
+        this.reopening = false
+        this.scheduleReconnect()
+        return
+      }
+      this.reopening = false
+    }
+    if (!this.stopped && !this.source) this.open()
+  }
+
   private scheduleReconnect(): void {
-    if (this.stopped || this.retryTimer) return
+    if (this.stopped || this.retryTimer || this.reopening) return
     if (!navigator.onLine) {
       window.addEventListener('online', this.handleOnline, { once: true })
       return
@@ -163,13 +182,13 @@ export class ReconnectingEventSource {
     const delay = Math.max(this.retryDelay * jitter, backoffRemainingMs())
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null
-      this.open()
+      void this.reopen()
     }, delay)
     this.retryDelay = Math.min(this.retryDelay * 2, MAX_RETRY_MS)
   }
 
   private handleOnline = (): void => {
     this.retryDelay = INITIAL_RETRY_MS
-    this.open()
+    void this.reopen()
   }
 }

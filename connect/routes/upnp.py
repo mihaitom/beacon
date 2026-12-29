@@ -326,7 +326,7 @@ async def _redispatch_relayed_station(session: SessionState, label: str, problem
         return
     session.last_radio_redispatch = now
 
-    url = radio_dispatch_url(session.session_id, st.radio_info)
+    url = radio_dispatch_url(session.stream_key, st.radio_info)
     logger.info(f"[upnp] {label} lost the relayed station ({problem}) — redispatching {url}")
     try:
         await st.active_delivery.play(

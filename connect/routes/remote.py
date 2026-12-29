@@ -42,7 +42,7 @@ from core import fanart, mdns
 from core.auth import require_token
 from core.party import party
 from core.remote import remote
-from core.session import SessionState, get_session
+from core.session import SessionState, registry, require_authenticated_session
 from core.state import PORT, get_local_ip
 from routes.coverart import cover_image
 from routes.radio import radio_favicon as _fetch_radio_favicon
@@ -50,6 +50,9 @@ from routes.waveform import get_waveform as _fetch_waveform
 
 logger = logging.getLogger("connect.remote")
 router = APIRouter(prefix="/remote")
+
+# What only the app's own signed-in window may ask.
+_RENDERER = [Depends(require_token), Depends(require_authenticated_session)]
 
 # How long a phone-issued data query (tracks/playlists/radio-stations) waits
 # for the renderer to answer via POST /query-response before giving up.
@@ -106,19 +109,19 @@ def require_remote_password(
 # ── Control plane (renderer -> connect, CONNECT_TOKEN) ──────────────────────
 
 
-@router.post("/enable", dependencies=[Depends(require_token)])
+@router.post("/enable", dependencies=_RENDERER)
 async def enable_remote():
     password, pin = remote.enable()
     return {"password": password, "pin": pin, "lan_ip": get_local_ip(), "port": PORT}
 
 
-@router.post("/disable", dependencies=[Depends(require_token)])
+@router.post("/disable", dependencies=_RENDERER)
 async def disable_remote():
     remote.disable()
     return {"success": True}
 
 
-@router.get("/status", dependencies=[Depends(require_token)])
+@router.get("/status", dependencies=_RENDERER)
 async def remote_status():
     # Never re-serves `password` — only /enable's direct response does, so a
     # renderer that lost its copy (e.g. app restarted) can't silently pull it
@@ -139,7 +142,7 @@ async def remote_status():
     }
 
 
-@router.post("/keepalive", dependencies=[Depends(require_token)])
+@router.post("/keepalive", dependencies=_RENDERER)
 async def remote_keepalive():
     remote.touch_keepalive()
     return {"success": True}
@@ -157,22 +160,25 @@ class QueryResponseRequest(BaseModel):
     data: dict
 
 
-@router.post("/state", dependencies=[Depends(require_token)])
-async def push_state(req: StateSnapshotRequest):
+@router.post("/state", dependencies=_RENDERER)
+async def push_state(
+    req: StateSnapshotRequest, session: SessionState = Depends(require_authenticated_session)
+):
     remote.snapshot = req.snapshot
+    remote.session_id = session.session_id
     remote.snapshot_at = time.time()
     await remote.event_bus.broadcast(req.snapshot)
-    await party.receive_snapshot(req.snapshot)
+    await party.receive_snapshot(req.snapshot, session.session_id)
     return {"success": True}
 
 
-@router.post("/query-response", dependencies=[Depends(require_token)])
+@router.post("/query-response", dependencies=_RENDERER)
 async def query_response(req: QueryResponseRequest):
     remote.resolve_pending(req.request_id, req.data)
     return {"success": True}
 
 
-@router.get("/agent-events", dependencies=[Depends(require_token)])
+@router.get("/agent-events", dependencies=_RENDERER)
 async def agent_events():
     """The renderer's single long-lived SSE subscription — carries both
     playback commands and data-query requests issued by phones. Flips
@@ -630,11 +636,20 @@ async def get_device_volume(type: str, name: str):
 # password.
 
 
+def _window_session() -> SessionState:
+    """The session of the window the phone steers. The phone itself is not
+    signed in and is not told anything it could sign in with."""
+    session = registry.get(remote.session_id) if remote.session_id else None
+    if session is None or not session.authenticated:
+        raise HTTPException(status_code=503, detail="Beacon is not connected")
+    return session
+
+
 @router.get("/cover-art", dependencies=[Depends(require_remote_password)])
 async def remote_cover_art(
     id: str,
     size: int = Query(300, ge=1, le=1200),
-    session: SessionState = Depends(get_session),
+    session: SessionState = Depends(_window_session),
 ):
     """The image itself, not a redirect to the media server: that URL
     carries the server's own credentials, which a phone has no business
@@ -682,7 +697,7 @@ async def remote_radio_favicon(url: str = "", min_size: int = 0, hint: str = "")
 
 
 @router.get("/waveform", dependencies=[Depends(require_remote_password)])
-async def remote_waveform(id: str, session: SessionState = Depends(get_session)):
+async def remote_waveform(id: str, session: SessionState = Depends(_window_session)):
     """Thin re-export of routes/waveform.py under the phone's own auth, so
     its Now Playing screen can draw the same waveform seek bar the app has
     (SongWaveform.vue) instead of a plain slider.

@@ -2,7 +2,7 @@
 
 Media-server URLs carry their credentials in the query string: Subsonic's
 u/t/s (or p, or apiKey), Jellyfin's api_key, Plex's X-Plex-Token, and
-Beacon's own ?token= / ?password= fallbacks for EventSource. Those URLs
+Beacon's own ?token= / ?session= / ?password= fallbacks for EventSource. Those URLs
 end up in log lines - the ffmpeg command, its stderr, httpx at TRACE - and
 logs get attached to public issues. A Subsonic token and salt are as good
 as the password for as long as the password stays the same (#56).
@@ -24,6 +24,7 @@ _SECRET_PARAMS = (
     "api_key",
     "X-Plex-Token",
     "token",
+    "session",
     "password",
     "access_token",
 )

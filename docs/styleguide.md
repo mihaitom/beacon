@@ -258,7 +258,7 @@ than the same heading at a smaller size.
 ### Settings tabs
 
 The Settings page groups its sections into tabs (`views/SettingsView.vue`):
-General (account, language, appearance), Playback, Casting, Library,
+General (account, who may sign in, language, appearance), Playback, Casting, Library,
 Tags & files (how the own library names files, and what matching tags goes
 by), Services (what Beacon looks up outside, and the keys and names it needs),
 Connections (the Beacon server, apps and devices), System and About Beacon. A tab is named after what its

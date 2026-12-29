@@ -198,7 +198,8 @@ def test_batch_uses_plex_client_ignoring_requested_size(client, default_session,
     assert "640" not in captured["url"]
 
 
-def test_batch_requires_an_authenticated_session(client):
+def test_batch_requires_an_authenticated_session(client, default_session):
+    default_session.authenticated = False
     response = client.post("/cover-art/batch", json={"ids": ["song-1"]})
 
     assert response.status_code == 401

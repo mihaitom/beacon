@@ -28,7 +28,7 @@ def wrong_token():
 
 
 def test_stream_head_is_open(unauthed):
-    assert unauthed.head("/stream").status_code == 200
+    assert unauthed.head("/stream").status_code == 204
 
 
 def test_stream_get_is_open(unauthed):
@@ -84,7 +84,7 @@ def test_devices_correct_token_accepted(client):
 # ── Correct token via ?token= query param ─────────────────────────────────────
 
 
-def test_status_token_query_param_accepted():
+def test_status_token_query_param_accepted(default_session):
     with TestClient(app) as c:
         assert c.get(f"/status?token={auth.TOKEN}").status_code == 200
 

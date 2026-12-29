@@ -137,7 +137,8 @@ def test_status_reports_stream_info_for_a_resampled_dispatch_as_transcoding(
 # ── /play ─────────────────────────────────────────────────────────────────────
 
 
-def test_play_rejects_when_never_configured(client):
+def test_play_rejects_when_never_configured(client, default_session):
+    default_session.authenticated = False
     # No /config call ever happened for this session, so it's not
     # authenticated yet — see core/session.py's require_authenticated_session.
     r = client.post("/play", json={"song_ids": ["abc"]})

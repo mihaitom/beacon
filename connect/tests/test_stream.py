@@ -294,7 +294,7 @@ async def test_active_stream_connections_rolls_back_when_setup_fails_before_stre
         ),
         pytest.raises(RuntimeError),
     ):
-        await audio_stream(_device_request(), session_id=default_session.session_id)
+        await audio_stream(_device_request(), stream_key=default_session.session_id)
 
     assert default_session.state.active_stream_connections == before
 
@@ -926,7 +926,7 @@ async def test_ffmpeg_failure_mid_stream_reports_not_streaming_without_marking_e
     q = default_session.event_bus.subscribe()
 
     with patch("routes.stream.stream_tracks", side_effect=_crashes_after_one_chunk):
-        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
         chunks = [chunk async for chunk in resp.body_iterator]
 
     assert chunks == [b"partial-chunk"]
@@ -941,7 +941,7 @@ async def test_ffmpeg_failure_mid_stream_reports_not_streaming_without_marking_e
 async def test_what_the_device_took_is_counted_for_the_diagnostics(client, default_session):
     _configure_and_set_track(client, default_session)
     with patch("routes.stream.stream_tracks", side_effect=_real_stream):
-        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
         chunks = resp.body_iterator
         await anext(chunks)
         conn = default_session.state.recent_streams[-1]
@@ -967,7 +967,7 @@ async def test_a_track_beacon_cannot_fetch_is_reported_to_the_listener(client, d
     q = default_session.event_bus.subscribe()
 
     with patch("routes.stream.stream_tracks", side_effect=_source_unavailable):
-        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
         chunks = [chunk async for chunk in resp.body_iterator]
 
     assert chunks == []
@@ -995,7 +995,7 @@ async def test_the_devices_retries_after_a_source_failure_are_not_reported_again
 
     with patch("routes.stream.stream_tracks", side_effect=_source_unavailable):
         for _ in range(3):
-            resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+            resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
             [chunk async for chunk in resp.body_iterator]
 
     assert len([p for p in _drain(q) if p.get("delivery_error")]) == 1
@@ -1014,7 +1014,7 @@ async def test_client_disconnect_mid_stream_is_reraised_without_touching_state(
     q = default_session.event_bus.subscribe()
 
     with patch("routes.stream.stream_tracks", side_effect=_disconnects_after_one_chunk):
-        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
         assert default_session.state.active_stream_connections == 1
         gen = resp.body_iterator
         first = await gen.__anext__()
@@ -1093,7 +1093,7 @@ async def _open_stream(client, session, send):
 
     scope = {"type": "http", "asgi": {"spec_version": "2.4"}}
     with patch("routes.stream.stream_tracks", side_effect=audio):
-        response = await audio_stream(_device_request(), session_id=session.session_id)
+        response = await audio_stream(_device_request(), stream_key=session.session_id)
         await response(scope, receive, send)
 
 
@@ -1443,7 +1443,7 @@ async def test_a_mix_connection_leaves_the_track_end_to_the_mix(default_session)
         patch("core.mix_cast.mix_audio", side_effect=_mix_audio),
         patch("routes.stream._schedule_track_end") as schedule,
     ):
-        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
         [_ async for _ in resp.body_iterator]
 
     schedule.assert_not_called()
@@ -1787,7 +1787,7 @@ async def test_casting_alone_starts_no_analysis(client, default_session):
     default_session.state.is_streaming = False
 
     with patch("routes.stream.stream_tracks", side_effect=_real_stream):
-        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
         chunks = [chunk async for chunk in resp.body_iterator]
 
     assert chunks == [b"chunk-1", b"chunk-2"]
@@ -1822,7 +1822,7 @@ async def test_stream_schedules_fire_track_end_with_the_remaining_duration(clien
         patch("routes.stream.stream_tracks", side_effect=_real_stream),
         patch("routes.stream.asyncio.create_task", side_effect=_capture_and_discard),
     ):
-        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
         [_ async for _ in resp.body_iterator]
 
     # Track duration is 180s (see _configure_and_set_track), started just
@@ -1853,7 +1853,7 @@ async def test_stream_schedules_the_track_end_where_the_audio_sent_ends(client, 
         patch("routes.stream.stream_tracks", side_effect=_stream_reporting_its_end),
         patch("routes.stream.asyncio.create_task", side_effect=_capture_and_discard),
     ):
-        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
         [_ async for _ in resp.body_iterator]
 
     assert captured["wait"] == pytest.approx(150.0, abs=0.5)
@@ -1955,7 +1955,7 @@ async def test_fire_track_end_waits_out_the_last_half_second_instead_of_cutting_
         patch("routes.stream.stream_tracks", side_effect=_real_stream),
         patch("routes.stream.asyncio.create_task", side_effect=_capture_task),
     ):
-        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
         [_ async for _ in resp.body_iterator]
 
     # Half a second left: the old loop treated this as "done" and advanced.
@@ -1997,7 +1997,7 @@ async def test_fire_track_end_repolls_until_the_track_actually_finishes(client, 
         patch("routes.stream.stream_tracks", side_effect=_real_stream),
         patch("routes.stream.asyncio.create_task", side_effect=_capture_task),
     ):
-        resp = await audio_stream(_device_request(), session_id=default_session.session_id)
+        resp = await audio_stream(_device_request(), stream_key=default_session.session_id)
         [_ async for _ in resp.body_iterator]
 
     # Two polls that still find real time left (sleep, re-measure), then a

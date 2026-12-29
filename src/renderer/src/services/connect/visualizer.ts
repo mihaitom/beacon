@@ -1,5 +1,6 @@
 import type { VisualizerFrame } from './types'
 import { ReconnectingEventSource } from './reconnectingEventSource'
+import { currentSession } from './session'
 
 /**
  * Wraps GET /visualizer (via ReconnectingEventSource — see that file for why
@@ -24,24 +25,26 @@ export class VisualizerEventSource {
     private readonly waveform = false,
   ) {}
 
+  private url(session: string): string {
+    const params = new URLSearchParams({ token: this.connectToken, session })
+    if (this.waveform) params.set('waveform', 'true')
+    return `${this.connectUrl}/visualizer?${params.toString()}`
+  }
+
   start(): void {
     if (this.source) return
-    const params = new URLSearchParams({ token: this.connectToken, session: this.sessionId })
-    if (this.waveform) params.set('waveform', 'true')
-    this.source = new ReconnectingEventSource(
-      `${this.connectUrl}/visualizer?${params.toString()}`,
-      {
-        onMessage: (event) => {
-          try {
-            const frame = JSON.parse(event.data) as VisualizerFrame
-            this.onFrame?.(frame)
-          } catch {
-            // Heartbeat/idle comments never reach onmessage — this only
-            // catches a genuinely malformed data payload.
-          }
-        },
+    this.source = new ReconnectingEventSource(this.url(this.sessionId), {
+      nextUrl: async () => this.url(await currentSession()),
+      onMessage: (event) => {
+        try {
+          const frame = JSON.parse(event.data) as VisualizerFrame
+          this.onFrame?.(frame)
+        } catch {
+          // Heartbeat/idle comments never reach onmessage — this only
+          // catches a genuinely malformed data payload.
+        }
       },
-    )
+    })
     this.source.start()
   }
 

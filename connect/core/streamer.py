@@ -326,13 +326,12 @@ def stream_extension(content_type: str | None) -> str | None:
     return _EXTENSION_FOR_CONTENT_TYPE.get(base_type)
 
 
-def strip_stream_extension(session_id: str) -> str:
-    """The inverse, for the routes. Only our own extensions — a session id
-    that legitimately contains a dot keeps it."""
-    base, dot, extension = session_id.rpartition(".")
+def strip_stream_extension(stream_key: str) -> str:
+    """The inverse, for the routes. Only our own extensions."""
+    base, dot, extension = stream_key.rpartition(".")
     if dot and extension.lower() in STREAM_URL_EXTENSIONS:
         return base
-    return session_id
+    return stream_key
 
 
 # Lossless source codecs that aren't good copy-tier targets for these devices

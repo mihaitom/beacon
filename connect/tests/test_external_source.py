@@ -8,7 +8,7 @@ import os
 import httpx
 import pytest
 
-from core import external_source
+from core import auth, external_source
 from core.store import installation, installation_secrets
 from media import JellyfinClient, PlexClient, SubsonicClient
 from routes import external_source as external_routes
@@ -206,7 +206,7 @@ def test_an_app_that_cannot_be_reached_says_only_why(
 def test_on_a_shared_server_only_an_admin_may_set_it_up(
     client, default_session, configured, monkeypatch
 ):
-    monkeypatch.setattr(external_routes, "_HOSTED", True)
+    monkeypatch.setattr(auth, "HOSTED", True)
     default_session.account_is_admin = False
     assert client.get("/external-source").json()["may_configure"] is False
     assert client.post("/external-source", json={"name": "X", "base_url": BASE}).status_code == 403
@@ -220,7 +220,7 @@ def test_on_a_shared_server_only_an_admin_may_set_it_up(
 def test_a_listener_sees_the_tab_but_not_the_address(
     client, default_session, configured, monkeypatch
 ):
-    monkeypatch.setattr(external_routes, "_HOSTED", True)
+    monkeypatch.setattr(auth, "HOSTED", True)
     default_session.account_is_admin = False
     [source] = client.get("/external-source").json()["sources"]
     assert source["name"] == "Wishlist"
@@ -231,14 +231,28 @@ def test_a_listener_sees_the_tab_but_not_the_address(
 def test_on_the_desktop_the_signed_in_person_may_set_it_up(
     client, default_session, monkeypatch, app_requests
 ):
-    monkeypatch.setattr(external_routes, "_HOSTED", False)
+    monkeypatch.setattr(auth, "HOSTED", False)
     default_session.account_is_admin = False
     response = client.post("/external-source", json={"name": "X", "base_url": BASE})
     assert response.status_code == 200
     assert external_source.load_sources()[0]["name"] == "X"
 
 
-def test_an_unauthenticated_session_gets_nothing(client, reset_state):
+def test_a_new_address_is_not_sent_the_token_of_the_old_one(
+    client, default_session, configured, app_requests
+):
+    path = f"/external-source/{configured['id']}"
+    refused = client.put(path, json={"name": "X", "base_url": "http://elsewhere:8800"})
+    assert (refused.status_code, refused.json()["detail"]) == (422, "token_required")
+    assert external_source.load_sources()[0]["base_url"] == BASE
+    # Another path is still the same app.
+    assert client.put(path, json={"name": "X", "base_url": f"{BASE}/api"}).status_code == 200
+    moved = {"name": "X", "base_url": "http://elsewhere:8800", "token": "new"}
+    assert client.put(path, json=moved).status_code == 200
+
+
+def test_an_unauthenticated_session_gets_nothing(client, default_session):
+    default_session.authenticated = False
     assert client.get("/external-source").status_code == 401
 
 

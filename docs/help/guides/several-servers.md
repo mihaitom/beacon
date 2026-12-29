@@ -109,6 +109,8 @@ With `SERVER_LOCK=true` no servers can be added. To allow certain ones, list
 their addresses in `LINKED_SERVER_URLS`, separated by commas.
 
 Without `SERVER_LOCK`, everybody with an account can add any address that
-Beacon can reach, including ones inside your network. The login page allows the
-same. If you let people in whom you would not let into your network, use
-`SERVER_LOCK`.
+Beacon can reach, including ones inside your network. If you let people in whom
+you would not let into your network, use `SERVER_LOCK`.
+
+Adding a server is not signing in at it: at which servers people sign in is a
+list of its own, see [Signing in](../faq/signing-in.md).

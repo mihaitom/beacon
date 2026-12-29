@@ -127,7 +127,7 @@ import {
   type ExternalSource,
   type ExternalSourceProbe,
 } from '@/services/connect/externalSource'
-import { connectErrorMessage } from '@/services/connect/errorMessage'
+import { connectErrorMessage, detailOf } from '@/services/connect/errorMessage'
 import { useExternalSourceStore } from '@/stores/externalSource'
 
 /** Adding an external source, or changing or removing one (`source`).
@@ -223,7 +223,10 @@ export default {
       this.$emitter.emit('toast', {
         level: 'error',
         title: this.$t('externalSource.settingsTitle'),
-        message: connectErrorMessage(error).message,
+        message:
+          detailOf(error) === 'token_required'
+            ? this.$t('externalSource.tokenRequired')
+            : connectErrorMessage(error).message,
       })
     },
   },

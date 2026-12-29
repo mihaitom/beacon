@@ -664,7 +664,7 @@ def client(monkeypatch):
     from core.session import require_authenticated_session
     from main import app
 
-    session = types.SimpleNamespace(media=_media())
+    session = types.SimpleNamespace(media=_media(), account_is_admin=False)
     app.dependency_overrides[require_token] = lambda: None
     app.dependency_overrides[require_authenticated_session] = lambda: session
     yield TestClient(app)
@@ -682,8 +682,25 @@ def test_settings_store_the_address_and_never_return_the_key(client):
 
 def test_settings_leave_out_what_is_not_sent(client):
     client.put("/audiomuse/settings", json={"url": "audiomuse.local:8000", "key": "secret"})
-    client.put("/audiomuse/settings", json={"url": "audiomuse.local:9000"})
+    client.put("/audiomuse/settings", json={"url": "audiomuse.local:8000/api"})
     assert api_keys.get(audiomuse.SERVICE) == "secret"
+    client.put("/audiomuse/settings", json={"key": "other"})
+    assert audiomuse.base_url() == "http://audiomuse.local:8000/api"
+
+
+def test_a_new_address_is_not_sent_the_key_of_the_old_one(client):
+    client.put("/audiomuse/settings", json={"url": "audiomuse.local:8000", "key": "secret"})
+    refused = client.put("/audiomuse/settings", json={"url": "elsewhere.example"})
+    assert (refused.status_code, refused.json()["detail"]) == (422, "key_required")
+    assert audiomuse.base_url() == "http://audiomuse.local:8000"
+    moved = client.put("/audiomuse/settings", json={"url": "elsewhere.example", "key": "new"})
+    assert moved.json()["url"] == "http://elsewhere.example"
+
+
+def test_on_a_server_only_an_admin_sees_and_changes_the_settings(client, monkeypatch):
+    monkeypatch.setattr("core.auth.HOSTED", True)
+    assert client.get("/audiomuse/settings").status_code == 403
+    assert client.put("/audiomuse/settings", json={"key": "x"}).status_code == 403
 
 
 def test_settings_refuse_an_address_that_is_not_http(client):

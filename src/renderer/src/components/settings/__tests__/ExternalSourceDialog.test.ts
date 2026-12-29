@@ -7,6 +7,7 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
+import { ConnectApiError } from '@/services/connect/http'
 import { useExternalSourceStore } from '@/stores/externalSource'
 import {
   addExternalSource,
@@ -24,6 +25,7 @@ vi.mock('@/services/connect/externalSource', async (importOriginal) => ({
 }))
 
 const vuetify = createVuetify({ components, directives })
+const busEmit = vi.fn()
 
 const STORED: ExternalSource = {
   id: 'a',
@@ -48,7 +50,7 @@ function mountDialog(source: ExternalSource | null) {
     props: { modelValue: true, source },
     global: {
       plugins: [vuetify, i18n],
-      mocks: { $emitter: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } },
+      mocks: { $emitter: { emit: busEmit, on: vi.fn(), off: vi.fn() } },
     },
   })
   return { wrapper, vm: wrapper.vm as unknown as DialogVm }
@@ -109,6 +111,22 @@ describe('ExternalSourceDialog', () => {
     await vm.save()
     expect(addExternalSource).toHaveBeenCalledOnce()
     expect(changeExternalSource).toHaveBeenCalledWith('a', expect.anything())
+  })
+
+  it('asks for the token again when the address moves, and stays open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(changeExternalSource).mockRejectedValue(
+      new ConnectApiError('', { detail: 'token_required' }, 422),
+    )
+    const { wrapper, vm } = mountDialog(STORED)
+    vm.baseUrl = 'http://elsewhere:8800'
+    await vm.save()
+    await flushPromises()
+    expect(busEmit).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({ message: i18n.global.t('externalSource.tokenRequired') }),
+    )
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
   it('removes the source and closes', async () => {

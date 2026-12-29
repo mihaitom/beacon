@@ -8,8 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from core import apple_music
 from core.auth import require_token
+from core.session import require_authenticated_session
 
-router = APIRouter(prefix="/apple-music", dependencies=[Depends(require_token)])
+router = APIRouter(
+    prefix="/apple-music",
+    dependencies=[Depends(require_token), Depends(require_authenticated_session)],
+)
 
 
 @router.get("/songs")

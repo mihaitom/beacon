@@ -77,7 +77,7 @@ async def dispatch_queued_track(session: SessionState, target, track) -> bool:
         device_codecs=playable_codecs(target, st.device_formats),
         convert_to=conversion_target(target, st.device_formats),
     )
-    url = stream_url(session.session_id, output_format.content_type)
+    url = stream_url(session.stream_key, output_format.content_type)
 
     st.current_track = track
     st.current_track_gain = gain

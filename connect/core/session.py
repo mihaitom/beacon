@@ -1,25 +1,23 @@
 """core/session.py — Per-user Connect session state.
 
-Replaces the old single global Context/AppState (still in core/state.py, now
-shrunk to just the operator-configured fixed targets) with one SessionState
-per logged-in user, identified by the X-Connect-Session header/query param
-the frontend derives from their media-server login (see
-connect-session-id.ts). Callers with no session id fall back to
-DEFAULT_SESSION_ID, reproducing the old single-session behavior unchanged.
+One SessionState per signed-in account, shared by its devices. /config works
+out which one from the verified login and hands the device a key to it
+(core/session_keys.py), which comes back as X-Connect-Session or ?session=.
 """
 
 import asyncio
 import logging
 import os
+import secrets
 import time
 from collections import OrderedDict, deque
 
-from fastapi import Header, HTTPException, Query
+from fastapi import Depends, Header, HTTPException, Query
 
 from delivery import BaseDelivery, DeliveryManager
 from media import MediaClient, SubsonicClient
 
-from . import icy_metadata, local_mixes, radio_ads, radio_history, title_match
+from . import auth, icy_metadata, local_mixes, radio_ads, radio_history, title_match
 from .claims import claims, is_remote
 from .device_volume import pushes_volume
 from .local_address import on_default_address
@@ -43,6 +41,7 @@ from .visualizer_feed import ASSUMED_DEVICE_LEAD_SECONDS, VisualizerFeed
 
 logger = logging.getLogger("connect.session")
 
+# What a request without a key gets, if it exists: only the tests make one.
 DEFAULT_SESSION_ID = "default"
 
 # How many past titles are kept per station (see SessionState's own
@@ -76,7 +75,10 @@ _RADIO_HISTORY_REPEAT_WINDOW = 30 * 60.0
 
 class SessionState:
     def __init__(self, session_id: str):
+        # Names the session inside connect (core/session_keys.py). Not what a
+        # request is let in with, and not in the address a speaker fetches.
         self.session_id = session_id
+        self.stream_key = secrets.token_hex(16)
         # Set by /config's `username` field — shown to other sessions as
         # "in use by {display_name}" for claimed devices.
         self.display_name: str = ""
@@ -126,16 +128,10 @@ class SessionState:
         # doesn't send one, e.g. tests) opts out of the check entirely.
         self.play_seq: int = 0
         # The same "stale response overwrites a newer one" race as play_seq
-        # above, for /config instead of /play — two concurrent /config calls
-        # for this session (a UI double-submit, a retry racing the original
-        # request) each await media.ping() (a real network round trip)
-        # before applying their result; without this, whichever ping()
-        # happens to resolve *last* wins regardless of which request was
-        # actually issued last, and the session can end up authenticated
-        # against the wrong/older server credentials. Bumped at the start of
-        # every /config call (routes/devices.py's configure()); a call whose
-        # own value no longer matches this by the time its ping() resolves
-        # has been superseded and discards its result instead of applying it.
+        # above, for /config: each call asks the media server before applying
+        # its result, and whichever answer came last would win, not the call
+        # that did. The number of the call applied last; an older one that
+        # finishes after it is discarded.
         self.config_seq: int = 0
         # Default is an unconfigured Subsonic client — overwritten by /config
         # with either a Subsonic or Jellyfin client.
@@ -636,6 +632,9 @@ class SessionState:
 class SessionRegistry:
     def __init__(self):
         self._sessions: dict[str, SessionState] = {}
+        # What the signed-in devices show (core/session_keys.py), and the
+        # session each opens.
+        self._keys: dict[str, str] = {}
         self._lock = asyncio.Lock()
 
     async def get_or_create(self, session_id: str) -> SessionState:
@@ -653,11 +652,30 @@ class SessionRegistry:
         display_name behind a device claim) without side effects."""
         return self._sessions.get(session_id)
 
+    def let_in(self, key: str, session: SessionState) -> None:
+        self._keys[key] = session.session_id
+
+    def by_key(self, key: str) -> SessionState | None:
+        session_id = self._keys.get(key)
+        return self._sessions.get(session_id) if session_id else None
+
+    def by_stream_key(self, stream_key: str) -> SessionState | None:
+        return next((s for s in self.all() if s.stream_key == stream_key), None)
+
+    def sign_out(self, session: SessionState) -> None:
+        """Nobody gets into the session any more until the next /config."""
+        session.authenticated = False
+        self._forget_keys(session.session_id)
+
+    def _forget_keys(self, session_id: str) -> None:
+        self._keys = {k: s for k, s in self._keys.items() if s != session_id}
+
     def all(self) -> list[SessionState]:
         return list(self._sessions.values())
 
     async def remove(self, session_id: str) -> SessionState | None:
         async with self._lock:
+            self._forget_keys(session_id)
             return self._sessions.pop(session_id, None)
 
 
@@ -686,28 +704,33 @@ def holder_name(holder: str | None, target_type: str, name: str) -> str | None:
     return session.display_name if session else None
 
 
+def _session_of(x_connect_session: str | None, session: str | None) -> SessionState | None:
+    key = x_connect_session or session
+    return registry.by_key(key) if key else registry.get(DEFAULT_SESSION_ID)
+
+
 async def get_session(
     x_connect_session: str | None = Header(default=None),
     session: str | None = Query(default=None),
 ) -> SessionState:
-    return await registry.get_or_create(x_connect_session or session or DEFAULT_SESSION_ID)
+    """For the few routes that answer before anyone is signed in. They get an
+    empty session then, which is not kept."""
+    existing = _session_of(x_connect_session, session)
+    if existing is None:
+        return SessionState("")
+    existing.touch()
+    return existing
 
 
 async def require_authenticated_session(
     x_connect_session: str | None = Header(default=None),
     session: str | None = Query(default=None),
 ) -> SessionState:
-    """Like get_session, but 401s until /config has verified real media-server
-    credentials for this session (see SessionState.authenticated) — and,
-    unlike get_session, never creates a session just to reject it. An
-    unauthenticated caller (anyone with just the shared CONNECT_TOKEN, which
-    nginx attaches automatically — see SessionState.authenticated's comment)
-    could otherwise grow the registry unbounded by spamming arbitrary
-    X-Connect-Session values, each surviving until the idle reaper runs.
-    Use this instead of get_session for anything that reveals or controls
-    LAN devices."""
-    session_id = x_connect_session or session or DEFAULT_SESSION_ID
-    existing = registry.get(session_id)
+    """401 unless the request shows the key /config gave out for a verified
+    login. Behind nginx the token alone says nothing about who is asking (it
+    is added to every request), so this is what every route wants that is not
+    part of signing in."""
+    existing = _session_of(x_connect_session, session)
     if existing is None or not existing.authenticated:
         raise HTTPException(
             status_code=401,
@@ -716,6 +739,20 @@ async def require_authenticated_session(
         )
     existing.touch()
     return existing
+
+
+def manages_installation(session: SessionState) -> bool:
+    """Whether this session may change what everyone on this Beacon shares.
+    The desktop app belongs to the person signed in to it."""
+    return session.account_is_admin or not auth.HOSTED
+
+
+async def require_installation_admin(
+    session: SessionState = Depends(require_authenticated_session),
+) -> SessionState:
+    if not manages_installation(session):
+        raise HTTPException(status_code=403, detail="Server administrator rights required")
+    return session
 
 
 # How far the probed length may differ from the music server's own before it
@@ -886,7 +923,7 @@ def _targets_status(session: SessionState) -> list[dict]:
     # Sonos half of supports_radio_position() depends on it (see
     # core/state.py). Empty when no station is playing, which is also when
     # the flag it feeds means nothing to anybody.
-    radio_url = radio_dispatch_url(session.session_id, st.radio_info) if st.radio_info else ""
+    radio_url = radio_dispatch_url(session.stream_key, st.radio_info) if st.radio_info else ""
     for target_type, name in list_target_pairs(st.active_delivery):
         key = f"{target_type}:{name}"
         volume, muted = st.device_volumes.get(key, (None, None))
@@ -1321,11 +1358,11 @@ def current_stream_dispatch(session: SessionState) -> tuple[str, str]:
     st = session.state
     if st.radio_info:
         return (
-            radio_dispatch_url(session.session_id, st.radio_info),
+            radio_dispatch_url(session.stream_key, st.radio_info),
             radio_content_type(st.radio_info),
         )
     content_type = st.current_output_format.content_type
-    return stream_url(session.session_id, content_type), content_type
+    return stream_url(session.stream_key, content_type), content_type
 
 
 def _current_track_play_args(
@@ -1379,7 +1416,7 @@ def is_this_sessions_stream(session: SessionState, uri: str) -> bool:
     rather than rebuilding it from the session's current format — which can
     have moved on, or not be set yet, since the dispatch. And on the default
     address: the device was handed the one in its own network."""
-    return strip_stream_extension(on_default_address(uri)) == stream_url(session.session_id)
+    return strip_stream_extension(on_default_address(uri)) == stream_url(session.stream_key)
 
 
 def is_this_sessions_station(session: SessionState, uri: str) -> bool:
@@ -1388,7 +1425,7 @@ def is_this_sessions_station(session: SessionState, uri: str) -> bool:
     the device directly (core/state.py's radio_dispatch_url()). Compared
     whole, unlike a /stream URL: a station URL ending in a format extension
     of its own is not ours to trim off."""
-    dispatched = radio_dispatch_url(session.session_id, session.state.radio_info)
+    dispatched = radio_dispatch_url(session.stream_key, session.state.radio_info)
     return on_default_address(uri) == on_default_address(dispatched)
 
 
