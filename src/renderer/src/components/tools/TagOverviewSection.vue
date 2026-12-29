@@ -26,7 +26,11 @@
               <v-btn v-if="picked.length" variant="text" rounded="pill" @click="ticked = new Set()">
                 {{ $t('tagging.bulk.untick') }}
               </v-btn>
+              <p v-if="!chosen" class="text-body-small text-medium-emphasis">
+                {{ $t('tools.overview.pickHint') }}
+              </p>
               <v-btn
+                v-else
                 variant="tonal"
                 rounded="pill"
                 prepend-icon="mdi-tag-search-outline"
@@ -56,8 +60,19 @@
               </v-chip>
             </div>
             <!-- No filter: they are listed by song, with what was heard. -->
-            <div v-if="index === 0 && page.other" class="tag-overview__kinds">
+            <div v-if="index === 0 && (page.other || loose)" class="tag-overview__kinds">
               <v-chip
+                v-if="loose"
+                :to="{ name: 'loose-songs' }"
+                variant="tonal"
+                prepend-icon="mdi-music-note"
+                append-icon="mdi-chevron-right"
+              >
+                {{ $t('tagging.bulk.groups.loose') }}
+                <strong class="tag-overview__count">{{ $n(loose) }}</strong>
+              </v-chip>
+              <v-chip
+                v-if="page.other"
                 :to="{ name: 'sound-check' }"
                 variant="tonal"
                 prepend-icon="mdi-waveform"
@@ -153,7 +168,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
-import { isOpen, type BulkRun, type BulkTarget } from '@/services/connect/tagBulk'
+import { isLoose, isOpen, type BulkRun, type BulkTarget } from '@/services/connect/tagBulk'
 import {
   ALBUM_LACKS,
   describeTagError,
@@ -308,6 +323,15 @@ export default {
     },
     picked(): AlbumGap[] {
       return this.albums.filter(({ id }) => this.ticked.has(id))
+    },
+    /** Songs on no album, as the last search found them. */
+    loose(): number {
+      return (this.run?.albums ?? []).filter(isLoose).reduce((sum, { songs }) => sum + songs, 0)
+    },
+    /** Whether the search here is another than the step's above. */
+    chosen(): boolean {
+      const { steps, away } = useTidyStepsStore()
+      return this.picked.length > 0 || !!this.lacks || !!this.words || !steps || away
     },
     /** Those ticked, else all that are found, also those not listed yet. */
     searchCount(): number {

@@ -19,12 +19,29 @@
       </div>
     </section>
     <section>
-      <h3 class="eyebrow-label panel-title">{{ $t('tagging.songs') }}</h3>
+      <div class="tag-album-form__songs-head">
+        <h3 class="eyebrow-label panel-title">{{ $t('tagging.songs') }}</h3>
+        <v-btn
+          v-if="!artists"
+          variant="text"
+          size="small"
+          rounded="pill"
+          prepend-icon="mdi-account-music-outline"
+          @click="wantsArtists = true"
+        >
+          {{ $t('tagging.artistPerSong') }}
+        </v-btn>
+      </div>
       <!-- Every input says it itself; this is for the eye. -->
-      <div class="text-body-small text-medium-emphasis tag-album-form__columns" aria-hidden="true">
+      <div
+        class="text-body-small text-medium-emphasis tag-album-form__columns"
+        :class="{ 'tag-album-form__columns--artist': artists }"
+        aria-hidden="true"
+      >
         <span>{{ $t('tagging.fields.disc') }}</span>
         <span>#</span>
         <span>{{ $t('tagging.fields.title') }}</span>
+        <span v-if="artists">{{ $t('tagging.fields.artist') }}</span>
       </div>
       <ul class="beacon-panel beacon-panel--flush tag-album-form__songs">
         <tag-song-row
@@ -33,6 +50,7 @@
           :file="file"
           :edits="songs[file.id]"
           :disabled="!writable(file)"
+          :artist="artists"
           :waiting="waiting"
           @edit="editSong"
           @menu="(event: MouseEvent, of: TagFile) => $emit('menu', event, of)"
@@ -45,7 +63,13 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import type { TagFields, TagFile } from '@/services/connect/tagging'
-import { isWritable, sharedValues, withCredits, withEdit } from '@/services/library/tagEditing'
+import {
+  isWritable,
+  ownArtist,
+  sharedValues,
+  withCredits,
+  withEdit,
+} from '@/services/library/tagEditing'
 import TagField from './TagField.vue'
 import TagSongRow from './TagSongRow.vue'
 
@@ -84,7 +108,7 @@ export default {
   },
   emits: ['update:album', 'update:songs', 'menu'],
   data() {
-    return { SHOWN, FOLDED, more: false }
+    return { SHOWN, FOLDED, more: false, wantsArtists: false }
   },
   computed: {
     shared(): Record<string, { values: string[]; various: boolean }> {
@@ -98,6 +122,11 @@ export default {
         Object.entries(this.shared).map(([field, { values }]) => [field, values]),
       )
       return withCredits(current, this.album, this.knownArtists)
+    },
+    /** The songs' own artists: on most albums they say nothing new, and the
+     * titles need the place. */
+    artists(): boolean {
+      return this.wantsArtists || this.files.some((file) => !!ownArtist(file))
     },
     anyWritable(): boolean {
       return this.files.some(this.writable)
@@ -154,6 +183,19 @@ export default {
   grid-template-columns: 3.25rem 3.25rem minmax(0, 1fr);
   gap: 8px;
   padding: 6px 14px;
+}
+
+.tag-album-form__columns--artist {
+  /* Its last column is the button to listen with. */
+  grid-template-columns: 3.25rem 3.25rem minmax(0, 3fr) minmax(0, 2fr) 28px;
+}
+
+.tag-album-form__songs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
 }
 
 .tag-album-form__columns span {

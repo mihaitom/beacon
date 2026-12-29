@@ -1110,6 +1110,24 @@ describe('files that cannot be written', () => {
   })
 })
 
+describe('values there are already', () => {
+  it('are named as replaced, and stay where only gaps are to be filled', async () => {
+    await open()
+    await pick()
+    const what = whatChanges()
+    expect(what.props('mode')).toBe('all')
+    const replaced = t('tagging.replaces', { fields: '' }).trim()
+    expect(what.text()).toContain(replaced)
+    what.vm.$emit('update:mode', 'missing')
+    await flushPromises()
+    expect(what.props('unticked')).toEqual(['title', 'genre'])
+    expect(what.text()).not.toContain(replaced)
+    await what.vm.$emit('update:mode', 'all')
+    await flushPromises()
+    expect(what.props('unticked')).toEqual([])
+  })
+})
+
 describe('opened from the results for many albums', () => {
   const settle = vi.fn()
 

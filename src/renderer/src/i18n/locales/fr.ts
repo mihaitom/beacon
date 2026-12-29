@@ -633,6 +633,9 @@ export default {
     written: 'Enregistré',
     fewerSongs: 'Afficher moins',
     whatChanges: 'Ce qui change',
+    artistPerSong: 'Modifier l’artiste de chaque morceau',
+    fillsIn: 'Ajouté : {fields}',
+    replaces: 'Remplacé : {fields}',
     noChanges: 'Rien ne change ici.',
     inSongs: 'dans un morceau | dans {n} morceaux',
     removed: 'Supprimé',
@@ -666,7 +669,7 @@ export default {
     failed: 'Cela n’a pas fonctionné : {error}',
     bulk: {
       title: 'Comparaison avec MusicBrainz',
-      search: "Chercher les tags d'un album | Chercher les tags de {n} albums",
+      search: 'Comparer un album avec MusicBrainz | Comparer {n} albums avec MusicBrainz',
       untick: 'Effacer la sélection',
       show: 'Voir les correspondances',
       back: 'Retour aux résultats',
@@ -718,7 +721,8 @@ export default {
         searching: 'Beacon les recherche l’un après l’autre.',
         unchanged: 'Ces albums ont déjà tout.',
         none: 'MusicBrainz ne les connaît pas. Ouvre un album pour chercher autrement ou le modifier à la main.',
-        written: 'Tu peux les annuler séparément dans l’historique.',
+        written:
+          'Ce qui a été écrit peut être annulé séparément dans l’historique. Un album marqué comme terminé peut être ouvert ici et recherché à nouveau.',
       },
       parts: '{songs} de {n} albums',
       split: 'Séparer',
@@ -736,7 +740,8 @@ export default {
       areIncomplete: 'Il manque des morceaux à un album. | Il manque des morceaux à {n} albums.',
       writePicked: 'Appliquer à la sélection',
       retry: 'Réessayer un album | Réessayer {n} albums',
-      settle: 'Mettre de côté',
+      settle: 'Marquer comme terminé',
+      unsettle: 'Rechercher à nouveau',
       willWrite: 'Un titre est modifié. | {n} titres sont modifiés.',
       will: {
         missing: 'Seuls les champs vides sont remplis, les valeurs présentes restent.',
@@ -778,7 +783,7 @@ export default {
         text: 'Les anciens tags reviennent. Ce que tu as modifié depuis reste.',
       },
       discard: {
-        button: 'Abandonner',
+        button: 'Abandonner les résultats',
         title: 'Abandonner les résultats ?',
         text: 'Les résultats disparaissent. Les tags déjà écrits restent tels quels.',
       },
@@ -790,7 +795,7 @@ export default {
       coverByName: 'Trouvée par artiste et titre, elle peut donc être celle d’une autre édition.',
       against: 'Ce qui parle contre',
       changes: 'Changerait : {fields}',
-      openPage: 'Vérifier l’album',
+      openPage: 'Ouvrir l’album',
       moreReasons: 'une autre raison | {n} autres raisons',
       looseNone: 'Plus aucun morceau isolé',
     },
@@ -933,7 +938,7 @@ export default {
       which: 'Quelle édition ?',
       completes: 'Complète votre album ({n} morceaux sur {total})',
       there: 'Déjà dans la bibliothèque ({n} morceaux sur {total})',
-      otherTerms: 'Chercher autrement',
+      otherTerms: 'Chercher autrement ou coller un lien',
     },
     acoustid: {
       intro:
@@ -1051,6 +1056,7 @@ export default {
       facts: {
         there: 'un déjà dans l’album | {n} déjà dans l’album',
         length: 'un d’une autre durée | {n} d’une autre durée',
+        title: 'un avec un autre titre | {n} avec d’autres titres',
         other: 'un ressemble à un autre morceau | {n} ressemblent à d’autres morceaux',
         unsure: 'un incertain | {n} incertains',
         double: 'un en double | {n} en double',
@@ -1062,6 +1068,9 @@ export default {
       say: {
         there: 'Déjà dans l’album',
         fits: 'Correspond',
+        unclear: 'Correspond, mais sans certitude',
+        number: 'Correspond, autre numéro',
+        title: 'La durée correspond, pas le titre',
         other: 'Autre morceau',
         unsure: 'Incertain',
         double: 'En double',
@@ -3542,6 +3551,7 @@ export default {
           'Un fichier n’a pas pu être remis en place ; rien n’a changé. Le journal dit pourquoi.',
       },
     },
+    preferences: 'Choisir les éditions préférées',
     sort: {
       button: 'Réorganiser les albums',
       intro:
@@ -3565,7 +3575,7 @@ export default {
       rival: 'Reste sur {album}. La place revient à celui de {other}',
       moveAll: 'Déplacer les {n}',
       artists: {
-        title: 'Trier les artistes',
+        title: 'Réorganiser les albums',
         intro:
           'Ces artistes ont des titres sur de nombreux albums, ou un album en plusieurs éditions. Vous voyez d’abord ce qui changerait, puis vous confirmez.',
         groups: {
@@ -3621,6 +3631,7 @@ export default {
       ruleWhole: 'Les albums présents au moins à moitié restent ensemble.',
       ruleAlone: 'Les titres sortis uniquement sur des compilations vont dans « {name} ».',
       adjust: 'Ajuster',
+      change: 'Modifier',
       alone: 'Réunir les titres restants dans un album à part',
       aloneHint:
         "Certains titres ne sont sortis que sur des compilations. Sinon, ils vont sur le moins de compilations possible. L'album à part n'existe pas vraiment, et le nom de la compilation est perdu.",
@@ -3693,7 +3704,7 @@ export default {
       },
       tracks: '{n} titres sur {of} présents',
       openAlbum: 'Ouvrir l’album',
-      openCheck: 'Ouvrir la vérification par le son',
+      openCheck: 'Ouvrir « Reconnaître les morceaux »',
       noBetter: 'Il n’y a pas de meilleur album pour lui.',
       fits: {
         listed: 'Correct : selon MusicBrainz, le titre est sur cet album.',
@@ -3713,7 +3724,7 @@ export default {
       toDuplicates: 'Voir les doublons',
       sum: 'Un titre sur {of} change de place | {n} titres sur {of} changent de place',
       nothing: 'Aucun titre ne change de place',
-      discard: 'Abandonner',
+      discard: 'Abandonner le résultat',
       finish: 'Terminé',
       again: 'Rechercher à nouveau un titre modifié | Rechercher à nouveau {n} titres modifiés',
       undo: 'Tout annuler',
@@ -3745,7 +3756,7 @@ export default {
         unlisted: 'Selon MusicBrainz, pas sur son album',
         unheard: 'Pas encore reconnu, à vérifier d’abord par le son',
         strange:
-          'Le son et les tags ne correspondent peut-être pas, voir la vérification par le son',
+          'Le son et les tags ne correspondent peut-être pas, voir « Reconnaître les morceaux »',
         gone: "N'est plus dans la bibliothèque",
         changed: 'Modifié depuis',
       },
@@ -3879,16 +3890,16 @@ export default {
         open: 'Un album est incomplet | {n} albums sont incomplets',
         waiting:
           'Recherche terminée : un résultat vous attend | Recherche terminée : {n} résultats vous attendent',
-        lookUp: 'Rechercher l’album | Rechercher {n} albums',
+        lookUp: 'Comparer un album avec MusicBrainz | Comparer {n} albums avec MusicBrainz',
         see: 'Voir l’album | Voir {n} albums',
         fill: 'Ajouter : {what}',
         fillMany: 'Ajouter une information | Ajouter {n} informations',
         cover: 'Pochette',
         edition: 'Choisir l’édition',
-        byHand: 'Modifier à la main',
+        byHand: 'Ouvrir l’album',
       },
       artists: {
-        name: 'Trier les artistes',
+        name: 'Réorganiser les albums',
         about:
           'Les morceaux dispersés entre compilations, singles et plusieurs éditions rejoignent l’album auquel ils appartiennent. Plusieurs éditions d’un album n’en forment plus qu’une. Si cela vous plaît ainsi, ignorez cette étape.',
         running: 'Tri des morceaux',
@@ -3938,6 +3949,7 @@ export default {
       found: 'Albums trouvés',
       search: 'Chercher un album à modifier',
       searchHint: 'La recherche trouve tous les albums, même ceux à qui rien ne manque.',
+      pickHint: 'Cochez des pochettes pour ne comparer que ces albums.',
       noHits: 'Aucun album avec ces mots',
       allTidy: 'Il ne manque rien ici',
       soundsOther: 'Son différent',

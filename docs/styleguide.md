@@ -424,7 +424,8 @@ an album of the library and for one in the import folder alike) is a
 workbench. The editions stay on the left, as cards of one height with the cover
 filling it; what does not fit on a line is cut and said on hover. On the right
 comes first whether it is the album at all, in a sentence and in numbers; what
-would change is folded to a line. Then come the edition's songs disc by disc, as
+would change is folded to a line that names what is replaced before what is
+added, below the choice to only fill in what is missing. Then come the edition's songs disc by disc, as
 a list with one of them beside it (`TagCompare.vue`, `EntryList.vue`): a row says
 which track a file was taken for and whether it is that song, a missing one is
 muted and has nothing to play, and files without a track are groups of their own

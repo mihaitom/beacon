@@ -90,7 +90,7 @@ import {
 } from '@/services/library/tagEditing'
 import { listeningId, songsToHear, songToHear } from '@/services/library/listening'
 import { formatDuration } from '@/services/library/songFormat'
-import { fitOf } from '@/services/library/tagFit'
+import { doubtOf, fitOf } from '@/services/library/tagFit'
 import TagCompareDetail from './TagCompareDetail.vue'
 import TagCompareRow from './TagCompareRow.vue'
 
@@ -136,6 +136,8 @@ export default {
     match: { type: Object as PropType<ReleaseMatch>, required: true },
     changes: { type: Array as PropType<FileChange[]>, required: true },
     sounds: { type: Object as PropType<HeardSounds>, default: () => ({}) },
+    /** Songs whose track was chosen by hand: nothing is doubted there. */
+    chosen: { type: Array as PropType<string[]>, default: () => [] },
     hardlinks: { type: Boolean, default: false },
     /** The pairs are being worked out anew. */
     busy: { type: Boolean, default: false },
@@ -242,6 +244,7 @@ export default {
       if (file) {
         const pair = this.match.pairs[file.id]
         const fit = fitOf(this.match, file.id)
+        const doubt = this.chosen.includes(file.id) ? '' : doubtOf(this.match, file.id)
         return {
           ...shared,
           file,
@@ -252,8 +255,9 @@ export default {
           hears: listeningId(file, this.waiting),
           load: () => songsToHear([file], this.waiting),
           givenTo: this.takenBy.get(pair?.given ?? '') ?? '',
-          said: this.say(fit, file, track),
-          tone: TONES[fit],
+          said: doubt ? this.$t(`tagging.fit.say.${doubt}`) : this.say(fit, file, track),
+          // The number alone is mostly another edition's.
+          tone: doubt && doubt !== 'number' ? 'warning' : TONES[fit],
           ticks: this.waiting || !!track || !!this.changesOf.get(file.id)?.length,
           included: !this.leftOut.includes(file.id),
           locked: !isWritable(file, this.hardlinks),

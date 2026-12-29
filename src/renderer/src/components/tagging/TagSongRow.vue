@@ -1,17 +1,21 @@
 <template>
-  <li class="tag-song-row" :class="{ 'tag-song-row--locked': disabled }" @contextmenu="onMenu">
+  <li
+    class="tag-song-row"
+    :class="{ 'tag-song-row--locked': disabled, 'tag-song-row--artist': artist }"
+    @contextmenu="onMenu"
+  >
     <input
-      v-for="field in FIELDS"
+      v-for="field in fields"
       :key="field"
       :value="text(field)"
-      :inputmode="field === 'title' ? undefined : 'numeric'"
+      :inputmode="isNumber(field) ? 'numeric' : undefined"
       :disabled="disabled"
       :aria-label="`${$t(`tagging.fields.${field}`)}: ${name}`"
       :aria-invalid="invalid(field)"
       :title="invalid(field) ? $t('tagging.problem.number') : undefined"
       class="tag-song-row__input"
       :class="{
-        'tag-song-row__input--number': field !== 'title',
+        'tag-song-row__input--number': isNumber(field),
         'tag-song-row__input--edited': edits && field in edits,
         'tag-song-row__input--invalid': invalid(field),
       }"
@@ -39,7 +43,7 @@ import { listeningId, songsToHear } from '@/services/library/listening'
 import ListenButton from './ListenButton.vue'
 import { fieldProblem, fileName, valueText } from '@/services/library/tagEditing'
 
-const FIELDS = ['disc', 'track', 'title'] as const
+const NUMBERS = ['disc', 'track']
 
 /** One song of the album form. Plain inputs in a component of its own: an
  * album of 200 songs is 600 of them, which as Vuetify fields take seconds
@@ -50,6 +54,8 @@ export default {
     file: { type: Object as PropType<TagFile>, required: true },
     edits: { type: Object as PropType<TagFields>, default: undefined },
     disabled: { type: Boolean, default: false },
+    /** Its artist can be edited too. */
+    artist: { type: Boolean, default: false },
     /** It waits in the import folder. */
     waiting: { type: Boolean, default: false },
   },
@@ -59,10 +65,10 @@ export default {
     edit: (id: string, field: string, values: string[]) =>
       typeof id === 'string' && typeof field === 'string' && Array.isArray(values),
   },
-  data() {
-    return { FIELDS }
-  },
   computed: {
+    fields(): string[] {
+      return [...NUMBERS, 'title', ...(this.artist ? ['artist'] : [])]
+    },
     name(): string {
       return fileName(this.file.path)
     },
@@ -70,6 +76,9 @@ export default {
   methods: {
     listeningId,
     songsToHear,
+    isNumber(field: string): boolean {
+      return NUMBERS.includes(field)
+    },
     /** A field keeps the menu to paste and copy with. */
     onMenu(event: MouseEvent): void {
       if ((event.target as HTMLElement).closest('input')) return
@@ -97,6 +106,10 @@ export default {
   align-items: center;
   gap: 4px 8px;
   padding: 10px 14px;
+}
+
+.tag-song-row--artist {
+  grid-template-columns: 3.25rem 3.25rem minmax(0, 3fr) minmax(0, 2fr) auto;
 }
 
 .tag-song-row + .tag-song-row {

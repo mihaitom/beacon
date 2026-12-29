@@ -17,6 +17,7 @@ import {
 import { bulkAlbum, bulkRun } from '@/services/connect/__tests__/bulkFixtures'
 import type { BulkRun } from '@/services/connect/tagBulk'
 import { getSoundCheck, type SoundCheckStatus } from '@/services/connect/soundCheck'
+import { tidySteps } from '@/services/connect/__tests__/tidyFixtures'
 import { useArtistSortStore } from '@/stores/artistSort'
 import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
@@ -62,6 +63,7 @@ async function mountAt(address = '/tools/tags', active = true) {
       { path: '/tools/:tool?', name: 'tools', component: { template: '<div />' } },
       { path: '/tools/tags/results', name: 'tag-bulk', component: { template: '<div />' } },
       { path: '/tools/tags/sound', name: 'sound-check', component: { template: '<div />' } },
+      { path: '/tools/tags/loose', name: 'loose-songs', component: { template: '<div />' } },
       { path: '/tools/tags/sort', name: 'sort-artist', component: { template: '<div />' } },
       { path: '/tools/albums/:id', name: 'tag-album', component: { template: '<div />' } },
       { path: '/settings/:tab?', name: 'settings', component: { template: '<div />' } },
@@ -145,6 +147,16 @@ it('filters by what is lacking, and keeps that in the address', async () => {
   wrapper.unmount()
   await mountAt('/tools/tags?lacks=year')
   expect(asked()).toMatchObject({ lacks: 'year' })
+})
+
+it('leads to the loose songs of the last search', async () => {
+  const run = bulkRun([
+    bulkAlbum('a', { name: '[Unknown Album]', state: 'none', songs: 40 }),
+    bulkAlbum('b', { state: 'none' }),
+  ])
+  useTagBulkStore().$patch((state) => Object.assign(state, { supported: true, run }))
+  await mountAt()
+  expect(wrapper.find('a[href="/tools/tags/loose"]').text()).toContain('40')
 })
 
 it('goes back from any filter to all that lack something', async () => {
@@ -320,6 +332,17 @@ describe('searching for many albums', () => {
     await click(then)
   }
   const label = (n: number) => t('tagging.bulk.search', { n: String(n) }, n)
+
+  it('is offered below the step only for a choice of albums', async () => {
+    known(null)
+    useTidyStepsStore().steps = tidySteps({ tags: { open: 1 } })
+    await mountAt()
+    expect(button(label(1))).toBeUndefined()
+    expect(wrapper.text()).toContain(t('tools.overview.pickHint'))
+    await chip('cover').trigger('click')
+    await flushPromises()
+    expect(button(label(1))).toBeDefined()
+  })
 
   it('is for all the filter finds, not only those listed', async () => {
     known(null)

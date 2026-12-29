@@ -44,7 +44,7 @@ export interface BenchSource {
   again?: (songs: string[]) => Promise<TagFile[]>
   /** The edition opened at first, where one was found before. */
   found?: () => ReleaseCandidate | null
-  /** Values there are stay, until their tick is set. */
+  /** Whether it begins with values there are staying. */
   onlyMissing?: boolean
   /** The songs are to become one album: what makes them one replaces values
    * all the same. */

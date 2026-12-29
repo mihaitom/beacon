@@ -1,5 +1,14 @@
 <template>
   <section>
+    <segmented-control
+      v-if="mode"
+      :model-value="mode"
+      :options="modes"
+      :label="$t('tagging.bulk.mode.label')"
+      dense
+      class="tag-what__mode"
+      @update:model-value="$emit('update:mode', $event)"
+    />
     <component
       :is="folds ? 'button' : 'div'"
       v-bind="folds ? { type: 'button', 'aria-expanded': open } : {}"
@@ -110,6 +119,7 @@
 import type { PropType } from 'vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import { COVER_SOURCES, type ReleaseCover, type TagFile } from '@/services/connect/tagging'
+import type { BulkMode } from '@/services/connect/tagBulk'
 import type { GroupSummary } from '@/services/library/tagEditing'
 import TagChange from './TagChange.vue'
 
@@ -133,12 +143,16 @@ export default {
      * cover. */
     ticks: { type: Boolean, default: false },
     folds: { type: Boolean, default: false },
+    /** The groups in which a song has a value already. */
+    replaces: { type: Array as PropType<string[]>, default: () => [] },
+    /** Whether values there are stay; '' where that is no choice. */
+    mode: { type: String as PropType<BulkMode | ''>, default: '' },
     unticked: { type: Array as PropType<string[]>, default: () => [] },
     cover: { type: Object as PropType<ReleaseCover | null>, default: null },
     coverState: { type: String as PropType<'' | 'loading' | 'failed'>, default: '' },
     coverMode: { type: String as PropType<CoverMode>, default: 'leave' },
   },
-  emits: ['update:unticked', 'update:coverMode'],
+  emits: ['update:unticked', 'update:coverMode', 'update:mode'],
   data() {
     return { COVER_SOURCES, more: false, open: false }
   },
@@ -155,7 +169,31 @@ export default {
     summary(): string {
       const taken = [...this.main, ...this.lesser].filter(({ key }) => !this.unticked.includes(key))
       if (!taken.length) return this.$t('tagging.noChanges')
-      return taken.map((group) => this.$t(`tagging.fields.${this.labelOf(group)}`)).join(', ')
+      const named = (key: string, groups: GroupSummary[]) =>
+        groups.length
+          ? this.$t(`tagging.${key}`, {
+              fields: groups
+                .map((group) => this.$t(`tagging.fields.${this.labelOf(group)}`))
+                .join(', '),
+            })
+          : ''
+      const isReplaced = ({ key }: GroupSummary) => this.replaces.includes(key)
+      // What gets lost comes first: the line is cut off where it is long.
+      return [
+        named('replaces', taken.filter(isReplaced)),
+        named(
+          'fillsIn',
+          taken.filter((group) => !isReplaced(group)),
+        ),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    },
+    modes() {
+      return (['missing', 'all'] as const).map((value) => ({
+        value,
+        title: this.$t(`tagging.bulk.mode.${value}`),
+      }))
     },
     coverOptions() {
       return (['missing', 'replace', 'leave'] as const).map((value) => ({
@@ -215,6 +253,10 @@ button.tag-what__head:hover {
 button.tag-what__head:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 1px;
+}
+
+.tag-what__mode {
+  margin-bottom: 10px;
 }
 
 .tag-what__summary {

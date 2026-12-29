@@ -624,6 +624,9 @@ export default {
     written: 'Saved',
     fewerSongs: 'Show fewer',
     whatChanges: 'What changes',
+    artistPerSong: 'Edit the artist of each song',
+    fillsIn: 'Added: {fields}',
+    replaces: 'Replaced: {fields}',
     noChanges: 'Nothing changes here.',
     inSongs: 'in one song | in {n} songs',
     removed: 'Removed',
@@ -656,7 +659,7 @@ export default {
     failed: 'That did not work: {error}',
     bulk: {
       title: 'Matching with MusicBrainz',
-      search: 'Find tags for one album | Find tags for {n} albums',
+      search: 'Match one album with MusicBrainz | Match {n} albums with MusicBrainz',
       untick: 'Clear selection',
       show: 'Show matches',
       back: 'Back to the results',
@@ -710,7 +713,8 @@ export default {
         searching: 'Beacon looks them up one after the other.',
         unchanged: 'These albums have everything already.',
         none: 'MusicBrainz does not know them. Open an album to search in another way or to edit it by hand.',
-        written: 'You can undo them one by one in the history.',
+        written:
+          'What was written can be undone one by one in the history. An album you marked as done can be opened here and searched for again.',
       },
       parts: '{songs} from {n} albums',
       split: 'Separate',
@@ -727,7 +731,8 @@ export default {
       areIncomplete: 'One album lacks songs. | {n} albums lack songs.',
       writePicked: 'Apply to selected',
       retry: 'Try one album again | Try {n} albums again',
-      settle: 'Put aside',
+      settle: 'Mark as done',
+      unsettle: 'Search again',
       willWrite: 'One song is changed. | {n} songs are changed.',
       will: {
         missing: 'Only empty fields are filled in, values you have stay.',
@@ -769,7 +774,7 @@ export default {
         text: 'The old tags come back. What you changed since stays.',
       },
       discard: {
-        button: 'Discard',
+        button: 'Discard results',
         title: 'Discard the results?',
         text: 'The results disappear. Tags already written stay as they are.',
       },
@@ -781,7 +786,7 @@ export default {
       coverByName: 'Found by artist and title, so it may be of another edition.',
       against: 'What speaks against it',
       changes: 'Would change: {fields}',
-      openPage: 'Check album',
+      openPage: 'Open album',
       moreReasons: 'one more reason | {n} more reasons',
       looseNone: 'No loose songs left',
     },
@@ -919,7 +924,7 @@ export default {
       which: 'Which edition?',
       completes: 'Completes your album ({n} of {total} songs there)',
       there: 'Already in the library ({n} of {total} songs)',
-      otherTerms: 'Search differently',
+      otherTerms: 'Search differently or paste a link',
     },
     acoustid: {
       intro:
@@ -1036,6 +1041,7 @@ export default {
       facts: {
         there: 'one already in the album | {n} already in the album',
         length: 'one of another length | {n} of another length',
+        title: 'one with another title | {n} with other titles',
         other: 'one sounds like another song | {n} sound like other songs',
         unsure: 'one unclear | {n} unclear',
         double: 'one duplicate | {n} duplicates',
@@ -1046,6 +1052,9 @@ export default {
       say: {
         there: 'Already in the album',
         fits: 'Fits',
+        unclear: 'Fits, but not for certain',
+        number: 'Fits, other number',
+        title: 'Length fits, title does not',
         other: 'Another song',
         unsure: 'Unclear',
         double: 'Duplicate',
@@ -3477,6 +3486,7 @@ export default {
         move_failed: 'A file could not be moved back; nothing changed. The log says why.',
       },
     },
+    preferences: 'Set preferred editions',
     sort: {
       button: 'Sort albums anew',
       intro:
@@ -3500,7 +3510,7 @@ export default {
       rival: 'Stays on {album}. The one on {other} gets the place',
       moveAll: 'Move all {n}',
       artists: {
-        title: 'Sort artists',
+        title: 'Sort albums anew',
         intro:
           'These artists have songs on many albums, or an album in several editions. You see what would change first, and then confirm it.',
         groups: {
@@ -3554,6 +3564,7 @@ export default {
       ruleWhole: 'Albums that are at least half there stay together.',
       ruleAlone: 'Songs only out on compilations go into "{name}".',
       adjust: 'Adjust',
+      change: 'Change',
       alone: 'Put the remaining songs into an album of their own',
       aloneHint:
         'Some songs are only out on compilations. Otherwise they go on as few of those as possible. The album of their own does not really exist, and the name of the compilation is lost.',
@@ -3579,7 +3590,7 @@ export default {
       writing: '{done} of {n} songs written',
       writingTakes:
         'For each album, its details from MusicBrainz and its cover are loaded first. That takes longer than the writing itself, mostly a few seconds per album.',
-      undoing: '{done} of {n} songs taken back',
+      undoing: '{done} of {n} songs undone',
       waiting: 'No answer came, mostly because MusicBrainz is overloaded. It goes on by itself.',
       leave: 'You can leave this page, the progress is at the top right.',
       resume: 'Continue',
@@ -3624,7 +3635,7 @@ export default {
       },
       tracks: '{n} of {of} songs there',
       openAlbum: 'Open album',
-      openCheck: 'Open sound check',
+      openCheck: 'Open "Recognize songs"',
       noBetter: 'There is no better album for it.',
       fits: {
         listed: 'Right: MusicBrainz has the song on this album.',
@@ -3644,7 +3655,7 @@ export default {
       toDuplicates: 'Go to duplicates',
       sum: 'One song of {of} moves | {n} songs of {of} move',
       nothing: 'No song moves',
-      discard: 'Discard',
+      discard: 'Discard result',
       finish: 'Done',
       again: 'Look up one changed song again | Look up {n} changed songs again',
       undo: 'Undo everything',
@@ -3673,7 +3684,7 @@ export default {
         unknown: 'MusicBrainz does not know the song',
         unlisted: 'MusicBrainz does not have it on its album',
         unheard: 'Not recognized yet, check it by sound first',
-        strange: 'Sound and tags may not match, see the sound check',
+        strange: 'Sound and tags may not match, see "Recognize songs"',
         gone: 'No longer in the library',
         changed: 'Changed since',
       },
@@ -3708,9 +3719,9 @@ export default {
         writeText:
           'Album, album artist, track number and cover are written into the files. Favourites, plays and playlists stay. You can undo it for 30 days.',
         writeYes: 'Move',
-        undo: 'Take back one song? | Take back {n} songs?',
+        undo: 'Undo one song? | Undo {n} songs?',
         undoText: 'The songs get their old tags and covers back.',
-        undoYes: 'Take back',
+        undoYes: 'Undo',
         discard: 'Discard the result?',
         discardText:
           'What is written already stays, and is listed under Tools > Tags & files. Beacon remembers the answers of MusicBrainz for 30 days.',
@@ -3802,16 +3813,16 @@ export default {
         open: 'One album is incomplete | {n} albums are incomplete',
         waiting:
           'Search finished: one match is waiting for you | Search finished: {n} matches are waiting for you',
-        lookUp: 'Look up the album | Look up {n} albums',
+        lookUp: 'Match one album with MusicBrainz | Match {n} albums with MusicBrainz',
         see: 'Look at the album | Look at {n} albums',
         fill: 'Add {what}',
         fillMany: 'Add one tag | Add {n} tags',
         cover: 'Cover',
         edition: 'Choose the edition',
-        byHand: 'Edit by hand',
+        byHand: 'Open album',
       },
       artists: {
-        name: 'Sort artists',
+        name: 'Sort albums anew',
         about:
           'Songs scattered over compilations, singles and several editions move to the album they belong on. Several editions of an album become one. If you like it the way it is, skip this step.',
         running: 'Sorting songs',
@@ -3860,6 +3871,7 @@ export default {
       found: 'Albums found',
       search: 'Find an album to edit',
       searchHint: 'The search finds every album, also those that lack nothing.',
+      pickHint: 'Tick covers to match only those albums.',
       noHits: 'No album has these words',
       allTidy: 'Nothing is missing here',
       soundsOther: 'Sounds different',

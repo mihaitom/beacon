@@ -933,6 +933,38 @@ func TestAnAnswerDoesNotBringBackWhatWasPutAside(t *testing.T) {
 	e.is("One", Done, "")
 }
 
+func TestWhatWasPutAsideCanComeBack(t *testing.T) {
+	e := newEnv(t)
+	e.album("One", nil)
+	e.album("Two", nil)
+	e.album("Three", nil)
+	e.scan()
+	for i, name := range []string{"One", "Two", "Three"} {
+		e.mb.match[name] = says(fmt.Sprint("r", i), year)
+	}
+	e.search()
+	one, two, three := e.of("One").ID, e.of("Two").ID, e.of("Three").ID
+	if err := e.job.Done(e.ctx, []string{one, two}); err != nil {
+		t.Fatal(err)
+	}
+	// Whoever stopped the run before still gets it searched for.
+	if err := e.job.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	asked := len(e.mb.asked)
+	if err := e.job.Back(e.ctx, []string{one, three}); err != nil {
+		t.Fatal(err)
+	}
+	e.is("One", Waiting, "")
+	e.is("Two", Done, "")
+	e.is("Three", Found, "")
+	e.work()
+	e.is("One", Found, "")
+	if n := len(e.mb.asked) - asked; n != 1 {
+		t.Errorf("asked %d times", n)
+	}
+}
+
 // ── one after the other ─────────────────────────────────────────────────────
 
 func TestWritingComesBeforeSearching(t *testing.T) {

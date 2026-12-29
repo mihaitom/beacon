@@ -57,6 +57,17 @@
         {{ $t('tagging.bulk.openPage') }}
       </v-btn>
       <v-btn
+        v-if="album.state === 'done'"
+        variant="text"
+        rounded="pill"
+        prepend-icon="mdi-undo"
+        class="bulk-details__back"
+        :disabled="busy"
+        @click="$emit('back')"
+      >
+        {{ $t('tagging.bulk.unsettle') }}
+      </v-btn>
+      <v-btn
         v-if="splittable"
         variant="text"
         rounded="pill"
@@ -104,7 +115,7 @@ export default {
     /** Something is being written or sent. */
     busy: { type: Boolean, default: false },
   },
-  emits: { split: () => true },
+  emits: { split: () => true, back: () => true },
   data() {
     return {
       release: null as BulkRelease | null,

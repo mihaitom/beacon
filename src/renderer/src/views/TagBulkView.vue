@@ -123,6 +123,7 @@
             :mode="mode"
             :busy="writing || sending"
             @split="split(album)"
+            @back="unsettle(album)"
           />
         </template>
       </album-worklist>
@@ -388,6 +389,9 @@ export default {
     async settle(albums: BulkAlbum[]): Promise<void> {
       const ids = albums.map(({ id }) => id)
       if (await this.attempt(() => useTagBulkStore().settle(ids))) this.clearTicks()
+    },
+    async unsettle({ id }: BulkAlbum): Promise<void> {
+      await this.attempt(() => useTagBulkStore().unsettle([id]))
     },
     async setHardlinks(on: boolean): Promise<void> {
       await this.attempt(() => useTagBulkStore().setHardlinks(on))

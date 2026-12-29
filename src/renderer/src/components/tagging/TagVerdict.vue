@@ -12,7 +12,7 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import type { ReleaseMatch, TagFile, TrackFit } from '@/services/connect/tagging'
-import { belongs, fitOf, verdictOf, type Verdict } from '@/services/library/tagFit'
+import { belongs, doubtOf, fitOf, verdictOf, type Verdict } from '@/services/library/tagFit'
 
 const ICONS: Record<Verdict, string> = {
   all: 'mdi-check-circle-outline',
@@ -28,6 +28,8 @@ export default {
   props: {
     files: { type: Array as PropType<TagFile[]>, required: true },
     match: { type: Object as PropType<ReleaseMatch>, required: true },
+    /** Songs whose track was chosen by hand. */
+    chosen: { type: Array as PropType<string[]>, default: () => [] },
   },
   data() {
     return { ICONS }
@@ -45,6 +47,9 @@ export default {
     facts(): string {
       const { fits, files, fitting, match } = this
       const count = (wanted: TrackFit) => fits.filter((fit) => fit === wanted).length
+      const otherTitle = files.filter(
+        ({ id }) => !this.chosen.includes(id) && doubtOf(match, id) === 'title',
+      ).length
       const taken = new Set(files.map(({ id }) => match.pairs[id]?.track).filter(Boolean))
       const without = match.tracks.filter(({ id }) => !taken.has(id))
       const there = without.filter(({ id }) => match.there?.[id]).length
@@ -52,6 +57,7 @@ export default {
         n ? this.$t(`tagging.fit.facts.${key}`, { n: this.$n(n) }, n) : ''
       return [
         this.$t('tagging.fit.files', { n: this.$n(fitting), total: this.$n(files.length) }),
+        some('title', otherTitle),
         some('length', count('length')),
         some('other', count('other')),
         some('unsure', count('unsure')),

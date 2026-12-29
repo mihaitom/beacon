@@ -116,7 +116,12 @@
                 class="tag-bench__match"
                 :class="{ 'tag-bench__match--old': !!picking }"
               >
-                <tag-verdict v-slot="{ verdict }" :files="files" :match="match">
+                <tag-verdict
+                  v-slot="{ verdict }"
+                  :files="files"
+                  :match="match"
+                  :chosen="chosenByHand"
+                >
                   <!-- Then the way is to the songs left out (actions). -->
                   <slot v-if="!isSaved" name="verdict" :verdict="verdict" />
                 </tag-verdict>
@@ -127,16 +132,20 @@
                   folds
                   :files="taking"
                   :groups="groups"
+                  :replaces="replaced"
+                  :mode="source.waiting ? '' : onlyMissing ? 'missing' : 'all'"
                   :cover="cover"
                   :cover-state="coverState"
                   :cover-mode="coverMode"
                   @update:cover-mode="coverMode = $event as CoverMode"
+                  @update:mode="setMode($event as BulkMode)"
                 />
                 <tag-compare
                   :files="files"
                   :match="match"
                   :changes="changes"
                   :sounds="sounds"
+                  :chosen="chosenByHand"
                   :hardlinks="hardlinks"
                   :busy="pairing || !!picking"
                   :written="isSaved ? written : []"
@@ -284,6 +293,7 @@ import {
   type TagFile,
   type TagSaveRequest,
 } from '@/services/connect/tagging'
+import type { BulkMode } from '@/services/connect/tagBulk'
 import { soundsKept } from '@/services/library/heardSounds'
 import { songsToHear, songToHear } from '@/services/library/listening'
 import { assignSongs, describeNotAssigned } from '@/services/library/songAssigning'
@@ -382,6 +392,8 @@ export default {
       pairing: false,
       choosing: null as Promise<void> | null,
       unticked: [] as string[],
+      /** Values there are stay, until their tick is set. */
+      onlyMissing: !!this.source.onlyMissing,
       cover: null as ReleaseCover | null,
       coverState: '' as '' | 'loading' | 'failed',
       // An album tagged as the wrong one has the wrong cover as well.
@@ -497,8 +509,17 @@ export default {
     },
     /** With every tick set: an unticked field keeps its line. */
     groups(): GroupSummary[] {
+      return summarizeGroups(this.allChanges)
+    },
+    allChanges(): FileChange[] {
       const all = { ...this.edits, unticked: new Set<string>() }
-      return summarizeGroups(albumChanges(this.taking, all, this.hardlinks, this.knownArtists))
+      return albumChanges(this.taking, all, this.hardlinks, this.knownArtists)
+    },
+    replaced(): string[] {
+      return replacingGroups(this.allChanges)
+    },
+    chosenByHand(): string[] {
+      return Object.keys(this.chosen)
     },
     coverChoice(): CoverChoice | null {
       if (!this.shownMatch || !this.cover || this.coverMode === 'leave') return null
@@ -665,12 +686,19 @@ export default {
      * anew, may have values the others lacked. What was replaced before is
      * so on purpose. */
     keepWhatIsThere(before: readonly string[] = []): void {
-      if (!this.source.onlyMissing) return
+      if (!this.onlyMissing) return
       const now = replacingGroups(this.changes).filter(
         (group) =>
           !before.includes(group) && !(this.source.joins && JOINING_GROUPS.includes(group)),
       )
       if (now.length) this.unticked = [...this.unticked, ...now]
+    },
+    /** Starts the ticks anew. */
+    setMode(mode: BulkMode): void {
+      this.onlyMissing = mode === 'missing'
+      this.unticked = []
+      this.keepWhatIsThere()
+      if (this.coverMode !== 'leave') this.coverMode = this.onlyMissing ? 'missing' : 'replace'
     },
     /** Ticks set by hand stay; only what is now heard to be another song
      * is taken out of them. */

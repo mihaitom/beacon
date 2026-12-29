@@ -13,6 +13,7 @@ import {
   splitBulk,
   stopBulk,
   undoBulk,
+  unsettleBulk,
   writeBulk,
   type BulkAlbum,
   type BulkListen,
@@ -170,6 +171,9 @@ export const useTagBulkStore = defineStore('tagBulk', {
     },
     settle(albums: string[]): Promise<void> {
       return this.change(() => settleBulk(albums))
+    },
+    unsettle(albums: string[]): Promise<void> {
+      return this.change(() => unsettleBulk(albums))
     },
     split(album: string): Promise<void> {
       return this.change(() => splitBulk(album))

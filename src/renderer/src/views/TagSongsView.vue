@@ -3,7 +3,7 @@
     <header class="tag-songs__head">
       <p class="eyebrow-label">{{ $t(all ? 'tools.tabs.tags' : 'tagging.single.title') }}</p>
       <h1 class="page-title">
-        {{ all ? $t('tools.sound.title') : loose ? $t('tagging.bulk.groups.loose') : name }}
+        {{ all ? $t('tools.steps.sound.name') : loose ? $t('tagging.bulk.groups.loose') : name }}
       </h1>
       <p v-if="!all" class="text-body-medium text-medium-emphasis">
         {{ $t('tagging.single.intro') }}

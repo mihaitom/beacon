@@ -2,6 +2,12 @@
   <div class="tidy-step">
     <p class="text-body-medium text-medium-emphasis tidy-step__about">
       {{ $t(`tools.steps.${key}.about`) }}
+      <router-link
+        v-if="key === 'tags' || key === 'artists'"
+        :to="{ name: 'settings', params: { tab: 'tags' } }"
+        class="tidy-step__link"
+        >{{ $t('tools.preferences') }}</router-link
+      >
     </p>
     <dl v-if="figures.length" class="tidy-step__figures">
       <div v-for="figure in figures" :key="figure.key" class="tidy-step__figure">
@@ -415,7 +421,11 @@ export default {
           const byHand = open
             ? [{ label: count('tags.see', open), act: () => this.$emit('wall') }]
             : []
-          return this.bulk || !supported ? [...byHand, ...lookUp] : lookUp
+          // Those without a match, and loose songs, are only there.
+          const results = this.bulk?.albums.length
+            ? [{ label: this.$t('tagging.bulk.show'), to: this.results }]
+            : []
+          return this.bulk || !supported ? [...byHand, ...results, ...lookUp] : lookUp
         }
         case 'artists': {
           // One artist's is behind the button on their page as well.
@@ -652,6 +662,10 @@ export default {
 
 .tidy-step__about {
   max-width: 80ch;
+}
+
+.tidy-step__link {
+  color: rgb(var(--v-theme-primary));
 }
 
 .tidy-step__figures {

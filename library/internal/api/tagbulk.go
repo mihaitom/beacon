@@ -114,9 +114,14 @@ func (s *Server) bulkUndo(r *http.Request, _ *caller) (any, error) {
 func (s *Server) bulkDone(r *http.Request, _ *caller) (any, error) {
 	var req struct {
 		Albums []string `json:"albums"`
+		// Back takes that back.
+		Back bool `json:"back"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
+	}
+	if req.Back {
+		return s.bulkAnswer(r, "", s.bulk.Back(r.Context(), req.Albums))
 	}
 	return s.bulkAnswer(r, "", s.bulk.Done(r.Context(), req.Albums))
 }

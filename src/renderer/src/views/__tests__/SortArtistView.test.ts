@@ -144,6 +144,7 @@ beforeEach(() => {
       { path: '/tools/tags/sort', name: 'sort-artist', component: page },
       { path: '/tools/tags/artists', name: 'sort-artists', component: page },
       { path: '/tools/:tool?', name: 'tools', component: page },
+      { path: '/settings/:tab?', name: 'settings', component: page },
     ],
   })
 })
@@ -306,8 +307,16 @@ describe('SortArtistView', () => {
     })
   })
 
+  it('has the options folded beside a result, until somebody wants to change them', async () => {
+    await show(sortRun([song('Crazy')]))
+    expect(wrapper.find('[role="radio"]').exists()).toBe(false)
+    await click(t('tools.sort.change'))
+    expect(wrapper.find('[role="radio"]').exists()).toBe(true)
+  })
+
   it('puts everything together anew when told to', async () => {
     await show(sortRun([song('Crazy')]))
+    await click(t('tools.sort.change'))
     await wrapper
       .find(`[role="radio"][aria-label="${t('tools.sort.hows.fresh')}"]`)
       .trigger('click')
@@ -316,6 +325,7 @@ describe('SortArtistView', () => {
 
   it('takes no other way while something is on its way', async () => {
     await show(sortRun([song('Crazy')]))
+    await click(t('tools.sort.change'))
     calls.setOptions.mockReturnValueOnce(new Promise(() => {}))
     const way = (key: string) =>
       wrapper.find(`[role="radio"][aria-label="${t(`tools.sort.hows.${key}`)}"]`)
@@ -331,6 +341,7 @@ describe('SortArtistView', () => {
         options: { compilations: '', whole: false, fresh: true, alone: '' },
       }),
     )
+    await click(t('tools.sort.change'))
     await wrapper.find(`[role="radio"][aria-label="${t('tools.sort.hows.join')}"]`).trigger('click')
     expect(calls.setOptions).toHaveBeenCalledWith(
       expect.objectContaining({ join: true, fresh: false }),

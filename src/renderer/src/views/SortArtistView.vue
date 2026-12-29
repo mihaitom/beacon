@@ -17,6 +17,11 @@
       <h1 class="page-title">{{ shownName }}</h1>
       <p class="text-body-medium text-medium-emphasis sort-artist__intro">
         {{ $t('tools.sort.intro') }}
+        <router-link
+          :to="{ name: 'settings', params: { tab: 'tags' } }"
+          class="sort-artist__link"
+          >{{ $t('tools.preferences') }}</router-link
+        >
       </p>
     </header>
 
@@ -37,7 +42,21 @@
       :title="$t('tools.sort.none')"
     />
     <template v-else>
-      <section v-if="!(run && writing)" class="beacon-panel sort-artist__options">
+      <!-- Once there is a result, that comes first. -->
+      <section v-if="foldsOptions" class="beacon-panel sort-artist__chosen">
+        <h2 class="eyebrow-label">{{ $t('tools.sort.options') }}</h2>
+        <strong class="text-body-large">{{ $t(`tools.sort.hows.${how}`) }}</strong>
+        <v-btn
+          variant="tonal"
+          rounded="pill"
+          size="small"
+          prepend-icon="mdi-tune-variant"
+          @click="changing = true"
+        >
+          {{ $t('tools.sort.change') }}
+        </v-btn>
+      </section>
+      <section v-else-if="!(run && writing)" class="beacon-panel sort-artist__options">
         <h2 class="eyebrow-label panel-title">{{ $t('tools.sort.options') }}</h2>
         <sort-how
           :way="how"
@@ -478,6 +497,8 @@ export default {
     return {
       draft: { ...DEFAULTS },
       adjusting: false,
+      /** The options are opened again beside a result. */
+      changing: false,
       /** What the settings say about compilations, '' until that is known. */
       usual: '' as SortRun['compilations'],
       /** Best-ofs have their own place in the settings. */
@@ -539,6 +560,9 @@ export default {
     },
     options(): SortOptions {
       return this.run?.options ?? this.draft
+    },
+    foldsOptions(): boolean {
+      return this.placed && this.run?.state === 'ready' && !this.changing
     },
     way(): SortRun['compilations'] {
       return this.options.compilations || this.run?.compilations || this.usual
@@ -734,6 +758,7 @@ export default {
   watch: {
     artistId(): void {
       this.draft = { ...DEFAULTS }
+      this.changing = false
       this.hardlinks = false
       this.picked = null
       this.failure = ''
@@ -952,6 +977,17 @@ export default {
 
 .sort-artist__option {
   gap: 8px;
+}
+
+.sort-artist__chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.sort-artist__link {
+  color: rgb(var(--v-theme-primary));
 }
 
 .sort-artist__name {

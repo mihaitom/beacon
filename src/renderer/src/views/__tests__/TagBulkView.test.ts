@@ -35,6 +35,7 @@ let router: Router
 const calls = {
   write: vi.fn(),
   settle: vi.fn(),
+  unsettle: vi.fn(),
   split: vi.fn(),
   undo: vi.fn(),
   discard: vi.fn(),
@@ -202,6 +203,16 @@ describe('writing', () => {
     await tick('Album a')
     await click(t('tagging.bulk.settle'))
     expect(calls.settle).toHaveBeenCalledWith(['a'])
+  })
+
+  it('has a way back for those put aside, but not for those written', async () => {
+    await show([bulkAlbum('a', { state: 'done' }), bulkAlbum('b', { state: 'written' })])
+    await open('written')
+    await expand(rows().findIndex((row) => row.text().includes('Album b')))
+    expect(find(t('tagging.bulk.unsettle'))).toBeUndefined()
+    await expand(rows().findIndex((row) => row.text().includes('Album a')))
+    await click(t('tagging.bulk.unsettle'))
+    expect(calls.unsettle).toHaveBeenCalledWith(['a'])
   })
 
   it('says why one failed, and tries those again that can be', async () => {

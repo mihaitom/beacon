@@ -17,9 +17,9 @@ Under Tools > Tags & files, five steps lead you through it, in the order in whic
 Then the steps:
 
 1. **Recognize songs.** AcoustID listens to everything. It writes nothing, and the searches afterwards use what it heard. Correct the songs that really are other ones.
-2. **Complete tags.** Look the albums up together, a few first. Stay with "Only fill in what is missing" if your tags are mostly fine. "Match everything" also replaces what you have, so use it where the tags are a mess.
+2. **Complete tags.** Match the albums with MusicBrainz together, a few first. Stay with "Only fill in what is missing" if your tags are mostly fine. "Match everything" also replaces what you have, so use it where the tags are a mess.
    Go through "Needs a look" by hand: compare lengths, and listen where you are not sure.
-3. **Sort artists.** For songs scattered over compilations and singles, and for albums that are there in several editions. You can sort many artists at once. Skip it if you like it the way it is.
+3. **Sort albums anew.** For songs scattered over compilations and singles, and for albums that are there in several editions. You can sort many artists at once. Skip it if you like it the way it is.
 4. **Remove duplicates.** Songs that are there twice get in the way of renaming.
 5. **Rename files.** The folders are named after the tags, so doing it earlier means doing it twice.
 
@@ -158,7 +158,7 @@ This works for "Various Artists" too. With thousands of songs, looking them up t
 
 ## Can I sort many artists at once?
 
-Yes, under Tools > Tags & files > Sort artists. The list has everyone with songs on many albums, and everyone with **an album there twice**: the same album in two editions, often with a single song in one of them. When files are renamed, only one of the two gets the folder, so it pays to join them first.
+Yes, under Tools > Tags & files > Sort albums anew. The list has everyone with songs on many albums, and everyone with **an album there twice**: the same album in two editions, often with a single song in one of them. When files are renamed, only one of the two gets the folder, so it pays to join them first.
 
 1. Choose how to sort. **Join albums** moves the least: editions of the same album become one, and everything else stays. **Put everything together anew** places every song of these artists anew.
 2. Tick the artists you want, or none for all that are shown.

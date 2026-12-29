@@ -18,16 +18,8 @@
       >
         <!-- Only with more than one background to step through - with a
          - single image the button would do nothing. -->
-        <template v-if="canCycleBackground || sortableId" #controls>
+        <template v-if="canCycleBackground" #controls>
           <v-btn
-            v-if="sortableId"
-            icon="mdi-folder-music-outline"
-            variant="text"
-            :title="$t('tools.sort.button')"
-            :to="{ name: 'sort-artist', query: { artist: sortableId, name: artist.name } }"
-          />
-          <v-btn
-            v-if="canCycleBackground"
             icon="mdi-wallpaper"
             variant="text"
             :title="$t('nowPlaying.nextBackground')"
@@ -70,6 +62,15 @@
               @take-in="download"
               @save="saveFiles"
             />
+            <v-btn
+              v-if="sortableId"
+              variant="tonal"
+              rounded="pill"
+              prepend-icon="mdi-folder-music-outline"
+              :to="{ name: 'sort-artist', query: { artist: sortableId, name: artist.name } }"
+            >
+              {{ $t('tools.sort.button') }}
+            </v-btn>
           </div>
         </template>
       </detail-hero>

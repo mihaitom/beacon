@@ -1,7 +1,7 @@
 // Whether files are an edition, and which of them it is written into.
 import { describe, expect, it } from 'vitest'
 import type { ReleaseMatch, TagFile, TrackFit } from '@/services/connect/tagging'
-import { heardAs, leftOutAtFirst, verdictOf } from '../tagFit'
+import { doubtOf, heardAs, leftOutAtFirst, verdictOf } from '../tagFit'
 
 function albumOf(...fits: TrackFit[]): [ReleaseMatch, TagFile[]] {
   const pairs = Object.fromEntries(fits.map((fit, i) => [`s${i}`, { track: `t${i}`, fit }]))
@@ -19,6 +19,21 @@ describe('verdictOf', () => {
     [0, 2, 'doubtful'],
   ])('%i of %i', (fits, files, verdict) => {
     expect(verdictOf(fits, files)).toBe(verdict)
+  })
+})
+
+describe('doubtOf', () => {
+  it.each([
+    [{ notes: ['number', 'title'] }, 'title'],
+    [{ notes: ['number'] }, 'number'],
+    [{ notes: [], confidence: 'check' }, 'unclear'],
+    [{ notes: [] }, ''],
+    [{ notes: ['title'], fit: 'length' }, ''],
+    [{ notes: ['title'], heard: true }, ''],
+    [{ notes: ['title'], heard: true, stray: true }, 'title'],
+  ])('%j', (pair, doubt) => {
+    const match = { pairs: { a: { track: 't', fit: 'fits', confidence: 'high', ...pair } } }
+    expect(doubtOf(match as unknown as ReleaseMatch, 'a')).toBe(doubt)
   })
 })
 

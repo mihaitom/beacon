@@ -637,6 +637,9 @@ export default {
     written: 'Gespeichert',
     fewerSongs: 'Weniger zeigen',
     whatChanges: 'Was sich ändert',
+    artistPerSong: 'Künstler je Song bearbeiten',
+    fillsIn: 'Ergänzt: {fields}',
+    replaces: 'Ersetzt: {fields}',
     noChanges: 'Hier ändert sich nichts.',
     inSongs: 'in einem Song | in {n} Songs',
     removed: 'Entfernt',
@@ -672,7 +675,7 @@ export default {
     failed: 'Das hat nicht geklappt: {error}',
     bulk: {
       title: 'Abgleich mit MusicBrainz',
-      search: 'Tags für ein Album suchen | Tags für {n} Alben suchen',
+      search: 'Ein Album mit MusicBrainz abgleichen | {n} Alben mit MusicBrainz abgleichen',
       untick: 'Auswahl aufheben',
       show: 'Treffer ansehen',
       back: 'Zurück zum Abgleich',
@@ -729,7 +732,8 @@ export default {
         searching: 'Beacon sucht sie der Reihe nach.',
         unchanged: 'Diese Alben haben schon alles.',
         none: 'MusicBrainz kennt sie nicht. Öffne ein Album, um anders zu suchen oder es von Hand zu bearbeiten.',
-        written: 'Einzeln rückgängig machen kannst du sie im Verlauf.',
+        written:
+          'Geschriebenes kannst du im Verlauf einzeln rückgängig machen. Ein Album, das du als erledigt markiert hast, kannst du hier anklicken und wieder vorlegen.',
       },
       parts: '{songs} aus {n} Alben',
       split: 'Trennen',
@@ -747,14 +751,15 @@ export default {
       areIncomplete: 'Bei einem Album fehlen Songs. | Bei {n} Alben fehlen Songs.',
       writePicked: 'Ausgewählte übernehmen',
       retry: 'Ein Album noch einmal versuchen | {n} Alben noch einmal versuchen',
-      settle: 'Weglegen',
+      settle: 'Als erledigt markieren',
+      unsettle: 'Wieder vorlegen',
       willWrite: 'Ein Song wird geändert. | {n} Songs werden geändert.',
       will: {
         missing: 'Nur leere Felder werden gefüllt, vorhandene Werte bleiben.',
         all: 'Auch vorhandene Werte werden durch die von MusicBrainz ersetzt.',
         join: 'Ausnahme ist, was Teile zu einem Album macht: Das wird bei allen ihren Songs gleich.',
       },
-      takesBack: 'Ein Album wird zurückgenommen. | {n} Alben werden zurückgenommen.',
+      takesBack: 'Ein Album wird rückgängig gemacht. | {n} Alben werden rückgängig gemacht.',
       unreachable:
         'Der Musikordner ist nicht erreichbar. Beacon macht weiter, sobald er wieder da ist.',
       canUndo: 'Du kannst das 30 Tage lang rückgängig machen.',
@@ -790,7 +795,7 @@ export default {
         text: 'Die alten Tags kommen zurück. Was du seitdem geändert hast, bleibt.',
       },
       discard: {
-        button: 'Verwerfen',
+        button: 'Ergebnisse verwerfen',
         title: 'Abgleich verwerfen?',
         text: 'Die Ergebnisse verschwinden. Geschriebene Tags bleiben, wie sie sind.',
       },
@@ -803,7 +808,7 @@ export default {
         'Über Künstler und Titel gefunden, es kann also zu einer anderen Ausgabe gehören.',
       against: 'Was dagegen spricht',
       changes: 'Würde sich ändern: {fields}',
-      openPage: 'Album prüfen',
+      openPage: 'Album öffnen',
       moreReasons: 'ein weiterer Grund | {n} weitere Gründe',
       looseNone: 'Keine losen Songs mehr',
     },
@@ -909,8 +914,7 @@ export default {
       field: 'Ein Wert lässt sich in diesem Dateiformat nicht speichern.',
       check:
         'Eine Prüfkopie ist nicht wie geplant ausgefallen, deshalb blieb das Original unangetastet.',
-      cover_gone:
-        'Das Cover ist nicht mehr verfügbar. Bitte wähle die Veröffentlichung noch einmal aus.',
+      cover_gone: 'Das Cover ist nicht mehr verfügbar. Bitte wähle die Ausgabe noch einmal aus.',
       read_only: 'Die Bibliothek ist nur lesbar eingebunden.',
       hardlinked: 'Eine Datei hat einen zweiten Namen (Hardlink).',
       unsupported: 'Beacon kann die Tags einer Datei nicht schreiben.',
@@ -919,7 +923,7 @@ export default {
         'Alle Werte haben sich seitdem geändert, es gibt nichts mehr rückgängig zu machen.',
       not_admin: 'Nur ein Administrator kann Tags ändern.',
       not_found: 'Das gibt es in der Bibliothek nicht mehr.',
-      release_not_found: 'MusicBrainz kennt diese Veröffentlichung nicht.',
+      release_not_found: 'MusicBrainz kennt diese Ausgabe nicht.',
       musicbrainz_unreachable:
         'MusicBrainz ist nicht erreichbar. Bitte gleich noch einmal versuchen.',
       shop_unreachable:
@@ -937,11 +941,11 @@ export default {
     },
     match: {
       title: 'Mit MusicBrainz abgleichen',
-      link: 'Link zu einer Veröffentlichung auf MusicBrainz',
-      linkWrong: 'Das ist kein Link zu einer Veröffentlichung.',
+      link: 'Link zu einer Ausgabe auf MusicBrainz',
+      linkWrong: 'Das ist kein Link zu einer Ausgabe.',
       search: 'Suchen',
       searching: 'MusicBrainz wird durchsucht...',
-      none: 'Nichts gefunden. Versuch es mit anderen Begriffen oder füge den Link zur Veröffentlichung ein.',
+      none: 'Nichts gefunden. Versuch es mit anderen Begriffen oder füge den Link zur Ausgabe ein.',
       listen: 'Am Klang erkennen',
       listeningHint:
         'AcoustID erkennt die Songs an ihrem Klang. Bei einem großen Album dauert das etwas.',
@@ -951,7 +955,7 @@ export default {
       which: 'Welche Ausgabe?',
       completes: 'Ergänzt dein Album ({n} von {total} Songs da)',
       there: 'Schon in der Bibliothek ({n} von {total} Songs)',
-      otherTerms: 'Anders suchen',
+      otherTerms: 'Anders suchen oder Link einfügen',
     },
     acoustid: {
       intro:
@@ -1069,6 +1073,7 @@ export default {
       facts: {
         there: 'einer schon im Album | {n} schon im Album',
         length: 'einer mit anderer Länge | {n} mit anderer Länge',
+        title: 'einer mit anderem Titel | {n} mit anderen Titeln',
         other: 'einer klingt nach einem anderen Song | {n} klingen nach anderen Songs',
         unsure: 'einer unklar | {n} unklar',
         double: 'einer doppelt | {n} doppelt',
@@ -1079,6 +1084,9 @@ export default {
       say: {
         there: 'Schon im Album',
         fits: 'Passt',
+        unclear: 'Passt, aber nicht eindeutig',
+        number: 'Passt, andere Nummer',
+        title: 'Länge passt, Titel nicht',
         other: 'Anderer Song',
         unsure: 'Unklar',
         double: 'Doppelt',
@@ -1115,7 +1123,7 @@ export default {
       replaced: 'Geändert',
       loading: 'Cover wird geladen...',
       failed: 'Das Cover ließ sich nicht laden.',
-      none: 'Zu dieser Veröffentlichung wurde kein Cover gefunden.',
+      none: 'Zu dieser Ausgabe wurde kein Cover gefunden.',
       source: 'Quelle: {source}',
       otherEdition:
         'Über Künstler und Titel gefunden, es kann also zu einer anderen Ausgabe gehören. Schau es dir vor dem Speichern an.',
@@ -1157,7 +1165,7 @@ export default {
       releasestatus: 'Status',
       mb_recording: 'MusicBrainz-ID der Aufnahme',
       mb_releasetrack: 'MusicBrainz-ID des Titels',
-      mb_release: 'MusicBrainz-ID der Veröffentlichung',
+      mb_release: 'MusicBrainz-ID der Ausgabe',
       mb_releasegroup: 'MusicBrainz-ID der Veröffentlichungsgruppe',
       mb_artist: 'MusicBrainz-IDs der Künstler',
       mb_albumartist: 'MusicBrainz-IDs der Albumkünstler',
@@ -3540,6 +3548,7 @@ export default {
           'Eine Datei ließ sich nicht zurückverschieben; nichts hat sich geändert. Das Log sagt, warum.',
       },
     },
+    preferences: 'Bevorzugte Ausgaben einstellen',
     sort: {
       button: 'Alben neu sortieren',
       intro:
@@ -3563,7 +3572,7 @@ export default {
       rival: 'Bleibt auf {album}. Den Platz bekommt der Song von {other}',
       moveAll: 'Alle {n} verschieben',
       artists: {
-        title: 'Künstler sortieren',
+        title: 'Alben neu sortieren',
         intro:
           'Diese Künstler haben Songs auf vielen Alben oder ein Album in mehreren Ausgaben. Du siehst erst, was sich ändert, und bestätigst es dann.',
         groups: {
@@ -3619,6 +3628,7 @@ export default {
       ruleWhole: 'Alben, die mindestens zur Hälfte da sind, bleiben zusammen.',
       ruleAlone: 'Songs, die es nur auf Compilations gibt, kommen in "{name}".',
       adjust: 'Anpassen',
+      change: 'Ändern',
       alone: 'Übrige Songs in ein eigenes Album',
       aloneHint:
         'Manche Songs gibt es nur auf Compilations. Sie kommen sonst auf so wenige wie möglich. Das eigene Album gibt es nicht wirklich, und der Name der Compilation fällt weg.',
@@ -3645,7 +3655,7 @@ export default {
       writing: '{done} von {n} Songs geschrieben',
       writingTakes:
         'Für jedes Album werden erst die Angaben von MusicBrainz und das Cover geladen. Das dauert länger als das Schreiben selbst, meist einige Sekunden je Album.',
-      undoing: '{done} von {n} Songs zurückgenommen',
+      undoing: '{done} von {n} Songs rückgängig gemacht',
       waiting: 'Es kam keine Antwort, meist ist MusicBrainz überlastet. Es geht von selbst weiter.',
       leave: 'Du kannst die Seite verlassen, den Fortschritt siehst du oben rechts.',
       resume: 'Fortsetzen',
@@ -3690,14 +3700,14 @@ export default {
       },
       tracks: '{n} von {of} Songs da',
       openAlbum: 'Album öffnen',
-      openCheck: 'Klangprüfung öffnen',
+      openCheck: '„Songs erkennen“ öffnen',
       noBetter: 'Ein besseres Album gibt es für ihn nicht.',
       fits: {
         listed: 'Richtig: Laut MusicBrainz ist der Song auf diesem Album.',
         compilation: 'Der Song ist darauf, aber es ist eine Compilation.',
         other_length: 'Der Song ist auf diesem Album, dort aber {length} lang. Deiner hat {yours}.',
         unlisted: 'Laut MusicBrainz ist der Song nicht auf diesem Album.',
-        no_album: 'Die Tags sagen nicht, welche Veröffentlichung das ist.',
+        no_album: 'Die Tags sagen nicht, welche Ausgabe das ist.',
         unknown: 'MusicBrainz kennt den Song nicht.',
       },
       differs: {
@@ -3710,7 +3720,7 @@ export default {
       toDuplicates: 'Zu den Duplikaten',
       sum: 'Ein Song von {of} zieht um | {n} Songs von {of} ziehen um',
       nothing: 'Kein Song zieht um',
-      discard: 'Verwerfen',
+      discard: 'Ergebnis verwerfen',
       finish: 'Fertig',
       again: 'Einen geänderten Song neu nachschlagen | {n} geänderte Songs neu nachschlagen',
       undo: 'Alles rückgängig machen',
@@ -3740,7 +3750,7 @@ export default {
         unknown: 'MusicBrainz kennt den Song nicht',
         unlisted: 'Laut MusicBrainz nicht auf seinem Album',
         unheard: 'Noch nicht erkannt, erst am Klang prüfen',
-        strange: 'Klang und Tags passen vielleicht nicht zusammen, siehe Klangprüfung',
+        strange: 'Klang und Tags passen vielleicht nicht zusammen, siehe „Songs erkennen“',
         gone: 'Nicht mehr in der Bibliothek',
         changed: 'Seitdem geändert',
       },
@@ -3775,9 +3785,9 @@ export default {
         writeText:
           'Album, Albumkünstler, Tracknummer und Cover werden in die Dateien geschrieben. Favoriten, Wiedergaben und Playlists bleiben. Du kannst es 30 Tage lang rückgängig machen.',
         writeYes: 'Verschieben',
-        undo: 'Einen Song zurücknehmen? | {n} Songs zurücknehmen?',
+        undo: 'Einen Song rückgängig machen? | {n} Songs rückgängig machen?',
         undoText: 'Die Songs bekommen ihre alten Tags und Cover zurück.',
-        undoYes: 'Zurücknehmen',
+        undoYes: 'Rückgängig machen',
         discard: 'Ergebnis verwerfen?',
         discardText:
           'Was schon geschrieben ist, bleibt und steht unter Werkzeuge > Tags & Dateien. Die Antworten von MusicBrainz merkt sich Beacon 30 Tage lang.',
@@ -3870,16 +3880,16 @@ export default {
         open: 'Ein Album ist unvollständig | {n} Alben sind unvollständig',
         waiting:
           'Fertig gesucht: Ein Treffer wartet auf dich | Fertig gesucht: {n} Treffer warten auf dich',
-        lookUp: 'Album nachschlagen | {n} Alben nachschlagen',
+        lookUp: 'Ein Album mit MusicBrainz abgleichen | {n} Alben mit MusicBrainz abgleichen',
         see: 'Album ansehen | {n} Alben ansehen',
         fill: '{what} ergänzen',
         fillMany: 'Eine Angabe ergänzen | {n} Angaben ergänzen',
         cover: 'Cover',
         edition: 'Ausgabe wählen',
-        byHand: 'Von Hand bearbeiten',
+        byHand: 'Album öffnen',
       },
       artists: {
-        name: 'Künstler sortieren',
+        name: 'Alben neu sortieren',
         about:
           'Songs, die über Sampler, Singles und mehrere Ausgaben verstreut sind, kommen auf das Album, zu dem sie gehören. Doppelte Ausgaben eines Albums werden zu einem. Wer das alles so mag, lässt den Schritt aus.',
         running: 'Songs werden sortiert',
@@ -3928,6 +3938,7 @@ export default {
       found: 'Gefundene Alben',
       search: 'Album zum Bearbeiten suchen',
       searchHint: 'Die Suche findet jedes Album, auch wenn ihm nichts fehlt.',
+      pickHint: 'Mit den Häkchen auf den Covern gleichst du nur einzelne Alben ab.',
       noHits: 'Kein Album mit diesen Wörtern',
       allTidy: 'Hier fehlt nichts',
       soundsOther: 'Klingt anders',

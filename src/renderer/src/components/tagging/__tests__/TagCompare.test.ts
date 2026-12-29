@@ -103,6 +103,24 @@ describe('TagCompare', () => {
     expect(verdict.text()).toContain(t('tagging.fit.facts.missing', { n: 1 }, 1))
   })
 
+  it('says what is doubtful about a song that is as long as its track', async () => {
+    const files = [fileOf('a.mp3'), fileOf('b.mp3')]
+    const match = matchOf(2, { 'a.mp3': ['t1', 'fits'], 'b.mp3': ['t2', 'fits'] })
+    match.pairs['a.mp3']!.notes = ['title']
+    const wrapper = mountIt(files, match)
+    expect(rowsOf(wrapper)[0]).toContain(t('tagging.fit.say.title'))
+    expect(rowsOf(wrapper)[1]).toContain(t('tagging.fit.say.fits'))
+    const verdict = mount(TagVerdict, { props: { files, match }, global: { plugins: [i18n] } })
+    const fact = t('tagging.fit.facts.title', { n: 1 }, 1)
+    expect(verdict.text()).toContain(fact)
+
+    // Whoever chose the track has seen its title.
+    await wrapper.setProps({ chosen: ['a.mp3'] })
+    expect(rowsOf(wrapper)[0]).toContain(t('tagging.fit.say.fits'))
+    await verdict.setProps({ chosen: ['a.mp3'] })
+    expect(verdict.text()).not.toContain(fact)
+  })
+
   it('offers no tick for a song nothing would be written into', async () => {
     const files = [fileOf('a.mp3'), fileOf('b.mp3')]
     const wrapper = mountIt(files, matchOf(1, { 'a.mp3': ['t1', 'fits'], 'b.mp3': [null, 'none'] }))

@@ -75,7 +75,9 @@ async function openMatch(width: number): Promise<void> {
       artist: 'Band',
       length: 200,
     })),
-    pairs: Object.fromEntries(files.map(({ id }) => [id, { track: `t${id}`, fit: 'fits' }])),
+    pairs: Object.fromEntries(
+      files.map(({ id }) => [id, { track: `t${id}`, fit: 'fits', notes: [] }]),
+    ),
     fields: Object.fromEntries(files.map(({ id }) => [id, Object.fromEntries(fields)])),
   } as unknown as ReleaseMatch
   Object.assign(wrapper.vm, { match })

@@ -51,6 +51,31 @@ describe('TagAlbumForm', () => {
     expect(wrapper.emitted('menu')![0]![1]).toMatchObject({ id: 'a' })
   })
 
+  it('has the artist of each song where they differ, else once asked for', async () => {
+    const wrapper = mountIt()
+    const artists = () =>
+      wrapper.findAll(`input[aria-label^="${i18n.global.t('tagging.fields.artist')}: "]`)
+    expect(artists()).toHaveLength(0)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === i18n.global.t('tagging.artistPerSong'))!
+      .trigger('click')
+    expect(artists()).toHaveLength(2)
+    await artists()[0]!.setValue('Guest')
+    expect(wrapper.emitted('update:songs')!.at(-1)![0]).toMatchObject({ a: { artist: ['Guest'] } })
+
+    const own = mountIt()
+    await own.setProps({
+      files: [
+        file('a', { artist: ['One'], albumartist: ['Various Artists'] }),
+        file('b', { artist: ['Two'], albumartist: ['Various Artists'] }),
+      ],
+    })
+    expect(
+      own.findAll('input[aria-label^="' + i18n.global.t('tagging.fields.artist') + ': "]'),
+    ).toHaveLength(2)
+  })
+
   it('sets a differing value for all songs, and takes it back when emptied', async () => {
     const wrapper = mountIt()
     const input = field(wrapper, 'date').find('input')

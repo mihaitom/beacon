@@ -918,6 +918,24 @@ func (j *Job) Done(ctx context.Context, ids []string) error {
 	return err
 }
 
+// Back puts albums that were put aside in line again. They are searched for
+// anew, as they may have been changed on their own page.
+func (j *Job) Back(ctx context.Context, ids []string) error {
+	chosen := set(ids)
+	j.changing.Lock()
+	defer j.changing.Unlock()
+	n, err := j.change(ctx, func(a *album) *album {
+		if a.State != Done || !chosen[a.ID] {
+			return nil
+		}
+		return a.anew()
+	})
+	if n == 0 || err != nil {
+		return err
+	}
+	return j.setSearching(ctx, true)
+}
+
 // Release is the release found for an album, null without one.
 func (j *Job) Release(ctx context.Context, id string) (json.RawMessage, error) {
 	f, err := j.found(ctx, id)

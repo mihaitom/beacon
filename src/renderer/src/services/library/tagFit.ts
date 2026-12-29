@@ -20,6 +20,17 @@ export function fitOf(match: ReleaseMatch, file: string): TrackFit {
   return pair?.fit ?? (pair?.track ? 'fits' : 'none')
 }
 
+/** What makes a file doubtful although it is as long as its track: another
+ * title or number, or a second track that would do. '' for none, or where
+ * AcoustID hears the very song. */
+export function doubtOf(match: ReleaseMatch, file: string): '' | 'title' | 'number' | 'unclear' {
+  const pair = match.pairs[file]
+  if (!pair || fitOf(match, file) !== 'fits' || (pair.heard && !pair.stray)) return ''
+  if (pair.notes.includes('title')) return 'title'
+  if (pair.notes.includes('number')) return 'number'
+  return pair.confidence === 'check' ? 'unclear' : ''
+}
+
 /** Belongs on the edition: a second file of a song does too. */
 export function belongs(fit: TrackFit): boolean {
   return fit === 'fits' || fit === 'double'

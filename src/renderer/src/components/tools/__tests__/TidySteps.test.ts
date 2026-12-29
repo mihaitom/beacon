@@ -237,6 +237,15 @@ it('says that matches are waiting, and leads to them rather than to a new search
   expect(wrapper.emitted('search')).toHaveLength(1)
 })
 
+it('still leads to results without a match to take over', async () => {
+  const bulk = useTagBulkStore()
+  bulk.supported = true
+  bulk.run = bulkRun([bulkAlbum('1', { state: 'none' })])
+  await show(tidySteps({ sound: { open: 0 }, tags: { open: 5 } }))
+  expect(opened()).toContain(s('tags.name'))
+  expect(button(t('tagging.bulk.show'))!.attributes('href')).toBe('/results')
+})
+
 it('leaves something as it is, and brings it back', async () => {
   const finds = [
     {

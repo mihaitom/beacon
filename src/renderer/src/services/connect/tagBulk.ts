@@ -146,6 +146,8 @@ export const undoBulk = () => post('undo')
 /** The parts are albums of their own again, for as long as the run is. */
 export const splitBulk = (album: string) => post('split', { album })
 export const settleBulk = (albums: string[]) => post('done', { albums })
+/** Those settled are searched for anew. */
+export const unsettleBulk = (albums: string[]) => post('done', { albums, back: true })
 
 export async function discardBulk(): Promise<void> {
   await fetchConnect(PATH, { method: 'DELETE' })
