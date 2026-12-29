@@ -1,3 +1,4 @@
+import { availableParallelism } from 'os';
 import { resolve } from 'path';
 import { defineConfig } from 'vitest/config';
 import vue from '@vitejs/plugin-vue';
@@ -21,6 +22,10 @@ export default defineConfig({
     },
     plugins: [vue(), milkdropPresets()],
     test: {
+        // The Milkdrop tests draw on the CPU: with a browser on every core of a
+        // 16-core machine, others ran out of time while they did. Six take no
+        // longer.
+        maxWorkers: Math.min(6, Math.max(1, availableParallelism() - 1)),
         include: ['src/renderer/src/**/__tests__/**/*.browser.test.ts'],
         browser: {
             enabled: true,
