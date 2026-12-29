@@ -293,6 +293,14 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
+  // The preload hands window.api to whatever page is in this window, so no
+  // other page may get in: a dropped file, or a link without a new window.
+  // Loading the app itself again has to work.
+  mainWindow.webContents.on('will-navigate', (event) => {
+    const page = (url: string) => url.replace(/[?#].*$/, '')
+    if (page(event.url) !== page(mainWindow.webContents.getURL())) event.preventDefault()
+  })
+
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {

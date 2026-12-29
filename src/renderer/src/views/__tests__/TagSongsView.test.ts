@@ -122,6 +122,7 @@ async function open(query = '', all = false, loose = false): Promise<void> {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<p />' } },
+      { path: '/tools/:tool?', name: 'tools', component: { template: '<p />' } },
       { path: '/tools/albums/:id', name: 'tag-album', component: { template: '<p />' } },
       { path: '/tools/albums/:id/songs', name: 'tag-songs', component: TagSongsView },
     ],
@@ -514,6 +515,8 @@ describe('TagSongsView', () => {
       'a',
       'b',
     ])
+    // They may be one song twice after all.
+    expect(wrapper.find('a[href="/tools/duplicates"]').exists()).toBe(true)
     await show(0)
     expect(detail().text()).toContain(t('tools.sound.rival.theirs'))
     expect(detail().text()).toContain('F/x.mp3')

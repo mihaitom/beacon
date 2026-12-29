@@ -22,7 +22,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import allowed_servers, login_access, media_gate, media_login
+from core import allowed_servers, login_access, login_tries, media_gate, media_login
 from core.auth import require_token
 from media.jellyfin import (
     authenticate_by_name,
@@ -83,11 +83,19 @@ class JellyfinLoginRequest(_ServerRequest):
 
 
 @router.post("/jellyfin/login")
-async def jellyfin_login(req: JellyfinLoginRequest):
+async def jellyfin_login(
+    req: JellyfinLoginRequest, client: str = Depends(login_tries.client_address)
+):
     access, key = await _entered_access(req, req.username, req.password)
     try:
         result = await asyncio.to_thread(
-            authenticate_by_name, _address(req.url, access), req.username, req.password
+            login_tries.guarded,
+            lambda: authenticate_by_name(_address(req.url, access), req.username, req.password),
+            client,
+            "jellyfin",
+            req.url,
+            req.username,
+            req.password,
         )
     except Exception as e:
         logger.warning(f"[jellyfin-login] {req.url} failed: {e}")

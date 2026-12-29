@@ -144,11 +144,11 @@ async def test_config_uses_the_newer_calls_result_even_if_its_ping_resolves_firs
 
     with patch.object(SubsonicClient, "ping", new=_ping):
         old_req = ConfigRequest(url="http://old:4533", credential="old-cred")
-        old_task = asyncio.create_task(configure(old_req))
+        old_task = asyncio.create_task(configure(old_req, ""))
         await asyncio.sleep(0)  # let the older call start (and claim seq=1) first
 
         new_req = ConfigRequest(url="http://new:4533", credential="new-cred")
-        new_task = asyncio.create_task(configure(new_req))
+        new_task = asyncio.create_task(configure(new_req, ""))
 
         await asyncio.gather(old_task, new_task)
 

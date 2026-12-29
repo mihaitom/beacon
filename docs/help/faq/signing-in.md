@@ -21,6 +21,12 @@ Ask an administrator of this Beacon to allow it, then sign in again. They alread
 
 If it worked before, check the address: use the same one as the others, not the IP address instead of the domain, for example. `http://` or `https://` makes no difference.
 
+## Beacon says too many wrong passwords came in
+
+After ten wrong passwords in five minutes, Beacon checks none from that address or for that account for a few minutes. Yours may be right: wait five minutes and try again. Devices that are signed in go on working.
+
+If this hits people who did nothing wrong, Beacon may see everybody under the address of your reverse proxy. Set `TRUSTED_PROXIES`, see [Client addresses](../guides/party-over-the-internet.md#client-addresses).
+
 ## Should I allow a server?
 
 Only if you trust whoever runs it. Everybody with an account there can then use your Beacon and, unless you change [who may cast](casting.md), your speakers. Its administrators can also manage your Beacon.

@@ -213,8 +213,9 @@ def _isolated_data_directory(monkeypatch, tmp_path):
     """Every test its own, for everything that looks up its file when it
     reads it (core/store.py, core/accounts.py). What core/client_id.py and
     core/api_keys.py hold in memory goes with it."""
-    from core import api_keys, client_id
+    from core import api_keys, client_id, login_tries
 
+    login_tries.forget_all()
     monkeypatch.setenv("CONNECT_DATA_DIR", str(tmp_path / "data"))
     # Resolved at import. Device keys are in there as well.
     monkeypatch.setattr("core.play_history._DIR", str(tmp_path / "history"))

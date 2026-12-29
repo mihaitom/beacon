@@ -24,6 +24,7 @@ from core import (
     linked_servers,
     login_access,
     login_addresses,
+    login_tries,
     media_login,
     radio_history,
     session_keys,
@@ -254,7 +255,9 @@ async def _check_access_login(media, account: ResolvedAccount | None, req: Confi
     return password
 
 
-async def _who_signed_in(media, req: ConfigRequest) -> tuple[ResolvedAccount | None, bool]:
+async def _who_signed_in(
+    media, req: ConfigRequest, client: str
+) -> tuple[ResolvedAccount | None, bool]:
     """The account behind the login as the login address reports it, and
     whether that address was reached. If it was not, a login it confirmed
     before still counts for an account with an internal address; the caller
@@ -265,7 +268,15 @@ async def _who_signed_in(media, req: ConfigRequest) -> tuple[ResolvedAccount | N
         # shared CONNECT_TOKEN only proves "this request came through our nginx",
         # not that the caller is a legitimate media-server user (see
         # core/session.py's require_authenticated_session).
-        await asyncio.to_thread(media.ping)
+        await asyncio.to_thread(
+            login_tries.guarded,
+            media.ping,
+            client,
+            server_type,
+            req.url,
+            _subsonic_param(req, "u") if server_type == "subsonic" else "",
+            req.credential,
+        )
     except LoginFailed as e:
         known = None
         # An access just entered has to work, whatever was confirmed before.
@@ -343,7 +354,7 @@ _config_calls = itertools.count(1)
 
 
 @router.post("/config")
-async def configure(req: ConfigRequest):
+async def configure(req: ConfigRequest, client: str = Depends(login_tries.client_address)):
     """Verifies a login against its media server and hands out the key to the
     account's session, which every other route wants to see."""
     # Claimed before anything slow below, see SessionState.config_seq.
@@ -409,7 +420,7 @@ async def configure(req: ConfigRequest):
         access=access,
     )
 
-    account, reached = await _who_signed_in(media, req)
+    account, reached = await _who_signed_in(media, req, client)
     sealing_password = ""
     if access and reached and server_type == "subsonic":
         sealing_password = await _check_access_login(media, account, req)

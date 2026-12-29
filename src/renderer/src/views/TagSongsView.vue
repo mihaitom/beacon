@@ -99,6 +99,12 @@
         class="text-body-medium text-medium-emphasis tag-songs__hint"
       >
         {{ $t(shownGroup === 'none' ? 'tagging.single.noneHint' : 'tools.sound.rival.hint') }}
+        <router-link
+          v-if="shownGroup === 'rival'"
+          :to="{ name: 'tools', params: { tool: 'duplicates' } }"
+        >
+          {{ $t('tools.sort.toDuplicates') }}
+        </router-link>
       </p>
       <list-and-detail
         v-if="current"
