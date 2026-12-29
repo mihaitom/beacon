@@ -841,6 +841,7 @@ export default {
         disk: 'Der neue Ordner liegt auf einem anderen Datenträger',
       },
       stays: 'Diese bleiben, wo sie sind',
+      editionsHint: 'Dasselbe Album in mehreren Ausgaben kannst du vorher zusammenfassen:',
       duplicateHint:
         'Gleicher Song doppelt? Räum erst unter Werkzeuge > Duplikate auf. Klingen sie verschieden, sind die Tags bei einem falsch: Werkzeuge > Tags & Dateien > Songs erkennen listet sie auf.',
       why: {
@@ -3561,11 +3562,55 @@ export default {
       keepAll: 'Alle {n} hier lassen',
       rival: 'Bleibt auf {album}. Den Platz bekommt der Song von {other}',
       moveAll: 'Alle {n} verschieben',
+      artists: {
+        title: 'Künstler sortieren',
+        intro:
+          'Diese Künstler haben Songs auf vielen Alben oder ein Album in mehreren Ausgaben. Du siehst erst, was sich ändert, und bestätigst es dann.',
+        groups: {
+          all: 'Alle',
+          doubles: 'Album doppelt',
+          scattered: 'Weit verstreut',
+        },
+        hints: {
+          all: 'Sortiert werden alle Künstler hier oder nur die mit Häkchen.',
+          doubles:
+            'Dasselbe Album ist in mehreren Ausgaben da. Beim Umbenennen bekommt nur eine davon den Ordner.',
+          scattered: 'Von vielen Alben ist nur ein Song da.',
+        },
+        twice: 'Ein Album doppelt | {n} Alben doppelt',
+        start: 'Künstler sortieren | {n} Künstler sortieren',
+        only: 'Nur diesen sortieren',
+        page: 'Künstler öffnen',
+        songs: 'Ein Song | {n} Songs',
+        picked: 'Einer ausgewählt | {n} ausgewählt',
+        noHits: 'Kein Künstler passt zu deiner Suche.',
+        none: 'Kein Künstler muss sortiert werden.',
+        unread: 'Die Künstler konnten nicht geladen werden.',
+        several: 'Ein Künstler | {n} Künstler',
+        moves: 'Ein Song zieht um | {n} Songs ziehen um',
+        joined: 'ein Album geht in einem anderen auf | {n} Alben gehen in anderen auf',
+        ask: 'Einen Künstler sortieren? | {n} Künstler sortieren?',
+        askLookUp:
+          'Zuerst werden rund {n} Songs auf MusicBrainz nachgeschlagen. Das dauert bis zu {time}, weniger für Songs aus den letzten 30 Tagen. Es läuft auf dem Server weiter, wenn du Beacon schließt.',
+        askAfter:
+          'Danach siehst du, was umziehen würde. Geschrieben wird erst, wenn du es bestätigst.',
+        askYes: 'Songs nachschlagen',
+        openResult:
+          'Das Ergebnis für {name} ist noch offen. Es wird verworfen, wenn du neu anfängst. Was schon geschrieben ist, bleibt.',
+        otherWrites:
+          'Gerade werden die Songs von {name} geschrieben. Danach kannst du hier anfangen.',
+        tooMany: 'Das sind zu viele Songs auf einmal. Wähle weniger Künstler aus.',
+        back: 'Zur Künstlerliste',
+      },
       hows: {
         fill: 'Alben auffüllen',
         fillDoes:
           'Verstreute Songs ergänzen die Alben, die du schon hast. Das meiste bleibt, wo es ist.',
         fillWhen: 'Gut, wenn nur einzelne Songs am falschen Platz sind.',
+        join: 'Alben zusammenfassen',
+        joinDoes:
+          'Ein Album, das in mehreren Ausgaben da ist, wird zu einem. Alle anderen Songs bleiben, wo sie sind.',
+        joinWhen: 'Gut, wenn Alben doppelt in der Liste stehen.',
         fresh: 'Alles neu zusammenstellen',
         freshDoes:
           'Jeder Song wird neu zugeordnet, auch wenn sein Album schon fast vollständig ist, sodass möglichst volle Alben entstehen. Ein Album wird nur zerlegt, wenn seine Songs dadurch mit anderen zusammenkommen.',
@@ -3836,14 +3881,14 @@ export default {
       artists: {
         name: 'Künstler sortieren',
         about:
-          'Songs, die über Sampler, Singles und mehrere Ausgaben verstreut sind, kommen auf das Album, zu dem sie gehören. Wer seine Sampler mag, lässt den Schritt aus.',
+          'Songs, die über Sampler, Singles und mehrere Ausgaben verstreut sind, kommen auf das Album, zu dem sie gehören. Doppelte Ausgaben eines Albums werden zu einem. Wer das alles so mag, lässt den Schritt aus.',
         running: 'Songs werden sortiert',
-        open: 'Ein Künstler ist weit verstreut | {n} Künstler sind weit verstreut',
+        open: 'Ein Künstler zum Sortieren | {n} Künstler zum Sortieren',
         search: 'Anderen Künstler suchen',
         none: 'Kein Künstler mit diesem Namen',
         spread: 'Ein Album | {n} Alben, davon {single} mit nur einem Song',
         sort: 'Sortieren',
-        sortOne: '„{name}“ sortieren',
+        see: 'Künstler ansehen | {n} Künstler ansehen',
       },
       duplicates: {
         name: 'Duplikate entfernen',

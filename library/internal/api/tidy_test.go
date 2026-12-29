@@ -166,7 +166,7 @@ func TestAnArtistOnManyAlbumsIsScatteredUntilSorted(t *testing.T) {
 	e.rescan()
 	out := e.steps("GET", "", "")
 	first := out["artists"].(map[string]any)["finds"].([]any)[0].(map[string]any)
-	if numbers(out, "artists")[2] != 1 || first["name"] != "Björk" || first["albums"] != 10.0 || first["single"] != 10.0 {
+	if numbers(out, "artists")[2] != 1 || first["name"] != "Björk" || first["albums"] != 10.0 || first["single"] != 10.0 || first["scattered"] != true {
 		t.Fatalf("artists: %v", out["artists"])
 	}
 	id := first["id"].(string)
@@ -257,7 +257,7 @@ func TestAnAlbumThereTwiceOpensTheArtist(t *testing.T) {
 		t.Fatalf("open: %v", list)
 	}
 	first := artists[0].(map[string]any)
-	if first["name"] != "Björk" || first["doubles"] != 1.0 || first["songs"] != 2.0 {
+	if first["name"] != "Björk" || first["doubles"] != 1.0 || first["scattered"] != false || first["songs"] != 2.0 {
 		t.Errorf("open: %v", first)
 	}
 	leave := func(yes bool) map[string]any {

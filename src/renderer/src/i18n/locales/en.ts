@@ -817,6 +817,7 @@ export default {
         disk: 'The new folder is on another disk',
       },
       stays: 'These stay where they are',
+      editionsHint: 'You can join several editions of an album first:',
       duplicateHint:
         'The same song twice? Tidy up under Tools > Duplicates first. If they sound different, the tags of one are wrong: Tools > Tags & files > Recognize songs lists those.',
       why: {
@@ -3498,11 +3499,53 @@ export default {
       keepAll: 'Leave all {n} here',
       rival: 'Stays on {album}. The one on {other} gets the place',
       moveAll: 'Move all {n}',
+      artists: {
+        title: 'Sort artists',
+        intro:
+          'These artists have songs on many albums, or an album in several editions. You see what would change first, and then confirm it.',
+        groups: {
+          all: 'All',
+          doubles: 'Album there twice',
+          scattered: 'Widely scattered',
+        },
+        hints: {
+          all: 'All artists here are sorted, or only those you tick.',
+          doubles:
+            'The same album is there in several editions. When files are renamed, only one of them gets the folder.',
+          scattered: 'Many of their albums have only one song.',
+        },
+        twice: 'One album there twice | {n} albums there twice',
+        start: 'Sort the artist | Sort {n} artists',
+        only: 'Sort only this one',
+        page: 'Open artist',
+        songs: 'One song | {n} songs',
+        picked: 'One selected | {n} selected',
+        noHits: 'No artist matches your search.',
+        none: 'No artist needs sorting.',
+        unread: 'The artists could not be loaded.',
+        several: 'One artist | {n} artists',
+        moves: 'One song moves | {n} songs move',
+        joined: 'one album goes into another | {n} albums go into others',
+        ask: 'Sort one artist? | Sort {n} artists?',
+        askLookUp:
+          'First, about {n} songs are looked up on MusicBrainz. That takes up to {time}, less for songs looked up in the last 30 days. It goes on on the server when you close Beacon.',
+        askAfter: 'Then you see what would move. Nothing is written until you confirm it.',
+        askYes: 'Look up songs',
+        openResult:
+          'The result for {name} is still open. It is discarded when you start again. What is written already stays.',
+        otherWrites: 'The songs of {name} are being written. You can start here afterwards.',
+        tooMany: 'These are too many songs at once. Choose fewer artists.',
+        back: 'To the list of artists',
+      },
       hows: {
         fill: 'Fill up albums',
         fillDoes:
           'Scattered songs complete the albums you already have. Most of it stays where it is.',
         fillWhen: 'Good when only a few songs are in the wrong place.',
+        join: 'Join albums',
+        joinDoes:
+          'An album that is there in several editions becomes one. All other songs stay where they are.',
+        joinWhen: 'Good when albums show up twice in the list.',
         fresh: 'Put everything together anew',
         freshDoes:
           'Every song is placed anew, even if its album is almost complete, so that the albums get as full as possible. An album is only taken apart if that brings its songs together with others.',
@@ -3770,14 +3813,14 @@ export default {
       artists: {
         name: 'Sort artists',
         about:
-          'Songs scattered over compilations, singles and several editions move to the album they belong on. If you like your compilations, skip this step.',
+          'Songs scattered over compilations, singles and several editions move to the album they belong on. Several editions of an album become one. If you like it the way it is, skip this step.',
         running: 'Sorting songs',
-        open: 'One artist is widely scattered | {n} artists are widely scattered',
+        open: 'One artist to sort | {n} artists to sort',
         search: 'Find another artist',
         none: 'No artist with this name',
         spread: 'One album | {n} albums, {single} of them with only one song',
         sort: 'Sort',
-        sortOne: 'Sort “{name}”',
+        see: 'Look at the artist | Look at {n} artists',
       },
       duplicates: {
         name: 'Remove duplicates',

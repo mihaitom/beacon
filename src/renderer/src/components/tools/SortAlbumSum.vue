@@ -13,7 +13,7 @@
         <dt class="text-body-medium">
           {{ $t(`tools.sort.albums.${key}`, { n: $n(names.length) }, names.length) }}
         </dt>
-        <dd class="text-body-small text-medium-emphasis">{{ names.join(' · ') }}</dd>
+        <dd v-if="!brief" class="text-body-small text-medium-emphasis">{{ names.join(' · ') }}</dd>
       </div>
     </dl>
   </section>
@@ -23,12 +23,14 @@
 import type { PropType } from 'vue'
 import type { SortAlbumCounts } from '@/services/library/artistSorting'
 
-/** On how many albums an artist's songs are and will be, and which go,
+/** On how many albums the songs of a run are and will be, and which go,
  * come, or change. */
 export default {
   name: 'SortAlbumSum',
   props: {
     counts: { type: Object as PropType<SortAlbumCounts>, required: true },
+    /** Without the names, which of many artists' albums are too many. */
+    brief: { type: Boolean, default: false },
   },
   computed: {
     figures(): { key: string; n: number }[] {

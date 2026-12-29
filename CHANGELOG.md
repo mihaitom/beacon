@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Tools > Tags & files leads you through a whole collection step by step
   - Finds songs that are not what their tags say, by their sound, also where two different recordings have the same tags
   - Uses Deezer and the iTunes Store for new releases MusicBrainz does not have yet
-  - Moves scattered songs to the albums they belong on, and renames files to match their tags
+  - Moves scattered songs to the albums they belong on and joins albums that are there in several editions, for one artist or hundreds at once
+  - Renames files to match their tags
 - **Import new albums into Beacon's own library.** Beacon tags and names what arrives in a folder mounted at `/import`, and adds it once you confirm
   - Better files can replace the ones you have, and favourites, playlists and plays stay
 - See what your library is working on from an icon in the top bar, and pause or stop it there (administrators only)

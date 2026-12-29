@@ -91,6 +91,15 @@
                 <p v-if="anyTaken" class="text-body-small text-medium-emphasis">
                   {{ $t('tagging.rename.duplicateHint') }}
                 </p>
+                <p v-if="anyShut" class="text-body-small text-medium-emphasis">
+                  {{ $t('tagging.rename.editionsHint') }}
+                  <router-link
+                    :to="{ name: 'sort-artists', query: { group: 'doubles' } }"
+                    class="rename-dialog__link"
+                    @click="close"
+                    >{{ $t('tools.sort.artists.title') }}</router-link
+                  >
+                </p>
                 <ul class="beacon-panel beacon-panel--flush rename-dialog__list">
                   <template v-if="plan.stays.length">
                     <li v-for="file in plan.stays" :key="file.path" class="rename-dialog__move">
@@ -219,6 +228,10 @@ export default {
     },
     anyTaken(): boolean {
       return this.plan?.reasons.some(({ reason }) => reason === 'taken') ?? false
+    },
+    /** Kept from their folder by another edition of their album. */
+    anyShut(): boolean {
+      return this.plan?.reasons.some(({ reason }) => reason === 'album') ?? false
     },
     /** What will happen, in numbers. */
     facts(): { key: string; count: number; words: string }[] {

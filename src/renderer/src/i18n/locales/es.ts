@@ -829,6 +829,7 @@ export default {
         disk: 'La carpeta nueva está en otro disco',
       },
       stays: 'Estos se quedan donde están',
+      editionsHint: 'Antes puedes unir varias ediciones de un álbum:',
       duplicateHint:
         '¿La misma canción dos veces? Ordena primero en Herramientas > Duplicados. Si suenan distinto, las etiquetas de una están mal: el reconocimiento de canciones, en las herramientas de etiquetas, las muestra.',
       why: {
@@ -3553,11 +3554,53 @@ export default {
       keepAll: 'Dejar aquí las {n}',
       rival: 'Se queda en {album}. El sitio es para la de {other}',
       moveAll: 'Mover las {n}',
+      artists: {
+        title: 'Ordenar artistas',
+        intro:
+          'Estos artistas tienen canciones en muchos álbumes o un álbum en varias ediciones. Primero ves qué cambiaría y luego lo confirmas.',
+        groups: {
+          all: 'Todos',
+          doubles: 'Álbum repetido',
+          scattered: 'Muy repartidos',
+        },
+        hints: {
+          all: 'Se ordenan todos los artistas de aquí o solo los que marques.',
+          doubles:
+            'El mismo álbum está en varias ediciones. Al renombrar los archivos, solo una de ellas se queda con la carpeta.',
+          scattered: 'De muchos de sus álbumes solo hay una canción.',
+        },
+        twice: 'Un álbum repetido | {n} álbumes repetidos',
+        start: 'Ordenar el artista | Ordenar {n} artistas',
+        only: 'Ordenar solo este',
+        page: 'Abrir artista',
+        songs: 'Una canción | {n} canciones',
+        picked: 'Uno seleccionado | {n} seleccionados',
+        noHits: 'Ningún artista coincide con tu búsqueda.',
+        none: 'No hay ningún artista por ordenar.',
+        unread: 'No se pudieron cargar los artistas.',
+        several: 'Un artista | {n} artistas',
+        moves: 'Una canción cambia de álbum | {n} canciones cambian de álbum',
+        joined: 'un álbum se une a otro | {n} álbumes se unen a otros',
+        ask: '¿Ordenar un artista? | ¿Ordenar {n} artistas?',
+        askLookUp:
+          'Primero se buscan unas {n} canciones en MusicBrainz. Tarda hasta {time}, menos si ya se buscaron en los últimos 30 días. Sigue en el servidor aunque cierres Beacon.',
+        askAfter: 'Después ves qué cambiaría de sitio. No se escribe nada hasta que lo confirmes.',
+        askYes: 'Buscar canciones',
+        openResult:
+          'El resultado de {name} sigue abierto. Se descarta si empiezas de nuevo. Lo que ya está escrito se queda.',
+        otherWrites: 'Se están escribiendo las canciones de {name}. Después podrás empezar aquí.',
+        tooMany: 'Son demasiadas canciones a la vez. Elige menos artistas.',
+        back: 'A la lista de artistas',
+      },
       hows: {
         fill: 'Completar álbumes',
         fillDoes:
           'Las canciones dispersas completan los álbumes que ya tienes. La mayoría se queda donde está.',
         fillWhen: 'Va bien si solo algunas canciones están en el lugar equivocado.',
+        join: 'Unir álbumes',
+        joinDoes:
+          'Un álbum que está en varias ediciones pasa a ser uno solo. Las demás canciones se quedan donde están.',
+        joinWhen: 'Va bien si hay álbumes que aparecen dos veces en la lista.',
         fresh: 'Recomponer todo',
         freshDoes:
           'Cada canción se asigna de nuevo, aunque su álbum esté casi completo, para que queden los álbumes más completos posibles. Un álbum solo se separa si así sus canciones se juntan con otras.',
@@ -3831,14 +3874,14 @@ export default {
       artists: {
         name: 'Ordenar artistas',
         about:
-          'Las canciones repartidas entre recopilatorios, sencillos y varias ediciones pasan al álbum al que pertenecen. Si te gustan tus recopilatorios, omite este paso.',
+          'Las canciones repartidas entre recopilatorios, sencillos y varias ediciones pasan al álbum al que pertenecen. Varias ediciones de un álbum pasan a ser una sola. Si te gusta como está, omite este paso.',
         running: 'Ordenando canciones',
-        open: 'Un artista está muy repartido | {n} artistas están muy repartidos',
+        open: 'Un artista por ordenar | {n} artistas por ordenar',
         search: 'Buscar otro artista',
         none: 'Ningún artista con este nombre',
         spread: 'Un álbum | {n} álbumes, {single} de ellos con una sola canción',
         sort: 'Ordenar',
-        sortOne: 'Ordenar «{name}»',
+        see: 'Ver el artista | Ver {n} artistas',
       },
       duplicates: {
         name: 'Quitar duplicados',

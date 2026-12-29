@@ -326,6 +326,10 @@ func (a ScatteredArtist) open(single, albums, double int) bool {
 	return scattered(single, albums)
 }
 
+// Scattered is whether it is the many albums that need somebody, and not only
+// one that is there twice.
+func (a ScatteredArtist) Scattered() bool { return scattered(a.Single, a.Albums) }
+
 func (a ScatteredArtist) settled() bool { return a.state == tidyDone || a.state == tidySearched }
 
 func (a ScatteredArtist) fresh() bool {

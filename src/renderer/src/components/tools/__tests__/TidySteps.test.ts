@@ -31,6 +31,8 @@ import {
 import { albumSongs, songToHear } from '@/services/library/listening'
 import { bulkAlbum, bulkRun, effect } from '@/services/connect/__tests__/bulkFixtures'
 import { tidySteps } from '@/services/connect/__tests__/tidyFixtures'
+import type { SortRun } from '@/services/connect/artistSort'
+import { useArtistSortStore } from '@/stores/artistSort'
 import { useSoundCheckStore } from '@/stores/soundCheck'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTidyStepsStore } from '@/stores/tidySteps'
@@ -107,6 +109,7 @@ async function show(steps: Steps) {
       '/results|tag-bulk',
       '/sound|sound-check',
       '/sort|sort-artist',
+      '/artists|sort-artists',
       '/albums/:id|tag-album',
       '/settings/:tab?|settings',
     ].map((route) => {
@@ -235,7 +238,18 @@ it('says that matches are waiting, and leads to them rather than to a new search
 })
 
 it('leaves something as it is, and brings it back', async () => {
-  const finds = [{ id: 'ar', name: 'Björk', coverArt: '', albums: 60, single: 45 }]
+  const finds = [
+    {
+      id: 'ar',
+      name: 'Björk',
+      coverArt: '',
+      albums: 60,
+      single: 45,
+      doubles: 0,
+      scattered: true,
+      songs: 200,
+    },
+  ]
   await show(tidySteps({ artists: { open: 1, finds } }))
   vi.mocked(leaveTidy).mockResolvedValue(tidySteps({ artists: { open: 1, left: 1 } }))
   await click(s('leave'))
@@ -281,11 +295,42 @@ it('plays what is named from its cover, and what was left as it is', async () =>
   expect(albumSongs).toHaveBeenLastCalledWith(['al'])
 })
 
+it('leads to all artists there is something to sort for, and to an open result', async () => {
+  const doubled = { id: 'm', name: 'Moby', coverArt: '', albums: 9, single: 1, songs: 80 }
+  const finds = [{ ...doubled, doubles: 2, scattered: false }]
+  await show(tidySteps({ artists: { open: 5, finds } }))
+  expect(button(s('artists.see', 5))!.attributes('href')).toBe('/artists')
+  expect(wrapper.text()).toContain(t('tools.sort.artists.twice', { n: '2' }, 2))
+  expect(button(t('tagging.bulk.show'))).toBeUndefined()
+  useArtistSortStore().run = {
+    state: 'ready',
+    songs: [{ why: 'moves', state: '', choice: '' }],
+  } as unknown as SortRun
+  await flushPromises()
+  expect(button(t('tagging.bulk.show'))!.attributes('href')).toBe('/sort')
+  // Nothing is left to do about it.
+  useArtistSortStore().run = {
+    state: 'ready',
+    songs: [{ why: 'moves', state: 'written', choice: '' }],
+  } as unknown as SortRun
+  await flushPromises()
+  expect(button(t('tagging.bulk.show'))).toBeUndefined()
+})
+
 it('sorts any artist found by name', async () => {
   await show(tidySteps({ artists: { open: 1 } }))
   vi.useFakeTimers()
   vi.mocked(findTidyArtists).mockResolvedValue([
-    { id: 'x', name: 'ATB', coverArt: '', albums: 2, single: 1 },
+    {
+      id: 'x',
+      name: 'ATB',
+      coverArt: '',
+      albums: 2,
+      single: 1,
+      doubles: 0,
+      scattered: false,
+      songs: 9,
+    },
   ])
   await wrapper.find('input').setValue('atb')
   await vi.runOnlyPendingTimersAsync()

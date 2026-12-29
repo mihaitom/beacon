@@ -60,6 +60,7 @@ beforeEach(async () => {
   store.$patch({ loaded: true, supported: true })
   store.run = {
     id: 'r',
+    artists: [{ id: 'a', name: 'Patsy' }],
     artistId: 'a',
     artist: 'Patsy',
     options: { compilations: '', whole: false, alone: '' },

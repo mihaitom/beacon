@@ -829,6 +829,7 @@ export default {
         disk: 'La nuova cartella è su un altro disco',
       },
       stays: 'Questi restano dove sono',
+      editionsHint: 'Prima puoi unire più edizioni di un album:',
       duplicateHint:
         'Lo stesso brano due volte? Prima fai ordine in Strumenti > Duplicati. Se suonano diversi, i tag di uno sono sbagliati: il riconoscimento dei brani, negli strumenti per i tag, li elenca.',
       why: {
@@ -3544,10 +3545,52 @@ export default {
       keepAll: 'Lascia qui tutti i {n}',
       rival: 'Resta in {album}. Il posto va a quello di {other}',
       moveAll: 'Sposta tutti i {n}',
+      artists: {
+        title: 'Ordina gli artisti',
+        intro:
+          'Questi artisti hanno brani su molti album, oppure un album in più edizioni. Prima vedi che cosa cambierebbe, poi confermi.',
+        groups: {
+          all: 'Tutti',
+          doubles: 'Album doppio',
+          scattered: 'Molto sparsi',
+        },
+        hints: {
+          all: 'Vengono ordinati tutti gli artisti qui, o solo quelli che selezioni.',
+          doubles:
+            'Lo stesso album è presente in più edizioni. Quando i file vengono rinominati, solo una ottiene la cartella.',
+          scattered: 'Molti dei loro album hanno un solo brano.',
+        },
+        twice: 'Un album doppio | {n} album doppi',
+        start: 'Ordina l’artista | Ordina {n} artisti',
+        only: 'Ordina solo questo',
+        page: 'Apri l’artista',
+        songs: 'Un brano | {n} brani',
+        picked: 'Uno selezionato | {n} selezionati',
+        noHits: 'Nessun artista corrisponde alla ricerca.',
+        none: 'Nessun artista da ordinare.',
+        unread: 'Non è stato possibile caricare gli artisti.',
+        several: 'Un artista | {n} artisti',
+        moves: 'Un brano si sposta | {n} brani si spostano',
+        joined: 'un album confluisce in un altro | {n} album confluiscono in altri',
+        ask: 'Ordinare un artista? | Ordinare {n} artisti?',
+        askLookUp:
+          'Prima vengono cercati circa {n} brani su MusicBrainz. Ci vogliono fino a {time}, meno per quelli già cercati negli ultimi 30 giorni. Continua sul server anche se chiudi Beacon.',
+        askAfter: 'Poi vedi che cosa si sposterebbe. Non viene scritto nulla finché non confermi.',
+        askYes: 'Cerca i brani',
+        openResult:
+          'Il risultato per {name} è ancora aperto. Viene scartato se ricominci. Ciò che è già scritto resta.',
+        otherWrites: 'I brani di {name} sono in fase di scrittura. Dopo potrai iniziare qui.',
+        tooMany: 'Sono troppi brani in una volta. Scegli meno artisti.',
+        back: 'All’elenco degli artisti',
+      },
       hows: {
         fill: 'Completa gli album',
         fillDoes: 'I brani sparsi completano gli album che hai già. La maggior parte resta dov’è.',
         fillWhen: 'Adatto se solo alcuni brani sono nel posto sbagliato.',
+        join: 'Unisci gli album',
+        joinDoes:
+          'Un album presente in più edizioni diventa uno solo. Tutti gli altri brani restano dove sono.',
+        joinWhen: 'Adatto se alcuni album compaiono due volte nell’elenco.',
         fresh: 'Ricomponi tutto',
         freshDoes:
           'Ogni brano viene assegnato di nuovo, anche se il suo album è quasi completo, per ottenere album il più possibile completi. Un album viene diviso solo se così i suoi brani si uniscono ad altri.',
@@ -3816,14 +3859,14 @@ export default {
       artists: {
         name: 'Ordina gli artisti',
         about:
-          'I brani sparsi fra raccolte, singoli e varie edizioni passano all’album a cui appartengono. Se ami le tue raccolte, salta questo passo.',
+          'I brani sparsi fra raccolte, singoli e varie edizioni passano all’album a cui appartengono. Più edizioni di un album diventano una sola. Se ti piace così com’è, salta questo passo.',
         running: 'Ordinamento dei brani',
-        open: 'Un artista è molto sparso | {n} artisti sono molto sparsi',
+        open: 'Un artista da ordinare | {n} artisti da ordinare',
         search: 'Cerca un altro artista',
         none: 'Nessun artista con questo nome',
         spread: 'Un album | {n} album, di cui {single} con un solo brano',
         sort: 'Ordina',
-        sortOne: 'Ordina “{name}”',
+        see: 'Guarda l’artista | Guarda {n} artisti',
       },
       duplicates: {
         name: 'Rimuovi i duplicati',

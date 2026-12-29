@@ -22,13 +22,18 @@ export interface TidyNumbers {
   fresh: number
 }
 
-/** An artist whose songs lie on many albums, `single` of them with one song. */
+/** An artist whose songs lie on many albums, `single` of them with one song,
+ * or who has `doubles`, albums that are there twice. */
 export interface TidyArtist {
   id: string
   name: string
   coverArt: string
   albums: number
   single: number
+  doubles: number
+  /** Whether so many albums are a reason to sort them. */
+  scattered: boolean
+  songs: number
 }
 
 export interface TidySteps {
@@ -101,4 +106,9 @@ export async function findTidyArtists(words: string): Promise<TidyArtist[]> {
     `${PATH}/artists?q=${encodeURIComponent(words)}`,
   )
   return artists
+}
+
+/** All artists there is something to sort for, the most scattered first. */
+export async function openTidyArtists(): Promise<TidyArtist[]> {
+  return (await fetchConnect<{ artists: TidyArtist[] }>(`${PATH}/artists?open=true`)).artists
 }

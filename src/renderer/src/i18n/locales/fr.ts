@@ -827,6 +827,7 @@ export default {
         disk: 'Le nouveau dossier est sur un autre disque',
       },
       stays: 'Ceux-ci restent où ils sont',
+      editionsHint: 'Vous pouvez d’abord réunir plusieurs éditions d’un album :',
       duplicateHint:
         'Le même morceau en double ? Faites d’abord le tri dans Outils > Doublons. S’ils sonnent différemment, les tags de l’un sont faux : la reconnaissance des morceaux, dans les outils de tags, les affiche.',
       why: {
@@ -3563,11 +3564,55 @@ export default {
       keepAll: 'Laisser les {n} ici',
       rival: 'Reste sur {album}. La place revient à celui de {other}',
       moveAll: 'Déplacer les {n}',
+      artists: {
+        title: 'Trier les artistes',
+        intro:
+          'Ces artistes ont des titres sur de nombreux albums, ou un album en plusieurs éditions. Vous voyez d’abord ce qui changerait, puis vous confirmez.',
+        groups: {
+          all: 'Tous',
+          doubles: 'Album en double',
+          scattered: 'Très dispersés',
+        },
+        hints: {
+          all: 'Tous les artistes affichés ici sont triés, ou seulement ceux que vous cochez.',
+          doubles:
+            'Le même album est présent en plusieurs éditions. Au renommage des fichiers, une seule d’entre elles obtient le dossier.',
+          scattered: 'Beaucoup de leurs albums n’ont qu’un seul titre.',
+        },
+        twice: 'Un album en double | {n} albums en double',
+        start: 'Trier l’artiste | Trier {n} artistes',
+        only: 'Trier uniquement celui-ci',
+        page: 'Ouvrir l’artiste',
+        songs: 'Un titre | {n} titres',
+        picked: 'Un sélectionné | {n} sélectionnés',
+        noHits: 'Aucun artiste ne correspond à votre recherche.',
+        none: 'Aucun artiste n’est à trier.',
+        unread: 'Les artistes n’ont pas pu être chargés.',
+        several: 'Un artiste | {n} artistes',
+        moves: 'Un titre change d’album | {n} titres changent d’album',
+        joined: 'un album en rejoint un autre | {n} albums en rejoignent d’autres',
+        ask: 'Trier un artiste ? | Trier {n} artistes ?',
+        askLookUp:
+          'D’abord, environ {n} titres sont recherchés sur MusicBrainz. Cela prend jusqu’à {time}, moins pour ceux déjà recherchés au cours des 30 derniers jours. Cela continue sur le serveur si vous fermez Beacon.',
+        askAfter:
+          'Vous voyez ensuite ce qui changerait d’album. Rien n’est écrit avant votre confirmation.',
+        askYes: 'Rechercher les titres',
+        openResult:
+          'Le résultat pour {name} est encore ouvert. Il est abandonné si vous recommencez. Ce qui est déjà écrit reste.',
+        otherWrites:
+          'Les titres de {name} sont en cours d’écriture. Vous pourrez commencer ici ensuite.',
+        tooMany: 'Cela fait trop de titres à la fois. Choisissez moins d’artistes.',
+        back: 'Vers la liste des artistes',
+      },
       hows: {
         fill: 'Compléter les albums',
         fillDoes:
           'Les titres dispersés complètent les albums que vous avez déjà. La plupart restent où ils sont.',
         fillWhen: 'Convient si seuls quelques titres sont au mauvais endroit.',
+        join: 'Réunir les albums',
+        joinDoes:
+          'Un album présent en plusieurs éditions n’en forme plus qu’un. Tous les autres titres restent où ils sont.',
+        joinWhen: 'Convient si des albums apparaissent deux fois dans la liste.',
         fresh: 'Tout recomposer',
         freshDoes:
           'Chaque titre est attribué à nouveau, même si son album est presque complet, pour obtenir des albums aussi complets que possible. Un album n’est séparé que si ses titres en rejoignent ainsi d’autres.',
@@ -3845,14 +3890,14 @@ export default {
       artists: {
         name: 'Trier les artistes',
         about:
-          'Les morceaux dispersés entre compilations, singles et plusieurs éditions rejoignent l’album auquel ils appartiennent. Si vous aimez vos compilations, ignorez cette étape.',
+          'Les morceaux dispersés entre compilations, singles et plusieurs éditions rejoignent l’album auquel ils appartiennent. Plusieurs éditions d’un album n’en forment plus qu’une. Si cela vous plaît ainsi, ignorez cette étape.',
         running: 'Tri des morceaux',
-        open: 'Un artiste est très dispersé | {n} artistes sont très dispersés',
+        open: 'Un artiste à trier | {n} artistes à trier',
         search: 'Chercher un autre artiste',
         none: 'Aucun artiste de ce nom',
         spread: 'Un album | {n} albums, dont {single} avec un seul morceau',
         sort: 'Trier',
-        sortOne: 'Trier « {name} »',
+        see: 'Voir l’artiste | Voir {n} artistes',
       },
       duplicates: {
         name: 'Supprimer les doublons',

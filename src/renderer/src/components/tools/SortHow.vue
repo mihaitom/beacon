@@ -1,20 +1,20 @@
 <template>
-  <!-- Not a segmented control: which of the two is wanted shows only once both
+  <!-- Not a segmented control: which one is wanted shows only once all
    - are explained, beside each other. -->
   <div class="sort-how" role="radiogroup" :aria-label="$t('tools.sort.options')">
     <button
-      v-for="{ value, icon } in ways"
+      v-for="value in ways"
       :key="value"
       type="button"
       role="radio"
       class="sort-how__way"
-      :class="{ 'sort-how__way--picked': value === picked }"
-      :aria-checked="value === picked"
+      :class="{ 'sort-how__way--picked': value === way }"
+      :aria-checked="value === way"
       :aria-label="$t(`tools.sort.hows.${value}`)"
       :aria-describedby="`${id}-${value}`"
-      @click="value !== picked && $emit('update:fresh', value === 'fresh')"
+      @click="value !== way && $emit('update:way', value)"
     >
-      <v-icon :icon="icon" size="22" class="sort-how__icon" />
+      <v-icon :icon="ICONS[value]" size="22" class="sort-how__icon" />
       <span class="sort-how__text">
         <strong class="text-body-large sort-how__name">{{ $t(`tools.sort.hows.${value}`) }}</strong>
         <span :id="`${id}-${value}`" class="sort-how__about">
@@ -29,28 +29,25 @@
 </template>
 
 <script lang="ts">
-import { useId } from 'vue'
+import { useId, type PropType } from 'vue'
+import type { SortWay } from '@/services/library/artistSorting'
 
-/** The two ways to sort an artist's songs, with what sets them apart. */
+const ICONS: Record<SortWay, string> = {
+  fill: 'mdi-playlist-plus',
+  join: 'mdi-set-merge',
+  fresh: 'mdi-shuffle-variant',
+}
+
+/** The ways to sort songs, with what sets them apart. */
 export default {
   name: 'SortHow',
   props: {
-    fresh: { type: Boolean, default: false },
+    way: { type: String as PropType<SortWay>, required: true },
+    ways: { type: Array as PropType<SortWay[]>, required: true },
   },
-  emits: { 'update:fresh': (fresh: boolean) => typeof fresh === 'boolean' },
+  emits: { 'update:way': (way: SortWay) => !!way },
   data() {
-    return {
-      id: useId(),
-      ways: [
-        { value: 'fill', icon: 'mdi-playlist-plus' },
-        { value: 'fresh', icon: 'mdi-shuffle-variant' },
-      ],
-    }
-  },
-  computed: {
-    picked(): string {
-      return this.fresh ? 'fresh' : 'fill'
-    },
+    return { ICONS, id: useId() }
   },
 }
 </script>

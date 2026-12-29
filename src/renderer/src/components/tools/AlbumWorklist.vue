@@ -33,7 +33,7 @@
             :indeterminate="picked.length > 0 && !allTicked"
             :label="
               picked.length
-                ? $t('importing.picked', { n: $n(picked.length) }, picked.length)
+                ? $t(pickedKey, { n: $n(picked.length) }, picked.length)
                 : $t('importing.pickAll')
             "
             color="primary"
@@ -58,7 +58,7 @@
         </div>
         <entry-list :key="group" :entries="shown">
           <template #empty>
-            <p class="text-body-medium">{{ $t('importing.noHits') }}</p>
+            <p class="text-body-medium">{{ $t(noHitsKey) }}</p>
           </template>
           <template #list="{ current, open }">
             <div class="beacon-panel beacon-panel--flush">
@@ -132,6 +132,9 @@ export default {
     tickable: { type: Boolean, default: false },
     hint: { type: String, default: '' },
     failure: { type: String, default: '' },
+    /** Its words, where they are no albums. */
+    pickedKey: { type: String, default: 'importing.picked' },
+    noHitsKey: { type: String, default: 'importing.noHits' },
   },
   emits: { open: (group: string) => !!group },
   slots: Object as SlotsType<{

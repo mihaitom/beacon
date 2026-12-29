@@ -345,13 +345,17 @@ track of the current entry: once it has left the list, the one that took its
 place. An entry made of others, such as many albums tagged at once in the
 history, lists them in its detail; one of them takes the place of that detail,
 with a way back to it.
-Two ways to do a thing that need explaining are two cards beside each other,
+Two or three ways to do a thing that need explaining are cards beside each other,
 each with what it does and when it is the right one (`SortHow.vue`), instead of a
 segmented control. What a run changes in numbers is before and after in large
 figures, with the names behind them (`SortAlbumSum.vue`). Songs that move
 are one list, each with the album it leaves and what becomes of that
 (`SortOriginLine.vue`); an album several of them leave says it once, as a heading
 above them.
+Sorting many artists (`views/SortArtistsView.vue`) is picked from an
+`AlbumWorklist.vue`. In the result the rows are the artists, and the detail has
+all albums of one below each other (`SortArtistDetail.vue`): mostly it is one
+album, not worth another level.
 The tool is part of the address (`/tools/missing`), every tool stays mounted, and a tab carries a count of
 what waits on its tool, so there is a reason to open it without opening it
 first.

@@ -43,7 +43,7 @@ function counted(key: string, n: number): string {
   return i18n.global.t(`tools.sort.${key}`, { n: i18n.global.n(n) }, n)
 }
 
-/** The sorting of an artist's songs. The library does it whether or not
+/** The sorting of artists' songs. The library does it whether or not
  * anybody watches; writing is followed to its end, since every list has to be
  * read again after it. */
 export const useArtistSortStore = defineStore('artistSort', {
@@ -142,8 +142,8 @@ export const useArtistSortStore = defineStore('artistSort', {
       }
     },
 
-    start(artist: string, options: SortOptions): Promise<void> {
-      return this.change(() => startSort(artist, options))
+    start(artists: string[], options: SortOptions): Promise<void> {
+      return this.change(() => startSort(artists, options))
     },
     setOptions(options: SortOptions): Promise<void> {
       return this.change(() => setSortOptions(options, this.run?.rev))

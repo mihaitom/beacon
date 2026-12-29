@@ -119,6 +119,38 @@ func TestAnArtistWithSongsThatFailedIsNotDone(t *testing.T) {
 	}
 }
 
+// Nobody has to leave an artist as they are by hand whom nothing helps.
+func TestARunThatFoundNothingSettlesItsArtists(t *testing.T) {
+	e, of := twoArtists(t)
+	open := func() int {
+		t.Helper()
+		doubles, err := e.tags.Doubles(e.ctx)
+		e.ok(err)
+		n, _, err := e.store.TidyArtistsCount(e.ctx, 0, doubles)
+		e.ok(err)
+		return n.Open
+	}
+	// Anna's album could be joined: thrown away, that is still to do.
+	e.ok(e.job.Start(e.ctx, of, Options{Join: true}))
+	e.work()
+	e.ok(e.job.Discard(e.ctx))
+	if open() != 2 {
+		t.Fatalf("%d open after a result was thrown away", open())
+	}
+	// Not looked at to the end.
+	e.ok(e.job.Start(e.ctx, of[1:], Options{Join: true}))
+	e.ok(e.job.Discard(e.ctx))
+	if open() != 2 {
+		t.Fatalf("%d open though nobody looked", open())
+	}
+	e.ok(e.job.Start(e.ctx, of[1:], Options{Join: true}))
+	e.work()
+	e.ok(e.job.Discard(e.ctx))
+	if open() != 1 || e.status() != nil {
+		t.Errorf("%d open after nothing was found", open())
+	}
+}
+
 // A run left open by a Beacon that knew one artist per run.
 func TestARunFromBeforeHasItsOneArtist(t *testing.T) {
 	e := hits(t)

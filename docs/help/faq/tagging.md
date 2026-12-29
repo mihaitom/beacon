@@ -19,7 +19,7 @@ Then the steps:
 1. **Recognize songs.** AcoustID listens to everything. It writes nothing, and the searches afterwards use what it heard. Correct the songs that really are other ones.
 2. **Complete tags.** Look the albums up together, a few first. Stay with "Only fill in what is missing" if your tags are mostly fine. "Match everything" also replaces what you have, so use it where the tags are a mess.
    Go through "Needs a look" by hand: compare lengths, and listen where you are not sure.
-3. **Sort artists.** For songs scattered over compilations, singles and editions. Skip it if you like your compilations.
+3. **Sort artists.** For songs scattered over compilations and singles, and for albums that are there in several editions. You can sort many artists at once. Skip it if you like it the way it is.
 4. **Remove duplicates.** Songs that are there twice get in the way of renaming.
 5. **Rename files.** The folders are named after the tags, so doing it earlier means doing it twice.
 
@@ -147,14 +147,24 @@ Listen before you change anything. AcoustID is sometimes wrong too, for example 
 
 ## An artist's songs are scattered over many albums. Can Beacon sort them?
 
-Yes. Open the artist and click **Sort albums anew** beside their name. Beacon looks up every song on MusicBrainz and shows which album each one belongs on. Nothing is written until you confirm it, and you can undo it for 30 days.
+Yes. Open the artist and click **Sort albums anew** beside their name. For many artists at once, see [the next question](#can-i-sort-many-artists-at-once). Beacon looks up every song on MusicBrainz and shows which album each one belongs on. Nothing is written until you confirm it, and you can undo it for 30 days.
 
 - Your preferred and avoided types (Settings > Tags & files) decide. With compilations avoided, songs move from samplers of various artists to the albums, EPs and singles of their own. A best-of of the artist counts as an album, unless you add "Best-of" to one of the lists: then it comes where you put it, for example after singles. You can choose differently for one run under **Adjust**.
-- First choose how to sort. **Fill up albums** completes the albums you already have and leaves most songs where they are: albums that are at least half there stay together, unless you change that under **Adjust**. **Put everything together anew** places every song anew, so that the albums get as full as possible. That is for a collection that is very mixed up.
+- First choose how to sort. **Fill up albums** completes the albums you already have and leaves most songs where they are: albums that are at least half there stay together, unless you change that under **Adjust**. **Join albums** only makes one album of several editions of it, where one of them has room for all songs. **Put everything together anew** places every song anew, so that the albums get as full as possible. That is for a collection that is very mixed up.
 - Songs only out on compilations go on as few of them as possible. Or switch on an album of their own for each artist: that album does not really exist, and the compilation's name is lost.
 - "To decide" lists songs that an album has in another length or version, often because yours is the radio edit or a live recording. They are sorted into "Nearly as long", "Another length" and "Another version". Listen to a few, then move them one by one or all at once. If you do nothing, they stay where they are, or go into the album of their own for each artist if you switched that on.
 
 This works for "Various Artists" too. With thousands of songs, looking them up takes hours. It goes on on the server, and Tools > Tags & files shows how far it is. The result is behind the same button on the artist's page, until you click **Done** or sort another artist. Songs that sound like another one are left out: correct those first. Songs changed since then are marked, and one click looks them up again.
+
+## Can I sort many artists at once?
+
+Yes, under Tools > Tags & files > Sort artists. The list has everyone with songs on many albums, and everyone with **an album there twice**: the same album in two editions, often with a single song in one of them. When files are renamed, only one of the two gets the folder, so it pays to join them first.
+
+1. Choose how to sort. **Join albums** moves the least: editions of the same album become one, and everything else stays. **Put everything together anew** places every song of these artists anew.
+2. Tick the artists you want, or none for all that are shown.
+3. Once the songs are looked up, you see for each artist what would move. Untick an artist or a song to leave it as it is. Then one button writes all of it, and you can undo it for 30 days.
+
+Some albums stay there twice: no edition has room for all songs, or both have the same song. Those artists leave the list all the same, until another album of theirs is there twice.
 
 ## What does "Sounds more like" mean?
 

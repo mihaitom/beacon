@@ -1,7 +1,19 @@
 <template>
   <div v-if="allowed" class="sort-artist">
     <header class="sort-artist__head">
-      <p class="eyebrow-label">{{ $t('tools.sort.title') }}</p>
+      <v-btn
+        v-if="several"
+        variant="text"
+        rounded="pill"
+        prepend-icon="mdi-arrow-left"
+        class="sort-artist__back"
+        :to="{ name: 'sort-artists' }"
+      >
+        {{ $t('tools.sort.artists.back') }}
+      </v-btn>
+      <p class="eyebrow-label">
+        {{ $t(several ? 'tools.sort.artists.title' : 'tools.sort.title') }}
+      </p>
       <h1 class="page-title">{{ shownName }}</h1>
       <p class="text-body-medium text-medium-emphasis sort-artist__intro">
         {{ $t('tools.sort.intro') }}
@@ -27,9 +39,17 @@
     <template v-else>
       <section v-if="!(run && writing)" class="beacon-panel sort-artist__options">
         <h2 class="eyebrow-label panel-title">{{ $t('tools.sort.options') }}</h2>
-        <sort-how :fresh="options.fresh" @update:fresh="setOption({ fresh: $event })" />
-        <p class="text-body-medium text-medium-emphasis sort-artist__intro">{{ rules }}</p>
+        <sort-how
+          :way="how"
+          :ways="several ? ['join', 'fresh'] : ['fill', 'join', 'fresh']"
+          @update:way="setOption(sortWayOptions($event))"
+        />
+        <p v-if="how !== 'join'" class="text-body-medium text-medium-emphasis sort-artist__intro">
+          {{ rules }}
+        </p>
+        <!-- Joining goes by none of it. -->
         <v-btn
+          v-if="how !== 'join'"
           variant="tonal"
           rounded="pill"
           size="small"
@@ -40,7 +60,7 @@
         >
           {{ $t('tools.sort.adjust') }}
         </v-btn>
-        <template v-if="adjusting">
+        <template v-if="adjusting && how !== 'join'">
           <v-switch
             v-if="!options.fresh"
             :model-value="options.whole"
@@ -143,7 +163,7 @@
         <template v-if="placed">
           <div v-if="run.state === 'ready'" class="sort-artist__result">
             <h2 class="section-title">{{ sum }}</h2>
-            <sort-album-sum v-if="counts" :counts="counts" />
+            <sort-album-sum v-if="counts" :counts="counts" :brief="several" />
             <p v-if="grouped.maybe.length" class="text-body-medium text-medium-emphasis">
               {{
                 $t('tools.sort.decideSum', { n: $n(grouped.maybe.length) }, grouped.maybe.length)
@@ -180,7 +200,8 @@
               dense
               @update:model-value="openDoubt($event as SortDoubt)"
             />
-            <template v-if="undecided.length > 1">
+            <!-- Not for many artists together: that is nothing to decide unseen. -->
+            <template v-if="undecided.length > 1 && !several">
               <v-btn
                 variant="text"
                 rounded="pill"
@@ -216,7 +237,19 @@
           >
             <template #list>
               <div class="beacon-panel beacon-panel--flush">
-                <template v-if="group === 'moves'">
+                <template v-if="group === 'moves' && several">
+                  <sort-artist-row
+                    v-for="one in artists.slice(0, limit)"
+                    :key="one.id"
+                    :artist="one"
+                    :current="one.id === current"
+                    :fates="fates"
+                    :locked="writing || sending"
+                    @open="openRow(one.id)"
+                    @skip="skip"
+                  />
+                </template>
+                <template v-else-if="group === 'moves'">
                   <sort-album-row
                     v-for="album in albums.slice(0, limit)"
                     :key="album.key"
@@ -254,8 +287,19 @@
               </v-btn>
             </template>
             <template #detail>
+              <sort-artist-detail
+                v-if="artist"
+                :key="artist.id"
+                :artist="artist"
+                :there="there"
+                :fates="fates"
+                :alone-name="run.options.alone"
+                :locked="writing || sending"
+                @skip="skip"
+                @menu="openSongMenu"
+              />
               <sort-album-detail
-                v-if="album"
+                v-else-if="album"
                 :album="album"
                 :album-id="there[album.key] ?? ''"
                 :fates="fates"
@@ -351,6 +395,8 @@ import ListAndDetail from '@/components/tools/ListAndDetail.vue'
 import SortAlbumDetail from '@/components/tools/SortAlbumDetail.vue'
 import SortAlbumRow from '@/components/tools/SortAlbumRow.vue'
 import SortAlbumSum from '@/components/tools/SortAlbumSum.vue'
+import SortArtistDetail from '@/components/tools/SortArtistDetail.vue'
+import SortArtistRow from '@/components/tools/SortArtistRow.vue'
 import SortHow from '@/components/tools/SortHow.vue'
 import SortSongDetail from '@/components/tools/SortSongDetail.vue'
 import SortSongRow from '@/components/tools/SortSongRow.vue'
@@ -374,6 +420,11 @@ import {
   type SortGroup,
   sortDoubtOf,
   type SortDoubt,
+  type SortedArtist,
+  sortedArtists,
+  type SortWay,
+  sortWayOf,
+  sortWayOptions,
 } from '@/services/library/artistSorting'
 import { editsTags } from '@/services/library/tagEditing'
 import { useArtistSortStore } from '@/stores/artistSort'
@@ -381,7 +432,13 @@ import { useArtistSortStore } from '@/stores/artistSort'
 /** Rows shown at once: an artist can have thousands of songs. */
 const STEP = 100
 
-const DEFAULTS: SortOptions = { compilations: '', whole: false, fresh: false, alone: '' }
+const DEFAULTS: SortOptions = {
+  compilations: '',
+  whole: false,
+  fresh: false,
+  join: false,
+  alone: '',
+}
 
 /** Why a song was not written, where it is no refusal of the tag editor's. */
 const OWN_ERRORS: readonly string[] = [
@@ -394,9 +451,9 @@ const OWN_ERRORS: readonly string[] = [
   'no_answer',
 ]
 
-/** The songs of one artist put onto the albums they belong on: how to, what
- * would move where, and writing it. The library does the work; the page can be
- * left at any time. */
+/** The songs of artists put onto the albums they belong on: how to, what would
+ * move where, and writing it. The library does the work; the page can be left
+ * at any time. One artist is started here, several in SortArtistsView.vue. */
 export default {
   name: 'SortArtistView',
   components: {
@@ -408,6 +465,8 @@ export default {
     SortAlbumDetail,
     SortAlbumRow,
     SortAlbumSum,
+    SortArtistDetail,
+    SortArtistRow,
     SortHow,
     SortSongDetail,
     SortSongRow,
@@ -451,6 +510,12 @@ export default {
       const run = this.store.run as SortRun | null
       return run && (!this.artistId || run.artistId === this.artistId) ? run : null
     },
+    several(): boolean {
+      return (this.run?.artists.length ?? 0) > 1
+    },
+    how(): SortWay {
+      return sortWayOf(this.options)
+    },
     /** Whose songs are being sorted instead. A result with nothing left to do
      * is in nobody's way. */
     other(): string {
@@ -465,6 +530,10 @@ export default {
     },
     shownName(): string {
       const { name } = this.$route.query
+      if (this.several) {
+        const n = this.run!.artists.length
+        return this.$t('tools.sort.artists.several', { n: this.$n(n) }, n)
+      }
       return this.run?.artist ?? (typeof name === 'string' ? name : '')
     },
     options(): SortOptions {
@@ -540,6 +609,10 @@ export default {
     albums(): SortAlbum[] {
       return sortAlbums(this.grouped.moves)
     },
+    /** Those of a run with several, with what moves. */
+    artists(): SortedArtist[] {
+      return this.several ? sortedArtists(this.run!.artists, this.grouped.moves) : []
+    },
     fates(): Map<string, SortAlbumFate> {
       return sortAlbumFates(this.run?.songs ?? [], this.options.alone)
     },
@@ -547,8 +620,7 @@ export default {
       return sortAlbumCounts(this.fates)
     },
     listed(): number {
-      if (!this.group) return 0
-      return this.group === 'moves' ? this.albums.length : this.shown.length
+      return this.keys.length
     },
     /** Those to decide about, by what the doubt is. */
     doubted(): Record<SortDoubt, SortSong[]> {
@@ -574,16 +646,19 @@ export default {
         : this.grouped[this.group]
     },
     keys(): string[] {
-      return this.group === 'moves'
-        ? this.albums.map(({ key }) => key)
-        : this.shown.map(({ id }) => id)
+      if (this.group !== 'moves') return this.shown.map(({ id }) => id)
+      return this.several ? this.artists.map(({ id }) => id) : this.albums.map(({ key }) => key)
     },
     /** The row with its detail beside it. */
     current(): string {
       return this.keys.includes(this.row) ? this.row : (this.keys[0] ?? '')
     },
-    album(): SortAlbum | null {
+    artist(): SortedArtist | null {
       if (this.group !== 'moves') return null
+      return this.artists.find(({ id }) => id === this.current) ?? null
+    },
+    album(): SortAlbum | null {
+      if (this.group !== 'moves' || this.several) return null
       return this.albums.find(({ key }) => key === this.current) ?? null
     },
     song(): SortSong | null {
@@ -675,6 +750,7 @@ export default {
     if (this.allowed) this.store.unwatch()
   },
   methods: {
+    sortWayOptions,
     async act(what: () => Promise<void>): Promise<void> {
       this.sending = true
       this.failure = ''
@@ -709,7 +785,7 @@ export default {
       if (name) this.setOption({ alone: name })
     },
     start(): Promise<void> {
-      return this.act(() => this.store.start(this.artistId, this.draft))
+      return this.act(() => this.store.start([this.artistId], this.draft))
     },
     openGroup(key: SortGroup): void {
       this.picked = key
@@ -800,7 +876,10 @@ export default {
     async finish(): Promise<void> {
       const { artistId } = this.run!
       await this.act(() => this.store.discard())
-      if (!this.failure) void this.$router.push({ name: 'artist-detail', params: { id: artistId } })
+      if (this.failure) return
+      void this.$router.push(
+        artistId ? { name: 'artist-detail', params: { id: artistId } } : { name: 'sort-artists' },
+      )
     },
     refusalOf({ state, error, detail }: SortSong): string {
       if (!error || (state !== 'failed' && state !== 'written')) return ''
@@ -838,6 +917,10 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.sort-artist__back {
+  align-self: flex-start;
 }
 
 .sort-artist__result {

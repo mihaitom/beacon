@@ -214,6 +214,7 @@ import {
   type TidySteps,
 } from '@/services/connect/tidySteps'
 import { albumSongs, songToHear } from '@/services/library/listening'
+import { isSortOpen, sortReasons } from '@/services/library/artistSorting'
 import { waitingMatches, type TidyStepView } from '@/services/library/tidySteps'
 import { useArtistSortStore } from '@/stores/artistSort'
 import { useSoundCheckStore } from '@/stores/soundCheck'
@@ -372,11 +373,7 @@ export default {
           return (this.words ? this.named : this.steps.artists.finds).map((artist) => ({
             id: artist.id,
             name: artist.name,
-            state: this.$t(
-              'tools.steps.artists.spread',
-              { n: this.$n(artist.albums), single: this.$n(artist.single) },
-              artist.albums,
-            ),
+            state: sortReasons(artist, this.$t, this.$n).join(' · '),
             coverArt: artist.coverArt,
             fix: this.$t('tools.steps.artists.sort'),
             to: this.sortPage(artist),
@@ -421,15 +418,15 @@ export default {
           return this.bulk || !supported ? [...byHand, ...lookUp] : lookUp
         }
         case 'artists': {
-          const [first] = this.steps.artists.finds
-          return first
-            ? [
-                {
-                  label: this.$t('tools.steps.artists.sortOne', { name: first.name }),
-                  to: this.sortPage(first),
-                },
-              ]
-            : []
+          // One artist's is behind the button on their page as well.
+          const run = useArtistSortStore().run as SortRun | null
+          const result: Action[] =
+            run && isSortOpen(run)
+              ? [{ label: this.$t('tagging.bulk.show'), to: { name: 'sort-artist' } }]
+              : []
+          return open
+            ? [...result, { label: count('artists.see', open), to: { name: 'sort-artists' } }]
+            : result
         }
         case 'duplicates': {
           const again: Action = {

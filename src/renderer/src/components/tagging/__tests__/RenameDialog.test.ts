@@ -148,6 +148,17 @@ describe('RenameDialog', () => {
     expect(button(confirmText(0))).toBeUndefined()
   })
 
+  it('leads to joining editions only where one has the folder of another', async () => {
+    const stays = (reason: 'album' | 'gone') =>
+      plan({ stayCount: 1, stays: [], reasons: [{ reason, count: 1 }] })
+    vi.mocked(previewRename).mockResolvedValue(stays('gone'))
+    await open()
+    expect(text()).not.toContain(t('tagging.rename.editionsHint'))
+    vi.mocked(previewRename).mockResolvedValue(stays('album'))
+    await open()
+    expect(text()).toContain(t('tagging.rename.editionsHint'))
+  })
+
   it('checks again before anything once the files have changed', async () => {
     await open()
     rename.mockRejectedValue(

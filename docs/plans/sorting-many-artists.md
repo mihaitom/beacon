@@ -1,7 +1,7 @@
 # Sorting many artists at once
 
 Status: planned 2026-12-29. Built on
-`feature/sort-many-artists`: connect and the library (steps 1 to 3). Extends step 3 of
+`feature/sort-many-artists`, not tried on a real library yet. Extends step 3 of
 [Tags & files](tagging-steps.md); how one artist is sorted is in
 [tagging.md](tagging.md), "Sorting an artist's albums".
 
@@ -53,8 +53,9 @@ Measured on a copy, one artist after the other, with the type added to a folder
 
 ## The result
 
-- The page there is (`SortArtistView`), with the artists as groups that open.
-  Closed, one says what happens: "Klangkarussell: 1 album joined, 5 songs move".
+- The page there is (`SortArtistView`), with the artists as its rows and all albums
+  of one beside them, instead of groups that open: a list to work through never
+  jumps (style guide). A row says what happens: "Klangkarussell: 1 album joined, 5 songs move".
 - Ticks for an artist, an album and a song. One button writes all that is
   ticked, as one entry of the history that can be undone as a whole or by album.
 - Doubts are not decided for all artists together: they stay where they are
@@ -70,14 +71,16 @@ Measured on a copy, one artist after the other, with the type added to a folder
    song that belongs to two artists of the run is in it once.
 3. **library, the list** (built): doubles from `foldersFor`, kept in the background like
    the count of files to rename, as it needs every song's path.
-4. **Frontend:** the list, the start, the groups in the result.
-5. **Texts** in five languages, help (`docs/help/faq/tagging.md`), changelog.
+4. **Frontend** (built): the list (`SortArtistsView.vue`), the start, the artists in
+   the result.
+5. **Texts** (built) in five languages, help (`docs/help/faq/tagging.md`), changelog.
 
 What the library does beyond that:
 
 - An artist of the run for whom nothing could be done counts as "nothing more to
   be had" once it was written, and no longer as open. One more double, or ten
-  more scattered songs, bring them back. Songs that failed keep them open.
+  more scattered songs, bring them back. Songs that failed keep them open. A run
+  that found nothing at all settles its artists when it is put away with "Done".
 - `POST /sorting/start` takes `artists`, and still `artist` from an app that
   knows only one. A run is called "Klangkarussell +281" where there is room for
   one name only.

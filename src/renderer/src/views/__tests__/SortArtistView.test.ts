@@ -45,6 +45,7 @@ const target = (release: string, more: Partial<SortTarget> = {}): SortTarget => 
 })
 const song = (id: string, more: Partial<SortSong> = {}): SortSong => ({
   id,
+  for: 'va',
   title: id,
   artist: 'Patsy',
   albumId: 'hits',
@@ -61,6 +62,7 @@ const song = (id: string, more: Partial<SortSong> = {}): SortSong => ({
 })
 const sortRun = (songs: SortSong[], more: Partial<SortRun> = {}): SortRun => ({
   id: 'r',
+  artists: [{ id: 'va', name: 'Various Artists' }],
   artistId: 'va',
   artist: 'Various Artists',
   options: { compilations: '', whole: false, alone: 'Single songs' },
@@ -140,6 +142,7 @@ beforeEach(() => {
       { path: '/artists/:id', name: 'artist-detail', component: page },
       { path: '/tools/tags/sound', name: 'sound-check', component: page },
       { path: '/tools/tags/sort', name: 'sort-artist', component: page },
+      { path: '/tools/tags/artists', name: 'sort-artists', component: page },
       { path: '/tools/:tool?', name: 'tools', component: page },
     ],
   })
@@ -156,10 +159,11 @@ describe('SortArtistView', () => {
     await click(t('tools.sort.adjust'))
     await wrapper.find(`input[aria-label="${t('tools.sort.alone')}"]`).setValue(true)
     await click(t('tools.sort.start'))
-    expect(calls.start).toHaveBeenCalledWith('va', {
+    expect(calls.start).toHaveBeenCalledWith(['va'], {
       compilations: '',
       whole: false,
       fresh: false,
+      join: false,
       alone: t('tools.sort.aloneName'),
     })
   })
@@ -300,6 +304,76 @@ describe('SortArtistView', () => {
       .find(`[role="radio"][aria-label="${t('tools.sort.hows.fresh')}"]`)
       .trigger('click')
     expect(calls.setOptions).toHaveBeenCalledWith(expect.objectContaining({ fresh: true }))
+  })
+
+  it('only joins editions when told to, with nothing to adjust', async () => {
+    await show(
+      sortRun([song('Crazy')], {
+        options: { compilations: '', whole: false, fresh: true, alone: '' },
+      }),
+    )
+    await wrapper.find(`[role="radio"][aria-label="${t('tools.sort.hows.join')}"]`).trigger('click')
+    expect(calls.setOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ join: true, fresh: false }),
+    )
+    const options = { compilations: '' as const, whole: false, join: true, alone: '' }
+    useArtistSortStore().run = sortRun([song('Crazy')], { options })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(t('tools.sort.adjust'))
+  })
+
+  describe('a run of several artists', () => {
+    const several = (songs: SortSong[], more: Partial<SortRun> = {}) =>
+      sortRun(songs, {
+        artists: [
+          { id: 'm', name: 'Moby' },
+          { id: 'a', name: 'ATB' },
+        ],
+        artistId: '',
+        artist: 'Moby +1',
+        ...more,
+      })
+    const songs = [
+      song('Porcelain', { for: 'm', to: target('Play') }),
+      song('Honey', { for: 'm', to: target('Play'), choice: 'skip' }),
+      song('Extreme Ways', { for: 'm', to: target('18') }),
+      song('9 PM', { for: 'a', to: target('Movin') }),
+    ]
+
+    it('lists the artists, with all albums of one beside them', async () => {
+      await show(several(songs), '')
+      expect(wrapper.find('h1').text()).toBe(t('tools.sort.artists.several', { n: '2' }, 2))
+      expect(names()).toEqual(['ATB', 'Moby'])
+      expect(about()).toBe('ATB')
+      await rows()[1]!.trigger('click')
+      expect(about()).toBe('Moby')
+      const albums = wrapper.findAll('.list-detail__detail h4 .name-and-artist__name')
+      expect(albums.map((album) => album.text()).sort()).toEqual(['18', 'Play'])
+    })
+
+    it('leaves out an artist, or puts all of their songs back in', async () => {
+      await show(several(songs), '')
+      const ticks = wrapper.findAll('.list-detail__list input[type="checkbox"]')
+      await ticks[0]!.trigger('click')
+      expect(calls.choose).toHaveBeenLastCalledWith(['9 PM'], 'skip')
+      // Partly left out: a click first takes in the rest.
+      await ticks[1]!.trigger('click')
+      expect(calls.choose).toHaveBeenLastCalledWith(['Porcelain', 'Honey', 'Extreme Ways'], '')
+    })
+
+    it('has nobody decide about the doubts of all together', async () => {
+      const maybe = { why: 'best' as const, maybe: target('Play', { length: 210 }) }
+      const doubts = [song('One', { for: 'm', ...maybe }), song('Two', { for: 'a', ...maybe })]
+      await show(several(doubts), '')
+      expect(wrapper.find('.sort-artist__move-all').exists()).toBe(false)
+      expect(wrapper.find('.sort-artist__keep-all').exists()).toBe(false)
+    })
+
+    it('goes back to the list once it is done', async () => {
+      await show(several([song('Porcelain', { for: 'm', state: 'written' })]), '')
+      await click(t('tools.sort.finish'))
+      expect(router.currentRoute.value.name).toBe('sort-artists')
+    })
   })
 
   it("does not pass another artist's result off as this one's", async () => {

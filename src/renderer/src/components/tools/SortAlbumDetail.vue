@@ -1,9 +1,9 @@
 <template>
   <div class="sort-album">
     <header>
-      <h3 class="text-title-large">
+      <component :is="part ? 'h4' : 'h3'" :class="`text-title-${part ? 'medium' : 'large'}`">
         <name-and-artist :name="album.target?.album ?? aloneName" :artist="album.artist" />
-      </h3>
+      </component>
       <p class="text-body-medium text-medium-emphasis">{{ line }}</p>
       <p v-if="filling" class="text-body-medium">{{ filling }}</p>
     </header>
@@ -83,6 +83,8 @@ export default {
     /** The album in the library, '' where it is new. */
     albumId: { type: String, default: '' },
     locked: { type: Boolean, default: false },
+    /** One of several below a heading. */
+    part: { type: Boolean, default: false },
   },
   emits: {
     skip: (songs: string[], skip: boolean) => songs.length > 0 && typeof skip === 'boolean',

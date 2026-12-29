@@ -1,6 +1,85 @@
-import type { SortRun, SortSong, SortTarget } from '@/services/connect/artistSort'
+import type { SortOptions, SortRun, SortSong, SortTarget } from '@/services/connect/artistSort'
+import type { TidyArtist } from '@/services/connect/tidySteps'
 import { releaseTypeName } from './releaseTypes'
 import { formatDuration } from './songFormat'
+
+/** How songs are sorted: the albums there are completed, editions of one album
+ * joined, or everything placed anew. */
+export type SortWay = 'fill' | 'join' | 'fresh'
+
+export function sortWayOf({ join, fresh }: SortOptions): SortWay {
+  if (join) return 'join'
+  return fresh ? 'fresh' : 'fill'
+}
+
+export const sortWayOptions = (way: SortWay): Pick<SortOptions, 'join' | 'fresh'> => ({
+  join: way === 'join',
+  fresh: way === 'fresh',
+})
+
+/** Up to this many seconds a song is looked up for, with the pauses
+ * MusicBrainz asks for. */
+const LOOK_UP_SECONDS = 2
+
+/** How long looking songs up takes at most, in the words of the language. */
+export function sortLookUpTime(songs: number, locale: string): string {
+  const minutes = Math.max(1, Math.ceil((songs * LOOK_UP_SECONDS) / 60))
+  const [n, unit] = minutes < 60 ? [minutes, 'minute'] : [Math.ceil(minutes / 60), 'hour']
+  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(n)
+}
+
+/** Why an artist is named: albums there twice, songs on many albums, or both. */
+export function sortReasons(artist: TidyArtist, t: Translate, n: Count): string[] {
+  const { doubles, scattered, albums, single } = artist
+  return [
+    ...(doubles ? [t('tools.sort.artists.twice', { n: n(doubles) }, doubles)] : []),
+    // Of one found by name, it says at least what is there.
+    ...(scattered || !doubles
+      ? [t('tools.steps.artists.spread', { n: n(albums), single: n(single) }, albums)]
+      : []),
+  ]
+}
+
+/** An artist of a run with several, and what is moved for them. */
+export interface SortedArtist {
+  id: string
+  name: string
+  albums: SortAlbum[]
+  songs: SortSong[]
+}
+
+/** The artists the songs are sorted for, by name. */
+export function sortedArtists(
+  artists: SortRun['artists'],
+  songs: readonly SortSong[],
+): SortedArtist[] {
+  const own = new Map<string, SortSong[]>(artists.map(({ id }) => [id, []]))
+  for (const song of songs) own.get(song.for)?.push(song)
+  return artists
+    .map(({ id, name }) => ({ id, name, songs: own.get(id)! }))
+    .filter(({ songs: some }) => some.length)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((artist) => ({ ...artist, albums: sortAlbums(artist.songs) }))
+}
+
+/** "5 songs move · one album goes into another" */
+export function sortArtistSum(
+  { songs }: SortedArtist,
+  fates: ReadonlyMap<string, SortAlbumFate>,
+  t: Translate,
+  n: Count,
+): string {
+  const moving = songs.filter(isMoving)
+  if (!moving.length) return t('tools.sort.nothing')
+  const gone = sortOrigins(moving).filter(({ key }) => {
+    const fate = fates.get(key)
+    return fate && sortThen(fate) <= 0
+  }).length
+  return [
+    t('tools.sort.artists.moves', { n: n(moving.length) }, moving.length),
+    ...(gone ? [t('tools.sort.artists.joined', { n: n(gone) }, gone)] : []),
+  ].join(' · ')
+}
 
 /** The songs of a sorting that go to one album. */
 export interface SortAlbum {
@@ -196,7 +275,7 @@ export function sortDoubtOf({ duration, maybe }: SortSong): SortDoubt {
 /** Seconds two versions may differ in length and still count as one. */
 const SAME_LENGTH = 5
 
-type Translate = (key: string, values?: Record<string, unknown>) => string
+type Translate = (key: string, values?: Record<string, unknown>, n?: number) => string
 
 /** What sets the version on another album apart from the song, in a few words. */
 export function sortDifference(song: SortSong, target: SortTarget, t: Translate): string {

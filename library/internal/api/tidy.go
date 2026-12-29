@@ -58,13 +58,14 @@ type TidyAlbums struct {
 // TidyArtist is an artist whose songs are scattered over many albums, or who
 // has albums that are there twice.
 type TidyArtist struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	CoverArt string `json:"coverArt"`
-	Albums   int    `json:"albums"`
-	Single   int    `json:"single"` // with one song each
-	Doubles  int    `json:"doubles"`
-	Songs    int    `json:"songs"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CoverArt  string `json:"coverArt"`
+	Albums    int    `json:"albums"`
+	Single    int    `json:"single"` // with one song each
+	Doubles   int    `json:"doubles"`
+	Scattered bool   `json:"scattered"`
+	Songs     int    `json:"songs"`
 }
 
 // TidyArtists is the step for sorting them.
@@ -109,7 +110,7 @@ type TidyNames struct {
 func tidyArtistsOf(all []store.ScatteredArtist) []TidyArtist {
 	out := []TidyArtist{}
 	for _, a := range all {
-		out = append(out, TidyArtist{ID: a.ID, Name: a.Name, CoverArt: a.CoverArt, Albums: a.Albums, Single: a.Single, Doubles: a.Double, Songs: a.Songs})
+		out = append(out, TidyArtist{ID: a.ID, Name: a.Name, CoverArt: a.CoverArt, Albums: a.Albums, Single: a.Single, Doubles: a.Double, Scattered: a.Scattered(), Songs: a.Songs})
 	}
 	return out
 }

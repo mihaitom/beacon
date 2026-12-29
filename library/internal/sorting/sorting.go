@@ -426,16 +426,50 @@ func (s *Song) outdated(now store.SortSong) bool {
 
 // Discard forgets the run. What it wrote stays, and is in the history.
 func (j *Job) Discard(ctx context.Context) error {
+	id, artists := j.foundNothing()
+	if len(artists) > 0 {
+		doubles, err := j.tagging.Doubles(ctx)
+		if err != nil {
+			return err
+		}
+		if err := j.store.ArtistsSearched(ctx, artists, doubles); err != nil {
+			return err
+		}
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.writing() {
 		return ErrBusy
+	}
+	if len(artists) > 0 && (j.run == nil || j.run.ID != id) {
+		return nil // another began meanwhile
 	}
 	if err := j.store.ReplaceSortRun(ctx, nil, nil); err != nil {
 		return err
 	}
 	j.begin(nil)
 	return nil
+}
+
+// foundNothing are the artists of a run that is over with no song to move, and
+// with that they are settled. One that wrote something settled them itself.
+func (j *Job) foundNothing() (string, []string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.run == nil || j.run.State != Ready {
+		return "", nil
+	}
+	for _, s := range j.run.Songs {
+		goal, _ := s.goal()
+		if goal != "" || s.State != "" || s.Why == "" || s.Why == Changed {
+			return "", nil
+		}
+	}
+	ids := make([]string, len(j.run.Artists))
+	for i, a := range j.run.Artists {
+		ids[i] = a.ID
+	}
+	return j.run.ID, ids
 }
 
 // change is f on the run there is, if any, unless songs are being written.

@@ -1,6 +1,6 @@
 import { ConnectApiError, fetchConnect } from './http'
 
-/** The songs of an artist put onto the albums they belong on
+/** The songs of artists put onto the albums they belong on
  * (library/internal/sorting). There is one run at a time, kept by the library
  * until it is discarded or another takes its place. */
 
@@ -14,6 +14,9 @@ export interface SortOptions {
   /** All songs are placed anew, whatever they are on, for the fullest albums.
    * Absent from a run of an older library. */
   fresh?: boolean
+  /** Editions of one album are put together and nothing else, whatever the
+   * others say. */
+  join?: boolean
   /** The album for songs out on compilations only, '' to leave them there. */
   alone: string
 }
@@ -62,6 +65,8 @@ export type SortFits = 'listed' | 'other_length' | 'unlisted' | 'no_album' | 'un
 
 export interface SortSong {
   id: string
+  /** The id of the artist of the run it is sorted for. */
+  for: string
   title: string
   artist: string
   albumId: string
@@ -95,7 +100,10 @@ export interface SortSong {
 
 export interface SortRun {
   id: string
+  artists: { id: string; name: string }[]
+  /** Of the only one, '' with several. */
   artistId: string
+  /** What it is called where there is room for one name. */
   artist: string
   options: SortOptions
   /** What became of the option of that name. */
@@ -139,8 +147,8 @@ export async function getSortRun(since?: string): Promise<SortRun | null | undef
   }
 }
 
-export const startSort = (artist: string, options: SortOptions) =>
-  post('start', undefined, { artist, options })
+export const startSort = (artists: string[], options: SortOptions) =>
+  post('start', undefined, { artists, options })
 export const setSortOptions = (options: SortOptions, since?: string) =>
   post('options', since, options)
 export const chooseSort = (songs: string[], choice: SortSong['choice'], since?: string) =>

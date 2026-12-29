@@ -3,9 +3,13 @@ import type { SortSong, SortTarget } from '@/services/connect/artistSort'
 import {
   sortAlbumCounts as counted,
   sortAlbumFates,
+  sortArtistSum,
+  sortedArtists,
   sortBecomes,
   sortFateText,
   sortFilling,
+  sortLookUpTime,
+  sortReasons,
 } from '../artistSorting'
 
 const sortAlbumCounts = (songs: SortSong[], alone = '') => counted(sortAlbumFates(songs, alone))
@@ -23,6 +27,7 @@ const to = (release: string): SortTarget => ({
 })
 const on = (release: string, more: Partial<SortSong> = {}): SortSong => ({
   id: '',
+  for: '',
   title: '',
   artist: '',
   albumId: release,
@@ -135,5 +140,57 @@ describe('sortAlbumFates', () => {
     songs.forEach((song) => (song.choice = 'skip'))
     expect(text()).toBe('fate.stays')
     expect(sortFilling(sortAlbumFates(songs).get('album')!, said, String)).toBe('tracks 0 10 0')
+  })
+})
+
+describe('a run of several artists', () => {
+  const t = (key: string, _values?: object, n?: number) => (n === undefined ? key : `${key} ${n}`)
+  const artists = [
+    { id: 'm', name: 'Moby' },
+    { id: 'a', name: 'ATB' },
+    { id: 'z', name: 'Zero 7' },
+  ]
+
+  it('has the songs of each by name, without those nothing moves for', () => {
+    const songs = [
+      moving('x', 'r1', { for: 'm' }),
+      moving('y', 'r2', { for: 'a' }),
+      moving('x', 'r3', { for: 'm' }),
+    ]
+    const sorted = sortedArtists(artists, songs)
+    expect(sorted.map(({ name, songs: own }) => [name, own.length])).toEqual([
+      ['ATB', 1],
+      ['Moby', 2],
+    ])
+    expect(sorted[1]!.albums.map(({ key }) => key).sort()).toEqual(['r1', 'r3'])
+  })
+
+  it('says how many songs move and which albums go, but not those left', () => {
+    const songs = [
+      moving('gone', 'r', { for: 'a' }),
+      moving('torn', 'r', { for: 'a', others: 3 }),
+      moving('kept', 'r', { for: 'a', choice: 'skip' }),
+    ]
+    const sum = () =>
+      sortArtistSum(sortedArtists(artists, songs)[0]!, sortAlbumFates(songs), t, String)
+    expect(sum()).toBe('tools.sort.artists.moves 2 · tools.sort.artists.joined 1')
+    for (const song of songs) song.choice = 'skip'
+    expect(sum()).toBe('tools.sort.nothing')
+  })
+
+  it('says why an artist is named', () => {
+    const artist = { id: 'a', name: 'A', coverArt: '', albums: 9, single: 2, songs: 20 }
+    const why = (doubles: number, scattered: boolean) =>
+      sortReasons({ ...artist, doubles, scattered }, t, String)
+    expect(why(1, false)).toEqual(['tools.sort.artists.twice 1'])
+    expect(why(0, true)).toEqual(['tools.steps.artists.spread 9'])
+    expect(why(2, true)).toHaveLength(2)
+    // One found by name, whom nothing is wrong with.
+    expect(why(0, false)).toHaveLength(1)
+  })
+
+  it('says in minutes or hours how long it takes at most', () => {
+    expect(sortLookUpTime(3, 'en')).toBe('1 minute')
+    expect(sortLookUpTime(3520, 'de')).toBe('2 Stunden')
   })
 })
