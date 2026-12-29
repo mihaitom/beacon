@@ -55,6 +55,16 @@ describe('SongBeats', () => {
     expect(beats.at(0, 1.6, false)).toEqual({ index: 1, strength: 0 })
   })
 
+  it('counts the hits the drums come in with, off the beat, and only then', async () => {
+    const song = { ...analysis([1, 1.5, 2, 2.5, 3], null), drum_entries: [[1.2, 1.6, 1.9, 2.3]] }
+    getSongAnalysis.mockResolvedValue(song)
+    const beats = new SongBeats()
+    beats.follow('a')
+    await settle()
+    const counted = [1.1, 1.25, 1.65, 2, 2.35, 2.7].map((t) => beats.at(0, t, false)!.entry)
+    expect(counted).toEqual([undefined, 1, 2, 3, 4, undefined])
+  })
+
   it('lists each beat between two positions once, past the last one analysed too', async () => {
     getSongAnalysis.mockResolvedValue(analysis([1, 1.5, 2.1], null))
     const beats = new SongBeats()
@@ -248,6 +258,21 @@ describe('Ink & Paper turning its paper over with the bass', () => {
     expect(turns(step, 300, 30).length).toBeGreaterThan(3)
     expect(turns(step, 300, 30)).toEqual([])
     expect(step().q4).toBe(1)
+  })
+
+  it('turns on each hit of the drums coming in, and is back after the last', () => {
+    const step = run(inkAndPaper.preset)
+    sing(false)
+    for (let i = 0; i < 60; i++) step()
+    const before = step().q4!
+    const papers = [1, 2, 3, 4].map((entry) => {
+      showBeat({ index: 7, strength: 0, entry })
+      for (let i = 0; i < 20; i++) step()
+      return step().q4
+    })
+    expect(papers).toEqual([1 - before, before, 1 - before, before])
+    // The beat that follows does not set off another round.
+    expect(turns(step, 300, 30)).toEqual([])
   })
 
   it('leaves the next chorus alone if it comes soon after', () => {

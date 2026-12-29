@@ -12,11 +12,14 @@ const ANALYSIS_POLL_MS = 1000
 // The reported position corrects itself by less than this; further back is
 // a seek.
 const STEP_BACK_SECONDS = 0.25
+// How long the last hit of the drums coming in still counts as one.
+const ENTRY_RINGS_SECONDS = 0.3
 
 interface Followed {
   songId: string
   song: PreviewSong | null
   heardFrom: number
+  entries: number[][]
 }
 
 export class SongBeats {
@@ -31,7 +34,7 @@ export class SongBeats {
     clearTimeout(this.timer)
     this.clock = playbackClock()
     this.position = -Infinity
-    this.followed = songId ? { songId, song: null, heardFrom: 1 } : null
+    this.followed = songId ? { songId, song: null, heardFrom: 1, entries: [] } : null
     if (songId) void this.load(songId)
   }
 
@@ -51,7 +54,15 @@ export class SongBeats {
     const beat = followed.song.beatAt(this.position)
     if (!beat) return null
     const hit = followed.song.hit(beat[0])
-    return { index: beat[0], strength: hit >= followed.heardFrom ? hit : 0 }
+    const heardBeat = { index: beat[0], strength: hit >= followed.heardFrom ? hit : 0 }
+    const entry = this.entryHits(followed.entries)
+    return entry ? { ...heardBeat, entry } : heardBeat
+  }
+
+  private entryHits(entries: number[][]): number {
+    const at = this.position
+    const entry = entries.find((hits) => at >= hits[0]! && at < hits.at(-1)! + ENTRY_RINGS_SECONDS)
+    return entry?.filter((hit) => hit <= at).length ?? 0
   }
 
   /** When the beats between two positions of the song fall. */
@@ -80,6 +91,7 @@ export class SongBeats {
     if (reply?.status === 'ready') {
       followed.song = reply.beats ? analysedSong(reply) : null
       followed.heardFrom = reply.heard_from
+      followed.entries = reply.drum_entries ?? []
     } else if (reply?.status === 'pending') {
       this.timer = setTimeout(() => void this.load(songId), ANALYSIS_POLL_MS)
     }

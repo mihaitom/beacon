@@ -264,6 +264,7 @@ def _song_dict(song: SongLights) -> dict:
         "rest_rate": REST_RATE,
         "lull": None if song.lull is None else [round(float(v), 2) for v in song.lull],
         "swell": None if song.swell is None else [round(float(v), 2) for v in song.swell],
+        "drum_entries": [[round(t, 3) for t in entry] for entry in song.entries],
     }
 
 

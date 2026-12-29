@@ -9,6 +9,9 @@ export interface BeatNow {
   index: number
   /** 0-1: how strongly that beat is heard - 0 through a breakdown. */
   strength: number
+  /** While the drums break in after a long hush: how many of their hits
+   * have been heard. They are off the beat, so they are counted apart. */
+  entry?: number
 }
 
 /** Handed to the preset's frame equations as `globalThis.beaconBeat`,

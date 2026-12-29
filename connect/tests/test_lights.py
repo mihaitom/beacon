@@ -402,6 +402,44 @@ def test_what_plays_in_a_breakdown_moves_the_light():
     assert song.rest_at(10) == (0.0, 0.0)
 
 
+def _punch(hits: dict[float, float], seconds: float = 60) -> np.ndarray:
+    punch = np.zeros(int(seconds * analysis._FPS))
+    for t, strength in hits.items():
+        punch[round((t - analysis._ENVELOPE_OFFSET) * analysis._FPS)] = strength
+    # The drums that go on after it, which the hits are measured against.
+    punch[int(45 * analysis._FPS) :: int(0.5 * analysis._FPS)] = 1.0
+    # A hit takes a few frames to rise and fall.
+    return np.maximum(punch, 0.97 * np.maximum(np.roll(punch, 1), np.roll(punch, -1)))
+
+
+def test_the_drums_coming_in_after_a_hush_are_found_hit_by_hit():
+    # Off any grid, and with two too close together to flash on both.
+    fill = {40.0: 1.0, 40.45: 1.0, 40.6: 1.0, 40.95: 1.0, 41.3: 1.0, 41.7: 1.0}
+    (entry,) = analysis.drum_entries(_punch({30.0: 0.3, **fill}))
+    # An even number of them, so the last one is left out.
+    assert entry == pytest.approx((40.0, 40.45, 40.95, 41.3), abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "hits",
+    [
+        # Drums shortly before.
+        {30.0: 1.0, 40.0: 1.0, 40.5: 1.0, 41.0: 1.0, 41.5: 1.0},
+        # Too few of them.
+        {40.0: 1.0, 40.5: 1.0},
+        # Soft ones.
+        {40.0: 0.7, 40.5: 0.7, 41.0: 0.7, 41.5: 0.7},
+    ],
+)
+def test_other_drums_are_no_entry(hits):
+    assert analysis.drum_entries(_punch(hits)) == ()
+
+
+def test_silence_has_no_drums_coming_in():
+    assert analysis.drum_entries(np.zeros(5000)) == ()
+    assert analysis.drum_entries(np.zeros(0)) == ()
+
+
 def test_a_breakdown_without_its_bass_is_not_read_as_quiet():
     t = np.arange(40 * ANALYSIS_RATE) / ANALYSIS_RATE
     pad = 0.1 * np.sin(2 * np.pi * 600 * t)
