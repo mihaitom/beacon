@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - See what your library is working on from an icon in the top bar, and pause or stop it there (administrators only)
 - Music on your speakers keeps playing while your media server restarts
 - The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
-- Milkdrop can show the lyrics inside the picture, line by line, and in Cover Glow the words are made of the smoke, in Cover Stage they stand beside the cover and are mirrored in the sea; switch it on in the Milkdrop menu
+- Milkdrop can show the lyrics inside the picture, line by line, and in Cover Glow the words are made of the smoke, in Cover Stage they stand beside the cover, mirrored in the sea before a coast with the lights of a town; switch it on in the Milkdrop menu
 - Tools > Duplicates also finds copies with other names and marks damaged WAV and AIFF files
 - Tools > Trash can also put back duplicates you sorted out
 
