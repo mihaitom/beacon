@@ -222,7 +222,7 @@ describe('Ink & Paper where nobody sings', () => {
   })
 })
 
-describe('Ink & Paper turning its paper over with the bass', () => {
+describe('Ink & Paper turning its paper over', () => {
   afterEach(() => {
     showBeat(null)
     showLyric(null)
@@ -250,14 +250,10 @@ describe('Ink & Paper turning its paper over with the bass', () => {
     return found
   }
 
-  it('does so as the chorus begins, and comes to rest on the chorus paper', () => {
+  it('does so once as the chorus begins, and once after it', () => {
     const step = run(inkAndPaper.preset)
-    sing(false)
-    expect(turns(step, 300, 30)).toEqual([])
-    sing(true)
-    expect(turns(step, 300, 30).length).toBeGreaterThan(3)
-    expect(turns(step, 300, 30)).toEqual([])
-    expect(step().q4).toBe(1)
+    const chorus = (frame: number) => sing(frame >= 300 && frame < 600)
+    expect(turns(step, 900, 30, chorus)).toEqual([300, 600])
   })
 
   it('stays as it is when the beat only comes back after a pause', () => {
@@ -282,17 +278,6 @@ describe('Ink & Paper turning its paper over with the bass', () => {
     expect(papers).toEqual([1 - before, before, 1 - before, before])
     // The beat that follows does not set off another round.
     expect(turns(step, 300, 30)).toEqual([])
-  })
-
-  it('leaves the next chorus alone if it comes soon after', () => {
-    const step = run(inkAndPaper.preset)
-    sing(true)
-    turns(step, 300, 30)
-    sing(false)
-    turns(step, 600, 30)
-    sing(true)
-    // Only to the paper of the chorus.
-    expect(turns(step, 300, 30).length).toBeLessThanOrEqual(1)
   })
 
   it('never turns fast enough to be dangerous, however wild the song', () => {
