@@ -55,14 +55,6 @@
             hide-details
             class="dupes__libraries"
           />
-          <v-switch
-            v-if="picked.length > 1"
-            v-model="within"
-            :label="$t('tools.duplicates.within')"
-            color="primary"
-            density="compact"
-            hide-details
-          />
         </div>
       </template>
     </tool-head>
@@ -288,7 +280,6 @@ export default {
       libraries: [] as OwnLibrary[],
       /** What the next search takes in: the last one's until changed. */
       picked: [] as number[],
-      within: false,
       /** Whether picked was set from the last search yet. */
       scopeSet: false,
       /** The groups loaded so far, a page at a time as the list scrolls. */
@@ -423,11 +414,6 @@ export default {
     },
   },
   watch: {
-    // Within one library is no choice: not kept, to come back unasked
-    // when a second is picked again.
-    picked(picked: number[]) {
-      if (picked.length < 2) this.within = false
-    },
     // The groups waiting, for the tool's tab: unfiltered only, a filtered
     // count says nothing about what waits.
     'list.total'(total: number | undefined) {
@@ -519,7 +505,6 @@ export default {
       const scope = this.list.scope
       const known = this.libraries.map((l) => l.id)
       this.picked = scope.all ? known : scope.libraries.filter((id) => known.includes(id))
-      this.within = scope.within && this.picked.length > 1
       this.scopeSet = true
     },
     async load() {
@@ -661,10 +646,7 @@ export default {
         // Every library picked is all of them, those added later too.
         const all = this.libraries.length < 2 || this.picked.length === this.libraries.length
         const libraries = all ? [] : this.picked
-        this.search = await startDuplicateSearch({
-          libraries,
-          within: this.within && this.picked.length > 1,
-        })
+        this.search = await startDuplicateSearch(libraries)
       } catch (error) {
         if (ownLibraryErrorKey(error) === 'running') {
           this.search = await getDuplicateSearch().catch(() => this.search)
@@ -726,9 +708,10 @@ export default {
         if (isCalledOff(error)) return
         const key = ownLibraryErrorKey(error)
         // Resolved elsewhere: gone from the list. The copy chosen went with
-        // another group: the list as it is now says how.
+        // another group, or the libraries are kept apart by now: the list as it
+        // is now says how.
         if (key === 'gone') this.drop(group)
-        else if (key === 'not_in_group') await this.loadList()
+        else if (key === 'not_in_group' || key === 'libraries_apart') await this.loadList()
         else this.refused(key, error)
       } finally {
         this.resolving = null

@@ -38,7 +38,8 @@ type fingerprintCache interface {
 
 // Successors suggests songs added since a missing one went that are
 // probably its file, re-encoded or re-tagged: by the duplicate search's
-// rules, against the songs added since it went missing. Best first.
+// rules, against the songs added since it went missing. Best first. Of its own
+// library only while those are kept apart.
 func (j *Job) Successors(ctx context.Context, missingID string) ([]Suggestion, error) {
 	m, since, err := j.store.MissingCandidate(ctx, missingID)
 	if err != nil {
@@ -47,6 +48,9 @@ func (j *Job) Successors(ctx context.Context, missingID string) ([]Suggestion, e
 	added, err := j.store.SongsAddedSince(ctx, since-int64(addedSlack/time.Second))
 	if err != nil {
 		return nil, err
+	}
+	if j.store.LibrariesApart(ctx) {
+		added = slices.DeleteFunc(added, func(c store.DuplicateCandidate) bool { return c.LibraryID != m.LibraryID })
 	}
 	var fp fingerprintCache
 	if c, ok := j.fp.(fingerprintCache); ok {

@@ -127,6 +127,8 @@ export const useImportingStore = defineStore('importing', {
 
     chooseLibrary(id: number): void {
       this.chosen = id
+      // It may have an album in another edition.
+      if (this.folder) void this.load()
       try {
         localStorage.setItem(accountScopedKey(LIBRARY_KEY), String(id))
       } catch {
@@ -140,7 +142,7 @@ export const useImportingStore = defineStore('importing', {
       clearTimeout(timer)
       if (!isBackingOff()) {
         try {
-          const folder = await getImportFolder()
+          const folder = await getImportFolder(this.libraryId || this.chosen)
           if (mine !== asked) return
           // Thousands of albums, replaced as a whole and never changed.
           this.folder = markRaw(folder)

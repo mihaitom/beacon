@@ -373,6 +373,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /tagging/fingerprints":     {adminOnly, fixed("/tagging/fingerprints", `{"songs": ["nothing"]}`)},
 		"POST /tagging/sounds":           {adminOnly, fixed("/tagging/sounds", `{"songs": []}`)},
 		"POST /tagging/editions":         {adminOnly, fixed("/tagging/editions", `{"releases": []}`)},
+		"POST /tagging/libraries":        {adminOnly, fixed("/tagging/libraries", `{"songs": []}`)},
 		"POST /tagging/editions/songs":   {adminOnly, fixed("/tagging/editions/songs", `{"release": "none"}`)},
 		"POST /tagging/heard":            {adminOnly, fixed("/tagging/heard", `{"songs": []}`)},
 		"GET /tagging/albums":            {adminOnly, fixed("/tagging/albums", "")},

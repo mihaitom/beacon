@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
 // takeOverEnv is a missing song "gone" whose file came back as the song
@@ -81,6 +83,9 @@ func TestAMissingSongsNewFileIsSuggestedAndTakesItsHistory(t *testing.T) {
 
 func TestASuccessorOutOfSomeAccountsReachSaysWhose(t *testing.T) {
 	e, newID := takeOverEnv(t)
+	if err := e.store.SetSetting(t.Context(), store.SettingLibrariesApart, "off"); err != nil {
+		t.Fatal(err)
+	}
 	other := e.throwawayLibrary()
 	db := e.store.DB()
 	for _, q := range []string{
@@ -100,6 +105,13 @@ func TestASuccessorOutOfSomeAccountsReachSaysWhose(t *testing.T) {
 	}
 	if losing := songs[0].(map[string]any)["losingReach"].([]any); len(losing) != 1 || losing[0] != member {
 		t.Errorf("losing reach %v", losing)
+	}
+	// Kept apart, the one of another library is not suggested.
+	if err := e.store.SetSetting(t.Context(), store.SettingLibrariesApart, "on"); err != nil {
+		t.Fatal(err)
+	}
+	if _, out = e.do("GET", "/missing/gone/successors", credentials(admin, adminPw), ""); len(out["songs"].([]any)) != 0 {
+		t.Errorf("of another library: %v", out)
 	}
 }
 

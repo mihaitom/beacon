@@ -195,10 +195,11 @@ export interface ImportRefusal {
 
 const OFF: ImportFolder = { state: 'off', removes: true, kept: 0, albums: [], taken: [] }
 
-/** `off` as well for a library from before there was importing. */
-export async function getImportFolder(): Promise<ImportFolder> {
+/** Each album with the edition `library` has it in, 0 for the first one.
+ * `off` as well for a library from before there was importing. */
+export async function getImportFolder(library = 0): Promise<ImportFolder> {
   try {
-    return await fetchConnect<ImportFolder>('/own-library/import')
+    return await fetchConnect<ImportFolder>(`/own-library/import?library=${library}`)
   } catch (error) {
     if (error instanceof ConnectApiError && error.status === 404) return { ...OFF }
     throw error
@@ -206,9 +207,9 @@ export async function getImportFolder(): Promise<ImportFolder> {
 }
 
 /** Refused with `not_found` once the album is gone from the folder. */
-export async function getImportAlbum(id: string): Promise<ImportAlbumFiles> {
+export async function getImportAlbum(id: string, library = 0): Promise<ImportAlbumFiles> {
   const answer = await fetchConnect<ImportAlbumFiles>(
-    `/own-library/import/albums/${encodeURIComponent(id)}`,
+    `/own-library/import/albums/${encodeURIComponent(id)}?library=${library}`,
   )
   // One that could not be read has none.
   const beside = answer.beside ?? []

@@ -24,6 +24,7 @@ const (
 	KeyNotInGroup  = "not_in_group"
 	KeyChanged     = "changed"
 	KeyMoveFailed  = "move_failed"
+	KeyApart       = "libraries_apart"
 	duplicatesPage = 20
 	maxPage        = 100
 )
@@ -57,7 +58,8 @@ func (s *Server) duplicateSearch(*http.Request, *caller) (any, error) {
 }
 
 // SearchScope is what a search takes in: the libraries by id, all of them
-// when empty, and whether copies are compared only within each one.
+// when empty, and whether copies were compared only within each one, which is
+// a setting (store.LibrariesApart) and not up to who starts one.
 type SearchScope struct {
 	Libraries []int64 `json:"libraries"`
 	Within    bool    `json:"within"`
@@ -67,7 +69,7 @@ type SearchScope struct {
 }
 
 // duplicateSearchStart starts a search of what the body asks for; without
-// a body, of every library across all of them.
+// a body, of every library.
 func (s *Server) duplicateSearchStart(r *http.Request, c *caller) (any, error) {
 	var scope SearchScope
 	if r.ContentLength != 0 {
@@ -97,7 +99,7 @@ func (s *Server) duplicateSearchStart(r *http.Request, c *caller) (any, error) {
 		picked = []int64{}
 	}
 	// Within a single library is no choice.
-	within := scope.Within && (len(picked) > 1 || (len(picked) == 0 && len(known) > 1))
+	within := s.store.LibrariesApart(r.Context()) && (len(picked) > 1 || (len(picked) == 0 && len(known) > 1))
 	if err := s.duplicates.Start(s.ctx, store.DuplicateScope{Libraries: picked, Within: within}); errors.Is(err, duplicates.ErrRunning) {
 		return nil, &Error{Status: http.StatusConflict, Key: KeyRunning}
 	}
@@ -327,6 +329,8 @@ func resolveRefusal(err error) error {
 		return &Error{Status: http.StatusNotFound, Key: KeyGone}
 	case errors.Is(err, duplicates.ErrNotInGroup):
 		return &Error{Status: http.StatusBadRequest, Key: KeyNotInGroup}
+	case errors.Is(err, duplicates.ErrApart):
+		return &Error{Status: http.StatusConflict, Key: KeyApart}
 	case errors.Is(err, duplicates.ErrChanged):
 		return &Error{Status: http.StatusConflict, Key: KeyChanged, Detail: err.Error()}
 	case errors.Is(err, duplicates.ErrMove):

@@ -282,6 +282,17 @@ describe('the library albums go to', () => {
     expect(useImportingStore().libraryId).toBe(2)
   })
 
+  it('has the folder read anew, as each can have other editions', async () => {
+    vi.mocked(listLibraries).mockResolvedValue(libraries)
+    answer([])
+    const store = useImportingStore()
+    await store.loadLibraries()
+    await store.load()
+    expect(getImportFolder).toHaveBeenLastCalledWith(1)
+    store.chooseLibrary(2)
+    await vi.waitFor(() => expect(getImportFolder).toHaveBeenLastCalledWith(2))
+  })
+
   it('is another one when the chosen is gone', async () => {
     vi.mocked(listLibraries).mockResolvedValue(libraries.slice(0, 1))
     const store = useImportingStore()

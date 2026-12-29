@@ -381,10 +381,11 @@ describe('DuplicatesSection', () => {
     )
   })
 
-  it('lists again without a word when the copy chosen went elsewhere', async () => {
-    vi.mocked(resolveDuplicates).mockRejectedValueOnce(
-      new ConnectApiError('not_in_group', { detail: 'not_in_group' }),
-    )
+  it.each([
+    ['the copy chosen went elsewhere', 'not_in_group'],
+    ['the libraries are kept apart by now', 'libraries_apart'],
+  ])('lists again without a word when %s', async (_, key) => {
+    vi.mocked(resolveDuplicates).mockRejectedValueOnce(new ConnectApiError(key, { detail: key }))
     const { wrapper, emit } = mountIt()
     await flushPromises()
     await keepButtons(wrapper)[0]!.trigger('click')
@@ -673,10 +674,10 @@ describe('DuplicatesSection', () => {
       expect(wrapper.text()).toContain('Searched in Kids')
       await button(wrapper, 'Search again').trigger('click')
       await flushPromises()
-      expect(startDuplicateSearch).toHaveBeenLastCalledWith({ libraries: [2], within: false })
+      expect(startDuplicateSearch).toHaveBeenLastCalledWith([2])
     })
 
-    it('searches every library as all of them, within each when asked', async () => {
+    it('searches every library as all of them, and says each was on its own', async () => {
       vi.mocked(listDuplicates).mockResolvedValue({
         ...listing([group('g1')]),
         scope: { libraries: [], within: true, all: true },
@@ -686,7 +687,7 @@ describe('DuplicatesSection', () => {
       expect(wrapper.text()).toContain('each library on its own')
       await button(wrapper, 'Search again').trigger('click')
       await flushPromises()
-      expect(startDuplicateSearch).toHaveBeenLastCalledWith({ libraries: [], within: true })
+      expect(startDuplicateSearch).toHaveBeenLastCalledWith([])
     })
 
     it('lists the groups of one library when filtered', async () => {
@@ -727,7 +728,7 @@ describe('DuplicatesSection', () => {
       expect(start.attributes('disabled')).toBeUndefined()
       await start.trigger('click')
       await flushPromises()
-      expect(startDuplicateSearch).toHaveBeenLastCalledWith({ libraries: [], within: false })
+      expect(startDuplicateSearch).toHaveBeenLastCalledWith([])
     })
 
     it('does not take libraries gone since for every library', async () => {
@@ -739,22 +740,6 @@ describe('DuplicatesSection', () => {
       await flushPromises()
       expect(wrapper.text()).toContain('The libraries last searched are gone')
       expect(button(wrapper, 'Search again').attributes('disabled')).toBeDefined()
-    })
-
-    it('drops searching within once a single library is left', async () => {
-      vi.mocked(listDuplicates).mockResolvedValue({
-        ...listing([group('g1')]),
-        scope: { libraries: [], within: true, all: true },
-      })
-      const { wrapper } = mountIt()
-      await flushPromises()
-      const vm = wrapper.vm as unknown as { picked: number[]; within: boolean }
-      vm.picked = [1]
-      await flushPromises()
-      expect(vm.within).toBe(false)
-      vm.picked = [1, 2]
-      await flushPromises()
-      expect(vm.within).toBe(false)
     })
 
     it('warns about the copy picked, and accepting all leaves it then', async () => {

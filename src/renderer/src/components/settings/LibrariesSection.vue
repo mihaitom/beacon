@@ -60,6 +60,7 @@
           </v-menu>
         </li>
       </ul>
+      <libraries-apart-setting v-if="libraries.length > 1" />
     </div>
 
     <library-dialog
@@ -89,6 +90,7 @@
 </template>
 
 <script lang="ts">
+import LibrariesApartSetting from '@/components/settings/LibrariesApartSetting.vue'
 import LibraryDialog from '@/components/settings/LibraryDialog.vue'
 import {
   deleteLibrary,
@@ -113,7 +115,7 @@ const READ_POLL_MS = 5000
  */
 export default {
   name: 'LibrariesSection',
-  components: { SettingScopes, LibraryDialog },
+  components: { SettingScopes, LibrariesApartSetting, LibraryDialog },
   data() {
     return {
       libraries: [] as OwnLibrary[],

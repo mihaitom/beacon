@@ -147,6 +147,8 @@ export default {
     files: { type: Array as PropType<MatchFile[]>, required: true },
     initialArtist: { type: String, default: '' },
     initialAlbum: { type: String, default: '' },
+    /** Where files of the import folder go. */
+    library: { type: Number, default: 0 },
     /** The candidate being opened, by id. */
     picking: { type: String, default: '' },
     /** The one that is open. */
@@ -289,7 +291,12 @@ export default {
       this.searching = true
       this.failure = ''
       try {
-        const candidates = await matchReleases({ files: this.files, ...terms, ...this.heard() })
+        const candidates = await matchReleases({
+          files: this.files,
+          ...terms,
+          ...this.heard(),
+          ...(this.library ? { library: this.library } : {}),
+        })
         if (mine === this.asked) this.found(candidates, !!terms.release)
       } catch (error) {
         if (mine === this.asked) this.failure = describeTagError(error, this.$t)

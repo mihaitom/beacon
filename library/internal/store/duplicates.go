@@ -309,9 +309,11 @@ type DuplicateFilter struct {
 }
 
 // A group counts while two of its copies are still there: a scan may have
-// lost one since the search.
-const liveGroup = `(SELECT count(*) FROM duplicate_song ds JOIN song s ON s.id = ds.song_id
-	WHERE ds.group_id = g.id AND s.missing = 0) >= 2`
+// lost one since the search. One found across libraries does not while those
+// are kept apart (LibrariesApart).
+const liveGroup = `(SELECT count(*) >= 2 AND (count(DISTINCT s.library_id) = 1
+		OR EXISTS (SELECT 1 FROM setting WHERE key = '` + SettingLibrariesApart + `' AND value = 'off'))
+	FROM duplicate_song ds JOIN song s ON s.id = ds.song_id WHERE ds.group_id = g.id AND s.missing = 0)`
 
 // Duplicates lists a page of the last search's groups.
 func (s *Store) Duplicates(ctx context.Context, f DuplicateFilter) (DuplicateListing, error) {

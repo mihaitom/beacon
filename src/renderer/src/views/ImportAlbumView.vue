@@ -177,6 +177,7 @@ export default {
         saveLabel: this.$t('importing.add'),
         unchangedToo: true,
         waiting: true,
+        library: this.library,
         willDo: (songs) => {
           const old = this.replacing.length
           const added = this.$t('importing.bench.willAdd', { n: this.$n(songs) }, songs)
@@ -205,8 +206,9 @@ export default {
       this.show(null, [], [])
     },
     /** Another library has other songs already. */
-    library() {
+    library(_: number, before: number) {
       this.leaveOut()
+      if (before) void this.moveTo()
     },
     /** Left out is not replaced with either. */
     leftOut(ids: string[]) {
@@ -229,7 +231,6 @@ export default {
       const store = useImportingStore()
       if (!on) return store.unwatch()
       store.watch()
-      void store.loadLibraries()
     },
     mayLeave(to: RouteLocationNormalized): Promise<boolean> {
       // Asked before, and there is nothing left to stay for.
@@ -239,7 +240,9 @@ export default {
     },
     async read(): Promise<ImportFile[]> {
       const { opening } = this
-      const { album, release, files, beside } = await getImportAlbum(this.albumId)
+      // The edition found depends on it.
+      await useImportingStore().loadLibraries()
+      const { album, release, files, beside } = await getImportAlbum(this.albumId, this.library)
       if (album.state === 'arriving' || album.state === 'reading')
         throw new ImportRefused('arriving')
       if (album.state === 'queued' || album.state === 'taking') throw new ImportRefused('busy')
@@ -252,6 +255,21 @@ export default {
         this.listenAgain()
       }
       return files
+    },
+    /** The library chosen now may have the album in another edition. */
+    async moveTo(): Promise<void> {
+      const { opening, library, release: before } = this
+      try {
+        const { release } = await getImportAlbum(this.albumId, library)
+        if (opening !== this.opening || library !== this.library) return
+        this.release = release
+        await (this.$refs.bench as InstanceType<typeof TagBench> | undefined)?.moved(
+          before,
+          release,
+        )
+      } catch (error) {
+        console.warn('[importing] the edition was not looked up for the other library:', error)
+      }
     },
     /** Read again, what was decided about a song holds, as long as it and the
      * library's song beside it are the same ones. */
@@ -336,7 +354,7 @@ export default {
       const { opening, albumId } = this
       this.timer = setTimeout(async () => {
         try {
-          const { files } = await getImportAlbum(albumId)
+          const { files } = await getImportAlbum(albumId, this.library)
           if (opening !== this.opening) return
           const before = this.thereOf
           this.files = files

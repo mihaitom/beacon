@@ -990,6 +990,7 @@ export default {
         gone: 'uno dei due file non c’è più',
         changed: 'uno dei due file è cambiato dall’ultima scansione',
         move_failed: 'il file di troppo non è stato spostato nel cestino. Il log spiega perché',
+        libraries_apart: 'i due file sono in librerie tenute separate',
       },
       chosen: 'Scelto',
       chosenHint: 'Album scelto. Viene scritto solo quando salvi qui sotto.',
@@ -2383,6 +2384,10 @@ export default {
       seesNone: 'nessuna libreria',
       usernameInvalid: 'Questo nome utente non è possibile',
       lastAdmin: 'La libreria ha bisogno di almeno un amministratore',
+      apart: {
+        label: 'Tieni separate le librerie',
+        hint: 'Lo stesso brano in due librerie non è un duplicato, e nello scarto non viene mai tolto un file a favore di quello di un’altra libreria. Disattivato, le copie vengono confrontate tra tutte le librerie.',
+      },
       externalInfo: {
         title: 'Brani simili e immagini degli artisti',
         label: 'Libreria: chiedi a Deezer, ListenBrainz e Fanart.tv',
@@ -3969,7 +3974,6 @@ export default {
       intro:
         'Brani presenti più di una volta nella libreria. Scegli tu quale copia resta: preferiti, valutazioni, playlist e ascolti passano a quella, le altre copie vengono messe da parte ed eliminate dopo 30 giorni.',
       libraries: 'Librerie in cui cercare',
-      within: 'Solo all’interno di ogni libreria, non tra di esse',
       part: 'Libreria {part} di {parts}',
       searchedIn: 'Cercato in {names}',
       searchedGone: 'Le librerie cercate l’ultima volta non esistono più; scegli in quali cercare.',

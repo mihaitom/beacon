@@ -5,9 +5,11 @@ passed on to MusicBrainz, AcoustID and the library, and how each refuses."""
 
 import base64
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import HTTPException
 
 from core import acoustid, cover_art, mb_ask, recommendations
 from routes import tagging
@@ -129,7 +131,12 @@ def test_an_edition_says_which_songs_are_there(client, own_library, library_api,
     there = client.post(f"{URL}/release", json=body).json()["there"]
     assert {track: song["id"] for track, song in there.items()} == {uid(2): "a", uid(1): "b"}
     assert there[uid(1)] == {"id": "b", "title": "b", "path": "b.mp3", "duration": 200}
-    assert json.loads(calls[1]["content"]) == {"release": RELEASE, "without": ["s1", "s2"]}
+    assert json.loads(calls[1]["content"]) == {
+        "songs": ["s1"],
+        "library": 0,
+        "release": RELEASE,
+        "without": ["s1", "s2"],
+    }
 
     answers += [httpx.Response(200, json={}), httpx.Response(500)]
     assert client.post(f"{URL}/release", json=body).json()["there"] == {}
@@ -182,11 +189,41 @@ def test_a_match_says_what_the_library_has_of_it(client, own_library, library_ap
     ]
     asked = json.loads(calls[1]["content"])
     assert (sorted(asked["releases"]), asked["without"]) == ([uid(1), uid(2)], ["s1"])
+    assert (asked["songs"], asked["library"]) == (["s1"], 0)
 
     # Not knowing it is no reason to show nothing.
     answers += [httpx.Response(200, json={}), httpx.Response(500)]
     found = client.post(f"{URL}/match", json={"files": FILES}).json()["candidates"]
     assert [c["there"] for c in found] == [None, None]
+
+
+@pytest.mark.parametrize("path", ["/match", "/release"])
+def test_songs_of_the_import_folder_say_where_they_go(
+    client, own_library, library_api, musicbrainz, path
+):
+    calls, answers = library_api
+    musicbrainz[1]["release"] = {"releases": [hit(RELEASE)]}
+    musicbrainz[1][f"release/{RELEASE}"] = release()
+    answers += [httpx.Response(200, json={}), httpx.Response(200, json={})]
+    client.post(URL + path, json={"files": FILES, "release": RELEASE, "library": 2})
+    assert json.loads(calls[1]["content"])["library"] == 2
+
+
+async def test_songs_are_looked_up_with_those_of_their_library(monkeypatch):
+    files = [SimpleNamespace(id=id) for id in ("a", "b", "c", "new")]
+
+    async def library(_session, _method, path, body):
+        assert (path, json.loads(body)) == ("tagging/libraries", {"songs": ["a", "b", "c", "new"]})
+        return {"libraries": {"a": 1, "b": 2, "c": 1}}
+
+    async def away(*_):
+        raise HTTPException(status_code=502)
+
+    monkeypatch.setattr(tagging, "_ask_library", library)
+    parts = await tagging._by_library(None, files)
+    assert [[f.id for f in part] for part in parts] == [["a", "c"], ["b"], ["new"]]
+    monkeypatch.setattr(tagging, "_ask_library", away)
+    assert await tagging._by_library(None, files) == [files]
 
 
 @pytest.mark.parametrize("path", ["/match", "/release", "/fit"])

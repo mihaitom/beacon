@@ -250,6 +250,9 @@ export interface OwnLibrarySettings {
   /** Asks Deezer and ListenBrainz for similar songs and artists, top songs
    * and artist pictures, sending them artist names. */
   externalInfo: boolean
+  /** A song in two libraries is no duplicate, and nothing is sorted out for a
+   * copy in another one. Absent from an older library. */
+  librariesApart?: boolean
   /** Not there on a server older than they are. */
   tagPreferences?: TagPreferences
 }
@@ -459,7 +462,7 @@ export interface DuplicateSearch {
 }
 
 /** What a search takes in: libraries by id, all of them when empty, and
- * whether copies are compared only within each one. */
+ * whether copies were compared only within each one. */
 export interface DuplicateScope {
   libraries: number[]
   within: boolean
@@ -526,10 +529,12 @@ export function getDuplicateSearch(): Promise<DuplicateSearch> {
 }
 
 /** Refused with `running` while a search or a decision runs. */
-export function startDuplicateSearch(scope: DuplicateScope): Promise<DuplicateSearch> {
+/** Of these libraries, of all with none. Whether copies are compared across them
+ * is the administrator's setting. */
+export function startDuplicateSearch(libraries: number[]): Promise<DuplicateSearch> {
   return fetchConnect<DuplicateSearch>('/own-library/duplicates/search', {
     method: 'POST',
-    body: scope,
+    body: { libraries },
   })
 }
 

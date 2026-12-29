@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -143,10 +144,30 @@ type ImportStatus struct {
 	Taken   []ImportTaken `json:"taken"`
 }
 
+// importInto is the library a request is about, the first where it names none
+// there is: the albums are shown as they would go into it.
+func (s *Server) importInto(r *http.Request) (int64, error) {
+	libs, err := s.store.Libraries(r.Context())
+	if err != nil || len(libs) == 0 {
+		return 0, err
+	}
+	asked := r.URL.Query().Get("library")
+	for _, l := range libs {
+		if strconv.FormatInt(l.ID, 10) == asked {
+			return l.ID, nil
+		}
+	}
+	return libs[0].ID, nil
+}
+
 func (s *Server) importStatus(r *http.Request, _ *caller) (any, error) {
 	out := ImportStatus{State: importing.Off, Albums: []ImportAlbum{}, Taken: []ImportTaken{}}
 	if s.imports == nil {
 		return out, nil
+	}
+	library, err := s.importInto(r)
+	if err != nil {
+		return nil, err
 	}
 	st := s.imports.Status()
 	out.State, out.Removes, out.Kept = st.State, st.Removes, st.Kept
@@ -161,7 +182,7 @@ func (s *Server) importStatus(r *http.Request, _ *caller) (any, error) {
 		return nil, err
 	}
 	for _, a := range st.Albums {
-		out.Albums = append(out.Albums, importAlbumOf(a, present, into))
+		out.Albums = append(out.Albums, importAlbumOf(a.In(library), present, into))
 	}
 	for _, t := range st.Taken {
 		album, err := s.store.AlbumAt(r.Context(), t.LibraryID, t.Path)
@@ -246,6 +267,10 @@ func (s *Server) importAlbum(r *http.Request, _ *caller) (any, error) {
 	if s.imports == nil {
 		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
 	}
+	library, err := s.importInto(r)
+	if err != nil {
+		return nil, err
+	}
 	a, err := s.imports.Album(r.PathValue("id"))
 	if err != nil {
 		return nil, importRefusal(err)
@@ -258,6 +283,7 @@ func (s *Server) importAlbum(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	a = a.In(library)
 	files := []ImportFile{}
 	for _, song := range a.Songs() {
 		f := ImportFile{Format: song.Format, Bitrate: song.Bitrate, There: []ImportThere{}, TagFile: TagFile{ID: song.ID, AlbumID: a.ID, Path: song.Path, Revision: song.Revision,

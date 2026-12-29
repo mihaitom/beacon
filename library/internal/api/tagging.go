@@ -498,6 +498,9 @@ func (s *Server) tagsSounds(r *http.Request, _ *caller) (any, error) {
 // albums of already, beside the songs being tagged.
 func (s *Server) tagsEditions(r *http.Request, _ *caller) (any, error) {
 	var req struct {
+		// Library is that of the Songs being tagged, where they are in none yet.
+		Songs    []string `json:"songs"`
+		Library  int64    `json:"library"`
 		Releases []string `json:"releases"`
 		Groups   []string `json:"groups"`
 		Without  []string `json:"without"`
@@ -505,7 +508,7 @@ func (s *Server) tagsEditions(r *http.Request, _ *caller) (any, error) {
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	there, err := s.store.EditionsThere(r.Context(), req.Releases, req.Groups, req.Without)
+	there, err := s.store.EditionsThere(r.Context(), store.Beside{Songs: req.Songs, Library: req.Library}, req.Releases, req.Groups, req.Without)
 	return map[string]any{"editions": there}, err
 }
 
@@ -513,14 +516,29 @@ func (s *Server) tagsEditions(r *http.Request, _ *caller) (any, error) {
 // being tagged.
 func (s *Server) tagsEditionSongs(r *http.Request, _ *caller) (any, error) {
 	var req struct {
+		Songs   []string `json:"songs"`
+		Library int64    `json:"library"`
 		Release string   `json:"release"`
 		Without []string `json:"without"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	songs, err := s.store.EditionSongs(r.Context(), req.Release, req.Without)
+	songs, err := s.store.EditionSongs(r.Context(), store.Beside{Songs: req.Songs, Library: req.Library}, req.Release, req.Without)
 	return map[string]any{"songs": songs}, err
+}
+
+// tagsLibraries tells connect which songs are in one library: only those can
+// be of one album.
+func (s *Server) tagsLibraries(r *http.Request, _ *caller) (any, error) {
+	var req struct {
+		Songs []string `json:"songs"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	libraries, err := s.store.LibrariesOf(r.Context(), req.Songs)
+	return map[string]any{"libraries": libraries}, err
 }
 
 // tagsHeardThere tells connect which songs the library has other files of, by
@@ -551,6 +569,14 @@ func (s *Server) tagsHeardThere(r *http.Request, _ *caller) (any, error) {
 	for _, song := range songs {
 		byID[song.ID] = song
 	}
+	libs, err := s.store.Libraries(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	names := map[int64]string{}
+	for _, l := range libs {
+		names[l.ID] = l.Name
+	}
 	reach := reachCache{store: s.store, known: map[[2]int64][]string{}}
 	out := map[string]HeardThere{}
 	for id, files := range there {
@@ -558,7 +584,8 @@ func (s *Server) tagsHeardThere(r *http.Request, _ *caller) (any, error) {
 		if !ok {
 			continue
 		}
-		all := append([]store.SongThere{{ID: id, Title: mine.Title, Artist: mine.Artist, Path: mine.Path, Tags: store.TagsWrong}}, files...)
+		all := append([]store.SongThere{{ID: id, Title: mine.Title, Artist: mine.Artist, Path: mine.Path, Tags: store.TagsWrong,
+			Library: names[mine.LibraryID]}}, files...)
 		if out[id], err = heardThere(r.Context(), all, byID, reach); err != nil {
 			return nil, err
 		}

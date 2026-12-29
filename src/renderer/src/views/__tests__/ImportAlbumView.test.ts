@@ -230,6 +230,44 @@ describe('adding an album', () => {
     expect(sent()).toMatchObject({ library: 2, files: ['a', 'b'] })
   })
 
+  describe('going to another library', () => {
+    const opened = () =>
+      vi.mocked(loadRelease).mock.calls.map(([{ release, library }]) => [release, library])
+    const editions = async () => {
+      vi.mocked(loadRelease).mockImplementation(
+        async ({ release: id }) =>
+          ({ release: { ...release, id }, tracks: [], pairs: {}, fields: {} }) as never,
+      )
+      answer([file('a')], {}, release as unknown as ReleaseCandidate)
+      await open()
+      answer([file('a')], {}, { ...release, id: 'r2' } as unknown as ReleaseCandidate)
+    }
+
+    it('opens the edition that one has', async () => {
+      await editions()
+      useImportingStore().chooseLibrary(2)
+      await flushPromises()
+      expect(getImportAlbum).toHaveBeenLastCalledWith('im', 2)
+      expect(opened()).toEqual([
+        ['r1', 1],
+        ['r2', 2],
+      ])
+    })
+
+    it('leaves the edition somebody picked', async () => {
+      await editions()
+      const bench = wrapper.findComponent({ name: 'TagBench' })
+      await (bench.vm as unknown as { pick(r: object, s: object): Promise<void> }).pick(
+        { id: 'mine' },
+        {},
+      )
+      useImportingStore().chooseLibrary(2)
+      await flushPromises()
+      // Only which of its songs are there is asked for anew.
+      expect(opened().at(-1)).toEqual(['mine', 2])
+    })
+  })
+
   it('has nothing to add when every song is there or unreadable', async () => {
     answer([file('a', { there: [there()] }), file('b', { locked: 'unreadable' })])
     await toReview()
@@ -459,7 +497,7 @@ describe('parts of one album', () => {
     await compareAnd('join')
     expect(store().join).toHaveBeenCalledWith(['im', 'other'])
     expect(path()).toBe('/tools/import/both')
-    expect(getImportAlbum).toHaveBeenLastCalledWith('both')
+    expect(getImportAlbum).toHaveBeenLastCalledWith('both', 1)
     expect(document.body.textContent).toContain('New/CD2')
     expect(button(t('importing.parts.join'))).toBeUndefined()
     // It can be taken apart again from there.

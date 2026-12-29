@@ -38,11 +38,14 @@ type SongThere struct {
 	Album  string `json:"album"`
 	Path   string `json:"path"`
 	Tags   string `json:"tags"`
+	// Library is its library's name.
+	Library string `json:"library"`
 }
 
 // HeardThere finds for songs with wrong tags the other files of the same
 // recording, by the songs' ids: those found to be the same sound, whatever
-// their tags say, and those whose tags name it.
+// their tags say, and those whose tags name it. Only in the song's own library
+// while those are kept apart.
 func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]SongThere, error) {
 	sounds, recordings := map[string][]HeardAs{}, map[string][]HeardAs{}
 	asked := map[string]bool{}
@@ -66,10 +69,15 @@ func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]S
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album, s.path, s.duration, lower(s.mbz_recording_id),
+	apart := s.LibrariesApart(ctx)
+	libraries, err := s.LibrariesOf(ctx, slices.Collect(maps.Keys(asked)))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album, s.path, l.id, l.name, s.duration, lower(s.mbz_recording_id),
 			coalesce(`+soundsOther+`, 0), coalesce(c.verdict = 'same' AND `+judged+`, 0),
 			CASE WHEN h.sure AND abs(h.duration - s.duration) < 1 THEN h.acoustid ELSE '' END, coalesce(h.songs, '')
-		FROM song s LEFT JOIN sound_check c ON c.song_id = s.id LEFT JOIN song_sound h ON h.song_id = s.id
+		FROM song s JOIN library l ON l.id = s.library_id LEFT JOIN sound_check c ON c.song_id = s.id LEFT JOIN song_sound h ON h.song_id = s.id
 		WHERE s.missing = 0 ORDER BY s.path`)
 	if err != nil {
 		return nil, err
@@ -77,10 +85,11 @@ func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]S
 	defer rows.Close()
 	for rows.Next() {
 		var there SongThere
+		var library int64
 		var duration float64
 		var recording, sound, heard string
 		var other, right bool
-		if err := rows.Scan(&there.ID, &there.Title, &there.Artist, &there.Album, &there.Path, &duration, &recording,
+		if err := rows.Scan(&there.ID, &there.Title, &there.Artist, &there.Album, &there.Path, &library, &there.Library, &duration, &recording,
 			&other, &right, &sound, &heard); err != nil {
 			return nil, err
 		}
@@ -100,6 +109,9 @@ func (s *Store) HeardThere(ctx context.Context, songs []HeardAs) (map[string][]S
 			same = append(append(same, sounds[sound]...), mostlyHeard(heard, recordings)...)
 		}
 		for _, song := range same {
+			if apart && libraries[song.ID] != library {
+				continue
+			}
 			if others[song.ID][there.ID] || (sound != "" && others[song.ID][sound]) {
 				continue
 			}

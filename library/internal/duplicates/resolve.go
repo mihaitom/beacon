@@ -29,6 +29,8 @@ var (
 	// A copy changed since the last scan: the decision was made on
 	// something that no longer holds.
 	ErrChanged = errors.New("a copy changed since the last scan")
+	// The copies are in libraries that are kept apart.
+	ErrApart = errors.New("the copies are in libraries that are kept apart")
 	// A file could not be moved; none was, and nothing was carried.
 	ErrMove = errors.New("could not move a copy")
 )
@@ -70,6 +72,9 @@ func (j *Job) Resolve(ctx context.Context, groupID, keep string, whileIdle func(
 			if kept == nil {
 				return ErrNotInGroup
 			}
+			if err := j.together(ctx, g.Songs); err != nil {
+				return err
+			}
 			if err := unchanged(g.Songs); err != nil {
 				return err
 			}
@@ -78,6 +83,16 @@ func (j *Job) Resolve(ctx context.Context, groupID, keep string, whileIdle func(
 		})
 	})
 	return out, err
+}
+
+// together: the songs may be sorted out for one another.
+func (j *Job) together(ctx context.Context, songs []store.DuplicateSong) error {
+	for _, s := range songs {
+		if s.LibraryID != songs[0].LibraryID && j.store.LibrariesApart(ctx) {
+			return ErrApart
+		}
+	}
+	return nil
 }
 
 // unchanged: the songs' files are what the last scan read.
@@ -138,6 +153,9 @@ func (j *Job) KeepOneOf(ctx context.Context, keep, drop string, whileIdle func(f
 			if len(both) == 1 {
 				out = Resolved{Kept: both[0], Moved: []string{}}
 				return nil
+			}
+			if err := j.together(ctx, both); err != nil {
+				return err
 			}
 			if err := unchanged(both); err != nil {
 				return err

@@ -78,6 +78,9 @@ export default {
       const unique = new Set(files.map(short)).size === files.length
       return Object.fromEntries(files.map((one) => [one.id, unique ? short(one) : one.path]))
     },
+    severalLibraries(): boolean {
+      return new Set(this.there.files.map(({ library }) => library)).size > 1
+    },
     losing(): string[] {
       return this.there.files.find(({ id }) => id === this.keeps)?.losing ?? []
     },
@@ -85,13 +88,14 @@ export default {
   methods: {
     songToHear,
     /** What is known of its tags, and what they say unless that is above. */
-    tagsOf({ id, tags, artist, title, album }: SongFile): string {
+    tagsOf({ id, tags, artist, title, album, library }: SongFile): string {
       const mine = id === this.file.id
       const song = [artist, title].filter(Boolean).join(' - ')
       return [
         this.$t(`tagging.single.file.${mine ? 'wrong' : tags}`),
         mine || tags === 'right' ? '' : song,
         mine || !album ? '' : this.$t('tagging.single.onAlbum', { album }),
+        this.severalLibraries ? library : '',
       ]
         .filter(Boolean)
         .join(' · ')

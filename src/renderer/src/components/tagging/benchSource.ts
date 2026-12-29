@@ -36,6 +36,8 @@ export interface BenchSource {
   unchangedToo: boolean
   /** They wait in the import folder: no server knows them yet. */
   waiting?: boolean
+  /** The library they go to then. */
+  library?: number
   /** What saving does to so many songs. */
   willDo: (songs: number) => string
   read: () => Promise<TagFile[]>

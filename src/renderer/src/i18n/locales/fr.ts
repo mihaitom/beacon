@@ -992,6 +992,7 @@ export default {
         changed: 'l’un des deux fichiers a changé depuis la dernière analyse',
         move_failed:
           'le fichier en trop n’a pas pu être mis à la corbeille. Le journal dit pourquoi',
+        libraries_apart: 'les deux fichiers sont dans des bibliothèques gardées séparées',
       },
       chosen: 'Choisi',
       chosenHint: 'Album choisi. Il n’est écrit que lorsque vous enregistrez en bas.',
@@ -2396,6 +2397,10 @@ export default {
       seesNone: 'aucune bibliothèque',
       usernameInvalid: 'Ce nom d’utilisateur n’est pas possible',
       lastAdmin: 'La bibliothèque a besoin d’au moins un administrateur',
+      apart: {
+        label: 'Garder les bibliothèques séparées',
+        hint: 'Le même titre dans deux bibliothèques n’est pas un doublon, et le tri ne retire jamais un fichier au profit de celui d’une autre bibliothèque. Désactivé, les copies sont comparées entre toutes les bibliothèques.',
+      },
       externalInfo: {
         title: "Titres similaires et photos d'artistes",
         label: 'Bibliothèque : interroger Deezer, ListenBrainz et Fanart.tv',
@@ -4001,7 +4006,6 @@ export default {
       intro:
         'Les morceaux présents plusieurs fois dans la bibliothèque. Vous choisissez la copie qui reste : favoris, notes, playlists et écoutes passent à elle, les autres copies sont écartées et supprimées après 30 jours.',
       libraries: 'Bibliothèques à parcourir',
-      within: 'Seulement au sein de chaque bibliothèque, pas entre elles',
       part: 'Bibliothèque {part} sur {parts}',
       searchedIn: 'Recherché dans {names}',
       searchedGone:

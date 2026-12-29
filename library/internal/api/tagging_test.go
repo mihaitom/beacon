@@ -263,6 +263,32 @@ func TestWhichEditionsTheLibraryHasBesideTheSongsTagged(t *testing.T) {
 	if want := "song1:1 song2:2"; strings.Join(got, " ") != want {
 		t.Errorf("songs %v, not %s", got, want)
 	}
+
+	// An album is never of two libraries: only that of the songs being tagged
+	// counts, or the one they are to go to.
+	other := e.throwawayLibrary()
+	if _, err := e.store.DB().Exec(`UPDATE song SET library_id = ` + other + ` WHERE id = 'song3'`); err != nil {
+		t.Fatal(err)
+	}
+	for body, want := range map[string]string{
+		`{"groups": ["grp"], "songs": ["song0"]}`:                           "rel-1:2",
+		`{"groups": ["grp"], "songs": ["song3"]}`:                           "rel-2:1",
+		`{"groups": ["grp"], "songs": ["waits"]}`:                           "rel-1:2 rel-2:1",
+		`{"groups": ["grp"], "songs": ["waits"], "library": ` + other + `}`: "rel-2:1",
+	} {
+		if got := there(body); got != want {
+			t.Errorf("%s: %q, not %q", body, got, want)
+		}
+	}
+	for songs, want := range map[string]int{"song0": 3, "song3": 0} {
+		if _, out := e.do("POST", "/tagging/editions/songs", login, `{"release": "rel-1", "songs": ["`+songs+`"]}`); len(out["songs"].([]any)) != want {
+			t.Errorf("for %s: %v", songs, out)
+		}
+	}
+	_, out = e.do("POST", "/tagging/libraries", login, `{"songs": ["song0", "song3", "waits"]}`)
+	if got := out["libraries"].(map[string]any); len(got) != 2 || got["song0"] == got["song3"] {
+		t.Errorf("libraries %v", got)
+	}
 }
 
 func TestWhichOtherFilesOfASongThereAre(t *testing.T) {
@@ -387,6 +413,9 @@ func TestTheBestOfASongsFilesIsNamed(t *testing.T) {
 
 func TestWhoWouldLoseASongWithItsFileIsSaid(t *testing.T) {
 	e := newEnv(t)
+	if err := e.store.SetSetting(t.Context(), store.SettingLibrariesApart, "off"); err != nil {
+		t.Fatal(err)
+	}
 	here := e.presentSong()
 	first, err := e.store.PresentSongs(t.Context(), []string{here})
 	if err != nil {
@@ -416,5 +445,15 @@ func TestWhoWouldLoseASongWithItsFileIsSaid(t *testing.T) {
 	losing := func(at int) string { return fmt.Sprint(files[at].(map[string]any)["losing"]) }
 	if !strings.Contains(losing(0), "ann") || strings.Contains(losing(1), "ann") {
 		t.Errorf("keeping this one %s, the other one %s", losing(0), losing(1))
+	}
+	if a, b := files[0].(map[string]any)["library"], files[1].(map[string]any)["library"]; a != "Music" || b != "Second" {
+		t.Errorf("in %v and %v", a, b)
+	}
+	if err := e.store.SetSetting(t.Context(), store.SettingLibrariesApart, "on"); err != nil {
+		t.Fatal(err)
+	}
+	if _, out = e.do("POST", "/tagging/heard", credentials(admin, adminPw),
+		`{"songs": [{"id": "`+here+`", "duration": 200, "acoustid": "", "recordings": ["rec"]}]}`); len(out["there"].(map[string]any)) != 0 {
+		t.Errorf("one of another library though they are kept apart: %v", out)
 	}
 }

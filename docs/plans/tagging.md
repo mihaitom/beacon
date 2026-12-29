@@ -104,6 +104,8 @@ used at all. `/tools/albums/:id` (`TagAlbumView.vue`):
   would complete the album it gets 5 points, and goes first among those that
   fit as many files: the same release id makes them one album. One that is
   complete already is only marked, since the files would be there twice.
+  Only albums in the library of the files count, as an album is never of two
+  (2026-12-29): songs of several libraries are looked up library by library.
   Opened, the edition shows the songs that are there on their tracks
   (`POST /tagging/editions/songs`), by the track's id or its number, and
   warns where a file would be a second one of them.
@@ -505,6 +507,10 @@ Worked out 2026-12-23 (`library/internal/importing`), on `feature/import`:
   somebody opens the album. A damaged new file replaces nothing.
   The page sends the id of the song it showed, and another one is refused. A
   file that cannot be read is "unheard", never damaged and never another song.
+- **The edition a library has** (`Match.Here`, 2026-12-29): a match is looked
+  for before anybody says which library the album goes to. So the edition of
+  each library that has the album is kept with it, and the page asks for the
+  albums as they would go into the one chosen (`Album.In`).
 - **Many at once** (2026-12-23, for joining two libraries): the page shows one
   group at a time, with one button for all or those ticked. With tags from
   MusicBrainz, an album without a sure match needs a look (changed 2026-12-27:

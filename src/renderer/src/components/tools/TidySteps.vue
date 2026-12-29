@@ -341,15 +341,17 @@ export default {
       if (skipped) parts.push(this.$t('tools.steps.skipped'))
       return parts.filter(Boolean).join(' · ')
     },
-    /** With what the last search took in. Whether one is running then. */
+    /** With what the last search took in. Whether one is running then. Of
+     * libraries that are gone by now nobody picked others yet. */
     async findDuplicates(): Promise<boolean> {
       let started = true
       try {
         const { scope } = await listDuplicates({})
-        this.search = await startDuplicateSearch({
-          libraries: scope.all ? [] : scope.libraries,
-          within: scope.within,
-        })
+        if (scope.all === false && !scope.libraries.length) {
+          void this.$router.push({ name: 'tools', params: { tool: 'duplicates' } })
+          return false
+        }
+        this.search = await startDuplicateSearch(scope.all ? [] : scope.libraries)
         this.$emitter.emit('duplicatesChanged')
       } catch (error) {
         started = ownLibraryErrorKey(error) === 'running'

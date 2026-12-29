@@ -32,6 +32,8 @@ type fakeMatcher struct {
 	match func(MatchRequest) (*Match, error)
 	cover []byte
 	asked []MatchRequest
+	// covers are the releases a cover was wanted for.
+	covers []string
 }
 
 func (m *fakeMatcher) Match(_ context.Context, r MatchRequest) (*Match, error) {
@@ -42,7 +44,8 @@ func (m *fakeMatcher) Match(_ context.Context, r MatchRequest) (*Match, error) {
 	return m.match(r)
 }
 
-func (m *fakeMatcher) Cover(context.Context, string, string, string, string) ([]byte, error) {
+func (m *fakeMatcher) Cover(_ context.Context, id, _, _, _ string) ([]byte, error) {
+	m.covers = append(m.covers, id)
 	return m.cover, nil
 }
 

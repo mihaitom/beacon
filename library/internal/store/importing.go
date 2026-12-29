@@ -157,15 +157,29 @@ func (s *Store) AlbumSongs(ctx context.Context, albums []string) ([]AlbumSong, e
 	return out, rows.Err()
 }
 
-// Editions are the MusicBrainz releases of a release group there are albums
-// of, those with the most songs first.
-func (s *Store) Editions(ctx context.Context, releaseGroup string) ([]string, error) {
+// Editions are the MusicBrainz releases of a release group each library has
+// albums of, by its id, those with the most songs first.
+func (s *Store) Editions(ctx context.Context, releaseGroup string) (map[int64][]string, error) {
 	if releaseGroup == "" {
 		return nil, nil
 	}
-	return s.strings(ctx, `SELECT lower(mbz_album_id) FROM album
+	rows, err := s.db.QueryContext(ctx, `SELECT library_id, lower(mbz_album_id) FROM album
 		WHERE missing = 0 AND lower(mbz_release_group_id) = lower(?) AND mbz_album_id != ''
-		GROUP BY 1 ORDER BY sum(song_count) DESC, 1`, releaseGroup)
+		GROUP BY 1, 2 ORDER BY sum(song_count) DESC, 2`, releaseGroup)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]string{}
+	for rows.Next() {
+		var library int64
+		var release string
+		if err := rows.Scan(&library, &release); err != nil {
+			return nil, err
+		}
+		out[library] = append(out[library], release)
+	}
+	return out, rows.Err()
 }
 
 // ImportReplacement is a song in place that is to take over an old one's.

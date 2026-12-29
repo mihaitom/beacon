@@ -603,11 +603,15 @@ or guessed from a path.
 - **Each library on its own, or all together** (asked for and built
   2026-12-14). A
   copy in a second library is often there on purpose, as libraries are
-  how songs are given to some accounts and not others. When starting a
-  search the admin picks which libraries it takes in (all by default) and
-  whether copies are compared across them or only within each one; the
-  choice is remembered for the next search and stored with its groups,
-  so the listing says what they came from. Groups can be filtered by
+  how songs are given to some accounts and not others. So libraries are kept
+  apart unless the admin says otherwise (2026-12-29, `libraries_apart`, a
+  switch beside the libraries, shown from two on; before, each search asked).
+  It holds for the search, for the groups of an earlier one, for the other
+  files of a song with wrong tags and for what is suggested for a missing
+  song, and the library refuses to sort a file out for one of another
+  library. When starting a search the admin picks which libraries it takes in
+  (all by default); that is remembered for the next search and stored with its
+  groups, so the listing says what they came from. Groups can be filtered by
   library. A group across libraries says, before a copy is kept, which
   accounts cannot reach the kept copy: their favourites, ratings and
   playlist entries would move to a song they cannot see, so for them the
@@ -619,7 +623,7 @@ or guessed from a path.
   added later included. A search of some libraries keeps the
   fingerprints of the others, which take long to compute again. If the
   libraries last searched were deleted since, none is picked rather
-  than all of them; within a single library is no choice and not kept.
+  than all of them, and the tidy steps lead to that choice.
   The library filter offers the libraries the last search took in.
 
 ## Deleting songs

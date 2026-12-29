@@ -63,6 +63,7 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 	if err != nil {
 		return err
 	}
+	a = a.In(t.Library.ID)
 	switch {
 	case a.State == Queued || a.State == Taking:
 		return ErrBusy
@@ -132,7 +133,8 @@ func (j *Job) Take(ctx context.Context, t Take) error {
 	next := *now
 	next.State, next.Error, next.Detail, next.Done, next.Total = Queued, "", "", 0, len(p.songs)
 	j.albums[t.ID] = &next
-	p.album = &next
+	going := next.In(t.Library.ID)
+	p.album = &going
 	j.queue = append(j.queue, p)
 	wake(j.takeNow)
 	return nil

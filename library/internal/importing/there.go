@@ -275,6 +275,7 @@ func (j *Job) Present(ctx context.Context, albums []Album, closer bool) (map[int
 		}
 		out[lib.ID] = map[string]There{}
 		for _, a := range albums {
+			a = a.In(lib.ID)
 			for _, s := range a.songs {
 				found, err := x.find(ctx, false, a.described(s)...)
 				if err != nil {
@@ -318,6 +319,7 @@ func (j *Job) Into(ctx context.Context, albums []Album, present map[int64]map[st
 		}
 		out[lib.ID] = map[string]Into{}
 		for _, a := range albums {
+			a = a.In(lib.ID)
 			var into Into
 			for _, s := range a.songs {
 				if _, there := present[lib.ID][s.ID]; there {

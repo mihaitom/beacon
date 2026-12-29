@@ -37,18 +37,24 @@ func TestASearchIsStartedForTheLibrariesPickedAndRemembered(t *testing.T) {
 	}
 
 	// Within a single library is no choice.
-	scope := remembered(`{"libraries": [` + other + `], "within": true}`)
+	scope := remembered(`{"libraries": [` + other + `]}`)
 	if got := ids(scope); len(got) != 1 || got[0] != mustInt(t, other) || scope["within"] != false || scope["all"] != false {
 		t.Errorf("one library: %v", scope)
 	}
-	scope = remembered(`{"libraries": [` + other + `, ` + third + `], "within": true}`)
+	scope = remembered(`{"libraries": [` + other + `, ` + third + `]}`)
 	if len(ids(scope)) != 2 || scope["within"] != true || scope["all"] != false {
 		t.Errorf("two libraries: %v", scope)
 	}
 	// Every library picked is all of them, those added later included.
-	scope = remembered(`{"libraries": [1, ` + other + `, ` + third + `], "within": true}`)
+	scope = remembered(`{"libraries": [1, ` + other + `, ` + third + `]}`)
 	if len(ids(scope)) != 0 || scope["within"] != true || scope["all"] != true {
 		t.Errorf("all: %v", scope)
+	}
+	if _, out := e.do("PATCH", "/settings", as, `{"librariesApart": false}`); out["librariesApart"] != false {
+		t.Errorf("answered %v", out)
+	}
+	if scope = remembered(`{"libraries": []}`); scope["within"] != false || scope["all"] != true {
+		t.Errorf("no longer apart: %v", scope)
 	}
 	if code, _ := e.do("GET", "/duplicates?library=x", as, ""); code != http.StatusBadRequest {
 		t.Errorf("a bad library filter: %d", code)
@@ -57,6 +63,9 @@ func TestASearchIsStartedForTheLibrariesPickedAndRemembered(t *testing.T) {
 
 func TestACopyKeptOutOfSomeAccountsReachSaysWhose(t *testing.T) {
 	e := newEnv(t)
+	if err := e.store.SetSetting(t.Context(), store.SettingLibrariesApart, "off"); err != nil {
+		t.Fatal(err)
+	}
 	as := credentials(admin, adminPw)
 	group, keep := e.duplicatePair()
 	other := e.throwawayLibrary()
@@ -116,6 +125,9 @@ func mustInt(t *testing.T, s string) int64 {
 // names everyone who sees another copy but not it, once, in name order.
 func TestEachCopySaysWhoseReachKeepingItLeaves(t *testing.T) {
 	e := newEnv(t)
+	if err := e.store.SetSetting(t.Context(), store.SettingLibrariesApart, "off"); err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	as := credentials(admin, adminPw)
 	// The first copy is in library 1, the others moved below.

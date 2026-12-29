@@ -3,8 +3,10 @@ package importing
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -137,9 +139,64 @@ func TestNewSongsGetTheEditionOfThoseThere(t *testing.T) {
 				return m, nil
 			}
 			a := e.only()
-			if got := a.Match.ReleaseID(); got != c.released || len(e.matcher.asked) != c.asked {
+			if got := a.In(e.lib.ID).Match.ReleaseID(); got != c.released || len(e.matcher.asked) != c.asked {
 				t.Errorf("%s, asked %d times", got, len(e.matcher.asked))
 			}
 		})
+	}
+}
+
+// Which library the songs go to is said only when they are taken in, and each
+// may have the album in another edition.
+func TestTheEditionIsThatOfTheLibraryTheSongsGoTo(t *testing.T) {
+	const there, group = "7e1ea5e0-0000-4000-8000-000000000001", "97000000-0000-4000-8000-000000000002"
+	e := newEnv(t)
+	e.haveEdition(there, group)
+	other, err := e.store.EnsureLibrary(e.ctx, "Kids", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.album()
+	e.matcher.match = func(r MatchRequest) (*Match, error) {
+		id, album := "r1", "Low Tide (Deluxe)"
+		if len(r.Editions) > 0 {
+			id, album = there, "Low Tide"
+		}
+		m := matchOf(r, map[string][]string{"album": {album}, "mb_release": {id}, "mb_releasegroup": {group}})
+		m.Clear, m.Release = true, json.RawMessage(`{"id": "`+id+`", "releaseGroup": "`+group+`"}`)
+		return m, nil
+	}
+	e.only()
+	e.restart() // what was found is kept with it
+	asked := len(e.matcher.asked)
+	a := e.only()
+	if len(e.matcher.asked) != asked {
+		t.Errorf("asked again after a restart")
+	}
+	here, elsewhere := a.In(e.lib.ID), a.In(other.ID)
+	if here.Match.ReleaseID() != there || elsewhere.Match.ReleaseID() != "r1" || here.Revision == elsewhere.Revision {
+		t.Fatalf("%s and %s", here.Match.ReleaseID(), elsewhere.Match.ReleaseID())
+	}
+	into, err := e.job.Into(e.ctx, []Album{a}, nil)
+	if err != nil || into[e.lib.ID][a.ID].Matched.Name != "Low Tide" || into[other.ID][a.ID].Matched.Name != "" {
+		t.Errorf("would join %+v %v", into, err)
+	}
+	// What was shown for one library does not go into another.
+	if err := e.ask(Take{ID: a.ID, Revision: here.Revision, Matched: true, Library: other}); !errors.Is(err, tagwrite.ErrChanged) {
+		t.Errorf("the other library's: %v", err)
+	}
+	e.take(Take{ID: a.ID, Revision: elsewhere.Revision, Matched: true, Library: other})
+	taken := e.job.Status().Taken
+	if len(taken) != 1 || taken[0].Name != "Low Tide (Deluxe)" {
+		t.Errorf("into the other: %+v", taken)
+	}
+	e.album()
+	a = e.only()
+	e.take(Take{ID: a.ID, Revision: a.In(e.lib.ID).Revision, Matched: true})
+	if taken = e.job.Status().Taken; taken[0].Name != "Low Tide" {
+		t.Errorf("into the first: %+v", taken)
+	}
+	if !slices.Equal(e.matcher.covers, []string{"r1", there}) {
+		t.Errorf("covers of %v", e.matcher.covers)
 	}
 }

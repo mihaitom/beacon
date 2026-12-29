@@ -996,6 +996,7 @@ export default {
         gone: 'uno de los dos archivos ya no está',
         changed: 'uno de los dos archivos ha cambiado desde el último escaneo',
         move_failed: 'el archivo sobrante no se pudo mover a la papelera. El registro dice por qué',
+        libraries_apart: 'los dos archivos están en bibliotecas que se mantienen separadas',
       },
       chosen: 'Elegida',
       chosenHint: 'Álbum elegido. Solo se escribe cuando guardas abajo.',
@@ -2389,6 +2390,10 @@ export default {
       seesNone: 'ninguna biblioteca',
       usernameInvalid: 'Este nombre de usuario no es posible',
       lastAdmin: 'La biblioteca necesita al menos un administrador',
+      apart: {
+        label: 'Mantener separadas las bibliotecas',
+        hint: 'La misma canción en dos bibliotecas no es un duplicado, y al descartar nunca se quita un archivo en favor del de otra biblioteca. Desactivado, las copias se comparan entre todas las bibliotecas.',
+      },
       externalInfo: {
         title: 'Canciones similares e imágenes de artistas',
         label: 'Biblioteca: consultar Deezer, ListenBrainz y Fanart.tv',
@@ -3984,7 +3989,6 @@ export default {
       intro:
         'Canciones que están más de una vez en la biblioteca. Tú eliges qué copia se queda: los favoritos, valoraciones, listas y reproducciones pasan a ella, y las demás copias se apartan y se borran tras 30 días.',
       libraries: 'Bibliotecas a buscar',
-      within: 'Solo dentro de cada biblioteca, no entre ellas',
       part: 'Biblioteca {part} de {parts}',
       searchedIn: 'Buscado en {names}',
       searchedGone: 'Las bibliotecas buscadas la última vez ya no existen; elige cuáles buscar.',

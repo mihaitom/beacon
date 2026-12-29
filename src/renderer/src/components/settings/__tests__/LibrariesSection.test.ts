@@ -11,9 +11,12 @@ import { i18n } from '@/i18n'
 import LibrariesSection from '../LibrariesSection.vue'
 import LibraryDialog from '../LibraryDialog.vue'
 import { ConnectApiError } from '@/services/connect/http'
+import LibrariesApartSetting from '../LibrariesApartSetting.vue'
 import {
+  changeOwnLibrarySettings,
   createLibrary,
   deleteLibrary,
+  getOwnLibrarySettings,
   listLibraries,
   listLibraryFolders,
   listUsers,
@@ -31,6 +34,8 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   createLibrary: vi.fn(),
   updateLibrary: vi.fn(),
   deleteLibrary: vi.fn(),
+  getOwnLibrarySettings: vi.fn(),
+  changeOwnLibrarySettings: vi.fn(),
 }))
 
 const vuetify = createVuetify({ components, directives })
@@ -170,6 +175,36 @@ describe('LibrariesSection', () => {
     vi.mocked(listLibraries).mockResolvedValue([ROCK])
     vi.mocked(listUsers).mockResolvedValue(USERS)
     vi.mocked(listLibraryFolders).mockResolvedValue([{ folder: 'Jazz', free: true }])
+    vi.mocked(getOwnLibrarySettings).mockResolvedValue({
+      externalInfo: true,
+      librariesApart: true,
+    })
+  })
+
+  it('asks whether libraries are kept apart once there are two', async () => {
+    const { wrapper, emit } = mountIt(LibrariesSection)
+    await flushPromises()
+    expect(wrapper.findComponent(LibrariesApartSetting).exists()).toBe(false)
+    await (wrapper.vm as unknown as SectionVm).onSaved({ ...ROCK, id: 2, name: 'Kids' })
+    await flushPromises()
+    const tick = wrapper.findComponent(LibrariesApartSetting).find('input')
+    expect((tick.element as HTMLInputElement).checked).toBe(true)
+
+    vi.mocked(changeOwnLibrarySettings).mockResolvedValueOnce({
+      externalInfo: true,
+      librariesApart: false,
+    })
+    await tick.setValue(false)
+    await flushPromises()
+    expect(changeOwnLibrarySettings).toHaveBeenCalledWith({ librariesApart: false })
+    expect(emit).toHaveBeenCalledWith('duplicatesChanged')
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(changeOwnLibrarySettings).mockRejectedValueOnce(new Error('gone'))
+    await tick.setValue(true)
+    await flushPromises()
+    expect((tick.element as HTMLInputElement).checked).toBe(false)
+    expect(emit).toHaveBeenCalledWith('toast', expect.objectContaining({ level: 'error' }))
   })
 
   it('says where a library is and who sees it', async () => {

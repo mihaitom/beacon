@@ -977,6 +977,7 @@ export default {
         gone: 'one of the two files is gone',
         changed: 'one of the two files has changed since the last scan',
         move_failed: 'the file too many could not be moved to the trash. The log says why',
+        libraries_apart: 'the two files are in libraries that are kept apart',
       },
       chosen: 'Chosen',
       chosenHint: 'Album chosen. It is only written when you save below.',
@@ -2349,6 +2350,10 @@ export default {
       seesNone: 'no library',
       usernameInvalid: 'This user name cannot be used',
       lastAdmin: 'The library needs at least one administrator',
+      apart: {
+        label: 'Keep libraries apart',
+        hint: 'The same song in two libraries is not a duplicate, and sorting out never removes a file in favour of one in another library. Off, copies are compared across all libraries.',
+      },
       externalInfo: {
         title: 'Similar songs and artist pictures',
         label: 'Library: ask Deezer, ListenBrainz and Fanart.tv',
@@ -3922,7 +3927,6 @@ export default {
       intro:
         'Songs that are in the library more than once. You pick the copy that stays: favourites, ratings, playlists and plays go to it, and the other copies are sorted out and deleted after 30 days.',
       libraries: 'Libraries to search',
-      within: 'Only within each library, not across them',
       part: 'Library {part} of {parts}',
       searchedIn: 'Searched in {names}',
       searchedGone: 'The libraries last searched are gone; pick which to search.',

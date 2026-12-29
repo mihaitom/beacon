@@ -129,6 +129,11 @@ Files = Annotated[list[TaggedFile], Field(min_length=1, max_length=_MAX_FILES)]
 Beside = Annotated[list[SongId], Field(default_factory=list, max_length=_MAX_BESIDE)]
 
 
+# Where files of the import folder go, 0 for not known. Those of a library are
+# in theirs.
+Library = Annotated[int, Field(ge=0, lt=1 << 63)]
+
+
 class MatchRequest(BaseModel):
     files: Files
     artist: Text = ""
@@ -137,10 +142,12 @@ class MatchRequest(BaseModel):
     sounds: Sounds = Field(default_factory=dict)
     # The iTunes Store asked, as for previews.
     country: Annotated[str, Field(max_length=8)] = ""
+    library: Library = 0
 
 
 class ReleaseRequest(BaseModel):
     release: Text
+    library: Library = 0
     files: Files
     chosen: dict[SongId, Text | None] = Field(default_factory=dict, max_length=_MAX_FILES)
     sounds: Sounds = Field(default_factory=dict)
@@ -277,14 +284,24 @@ async def _release(req: ReleaseRequest, for_tags: bool = False) -> dict:
     return await mb_ask.fetch_release(id)
 
 
-def _library_of(session: SessionState, files: list[str]) -> tag_match.Library:
-    """What the library has of releases, beside the files themselves."""
+def _library_of(
+    session: SessionState, files: list[str], beside: list[str] | None = None, library: int = 0
+) -> tag_match.Library:
+    """What the library the files are in has of releases, beside the files
+    themselves and those named."""
+    without = mb_release.once(files + (beside or []))
 
     async def there(releases: list[str], groups: list[str]) -> list[tag_match.There]:
         found: dict[str, tag_match.There] = {}
         for start in range(0, max(len(releases), len(groups), 1), _EDITIONS_AT_ONCE):
             some = slice(start, start + _EDITIONS_AT_ONCE)
-            asked = {"releases": releases[some], "groups": groups[some], "without": files}
+            asked = {
+                "songs": files,
+                "library": library,
+                "releases": releases[some],
+                "groups": groups[some],
+                "without": without,
+            }
             body = json.dumps(asked).encode()
             try:
                 answer = await _ask_library(session, "POST", "tagging/editions", body)
@@ -301,8 +318,11 @@ def _library_of(session: SessionState, files: list[str]) -> tag_match.Library:
     return there
 
 
-async def _songs_there(session: SessionState, release: str, files: list[str]) -> list[dict]:
-    asked = {"release": release, "without": files}
+async def _songs_there(
+    session: SessionState, release: str, files: list[str], beside: list[str], library: int = 0
+) -> list[dict]:
+    without = mb_release.once(files + beside)
+    asked = {"songs": files, "library": library, "release": release, "without": without}
     try:
         answer = await _ask_library(
             session, "POST", "tagging/editions/songs", json.dumps(asked).encode()
@@ -313,9 +333,26 @@ async def _songs_there(session: SessionState, release: str, files: list[str]) ->
     return answer.get("songs") or []
 
 
-def _shelves(session: SessionState, files: list[str]) -> song_match.Shelves:
+async def _by_library(session: SessionState, files: list) -> list[list]:
+    """The files of each library: only those can be of one album."""
+    if len(files) < 2:
+        return [files]
+    body = json.dumps({"songs": [file.id for file in files]}).encode()
+    try:
+        answer = await _ask_library(session, "POST", "tagging/libraries", body)
+    except HTTPException as e:
+        logger.warning(f"[tagging] the songs are taken for those of one library: {e.detail}")
+        return [files]
+    libraries = answer.get("libraries") or {}
+    parts: dict[int, list] = {}
+    for file in files:
+        parts.setdefault(libraries.get(file.id, 0), []).append(file)
+    return list(parts.values())
+
+
+def _shelves(session: SessionState, files: list[str], beside: list[str]) -> song_match.Shelves:
     async def songs(release: str) -> list[dict]:
-        return await _songs_there(session, release, files)
+        return await _songs_there(session, release, files, beside)
 
     async def heard(asked: list[dict]) -> dict[str, dict]:
         body = json.dumps({"songs": asked}).encode()
@@ -326,7 +363,7 @@ def _shelves(session: SessionState, files: list[str]) -> song_match.Shelves:
             return {}
         return answer.get("there") or {}
 
-    return song_match.Shelves(_library_of(session, files), songs, heard)
+    return song_match.Shelves(_library_of(session, files, beside), songs, heard)
 
 
 @router.post("/match")
@@ -345,7 +382,7 @@ async def match(
             tag_match.heard_in(_sounds(req.sounds)),
             tag_match.Preferences.of(settings),
             beside=True,
-            library=_library_of(session, [f.id for f in req.files]),
+            library=_library_of(session, [f.id for f in req.files], library=req.library),
         )
     except (mb_ask.ReleaseNotFound, mb_ask.Unavailable) as e:
         raise _refusal(e) from e
@@ -363,10 +400,12 @@ async def release(req: ReleaseRequest, session: SessionState = Depends(_administ
     shown = await asyncio.to_thread(
         tag_match.compared, found, _files(req.files), req.chosen, _sounds(req.sounds)
     )
-    without = mb_release.once([f.id for f in req.files] + req.beside)
+    files = [f.id for f in req.files]
     # The library knows releases by their id at MusicBrainz.
     known = not shop_releases.shop_of(found["id"])
-    songs = await _songs_there(session, found["id"], without) if known else []
+    songs = []
+    if known:
+        songs = await _songs_there(session, found["id"], files, req.beside, req.library)
     return shown | {"there": tag_match.tracks_there(found, songs)}
 
 
@@ -387,9 +426,12 @@ async def songs(
 ):
     preferences = tag_match.Preferences.of(settings)
     try:
-        files, sounds = _files(req.files), _sounds(req.sounds)
-        shelves = _shelves(session, mb_release.once([f.id for f in files] + req.beside))
-        found = await song_match.heard(files, sounds, preferences, shelves, req.rivals)
+        sounds, found = _sounds(req.sounds), {}
+        for files in await _by_library(session, _files(req.files)):
+            ids = [f.id for f in files]
+            here = {id: sounds[id] for id in ids if id in sounds}
+            shelves = _shelves(session, ids, req.beside)
+            found |= await song_match.heard(files, here, preferences, shelves, req.rivals)
     except mb_ask.Unavailable as e:
         raise _refusal(e) from e
     return {"songs": found}
@@ -403,7 +445,7 @@ async def search_song(
 ):
     preferences = tag_match.Preferences.of(settings)
     try:
-        shelves = _shelves(session, mb_release.once([req.file, *req.beside]))
+        shelves = _shelves(session, [req.file], req.beside)
         found, answered = await song_match.called(
             req.title, req.artist, req.duration, preferences, shelves, req.country
         )

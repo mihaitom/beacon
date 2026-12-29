@@ -11,13 +11,16 @@ type Settings struct {
 	// ExternalInfo lets the library ask Deezer and ListenBrainz for similar
 	// songs and artists, top songs and artist pictures, sending them artist
 	// names and MusicBrainz ids.
-	ExternalInfo   bool           `json:"externalInfo"`
+	ExternalInfo bool `json:"externalInfo"`
+	// LibrariesApart: a song in two libraries is no duplicate.
+	LibrariesApart bool           `json:"librariesApart"`
 	TagPreferences TagPreferences `json:"tagPreferences"`
 }
 
 // SettingsUpdate is PATCH /library/v1/settings: what is left out stays.
 type SettingsUpdate struct {
 	ExternalInfo   *bool           `json:"externalInfo"`
+	LibrariesApart *bool           `json:"librariesApart"`
 	TagPreferences *TagPreferences `json:"tagPreferences"`
 }
 
@@ -32,7 +35,8 @@ func (s *Server) settings(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Settings{ExternalInfo: s.store.ExternalInfoOn(r.Context()), TagPreferences: preferences}, nil
+	return Settings{ExternalInfo: s.store.ExternalInfoOn(r.Context()),
+		LibrariesApart: s.store.LibrariesApart(r.Context()), TagPreferences: preferences}, nil
 }
 
 func (s *Server) changeSettings(r *http.Request, c *caller) (any, error) {
@@ -49,15 +53,18 @@ func (s *Server) changeSettings(r *http.Request, c *caller) (any, error) {
 		}
 		s.log.Info("settings changed", "by", c.user.Username, "tag_preferences", *req.TagPreferences)
 	}
-	if req.ExternalInfo != nil {
+	for key, on := range map[string]*bool{store.SettingExternalInfo: req.ExternalInfo, store.SettingLibrariesApart: req.LibrariesApart} {
+		if on == nil {
+			continue
+		}
 		value := "off"
-		if *req.ExternalInfo {
+		if *on {
 			value = "on"
 		}
-		if err := s.store.SetSetting(r.Context(), store.SettingExternalInfo, value); err != nil {
+		if err := s.store.SetSetting(r.Context(), key, value); err != nil {
 			return nil, err
 		}
-		s.log.Info("settings changed", "by", c.user.Username, "external_info", value)
+		s.log.Info("settings changed", "by", c.user.Username, key, value)
 	}
 	if s.settingsChanged != nil {
 		s.settingsChanged()

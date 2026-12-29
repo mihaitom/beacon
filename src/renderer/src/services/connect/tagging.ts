@@ -372,6 +372,8 @@ export interface MatchRequest {
   /** A release's MBID or its page on musicbrainz.org. */
   release?: string
   sounds?: HeardSounds
+  /** Where files of the import folder go. */
+  library?: number
 }
 
 export async function matchReleases(request: MatchRequest): Promise<ReleaseCandidate[]> {
@@ -451,6 +453,8 @@ export function loadRelease(request: {
   sounds?: HeardSounds
   /** Other songs with wrong tags, which do not count as being there. */
   beside?: string[]
+  /** Where files of the import folder go. */
+  library?: number
 }): Promise<ReleaseMatch> {
   return fetchConnect<ReleaseMatch>('/own-library/tagging/release', {
     method: 'POST',
@@ -541,6 +545,8 @@ export interface SongFile extends FileQuality {
   artist: string
   album: string
   path: string
+  /** Its library's name. */
+  library: string
   /** `right`: it was heard to be what they say. `unsure`: nobody can say. */
   tags: 'right' | 'unsure' | 'wrong'
   /** In seconds. */

@@ -191,7 +191,20 @@ it('goes on to the next step once one is through', async () => {
   expect(opened()).toContain(s('duplicates.name'))
   await click(s('duplicates.start'))
   // With what the last search took in.
-  expect(startDuplicateSearch).toHaveBeenCalledWith({ libraries: [2], within: false })
+  expect(startDuplicateSearch).toHaveBeenCalledWith([2])
+})
+
+it('lets somebody pick the libraries when those of the last search are gone', async () => {
+  vi.mocked(listDuplicates).mockResolvedValue({
+    groups: [],
+    scope: { libraries: [], within: true, all: false },
+  } as never)
+  await show(tidySteps({ through: 1, fresh: 3, sound: { unheard: 30, fresh: 30 } }))
+  await click(s('checkFresh', 3))
+  expect(startDuplicateSearch).not.toHaveBeenCalled()
+  // Nothing was checked yet.
+  expect(setTidyThrough).not.toHaveBeenCalled()
+  expect(router.currentRoute.value.path).toBe('/tools/duplicates')
 })
 
 it('closes a step opened out of turn once it is done', async () => {

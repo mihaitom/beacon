@@ -1009,6 +1009,7 @@ export default {
         changed: 'eine der beiden Dateien hat sich seit dem letzten Scan geändert',
         move_failed:
           'die überzählige Datei konnte nicht in den Papierkorb verschoben werden. Das Protokoll sagt, warum',
+        libraries_apart: 'die beiden Dateien liegen in Bibliotheken, die getrennt gehalten werden',
       },
       chosen: 'Gewählt',
       chosenHint: 'Album gewählt. Geschrieben wird es erst, wenn du unten speicherst.',
@@ -2403,6 +2404,10 @@ export default {
       seesNone: 'keine Bibliothek',
       usernameInvalid: 'Dieser Benutzername geht nicht',
       lastAdmin: 'Die Bibliothek braucht mindestens einen Administrator',
+      apart: {
+        label: 'Bibliotheken getrennt halten',
+        hint: 'Derselbe Song in zwei Bibliotheken gilt nicht als Duplikat, und beim Aussortieren wird nie eine Datei zugunsten einer aus einer anderen Bibliothek entfernt. Aus werden Kopien über alle Bibliotheken hinweg verglichen.',
+      },
       externalInfo: {
         title: 'Ähnliche Songs und Künstlerbilder',
         label: 'Bibliothek: Deezer, ListenBrainz und Fanart.tv fragen',
@@ -3994,7 +3999,6 @@ export default {
       intro:
         'Songs, die mehrfach in der Bibliothek liegen. Du wählst, welche Kopie bleibt: Favoriten, Bewertungen, Playlists und Wiedergaben gehen auf sie über, die anderen Kopien werden aussortiert und nach 30 Tagen gelöscht.',
       libraries: 'Zu durchsuchende Bibliotheken',
-      within: 'Nur innerhalb jeder Bibliothek, nicht über sie hinweg',
       part: 'Bibliothek {part} von {parts}',
       searchedIn: 'Durchsucht: {names}',
       searchedGone:

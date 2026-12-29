@@ -43,6 +43,10 @@ type Match struct {
 	// Judged is the Judging it was found by.
 	Judged int `json:"judged,omitempty"`
 
+	// Here is the match in a library that has the album in another edition,
+	// by the library's id (Album.In).
+	Here map[int64]*Match `json:"here,omitempty"`
+
 	// as are the songs as their tags would then describe them.
 	as map[string]store.AlbumSong
 }
@@ -426,7 +430,7 @@ func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) 
 	if (away != nil && !errors.Is(away, ErrShopsAway)) || m == nil {
 		return nil, away
 	}
-	if m, err = j.asThere(ctx, req, m); err != nil {
+	if err = j.asThere(ctx, req, m); err != nil {
 		return nil, err
 	}
 	m.Judged, m.Shops = Judging, req.Shops
@@ -434,28 +438,52 @@ func (j *Job) ask(ctx context.Context, a *Album, together bool) (*Match, error) 
 	return m, away
 }
 
-// asThere is the match with the edition the library has the album in, where
+// asThere adds the match with the edition each library has the album in, where
 // the files fit that as surely: else the new songs would be a second album
-// beside the others.
-func (j *Job) asThere(ctx context.Context, req MatchRequest, m *Match) (*Match, error) {
+// beside the others. Which library they go to is said only when they are taken
+// in.
+func (j *Job) asThere(ctx context.Context, req MatchRequest, m *Match) error {
 	r := m.release()
 	if r.Own || (req.Together && !m.Joins) {
-		return m, nil
+		return nil
 	}
-	editions, err := j.store.Editions(ctx, r.ReleaseGroup)
+	libraries, err := j.store.Editions(ctx, r.ReleaseGroup)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if len(editions) == 0 || slices.Contains(editions, strings.ToLower(r.ID)) {
-		return m, nil
+	req.Together, req.Shops, req.Complete = false, false, m.Clear
+	asked := map[string]*Match{}
+	for library, editions := range libraries {
+		if slices.Contains(editions, strings.ToLower(r.ID)) {
+			continue
+		}
+		req.Editions = editions[:min(len(editions), maxEditions)]
+		key := strings.Join(req.Editions, " ")
+		there, known := asked[key]
+		if !known {
+			if there, err = j.matcher.Match(ctx, req); err != nil {
+				return err
+			}
+			asked[key] = there
+		}
+		if there != nil {
+			if m.Here == nil {
+				m.Here = map[int64]*Match{}
+			}
+			m.Here[library] = there
+		}
 	}
-	req.Together, req.Shops, req.Editions, req.Complete = false, false, editions[:min(len(editions), maxEditions)], m.Clear
-	there, err := j.matcher.Match(ctx, req)
-	if err != nil || there == nil {
-		return m, err
+	return nil
+}
+
+// In is the album as it would go into a library: with the edition that has it
+// in already.
+func (a Album) In(library int64) Album {
+	if a.Match != nil && a.Match.Here[library] != nil {
+		a.Match = a.Match.Here[library]
+		a.Revision = revisionOf(a.files, a.Match.ReleaseID())
 	}
-	there.Joins = m.Joins
-	return there, nil
+	return a
 }
 
 // maxEditions is how many editions of an album are asked about.
@@ -465,6 +493,9 @@ const maxEditions = 5
 func (m *Match) describe(songs []*song) {
 	if m == nil || m.as != nil {
 		return
+	}
+	for _, there := range m.Here {
+		there.describe(songs)
 	}
 	m.as = map[string]store.AlbumSong{}
 	for _, s := range songs {

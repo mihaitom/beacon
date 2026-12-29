@@ -922,6 +922,11 @@ func TestASearchWithinEachLibraryLeavesCopiesAcrossThemAlone(t *testing.T) {
 	there := addOther("A/Song.mp3")
 
 	across := e.groupsFound(store.DuplicateScope{})
+	if len(across) != 0 {
+		t.Errorf("listed though they are kept apart: %v", across)
+	}
+	e.apart("off")
+	across = e.groupsFound(store.DuplicateScope{})
 	if len(across) != 1 || !slices.Contains(across[0], here) || !slices.Contains(across[0], there) {
 		t.Errorf("across: %v", across)
 	}
@@ -939,6 +944,36 @@ func TestASearchWithinEachLibraryLeavesCopiesAcrossThemAlone(t *testing.T) {
 	// Not "every library": the one picked is gone.
 	if _, scope, _ = e.st.DuplicateSearchedAt(e.ctx); len(scope.Libraries) != 0 || scope.All {
 		t.Errorf("a deleted library still remembered, or taken for all: %+v", scope)
+	}
+}
+
+func (e *resolveEnv) apart(v string) {
+	e.t.Helper()
+	if err := e.st.SetSetting(e.ctx, store.SettingLibrariesApart, v); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestNoFileGoesForOneOfALibraryKeptApart(t *testing.T) {
+	e := newResolveEnv(t)
+	_, addOther := e.otherLibrary()
+	here, there := e.add("A/Song.mp3", ""), addOther("A/Song.mp3")
+	e.apart("off")
+	if got := e.groupsFound(store.DuplicateScope{}); len(got) != 1 {
+		t.Fatalf("%v", got)
+	}
+	list, _ := e.st.Duplicates(e.ctx, store.DuplicateFilter{Limit: 1})
+	direct := func(f func() error) error { return f() }
+	e.apart("on")
+	if _, err := e.job.Resolve(e.ctx, list.Groups[0].ID, here, direct); !errors.Is(err, ErrApart) {
+		t.Errorf("a group from before: %v", err)
+	}
+	if _, err := e.job.KeepOneOf(e.ctx, here, there, direct); !errors.Is(err, ErrApart) {
+		t.Errorf("one of two: %v", err)
+	}
+	e.apart("off")
+	if _, err := e.job.KeepOneOf(e.ctx, here, there, direct); err != nil {
+		t.Errorf("no longer apart: %v", err)
 	}
 }
 

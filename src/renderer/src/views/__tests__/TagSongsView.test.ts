@@ -530,6 +530,7 @@ describe('TagSongsView', () => {
       artist: 'Artist',
       album: 'Best',
       path: `B/${id}.mp3`,
+      library: 'Music',
       format: 'MP3',
       bitrate: 128,
       duration: 200,
@@ -576,6 +577,17 @@ describe('TagSongsView', () => {
       expect(detail().text()).toContain('B/x.mp3')
       await group('open')
       expect(rows()).toEqual(['c', 'd'])
+    })
+
+    it.each([
+      ['the same library', 'Music', false],
+      ['two libraries', 'Kids', true],
+    ])('names the library of files in %s: %s, %s', async (_, library, named) => {
+      found({ a: twice('a', [copy('x', { library })]) })
+      await openAll(['a'])
+      await group('there')
+      expect(detail().text().includes('Music')).toBe(named)
+      expect(detail().text().includes('Kids')).toBe(named)
     })
 
     it('keeps the best of every song at once, where nobody has to look', async () => {

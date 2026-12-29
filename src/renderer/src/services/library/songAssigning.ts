@@ -301,7 +301,7 @@ function isBusy(error: unknown): boolean {
   return ['busy', 'running'].includes(ownLibraryErrorKey(error) ?? '')
 }
 
-const NOT_DROPPED = ['gone', 'changed', 'move_failed']
+const NOT_DROPPED = ['gone', 'changed', 'move_failed', 'libraries_apart']
 
 async function coverOf(
   release: Parameters<typeof fetchReleaseCover>[0],

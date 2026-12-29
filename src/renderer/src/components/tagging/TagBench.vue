@@ -46,8 +46,9 @@
              - wheel. -->
           <div v-if="searchFiles.length" v-show="step === 'match'" class="tag-bench__editions">
             <tag-match-search
-              :key="searchKey"
+              :key="`${source.library ?? 0} ${searchKey}`"
               :files="searchFiles"
+              :library="source.library"
               :initial-artist="searchFiles[0]?.albumartist || searchFiles[0]?.artist"
               :initial-album="searchFiles[0]?.album"
               :picking="picking"
@@ -776,6 +777,14 @@ export default {
         if (still()) this.picking = ''
       }
     },
+    /** The songs go to another library, where the edition found for them is
+     * another one. One picked by hand stays. */
+    async moved(from: ReleaseCandidate | null, to: ReleaseCandidate | null): Promise<void> {
+      if (this.closed || this.left) return
+      const id = this.picking || this.match?.release.id
+      if (from && to && from.id !== to.id && id === from.id) await this.pick(to, this.sounds)
+      else if (this.match && !this.picking) await this.pairAnew(this.match, this.chosen)
+    },
     loadMatch(
       release: string,
       sounds: HeardSounds,
@@ -784,6 +793,7 @@ export default {
       return loadRelease({
         release,
         files: this.matchFiles,
+        ...(this.source.library ? { library: this.source.library } : {}),
         ...(Object.keys(chosen).length ? { chosen } : {}),
         ...(Object.keys(sounds).length ? { sounds } : {}),
       })
