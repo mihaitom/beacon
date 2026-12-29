@@ -27,6 +27,10 @@ type Setup struct {
 	// WhileIdle runs a change no scan may write over, or refuses it with
 	// scanner.ErrBusy (Scanner.WhileIdle).
 	WhileIdle func(func() error) error
+	// Settle finishes the writes into files that were cut off, with nothing
+	// else writing, before a change moves or replaces one of them: what it
+	// takes to repair a file is known by the file's name only.
+	Settle func()
 	// Scanning says whether a scan runs, or something in WhileIdle.
 	Scanning func() bool
 	// Scans is the scan as a task (Scanner.Tasks).

@@ -166,6 +166,14 @@ would be a tag library of our own.
   the journal and only ever cleared away later, never put back: the file may
   have been renamed or deleted meanwhile. Tried again every hour, as is what a
   library out of reach held up.
+- **What was cut off is finished before the next change** to files
+  (`Setup.Settle`), and not only within the hour: a file is repaired by its
+  name, which that change may give away. If another file has taken the name of
+  an original that waits as a backup, the original goes beside it
+  (`Song_1.mp3`). A change of case the share went away in is finished the same
+  way, though its renaming is over and says it failed.
+- **An undo that left values alone can be made again** (`TagChange.Rest`), for
+  when the change that came after it is undone too.
 - **Hardlinked files** are written only when that is switched on: in the
   editor, in the results of many albums and when sorting an artist.
 - **Every name a field goes by is changed**, `ALBUM ARTIST` beside

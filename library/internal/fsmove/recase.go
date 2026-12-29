@@ -58,6 +58,12 @@ func FinishRecase(from, to string) error {
 	return nil
 }
 
+// IsHalfway: a Recase was cut off, and the file is under its third name.
+func IsHalfway(to string) bool {
+	_, err := os.Lstat(byName(to))
+	return err == nil
+}
+
 // finish gives the file its new name, or else its old one back.
 func finish(from, to string) error {
 	by := byName(to)

@@ -11,12 +11,14 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
+	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
@@ -64,8 +66,8 @@ type Deleted struct {
 }
 
 // Delete moves the songs' files into their library's trash and marks them
-// deleted. Side files beside a song with its name (an .lrc) go with it, and
-// a folder left with nothing but side files (a cover, a rip log) goes
+// deleted. Side files beside a song with its name (an .lrc) go with it,
+// unless another song there has that name too, and a folder left with nothing but side files (a cover, a rip log) goes
 // whole.
 func (j *Job) Delete(ctx context.Context, songs []store.TrashSong) (Deleted, error) {
 	if len(songs) == 0 {
@@ -136,6 +138,10 @@ func planDeletion(songs []store.TrashSong) ([]store.TrashFile, []string, error) 
 	}
 	dirs := map[string]store.TrashSong{}
 	var order []string
+	going := map[string]bool{}
+	for _, s := range songs {
+		going[ondisk.Path(s.LibraryPath, s.Path)] = true
+	}
 	for _, s := range songs {
 		from := ondisk.Path(s.LibraryPath, s.Path)
 		if err := add(s, from, s.ID, true); err != nil {
@@ -146,10 +152,14 @@ func planDeletion(songs []store.TrashSong) ([]store.TrashFile, []string, error) 
 		if err != nil {
 			return nil, nil, fmt.Errorf("%w: %s: %w", ErrMove, dir, err)
 		}
-		stem := strings.TrimSuffix(filepath.Base(from), filepath.Ext(from))
+		stem := stemOf(from)
+		// The lyrics of 01.mp3 are those of a 01.flac beside it too.
+		shared := slices.ContainsFunc(entries, func(e os.DirEntry) bool {
+			return e.Type().IsRegular() && stemOf(e.Name()) == stem && scanner.AudioSuffixes[suffixOf(e.Name())] && !going[filepath.Join(dir, e.Name())]
+		})
 		for _, e := range entries {
 			name := e.Name()
-			if !e.Type().IsRegular() || !isSide(name) || strings.TrimSuffix(name, filepath.Ext(name)) != stem {
+			if shared || !e.Type().IsRegular() || !isSide(name) || stemOf(name) != stem {
 				continue
 			}
 			if err := add(s, filepath.Join(dir, name), s.ID, false); err != nil {
@@ -183,6 +193,8 @@ func planDeletion(songs []store.TrashSong) ([]store.TrashFile, []string, error) 
 	}
 	return files, folders, nil
 }
+
+func stemOf(p string) string { return strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)) }
 
 // leftOver are the files dir keeps once moving is gone, and whether they
 // are only side files, so the folder goes whole.

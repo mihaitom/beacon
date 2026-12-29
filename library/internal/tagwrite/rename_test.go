@@ -219,6 +219,35 @@ func TestRecoveryAfterAWriteByCopyKeepsAWholeFile(t *testing.T) {
 	}
 }
 
+// An original waits for its name, and an import or a download took it: neither
+// file is lost.
+func TestAnOriginalWhoseNameWasTakenGoesBesideIt(t *testing.T) {
+	const temp, backup, at = ".beacon-write-1.tmp", ".beacon-write-1.old", "a.mp3"
+	dir := t.TempDir()
+	for _, f := range []string{at, "a_1.mp3", temp, backup} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte(f), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	j := newJournal()
+	j.Begin(context.Background(), JournalEntry{Path: filepath.Join(dir, at), Temp: filepath.Join(dir, temp)})
+	// Told once, and over with that.
+	if err := Recover(context.Background(), j, nil); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("err = %v", err)
+	}
+	if err := Recover(context.Background(), j, nil); err != nil || len(j.entries) != 0 {
+		t.Errorf("err = %v, %d entries", err, len(j.entries))
+	}
+	for f, want := range map[string]string{at: at, "a_1.mp3": "a_1.mp3", "a_2.mp3": backup} {
+		if got, _ := os.ReadFile(filepath.Join(dir, f)); string(got) != want {
+			t.Errorf("%s holds %q, want %q", f, got, want)
+		}
+	}
+	if got := leftovers(t, dir); len(got) != 3 {
+		t.Errorf("left %v", got)
+	}
+}
+
 // A start while the share is not mounted yet finds neither file: the
 // writes wait for the music, instead of being forgotten with a file torn
 // or the original left under its backup name.

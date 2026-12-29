@@ -293,7 +293,7 @@ type TagFieldChange struct {
 func (s *Server) tagChangeOf(c store.TagChange) TagChange {
 	out := TagChange{ID: c.ID, Name: c.Name, Kind: c.Kind, What: c.What, CreatedAt: c.CreatedAt, State: c.State,
 		Done: c.Written, Total: c.Files, Undone: c.Undone, Error: c.Error, Detail: c.Detail, CoverArt: c.CoverArt,
-		Undoable: c.State != store.TagRunning && !c.Undone && c.Written > 0}
+		Undoable: c.State != store.TagRunning && (!c.Undone || c.Rest) && c.Written > 0}
 	if p, running := s.tagging.Progress(c.ID); running {
 		out.Done, out.Total = p.Done, p.Total
 	}

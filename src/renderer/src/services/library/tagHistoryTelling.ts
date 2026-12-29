@@ -29,13 +29,14 @@ export function tagChangeLine(
 
 /** What sets it apart from a change that was simply made. */
 export function tagChangeState(change: TagChangeSummary, t: Translate, n: Count): string {
-  const { batch, kind, state, undone } = change
+  const { batch, kind, state, undoable, undone } = change
   const parts: string[] = []
   if (kind === 'undo') parts.push(t('tools.tags.wasUndo'))
   if (batch?.failed) parts.push(t('tools.tags.failures', { n: n(batch.failed) }, batch.failed))
   // Of many albums, how many failed says it already.
   if (batch ? state === 'running' : state !== 'done') parts.push(t(`tools.tags.state.${state}`))
-  if (undone) parts.push(t('tools.tags.undone'))
+  // What was changed since stayed, and can still be undone.
+  if (undone) parts.push(t(undoable ? 'tools.tags.partlyUndone' : 'tools.tags.undone'))
   return parts.join(' · ')
 }
 

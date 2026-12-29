@@ -299,8 +299,11 @@ func TestUndoPutsBackOnlyWhatIsStillOurs(t *testing.T) {
 	if !slices.Contains(files[0].Skipped, "COMMENT") || !slices.Contains(files[0].Skipped, "MUSICBRAINZ_TRACKID") {
 		t.Errorf("skipped: %v", files[0].Skipped)
 	}
-	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, saved.ID, nil, "", false); !errors.Is(err, ErrUndone) {
+	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, saved.ID, nil, "", false); !errors.Is(err, ErrNothingLeft) {
 		t.Errorf("undone twice: %v", err)
+	}
+	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, saved.ID, nil, "run", false); !errors.Is(err, ErrUndone) {
+		t.Errorf("undone twice by a run: %v", err)
 	}
 	// Taking the undo back makes the save count again.
 	e.undo(undone.ID)
@@ -309,6 +312,26 @@ func TestUndoPutsBackOnlyWhatIsStillOurs(t *testing.T) {
 	}
 	if c, _ := e.store.TagChangeByID(e.ctx, saved.ID); c.Undone {
 		t.Error("the save still counts as undone")
+	}
+}
+
+func TestWhatAnUndoLeftAloneCanBeUndoneLater(t *testing.T) {
+	e := newEnv(t)
+	f := e.files()
+	first := e.save(Request{Changes: []Change{change(f["a"], map[string][]string{"title": {"B"}, "comment": {"ours"}})}})
+	second := e.save(Request{Changes: []Change{change(e.files()["B"], map[string][]string{"title": {"C"}})}})
+	e.undo(first.ID)
+	e.undo(second.ID)
+	if got := e.value("One/a.flac", "TITLE"); got[0] != "B" {
+		t.Fatalf("title: %v", got)
+	}
+	e.undo(first.ID)
+	if got := e.value("One/a.flac", "TITLE"); got[0] != "a" {
+		t.Errorf("title: %v", got)
+	}
+	// Now all of it is.
+	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, first.ID, nil, "", false); !errors.Is(err, ErrUndone) {
+		t.Errorf("once more: %v", err)
 	}
 }
 

@@ -135,6 +135,24 @@ func TestASongDeletedGoesIntoTheTrashWithWhatIsBesideIt(t *testing.T) {
 	_ = two
 }
 
+func TestLyricsStayWithTheOtherSongOfThatName(t *testing.T) {
+	e := newEnv(t)
+	mp3, flac := e.song("A/Album/01 One.mp3"), e.song("A/Album/01 One.flac")
+	e.song("A/Album/02 Two.flac")
+	e.file("A/Album/01 One.lrc")
+	if done, err := e.delete(mp3); err != nil || done.Files != 1 || !exists(e.at("A/Album/01 One.lrc")) {
+		t.Errorf("%+v %v", done, err)
+	}
+	if done, err := e.delete(flac); err != nil || done.Files != 2 || exists(e.at("A/Album/01 One.lrc")) {
+		t.Errorf("the last of that name: %+v %v", done, err)
+	}
+	both := []string{e.song("A/Album/03 Three.mp3"), e.song("A/Album/03 Three.flac")}
+	e.file("A/Album/03 Three.lrc")
+	if done, err := e.delete(both...); err != nil || done.Files != 3 {
+		t.Errorf("both at once: %+v %v", done, err)
+	}
+}
+
 func TestTheLastSongTakesItsFolderAlong(t *testing.T) {
 	e := newEnv(t)
 	one := e.song("A/Album/01 One.mp3")

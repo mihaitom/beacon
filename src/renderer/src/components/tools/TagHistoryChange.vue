@@ -2,7 +2,7 @@
   <div class="tag-history-change">
     <tag-history-head :change="change" :refusal="refusal" />
     <v-btn
-      v-if="change.undoable && !change.undone"
+      v-if="change.undoable"
       variant="tonal"
       rounded="pill"
       class="tag-history-change__undo"

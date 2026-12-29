@@ -161,7 +161,7 @@ describe('TagHistorySection', () => {
     vi.mocked(listTagChanges).mockResolvedValue(
       list([
         change('u', { kind: 'undo' }),
-        change('a', { undone: true }),
+        change('a', { undone: true, undoable: false }),
         change('f', { state: 'failed', undoable: false }),
       ]),
     )
@@ -175,6 +175,14 @@ describe('TagHistorySection', () => {
     await open('Album u')
     await click(t('tools.tags.redo'))
     expect(undo).toHaveBeenCalledWith(expect.objectContaining({ id: 'u' }), { confirmed: false })
+  })
+
+  it('offers what an undo left alone, as it was changed since', async () => {
+    vi.mocked(listTagChanges).mockResolvedValue(list([change('a', { undone: true })]))
+    await mountIt()
+    expect(document.body.textContent).toContain(t('tools.tags.partlyUndone'))
+    await click(t('common.undo'))
+    expect(undo).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), { confirmed: false })
   })
 
   it('takes another undo while one is on its way', async () => {

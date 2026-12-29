@@ -581,6 +581,50 @@ func TestAChangeOfCaseCutOffHalfwayIsFinishedAtTheNextStart(t *testing.T) {
 	}
 }
 
+// The share goes away between the two steps: the change is over by the time it
+// is back, and the file hidden from the scanner.
+func TestAChangeOfCaseTheShareWentAwayInIsFinishedLater(t *testing.T) {
+	for name, c := range map[string]struct {
+		others int
+		state  string
+	}{"alone": {0, store.TagDone}, "one of several": {1, store.TagPartial}} {
+		t.Run(name, func(t *testing.T) {
+			e := named(t, "{artist}/{title}")
+			e.song("X/song.mp3", "Song", "X", "One", 1)
+			e.scan()
+			id := e.ids()["X/song.mp3"]
+			change := store.TagChange{ID: store.NewID(), Kind: store.TagSave, What: store.ChangePaths, CreatedAt: 1}
+			files := []store.TagChangeFile{{SongID: id, LibraryID: e.library(), Path: "X/song.mp3", ToPath: "X/Song.mp3"}}
+			for range c.others {
+				// Its place is taken: that it is not there either proves nothing.
+				files = append(files, store.TagChangeFile{LibraryID: e.library(), Path: "X/gone.mp3", ToPath: "X/Song.mp3"})
+			}
+			e.ok(e.store.BeginTagChange(e.ctx, change))
+			e.ok(e.store.PlanTagChange(e.ctx, change.ID, files))
+			e.ok(e.store.EndTagChange(e.ctx, change.ID, store.TagFailed, KeyUnreachable, ""))
+			if left, err := e.job.Unsettled(e.ctx); err != nil || left {
+				t.Errorf("with the file where it was: %v %v", left, err)
+			}
+			e.ok(os.Rename(e.path("X/song.mp3"), e.path("X/.beacon-case-Song.mp3")))
+			if left, err := e.job.Unsettled(e.ctx); err != nil || !left {
+				t.Errorf("halfway: %v %v", left, err)
+			}
+			e.ok(e.job.Recover(e.ctx))
+			e.isDisk("X/Song.mp3")
+			if got := e.ids()["X/Song.mp3"]; got != id {
+				t.Errorf("the song is %q, not %q", got, id)
+			}
+			after, err := e.store.TagChangeByID(e.ctx, change.ID)
+			e.ok(err)
+			if after.State != c.state || after.Written != 1 {
+				t.Errorf("%+v", after)
+			}
+			e.undo(change.ID)
+			e.isDisk("X/song.mp3")
+		})
+	}
+}
+
 // TestSongsWithEachOthersNumbersSwapAndBack: neither can go first.
 func TestSongsWithEachOthersNumbersSwapAndBack(t *testing.T) {
 	e := named(t, "{artist}/{track}")

@@ -486,15 +486,34 @@ func recoverInPlace(e JournalEntry, roots []string) error {
 	return f.Sync()
 }
 
+// ErrNameTaken: a file Beacon did not put there has the name an original had to
+// come back to, so that is beside it under another one.
+var ErrNameTaken = errors.New("another file has the name, the original was put beside it")
+
 // recoverCopy finishes or undoes a write by rename that stopped. With
 // the name taken, whichever file holds it is whole, the original or the
-// copy, and the other goes. With the name free the original waits as the
+// copy, and the other goes. Unless both still wait: then it is neither. With the name free the original waits as the
 // backup, or, from a version of Beacon that renamed onto the name, only
 // the copy is left: either takes the name back.
 func recoverCopy(path, temp string, roots []string) (settled bool, err error) {
 	backup := backupOf(temp)
 	if _, err := os.Lstat(path); err == nil {
-		return true, clearLeftovers(temp)
+		for _, waiting := range []string{backup, temp} {
+			if _, err := os.Lstat(waiting); errors.Is(err, os.ErrNotExist) {
+				return true, clearLeftovers(temp)
+			} else if err != nil {
+				return false, err
+			}
+		}
+		beside, err := fsmove.FreeName(path, nil)
+		if err != nil {
+			return false, err
+		}
+		if err := rename(backup, beside); err != nil {
+			return false, err
+		}
+		syncDir(filepath.Dir(path))
+		return true, errors.Join(fmt.Errorf("%w: %s", ErrNameTaken, beside), clearLeftovers(temp))
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}

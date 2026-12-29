@@ -3889,6 +3889,7 @@ export default {
       renamed: 'one file renamed | {n} files renamed',
       wasUndo: 'Undo',
       undone: 'undone',
+      partlyUndone: 'partly undone',
       state: { running: 'being written', partial: 'not complete', failed: 'failed' },
       redo: 'Redo',
       skipped: 'Changed since, so left alone: {fields}',

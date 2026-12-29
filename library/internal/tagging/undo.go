@@ -19,7 +19,8 @@ import (
 
 // Undo starts putting back what a change replaced, wherever the files
 // still hold what it wrote. It is a change of its own, so it can be taken
-// back too. A hardlinked file was allowed to be written once already.
+// back too. A hardlinked file was allowed to be written once already. One that
+// left values alone, as they were changed since, can be made again for them.
 //
 // Planning ends with asked, the undo itself with ctx. batch and
 // later are as in Request.
@@ -31,7 +32,7 @@ func (j *Job) Undo(ctx, asked context.Context, guard Guard, id string, confirm [
 	switch {
 	case target.State == store.TagRunning:
 		return "", ErrRunning
-	case target.Undone:
+	case target.Undone && !target.Rest:
 		return "", ErrUndone
 	case target.Written == 0:
 		return "", ErrNothingLeft
@@ -43,8 +44,12 @@ func (j *Job) Undo(ctx, asked context.Context, guard Guard, id string, confirm [
 				return j.moving(ctx, c, moves, err)
 			})
 	}
-	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name, Batch: batch}, confirm, nil, manner{hardlinks: true, later: later},
+	undo, err := j.start(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name, Batch: batch}, confirm, nil, manner{hardlinks: true, later: later},
 		func() ([]step, []picture, error) { return j.planUndo(asked, id) })
+	if target.Undone && batch != "" && errors.Is(err, ErrNothingLeft) {
+		return "", ErrUndone // for a run it is as good as undone
+	}
+	return undo, err
 }
 
 // SkippedSong stands for a whole file that is gone.
@@ -202,7 +207,8 @@ func union(a, b map[string][]string) map[string]bool {
 }
 
 // Recover settles the changes a stop cut off, after tagwrite.Recover has
-// left every file whole: what a file holds says whether it was written.
+// left every file whole: what a file holds says whether it was written. It
+// also finishes what a renaming that is over left halfway.
 func (j *Job) Recover(ctx context.Context) error {
 	ids, err := j.store.UnfinishedTagChanges(ctx)
 	if err != nil {
@@ -214,7 +220,84 @@ func (j *Job) Recover(ctx context.Context) error {
 			errs = append(errs, err)
 		}
 	}
+	halfway, err := j.halfway(ctx)
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
+	for _, f := range halfway {
+		if err := j.finishRecase(ctx, f); err != nil {
+			errs = append(errs, &FileError{f.Path, err})
+		}
+	}
 	return errors.Join(errs...)
+}
+
+// Unsettled: there is something for Recover, or a change is being written.
+func (j *Job) Unsettled(ctx context.Context) (bool, error) {
+	running, err := j.store.UnfinishedTagChanges(ctx)
+	if err != nil || len(running) > 0 {
+		return true, err
+	}
+	halfway, err := j.halfway(ctx)
+	return len(halfway) > 0, err
+}
+
+// recased is a file between two names that differ in case only.
+type recased struct {
+	store.NotMoved
+	root, from, to string // the last two on disk in full
+}
+
+// halfway are the files a renaming left there as the share went away: hidden,
+// so the next scan would take their songs for gone.
+func (j *Job) halfway(ctx context.Context) ([]recased, error) {
+	files, err := j.store.NotMoved(ctx)
+	if err != nil {
+		return nil, err
+	}
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []recased
+	for _, f := range files {
+		i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == f.LibraryID })
+		if i < 0 || !fsmove.CaseOnly(f.Path, f.ToPath) {
+			continue
+		}
+		dir := ondisk.Path(libs[i].Path, path.Dir(f.ToPath))
+		r := recased{f, libs[i].Path, filepath.Join(dir, path.Base(f.Path)), filepath.Join(dir, path.Base(f.ToPath))}
+		if fsmove.IsHalfway(r.to) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// finishRecase has the change count the file, if it got its new name. With its
+// old one back, all is as the change says already.
+func (j *Job) finishRecase(ctx context.Context, f recased) error {
+	if err := fsmove.FinishRecase(f.from, f.to); err != nil {
+		return err
+	}
+	if !hasMoved(f.root, f.TagChangeFile) {
+		return nil
+	}
+	if err := errors.Join(j.store.FileMoved(ctx, f.Change, f.TagChangeFile), j.store.TagFileSkipped(ctx, f.Change, f.Position)); err != nil {
+		return err
+	}
+	files, err := j.store.TagChangeFiles(ctx, f.Change)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(files, func(f store.TagChangeFile) bool { return f.ToPath != "" && !f.Written }) {
+		return j.store.EndTagChange(ctx, f.Change, store.TagDone, "", "")
+	}
+	c, err := j.store.TagChangeByID(ctx, f.Change)
+	if err != nil {
+		return err
+	}
+	return j.store.EndTagChange(ctx, f.Change, store.TagPartial, c.Error, c.Detail)
 }
 
 func (j *Job) settle(ctx context.Context, id string) error {

@@ -3951,6 +3951,7 @@ export default {
       renamed: 'un archivo renombrado | {n} archivos renombrados',
       wasUndo: 'Deshacer',
       undone: 'deshecho',
+      partlyUndone: 'deshecho en parte',
       state: { running: 'escribiéndose', partial: 'incompleto', failed: 'fallido' },
       redo: 'Rehacer',
       skipped: 'Cambiado desde entonces, así que no se tocó: {fields}',

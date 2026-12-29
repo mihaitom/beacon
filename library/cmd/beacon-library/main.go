@@ -358,6 +358,11 @@ func run() error {
 				return f()
 			})
 		},
+		Settle: func() {
+			if err := settleFiles(ctx, st, tagJob); err != nil && ctx.Err() == nil {
+				log.Warn("interrupted tag writes not finished yet, trying again later", "err", err)
+			}
+		},
 	})
 	go imports.Run(ctx)
 
@@ -405,14 +410,14 @@ func run() error {
 		})
 	})
 	go every(ctx, recoverEvery, func() {
-		if left, err := writesLeft(ctx, st); err != nil || !left {
+		if left, err := writesLeft(ctx, st, tagJob); err != nil || !left {
 			return
 		}
 		err := dupes.Decide(func() error {
 			return sc.WhileIdle(ctx, func() error {
 				defer rewatch()
 				return measuring.Aside(func() error {
-					return errors.Join(finishWrites(ctx, st), tagJob.Recover(ctx))
+					return settleFiles(ctx, st, tagJob)
 				})
 			})
 		})
@@ -650,11 +655,18 @@ func finishWrites(ctx context.Context, st *store.Store) error {
 }
 
 // writesLeft: there is something to finish, or a change is being written.
-func writesLeft(ctx context.Context, st *store.Store) (bool, error) {
+func writesLeft(ctx context.Context, st *store.Store, tagJob *tagging.Job) (bool, error) {
 	pending, err := st.Journal().Pending(ctx)
-	if err != nil {
-		return false, err
+	if err != nil || len(pending) > 0 {
+		return true, err
 	}
-	changes, err := st.UnfinishedTagChanges(ctx)
-	return len(pending)+len(changes) > 0, err
+	return tagJob.Unsettled(ctx)
+}
+
+// settleFiles finishes what is left, if anything. Nothing else may be writing.
+func settleFiles(ctx context.Context, st *store.Store, tagJob *tagging.Job) error {
+	if left, err := writesLeft(ctx, st, tagJob); err != nil || !left {
+		return err
+	}
+	return errors.Join(finishWrites(ctx, st), tagJob.Recover(ctx))
 }

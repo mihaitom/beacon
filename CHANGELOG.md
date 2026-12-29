@@ -40,7 +40,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Lyrics and the seek bar no longer run seconds off the music on an iPhone or iPad after jumping within a FLAC song or taking playback back from a speaker (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected
 - Own library: "Remove all" under missing songs and deleting an album only take the songs you were shown
+- Own library: a song is no longer lost when the connection to the music folder breaks while measured values are written into it and another file takes its name before Beacon can finish
 - Own library: a deleted song no longer comes back after a restart
+- Own library: deleting a song leaves its lyrics file there if another file of the same name, such as a FLAC beside the MP3, still needs it
 - Own library: a paused measuring no longer holds up scans or the next measuring
 - Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
 - Own library: songs added from another server can be edited by other programs too

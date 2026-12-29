@@ -256,6 +256,11 @@ func (s *Server) whileIdle(f func() error) error {
 	change := func() error {
 		s.changing.Add(1)
 		defer s.changing.Add(-1)
+		// At an album's files, measuring has writes of its own under way. A
+		// change they are in the way of is refused then (measure.Aside).
+		if s.setup.Settle != nil && !s.measure.Status().AtFiles {
+			_ = s.measure.Aside(func() error { s.setup.Settle(); return nil })
+		}
 		return f()
 	}
 	if s.setup.WhileIdle == nil {

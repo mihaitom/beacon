@@ -3967,6 +3967,7 @@ export default {
       renamed: 'un fichier renommé | {n} fichiers renommés',
       wasUndo: 'Annulation',
       undone: 'annulée',
+      partlyUndone: 'annulée en partie',
       state: { running: 'en cours d’écriture', partial: 'incomplète', failed: 'échouée' },
       redo: 'Rétablir',
       skipped: 'Modifié depuis, donc laissé tel quel : {fields}',

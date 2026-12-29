@@ -130,6 +130,9 @@ type TagChange struct {
 	CreatedAt                int64
 	State, Error, Detail     string
 	Undone                   bool
+	// Rest: undone but for values changed since, which can be put back once
+	// that is undone too.
+	Rest bool
 	// Batch is the run of many albums it belongs to, "" for one made singly.
 	Batch string
 	// How many files it is about, and how many were written.
@@ -232,7 +235,10 @@ func (s *Store) EndTagChange(ctx context.Context, id, state, key, detail string)
 }
 
 const tagChangeColumns = `c.id, c.kind, coalesce(c.target_id, ''), c.name, c.created_at, c.state, c.error, c.detail,
-	c.what, c.undone, c.batch, (SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id),
+	c.what, c.undone, c.undone AND c.what = 'tags' AND EXISTS (SELECT 1 FROM tag_change_file f
+		WHERE f.skipped NOT IN ('[]', '["song"]') AND f.change_id = (SELECT u.id FROM tag_change u
+			WHERE u.target_id = c.id AND u.state = 'done' AND u.undone = 0 ORDER BY u.created_at DESC, u.rowid DESC LIMIT 1)),
+	c.batch, (SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id),
 	(SELECT count(*) FROM tag_change_file f WHERE f.change_id = c.id AND f.written = 1),
 	coalesce((SELECT 'al-' || al.id || iif(al.cover_version = '', '', '_' || al.cover_version)
 		FROM tag_change_file f JOIN song s ON s.id = f.song_id JOIN album al ON al.id = s.album_id
@@ -241,7 +247,7 @@ const tagChangeColumns = `c.id, c.kind, coalesce(c.target_id, ''), c.name, c.cre
 func scanTagChange(scan func(...any) error) (TagChange, error) {
 	var c TagChange
 	err := scan(&c.ID, &c.Kind, &c.TargetID, &c.Name, &c.CreatedAt, &c.State, &c.Error, &c.Detail,
-		&c.What, &c.Undone, &c.Batch, &c.Files, &c.Written, &c.CoverArt)
+		&c.What, &c.Undone, &c.Rest, &c.Batch, &c.Files, &c.Written, &c.CoverArt)
 	return c, err
 }
 
@@ -415,6 +421,33 @@ func (s *Store) TagHistory(ctx context.Context, offset, limit int) ([]TagHistory
 // UnfinishedTagChanges are those a stop cut off.
 func (s *Store) UnfinishedTagChanges(ctx context.Context) ([]string, error) {
 	return s.strings(ctx, `SELECT id FROM tag_change WHERE state = ?`, TagRunning)
+}
+
+// NotMoved is a file a renaming did not move, though it is over.
+type NotMoved struct {
+	Change string
+	TagChangeFile
+}
+
+// NotMoved are those of all renamings, each with its id, library and paths.
+func (s *Store) NotMoved(ctx context.Context) ([]NotMoved, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id, f.position, coalesce(f.song_id, ''), f.library_id, f.path, f.to_path
+		FROM tag_change c JOIN tag_change_file f ON f.change_id = c.id
+		WHERE c.what = 'paths' AND c.state IN (?, ?) AND f.written = 0 AND f.to_path != ''
+		ORDER BY c.created_at, c.rowid, f.position`, TagFailed, TagPartial)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []NotMoved
+	for rows.Next() {
+		var f NotMoved
+		if err := rows.Scan(&f.Change, &f.Position, &f.SongID, &f.LibraryID, &f.Path, &f.ToPath); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
 }
 
 // ForgetTagChanges drops the changes from before a time, and answers the

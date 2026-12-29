@@ -3957,6 +3957,7 @@ export default {
       renamed: 'eine Datei umbenannt | {n} Dateien umbenannt',
       wasUndo: 'Rückgängig gemacht',
       undone: 'wurde rückgängig gemacht',
+      partlyUndone: 'wurde teilweise rückgängig gemacht',
       state: {
         running: 'wird geschrieben',
         partial: 'nicht vollständig',

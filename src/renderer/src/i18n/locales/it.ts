@@ -3935,6 +3935,7 @@ export default {
       renamed: 'un file rinominato | {n} file rinominati',
       wasUndo: 'Annullamento',
       undone: 'annullata',
+      partlyUndone: 'annullata in parte',
       state: { running: 'in scrittura', partial: 'incompleta', failed: 'non riuscita' },
       redo: 'Ripristina',
       skipped: 'Cambiato nel frattempo, quindi non toccato: {fields}',
