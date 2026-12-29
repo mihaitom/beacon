@@ -27,7 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
-- **Administrators decide which media servers people can sign in at** (Docker). Servers already in use stay allowed, and on a new installation it is the server of the first administrator who signs in. Any other is refused until an administrator allows it under Settings > General. More in the [FAQ](docs/help/faq/signing-in.md)
+- **You decide which media servers people can sign in with** (Docker, administrators only). The ones you already use are on the list. If somebody tries another one, you see it under Settings > General and can allow it. More in the [FAQ](docs/help/faq/signing-in.md)
   - Plex: some accounts have to sign in once more
 - The room lights can be controlled by whoever may cast, and by nobody else (Docker)
 - API keys, the AudioMuse-AI settings and the log level are for administrators only (Docker). A new address for AudioMuse-AI or an external source needs its token entered again
