@@ -955,6 +955,9 @@ export default {
       const playback = this.playbackStore
       return this.milkdropBeats.at(performance.now(), playback.localPosition, playback.isPlaying)
     },
+    milkdropBeatsBetween(from: number, to: number): number[] {
+      return this.milkdropBeats.between(from, to)
+    },
     /** What VisualizerBars reads every frame. */
     visualizerSample(): number[] | null {
       return this.visualizerMode === 'local'

@@ -34,6 +34,7 @@
           :analyser="source.milkdrop.analyser"
           :beat="source.milkdrop.beat"
           :lyric="source.milkdrop.lyric"
+          :song-title="source.milkdrop.title"
           @too-heavy="source.milkdropTooHeavy"
         />
       </now-playing-backdrop>

@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useLyricsStore } from '@/stores/lyrics'
 import { useMilkdropStore } from '@/stores/milkdrop'
 import type { Song } from '@/types/library'
-import { milkdropLyric } from '../hostSource'
+import { milkdropLyric, milkdropTitle } from '../hostSource'
 
 vi.mock('@/services/connect/accountSettings', () => ({
   pushAccountSettings: vi.fn().mockResolvedValue(undefined),
@@ -12,7 +12,7 @@ vi.mock('@/services/connect/accountSettings', () => ({
 
 const song = { id: 's1' } as Song
 const at = (localPosition: number, showLyrics = false, currentSong: Song | null = song) =>
-  milkdropLyric({ currentSong, showLyrics, localPosition })
+  milkdropLyric({ currentSong, showLyrics, localPosition, milkdropBeatsBetween: () => [] })
 
 describe('milkdropLyric', () => {
   beforeEach(() => {
@@ -36,6 +36,16 @@ describe('milkdropLyric', () => {
     expect(at(22)?.key).not.toBe(at(12)?.key)
   })
 
+  it('counts the beats from the start of the line, also where the lyrics run late', () => {
+    useLyricsStore().offset = 0.5
+    const milkdropBeatsBetween = vi.fn(() => [10.5, 11])
+    const api = { currentSong: song, showLyrics: false, localPosition: 12, milkdropBeatsBetween }
+    const line = milkdropLyric(api)
+    expect(line?.into).toBe(1.5)
+    expect(line?.beats?.(4)).toEqual([0, 0.5])
+    expect(milkdropBeatsBetween).toHaveBeenCalledWith(10.5, 14.5)
+  })
+
   it('says when the next line comes, but not where the singing ends', () => {
     expect(at(12)?.next).toEqual({ text: 'la', in: 8, after: 10 })
     expect(at(22)?.next).toBeUndefined()
@@ -57,5 +67,51 @@ describe('milkdropLyric', () => {
     useLyricsStore().synced = true
     useMilkdropStore().set({ lyrics: false })
     expect(at(12)).toBeNull()
+  })
+})
+
+describe('milkdropTitle', () => {
+  const named = { id: 's1', title: 'Cross Me', artist: 'Ed Sheeran' } as Song
+  const title = (localPosition: number, showLyrics = false) =>
+    milkdropTitle({
+      currentSong: named,
+      showLyrics,
+      localPosition,
+      milkdropBeatsBetween: () => [],
+    })?.text ?? null
+
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    useMilkdropStore().set({ lyrics: true })
+    useLyricsStore().$patch({
+      songId: 's1',
+      synced: true,
+      offset: 0,
+      lines: [
+        { time: 0, text: '' },
+        { time: 5, text: 'la' },
+      ],
+    })
+  })
+
+  it('shows in the intro, and gives way to the singing', () => {
+    expect(title(2)).toBe('Cross Me')
+    expect(title(5.5)).toBeNull()
+    expect(title(46)).toBeNull()
+  })
+
+  it('leaves out an intro too short to read it in', () => {
+    useLyricsStore().lines = [{ time: 2, text: 'la' }]
+    expect(title(1)).toBeNull()
+  })
+
+  it('comes back throughout a song without lyrics to show', () => {
+    useMilkdropStore().set({ lyrics: false })
+    expect(title(46)).toBe('Cross Me')
+    useMilkdropStore().set({ lyrics: true })
+    useLyricsStore().synced = false
+    expect(title(46)).toBe('Cross Me')
+    expect(title(46, true)).toBeNull()
   })
 })

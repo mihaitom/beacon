@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fractalZoom from '@/assets/milkdrop/presets/beacon-fractal-zoom.json'
+import inkAndPaper from '@/assets/milkdrop/presets/beacon-ink-and-paper.json'
 import milkyWay from '@/assets/milkdrop/presets/beacon-milky-way.json'
 import coverStage from '@/assets/milkdrop/presets/beacon-cover-stage.json'
 import coverGlow from '@/assets/milkdrop/presets/beacon-cover-glow.json'
@@ -51,6 +52,17 @@ describe('SongBeats', () => {
     beats.follow('a')
     await settle()
     expect(beats.at(0, 1.6, false)).toEqual({ index: 1, strength: 0 })
+  })
+
+  it('lists each beat between two positions once, past the last one analysed too', async () => {
+    getSongAnalysis.mockResolvedValue(analysis([1, 1.5, 2.1], null))
+    const beats = new SongBeats()
+    expect(beats.between(0, 5)).toEqual([])
+    beats.follow('a')
+    await settle()
+    const found = beats.between(1.2, 3.3)
+    expect(found).toHaveLength(4)
+    for (const [i, time] of [1.5, 2.1, 2.6, 3.1].entries()) expect(found[i]).toBeCloseTo(time)
   })
 
   it('runs on between the positions the app reports', async () => {
@@ -123,6 +135,8 @@ function run(preset: Equations, bass = 1): () => Vars {
   init(a)
   return () => {
     a.time = a.time! + 1 / 60
+    // Milkdrop's own, set anew before every frame: nothing kept in them lasts.
+    Object.assign(a, { cx: 0.5, cy: 0.5, dx: 0, dy: 0, sx: 1, sy: 1, rot: 0, zoom: 1, warp: 0 })
     frame(a)
     return a
   }
@@ -174,5 +188,25 @@ describe('the Fractal Zoom on the analysed beat', () => {
     expect(step().q10).toBeCloseTo(0.8)
     showBeat({ index: 5, strength: 1 })
     expect(step().q10).toBe(1)
+  })
+})
+
+describe('Ink & Paper where nobody sings', () => {
+  afterEach(() => showBeat(null))
+
+  it('paints a stroke for every beat, and turns to a new sheet when one is full', () => {
+    const step = run(inkAndPaper.preset)
+    const sheets = new Set<number>()
+    const papers = new Set<number>()
+    for (let index = 0; index < 70; index++) {
+      const strokes = step().q6!
+      showBeat({ index, strength: 1 })
+      const a = step()
+      expect(a.q6).not.toBe(strokes)
+      sheets.add(a.q8!)
+      papers.add(a.q4!)
+    }
+    expect(sheets.size).toBeGreaterThan(2)
+    expect(papers).toEqual(new Set([0, 1]))
   })
 })

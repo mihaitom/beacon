@@ -54,6 +54,20 @@ export class SongBeats {
     return { index: beat[0], strength: hit >= followed.heardFrom ? hit : 0 }
   }
 
+  /** When the beats between two positions of the song fall. */
+  between(from: number, to: number): number[] {
+    const song = this.followed?.song
+    const beats: number[] = []
+    // Finer than any two beats are apart.
+    for (let t = from; song && t <= to; t += 0.1) {
+      const beat = song.beatAt(t)
+      if (!beat) break
+      const time = t - beat[1]
+      if (time >= from && time - (beats.at(-1) ?? -Infinity) > 0.05) beats.push(time)
+    }
+    return beats
+  }
+
   private async load(songId: string): Promise<void> {
     let reply: Awaited<ReturnType<typeof getSongAnalysis>> | null = null
     try {

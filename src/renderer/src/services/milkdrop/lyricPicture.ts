@@ -1,6 +1,7 @@
 import type { MilkdropPreset, MilkdropVisualizer } from 'butterchurn'
 import { MAX_HOLD_MS, fitRows, type Face, type LyricNow } from './lyricLayer'
 import { haloOf } from './lyricHalo'
+import { Lettering, MOST_MARKS, pensReady } from './lyricLettering'
 import { findPlace, type Area, type BusyMap, type Standing } from './lyricPlace'
 import { FALL_SECONDS, drawFall, lettersOf, standing, type FallingLetter } from './lyricFall'
 import {
@@ -27,6 +28,10 @@ export const LYRICS_HALO_SAMPLER = 'lyricshalo'
  * sheet is on the picture, in its shorter side. */
 const LYRICS_PLACE_SAMPLER = 'lyricsplace'
 
+/** The words' and scribbles' times, for a preset that has them lettered
+ * (lyricLettering.ts). */
+const LYRICS_MARKS_SAMPLER = 'lyricsmarks'
+
 /** What a line finds its place in. */
 export interface LyricScene {
   aspect: number
@@ -42,6 +47,8 @@ export interface LyricTiming {
   /** Whether there is singing at all, breaks between lines included: a
    * scene that makes room for the words need not close it for each. */
   singing: boolean
+  /** Whether the last line belongs to the chorus. */
+  chorus: boolean
   /** For a preset that writes them: the line there now, and the one before. */
   line?: WrittenLine | null
   before?: WrittenLine | null
@@ -49,6 +56,8 @@ export interface LyricTiming {
 
 // A break this long is an instrumental part.
 const BREAK_MS = 8000
+// Less where the sheet would be empty for as long.
+const BREAK_LETTERED_MS = 2500
 /** The picture the words are written in, in pixels: what they are set in,
  * at most how many rows, and where those stand. */
 interface Shape {
@@ -71,6 +80,8 @@ interface Shape {
   /** With their halo (lyricHalo.ts), and each line in a place of its own:
    * the share of the picture's width their sheet takes up there. */
   halo: number | null
+  /** Lettered by hand, word by word (lyricLettering.ts). */
+  lettered: boolean
 }
 
 // Wide and low, for the strip a scene has to spare under its middle; on a
@@ -86,6 +97,7 @@ const STRIP: Shape = {
   ahead: 0,
   written: false,
   halo: null,
+  lettered: false,
 }
 const STRIP_UPRIGHT: Shape = { ...STRIP, width: 1024 }
 // A line takes about as long to fall.
@@ -116,7 +128,11 @@ const BLOCK_OVER_WATER: Shape = {
   ahead: 0.9,
   written: false,
   halo: null,
+  lettered: false,
 }
+// The whole picture, or as much of a wide one as words should spread over.
+const SHEET_LETTERED: Shape = { ...STRIP, width: 1920, height: 1200, lettered: true }
+const SHEET_UPRIGHT_LETTERED: Shape = { ...SHEET_LETTERED, width: 1200, height: 1500 }
 const STRIP_WRITTEN: Shape = { ...STRIP, size: 124, ahead: 0.6, written: true }
 const STRIP_UPRIGHT_WRITTEN: Shape = { ...STRIP_UPRIGHT, size: 124, ahead: 0.6, written: true }
 // From this on a picture is wide enough for words beside its middle.
@@ -126,15 +142,16 @@ const WRITE_SECONDS = 0.9
 
 /** What a preset does with the words other than reading them from the picture
  * (its file's `lyricsAs`): stands them over water, beside its middle where
- * the picture is wide enough, writes them as lines, or bends its scene round
- * them. */
-export type LyricsAs = 'water' | 'lines' | 'halo'
+ * the picture is wide enough, writes them as lines, bends its scene round
+ * them, or has them lettered word by word. */
+export type LyricsAs = 'water' | 'lines' | 'halo' | 'lettering'
 
 /** The same object each time for the same answer. */
 export function lyricShape(as: LyricsAs | undefined, width: number, height: number): Shape {
   const upright = height > width
   if (as === 'lines') return upright ? STRIP_UPRIGHT_WRITTEN : STRIP_WRITTEN
   if (as === 'halo') return upright ? BLOCK_UPRIGHT_HALO : BLOCK_HALO
+  if (as === 'lettering') return upright ? SHEET_UPRIGHT_LETTERED : SHEET_LETTERED
   if (as === undefined) return upright ? STRIP_UPRIGHT : STRIP
   if (width >= height * BESIDE_FROM) return BLOCK_OVER_WATER
   return upright ? STRIP_UPRIGHT_OVER_WATER : STRIP_OVER_WATER
@@ -179,6 +196,14 @@ export class LyricPicture {
   private falls: { ended: number; letters: FallingLetter[] }[] = []
   private written: { line: WrittenLine | null; before: WrittenLine | null } = NOTHING_WRITTEN
   private lines = 0
+  private chorus = false
+  private titled = false
+  private pens = false
+  private nextLettering: {
+    lettering: Lettering
+    done: boolean
+    bitmap: ImageBitmap | null
+  } | null = null
   private place: Standing | null = null
   private placeBefore: Standing | null = null
 
@@ -212,7 +237,12 @@ export class LyricPicture {
       changed = true
     }
     if (!this.current && key !== null && key !== this.spent) {
-      this.current = { key, text: line!.text, since: now }
+      // A word is late if the line is: counted from when it began, which can
+      // be a while ago after a seek.
+      const since = shape.lettered ? now - (line!.into ?? 0) * 1000 : now
+      this.current = { key, text: line!.text, since }
+      this.chorus = line!.chorus === true
+      this.titled = line!.by !== undefined
       if (shape.written) this.written = { ...this.written, line: this.write(line!, shape) }
       if (shape.halo !== null) this.place = this.placeFor(line!.text, shape, scene)
       changed = true
@@ -222,17 +252,26 @@ export class LyricPicture {
       this.falls = this.falls.filter(({ ended }) => now - ended < FALL_SECONDS * 1000)
       changed = true
     }
-    if (shape.written) {
+    if (shape.lettered) {
+      const pens = pensReady()
+      if (pens !== this.pens) this.nextLettering = null
+      if (line && this.current && (changed || pens !== this.pens))
+        this.letter(visualizer, line, shape)
+      else if (line?.next) this.letterAhead(line, shape)
+      this.pens = pens
+    } else if (shape.written) {
       if (!changed && line?.next) prepareStrokes(line.next.text)
     } else if (changed) {
       this.upload(visualizer, shape, now)
       if (shape.halo !== null) this.uploadPlaces(visualizer, sheetWidth(shape, scene.aspect))
     }
     const gone = this.before ? now - this.before.ended : -1
+    const pause = shape.lettered ? BREAK_LETTERED_MS : BREAK_MS
     return {
       here: this.current ? (now - this.current.since) / 1000 : -1,
       gone: gone < 0 ? -1 : gone / 1000,
-      singing: this.current !== null || (gone >= 0 && gone < BREAK_MS),
+      singing: this.current !== null || (!this.titled && gone >= 0 && gone < pause),
+      chorus: this.chorus,
       ...this.written,
     }
   }
@@ -246,6 +285,7 @@ export class LyricPicture {
     this.written = NOTHING_WRITTEN
     this.place = null
     this.placeBefore = null
+    this.nextLettering = null
   }
 
   private placeFor(text: string, shape: Shape, { aspect, map, covered }: LyricScene): Standing {
@@ -260,6 +300,53 @@ export class LyricPicture {
     const room = { aspect, map, covered: covered(), last: this.placeBefore }
     const words = { width: widest * pixel, height: high * pixel }
     return { ...findPlace(words.width, words.height, room), ...words }
+  }
+
+  private letter(visualizer: MilkdropVisualizer, line: LyricNow, shape: Shape): void {
+    const ahead = this.nextLettering
+    this.nextLettering = null
+    const ready = ahead?.lettering.line.text === line.text && ahead.lettering.size === shape
+    const lettering = ready
+      ? ahead.lettering
+      : new Lettering(
+          {
+            text: line.text,
+            title: line.title,
+            by: line.by,
+            after: line.next?.after,
+            beats: line.beats?.(line.next?.after ?? 6),
+          },
+          shape,
+        )
+    lettering.finish()
+    setTexture(visualizer, LYRICS_SAMPLER, (ready && ahead.bitmap) || lettering.picture)
+    setDataTexture(visualizer, LYRICS_MARKS_SAMPLER, lettering.marks, MOST_MARKS, 1)
+    if (ready) ahead.bitmap?.close()
+  }
+
+  /** The next line, a word a frame; then as a bitmap, which is on the
+   * graphics card sooner than a canvas. */
+  private letterAhead({ next, title, beats }: LyricNow, shape: Shape): void {
+    if (!next) return
+    if (this.nextLettering?.lettering.line.text !== next.text) {
+      const { text, after, lasts } = next
+      const heard = beats?.(after + (lasts ?? 6)).flatMap((beat) =>
+        beat >= after ? [beat - after] : [],
+      )
+      const lettering = new Lettering({ text, title, after: lasts, beats: heard }, shape)
+      this.nextLettering = { lettering, done: false, bitmap: null }
+      return
+    }
+    const ahead = this.nextLettering
+    if (ahead.done || !ahead.lettering.step()) return
+    ahead.done = true
+    createImageBitmap(ahead.lettering.picture)
+      .then((bitmap) => {
+        if (this.nextLettering === ahead) ahead.bitmap = bitmap
+        else bitmap.close()
+      })
+      // The canvas does as well.
+      .catch(() => {})
   }
 
   private uploadPlaces(visualizer: MilkdropVisualizer, sheet: number): void {

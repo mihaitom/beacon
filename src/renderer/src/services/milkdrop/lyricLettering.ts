@@ -1,0 +1,469 @@
+import '@fontsource/permanent-marker/latin-400.css'
+import '@fontsource/rock-salt/latin-400.css'
+import '@fontsource/covered-by-your-grace/latin-400.css'
+import '@fontsource/covered-by-your-grace/latin-ext-400.css'
+import '@fontsource/nothing-you-could-do/latin-400.css'
+import { drawingFor } from './lyricDrawings'
+import { appFace } from './lyricLayer'
+import { wordTimes, wordsOf } from './lyricWords'
+
+/** A line of lyrics lettered by hand, for a preset that writes it word by
+ * word (Ink & Paper, see lyricPicture.ts): every word in a pen, a size and
+ * at an angle of its own, the ones that matter large, one now and then
+ * underlined, and drawings of what is sung beside them (lyricDrawings.ts).
+ *
+ * The whole line is one picture from the start. Red is the ink; green says
+ * which mark (a word or a scribble) a spot belongs to, blue how far along
+ * that mark the pen gets there. With the marks' times the shader then knows
+ * for each spot whether it has been written yet. */
+
+export const MOST_MARKS = 96
+const enum Kind {
+  Pen,
+  Brush,
+  Scribble,
+}
+
+interface Pen {
+  family: string
+  /** What brings the pens to about the same height. */
+  size: number
+}
+
+const MARKER: Pen = { family: "'Permanent Marker'", size: 1 }
+const SALT: Pen = { family: "'Rock Salt'", size: 0.8 }
+const GRACE: Pen = { family: "'Covered By Your Grace'", size: 1.3 }
+const THIN: Pen = { family: "'Nothing You Could Do'", size: 1 }
+const PENS = [MARKER, SALT, GRACE, THIN]
+
+type Weight = 'small' | 'plain' | 'big'
+const SIZES: Record<Weight, number> = { small: 0.72, plain: 1, big: 1.6 }
+
+export interface Word {
+  text: string
+  weight: Weight
+  /** Begins a row of its own. */
+  fresh?: boolean
+}
+
+let loading: Promise<unknown> | null = null
+let loaded = false
+
+/** Whether the pens are there yet; asks for them if not. */
+export function pensReady(): boolean {
+  loading ??= Promise.all(PENS.map(({ family }) => document.fonts?.load(`100px ${family}`)))
+    .catch((error) => console.error('[milkdrop] Could not load the lettering fonts:', error))
+    .finally(() => (loaded = true))
+  return loaded
+}
+
+/** The same numbers each time for the same text: a chorus looks the same
+ * when it comes back. */
+function dice(text: string): () => number {
+  let state = 2166136261
+  for (let i = 0; i < text.length; i++) state = Math.imul(state ^ text.charCodeAt(i), 16777619)
+  return () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const lettersOnly = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+
+/** Which words stand out: those of the song's title first, then long ones
+ * and the last, where the rhyme is. Short ones step back. */
+export function weighed(words: string[], title = '', random: () => number = () => 0): Word[] {
+  const named = new Set(
+    title
+      .split(/\s+/)
+      .map(lettersOnly)
+      .filter((word) => word.length > 2),
+  )
+  const plain = words.map(lettersOnly)
+  const longest = Math.max(1, ...plain.map((word) => word.length))
+  const ranked = plain
+    .map((word, i) => ({
+      i,
+      score:
+        (named.has(word) ? 2 : 0) +
+        word.length / longest +
+        (i === words.length - 1 ? 0.3 : 0) +
+        random() * 0.3,
+    }))
+    .sort((a, b) => b.score - a.score)
+  const big = new Set(ranked.slice(0, Math.max(1, Math.round(words.length / 5))).map(({ i }) => i))
+  return words.map((text, i) => ({
+    text,
+    weight: big.has(i) ? 'big' : plain[i]!.length <= 3 ? 'small' : 'plain',
+  }))
+}
+
+interface Placed extends Word {
+  font: string
+  size: number
+  width: number
+  x: number
+  y: number
+  turn: number
+}
+
+const pick = <T>(from: T[], random: () => number): T => from[Math.floor(random() * from.length)]!
+
+const MOST_ROWS = 4
+const MOST_SCALE = 1.7
+
+/** The words in rows round the middle of the sheet, as large as they fit. */
+function place(
+  context: CanvasRenderingContext2D,
+  words: Word[],
+  { width, height }: { width: number; height: number },
+  random: () => number,
+): Placed[] {
+  const app = appFace()
+  const chosen = words.map(({ text, weight, fresh }) => {
+    const pen = pick(
+      weight === 'big'
+        ? [MARKER, MARKER, SALT]
+        : weight === 'small'
+          ? [GRACE, THIN]
+          : [GRACE, GRACE, SALT, THIN],
+      random,
+    )
+    const loud = weight === 'big' || random() < 0.35
+    return {
+      weight,
+      fresh,
+      text: loud ? text.toLocaleUpperCase() : text,
+      size: pen.size * SIZES[weight],
+      family: `${pen.family}, ${app.family}`,
+      turn: (random() - 0.5) * 0.13,
+      lift: (random() - 0.5) * 0.22,
+    }
+  })
+  const shifts = Array.from({ length: words.length }, () => random() - 0.5)
+  const em = width * 0.058
+  for (let scale = MOST_SCALE; ; scale *= 0.92) {
+    const gap = em * scale * 0.32
+    const rows: { words: (Placed & { lift: number })[]; width: number; tall: number }[] = []
+    for (const { family, lift, ...word } of chosen) {
+      const size = word.size * em * scale
+      const font = `${size}px ${family}`
+      context.font = font
+      const wide = context.measureText(word.text).width
+      const placed = { ...word, font, size, width: wide, x: 0, y: 0, lift }
+      const row = rows[rows.length - 1]
+      if (row && !word.fresh && row.width + gap + wide <= width * 0.78) {
+        placed.x = row.width + gap
+        row.width = placed.x + wide
+        row.tall = Math.max(row.tall, size)
+        row.words.push(placed)
+      } else {
+        rows.push({ words: [placed], width: wide, tall: size })
+      }
+    }
+    const tall = rows.reduce((sum, row) => sum + row.tall * 1.05, 0)
+    const fits =
+      rows.length <= MOST_ROWS &&
+      tall <= height * 0.56 &&
+      rows.every((row) => row.width <= width * 0.84)
+    // Nothing gets smaller than can be read; a line that long runs over.
+    if (!fits && scale > 0.35) continue
+    let top = height * 0.47 - tall / 2
+    return rows.flatMap((row, i) => {
+      const room = Math.min(width * 0.12, width * 0.9 - row.width)
+      const left = (width - row.width) / 2 + shifts[i]! * Math.max(0, room)
+      const base = top + row.tall * 0.8
+      top += row.tall * 1.05
+      return row.words.map(({ lift, ...word }) => ({
+        ...word,
+        x: left + word.x,
+        y: base + lift * word.size * 0.5,
+      }))
+    })
+  }
+}
+
+interface Mark {
+  start: number
+  takes: number
+  kind: Kind
+  /** Draws it with `style` as its paint, `wider` than the ink itself. */
+  draw(context: CanvasRenderingContext2D, colour: (along: number) => string, wider: number): void
+}
+
+function wordMark(word: Placed, start: number, takes: number): Mark {
+  return {
+    start,
+    takes,
+    kind: word.weight === 'big' ? Kind.Brush : Kind.Pen,
+    draw(context, colour, wider) {
+      context.save()
+      context.translate(word.x, word.y)
+      context.rotate(word.turn)
+      const paint = context.createLinearGradient(0, 0, word.width, 0)
+      paint.addColorStop(0, colour(0))
+      paint.addColorStop(1, colour(1))
+      context.font = word.font
+      context.fillStyle = paint
+      context.strokeStyle = paint
+      context.lineWidth = wider
+      if (wider) context.strokeText(word.text, 0, 0)
+      context.fillText(word.text, 0, 0)
+      context.restore()
+    },
+  }
+}
+
+function underlineMark(word: Placed, start: number, random: () => number): Mark {
+  const { width, size } = word
+  const wobble = Array.from({ length: 11 }, () => (random() - 0.5) * size * 0.05)
+  return {
+    start,
+    takes: 0.3,
+    kind: Kind.Scribble,
+    draw(context, colour, wider) {
+      context.save()
+      context.translate(word.x, word.y)
+      context.rotate(word.turn)
+      const paint = context.createLinearGradient(0, 0, width, 0)
+      paint.addColorStop(0, colour(0))
+      paint.addColorStop(1, colour(1))
+      context.strokeStyle = paint
+      context.lineCap = 'round'
+      context.lineWidth = size * 0.045 + wider
+      context.beginPath()
+      wobble.forEach((off, i) => context.lineTo((width * i) / 10, size * (0.2 - 0.004 * i) + off))
+      context.stroke()
+      context.restore()
+    },
+  }
+}
+
+// How many pieces a drawing's line is cut into, each its own shade of blue.
+const PIECES = 70
+
+/** An SVG path's strokes as points, evenly apart. */
+function pointsOf(strokes: string[]): { x: number; y: number; along: number }[][] {
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  // One line for each time the pen comes down.
+  const lines = strokes.flatMap((stroke) =>
+    stroke.split(/(?=M)/).map((line) => {
+      path.setAttribute('d', line)
+      const length = path.getTotalLength()
+      const steps = Math.max(2, Math.ceil(length / 6))
+      return Array.from({ length: steps + 1 }, (_, i) => {
+        const { x, y } = path.getPointAtLength((length * i) / steps)
+        return { x, y }
+      })
+    }),
+  )
+  const count = lines.reduce((sum, line) => sum + line.length, 0)
+  let drawn = 0
+  return lines.map((line) => line.map((point) => ({ ...point, along: drawn++ / count })))
+}
+
+function drawingMark(
+  strokes: string[],
+  spot: { x: number; y: number; size: number },
+  start: number,
+  random: () => number,
+): Mark {
+  const turn = (random() - 0.5) * 0.3
+  const lines = pointsOf(strokes)
+  return {
+    start,
+    takes: 0.5,
+    kind: Kind.Scribble,
+    draw(context, colour, wider) {
+      context.save()
+      context.translate(spot.x + spot.size / 2, spot.y + spot.size / 2)
+      context.rotate(turn)
+      context.scale(spot.size / 100, spot.size / 100)
+      context.lineCap = 'round'
+      context.lineJoin = 'round'
+      context.lineWidth = 4.5 + (wider * 100) / spot.size
+      const piece = Math.max(1, Math.ceil(lines.flat().length / PIECES))
+      for (const line of lines) {
+        for (let i = 0; i + 1 < line.length; i += piece) {
+          context.strokeStyle = colour(line[i]!.along)
+          context.beginPath()
+          for (const { x, y } of line.slice(i, i + piece + 1)) context.lineTo(x - 50, y - 50)
+          context.stroke()
+        }
+      }
+      context.restore()
+    },
+  }
+}
+
+/** Room for a drawing beside the words, near the one it belongs to; null
+ * where they take up everything. */
+export function roomBeside(
+  word: { x: number; y: number; width: number; size: number },
+  words: { x: number; y: number; width: number; size: number }[],
+  taken: { x: number; y: number; size: number }[],
+  sheet: { width: number; height: number },
+): { x: number; y: number; size: number } | null {
+  const margin = sheet.width * 0.05
+  const boxes = words.map(({ x, y, width, size }) => ({
+    left: x - size * 0.1,
+    right: x + width + size * 0.1,
+    top: y - size * 0.85,
+    bottom: y + size * 0.3,
+  }))
+  const row = boxes.filter((_, i) => Math.abs(words[i]!.y - word.y) < word.size * 0.4)
+  const middle = word.x + word.width / 2
+  for (const share of [0.2, 0.16, 0.12]) {
+    const size = Math.min(sheet.width, sheet.height) * share
+    const level = word.y - word.size * 0.35 - size / 2
+    const spots = [
+      { x: Math.max(...row.map((box) => box.right)) + size * 0.2, y: level },
+      { x: Math.min(...row.map((box) => box.left)) - size * 1.2, y: level },
+      { x: middle - size / 2, y: Math.min(...boxes.map((box) => box.top)) - size * 1.05 },
+      { x: middle - size / 2, y: Math.max(...boxes.map((box) => box.bottom)) + size * 0.05 },
+    ]
+    const free = spots.find(
+      ({ x, y }) =>
+        x >= margin &&
+        y >= margin &&
+        x + size <= sheet.width - margin &&
+        y + size <= sheet.height - margin &&
+        taken.every(
+          (other) =>
+            Math.max(Math.abs(x - other.x), Math.abs(y - other.y)) > (size + other.size) / 2,
+        ) &&
+        boxes.every(
+          (box) => x > box.right || x + size < box.left || y > box.bottom || y + size < box.top,
+        ),
+    )
+    if (free) return { ...free, size }
+  }
+  return null
+}
+
+/** A mark's green in the picture: apart enough to be told from its
+ * neighbours after rounding. The shader reads it back. */
+const greenOf = (mark: number) => mark * 2 + 1
+
+const MOST_DRAWINGS = 3
+
+export interface Line {
+  text: string
+  /** Seconds until the next one. */
+  after?: number
+  /** The beats in it, in seconds from its start. */
+  beats?: number[]
+  /** The song's title. */
+  title?: string
+  /** For the title itself: the artist, small beneath it. */
+  by?: string
+}
+
+// With room for the drawings, or an underline.
+const MOST_WORDS = MOST_MARKS - MOST_DRAWINGS
+
+export function titleWords(title: string, artist: string, random?: () => number): Word[] {
+  const words = wordsOf(title)
+  // All of a short one is large; a long one needs its little words little.
+  const named =
+    words.length <= 4
+      ? words.map((text): Word => ({ text, weight: 'big' }))
+      : weighed(words, '', random)
+  const by = wordsOf(artist).map((text, i): Word => ({ text, weight: 'small', fresh: i === 0 }))
+  return [...named, ...by]
+}
+
+function marksOf(
+  context: CanvasRenderingContext2D,
+  { text, after = 6, beats, title, by }: Line,
+  size: { width: number; height: number },
+  random: () => number,
+): Mark[] {
+  const words = (
+    by === undefined ? weighed(wordsOf(text), title, random) : titleWords(text, by, random)
+  ).slice(0, MOST_WORDS)
+  const times = wordTimes(
+    words.map((word) => word.text),
+    after,
+    beats,
+  )
+  const placed = place(context, words, size, random)
+  const marks = placed.map((word, i) => wordMark(word, times[i]!.start, times[i]!.takes))
+
+  const drawn = new Set<string[]>()
+  const taken: { x: number; y: number; size: number }[] = []
+  words.forEach((word, i) => {
+    const drawing = drawingFor(word.text)
+    if (!drawing || drawn.has(drawing) || drawn.size >= MOST_DRAWINGS) return
+    const spot = roomBeside(placed[i]!, placed, taken, size)
+    if (!spot) return
+    drawn.add(drawing)
+    taken.push(spot)
+    marks.push(drawingMark(drawing, spot, times[i]!.start, random))
+  })
+  const star = placed.findIndex((word) => word.weight === 'big')
+  if (!drawn.size && star >= 0 && random() < 0.35) {
+    const { start, takes } = times[star]!
+    marks.push(underlineMark(placed[star]!, start + takes, random))
+  }
+  return marks.sort((a, b) => a.start - b.start)
+}
+
+/** A line being lettered. A whole one takes several frames' time, so it is
+ * drawn mark by mark while the one before it is still being sung. */
+export class Lettering {
+  readonly picture = document.createElement('canvas')
+  /** Four numbers for each mark: when it starts and how long it takes, in
+   * seconds from the start of the line, its kind, and a number of its own. */
+  readonly marks = new Float32Array(MOST_MARKS * 4)
+  private work: Generator<void, void>
+
+  constructor(
+    readonly line: Line,
+    readonly size: { width: number; height: number },
+  ) {
+    this.work = this.draw()
+  }
+
+  /** Draws one more mark; true once there is nothing left to. */
+  step(): boolean {
+    return this.work.next().done === true
+  }
+
+  finish(): void {
+    while (!this.step());
+  }
+
+  private *draw(): Generator<void, void> {
+    const { width, height } = this.size
+    this.picture.width = width
+    this.picture.height = height
+    const context = this.picture.getContext('2d')
+    if (!context) return
+    const random = dice(this.line.text)
+    const marks = marksOf(context, this.line, this.size, random)
+    marks.forEach(({ start, takes, kind }, i) =>
+      this.marks.set([start, takes, kind, random()], i * 4),
+    )
+    context.fillStyle = '#000'
+    context.fillRect(0, 0, width, height)
+    context.lineJoin = 'round'
+    yield
+    // Whose spot it is reaches a little past the ink, so that smoothing
+    // between pixels never mixes two marks where there is any. Where two
+    // overlap it is the earlier one's, or that would have a hole until the
+    // later one is written: so the last goes first, under the others.
+    const reach = width * 0.004
+    for (let i = marks.length - 1; i >= 0; i--) {
+      marks[i]!.draw(context, (along) => `rgb(0 ${greenOf(i)} ${Math.round(along * 255)})`, reach)
+      yield
+    }
+    context.globalCompositeOperation = 'lighter'
+    for (const mark of marks) {
+      mark.draw(context, () => '#f00', 0)
+      yield
+    }
+  }
+}

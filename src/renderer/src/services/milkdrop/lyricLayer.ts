@@ -20,9 +20,20 @@ export interface LyricNow {
   /** Tells a repeated line from the one before it. */
   key: string
   text: string
-  /** The next line, and the seconds until it is sung and from this one to
-   * it; absent where none follows. */
-  next?: { text: string; in: number; after: number }
+  /** The next line, and the seconds until it is sung, from this one to it
+   * and from it to the one after; absent where none follows. */
+  next?: { text: string; in: number; after: number; lasts?: number }
+  /** Seconds since it began. */
+  into?: number
+  /** Whether it belongs to the chorus (lyricChorus.ts). */
+  chorus?: boolean
+  /** For the song's title instead of a line (lyricTitle.ts): the artist. */
+  by?: string
+  /** The song's title. */
+  title?: string
+  /** The song's beats in this many seconds from the line's start, counted
+   * from there. */
+  beats?: (seconds: number) => number[]
 }
 
 // How fast a line arrives: most of the way there after twice this.

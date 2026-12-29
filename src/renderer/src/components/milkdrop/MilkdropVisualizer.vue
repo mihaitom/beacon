@@ -217,6 +217,12 @@ export default {
       default: null,
     },
     /** The line being sung, read every frame; null for none. */
+    /** The song's title when there is nothing sung to letter; asked every
+     * frame too. */
+    songTitle: {
+      type: Function as PropType<(() => LyricNow | null) | null>,
+      default: null,
+    },
     lyric: {
       type: Function as PropType<(() => LyricNow | null) | null>,
       default: null,
@@ -463,7 +469,7 @@ export default {
       )
       showBeat(beat)
       showLines(this.drawLines)
-      const lyric = this.lyric?.() ?? null
+      const lyric = this.words()
       const canvas = this.rt.canvas
       showLyric(
         this.rt.drawsLyrics && canvas
@@ -512,6 +518,12 @@ export default {
       // Only on a change: most frames move the factor less than it shows.
       if (changed) this.zoom = zoomText
       this.ready = true
+    },
+    /** The line being sung, or the title for a preset that letters it. */
+    words(): LyricNow | null {
+      const lyric = this.lyric?.() ?? null
+      if (lyric?.text || this.rt.lyricsAs !== 'lettering') return lyric
+      return this.songTitle?.() ?? lyric
     },
     async showPreset(key: string | null): Promise<void> {
       if (!key || key === this.rt.presetKey) return

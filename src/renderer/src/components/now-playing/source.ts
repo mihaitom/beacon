@@ -114,6 +114,9 @@ export interface NowPlayingMilkdrop {
   /** The line to draw into the picture right now, read every frame; null
    * for none (and always on the guest page, which has no switch for it). */
   lyric: () => LyricNow | null
+  /** The song's title while it is time to show it, for a preset that letters
+   * words (services/milkdrop/lyricTitle.ts). */
+  title: () => LyricNow | null
 }
 
 /** What a given host allows the presentation to do. The app turns everything
