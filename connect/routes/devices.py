@@ -12,10 +12,11 @@ import logging
 import os
 from urllib.parse import parse_qs, urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
 from core import (
+    account_settings,
     allowed_servers,
     auth,
     cast_permissions,
@@ -63,7 +64,9 @@ from media.login_errors import (
     NO_VERDICT,
     REASON_INVALID_URL,
     REASON_OTHER_ACCOUNT,
+    REASON_PLEX_UNCONFIRMED,
     REASON_REJECTED,
+    REASON_SERVER_NOT_ALLOWED,
     REASON_UNREACHABLE,
     LoginFailed,
     login_failed,
@@ -155,11 +158,15 @@ async def _resolve_plex_name(
     if not name:
         name = await asyncio.to_thread(cast_permissions.known_plex_account, media.token, server_id)
         owned = await asyncio.to_thread(cast_permissions.owns_plex_server, media.token, server_id)
+    if auth.HOSTED and account.is_admin and name and owned is None:
+        # Remembered before plex.tv was asked about this. The server at that
+        # address says administrator, but anybody can choose the address.
+        raise LoginFailed(REASON_PLEX_UNCONFIRMED, req.url)
     return account._replace(
         username=name,
         verified=bool(name),
         server_id=server_id,
-        is_admin=account.is_admin and owned is not False,
+        is_admin=account.is_admin and (owned is True or (owned is None and not auth.HOSTED)),
     )
 
 
@@ -284,7 +291,10 @@ async def _who_signed_in(media, req: ConfigRequest) -> tuple[ResolvedAccount | N
     # enforcement treats an unresolved account as "not listed" rather than
     # as an open door (core/cast_permissions.py's is_allowed()).
     try:
-        account = await resolve_account(media, req.username)
+        # Never `req.username`: a server may tell an administrator about
+        # anybody, and the login would become theirs.
+        asked = _subsonic_param(req, "u") if server_type == "subsonic" else req.username
+        account = await resolve_account(media, asked)
     except Exception as e:
         logger.warning(f"[config] Could not resolve the account for {req.url}: {e}")
         account = None
@@ -306,6 +316,23 @@ async def _at_internal_address(media, internal_url: str, required: bool) -> Medi
             raise LoginFailed(e.reason, e.detail, internal=True) from e
         return media
     return inside
+
+
+def _take_over_settings(identity: tuple[str, str, str], server: str, typed: str) -> None:
+    """Up to 2.1 the settings lay under the name as typed, also where the
+    server calls the account something else. Not if that is somebody's real
+    name: anything can be typed."""
+    server_type, url, _ = identity
+    known = cast_permissions.known_accounts(server_type.lower(), server)
+    if typed.casefold() in (name.casefold() for name in known):
+        return
+    settings = account_settings.load(server_type, url, typed)
+    if not settings or account_settings.load(*identity):
+        return
+    try:
+        account_settings.save(*identity, settings)
+    except OSError:
+        pass  # Logged there. The settings start over, the login is fine.
 
 
 # Counts /config calls, see SessionState.config_seq.
@@ -395,6 +422,10 @@ async def configure(req: ConfigRequest):
         server_type != "plex" or bool(account and account.verified),
         bool(account and account.is_admin),
     )
+    if first_admin:
+        # Before anything below can fail: nobody is first a second time.
+        await sign_out_refused()
+    signed_in_with = media
     internal_url = ""
     if own_internal_url:
         stored = await asyncio.to_thread(login_addresses.chosen, server_type, req.url, login_name)
@@ -409,7 +440,7 @@ async def configure(req: ConfigRequest):
 
     session = await registry.get_or_create(
         session_keys.session_id_for(
-            server_type, normalize_server_url(req.url), login_name, req.credential
+            server_type, normalize_server_url(server_url), login_name, req.credential
         )
     )
     if account and account.username:
@@ -427,13 +458,13 @@ async def configure(req: ConfigRequest):
             f"[config] Superseded by a newer /config call for this session — "
             f"discarding this one's result ({req.url})"
         )
-        registry.let_in(key, session)
+        registry.let_in(key, session, signed_in_with)
         return {"status": "ok", "session": key}
 
     session.config_seq = seq
     session.media = media
     session.authenticated = True
-    registry.let_in(key, session)
+    registry.let_in(key, session, signed_in_with)
     # Issued for the previous login, which may have been someone else.
     session.navidrome_token = ""
     session.account_server_type = server_type_name(media)
@@ -444,8 +475,15 @@ async def configure(req: ConfigRequest):
     session.settings_identity = (req.server_type, req.url, name) if name else None
     # The verified name when there is one, so "in use by" shows the real account.
     session.display_name = (account.username if account else "") or name
-    if first_admin:
-        await sign_out_refused()
+    if not await asyncio.to_thread(allowed_servers.is_allowed, server_type, server_url):
+        # Removed, or somebody else's was the first, while this one was asked.
+        registry.sign_out(session)
+        raise LoginFailed(REASON_SERVER_NOT_ALLOWED, req.url)
+    if name and req.username and req.username != name:
+        session.typed_names.add(req.username)
+        await asyncio.to_thread(
+            _take_over_settings, session.settings_identity, session.account_server_url, req.username
+        )
     await asyncio.to_thread(
         radio_history.carry_over,
         session.session_id,
@@ -515,6 +553,13 @@ async def configure(req: ConfigRequest):
     if access_key:
         answer["access_key"] = access_key
     return answer
+
+
+@router.post("/sign-out", dependencies=[Depends(require_authenticated_session)])
+async def sign_out(x_connect_session: str = Header(default="")) -> dict:
+    """This device only. What is playing on speakers plays on."""
+    registry.forget_key(x_connect_session)
+    return {"status": "ok"}
 
 
 @router.get("/health")

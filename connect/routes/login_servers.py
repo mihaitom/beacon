@@ -8,10 +8,11 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from core import allowed_servers, auth, media_login
+from core import allowed_servers, auth, local_mixes, media_login
 from core.accounts import normalize_server_url
 from core.auth import require_token
 from core.session import SessionState, registry, require_installation_admin
+from routes.playback import stop_playback
 
 logger = logging.getLogger("connect.login_servers")
 router = APIRouter(prefix="/login-servers", dependencies=[Depends(require_token)])
@@ -42,13 +43,30 @@ def _overview(session: SessionState) -> dict:
     return overview
 
 
+async def _end(session: SessionState) -> None:
+    """What it plays included: the speakers are not theirs any more."""
+    try:
+        await stop_playback(session)
+        await session.visualizer.shutdown()
+        local_mixes.stop_session(session.session_id)
+    except Exception:
+        logger.exception(f"[login-servers] Could not stop session {session.session_id}")
+    await registry.remove(session.session_id)
+
+
 async def sign_out_refused() -> None:
     """Ends the sessions of servers that are no longer allowed."""
-    for session in registry.all():
-        if session.authenticated and not await asyncio.to_thread(
+    refused = [
+        session
+        for session in registry.all()
+        if session.authenticated
+        and not await asyncio.to_thread(
             allowed_servers.is_allowed, session.account_server_type, session.account_server_url
-        ):
-            registry.sign_out(session)
+        )
+    ]
+    for session in refused:
+        registry.sign_out(session)
+    await asyncio.gather(*(_end(session) for session in refused))
 
 
 @router.get("")

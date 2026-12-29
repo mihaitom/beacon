@@ -94,7 +94,8 @@ export async function fetchConnect<T>(
   }
   // Signed in, it goes along with those as well: connect lets an account
   // link a server it would not let a stranger sign in at.
-  if (auth.sessionId && path !== '/config' && (withSession || auth.authenticated)) {
+  const mayName = withSession || auth.authenticated || path === '/health'
+  if (auth.sessionId && path !== '/config' && mayName) {
     headers['X-Connect-Session'] = auth.sessionId
   }
   if (file) {

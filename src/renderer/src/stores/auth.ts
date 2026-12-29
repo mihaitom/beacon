@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { buildSubsonicCredential } from '@/services/subsonic/client'
-import { postConfig, getHealth } from '@/services/connect/config'
+import { postConfig, getHealth, postSignOut } from '@/services/connect/config'
 import {
   signInName,
   signInToOwnLibrary,
@@ -676,6 +676,10 @@ export const useAuthStore = defineStore('auth', {
       useArtistSortStore().resetForLogout()
       useSongAssignStore().resetForLogout()
       useTasksStore().resetForLogout()
+      // Not waited for: signing out must work without connect.
+      if (this.sessionId) {
+        void postSignOut().catch((error) => console.warn('[auth] connect was not told:', error))
+      }
       this.authenticated = false
       this.password = ''
       this.userId = ''

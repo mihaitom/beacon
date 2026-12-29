@@ -13,7 +13,7 @@ On a Beacon server (Docker), these servers are allowed:
 
 - Beacon's own library, if you use it.
 - The address in `SERVER_URL`, if you set it.
-- The server of the first administrator who signs in. Until an administrator has signed in, any server works, so do that right after setting Beacon up.
+- Without `SERVER_URL`, the server of the first administrator who signs in. Until then any server works, and whoever comes first decides. Sign in right after setting Beacon up, or set `SERVER_URL` before the first start if others can already reach it.
 - What an administrator allows under Settings > General > **Servers people sign in at**.
 
 If you had Beacon before this rule existed, every server that was in use stays allowed. Have a look at the list once and remove what does not belong there.
@@ -46,7 +46,7 @@ A Plex server is recognised by its identity instead of its address, so it can mo
 
 ## What happens when I remove a server?
 
-Everybody signed in there is signed out, and apps and desktop apps connected to those accounts stop working. Their settings and history stay, in case you allow the server again. You cannot remove the server you are signed in at yourself.
+Everybody signed in there is signed out, music they play on speakers stops, and apps and desktop apps connected to those accounts stop working. Their settings and history stay, in case you allow the server again. You cannot remove the server you are signed in at yourself.
 
 ## What does SERVER_LOCK do then?
 

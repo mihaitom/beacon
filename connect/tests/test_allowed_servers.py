@@ -1,17 +1,27 @@
 """Tests for core/allowed_servers.py and signing in under its rule."""
 
+import asyncio
 import json
 import os
 from urllib.parse import parse_qs
 
 import pytest
 
-from core import accounts, allowed_servers, auth, cast_permissions, device_keys, store
+from core import (
+    account_settings,
+    accounts,
+    allowed_servers,
+    auth,
+    cast_permissions,
+    device_keys,
+    store,
+)
 from core.play_history import Account
-from core.session import registry
+from core.session import registry, still_signed_in
 from media import JellyfinClient, PlexClient, ResolvedAccount, SubsonicClient
 from media.login_errors import LoginFailed
 from media.plex import PlexLogin
+from routes.stream import status_events
 
 HOME = "http://nav.home:4533"
 OTHER = "https://nav.elsewhere"
@@ -364,3 +374,176 @@ def test_the_keys_cannot_be_worked_out_from_the_login(client, contacted):
     # within one process.
     store.installation_secrets().update(lambda data: data.update(session_secret="other"))
     assert signed_in(client, "alice")["X-Connect-Session"] != key
+
+
+def session_of(headers):
+    return registry.by_key(headers["X-Connect-Session"])
+
+
+def test_with_server_url_set_nobody_can_come_first_elsewhere(client, contacted, monkeypatch):
+    monkeypatch.setenv("SERVER_URL", HOME)
+    assert reason(sign_in(client, "admin", OTHER)) == (403, "server_not_allowed")
+    signed_in(client, "admin", HOME)
+    # Taken away again, the server somebody was first at stays closed to others.
+    monkeypatch.delenv("SERVER_URL")
+    assert reason(sign_in(client, "admin", OTHER)) == (403, "server_not_allowed")
+
+
+def test_with_server_url_set_no_other_plex_server_can_come_first(
+    client, contacted, plex_tv, monkeypatch
+):
+    monkeypatch.setenv("SERVER_URL", HOME)
+    assert reason(plex(client, account_token="owner")) == (403, "server_not_allowed")
+
+
+def test_a_first_login_that_fails_later_still_signs_the_others_out(client, contacted, monkeypatch):
+    guest = signed_in(client, "guest", OTHER)
+
+    def ping(self):
+        if "wrong" in self.internal_url:
+            raise LoginFailed("unreachable")
+        return True
+
+    monkeypatch.setattr(SubsonicClient, "ping", ping)
+    answer = sign_in(client, "admin", HOME, internal_url="http://10.0.0.9:1/wrong")
+    assert answer.status_code == 502
+    assert client.get("/status", headers=guest).status_code == 401
+
+
+def test_a_login_under_way_while_another_is_first_gets_nowhere(client, contacted, monkeypatch):
+    real = allowed_servers.admit
+
+    def admit(*args):
+        first = real(*args)
+        if args[1] == OTHER:
+            real("subsonic", HOME, HOME, True, True)
+        return first
+
+    monkeypatch.setattr(allowed_servers, "admit", admit)
+    assert reason(sign_in(client, "guest", OTHER)) == (403, "server_not_allowed")
+    assert not any(s.authenticated for s in registry.all() if s.account_server_url == OTHER)
+
+
+def test_removing_a_server_ends_what_is_playing_there(client, admin):
+    sign_in(client, "guest", OTHER)
+    client.post(
+        "/login-servers", json={"server_type": "subsonic", "server_url": OTHER}, headers=admin
+    )
+    guest = session_of(signed_in(client, "guest", OTHER))
+    stopped = []
+
+    class Delivery:
+        async def stop(self):
+            stopped.append(True)
+
+    guest.state.active_delivery = Delivery()
+    guest.state.is_streaming = True
+    client.delete(
+        "/login-servers", params={"server_type": "subsonic", "server_url": OTHER}, headers=admin
+    )
+    assert stopped == [True]
+    assert registry.by_stream_key(guest.stream_key) is None
+
+
+def test_an_old_plex_login_does_not_make_an_administrator(client, contacted):
+    cast_permissions.record_account("plex", PLEX, "owner")
+    token = cast_permissions._token_key("bobtoken")
+    accounts.server("plex", PLEX).update(lambda d: d.update({"plex_tokens": {token: "bob"}}))
+    answer = sign_in(
+        client, "bob", "https://evil.example", server_type="plex", credential="bobtoken"
+    )
+    assert reason(answer) == (401, "plex_unconfirmed")
+
+
+def test_a_plex_account_shares_its_session_over_every_address(client, contacted, plex_tv):
+    login = {"server_type": "plex", "credential": "tok", "plex_account_token": "owner"}
+    lan = signed_in(client, "owner", "http://10.0.0.2:32400", **login)
+    direct = signed_in(client, "owner", "https://x.plex.direct:32400", **login)
+    assert session_of(lan) is session_of(direct)
+    assert session_of(lan).account_username == "sam"
+
+
+def test_the_name_in_the_request_is_not_asked_about(client, monkeypatch):
+    monkeypatch.setattr(SubsonicClient, "ping", lambda self: True)
+    # A server that tells its administrators about others.
+    monkeypatch.setattr(
+        SubsonicClient, "get_user", lambda self, name: {"username": name, "adminRole": False}
+    )
+    alice = signed_in(client, "alice")
+    boss = signed_in(client, "alice", credential="u=boss&t=t&s=s")
+    assert session_of(boss) is not session_of(alice)
+    assert session_of(boss).account_username == "boss"
+
+
+def test_signing_out_ends_this_devices_key_only(client, contacted):
+    phone = signed_in(client, "alice")
+    laptop = signed_in(client, "alice", credential="u=alice&t=t2&s=s2")
+    assert client.post("/sign-out", headers=phone).status_code == 200
+    assert client.get("/status", headers=phone).status_code == 401
+    assert client.get("/status", headers=laptop).status_code == 200
+
+
+@pytest.mark.parametrize("why, still_in", [("rejected", False), ("unreachable", True)])
+async def test_a_login_the_server_no_longer_takes_ends(monkeypatch, why, still_in):
+    session = await registry.get_or_create("s-x")
+    session.authenticated = True
+    asked = []
+
+    class Media:
+        def ping(self):
+            asked.append(1)
+            raise LoginFailed(why)
+
+    registry.let_in("k", session, Media())
+    registry.recheck("k")
+    assert not registry._rechecks  # just signed in
+    registry._keys["k"].checked -= 601
+    registry.recheck("k")
+    registry.recheck("k")
+    await asyncio.gather(*registry._rechecks)
+    assert asked == [1]
+    assert (registry.by_key("k") is session) is still_in
+
+
+async def test_the_event_stream_ends_with_the_sign_in():
+    session = await registry.get_or_create("s-x")
+    session.authenticated = True
+    registry.let_in("k", session)
+    events = (await status_events(session, still_signed_in(None, "k"))).body_iterator
+    await anext(events)
+    await anext(events)
+    registry.forget_key("k")
+    await session.event_bus.broadcast({"secret": 1})
+    with pytest.raises(StopAsyncIteration):
+        await anext(events)
+
+
+@pytest.fixture
+def jellyfin_max(monkeypatch, contacted):
+    """A server that calls the account `max`, whatever was typed."""
+
+    async def resolve(media, hint=""):
+        return ResolvedAccount("max", False, True)
+
+    monkeypatch.setattr("routes.devices.resolve_account", resolve)
+
+
+def settings_of(client, name, headers):
+    who = {"server_type": "jellyfin", "server_url": "http://jf", "username": name}
+    return client.get("/account-settings", params=who, headers=headers)
+
+
+def test_settings_are_found_under_the_name_as_typed(client, jellyfin_max):
+    account_settings.save("jellyfin", "http://jf", "max@firma.de", {"locale": "de"})
+    login = {"server_type": "jellyfin", "credential": "tok", "user_id": "1"}
+    headers = signed_in(client, "max@firma.de", "http://jf", **login)
+    assert settings_of(client, "max@firma.de", headers).json() == {"locale": "de"}
+    assert settings_of(client, "somebody", headers).status_code == 403
+
+
+def test_somebody_elses_settings_do_not_come_along(client, jellyfin_max):
+    cast_permissions.record_account("jellyfin", "http://jf", "boss")
+    account_settings.save("jellyfin", "http://jf", "boss", {"locale": "fr"})
+    login = {"server_type": "jellyfin", "credential": "tok", "user_id": "1"}
+    headers = signed_in(client, "boss", "http://jf", **login)
+    assert settings_of(client, "max", headers).json() == {}

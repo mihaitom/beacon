@@ -126,12 +126,22 @@ export default {
     }
   },
   computed: {
+    isAdmin(): boolean {
+      return !window.api && useAuthStore().isAdmin === true
+    },
     scopeItems(): ScopeItem[] {
       return [{ scope: 'everyone' }]
     },
   },
-  created() {
-    if (!window.api && useAuthStore().isAdmin === true) void this.load()
+  watch: {
+    // The role can arrive after the settings are open.
+    isAdmin: {
+      immediate: true,
+      handler(isAdmin: boolean) {
+        if (isAdmin) void this.load()
+        else this.servers = null
+      },
+    },
   },
   methods: {
     removeLoginServer,

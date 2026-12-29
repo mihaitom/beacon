@@ -85,6 +85,14 @@ describe('LoginServersSection', () => {
     expect(getLoginServers).not.toHaveBeenCalled()
   })
 
+  it('appears when the role arrives late', async () => {
+    useAuthStore().isAdmin = null
+    const wrapper = await mountSection()
+    useAuthStore().isAdmin = true
+    await flushPromises()
+    expect(wrapper.find('section').exists()).toBe(true)
+  })
+
   it('is not there where whoever runs Beacon has settled it', async () => {
     vi.mocked(getLoginServers).mockRejectedValue(new ConnectApiError('', {}, 404))
     expect((await mountSection()).find('section').exists()).toBe(false)

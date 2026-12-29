@@ -16,7 +16,16 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException, Response
 
-from core import app_library, linked_servers, media_login, now_playing, queue_jump, session_keys
+from core import (
+    app_library,
+    auth,
+    cast_permissions,
+    linked_servers,
+    media_login,
+    now_playing,
+    queue_jump,
+    session_keys,
+)
 from core.accounts import normalize_server_url
 from core.cast_permissions import may_cast
 from core.claims import claims
@@ -24,7 +33,7 @@ from core.device_keys import LIBRARY, KeyOwner
 from core.session import SessionState, compute_position, holder_name, registry
 from core.state import ctx, list_target_pairs
 from delivery import credentials
-from media import resolve_account
+from media import PlexClient, resolve_account
 from routes import playback
 from routes.coverart import cover_image
 from routes.devices import stop_device
@@ -345,7 +354,10 @@ def _key_session_id(owner: KeyOwner, library) -> str:
     login = media_login.capture(library)
     session_id = session_keys.session_id_for(
         login["server_type"],
-        normalize_server_url(login["url"]),
+        # As /config files it: a Plex server by its id, any other by address.
+        normalize_server_url(
+            owner.account.server_url if login["server_type"] == "plex" else login["url"]
+        ),
         owner.account.username,
         login["credential"],
     )
@@ -377,8 +389,17 @@ async def _is_admin(owner: KeyOwner, library) -> bool:
     except Exception as e:
         logger.warning(f"[player] Could not ask the media server about the key's account: {e}")
         return False
-    _admin_checked[owner.key_id] = (time.monotonic(), account.is_admin)
-    return account.is_admin
+    is_admin = account.is_admin
+    if is_admin and auth.HOSTED and isinstance(library, PlexClient):
+        # Not what the server at the login's address says, see routes/devices.py.
+        is_admin = (
+            await asyncio.to_thread(
+                cast_permissions.owns_plex_server, library.token, owner.account.server_url
+            )
+            is True
+        )
+    _admin_checked[owner.key_id] = (time.monotonic(), is_admin)
+    return is_admin
 
 
 def _signed_in_as(session: SessionState, account) -> bool:

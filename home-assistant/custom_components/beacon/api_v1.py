@@ -223,7 +223,7 @@ class BeaconV1Client:
             return None
         return str(URL(f"{self.base}/player/cover").with_query({"for": subject}))
 
-    def cover_url(self, cover_art_id: str, session_id: str | None = None) -> str:
+    def cover_url(self, cover_art_id: str) -> str:
         return f"{self.base}/library/cover/{cover_art_id}"
 
     def station_logo_url(self, station: dict | None) -> str | None:

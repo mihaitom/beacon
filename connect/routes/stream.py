@@ -8,6 +8,7 @@ import logging
 import re
 import time
 from collections.abc import AsyncGenerator, Callable
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
@@ -30,6 +31,7 @@ from core.session import (
     playback_duration,
     registry,
     require_authenticated_session,
+    still_signed_in,
 )
 from core.state import (
     TEST_TONE_TRACK_ID,
@@ -56,6 +58,10 @@ from media import server_ids
 
 logger = logging.getLogger("connect.stream")
 router = APIRouter()
+
+
+def _always() -> bool:
+    return True
 
 
 class _DeviceStream(StreamingResponse):
@@ -1097,7 +1103,10 @@ HEARTBEAT_EVENT = "event: heartbeat\ndata: {}\n\n"
 
 
 @router.get("/events", dependencies=[Depends(require_token)])
-async def status_events(session: SessionState = Depends(require_authenticated_session)):
+async def status_events(
+    session: SessionState = Depends(require_authenticated_session),
+    still_in: Annotated[Callable[[], bool], Depends(still_signed_in)] = _always,
+):
     queue = session.event_bus.subscribe()
 
     async def generator():
@@ -1110,8 +1119,12 @@ async def status_events(session: SessionState = Depends(require_authenticated_se
             while True:
                 try:
                     payload = await asyncio.wait_for(queue.get(), timeout=2.0)
+                    if not still_in():
+                        return
                     yield f"data: {json.dumps(payload)}\n\n"
                 except TimeoutError:
+                    if not still_in():
+                        return
                     session.touch()
                     if session.state.is_streaming and not session.state.clock.is_paused:
                         yield f"data: {json.dumps(build_status_dict(session))}\n\n"
@@ -1136,6 +1149,7 @@ _VISUALIZER_QUEUE_FRAMES = 8
 async def visualizer_events(
     session: SessionState = Depends(require_authenticated_session),
     waveform: bool = False,
+    still_in: Annotated[Callable[[], bool], Depends(still_signed_in)] = _always,
 ):
     """Frequency-band frames for the fullscreen visualizer's 'cast' mode
     (AudioVisualizer.vue) — see core/audio_analysis.py.
@@ -1179,7 +1193,7 @@ async def visualizer_events(
         nonlocal attached
         feed.subscribe()
         try:
-            while True:
+            while still_in():
                 analyzer = feed.analyzer
                 if analyzer is not attached:
                     detach(attached)

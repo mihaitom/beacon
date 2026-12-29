@@ -11,11 +11,14 @@ import os
 import secrets
 import time
 from collections import OrderedDict, deque
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from fastapi import Depends, Header, HTTPException, Query
 
 from delivery import BaseDelivery, DeliveryManager
 from media import MediaClient, SubsonicClient
+from media.login_errors import REASON_REJECTED, LoginFailed
 
 from . import auth, icy_metadata, local_mixes, radio_ads, radio_history, title_match
 from .claims import claims, is_remote
@@ -100,6 +103,9 @@ class SessionState:
         # what routes/account_settings.py files its settings under, which is
         # not the verified account above (that one prefers a server id).
         self.settings_identity: tuple[str, str, str] | None = None
+        # What its devices typed as the user name where the server calls the
+        # account something else, an email address for one.
+        self.typed_names: set[str] = set()
         # Navidrome's own API token for the smart playlist editor (see
         # routes/navidrome.py). Memory only, like the session itself; the
         # password it was issued for is never kept.
@@ -629,12 +635,26 @@ class SessionState:
             await relay.stop()
 
 
+# How long a sign-in counts before its media server is asked again: a password
+# changed there ends it, without the devices that know the new one noticing.
+_RECHECK_SECONDS = 600
+
+
+@dataclass
+class _SignIn:
+    session_id: str
+    # As it was signed in with. None where nothing can be asked again.
+    media: MediaClient | None
+    checked: float
+
+
 class SessionRegistry:
     def __init__(self):
         self._sessions: dict[str, SessionState] = {}
         # What the signed-in devices show (core/session_keys.py), and the
         # session each opens.
-        self._keys: dict[str, str] = {}
+        self._keys: dict[str, _SignIn] = {}
+        self._rechecks: set[asyncio.Task] = set()
         self._lock = asyncio.Lock()
 
     async def get_or_create(self, session_id: str) -> SessionState:
@@ -652,12 +672,39 @@ class SessionRegistry:
         display_name behind a device claim) without side effects."""
         return self._sessions.get(session_id)
 
-    def let_in(self, key: str, session: SessionState) -> None:
-        self._keys[key] = session.session_id
+    def let_in(self, key: str, session: SessionState, media: MediaClient | None = None) -> None:
+        self._keys[key] = _SignIn(session.session_id, media, time.monotonic())
 
     def by_key(self, key: str) -> SessionState | None:
-        session_id = self._keys.get(key)
-        return self._sessions.get(session_id) if session_id else None
+        sign_in = self._keys.get(key)
+        return self._sessions.get(sign_in.session_id) if sign_in else None
+
+    def forget_key(self, key: str) -> None:
+        """One device signed out. The others of its account stay."""
+        self._keys.pop(key, None)
+
+    def recheck(self, key: str) -> None:
+        """Asks the media server now and then whether it still takes the login
+        behind `key`. In the background: whoever is asking does not wait."""
+        sign_in = self._keys.get(key)
+        now = time.monotonic()
+        if sign_in is None or sign_in.media is None or now - sign_in.checked < _RECHECK_SECONDS:
+            return
+        sign_in.checked = now
+        task = asyncio.create_task(self._ask_again(key, sign_in))
+        self._rechecks.add(task)
+        task.add_done_callback(self._rechecks.discard)
+
+    async def _ask_again(self, key: str, sign_in: _SignIn) -> None:
+        try:
+            await asyncio.to_thread(sign_in.media.ping)
+        except LoginFailed as e:
+            # Anything but a clear no says nothing about the login.
+            if e.reason == REASON_REJECTED and self._keys.get(key) is sign_in:
+                self.forget_key(key)
+                logger.info(f"[session] {sign_in.session_id}: a login is no longer valid")
+        except Exception as e:
+            logger.debug(f"[session] {sign_in.session_id}: login not checked: {e}")
 
     def by_stream_key(self, stream_key: str) -> SessionState | None:
         return next((s for s in self.all() if s.stream_key == stream_key), None)
@@ -668,7 +715,7 @@ class SessionRegistry:
         self._forget_keys(session.session_id)
 
     def _forget_keys(self, session_id: str) -> None:
-        self._keys = {k: s for k, s in self._keys.items() if s != session_id}
+        self._keys = {k: s for k, s in self._keys.items() if s.session_id != session_id}
 
     def all(self) -> list[SessionState]:
         return list(self._sessions.values())
@@ -738,7 +785,22 @@ async def require_authenticated_session(
             "credentials first",
         )
     existing.touch()
+    registry.recheck(x_connect_session or session or "")
     return existing
+
+
+def still_signed_in(
+    x_connect_session: str | None = Header(default=None),
+    session: str | None = Query(default=None),
+) -> Callable[[], bool]:
+    """For a connection that stays open: whether it would still be let in."""
+
+    def check() -> bool:
+        existing = _session_of(x_connect_session, session)
+        registry.recheck(x_connect_session or session or "")
+        return existing is not None and existing.authenticated
+
+    return check
 
 
 def manages_installation(session: SessionState) -> bool:

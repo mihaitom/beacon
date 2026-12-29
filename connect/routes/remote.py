@@ -26,6 +26,7 @@ import secrets
 import sys
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
@@ -42,7 +43,12 @@ from core import fanart, mdns
 from core.auth import require_token
 from core.party import party
 from core.remote import remote
-from core.session import SessionState, registry, require_authenticated_session
+from core.session import (
+    SessionState,
+    registry,
+    require_authenticated_session,
+    still_signed_in,
+)
 from core.state import PORT, get_local_ip
 from routes.coverart import cover_image
 from routes.radio import radio_favicon as _fetch_radio_favicon
@@ -179,7 +185,7 @@ async def query_response(req: QueryResponseRequest):
 
 
 @router.get("/agent-events", dependencies=_RENDERER)
-async def agent_events():
+async def agent_events(still_in: Callable[[], bool] = Depends(still_signed_in)):
     """The renderer's single long-lived SSE subscription — carries both
     playback commands and data-query requests issued by phones. Flips
     renderer_connected for the duration of the connection so phone-facing
@@ -192,9 +198,11 @@ async def agent_events():
     async def generator():
         try:
             yield "retry: 2000\n\n"
-            while True:
+            while still_in():
                 try:
                     payload = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    if not still_in():
+                        return
                     yield f"data: {json.dumps(payload)}\n\n"
                 except TimeoutError:
                     yield ": heartbeat\n\n"

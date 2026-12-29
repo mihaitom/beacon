@@ -1,3 +1,4 @@
+import { getHealth } from '../config'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
@@ -111,6 +112,16 @@ describe('fetchConnect', () => {
     expect(error).toBeInstanceOf(ConnectApiError)
     expect((error as ConnectApiError).message).toContain('404')
     expect((error as ConnectApiError).message).toContain('http://connect.local/devices/abc')
+  })
+
+  it('does not sign in again over /health, which signing in itself waits for', async () => {
+    const auth = useAuthStore()
+    const again = vi.spyOn(auth, 'signInAgain')
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(401, {}))
+    await expect(getHealth()).rejects.toBeInstanceOf(ConnectApiError)
+    expect(again).not.toHaveBeenCalled()
+    const [, init] = vi.mocked(fetch).mock.calls[0]!
+    expect((init!.headers as Record<string, string>)['X-Connect-Session']).toBe('test-session')
   })
 
   it('on a 401, re-authenticates once and retries the request', async () => {

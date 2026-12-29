@@ -53,9 +53,10 @@ def normalize_server_url(url: str) -> str:
     http:// with a redirect to https://, so a login typed without the "s"
     works as well. Observed live 2026-08-23: a phone signed in that way saw
     nothing of the cast its own account had started from the desktop, and
-    could take the speaker away from it. The frontend adopts /config's resolved_url after a redirect, but a second
-    session logging in over the other scheme would otherwise be a stranger,
-    and the casting rules would not apply to it."""
+    could take the speaker away from it. The frontend adopts /config's
+    resolved_url after a redirect, but a second session logging in over the
+    other scheme would otherwise be a stranger, and the casting rules would
+    not apply to it."""
     rest = _SCHEME_RE.sub("", url.strip())
     rest = rest.rstrip("/")
     slash = rest.find("/")

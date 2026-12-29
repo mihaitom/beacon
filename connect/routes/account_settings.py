@@ -39,7 +39,8 @@ def _identity(
     identity = session.settings_identity
     if identity is None:
         return None
-    asked = (server_type, server_url, username or identity[2])
+    name = identity[2] if username in session.typed_names else username or identity[2]
+    asked = (server_type, server_url, name)
     if accounts.settings(*asked).path != accounts.settings(*identity).path:
         raise HTTPException(status_code=403, detail="Not the account signed in")
     return identity

@@ -6,7 +6,7 @@ a media server, so the ones that count are chosen here.
 
 Always allowed are Beacon's own library and SERVER_URL. On a new install the
 server of the first administrator to sign in joins them, and until then the
-login is open. An install from before this rule starts with every server
+login is open - unless SERVER_URL has said already where it is. An install from before this rule starts with every server
 somebody has signed in at. Any other is refused, and listed for an
 administrator to allow.
 
@@ -57,6 +57,12 @@ def _is_fixed(server_type: str, server_url: str) -> bool:
     return bool(configured) and normalize_server_url(configured) == normalize_server_url(server_url)
 
 
+def _is_open(state: dict) -> bool:
+    """Whether anybody may still come first. With SERVER_URL set, whoever runs
+    Beacon has chosen the server."""
+    return bool(state.get("open")) and not os.getenv("SERVER_URL")
+
+
 def _used_so_far() -> list[dict]:
     """Every server an account has signed in at, or a key was made for."""
     found: list[dict] = []
@@ -95,7 +101,7 @@ def _state() -> dict:
     state = section(installation().update(note), _SECTION) or first
     logger.info(
         "[login-servers] Open until an administrator signs in"
-        if state.get("open")
+        if _is_open(state)
         else f"[login-servers] {len(_entries(state, 'allowed'))} server(s) allowed"
     )
     return state
@@ -103,7 +109,7 @@ def _state() -> dict:
 
 def _allows(state: dict, server_type: str, server_url: str) -> bool:
     return (
-        bool(state.get("open"))
+        _is_open(state)
         or _is_fixed(server_type, server_url)
         or any(_same(e, server_type, server_url) for e in _entries(state, "allowed"))
     )
@@ -178,7 +184,8 @@ def admit(server_type: str, server_url: str, address: str, confirmed: bool, admi
             _add(data, server_type, server_url, address)
 
     state = _state()
-    if state.get("open") and admin and confirmed:
+    may_be_first = _is_open(state) or _is_fixed(server_type, address)
+    if state.get("open") and may_be_first and admin and confirmed:
         installation().update(close)
         if closed_now:
             logger.info(f"[login-servers] First administrator: only {address} from now on")
@@ -188,7 +195,7 @@ def admit(server_type: str, server_url: str, address: str, confirmed: bool, admi
         if not _allows(state, server_type, server_url):
             installation().update(lambda data: _add(data, server_type, server_url, address))
         return closed_now
-    if not confirmed and not state.get("open"):
+    if not confirmed and not _is_open(state):
         raise LoginFailed(REASON_PLEX_UNCONFIRMED, address)
     if not _allows(state, server_type, server_url):
         _refuse(server_type, server_url, address)
@@ -205,7 +212,12 @@ def _shown(entry: dict) -> dict:
 
 def overview() -> dict:
     state = _state()
-    allowed = _entries(state, "allowed")
+    # A Plex server in SERVER_URL has an entry for its id, but is not a choice.
+    allowed = [
+        e
+        for e in _entries(state, "allowed")
+        if not _is_fixed(str(e.get("server_type", "")), _shown(e)["address"])
+    ]
     asked = [
         {**_shown(e), "at": e.get("at", 0)}
         for e in _entries(state, "asked")

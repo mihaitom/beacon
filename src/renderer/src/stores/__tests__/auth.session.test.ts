@@ -6,7 +6,7 @@ import { useTurnsStore } from '../turns'
 import { useLibraryStore } from '../library'
 import { useLibraryFoldersStore } from '../libraryFolders'
 import { usePlaybackStore } from '../playback'
-import { getHealth, postConfig } from '@/services/connect/config'
+import { getHealth, postConfig, postSignOut } from '@/services/connect/config'
 import { ConnectApiError } from '@/services/connect/http'
 import { internalAddressOf } from '@/services/internalAddresses'
 import { signInToOwnLibrary, signOutOfOwnLibrary } from '@/services/connect/ownLibrary'
@@ -17,6 +17,7 @@ import type { Album, Song } from '@/types/library'
 vi.mock('@/services/connect/config', () => ({
   postConfig: vi.fn().mockResolvedValue({ status: 'ok', session: 'key-1' }),
   getHealth: vi.fn(),
+  postSignOut: vi.fn(),
 }))
 vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn(() => ({ stop: vi.fn() })) }))
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
@@ -60,6 +61,7 @@ describe('auth session handling', () => {
     vi.mocked(postConfig).mockResolvedValue({ status: 'ok', session: 'key-1' })
     vi.mocked(signInToOwnLibrary).mockResolvedValue(null)
     vi.mocked(signOutOfOwnLibrary).mockResolvedValue({})
+    vi.mocked(postSignOut).mockResolvedValue()
     vi.mocked(getHealth).mockResolvedValue({
       ffmpeg: true,
       navidrome_configured: true,
@@ -353,8 +355,16 @@ describe('auth session handling', () => {
       auth.sessionId = 'session-abc'
       auth.userId = 'user-1'
 
+      // While the key is still there to be named, and without waiting.
+      let named = ''
+      vi.mocked(postSignOut).mockImplementation(() => {
+        named = auth.sessionId
+        return new Promise(() => {})
+      })
+
       await auth.logout()
 
+      expect(named).toBe('session-abc')
       expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
       expect(auth.authenticated).toBe(false)
       expect(auth.password).toBe('')

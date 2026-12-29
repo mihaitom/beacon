@@ -318,7 +318,7 @@ class BeaconPlayer(BeaconEntity, MediaPlayerEntity):
             )
             url = client.station_logo_url(station)
         else:
-            url = client.cover_url(media_image_id, self._snapshot.get("session_id"))
+            url = client.cover_url(media_image_id)
         if not url:
             return None, None
         return await client.image(url)
