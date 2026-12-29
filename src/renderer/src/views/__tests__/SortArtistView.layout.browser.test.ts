@@ -90,6 +90,7 @@ async function show(width: number) {
     routes: [
       { path: '/', name: 'home', component: { template: '<i />' } },
       { path: '/a/:id', name: 'album-detail', component: { template: '<i />' } },
+      { path: '/settings/:tab?', name: 'settings', component: { template: '<i />' } },
     ],
   })
   await router.push('/')
