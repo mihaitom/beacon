@@ -6,7 +6,7 @@ func Fields() map[string]struct {
 	Kind     string
 	Presence bool
 } {
-	names := map[kind]string{text: "text", number: "number", boolean: "boolean", timestamp: "timestamp", multi: "multi"}
+	names := map[kind]string{text: "text", number: "number", boolean: "boolean", timestamp: "timestamp", date: "date", multi: "multi"}
 	out := map[string]struct {
 		Kind     string
 		Presence bool

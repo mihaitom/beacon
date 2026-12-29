@@ -89,8 +89,11 @@ var deliberateValues = []struct {
 	{rule{"getBookmarks", "bookmarks/bookmark/*/position", "OpenSubsonic requires it; Navidrome leaves out a 0"}, absent, "0"},
 }
 
-// What NavidromeLibrary and SplitCredits write.
-const fixtureArtists, fixtureAlbums, fixtureSongs = 7 + 3, 8 + 1, 20 + 2
+// What NavidromeLibrary and SplitCredits write, and the songs of SortNames.
+const (
+	fixtureArtists, fixtureAlbums, fixtureSongs = 7 + 3, 8 + 1, 20 + 2
+	sortNamesSongs                              = 5
+)
 
 // request is one call of the corpus; a value "song:Title", "album:Name"
 // or "artist:Name" stands for that item's id on each server. as is the
@@ -144,7 +147,9 @@ func corpus() []request {
 	return out
 }
 
-func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
+// musicFolder skips the test unless comparing was asked for.
+func musicFolder(t *testing.T) string {
+	t.Helper()
 	if on, _ := strconv.ParseBool(os.Getenv("BEACON_COMPARE_NAVIDROME")); !on {
 		t.Skip("compares with a real Navidrome in Docker: set BEACON_COMPARE_NAVIDROME=1")
 	}
@@ -156,9 +161,14 @@ func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
 	if err := os.Chmod(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	return root
+}
+
+func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
+	root := musicFolder(t)
 	testmusic.NavidromeLibrary(t, root)
 	testmusic.SplitCredits(t, root)
-	nd, lib := startNavidrome(t, root), startLibrary(t, root)
+	nd, lib := startNavidrome(t, root, fixtureSongs), startLibrary(t, root)
 	nd.learnIDs(t)
 	lib.learnIDs(t)
 
@@ -175,6 +185,57 @@ func TestTheLibraryAnswersAsNavidrome(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The songs and their order, on a library of its own: SortNames' tags show
+// differences elsewhere that say nothing about smart playlists.
+func TestSmartPlaylistsAreNavidromes(t *testing.T) {
+	root := musicFolder(t)
+	testmusic.NavidromeLibrary(t, root)
+	testmusic.SplitCredits(t, root)
+	testmusic.SortNames(t, root)
+	nd, lib := startNavidrome(t, root, fixtureSongs+sortNamesSongs), startLibrary(t, root)
+	for _, rules := range smartRules() {
+		t.Run(rules, func(t *testing.T) {
+			if want, got := nd.smartSongs(t, rules), lib.smartSongs(t, rules); !slices.Equal(want, got) {
+				t.Errorf("Navidrome chooses %q, the library %q", want, got)
+			}
+		})
+	}
+}
+
+// smartRules are smart playlists by the fields and orders the library took
+// over from Navidrome. Left out: mbz_artist_id and mbz_album_artist_id,
+// which Navidrome no longer fills, and the dates albums were added, which
+// each server takes from its own clock. The M4A song too: Navidrome reads
+// its only date as the release date, the library as the date.
+func smartRules() []string {
+	const notM4A = `{"isNot": {"filetype": "m4a"}}`
+	rule := func(r string) string { return `{"all": [` + notM4A + `, ` + r + `], "sort": "title"}` }
+	sorted := func(sort string) string { return `{"all": [` + notM4A + `], ` + sort + `}` }
+	out := []string{
+		rule(`{"is": {"albumsongcount": 3}}`), rule(`{"gt": {"albumsongcount": 5}}`),
+		rule(`{"gt": {"albumduration": 4}}`), rule(`{"gt": {"albumsize": 1}}`),
+		rule(`{"is": {"missing": false}}`), rule(`{"is": {"missing": true}}`),
+		rule(`{"is": {"sortartist": "Archers, The"}}`), rule(`{"contains": {"sortalbumartist": "arch"}}`),
+		rule(`{"isMissing": {"sortartist": true}}`), rule(`{"isPresent": {"sortalbumartist": true}}`),
+		rule(`{"after": {"albumdateadded": "2020-01-01"}}`), rule(`{"inTheLast": {"albumdatemodified": 2}}`),
+	}
+	for _, field := range []string{"date", "originaldate", "releasedate"} {
+		for _, r := range []string{
+			`{"is": {"%s": "1999"}}`, `{"isNot": {"%s": "1999-05-17"}}`, `{"is": {"%s": ""}}`,
+			`{"gt": {"%s": "1999"}}`, `{"after": {"%s": "1999-05"}}`, `{"before": {"%s": "2010-03"}}`, `{"lt": {"%s": "1970"}}`,
+			`{"inTheRange": {"%s": ["1999", "1999-12-31"]}}`, `{"contains": {"%s": "-05"}}`, `{"startsWith": {"%s": "2010"}}`,
+			`{"notContains": {"%s": "9"}}`, `{"inTheLast": {"%s": 30}}`, `{"notInTheLast": {"%s": 30}}`,
+		} {
+			out = append(out, rule(fmt.Sprintf(r, field)))
+		}
+	}
+	for _, sort := range []string{"title", "artist", "albumartist", "album", "artist,-title", "album,title", "year,album"} {
+		out = append(out, sorted(`"sort": "`+sort+`"`))
+	}
+	return append(out, sorted(`"sort": "-album"`), sorted(`"sort": "-artist"`), sorted(`"sort": "album", "order": "desc"`),
+		sorted(`"sort": "album", "limit": 4, "offset": 2`), sorted(`"sort": "-albumartist", "limitPercent": 20`))
 }
 
 // changes is what an app changes: stars, ratings, plays, playlists, the
@@ -273,6 +334,26 @@ type server struct {
 	passwords  map[string]string // by account: the administrator ("") and second
 	ids        map[string]string // "song:Title" and so on: the id here
 	symbols    map[string]string // the other way round
+	// makeSmart makes a smart playlist of the administrator's and answers
+	// its id, which is not in the Subsonic API.
+	makeSmart func(t *testing.T, rules string) string
+}
+
+// smartSongs are the titles a smart playlist of these rules holds.
+func (s *server) smartSongs(t *testing.T, rules string) []string {
+	t.Helper()
+	id := s.makeSmart(t, rules)
+	defer s.call(t, "deletePlaylist", url.Values{"id": {id}})
+	playlist, ok := s.call(t, "getPlaylist", url.Values{"id": {id}})["playlist"].(map[string]any)
+	if !ok {
+		t.Fatalf("%s: no playlist of %s", s.name, rules)
+	}
+	titles := []string{}
+	entries, _ := playlist["entry"].([]any)
+	for _, e := range entries {
+		titles = append(titles, e.(map[string]any)["title"].(string))
+	}
+	return titles
 }
 
 func (s *server) call(t *testing.T, method string, params url.Values) map[string]any {
@@ -572,7 +653,7 @@ func short(v any) string {
 // left behind is removed by the next.
 const containerLabel = "beacon-compat"
 
-func startNavidrome(t *testing.T, music string) *server {
+func startNavidrome(t *testing.T, music string, songs int) *server {
 	t.Helper()
 	if old, err := exec.Command("docker", "ps", "-aq", "--filter", "label="+containerLabel).Output(); err == nil {
 		if ids := strings.Fields(string(old)); len(ids) > 0 {
@@ -620,14 +701,14 @@ func startNavidrome(t *testing.T, music string) *server {
 		}
 		resp.Body.Close()
 		st, _ := s.call(t, "getScanStatus", url.Values{})["scanStatus"].(map[string]any)
-		if st != nil && st["scanning"] == false && st["count"] == float64(fixtureSongs) {
+		if st != nil && st["scanning"] == false && st["count"] == float64(songs) {
 			s.addSecond(t)
 			return s
 		}
 	}
 }
 
-// addSecond makes the regular account through Navidrome's own API, which
+// addSecond signs in to Navidrome's own API and makes the regular account, which
 // gives it the libraries as it gives any new account.
 func (s *server) addSecond(t *testing.T) {
 	t.Helper()
@@ -651,6 +732,11 @@ func (s *server) addSecond(t *testing.T) {
 		return out
 	}
 	token, _ := post("/auth/login", "", map[string]string{"username": "admin", "password": s.passwords[""]})["token"].(string)
+	s.makeSmart = func(t *testing.T, rules string) string {
+		t.Helper()
+		id, _ := post("/api/playlist", token, map[string]any{"name": "smart", "rules": json.RawMessage(rules)})["id"].(string)
+		return id
+	}
 	post("/api/user", token, map[string]any{"userName": second, "name": second, "password": s.passwords[second], "isAdmin": false})
 }
 
@@ -694,5 +780,13 @@ func startLibrary(t *testing.T, music string) *server {
 	mux.Handle("/rest/", api.Handler())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &server{name: "the library", base: srv.URL, passwords: map[string]string{"": password, second: password2}}
+	return &server{name: "the library", base: srv.URL, passwords: map[string]string{"": password, second: password2},
+		makeSmart: func(t *testing.T, rules string) string {
+			t.Helper()
+			id, err := st.CreateSmartPlaylist(ctx, u.ID, "smart", "", false, []byte(rules))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}}
 }

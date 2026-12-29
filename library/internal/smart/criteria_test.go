@@ -21,6 +21,8 @@ func TestRulesThatCannotRunAreRefused(t *testing.T) {
 		// Navidrome refuses these as well.
 		`{"all": [{"isMissing": {"loved": true}}]}`,
 		`{"all": [{"isMissing": {"lastplayed": true}}]}`,
+		`{"all": [{"isMissing": {"releasedate": true}}]}`,
+		`{"all": [{"contains": {"albumdateadded": "2020"}}]}`,
 		`{"all": [{"contains": {"dateadded": "2020"}}]}`,
 		`{"all": [{"inTheLast": {"year": 3}}]}`,
 		`{"all": [{"before": {"dateadded": "yesterday"}}]}`,

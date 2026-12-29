@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
 - Milkdrop can show the lyrics inside the picture, in every visual; the lyrics button switches between off, in the picture and beside it
 - New Milkdrop preset Ink & Paper, with handwritten lyrics and brush strokes on the beat
+- Own library: smart playlists written in other apps or taken over from Navidrome can use 13 more fields, such as the release date
 - Tools > Duplicates also finds copies with other names and marks damaged WAV and AIFF files
 - Tools > Trash can also put back duplicates you sorted out
 
@@ -28,6 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - The Remote Control can do nearly everything the phone view can, such as editing playlists, managing the queue and starting Discovery Radio
 - On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
+- On Jellyfin and Plex, every account has its own radio stations. Everyone starts with the list there is now, and changes no longer affect the others
+- Own library: smart playlists sorted by artist or album ignore a leading "The" and keep albums in track order. Existing ones change their order, and one with a limit may hold other songs
 - All tools share the same layout, and some have clearer names
 - Settings show more clearly what applies to this device, to all accounts or is synced
 - The Milkdrop visual Milky Way looks better
@@ -45,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Own library: deleting a song leaves its lyrics file there if another file of the same name, such as a FLAC beside the MP3, still needs it
 - Own library: a paused measuring no longer holds up scans or the next measuring
 - Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
+- Own library: 7.1 songs play in apps that ask for AAC
 - Own library: songs added from another server can be edited by other programs too
 - Own library: duplicates Beacon moved aside are no longer listed as missing files
 - Now Playing with the artwork hidden: the next song slides into place smoothly, without its cover flickering

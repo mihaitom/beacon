@@ -181,7 +181,7 @@ Shape, per server:
   cast.** This is the update migration: an existing instance has no file,
   and reading "nothing configured" as "nobody may cast" would silently
   switch casting off for the whole deployment on update. Same reasoning as
-  [the radio stations migration](../backlog/radio/stations-per-account.md). An **empty list is not the
+  the radio stations' common list (`connect/core/radio_stations.py`). An **empty list is not the
   same thing**: it is a real configuration (allowlist + empty blocks
   everyone but admins, a lockdown; blocklist + empty blocks nobody). That
   is why the entry is written even when the list is empty, and only its

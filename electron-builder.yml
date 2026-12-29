@@ -11,6 +11,8 @@ files:
 asarUnpack:
     - 'resources/**/*'
 npmRebuild: false
+# Refuses a package whose backend or ffmpeg is for another platform.
+afterPack: scripts/check-packaged-binaries.mjs
 
 # Bundled connect backend (see src/main/index.ts's startConnectServer()) —
 # built by `npm run package:connect` (connect/packaging/build-binary.py),

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,9 +47,10 @@ type node struct {
 	value    json.RawMessage
 }
 
+// sortKey is one sort field: the columns it orders by, all in its direction.
 type sortKey struct {
-	expr string
-	desc bool
+	columns []string
+	desc    bool
 }
 
 // Parse reads rules and checks that every one of them can run.
@@ -196,7 +198,7 @@ func parseSort(sortRaw, orderRaw json.RawMessage) ([]sortKey, error) {
 			continue
 		}
 		if part == "random" {
-			out = append(out, sortKey{expr: "random()"})
+			out = append(out, sortKey{columns: []string{"random()"}})
 			continue
 		}
 		f, ok := lookup(part)
@@ -210,10 +212,17 @@ func parseSort(sortRaw, orderRaw json.RawMessage) ([]sortKey, error) {
 		if f.kind == text {
 			expr += " COLLATE NOCASE"
 		}
-		out = append(out, sortKey{expr: expr, desc: desc != flip})
+		columns := []string{expr}
+		if f.order != nil {
+			columns = f.order
+		}
+		out = append(out, sortKey{columns: columns, desc: desc != flip})
 	}
 	if len(out) == 0 {
-		out = []sortKey{{expr: "s.title COLLATE NOCASE", desc: flip}}
+		out = []sortKey{{columns: titleOrder, desc: flip}}
+	}
+	for i := range out[:len(out)-1] {
+		out[i].columns = out[i].columns[:1]
 	}
 	return out, nil
 }
@@ -221,12 +230,13 @@ func parseSort(sortRaw, orderRaw json.RawMessage) ([]sortKey, error) {
 // OrderBy is the ORDER BY list, ties broken by the song's id so the same
 // rules give the same order.
 func (c *Criteria) OrderBy() string {
-	parts := make([]string, 0, len(c.sorts)+1)
+	var parts []string
 	for _, k := range c.sorts {
-		if k.desc {
-			parts = append(parts, k.expr+" DESC")
-		} else {
-			parts = append(parts, k.expr)
+		for _, column := range k.columns {
+			if k.desc {
+				column += " DESC"
+			}
+			parts = append(parts, column)
 		}
 	}
 	return strings.Join(append(parts, "s.id"), ", ")
@@ -263,6 +273,14 @@ func (c *Criteria) Playlists() []string {
 	}
 	walk(c.root)
 	return out
+}
+
+// NamesMissing reports whether a rule asks about missing: only then may
+// the songs be missing ones.
+func (c *Criteria) NamesMissing() bool {
+	var in func(n node) bool
+	in = func(n node) bool { return n.name == "missing" || slices.ContainsFunc(n.children, in) }
+	return in(c.root)
 }
 
 // Where is the condition on a song, run as Query describes. ownerID is
@@ -385,13 +403,14 @@ func (b *builder) column(n node, f field) (string, error) {
 		if n.op == "is" {
 			return e + " = " + b.arg(v) + collate, nil
 		}
-		// A date never set is not counted, as on Navidrome (NULL != x).
+		// As on Navidrome, a time that never was is not counted (NULL != x),
+		// but a date the tags do not have is ('' != x).
 		return e + " != " + b.arg(v) + collate, nil
 	case "gt", "lt", "after", "before":
 		if f.kind == boolean {
 			return "", errorf("%s is not possible on %s", n.op, n.name)
 		}
-		if (n.op == "after" || n.op == "before") && f.kind != timestamp {
+		if (n.op == "after" || n.op == "before") && f.kind != timestamp && f.kind != date {
 			return "", errorf("%s is only for dates", n.op)
 		}
 		v, err := value()
@@ -404,7 +423,7 @@ func (b *builder) column(n node, f field) (string, error) {
 		}
 		return e + cmp + b.arg(v) + collate, nil
 	case "contains", "notcontains", "startswith", "endswith":
-		if f.kind != text && f.kind != number {
+		if f.kind != text && f.kind != number && f.kind != date {
 			return "", errorf("%s is only for text", n.op)
 		}
 		s, err := textValue(n)
@@ -417,7 +436,7 @@ func (b *builder) column(n node, f field) (string, error) {
 		}
 		return e + " LIKE " + like + " ESCAPE '\\'", nil
 	case "intherange":
-		if f.kind != number && f.kind != timestamp {
+		if f.kind != number && f.kind != timestamp && f.kind != date {
 			return "", errorf("inTheRange is only for numbers and dates")
 		}
 		loNode, hiNode, err := rangeOf(n)
@@ -434,14 +453,18 @@ func (b *builder) column(n node, f field) (string, error) {
 		}
 		return "(" + e + " >= " + b.arg(lo) + " AND " + e + " <= " + b.arg(hi) + ")", nil
 	case "inthelast", "notinthelast":
-		if f.kind != timestamp {
+		if f.kind != timestamp && f.kind != date {
 			return "", errorf("%s is only for dates", n.op)
 		}
 		days, err := numberValue(n)
 		if err != nil || days != math.Trunc(days) || days < 0 {
 			return "", errorf("%s on %s takes a whole number of days", n.op, n.name)
 		}
-		cutoff := b.arg(startOfDay(b.now, days))
+		since := startOfDay(b.now, days)
+		cutoff := b.arg(since)
+		if f.kind == date {
+			b.args[len(b.args)-1] = time.UnixMilli(since).In(b.now.Location()).Format(time.DateOnly)
+		}
 		if n.op == "inthelast" {
 			return e + " >= " + cutoff, nil
 		}
@@ -532,7 +555,7 @@ func likePattern(op, s string) string {
 // value is a rule's value as the field's column holds it.
 func (b *builder) value(n node, f field) (any, error) {
 	switch f.kind {
-	case text:
+	case text, date:
 		return textValue(n)
 	case number:
 		return numberValue(n)

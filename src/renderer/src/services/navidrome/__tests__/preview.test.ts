@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { makeSong } from '@/stores/__tests__/fixtures'
-import type { Song } from '@/types/library'
+import type { Album, Artist, Song } from '@/types/library'
 import { previewRules, type PreviewContext } from '../preview'
 import { parseRules } from '../smartRules'
 
@@ -186,6 +186,66 @@ describe('order and size', () => {
 
     expect(ids({ all: [], sort: 'year' }, shuffled)).toEqual(['kob', 'duet', 'new'])
     expect(ids({ all: [], sort: '-year' }, shuffled)).toEqual(['duet', 'kob', 'new'])
+  })
+
+  it('sorts names like the server: no article, an album in track order', () => {
+    const song = (id: string, title: string, artist: string, album: string, track: number) =>
+      makeSong(id, { title, artist, album, albumId: album, discNumber: 1, trackNumber: track })
+    const songs = [
+      song('w2', 'The End', 'The Beatles', 'The White Album', 2),
+      song('w1', 'Zoo', 'The Beatles', 'The White Album', 1),
+      song('cure', 'Élan', 'The Cure', 'Wish', 1),
+      song('abba', 'Fernando', 'ABBA', 'Arrival', 1),
+    ]
+
+    expect(ids({ all: [], sort: 'artist' }, songs)).toEqual(['abba', 'w1', 'w2', 'cure'])
+    expect(ids({ all: [], sort: 'album' }, songs)).toEqual(['abba', 'w1', 'w2', 'cure'])
+    expect(ids({ all: [], sort: '-album' }, songs)).toEqual(['cure', 'w2', 'w1', 'abba'])
+    // Neither server leaves the article out of a title.
+    expect(ids({ all: [], sort: 'title' }, songs)).toEqual(['cure', 'abba', 'w2', 'w1'])
+  })
+
+  it('sorts by what only the album and the artist know', () => {
+    const album = (id: string, artist: string, name: string, year: number) =>
+      ({ id, artist, name, year }) as Album
+    const albums = [
+      album('late', 'The Zombies', 'Odessey', 1998),
+      album('early', 'The Zombies', 'Odessey', 1968),
+      album('mix', 'Alpha', 'Sampler', 2000),
+    ]
+    const artists = [{ id: 'z', name: 'The Zombies', sortName: 'zombies' } as Artist]
+    const song = (id: string, albumId: string, overrides: Partial<Song> = {}) =>
+      makeSong(id, {
+        albumId,
+        album: albums.find((a) => a.id === albumId)!.name,
+        artist: 'The Zombies',
+        artistId: 'z',
+        ...overrides,
+      })
+    const songs = [
+      song('late1', 'late'),
+      // One credit of several: the server goes by its first artist.
+      song('early2', 'early', { trackNumber: 2, artist: 'The Zombies & Guest' }),
+      song('early1', 'early'),
+      song('mix1', 'mix'),
+    ]
+    const sorted = (sort: string) => ids({ all: [], sort }, songs, { albums, artists })
+
+    expect(sorted('albumartist')).toEqual(['mix1', 'early1', 'early2', 'late1'])
+    expect(sorted('-albumartist')).toEqual(['late1', 'early2', 'early1', 'mix1'])
+    expect(sorted('artist')).toEqual(['early1', 'early2', 'late1', 'mix1'])
+  })
+
+  it('settles an album without track numbers by artist, then title', () => {
+    const song = (id: string, artist: string, title: string) =>
+      makeSong(id, { artist, title, trackNumber: null, discNumber: null })
+    const songs = [
+      song('b2', 'Beta', 'Two'),
+      song('b1', 'Beta', 'One'),
+      song('a', 'The Alpha', 'Zoo'),
+    ]
+
+    expect(ids({ all: [], sort: 'album' }, songs)).toEqual(['a', 'b1', 'b2'])
   })
 
   it('keeps a random order stable while the rules are being edited', () => {

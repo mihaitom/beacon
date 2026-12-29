@@ -88,3 +88,37 @@ func SplitCredits(t testing.TB, root string) {
 		Write(t, root, "Split/0"+strconv.Itoa(i+1)+" - "+s[0]+".mp3", tags)
 	}
 }
+
+// SortNames writes two albums whose order depends on articles, discs and
+// release dates, with dates in full, in part and none, and sort names that
+// put an artist where its name without the article does. 2 artists, 2
+// albums, 5 songs.
+func SortNames(t testing.TB, root string) {
+	for _, s := range []struct {
+		title, artist, sort, album, disc string
+		track                            int
+		dates                            [3]string // DATE, ORIGINALDATE, RELEASEDATE
+	}{
+		{"The Zenith", "The Archers", "Archers, The", "The Zoo", "1", 2, [3]string{"1999-05-17", "1999", "2010-03"}},
+		{"Élan", "The Archers", "Archers, The", "The Zoo", "1", 1, [3]string{"1999", "1999-05", "2010-03-04"}},
+		{"Aftermath", "The Archers", "Archers, The", "The Zoo", "2", 1, [3]string{"1999-05-17", "1999-05-17", "2010"}},
+		{"Quarry", "The Moles", "", "A Burrow", "", 2, [3]string{}},
+		{"Tunnel", "The Moles", "", "A Burrow", "", 1, [3]string{}},
+	} {
+		tags := Song(s.title, s.artist, s.album, s.track)
+		tags["ALBUMARTIST"] = []string{s.artist}
+		tags["GENRE"] = []string{"Sorting"}
+		if s.sort != "" {
+			tags["ARTISTSORT"], tags["ALBUMARTISTSORT"] = []string{s.sort}, []string{s.sort}
+		}
+		if s.disc != "" {
+			tags["DISCNUMBER"] = []string{s.disc}
+		}
+		for i, key := range []string{"DATE", "ORIGINALDATE", "RELEASEDATE"} {
+			if s.dates[i] != "" {
+				tags[key] = []string{s.dates[i]}
+			}
+		}
+		Write(t, root, "Sorting/"+s.album+"/"+s.disc+strconv.Itoa(s.track)+" - "+s.title+".mp3", tags)
+	}
+}

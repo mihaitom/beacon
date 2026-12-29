@@ -44,6 +44,9 @@ func TestEveryFieldRunsWithEveryOperator(t *testing.T) {
 		"boolean": {"is": true, "isNot": true},
 		"timestamp": {"is": "2024-01-01", "isNot": "2024-01-01", "gt": "2024", "lt": "2024", "before": "2024-05",
 			"after": "2024-05-01 10:00:00", "inTheRange": []string{"2024", "2025"}, "inTheLast": 3, "notInTheLast": 3},
+		"date": {"is": "1969", "isNot": 1969, "gt": "1969", "lt": "1969-09", "before": "1969-09-26", "after": "1969",
+			"contains": "-09-", "notContains": "-09-", "startsWith": "1969", "endsWith": "26",
+			"inTheRange": []string{"1969", "1970"}, "inTheLast": 3, "notInTheLast": 3},
 		"multi": {"is": "a", "isNot": "a", "contains": "a", "notContains": "a", "startsWith": "a", "endsWith": "a",
 			"gt": "a", "lt": "a", "inTheRange": []string{"a", "b"}},
 	}

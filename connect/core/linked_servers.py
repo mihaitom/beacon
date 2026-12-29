@@ -276,6 +276,10 @@ def build(server: LinkedServer):
         client.server_software = server.software
     client.access = media_gate.linked_access(server.access)
     client.link = server
+    # As /config files an account: Plex by the server's id.
+    plex_id = server.machine_identifier if server.server_type == "plex" else ""
+    address = f"plex://{plex_id}" if plex_id else server.url
+    client.account = (server.server_type, address, server.username)
     return client
 
 
@@ -287,10 +291,12 @@ def _unchanged(client, server: LinkedServer) -> bool:
 
 
 def attach(media, account: Account, previous=None) -> None:
-    """Hangs the account's linked servers on its main client. Asks none of
-    them anything, so a dead one cannot hold up a login. What was known about
-    their state on `previous`, the client before this one, is kept. Nothing
-    is built anew for an unchanged server, so this can run per request."""
+    """Says whose client `media`, the main one, is, and hangs the account's
+    linked servers on it. Asks none of them anything, so a dead one cannot
+    hold up a login. What was known about their state on `previous`, the
+    client before this one, is kept. Nothing is built anew for an unchanged
+    server, so this can run per request."""
+    media.account = account
     if not all(account):
         return
     before = getattr(previous or media, "linked", {})

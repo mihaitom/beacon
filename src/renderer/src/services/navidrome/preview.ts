@@ -16,7 +16,7 @@
  */
 
 import { creditedNames } from '@/services/artistCredits'
-import type { Song } from '@/types/library'
+import type { Album, Artist, Song } from '@/types/library'
 import { fieldDef, type RuleNode, type SmartRules, type TopNode } from './smartRules'
 
 type Verdict = boolean | null
@@ -27,6 +27,10 @@ export interface PreviewContext {
   /** The songs of the playlists rules refer to, by playlist id, where
    * known. A playlist missing here makes its rule "cannot tell". */
   playlistSongs?: ReadonlyMap<string, ReadonlySet<string>>
+  /** What the order needs beyond the songs: album artists, editions' years
+   * and sort names. Without them the songs' own fields stand in. */
+  albums?: readonly Album[]
+  artists?: readonly Artist[]
 }
 
 export interface Preview {
@@ -207,7 +211,7 @@ function combine(
   return unsure ? null : conjunction === 'all'
 }
 
-function sortKey(song: Song, field: string): string | number | null {
+function sortKey(song: Song, field: string): SortKey {
   const def = fieldDef(field)
   if (!def) return null
   switch (def.kind) {
@@ -224,6 +228,58 @@ function sortKey(song: Song, field: string): string | number | null {
   }
 }
 
+/** A name as the servers sort it: without accents, and without its article
+ * where they leave it out (artists and albums, not titles). */
+function orderName(name: string, article: 'without' | 'with'): string {
+  const folded = name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  return article === 'with'
+    ? folded
+    : folded.replace(/^(the|el|la|los|las|le|les|os|as|o|a) (?=.)/, '')
+}
+
+type SortKey = string | number | null
+
+/** What each song sorts by: the columns of the servers' song lists, an
+ * artist's songs going on by album and an album's by track. A year stands in
+ * for the release date, which neither a song nor an album has in full. */
+function sortKeysFor(field: string, context: PreviewContext): (song: Song) => SortKey[] {
+  if (field === 'title') return (song) => [orderName(song.title, 'with')]
+  if (field !== 'artist' && field !== 'albumartist' && field !== 'album') {
+    return (song) => [sortKey(song, field)]
+  }
+
+  const albums = new Map(context.albums?.map((album) => [album.id, album]))
+  const artists = new Map(context.artists?.map((artist) => [artist.id, artist]))
+  const artistName = (song: Song) => {
+    const artist = artists.get(song.artistId)
+    return orderName(artist ? artist.sortName || artist.name : song.artist, 'without')
+  }
+
+  return (song) => {
+    const album = albums.get(song.albumId)
+    const name = orderName(album ? album.sortName || album.name : song.album, 'without')
+    const track = [song.discNumber ?? 0, song.trackNumber ?? 0]
+    if (field === 'album') {
+      return [name, song.albumId, ...track, artistName(song), song.title.toLowerCase()]
+    }
+    const by =
+      field === 'albumartist' && album ? orderName(album.artist, 'without') : artistName(song)
+    const released = album?.reissueYear ?? album?.originalYear ?? album?.year ?? song.year ?? 0
+    return [by, name, released, ...track]
+  }
+}
+
+function compareKeys(left: SortKey[], right: SortKey[], direction: number): number {
+  for (const [i, a] of left.entries()) {
+    const b = right[i]!
+    if (a === b) continue
+    // Songs without a value go last either way.
+    if (a === null || b === null) return a === null ? 1 : -1
+    return (a < b ? -1 : 1) * direction
+  }
+  return 0
+}
+
 /** Stable while the rules are being edited, so "random" does not reshuffle
  * the preview on every keystroke. */
 function scatter(id: string): number {
@@ -232,19 +288,17 @@ function scatter(id: string): number {
   return hash
 }
 
-function sorted(songs: Song[], rules: SmartRules): Song[] {
+function sorted(songs: Song[], rules: SmartRules, context: PreviewContext): Song[] {
   // Navidrome's own default when nothing is given.
   const sort =
     rules.sort && 'field' in rules.sort ? rules.sort : { field: 'title', descending: false }
   if (sort.field === 'random') return [...songs].sort((a, b) => scatter(a.id) - scatter(b.id))
   const direction = sort.descending ? -1 : 1
-  return [...songs].sort((a, b) => {
-    const left = sortKey(a, sort.field)
-    const right = sortKey(b, sort.field)
-    // Songs without a value go last either way.
-    if (left === null || right === null) return left === right ? 0 : left === null ? 1 : -1
-    return (left < right ? -1 : left > right ? 1 : 0) * direction
-  })
+  const keysOf = sortKeysFor(sort.field, context)
+  return songs
+    .map((song) => ({ song, keys: keysOf(song) }))
+    .sort((a, b) => compareKeys(a.keys, b.keys, direction))
+    .map(({ song }) => song)
 }
 
 export function previewRules(
@@ -268,7 +322,7 @@ export function previewRules(
     emptiedBy = culprit?.key ?? null
   }
 
-  const ordered = sorted(matches, rules)
+  const ordered = sorted(matches, rules, context)
   return {
     songs: rules.limit !== null ? ordered.slice(0, rules.limit) : ordered,
     matched: matches.length,

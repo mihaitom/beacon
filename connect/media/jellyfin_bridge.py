@@ -14,9 +14,10 @@ so they're bridged as binary passthroughs instead (see media/bridge.py).
 
 Internet radio stations are the one exception to "translates real Jellyfin
 API calls": Jellyfin has no concept of user-managed stations at all, so
-those four endpoints are instead backed by connect's own local station list
-(see media/base.py, which is where they actually live — shared with
-plex_bridge.py, since the logic is identical regardless of backend).
+those four endpoints are instead backed by the station list connect keeps
+for the account (see media/base.py, which is where they actually live —
+shared with plex_bridge.py, since the logic is identical regardless of
+backend).
 
 Endpoints with no sensible Jellyfin (or self-hosted) equivalent —
 Navidrome's startScan/getScanStatus, personal 1-5 star ratings — are

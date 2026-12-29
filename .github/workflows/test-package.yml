@@ -40,6 +40,7 @@ on:
             - 'build/ffmpeg/**'
             - 'scripts/build-ffmpeg.sh'
             - 'scripts/verify-ffmpeg.sh'
+            - 'scripts/check-packaged-binaries.mjs'
             - '.github/workflows/test-package.yml'
 
 env:

@@ -10,6 +10,8 @@ from core.session import DEFAULT_SESSION_ID, SessionState
 from core.session import registry as session_registry
 from media import JellyfinClient, SubsonicClient, bridge, jellyfin_bridge
 
+ACCOUNT = ("jellyfin", "http://proxy:9180", "alice")
+
 
 @pytest.fixture
 def jellyfin_session(reset_state) -> SessionState:
@@ -22,6 +24,7 @@ def jellyfin_session(reset_state) -> SessionState:
     session.media = JellyfinClient(
         "http://proxy:9180", token="tok", user_id="u1", internal_url="http://jf:8096"
     )
+    session.media.account = ACCOUNT
     session.authenticated = True
     session_registry._sessions[DEFAULT_SESSION_ID] = session
     return session
@@ -1045,7 +1048,7 @@ def test_delete_playlist_hits_items_endpoint(client, jellyfin_session, monkeypat
 
 
 def test_get_internet_radio_stations_maps_stored_list(client, jellyfin_session):
-    radio_stations.create("KEXP", "https://stream.kexp.org", "https://kexp.org")
+    radio_stations.create(ACCOUNT, "KEXP", "https://stream.kexp.org", "https://kexp.org")
     r = client.get("/rest/getInternetRadioStations.view")
     assert r.status_code == 200
     stations = r.json()["subsonic-response"]["internetRadioStations"]["internetRadioStation"]
@@ -1062,21 +1065,21 @@ def test_create_internet_radio_station_persists(client, jellyfin_session):
     )
     assert r.status_code == 200
     assert r.json()["subsonic-response"]["status"] == "ok"
-    stored = radio_stations.list_stations()
+    stored = radio_stations.list_stations(ACCOUNT)
     assert len(stored) == 1
     assert stored[0]["name"] == "KEXP"
     assert stored[0]["homePageUrl"] == "https://kexp.org"
 
 
 def test_update_internet_radio_station(client, jellyfin_session):
-    station = radio_stations.create("Old", "https://old.example")
+    station = radio_stations.create(ACCOUNT, "Old", "https://old.example")
     r = client.get(
         f"/rest/updateInternetRadioStation.view?id={station['id']}"
         "&name=New&streamUrl=https://new.example&homepageUrl=https://new.example/home"
     )
     assert r.status_code == 200
     assert r.json()["subsonic-response"]["status"] == "ok"
-    stored = radio_stations.list_stations()
+    stored = radio_stations.list_stations(ACCOUNT)
     assert stored[0]["name"] == "New"
     assert stored[0]["streamUrl"] == "https://new.example"
 
@@ -1090,11 +1093,11 @@ def test_update_unknown_radio_station_fails_cleanly(client, jellyfin_session):
 
 
 def test_delete_internet_radio_station(client, jellyfin_session):
-    station = radio_stations.create("Gone Soon", "https://gone.example")
+    station = radio_stations.create(ACCOUNT, "Gone Soon", "https://gone.example")
     r = client.get(f"/rest/deleteInternetRadioStation.view?id={station['id']}")
     assert r.status_code == 200
     assert r.json()["subsonic-response"]["status"] == "ok"
-    assert radio_stations.list_stations() == []
+    assert radio_stations.list_stations(ACCOUNT) == []
 
 
 def test_delete_unknown_radio_station_fails_cleanly(client, jellyfin_session):

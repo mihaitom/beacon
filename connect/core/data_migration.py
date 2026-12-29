@@ -277,7 +277,7 @@ def _installation(contents: _Contents) -> None:
     stations = _json("radio_stations.json", list)
     if stations:
         data["radio_stations"] = stations
-        contents.expect("radio stations", radio_stations.list_stations, lambda: stations)
+        contents.expect("radio stations", radio_stations.common_list, lambda: stations)
 
     for name, file in client_id.OLD_FILES.items():
         value = _text(file)

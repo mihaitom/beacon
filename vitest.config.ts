@@ -38,7 +38,7 @@ export default defineConfig({
         // them grew to 19 GB, with it to 10.
         pool: 'vmForks',
         vmMemoryLimit: '600MB',
-        include: ['src/renderer/src/**/__tests__/**/*.test.ts'],
+        include: ['src/renderer/src/**/__tests__/**/*.test.ts', 'scripts/__tests__/*.test.ts'],
         // *.browser.test.ts (see vitest.browser.config.ts) needs a real
         // browser — CSS layout jsdom doesn't compute (container queries,
         // clamp(), the flip-card's 3D transform), or an IndexedDB it

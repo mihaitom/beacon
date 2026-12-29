@@ -364,6 +364,12 @@ async def configure(req: ConfigRequest, session: SessionState = Depends(get_sess
     if account and account.username:
         linked_to = (server_type_name(media), account.server_id or req.url, account.username)
         await asyncio.to_thread(linked_servers.attach, media, linked_to, session.media)
+    else:
+        # Good enough for the radio stations kept here, the only thing that
+        # goes by it, not for the linked servers' logins. Logins that send no
+        # name either share one list per server.
+        server_url = (account.server_id if account else "") or req.url
+        media.account = (server_type_name(media), server_url, req.username)
 
     if session.config_seq != seq:
         logger.info(
