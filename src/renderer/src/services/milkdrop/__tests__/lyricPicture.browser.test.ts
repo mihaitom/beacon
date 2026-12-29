@@ -1,7 +1,7 @@
 // A preset of Beacon's own draws the lyrics from a texture and a timing it
 // is handed (see lyricPicture.ts): only a real renderer shows whether its
 // shader compiles with them and they turn up on the screen.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { butterchurn } from '@/services/milkdrop/butterchurn'
 import { loadPresetFile } from '@/services/milkdrop/presets'
 import { LyricPicture, lyricShape, showLyric } from '../lyricPicture'
@@ -22,15 +22,21 @@ function shaderErrors(sources: Record<'warp' | 'comp', { frag: string }>): strin
 }
 
 describe('LyricPicture', () => {
-  afterEach(() => showLyric(null))
+  afterEach(() => {
+    showLyric(null)
+    vi.restoreAllMocks()
+  })
 
   // Where the words stand, as shares of the picture: left, top, width, height.
   it.each([
     ['beacon-cover-glow', [0, 0.65, 1, 0.16]],
     ['beacon-cover-stage', [0.52, 0.2, 0.48, 0.55]],
+    ['beacon-milky-way', [0.1, 0.12, 0.8, 0.24]],
   ] as const)(
     'puts the words on screen in %s',
     async (slug, [left, top, wide, high]) => {
+      // The same star system in Milky Way each time.
+      vi.spyOn(Math, 'random').mockReturnValue(0.5)
       const canvas = document.createElement('canvas')
       canvas.width = WIDTH
       canvas.height = HEIGHT
