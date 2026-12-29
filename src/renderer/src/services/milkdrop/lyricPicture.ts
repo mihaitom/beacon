@@ -21,13 +21,34 @@ export interface LyricTiming {
 
 // A break this long is an instrumental part.
 const BREAK_MS = 8000
-// Wide and low, as a scene has a strip to spare rather than its middle; on
-// a picture held upright, half as wide for letters twice the size.
-const HEIGHT = 512
-const WIDTH = 2048
-const WIDTH_UPRIGHT = 1024
-const TEXT_SIZE = 84
-const TEXT_SHARE = 0.84
+/** The picture the words are written in, in pixels: what they are set in,
+ * at most how many rows, and where those stand. */
+interface Shape {
+  width: number
+  height: number
+  size: number
+  rows: number
+  /** The share of the width a row may take up. */
+  share: number
+  /** Standing on the lower edge instead of in the middle. */
+  low: boolean
+}
+
+// Wide and low, for the strip a scene has to spare under its middle; on a
+// picture held upright half as wide, for letters twice the size.
+const STRIP: Shape = { width: 2048, height: 512, size: 84, rows: 2, share: 0.84, low: false }
+const STRIP_UPRIGHT: Shape = { ...STRIP, width: 1024 }
+// For beside the middle. A preset tells it from a strip by its proportions.
+const BLOCK: Shape = { width: 1024, height: 640, size: 112, rows: 4, share: 0.96, low: true }
+// From this on a picture is wide enough for words beside its middle.
+const BESIDE_FROM = 1.2
+
+/** `beside`: whether the preset has room for words next to its middle where
+ * the picture is wide enough (its file says `lyricsBeside`). */
+export function lyricShape(beside: boolean, width: number, height: number): Shape {
+  if (beside && width >= height * BESIDE_FROM) return BLOCK
+  return height > width ? STRIP_UPRIGHT : STRIP
+}
 
 export function drawsLyrics(preset: MilkdropPreset): boolean {
   return `${String(preset.warp ?? '')}${String(preset.comp ?? '')}`.includes(
@@ -53,7 +74,7 @@ export class LyricPicture {
     visualizer: MilkdropVisualizer,
     line: LyricNow | null,
     now: number,
-    upright: boolean,
+    shape: Shape,
   ): LyricTiming {
     const key = line?.text ? line.key : null
     if (key !== this.spent) this.spent = null
@@ -68,7 +89,7 @@ export class LyricPicture {
       this.current = { key, text: line!.text, since: now }
       changed = true
     }
-    if (changed) this.upload(visualizer, upright)
+    if (changed) this.upload(visualizer, shape)
     const gone = this.before ? now - this.before.ended : -1
     return {
       here: this.current ? (now - this.current.since) / 1000 : -1,
@@ -83,10 +104,10 @@ export class LyricPicture {
     this.spent = null
   }
 
-  private upload(visualizer: MilkdropVisualizer, upright: boolean): void {
+  private upload(visualizer: MilkdropVisualizer, shape: Shape): void {
     this.canvas ??= document.createElement('canvas')
-    this.canvas.width = upright ? WIDTH_UPRIGHT : WIDTH
-    this.canvas.height = HEIGHT
+    this.canvas.width = shape.width
+    this.canvas.height = shape.height
     const context = this.canvas.getContext('2d')
     if (!context) return
     const { width, height } = this.canvas
@@ -99,10 +120,19 @@ export class LyricPicture {
       [this.current?.text, '#f00'],
     ] as const) {
       if (!text) continue
-      const { rows, rowHeight } = fitRows(context, text, width * TEXT_SHARE, TEXT_SIZE)
+      const { rows, rowHeight } = fitRows(
+        context,
+        text,
+        width * shape.share,
+        shape.size,
+        shape.rows,
+      )
       context.fillStyle = colour
+      const last = shape.low
+        ? height - rowHeight * 0.6
+        : height / 2 + ((rows.length - 1) / 2) * rowHeight
       rows.forEach((row, i) =>
-        context.fillText(row, width / 2, height / 2 + (i - (rows.length - 1) / 2) * rowHeight),
+        context.fillText(row, width / 2, last - (rows.length - 1 - i) * rowHeight),
       )
     }
     setTexture(visualizer, LYRICS_SAMPLER, this.canvas)

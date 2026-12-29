@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MilkdropVisualizer } from 'butterchurn'
 import coverGlow from '@/assets/milkdrop/presets/beacon-cover-glow.json'
 import attractors from '@/assets/milkdrop/presets/beacon-strange-attractors.json'
-import { LyricPicture, drawsLyrics } from '../lyricPicture'
+import { LyricPicture, drawsLyrics, lyricShape } from '../lyricPicture'
 
 const visualizer = {} as MilkdropVisualizer
 const line = (key: string) => ({ key, text: key })
@@ -13,7 +13,7 @@ const line = (key: string) => ({ key, text: key })
 describe('LyricPicture', () => {
   let picture: LyricPicture
   const at = (ms: number, key: string | null) =>
-    picture.step(visualizer, key ? line(key) : null, ms, false)
+    picture.step(visualizer, key ? line(key) : null, ms, lyricShape(false, 1600, 900))
 
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
@@ -40,6 +40,14 @@ describe('LyricPicture', () => {
     expect(at(10_000, 'a').here).toBe(-1)
     expect(at(11_000, 'a').here).toBe(-1)
     expect(at(12_000, 'b').here).toBe(0)
+  })
+})
+
+describe('lyricShape', () => {
+  it('goes beside the middle only where the preset and the picture have room', () => {
+    const under = lyricShape(false, 1600, 900)
+    expect(lyricShape(true, 1600, 900)).not.toEqual(under)
+    expect(lyricShape(true, 900, 900)).toEqual(under)
   })
 })
 

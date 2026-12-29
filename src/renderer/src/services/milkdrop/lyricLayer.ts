@@ -139,6 +139,7 @@ export function fitRows(
   text: string,
   maxWidth: number,
   size: number,
+  maxRows = MAX_ROWS,
 ): { rows: string[]; size: number; rowHeight: number } {
   const family = getComputedStyle(document.body).fontFamily || 'sans-serif'
   const measure = (part: string) => context.measureText(part).width
@@ -148,7 +149,7 @@ export function fitRows(
   }
   let rows = lay()
   for (let i = 0; i < 12; i++) {
-    if (rows.length <= MAX_ROWS && rows.every((row) => measure(row) <= maxWidth)) break
+    if (rows.length <= maxRows && rows.every((row) => measure(row) <= maxWidth)) break
     size *= 0.9
     rows = lay()
   }

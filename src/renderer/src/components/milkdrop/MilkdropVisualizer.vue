@@ -63,7 +63,7 @@ import {
   type ZoomText,
   type MilkdropCaption,
 } from '@/services/milkdrop/captions'
-import { LyricPicture, drawsLyrics, showLyric } from '@/services/milkdrop/lyricPicture'
+import { LyricPicture, drawsLyrics, lyricShape, showLyric } from '@/services/milkdrop/lyricPicture'
 import { nextStep } from '@/services/milkdrop/pacing'
 import { renderSize } from '@/services/milkdrop/renderSize'
 import { RenderScale } from '@/services/milkdrop/resolution'
@@ -154,6 +154,7 @@ interface Runtime {
   /** The same, for a preset that draws it itself (see lyricPicture.ts). */
   lyricPicture: LyricPicture
   drawsLyrics: boolean
+  lyricsBeside: boolean
   labelIsName: boolean
   /** The song's analysed beat, or the one heard live (see liveBeats.ts). */
   beats: BeatSource
@@ -256,6 +257,7 @@ export default {
         lyrics: new LyricLayer(),
         lyricPicture: new LyricPicture(),
         drawsLyrics: false,
+        lyricsBeside: false,
         labelIsName: false,
         beats: new BeatSource(),
         heard: null,
@@ -437,7 +439,12 @@ export default {
       const canvas = this.rt.canvas
       showLyric(
         this.rt.drawsLyrics && canvas
-          ? this.rt.lyricPicture.step(this.rt.visualizer, lyric, now, canvas.height > canvas.width)
+          ? this.rt.lyricPicture.step(
+              this.rt.visualizer,
+              lyric,
+              now,
+              lyricShape(this.rt.lyricsBeside, canvas.width, canvas.height),
+            )
           : null,
       )
       if (waveform) {
@@ -521,6 +528,7 @@ export default {
         if (this.rt.renderScale?.presetChanged(demanding, known) != null) this.resize()
         this.rt.presetData = preset
         this.rt.drawsLyrics = drawsLyrics(preset)
+        this.rt.lyricsBeside = file.lyricsBeside === true
         this.rt.lyricPicture.clear()
         this.rt.captions = file.captions
         this.rt.caption = null
