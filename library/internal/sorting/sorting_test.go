@@ -64,6 +64,9 @@ func (c *connect) LookUp(_ context.Context, songs []Asked) error {
 
 func (c *connect) Places(_ context.Context, r PlacesRequest) (*Places, error) {
 	c.asked = append(c.asked, r)
+	if r.Songs == nil || r.There == nil {
+		return nil, ErrFailed // connect takes no null for a list
+	}
 	if c.placing != nil {
 		c.placing()
 	}

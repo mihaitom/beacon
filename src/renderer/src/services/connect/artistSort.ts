@@ -67,6 +67,8 @@ export interface SortSong {
   id: string
   /** The id of the artist of the run it is sorted for. */
   for: string
+  /** Absent from an older library. */
+  library?: number
   title: string
   artist: string
   albumId: string

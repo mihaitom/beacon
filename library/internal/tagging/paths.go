@@ -73,7 +73,9 @@ type PathPlan struct {
 	// Fits are their ids, of Songs looked at.
 	Fits  []string
 	Songs int
-	Token string
+	// Editions: a song stays as another edition of its album has the folder.
+	Editions bool
+	Token    string
 }
 
 // PreviewPaths moves nothing.
@@ -113,6 +115,7 @@ func (j *Job) PreviewPaths(ctx context.Context, n Naming) (PathPlan, error) {
 		plan.Right += p.Right
 		plan.Fits = append(plan.Fits, p.Fits...)
 		plan.Songs += p.Songs
+		plan.Editions = plan.Editions || p.Editions
 	}
 	sum := sha256.New()
 	for _, m := range plan.Moves {

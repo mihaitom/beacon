@@ -836,8 +836,9 @@ export default {
     skip(songs: string[], skip: boolean): Promise<void> {
       return this.choose(songs, skip ? 'skip' : '')
     },
-    trackOf({ maybe }: SortSong): string {
-      return maybe ? `${maybe.release} ${maybe.track}` : ''
+    /** In each library the album is another one. */
+    trackOf({ maybe, library }: SortSong): string {
+      return maybe ? `${library} ${maybe.release} ${maybe.track}` : ''
     },
     async asked(
       what: 'write' | 'undo' | 'discard' | 'take',

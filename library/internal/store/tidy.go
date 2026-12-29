@@ -74,14 +74,19 @@ func (s *Store) setTidy(ctx context.Context, step, id, state string, lacked []st
 
 // Doubles are the albums that are there once more, as another edition, by the
 // artist (tagging.Doubles).
-type Doubles map[string][]string
+type Doubles map[string][]Double
 
-// ByFirstArtist are the albums by the first of their artists.
-func (s *Store) ByFirstArtist(ctx context.Context, albums []string) (Doubles, error) {
+// Double is an album there twice: the edition that gets no folder, and the one
+// that has it. With more songs they change places.
+type Double struct{ Album, Beside string }
+
+// ByFirstArtist are the albums, each with the one beside it, by the first of
+// their artists.
+func (s *Store) ByFirstArtist(ctx context.Context, beside map[string]string) (Doubles, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT artist_id, album_id FROM album_artist aa
 		WHERE album_id IN (SELECT value FROM json_each(?))
 			AND position = (SELECT min(position) FROM album_artist WHERE album_id = aa.album_id)
-		ORDER BY album_id`, jsonList(albums))
+		ORDER BY album_id`, jsonList(slices.Collect(maps.Keys(beside))))
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +97,7 @@ func (s *Store) ByFirstArtist(ctx context.Context, albums []string) (Doubles, er
 		if err := rows.Scan(&artist, &album); err != nil {
 			return nil, err
 		}
-		out[artist] = append(out[artist], album)
+		out[artist] = append(out[artist], Double{album, beside[album]})
 	}
 	return out, rows.Err()
 }
@@ -315,7 +320,7 @@ func (s *Store) TidyTagsCount(ctx context.Context, fresh map[string]bool) (TidyC
 type ScatteredArtist struct {
 	ID, Name, CoverArt    string
 	Songs, Albums, Single int
-	Doubles               []string
+	Doubles               []Double
 	// newDoubles are those that were not there when they were sorted or left.
 	newDoubles int
 	// of these, the ones of new albums
@@ -329,14 +334,18 @@ type ScatteredArtist struct {
 // there are always enough more.
 const neverSorted = -scatteredFrom
 
-// settledWith is what of an artist is kept with being settled: by their ids, as
-// one that is put right may make room for another.
-func settledWith(single int, doubles []string) string {
-	kept, _ := json.Marshal([]any{single, append([]string{}, doubles...)})
+// settledWith is what of an artist is kept with being settled: both editions of
+// each album by their ids, as one that is put right may make room for another.
+func settledWith(single int, doubles []Double) string {
+	albums := []string{}
+	for _, d := range doubles {
+		albums = append(albums, d.Album, d.Beside)
+	}
+	kept, _ := json.Marshal([]any{single, albums})
 	return string(kept)
 }
 
-func (a *ScatteredArtist) readSettled(lacked string) (doubles []string) {
+func (a *ScatteredArtist) readSettled(lacked string) (albums []string) {
 	var kept []json.RawMessage
 	if json.Unmarshal([]byte(lacked), &kept) != nil {
 		return nil
@@ -345,9 +354,9 @@ func (a *ScatteredArtist) readSettled(lacked string) (doubles []string) {
 		_ = json.Unmarshal(kept[0], &a.settledSingle)
 	}
 	if len(kept) > 1 {
-		_ = json.Unmarshal(kept[1], &doubles)
+		_ = json.Unmarshal(kept[1], &albums)
 	}
-	return doubles
+	return albums
 }
 
 func scattered(single, albums int) bool {
@@ -381,8 +390,10 @@ func (a ScatteredArtist) fresh() bool {
 // a new one, none for zero.
 func (s *Store) albumArtists(ctx context.Context, since int64, doubles Doubles) ([]ScatteredArtist, error) {
 	twice := []string{}
-	for _, albums := range doubles {
-		twice = append(twice, albums...)
+	for _, all := range doubles {
+		for _, d := range all {
+			twice = append(twice, d.Album, d.Beside)
+		}
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT ar.id, ar.name, sum(per.songs), count(*), sum(per.songs = 1),
 			sum(per.fresh), sum(per.fresh AND per.songs = 1), json_group_array(per.album) FILTER (WHERE per.fresh AND per.album IN (SELECT value FROM json_each(?2))),
@@ -411,12 +422,12 @@ func (s *Store) albumArtists(ctx context.Context, since int64, doubles Doubles) 
 			return nil, err
 		}
 		known := a.readSettled(lacked)
-		for _, album := range a.Doubles {
-			if slices.Contains(known, album) {
+		for _, d := range a.Doubles {
+			if slices.Contains(known, d.Album) && slices.Contains(known, d.Beside) {
 				continue
 			}
 			a.newDoubles++
-			if slices.Contains(freshAlbums, album) {
+			if slices.Contains(freshAlbums, d.Album) || slices.Contains(freshAlbums, d.Beside) {
 				a.freshDoubles++
 			}
 		}

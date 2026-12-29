@@ -284,6 +284,14 @@ describe('SortArtistView', () => {
       expect(wrapper.find('.sort-artist__move-all').exists()).toBe(false)
     })
 
+    it('counts the same track in another library for itself', async () => {
+      const at = (id: string, library: number) =>
+        doubtful(id, 300, { library, maybe: target('Showcase', { length: 300, track: '1' }) })
+      await show(sortRun([at('A', 1), at('B', 2)]))
+      await click(t('tools.sort.moveAll', { n: '2' }))
+      expect(document.body.textContent).not.toContain(t('tools.sort.ask.takeRivals', { n: '1' }, 1))
+    })
+
     it('leaves those of another length where they are', async () => {
       await show(sortRun(songs))
       await kind('length')

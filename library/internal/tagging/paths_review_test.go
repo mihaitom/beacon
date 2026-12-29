@@ -356,6 +356,9 @@ func TestOnlyEditionsOfOneAlbumAreThereTwice(t *testing.T) {
 			for _, albums := range doubles {
 				n += len(albums)
 			}
+			if p := e.plan(); p.Editions != (one.twice > 0) {
+				t.Errorf("the plan says %v", p.Editions)
+			}
 			if n != one.twice {
 				t.Errorf("%d there twice, want %d", n, one.twice)
 			}

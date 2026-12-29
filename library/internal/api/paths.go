@@ -201,7 +201,7 @@ func pathsShownOf(plan tagging.PathPlan) map[string]any {
 	return map[string]any{"token": plan.Token, "right": plan.Right,
 		"songs": songs, "renamed": renamed, "folders": len(folders),
 		"moves": moves, "moveCount": len(plan.Moves), "moreFrom": moreFrom, "moreTo": moreTo,
-		"stays": stays, "stayCount": len(plan.Stays), "reasons": reasons}
+		"stays": stays, "stayCount": len(plan.Stays), "reasons": reasons, "editions": plan.Editions}
 }
 
 // exampleMoves are those of a few folders from all over a plan, for them to

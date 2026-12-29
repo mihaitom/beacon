@@ -91,7 +91,7 @@
                 <p v-if="anyTaken" class="text-body-small text-medium-emphasis">
                   {{ $t('tagging.rename.duplicateHint') }}
                 </p>
-                <p v-if="anyShut" class="text-body-small text-medium-emphasis">
+                <p v-if="plan.editions" class="text-body-small text-medium-emphasis">
                   {{ $t('tagging.rename.editionsHint') }}
                   <router-link
                     :to="{ name: 'sort-artists', query: { group: 'doubles' } }"
@@ -228,10 +228,6 @@ export default {
     },
     anyTaken(): boolean {
       return this.plan?.reasons.some(({ reason }) => reason === 'taken') ?? false
-    },
-    /** Kept from their folder by another edition of their album. */
-    anyShut(): boolean {
-      return this.plan?.reasons.some(({ reason }) => reason === 'album') ?? false
     },
     /** What will happen, in numbers. */
     facts(): { key: string; count: number; words: string }[] {

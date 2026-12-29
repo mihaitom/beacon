@@ -317,14 +317,16 @@ func TestAnotherAlbumThereTwiceIsNewThoughOneIsPutRight(t *testing.T) {
 	e.rescan()
 	id := e.text(`SELECT id FROM artist WHERE name = 'Björk'`)
 	album := func(title string) string { return e.text(`SELECT album_id FROM song WHERE title = '` + title + `'`) }
-	open := func(album string) int {
-		n, _, err := e.store.TidyArtistsCount(t.Context(), 0, store.Doubles{id: {album}})
+	open := func(d store.Double) int {
+		n, _, err := e.store.TidyArtistsCount(t.Context(), 0, store.Doubles{id: {d}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return n.Open
 	}
-	demo, next := album("Two"), album("Four")
+	demo, next := store.Double{Album: album("Two"), Beside: album("One")}, store.Double{Album: album("Four"), Beside: album("Three")}
+	turned := store.Double{Album: demo.Beside, Beside: demo.Album}
+	third := store.Double{Album: next.Album, Beside: demo.Beside}
 	settle := map[string]func() error{
 		"left": func() error { return e.store.LeaveArtist(t.Context(), id, store.Doubles{id: {demo}}) },
 		"sorted": func() error {
@@ -335,6 +337,9 @@ func TestAnotherAlbumThereTwiceIsNewThoughOneIsPutRight(t *testing.T) {
 	for name, f := range settle {
 		if err := f(); err != nil {
 			t.Fatal(err)
+		}
+		if open(turned) != 0 || open(third) != 1 {
+			t.Errorf("%s: %d open with the other one larger, %d with a third edition", name, open(turned), open(third))
 		}
 		if open(demo) != 0 || open(next) != 1 {
 			t.Errorf("%s: %d open with the same one, %d with another", name, open(demo), open(next))

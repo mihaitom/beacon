@@ -1,6 +1,7 @@
 package sorting
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strconv"
@@ -14,7 +15,7 @@ import (
 func (e *env) edition(artist, album, release string, titles ...string) {
 	e.t.Helper()
 	for i, title := range titles {
-		testmusic.Write(e.t, e.root, release+"/"+strconv.Itoa(i+1)+".flac", map[string][]string{
+		testmusic.Write(e.t, e.root, cmp.Or(release, album)+"/"+strconv.Itoa(i+1)+".flac", map[string][]string{
 			"TITLE": {title}, "ARTIST": {artist}, "ALBUM": {album}, "ALBUMARTIST": {artist}, "DATE": {"2014"},
 			"TRACKNUMBER": {strconv.Itoa(i + 1)}, "MUSICBRAINZ_ALBUMID": {release}, "MUSICBRAINZ_TRACKID": {"rec-" + title}})
 	}
@@ -282,6 +283,34 @@ func TestLibrariesAreSortedApart(t *testing.T) {
 	e.ok(e.job.Write(e.ctx, false))
 	if s := e.work().song("A3"); s.State != Written {
 		t.Errorf("%+v", s)
+	}
+}
+
+// As the other, a library whose files name no release is asked about: with an
+// empty list, not with null.
+func TestALibraryWithoutReleasesDoesNotStopTheOther(t *testing.T) {
+	e, of := twoArtists(t)
+	first := e.root
+	e.root = t.TempDir()
+	_, err := e.store.EnsureLibrary(e.ctx, "Second", e.root)
+	e.ok(err)
+	e.edition("Anna", "Tapes", "", "A5", "A6")
+	e.root = first
+	e.scan()
+	doubt := Place{Why: "best", Maybe: to("anna-live", "t8", "Pier").To}
+	e.mb.places["A1"], e.mb.places["A2"], e.mb.places["A5"] = doubt, doubt, doubt
+	e.ok(e.job.Start(e.ctx, of[:1], Options{}))
+	run := e.work()
+	if run.State != Ready || run.song("A3").Why != moves || run.song("A5").Why != "best" {
+		t.Fatalf("%s %+v", run.State, run.Songs)
+	}
+	// One track in each library: only within one do they compete for it.
+	for _, title := range []string{"A1", "A5", "A2"} {
+		e.ok(e.job.Choose(e.ctx, []string{run.song(title).ID}, Take))
+	}
+	run = e.status()
+	if run.song("A1").Choice != "" || run.song("A2").Choice != Take || run.song("A5").Choice != Take {
+		t.Errorf("chosen: A1 %q, A2 %q, A5 %q", run.song("A1").Choice, run.song("A2").Choice, run.song("A5").Choice)
 	}
 }
 

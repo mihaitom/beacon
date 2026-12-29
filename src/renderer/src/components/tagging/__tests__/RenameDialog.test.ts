@@ -149,12 +149,13 @@ describe('RenameDialog', () => {
   })
 
   it('leads to joining editions only where one has the folder of another', async () => {
-    const stays = (reason: 'album' | 'gone') =>
-      plan({ stayCount: 1, stays: [], reasons: [{ reason, count: 1 }] })
-    vi.mocked(previewRename).mockResolvedValue(stays('gone'))
+    const stays = (editions: boolean) =>
+      plan({ stayCount: 1, stays: [], reasons: [{ reason: 'album', count: 1 }], editions })
+    // Another album of the same name: nothing joins those.
+    vi.mocked(previewRename).mockResolvedValue(stays(false))
     await open()
     expect(text()).not.toContain(t('tagging.rename.editionsHint'))
-    vi.mocked(previewRename).mockResolvedValue(stays('album'))
+    vi.mocked(previewRename).mockResolvedValue(stays(true))
     await open()
     expect(text()).toContain(t('tagging.rename.editionsHint'))
   })

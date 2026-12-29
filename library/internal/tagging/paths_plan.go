@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -62,9 +63,9 @@ type allotted struct {
 	// shut are the albums, by id, that would share a folder with another one
 	// the pattern cannot tell them from.
 	shut map[string]bool
-	// twice are those of shut that the album with the folder is, as far as
-	// anybody knows, another edition of.
-	twice map[string]bool
+	// twice are those of shut that are another edition of the album with the
+	// folder, as far as anybody knows, and which that is.
+	twice map[string]string
 	// added is what an album has behind the name of its folder.
 	added map[string]string
 }
@@ -88,7 +89,7 @@ type claim struct {
 // single beside its album, gets its type added; another edition of the same
 // one is shut out, as its type would not tell them apart.
 func foldersFor(pattern naming.Pattern, songs, all []store.NamedSong) allotted {
-	f := allotted{pattern: pattern, shut: map[string]bool{}, twice: map[string]bool{}, added: map[string]string{}}
+	f := allotted{pattern: pattern, shut: map[string]bool{}, twice: map[string]string{}, added: map[string]string{}}
 	if !pattern.InFolder(naming.Album) {
 		return f
 	}
@@ -129,7 +130,7 @@ func foldersFor(pattern naming.Pattern, songs, all []store.NamedSong) allotted {
 	var named []*claim
 	for _, c := range late {
 		if !c.toldApart(taken) {
-			f.shut[c.id], f.twice[c.id] = true, c.edition(taken)
+			f.shutOut(c, taken)
 			continue
 		}
 		f.added[c.id] = kinds[c.kind]
@@ -147,7 +148,7 @@ func foldersFor(pattern naming.Pattern, songs, all []store.NamedSong) allotted {
 	inTurn(named)
 	for _, c := range named {
 		if !take(taken, c) {
-			f.shut[c.id], f.twice[c.id] = true, c.edition(taken)
+			f.shutOut(c, taken)
 			delete(f.added, c.id)
 		}
 	}
@@ -155,13 +156,14 @@ func foldersFor(pattern naming.Pattern, songs, all []store.NamedSong) allotted {
 }
 
 // Doubles are the albums the patterns have no folder for, as another edition has
-// it, and not just another release of the same name, by the first of their artists. It reads no folder.
+// it and not just another release of the same name, by the first of their
+// artists. It reads no folder.
 func (j *Job) Doubles(ctx context.Context) (store.Doubles, error) {
 	libs, err := j.store.Libraries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var twice []string
+	twice := map[string]string{}
 	for _, lib := range libs {
 		pattern, err := naming.Parse(lib.Pattern)
 		if err != nil {
@@ -171,11 +173,7 @@ func (j *Job) Doubles(ctx context.Context) (store.Doubles, error) {
 		if err != nil {
 			return nil, err
 		}
-		for id, is := range foldersFor(pattern, all, all).twice {
-			if is {
-				twice = append(twice, id)
-			}
-		}
+		maps.Copy(twice, foldersFor(pattern, all, all).twice)
 	}
 	return j.store.ByFirstArtist(ctx, twice)
 }
@@ -206,14 +204,21 @@ func take(taken map[string]*claim, c *claim) bool {
 	return true
 }
 
-// edition: one that has its folders is the same album, or may be.
-func (c *claim) edition(taken map[string]*claim) bool {
-	for folder := range c.wants {
+func (f allotted) shutOut(c *claim, taken map[string]*claim) {
+	f.shut[c.id] = true
+	if by := c.edition(taken); by != "" {
+		f.twice[c.id] = by
+	}
+}
+
+// edition is the album that has its folders, if that is the same one, or may be.
+func (c *claim) edition(taken map[string]*claim) string {
+	for _, folder := range slices.Sorted(maps.Keys(c.wants)) {
 		if by := taken[folder]; by != nil && (by.group == "" || c.group == "" || by.group == c.group) {
-			return true
+			return by.id
 		}
 	}
-	return false
+	return ""
 }
 
 // toldApart: whoever has its folders is surely another release, of another
@@ -296,6 +301,7 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 		return PathPlan{}, err
 	}
 	var right, fits []string
+	editions := false
 	share := foldersFor(pattern, songs, all)
 	touched := map[string]bool{}
 	for _, s := range songs {
@@ -329,6 +335,7 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 			p.stay(s.Path, StaysLink, "")
 		case share.shut[s.AlbumID] && albumFolder(s.Path) != albumFolder(to):
 			p.stay(s.Path, StaysAlbum, path.Dir(to))
+			editions = editions || share.twice[s.AlbumID] != ""
 		case p.tree.device(path.Dir(s.Path)) != p.tree.device(path.Dir(to)):
 			p.stay(s.Path, StaysDisk, "")
 		default:
@@ -392,7 +399,7 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 		return PathPlan{}, err
 	}
 	p.besides(right, left)
-	return PathPlan{Moves: straight(p.moves), steps: p.moves, Stays: p.stays, Right: len(right), Fits: fits, Songs: len(songs)}, nil
+	return PathPlan{Moves: straight(p.moves), steps: p.moves, Stays: p.stays, Right: len(right), Fits: fits, Songs: len(songs), Editions: editions}, nil
 }
 
 // circles are the songs of one folder that have each other's places, two or

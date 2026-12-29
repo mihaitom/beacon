@@ -84,6 +84,8 @@ export interface RenamePlan {
   stayCount: number
   /** Why they stay, the most frequent reason first. */
   reasons: { reason: StaysReason; count: number }[]
+  /** Some stay as another edition of their album has the folder. */
+  editions?: boolean
 }
 
 /** A page of the moves of a plan shown before. Rejects with `changed` when

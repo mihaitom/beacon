@@ -119,7 +119,8 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	// one elsewhere would only have its tags.
 	placed := &Places{Compilations: o.Compilations, Places: map[string]Place{}}
 	for _, library := range slices.Sorted(maps.Keys(in)) {
-		req.Songs, req.There = in[library], thereIn[library]
+		// Never nil: connect wants a list, and takes no null.
+		req.Songs, req.There = in[library], append([]There{}, thereIn[library]...)
 		some, err := j.sorter.Places(ctx, req)
 		if err != nil {
 			return unanswered(err)

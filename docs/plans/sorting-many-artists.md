@@ -50,7 +50,7 @@ Measured on a copy, one artist after the other, with the type added to a folder
   double brings the artist back.
 - An artist opened alone works as before, with "Join albums" as a third way.
 - Renaming: "Another album already has the folder" links to the step, filtered
-  by doubles.
+  by doubles, where it is another edition that has it.
 
 ## The result
 
@@ -80,7 +80,7 @@ What the library does beyond that:
 
 - An artist of the run for whom nothing could be done counts as "nothing more to
   be had" once it was written, and no longer as open. Another double (by its
-  album, not by the number), or ten more scattered songs, bring them back. A run
+  two editions, not by the number), or ten more scattered songs, bring them back. A run
   that found nothing at all settles its artists when it is put away with "Done".
 - Artists stay open with a song that failed or has changed since, or if nothing
   was written for them and a place was turned down or a doubt not decided.

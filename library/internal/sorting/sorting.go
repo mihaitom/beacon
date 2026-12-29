@@ -597,11 +597,11 @@ func (j *Job) Choose(ctx context.Context, songs []string, choice string) error {
 		}
 		for _, id := range songs {
 			if s := j.at[id]; s != nil && s.open() && s.Choice != choice && (choice != Take || s.Maybe != nil) {
-				if many && len(j.givenTo(s.Maybe)) > 0 {
+				if many && len(j.givenTo(s)) > 0 {
 					continue
 				}
 				if choice == Take {
-					changed = append(changed, j.release(s.Maybe)...)
+					changed = append(changed, j.release(s)...)
 				}
 				s.Choice = choice
 				changed = append(changed, s)
@@ -618,20 +618,22 @@ func (j *Job) Choose(ctx context.Context, songs []string, choice string) error {
 	return j.store.LeaveSorted(ctx, places, choice == Skip)
 }
 
-// release takes the track from the song it was to be given to. mu is held.
-func (j *Job) release(t *Target) []*Song {
-	had := j.givenTo(t)
+// release takes the track a song may have from the one it was to be given to.
+// mu is held.
+func (j *Job) release(to *Song) []*Song {
+	had := j.givenTo(to)
 	for _, s := range had {
 		s.Choice = ""
 	}
 	return had
 }
 
-// givenTo are the songs chosen for a track. mu is held.
-func (j *Job) givenTo(t *Target) []*Song {
+// givenTo are the songs chosen for the track this one may have. In another
+// library the album is another one. mu is held.
+func (j *Job) givenTo(to *Song) []*Song {
 	var out []*Song
 	for _, s := range j.run.Songs {
-		if s.Choice == Take && s.open() && s.Maybe != nil && s.Maybe.Release == t.Release && s.Maybe.Track == t.Track {
+		if s.Choice == Take && s.open() && s.Maybe != nil && s.Library == to.Library && s.Maybe.Release == to.Maybe.Release && s.Maybe.Track == to.Maybe.Track {
 			out = append(out, s)
 		}
 	}
