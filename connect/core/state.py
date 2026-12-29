@@ -207,6 +207,10 @@ class AppState:
         self.stream_requests: deque[dict] = deque(maxlen=48)
         self.recent_streams: deque[StreamConnection] = deque(maxlen=16)
         self.device_reading: tuple[int, float, float, str] | None = None
+        # Where the clock stood when a device was last seen playing before it
+        # stopped by itself, as (play_generation, position) - what an
+        # interruption is resumed from, see core/cast_position.py.
+        self.stopped_at: tuple[int, float] | None = None
         # The first position a device reported for a stream, as
         # (play_generation, target, position, moved since) - see
         # core/cast_position.py's _position_frozen().

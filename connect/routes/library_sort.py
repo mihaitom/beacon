@@ -13,10 +13,10 @@ looked up in small parts first. `places` then finds the answers kept
 import asyncio
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from core import mb_ask, song_match, song_sort, song_sound, tag_match
+from core import mb_ask, song_match, song_sort, song_sound, sort_worker, tag_match
 from routes.library_plays import check_library_token
 from routes.tagging import Files, HeardSound, SongId, Text, _files
 
@@ -84,56 +84,59 @@ def _song(song: SortedSong) -> song_sort.Song:
     )
 
 
-async def _looked_up(
-    songs: list[SortedSong], preferences: tag_match.Preferences
-) -> song_sort.Found:
-    try:
-        return await song_sort.look_up([_song(song) for song in songs], preferences)
-    except mb_ask.Unavailable as e:
-        raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
-
-
 @router.post("/look-up")
 async def look_up(req: LookUpRequest, x_library_token: str | None = Header(default=None)) -> dict:
     check_library_token(x_library_token)
-    await _looked_up(req.songs, tag_match.Preferences())
+    try:
+        await song_sort.look_up([_song(song) for song in req.songs], tag_match.Preferences())
+    except mb_ask.Unavailable as e:
+        raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
     return {"songs": len(req.songs)}
 
 
 @router.post("/places")
-async def places(req: PlacesRequest, x_library_token: str | None = Header(default=None)) -> dict:
+async def places(
+    req: PlacesRequest, x_library_token: str | None = Header(default=None)
+) -> Response:
     check_library_token(x_library_token)
+    try:
+        answer = await sort_worker.places(req.model_dump_json().encode())
+    except mb_ask.Unavailable as e:
+        raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
+    return Response(answer, media_type="application/json")
+
+
+async def placed(req: PlacesRequest) -> dict:
+    """The answer of `places`, worked out in core/sort_worker.py's process."""
     preferences = tag_match.Preferences.of({"tagPreferences": req.tagPreferences})
     mode = song_sort.Compilations(req.compilations or song_sort.Compilations.of(preferences))
-    found = await _looked_up(req.songs, preferences)
-
-    def sort() -> list[song_sort.Place]:
-        shelves: dict[str, song_sort.Shelf] = {}
-        for release, track, song, disc, number in req.there:
-            if release := mb_ask.mbid(release):
-                shelf = shelves.setdefault(release, song_sort.Shelf())
-                shelf.songs.add(song)
-                if slot := mb_ask.mbid(track) or (number > 0 and (disc or 1, number)):
-                    shelf.tracks.setdefault(slot, set()).add(song)
-        for release, group in req.groups.items():
-            if shelf := shelves.get(mb_ask.mbid(release)):
-                shelf.group = mb_ask.mbid(group)
-        return song_sort.sort(
-            found.songs,
-            found.recordings,
-            shelves,
-            preferences,
-            mode,
-            req.whole,
-            req.alone,
-            found.maybe,
-            req.fresh,
-            req.join,
-        )
+    found = await song_sort.look_up([_song(song) for song in req.songs], preferences)
+    shelves: dict[str, song_sort.Shelf] = {}
+    for release, track, song, disc, number in req.there:
+        if release := mb_ask.mbid(release):
+            shelf = shelves.setdefault(release, song_sort.Shelf())
+            shelf.songs.add(song)
+            if slot := mb_ask.mbid(track) or (number > 0 and (disc or 1, number)):
+                shelf.tracks.setdefault(slot, set()).add(song)
+    for release, group in req.groups.items():
+        if shelf := shelves.get(mb_ask.mbid(release)):
+            shelf.group = mb_ask.mbid(group)
+    sorted_songs = song_sort.sort(
+        found.songs,
+        found.recordings,
+        shelves,
+        preferences,
+        mode,
+        req.whole,
+        req.alone,
+        found.maybe,
+        req.fresh,
+        req.join,
+    )
 
     recordings = {song.id: song.recordings for song in found.songs}
     out = {}
-    for place in await asyncio.to_thread(sort):
+    for place in sorted_songs:
         told: dict = {"why": place.why.value, "fits": place.fits.value}
         if place.now:
             told["now"] = place.now

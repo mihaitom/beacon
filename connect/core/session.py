@@ -1111,6 +1111,9 @@ async def mark_interrupted(session: SessionState) -> None:
     """
     st = session.state
     position = clock_position(session)
+    if st.stopped_at is not None and st.stopped_at[0] == st.clock.play_generation:
+        # Noticed only now: the clock ran on in silence meanwhile.
+        position = min(position, st.stopped_at[1])
     st.is_streaming = False
     st.clock.pause(position)
     if st.mix is not None:

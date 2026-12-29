@@ -9,6 +9,7 @@ import asyncio
 import logging
 import os
 import re
+import sys
 import traceback
 from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
@@ -33,6 +34,14 @@ load_dotenv()
 # (docs/investigations/casting/cast-stops-a-minute-before-the-song-ends.md).
 # Its threads gain nothing on matrices this small.
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
+# connect starting itself as a worker (core/sort_worker.py): before the app is
+# built, whose log file and settings belong to the one that is running.
+if __name__ == "__main__" and sys.argv[1:] == ["--sort-worker"]:
+    from core import sort_worker
+
+    sort_worker.run()
+    sys.exit()
 
 from core import (
     account_settings,

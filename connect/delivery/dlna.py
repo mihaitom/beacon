@@ -515,6 +515,11 @@ class DlnaDelivery(BaseDelivery):
         position = device.media_position
         return float(position) if position is not None else None
 
+    async def has_stopped(self) -> bool:
+        device = await self._get_device_or_evict()
+        state = await asyncio.wait_for(self._transport_state(device), _POLL_TIMEOUT)
+        return state in _NOTHING_TO_STOP
+
     async def current_uri(self) -> str | None:
         device = await self._poll_device()
         return device.current_track_uri or None

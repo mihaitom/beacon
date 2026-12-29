@@ -2,11 +2,12 @@
 
 import asyncio
 import base64
+import inspect
 import json
 import logging
 import re
 import time
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
@@ -55,6 +56,28 @@ from media import server_ids
 
 logger = logging.getLogger("connect.stream")
 router = APIRouter()
+
+
+class _DeviceStream(StreamingResponse):
+    """Ends the audio generator with its connection. A device that has stopped
+    reading leaves it waiting at a yield, where no cancellation reaches it:
+    it went on, still counted as connected, until the garbage collector
+    came by, and the drop was never noticed.
+
+    One gone before the first byte never starts the generator, whose own
+    cleanup does not run then: `on_never_started` does it instead."""
+
+    def __init__(self, content, on_never_started: Callable[[], None], **kwargs) -> None:
+        super().__init__(content, **kwargs)
+        self._on_never_started = on_never_started
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            if inspect.getasyncgenstate(self.body_iterator) == inspect.AGEN_CREATED:
+                self._on_never_started()
+            await self.body_iterator.aclose()
 
 
 # How close to the end of a track the wait loop below gets before it calls
@@ -959,8 +982,7 @@ async def audio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
                 state.equalizers, state.active_delivery, conn.peer, conn.sender
             )
 
-        # Set by every way out of the body that knows why it ended; left
-        # as is, the generator was closed from outside.
+        # Set by every way out of the body that knows why it ended.
         outcome = "closed"
 
         # One try/finally for this whole generator body — a client
@@ -992,7 +1014,7 @@ async def audio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
                     conn.bytes_delivered += len(chunk)
                     conn.last_handoff = time.monotonic()
                 outcome = "source finished"
-            except asyncio.CancelledError:
+            except (asyncio.CancelledError, GeneratorExit):
                 outcome = "device disconnected"
                 # client disconnected mid-stream — not a natural end, and
                 # often just a brief reconnect blip a fresh connection is
@@ -1030,8 +1052,12 @@ async def audio_stream(request: Request, session_id: str = DEFAULT_SESSION_ID):
                 f"{track.title}: {conn.describe()}"
             )
 
-    return StreamingResponse(
+    def never_started() -> None:
+        st.active_stream_connections -= 1
+
+    return _DeviceStream(
         stream_with_completion(),
+        never_started,
         media_type=output_format.content_type,
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

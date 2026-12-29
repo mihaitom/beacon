@@ -403,6 +403,11 @@ class SonosDelivery(BaseDelivery):
         uri = info.get("uri")
         return _undo_dispatch_uri(uri) if uri else None
 
+    async def has_stopped(self) -> bool:
+        device = await asyncio.to_thread(self._get_device)
+        transport = await asyncio.to_thread(device.get_current_transport_info)
+        return transport.get("current_transport_state") == "STOPPED"
+
     async def describe_transport(self) -> str | None:
         # Which of these explains a restart: a duration the speaker made up
         # for a stream that has none, its own repeat or crossfade setting,

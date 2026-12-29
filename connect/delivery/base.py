@@ -191,6 +191,12 @@ class BaseDelivery(ABC):
         protocol doesn't expose one."""
         return None
 
+    async def has_stopped(self) -> bool:
+        """Whether the device says it has stopped, as opposed to playing,
+        pausing or buffering. False where it cannot say. A stopped one
+        reports 0:00 as its position, which looks like a rewind."""
+        return False
+
     async def describe_transport(self) -> str | None:
         """A one-line account of the device's own playback state, for the
         log when its position jumps without anyone asking - or None when

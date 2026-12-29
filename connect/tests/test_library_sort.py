@@ -3,8 +3,12 @@ of an artist it puts in order."""
 
 # ruff: noqa: F811 - the shared fixtures imported below are named as parameters
 
+import asyncio
+import sys
+
 import pytest
 
+from core import song_sort, sort_worker
 from tests.test_library_import import HEADERS, library  # noqa: F401
 from tests.test_song_match import recording
 from tests.test_song_sort import album, sampler, titled, track
@@ -198,3 +202,26 @@ def test_another_edition_of_an_album_that_is_there_is_only_suggested(ask, musicb
     assert ask("places", body)["places"]["s1"]["why"] == "moves"
     place = ask("places", body | {"groups": {uid(9): uid(502)}})["places"]["s1"]
     assert (place["why"], place["maybe"]["release"]) == ("best", uid(2))
+
+
+def test_a_busy_musicbrainz_is_reported_from_the_worker(ask, musicbrainz):
+    musicbrainz[1]["recording"] = None
+    assert ask("places", {"songs": [song(1, on=1)]}, status=503)["detail"] == (
+        "musicbrainz_unreachable"
+    )
+
+
+async def test_a_worker_that_dies_is_an_error_and_not_a_wait(monkeypatch):
+    monkeypatch.setattr(
+        sort_worker, "_command", lambda: [sys.executable, "-c", "raise SystemExit(3)"]
+    )
+    with pytest.raises(RuntimeError, match="exit 3"):
+        await asyncio.wait_for(sort_worker.places(b"{}"), 20)
+
+
+def test_the_places_are_not_worked_out_in_connect_itself(ask, musicbrainz, monkeypatch):
+    """On a thread as well it would hold up every speaker."""
+    monkeypatch.setattr(song_sort, "sort", None)
+    monkeypatch.setattr(song_sort, "look_up", None)
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, track(album(2), 1))]}
+    assert ask("places", {"songs": [song(1, on=2)]})["places"].keys() == {"s1"}

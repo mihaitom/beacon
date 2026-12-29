@@ -20,7 +20,7 @@ from core.cast_position import (
 from core.claims import claims
 from core.playback_clock import POSITION_RESYNC_THRESHOLD
 from core.radio_position import RadioPositionTracker
-from core.session import build_status_dict, compute_position
+from core.session import build_status_dict, compute_position, mark_interrupted
 from core.state import StreamConnection, stream_url
 from core.stream_format import ProbedStream, content_type_from_extension
 from core.streamer import FALLBACK_FORMAT, OutputFormat
@@ -3021,6 +3021,40 @@ def test_resync_leaves_the_clock_alone_when_the_device_plays_something_else(
 
     assert default_session.state.clock.position_offset == 0.0
     assert "other.mp3" in caplog.text
+
+
+def _stopped_by_itself(default_session, target):
+    """One resync finds it playing at 56s, the next one stopped at 0:00."""
+    own = stream_url(default_session.session_id, "audio/mpeg")
+    with (
+        patch.object(target, "get_position", new=AsyncMock(side_effect=[56.0, 0.0])),
+        patch.object(target, "current_uri", new=AsyncMock(return_value=own)),
+        patch.object(target, "has_stopped", new=AsyncMock(return_value=True)),
+    ):
+        asyncio.run(resync_position_once(default_session, target, 0))
+        default_session.state.clock.play_start_time -= 8.0
+        asyncio.run(resync_position_once(default_session, target, 0))
+
+
+def test_a_device_that_stopped_does_not_pull_the_clock_to_its_start(default_session):
+    target = _rewound_on_the_device(default_session)
+    _stopped_by_itself(default_session, target)
+    assert default_session.state.clock.elapsed() == pytest.approx(64.0, abs=0.5)
+
+
+def test_an_interruption_is_resumed_from_where_the_device_last_played(default_session):
+    target = _rewound_on_the_device(default_session)
+    _stopped_by_itself(default_session, target)
+    asyncio.run(mark_interrupted(default_session))
+    assert default_session.state.clock.resume_offset == pytest.approx(56.0, abs=0.5)
+
+
+def test_one_of_several_speakers_stopping_does_not_say_where_the_others_are(default_session):
+    target = _rewound_on_the_device(default_session)
+    default_session.state.active_delivery = DeliveryManager([target, SonosDelivery("Bad")])
+    _stopped_by_itself(default_session, target)
+    asyncio.run(mark_interrupted(default_session))
+    assert default_session.state.clock.resume_offset == pytest.approx(64.0, abs=0.5)
 
 
 def test_resync_follows_a_rewind_on_this_sessions_own_stream(default_session):

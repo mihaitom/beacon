@@ -261,6 +261,35 @@ async def _foreign_uri(session: SessionState, candidate) -> str | None:
     return uri
 
 
+async def _has_stopped(candidate) -> bool:
+    try:
+        return await candidate.has_stopped()
+    except Exception as e:
+        logger.debug(f"[position-resync] {candidate.target}: has_stopped() failed: {e}")
+        return False
+
+
+def _note_stopped(
+    st: AppState, candidate, generation: int, last_reading: tuple[int, float, float, str] | None
+) -> None:
+    """The device stopped without being asked. Whether playback is over is for
+    core/stream_disconnect.py to say, once its connection is gone too; the 0:00
+    it reports must not move the clock, or a resume starts the whole stream
+    over. Kept is where it was last seen playing."""
+    if st.stopped_at is not None and st.stopped_at[0] == generation:
+        return
+    position = st.clock.elapsed()
+    if last_reading and last_reading[0] == generation and last_reading[3] == candidate.target:
+        position = st.clock.track_start_position + last_reading[2]
+    # With several speakers the others may well play on.
+    if len(getattr(st.active_delivery, "deliveries", [candidate])) == 1:
+        st.stopped_at = (generation, position)
+    logger.warning(
+        f"[position-resync] {candidate.target}: the device has stopped by itself, "
+        f"last seen playing at {position:.1f}s | {_describe_open_streams(st)}"
+    )
+
+
 def follow_the_connection_played(st: AppState, candidate, generation: int) -> None:
     """Base the clock's stream frame on the connection `candidate` is
     actually playing.
@@ -368,6 +397,7 @@ async def resync_position_once(session: SessionState, candidate, generation: int
             f"is_streaming={st.is_streaming})"
         )
         return
+    last_reading = st.device_reading
     st.device_reading = (generation, time.time(), device_pos, candidate.target)
     if _position_frozen(st, candidate, generation, device_pos):
         logger.debug(
@@ -441,9 +471,11 @@ async def resync_position_once(session: SessionState, candidate, generation: int
 
     # A jump this size can also mean somebody else - another app, another
     # Beacon - put something on the speaker, whose position says nothing
-    # about ours. Asked only now, since it costs a second device round trip.
+    # about ours, or that the speaker has stopped. Asked only now, since it
+    # costs more device round trips.
     if st.radio_info is None:
         foreign = await _foreign_uri(session, candidate)
+        stopped = foreign is None and await _has_stopped(candidate)
         # The same races as after get_position() above.
         if (
             st.clock.play_generation != generation
@@ -457,6 +489,9 @@ async def resync_position_once(session: SessionState, candidate, generation: int
                 f"wall={wall_elapsed:.2f}s, but it plays {foreign[:80]!r}, not this "
                 "session's stream — leaving the clock alone"
             )
+            return
+        if stopped:
+            _note_stopped(st, candidate, generation, last_reading)
             return
         # The device has played on during that round trip, by as much as the
         # clock has.

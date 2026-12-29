@@ -497,6 +497,24 @@ def test_sonos_current_uri_reads_the_devices_own_track_uri():
         assert asyncio.run(d.current_uri()) == "http://host:8071/stream/abc"
 
 
+@pytest.mark.parametrize(
+    ("state", "stopped"),
+    [("STOPPED", True), ("PLAYING", False), ("PAUSED_PLAYBACK", False), ("TRANSITIONING", False)],
+)
+def test_sonos_says_whether_it_has_stopped(state, stopped):
+    dev = _mock_sonos_device(transport_state=state)
+    with patch.object(SonosDelivery, "_get_device", return_value=dev):
+        assert asyncio.run(SonosDelivery("Küche").has_stopped()) is stopped
+
+
+@pytest.mark.parametrize(("state", "stopped"), [("STOPPED", True), ("PLAYING", False)])
+async def test_dlna_says_whether_it_has_stopped(state, stopped):
+    device = MagicMock(async_update=AsyncMock(), transport_state=state)
+    delivery = DlnaDelivery("TV")
+    with patch.object(delivery, "_get_device_or_evict", new=AsyncMock(return_value=device)):
+        assert await delivery.has_stopped() is stopped
+
+
 def test_sonos_current_uri_reports_beacons_own_station_as_it_was_dispatched():
     """A relayed station goes out over the speaker's radio scheme
     (_dispatch_uri()) and has to compare with the URL Beacon sent."""

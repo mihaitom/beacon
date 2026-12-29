@@ -15,7 +15,7 @@ import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 
 import routes.stream as stream_routes
 from core import queue_advance
@@ -1078,6 +1078,54 @@ async def test_is_streaming_does_not_rebroadcast_when_already_true(client, defau
         client.get("/stream")
 
     assert q.empty()
+
+
+async def _open_stream(client, session, send):
+    """The response to one device, served until `send` or a cancel ends it."""
+    _configure_and_set_track(client, session)
+
+    async def audio(*args, **kwargs):
+        while True:
+            yield b"chunk"
+
+    async def receive():
+        await asyncio.Event().wait()
+
+    scope = {"type": "http", "asgi": {"spec_version": "2.4"}}
+    with patch("routes.stream.stream_tracks", side_effect=audio):
+        response = await audio_stream(_device_request(), session_id=session.session_id)
+        await response(scope, receive, send)
+
+
+async def test_a_device_that_stops_reading_and_leaves_is_noticed(
+    client, default_session, monkeypatch
+):
+    """Its audio waits at a yield then, where no cancellation arrives."""
+    monkeypatch.setattr("core.stream_disconnect.STREAM_DISCONNECT_GRACE_SECONDS", 0.01)
+    full = asyncio.Event()
+
+    async def send(message):
+        if message.get("body"):
+            full.set()
+            await asyncio.Event().wait()
+
+    serving = asyncio.create_task(_open_stream(client, default_session, send))
+    await asyncio.wait_for(full.wait(), 5)
+    q = default_session.event_bus.subscribe()
+    serving.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await serving
+    assert default_session.state.active_stream_connections == 0
+    assert (await asyncio.wait_for(q.get(), 5))["interrupted"] is True
+
+
+async def test_a_device_gone_before_the_first_byte_does_not_stay_counted(client, default_session):
+    async def send(message):
+        raise OSError
+
+    with pytest.raises(ClientDisconnect):
+        await _open_stream(client, default_session, send)
+    assert default_session.state.active_stream_connections == 0
 
 
 async def test_a_real_drop_marks_the_broadcast_as_an_interruption(default_session, monkeypatch):
