@@ -278,7 +278,7 @@ def test_a_library_elsewhere_limiting_tries_says_so(client, sign_in_server):
 
     r = client.post("/own-library/sign-in", json=_SIGN_IN)
 
-    assert r.json()["reason"] == "rate_limited"
+    assert r.json()["reason"] == "too_many_tries"
 
 
 def test_the_internal_address_is_asked_instead(client, sign_in_server):
@@ -383,7 +383,7 @@ def test_wrong_passwords_are_limited_per_address_and_per_account(client, sign_in
 
     again = client.post("/own-library/sign-in", json={**_SIGN_IN, "username": "THOMAS"})
 
-    assert again.json()["reason"] == "rate_limited"
+    assert again.json()["reason"] == "too_many_tries"
     # Only the ping: the library is not asked for the password any more.
     assert len(seen) == asked + 1
     own_library_route.limiter.clear()
@@ -413,7 +413,7 @@ def test_the_account_limit_holds_whatever_the_address(client, sign_in_server, mo
     other_case = client.post("/own-library/sign-in", json={**_SIGN_IN, "username": "THOMAS"})
     someone_else = client.post("/own-library/sign-in", json={**_SIGN_IN, "username": "anna"})
 
-    assert other_case.json()["reason"] == "rate_limited"
+    assert other_case.json()["reason"] == "too_many_tries"
     assert someone_else.json()["reason"] == "rejected"
 
 

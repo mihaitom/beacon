@@ -44,6 +44,9 @@ REASON_SERVER_UNAVAILABLE = "server_unavailable"
 REASON_SERVER_ERROR = "server_error"
 #: 429, from the server or from a rate limiter in front of it.
 REASON_RATE_LIMITED = "rate_limited"
+#: Beacon, or its library, takes no login for a few minutes after too many
+#: wrong passwords. The one just entered was not looked at and may be right.
+REASON_TOO_MANY_TRIES = "too_many_tries"
 #: The server's API is older than the one Beacon speaks.
 REASON_INCOMPATIBLE = "incompatible"
 #: The server does not support the way Beacon signs in (Subsonic's token
@@ -90,6 +93,7 @@ NO_VERDICT = frozenset(
         REASON_SERVER_UNAVAILABLE,
         REASON_SERVER_ERROR,
         REASON_RATE_LIMITED,
+        REASON_TOO_MANY_TRIES,
         REASON_LOGIN_PAGE,
         REASON_ACCESS_REJECTED,
         REASON_CERTIFICATE_REQUIRED,
@@ -110,6 +114,7 @@ _MESSAGES = {
     REASON_SERVER_UNAVAILABLE: "Media server is currently unavailable",
     REASON_SERVER_ERROR: "Media server reported an internal error",
     REASON_RATE_LIMITED: "Media server is rate limiting requests",
+    REASON_TOO_MANY_TRIES: "Too many wrong passwords, no login is taken for a few minutes",
     REASON_INCOMPATIBLE: "Media server's API version is not compatible",
     REASON_AUTH_UNSUPPORTED: "Media server does not support this sign-in method",
     REASON_QUICK_CONNECT_DISABLED: "Quick Connect is not enabled on this Jellyfin server",
@@ -156,6 +161,11 @@ _SUBSONIC_REASONS = {
     44: REASON_REJECTED,  # invalid API key
     50: REASON_FORBIDDEN,  # user not authorized
 }
+
+
+# How Beacon's library says it (library/internal/subsonic/server.go). The code
+# is a wrong password's, which is what other apps make something of.
+TOO_MANY_TRIES_TEXT = "too many wrong passwords"
 
 
 class SubsonicError(RuntimeError):
@@ -300,6 +310,8 @@ def classify_login_error(error: BaseException) -> str:
     if isinstance(error, SubsonicError):
         if error.code is None:
             return REASON_UNEXPECTED_RESPONSE
+        if error.message.startswith(TOO_MANY_TRIES_TEXT):
+            return REASON_TOO_MANY_TRIES
         return _SUBSONIC_REASONS.get(error.code, REASON_UNKNOWN)
     if isinstance(error, httpx.HTTPStatusError):
         # Set by connect's own gate (core/media_gate.py), which knows better

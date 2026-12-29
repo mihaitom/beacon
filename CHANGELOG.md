@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Every device on your account now shows the same lyrics for a song, and a match you pick by hand stays (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - Lyrics and the seek bar no longer run seconds off the music on an iPhone or iPad after jumping within a FLAC song or taking playback back from a speaker (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - When a speaker stops by itself because the stream ran dry, Beacon now notices and offers to resume where it stopped, instead of showing the song as still playing
+- Own library: after too many wrong passwords, signing in or connecting another Beacon now says to wait a few minutes instead of calling the right password wrong
 - Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected
 - Own library: "Remove all" under missing songs and deleting an album only take the songs you were shown
 - Own library: a song is no longer lost when the connection to the music folder breaks while measured values are written into it and another file takes its name before Beacon can finish

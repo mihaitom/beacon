@@ -130,6 +130,7 @@ describe('loginErrorMessage', () => {
     'server_unavailable',
     'server_error',
     'rate_limited',
+    'too_many_tries',
     'incompatible',
     'auth_unsupported',
     'quick_connect_disabled',

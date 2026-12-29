@@ -375,6 +375,8 @@ func (s *Server) limitedLogin(ctx context.Context, r *request, bucket string) er
 	return err
 }
 
+// connect tells this from a wrong password by the text
+// (connect/media/login_errors.py), in released versions too.
 const tooManyLogins = "too many wrong passwords - try again in a few minutes"
 
 // loginFailed logs in one fixed form, address included, for CrowdSec or

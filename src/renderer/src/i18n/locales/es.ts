@@ -146,6 +146,8 @@ export default {
       server_error: 'El servidor tuvo un error propio. Su registro dará más detalles.',
       rate_limited:
         'El servidor está recibiendo demasiadas solicitudes. Espera un momento y vuelve a intentarlo.',
+      too_many_tries:
+        'Han llegado demasiadas contraseñas incorrectas, así que ahora no se comprueba ninguna. La tuya puede ser correcta. Inténtalo de nuevo en cinco minutos.',
       incompatible: 'Esta versión del servidor no es compatible con Beacon.',
       auth_unsupported:
         'El servidor no admite la forma en que Beacon inicia sesión con esta cuenta (por ejemplo, una cuenta LDAP en Navidrome).',

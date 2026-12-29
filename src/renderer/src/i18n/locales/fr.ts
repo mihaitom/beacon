@@ -145,6 +145,8 @@ export default {
         "Le serveur n'est pas disponible pour le moment. Réessaie dans un instant.",
       server_error: 'Le serveur a rencontré une erreur interne. Son journal en dira plus.',
       rate_limited: 'Le serveur reçoit trop de requêtes. Attends un moment, puis réessaie.',
+      too_many_tries:
+        'Trop de mots de passe erronés sont arrivés, aucun n’est donc vérifié pour le moment. Le tien est peut-être correct. Réessaie dans cinq minutes.',
       incompatible: "Cette version du serveur n'est pas compatible avec Beacon.",
       auth_unsupported:
         'Le serveur ne prend pas en charge la méthode de connexion de Beacon pour ce compte (par exemple un compte LDAP sur Navidrome).',

@@ -52,8 +52,8 @@ from core.trusted_proxies import client_ip
 from media import http_client, login_target
 from media.base import UnknownServer, linked_client
 from media.login_errors import (
-    REASON_RATE_LIMITED,
     REASON_REJECTED,
+    REASON_TOO_MANY_TRIES,
     REASON_UNEXPECTED_RESPONSE,
     LoginFailed,
     json_answer,
@@ -168,7 +168,7 @@ def _sign_in(address: str, req: SignInRequest, client: str) -> dict:
         logger.warning(
             f"[own-library] sign-in refused, too many tries: {req.username} from {client}"
         )
-        raise LoginFailed(REASON_RATE_LIMITED, "Beacon")
+        raise LoginFailed(REASON_TOO_MANY_TRIES, "Beacon")
     try:
         response = http_client.post(
             f"{address}/library/v1/sign-in",
@@ -187,7 +187,7 @@ def _sign_in(address: str, req: SignInRequest, client: str) -> dict:
     # A library elsewhere (a desktop app signing in from afar) limits
     # wrong passwords from outside itself.
     if response.status_code == 429:
-        raise LoginFailed(REASON_RATE_LIMITED, "Beacon's library")
+        raise LoginFailed(REASON_TOO_MANY_TRIES, "Beacon's library")
     if response.status_code != 200:
         raise LoginFailed(REASON_UNEXPECTED_RESPONSE, f"HTTP {response.status_code}")
     # A login page in front of a library elsewhere answers 200 too.

@@ -29,6 +29,8 @@ from .login_errors import (
     REASON_LOGIN_PAGE,
     REASON_REJECTED,
     REASON_TIMEOUT,
+    REASON_TOO_MANY_TRIES,
+    TOO_MANY_TRIES_TEXT,
     SubsonicError,
     classify_login_error,
     json_answer,
@@ -231,6 +233,12 @@ def with_prefixes(key: str, answer):
     }
 
 
+def _held_off(link) -> str:
+    """The state while the server checks no login (REASON_TOO_MANY_TRIES).
+    One already known to be wrong stays so: it is what caused this."""
+    return "sign_in" if link is not None and link.state == "sign_in" else "unreachable"
+
+
 def _note(media, error: Exception | None) -> None:
     """What Settings says about the server."""
     link = getattr(media, "link", None)
@@ -242,6 +250,8 @@ def _note(media, error: Exception | None) -> None:
     reason = classify_login_error(error)
     if reason in _SIGN_IN_REASONS:
         link.state = "sign_in"
+    elif reason == REASON_TOO_MANY_TRIES:
+        link.state = _held_off(link)
     elif isinstance(error, httpx.TransportError) or _status(error) >= 500:
         link.state = "unreachable"
 
@@ -261,7 +271,9 @@ def note_file(media, answer: httpx.Response, start: bytes = b"") -> None:
     refused = re.search(rb"""["']?code["']?\s*[:=]\s*["']?(\d+)""", start)
     # Beacon's own gate (core/media_gate.py) answers 502 and says why.
     reason = answer.headers.get("x-beacon-gate-reason", "")
-    if (
+    if status < 300 and refused and TOO_MANY_TRIES_TEXT.encode() in start:
+        link.state = _held_off(link)
+    elif (
         status == 401
         or reason in _SIGN_IN_REASONS
         or (status < 300 and refused and int(refused[1]) in _LOGIN_REFUSED)
@@ -285,7 +297,10 @@ async def check(media, key: str) -> str:
         async with asyncio.timeout(CHECK_SECONDS):
             await asyncio.to_thread(linked.ping)
     except Exception as e:
-        state = "sign_in" if classify_login_error(e) in _SIGN_IN_REASONS else "unreachable"
+        reason = classify_login_error(e)
+        state = "sign_in" if reason in _SIGN_IN_REASONS else "unreachable"
+        if reason == REASON_TOO_MANY_TRIES:
+            state = _held_off(getattr(linked, "link", None))
     link = getattr(linked, "link", None)
     if link is not None:
         link.state = state

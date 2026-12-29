@@ -57,6 +57,10 @@ def _raised_from(outer: Exception, cause: BaseException) -> Exception:
             SubsonicError(41, "Token authentication not supported for LDAP users"),
             "auth_unsupported",
         ),
+        (
+            SubsonicError(40, "too many wrong passwords - try again in a few minutes"),
+            "too_many_tries",
+        ),
         (SubsonicError(44, "Invalid API key"), "rejected"),
         (SubsonicError(50, "User is not authorized"), "forbidden"),
         (SubsonicError(30, "Incompatible Subsonic REST protocol version"), "incompatible"),

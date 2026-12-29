@@ -524,7 +524,7 @@ def test_guessing_passwords_is_limited():
         assert _by_password(f"wrong{n}") is None
     with pytest.raises(LoginFailed) as failed:
         _by_password()
-    assert failed.value.reason == "rate_limited"
+    assert failed.value.reason == "too_many_tries"
 
 
 # ── signing in ───────────────────────────────────────────────────────────────

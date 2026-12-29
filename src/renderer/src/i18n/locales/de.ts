@@ -142,6 +142,8 @@ export default {
       server_error: 'Auf dem Server ist ein Fehler aufgetreten. Sein Log verrät mehr.',
       rate_limited:
         'Der Server bekommt gerade zu viele Anfragen. Warte einen Moment und versuch es dann noch einmal.',
+      too_many_tries:
+        'Hier kam zu oft ein falsches Passwort an, deshalb wird gerade keines mehr geprüft. Deines kann trotzdem stimmen. Versuch es in fünf Minuten noch einmal.',
       incompatible: 'Diese Serverversion ist nicht mit Beacon kompatibel.',
       auth_unsupported:
         'Der Server unterstützt die Anmeldeart von Beacon für dieses Konto nicht (zum Beispiel ein LDAP-Konto bei Navidrome).',

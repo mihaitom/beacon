@@ -28,7 +28,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from core import accounts
 from core.accounts import normalize_server_url
 from core.party import RateLimiter
-from media.login_errors import REASON_RATE_LIMITED, LoginFailed
+from media.login_errors import REASON_TOO_MANY_TRIES, LoginFailed
 
 _NONCE_BYTES = 12
 # 32 MB and well under a tenth of a second, on the parameters' usual scale.
@@ -96,7 +96,7 @@ def open_with_password(
     if not entries or not password:
         return None
     if _limiter.exceeded(account, _MAX_WRONG_PASSWORDS, _WRONG_PASSWORD_WINDOW):
-        raise LoginFailed(REASON_RATE_LIMITED, "too many wrong passwords")
+        raise LoginFailed(REASON_TOO_MANY_TRIES, "too many wrong passwords")
     server = _server(server_type, server_url)
     for entry in reversed(entries):
         key = _entry_key(entry, password)

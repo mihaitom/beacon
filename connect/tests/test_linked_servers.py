@@ -492,6 +492,30 @@ def test_an_expired_login_never_looks_like_beacons_own(browser, key, other_serve
     assert _state(browser) == "sign_in"
 
 
+def _too_many_tries(path):
+    message = "too many wrong passwords - try again in a few minutes"
+    return FakeNavidrome._envelope(status="failed", error={"code": 40, "message": message})
+
+
+@pytest.mark.parametrize("how", ["getSong", "stream", "check"])
+def test_a_server_checking_no_login_does_not_ask_for_a_new_one(browser, key, other_server, how):
+    def ask():
+        if how == "check":
+            browser.get("/linked-servers", params={"check": True})
+        else:
+            _rest(browser, how, id=f"srv:{key}:42")
+
+    other_server.answer = _too_many_tries
+    ask()
+    assert _state(browser) == "unreachable"
+    # A login that is wrong brings this about itself, and stays the reason.
+    other_server.answer = lambda path: Response(status_code=401)
+    ask()
+    other_server.answer = _too_many_tries
+    ask()
+    assert _state(browser) == "sign_in"
+
+
 def test_a_server_that_comes_back_is_fine_again(browser, key, other_server):
     other_server.answer = lambda path: Response(status_code=500)
     assert _rest(browser, "getPlaylists", server=key).status_code == 502
