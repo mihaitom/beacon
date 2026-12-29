@@ -1,3 +1,4 @@
+import type { Strokes } from './lyricDrawings'
 import type { MilkdropVisualizer } from 'butterchurn'
 import type { BeatNow } from './beatSignal'
 
@@ -22,7 +23,16 @@ export interface LyricNow {
   text: string
   /** The next line, and the seconds until it is sung, from this one to it
    * and from it to the one after; absent where none follows. */
-  next?: { text: string; in: number; after: number; lasts?: number }
+  next?: {
+    text: string
+    in: number
+    after: number
+    lasts?: number
+    drawings?: ReadonlySet<Strokes>
+  }
+  /** What to draw beside its words (lyricDrawings.ts); absent for whatever
+   * there is a drawing for. */
+  drawings?: ReadonlySet<Strokes>
   /** Seconds since it began. */
   into?: number
   /** Whether it belongs to the chorus (lyricChorus.ts). */

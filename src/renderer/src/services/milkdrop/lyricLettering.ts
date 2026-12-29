@@ -3,7 +3,7 @@ import '@fontsource/rock-salt/latin-400.css'
 import '@fontsource/covered-by-your-grace/latin-400.css'
 import '@fontsource/covered-by-your-grace/latin-ext-400.css'
 import '@fontsource/nothing-you-could-do/latin-400.css'
-import { drawingFor } from './lyricDrawings'
+import { drawingFor, type Strokes } from './lyricDrawings'
 import { appFace } from './lyricLayer'
 import { wordTimes, wordsOf } from './lyricWords'
 
@@ -104,6 +104,9 @@ interface Placed extends Word {
   font: string
   size: number
   width: number
+  /** How far its ink reaches over and under the line it stands on. */
+  up: number
+  down: number
   x: number
   y: number
   turn: number
@@ -146,24 +149,32 @@ function place(
   const em = width * 0.058
   for (let scale = MOST_SCALE; ; scale *= 0.92) {
     const gap = em * scale * 0.32
-    const rows: { words: (Placed & { lift: number })[]; width: number; tall: number }[] = []
+    const rows: { words: Placed[]; width: number; up: number; down: number }[] = []
     for (const { family, lift, ...word } of chosen) {
       const size = word.size * em * scale
       const font = `${size}px ${family}`
       context.font = font
-      const wide = context.measureText(word.text).width
-      const placed = { ...word, font, size, width: wide, x: 0, y: 0, lift }
+      // Measured: the pens differ a lot in how tall they write.
+      const ink = context.measureText(word.text)
+      const wide = ink.width
+      const y = lift * size * 0.5
+      const up = ink.actualBoundingBoxAscent
+      const down = Math.max(0, ink.actualBoundingBoxDescent)
+      const placed = { ...word, font, size, width: wide, up, down, x: 0, y }
       const row = rows[rows.length - 1]
       if (row && !word.fresh && row.width + gap + wide <= width * 0.78) {
         placed.x = row.width + gap
         row.width = placed.x + wide
-        row.tall = Math.max(row.tall, size)
+        row.up = Math.max(row.up, up - y)
+        row.down = Math.max(row.down, down + y)
         row.words.push(placed)
       } else {
-        rows.push({ words: [placed], width: wide, tall: size })
+        rows.push({ words: [placed], width: wide, up: up - y, down: down + y })
       }
     }
-    const tall = rows.reduce((sum, row) => sum + row.tall * 1.05, 0)
+    // A tail may reach into the next row, between its letters.
+    const heightOf = (row: { up: number; down: number }) => row.up + row.down * 0.6 + gap * 0.4
+    const tall = rows.reduce((sum, row) => sum + heightOf(row), 0)
     const fits =
       rows.length <= MOST_ROWS &&
       tall <= height * 0.56 &&
@@ -174,13 +185,9 @@ function place(
     return rows.flatMap((row, i) => {
       const room = Math.min(width * 0.12, width * 0.9 - row.width)
       const left = (width - row.width) / 2 + shifts[i]! * Math.max(0, room)
-      const base = top + row.tall * 0.8
-      top += row.tall * 1.05
-      return row.words.map(({ lift, ...word }) => ({
-        ...word,
-        x: left + word.x,
-        y: base + lift * word.size * 0.5,
-      }))
+      const base = top + row.up
+      top += heightOf(row)
+      return row.words.map((word) => ({ ...word, x: left + word.x, y: base + word.y }))
     })
   }
 }
@@ -245,7 +252,7 @@ function underlineMark(word: Placed, start: number, random: () => number): Mark 
 const PIECES = 70
 
 /** An SVG path's strokes as points, evenly apart. */
-function pointsOf(strokes: string[]): { x: number; y: number; along: number }[][] {
+function pointsOf(strokes: Strokes): { x: number; y: number; along: number }[][] {
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
   // One line for each time the pen comes down.
   const lines = strokes.flatMap((stroke) =>
@@ -265,7 +272,7 @@ function pointsOf(strokes: string[]): { x: number; y: number; along: number }[][
 }
 
 function drawingMark(
-  strokes: string[],
+  strokes: Strokes,
   spot: { x: number; y: number; size: number },
   start: number,
   random: () => number,
@@ -298,20 +305,22 @@ function drawingMark(
   }
 }
 
+type Spread = Pick<Placed, 'x' | 'y' | 'width' | 'up' | 'down' | 'size'>
+
 /** Room for a drawing beside the words, near the one it belongs to; null
  * where they take up everything. */
 export function roomBeside(
-  word: { x: number; y: number; width: number; size: number },
-  words: { x: number; y: number; width: number; size: number }[],
+  word: Spread,
+  words: Spread[],
   taken: { x: number; y: number; size: number }[],
   sheet: { width: number; height: number },
 ): { x: number; y: number; size: number } | null {
   const margin = sheet.width * 0.05
-  const boxes = words.map(({ x, y, width, size }) => ({
+  const boxes = words.map(({ x, y, width, up, down, size }) => ({
     left: x - size * 0.1,
     right: x + width + size * 0.1,
-    top: y - size * 0.85,
-    bottom: y + size * 0.3,
+    top: y - up - size * 0.1,
+    bottom: y + down + size * 0.1,
   }))
   const row = boxes.filter((_, i) => Math.abs(words[i]!.y - word.y) < word.size * 0.4)
   const middle = word.x + word.width / 2
@@ -359,6 +368,8 @@ export interface Line {
   title?: string
   /** For the title itself: the artist, small beneath it. */
   by?: string
+  /** What to draw; whatever there is a drawing for if absent. */
+  drawings?: ReadonlySet<Strokes>
 }
 
 // With room for the drawings, or an underline.
@@ -377,7 +388,7 @@ export function titleWords(title: string, artist: string, random?: () => number)
 
 function marksOf(
   context: CanvasRenderingContext2D,
-  { text, after = 6, beats, title, by }: Line,
+  { text, after = 6, beats, title, by, drawings }: Line,
   size: { width: number; height: number },
   random: () => number,
 ): Mark[] {
@@ -392,11 +403,12 @@ function marksOf(
   const placed = place(context, words, size, random)
   const marks = placed.map((word, i) => wordMark(word, times[i]!.start, times[i]!.takes))
 
-  const drawn = new Set<string[]>()
+  const drawn = new Set<Strokes>()
   const taken: { x: number; y: number; size: number }[] = []
   words.forEach((word, i) => {
     const drawing = drawingFor(word.text)
-    if (!drawing || drawn.has(drawing) || drawn.size >= MOST_DRAWINGS) return
+    if (!drawing || drawings?.has(drawing) === false) return
+    if (drawn.has(drawing) || drawn.size >= MOST_DRAWINGS) return
     const spot = roomBeside(placed[i]!, placed, taken, size)
     if (!spot) return
     drawn.add(drawing)
