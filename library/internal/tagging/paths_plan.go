@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -57,65 +56,151 @@ func albumFolder(song string) string {
 	return strings.ToLower(dirs[len(dirs)-1])
 }
 
-// shutOut are the albums, by id, that would share a folder with another one
-// where the pattern has a folder for each: two editions it cannot tell
-// apart. The folder goes to the album that has most songs there already,
-// then to one that was asked for, then to the larger one.
-func shutOut(pattern naming.Pattern, songs, all []store.NamedSong) map[string]bool {
+// allotted says which album gets which folder.
+type allotted struct {
+	pattern naming.Pattern
+	// shut are the albums, by id, that would share a folder with another one
+	// the pattern cannot tell them from.
+	shut map[string]bool
+	// added is what an album has behind the name of its folder.
+	added map[string]string
+}
+
+// kinds are the types that tell two releases of one name apart, as they are
+// added to a folder.
+var kinds = map[string]string{"album": " [Album]", "single": " [Single]", "ep": " [EP]", "broadcast": " [Broadcast]"}
+
+// claim is an album and the folders it wants, in lower case.
+type claim struct {
+	id, group, kind string
+	songs           []store.NamedSong
+	wants           map[string]bool
+	asked           bool
+	there           int
+}
+
+// foldersFor shares out the folders where the pattern has one for each album.
+// One goes to the album that has most songs there already, then to one that
+// was asked for, then to the larger one. Another release of the same name, a
+// single beside its album, gets its type added; another edition of the same
+// one is shut out, as its type would not tell them apart.
+func foldersFor(pattern naming.Pattern, songs, all []store.NamedSong) allotted {
+	f := allotted{pattern: pattern, shut: map[string]bool{}, added: map[string]string{}}
 	if !pattern.InFolder(naming.Album) {
-		return nil
+		return f
 	}
 	asked := map[string]bool{}
 	for _, s := range songs {
 		asked[s.AlbumID] = true
 	}
-	type album struct {
-		id           string
-		folders      map[string]bool
-		there, songs int
-	}
-	byID := map[string]*album{}
-	var albums []*album
+	byID := map[string]*claim{}
+	var claims []*claim
 	for _, s := range all {
 		to, missing := pattern.Path(ValuesOf(s))
 		if s.AlbumID == "" || s.Album == "" || len(missing) > 0 {
 			continue
 		}
-		a := byID[s.AlbumID]
-		if a == nil {
-			a = &album{id: s.AlbumID, folders: map[string]bool{}}
-			byID[s.AlbumID] = a
-			albums = append(albums, a)
+		c := byID[s.AlbumID]
+		if c == nil {
+			c = &claim{id: s.AlbumID, asked: asked[s.AlbumID], wants: map[string]bool{}}
+			byID[s.AlbumID] = c
+			claims = append(claims, c)
 		}
+		c.group, c.kind = cmp.Or(c.group, s.ReleaseGroup), cmp.Or(c.kind, strings.ToLower(s.ReleaseType))
+		c.songs = append(c.songs, s)
 		folder := albumFolder(to)
-		a.folders[folder] = true
-		a.songs++
+		c.wants[folder] = true
 		if albumFolder(s.Path) == folder {
-			a.there++
+			c.there++
 		}
 	}
-	slices.SortStableFunc(albums, func(a, b *album) int {
+	inTurn(claims)
+	taken := map[string]*claim{}
+	var late []*claim
+	for _, c := range claims {
+		if !take(taken, c) {
+			late = append(late, c)
+		}
+	}
+	// Only now, as an album may have such a name of its own.
+	var named []*claim
+	for _, c := range late {
+		if !c.toldApart(taken) {
+			f.shut[c.id] = true
+			continue
+		}
+		f.added[c.id] = kinds[c.kind]
+		c.wants, c.there = map[string]bool{}, 0
+		for _, s := range c.songs {
+			to, _ := f.path(s)
+			folder := albumFolder(to)
+			c.wants[folder] = true
+			if albumFolder(s.Path) == folder {
+				c.there++
+			}
+		}
+		named = append(named, c)
+	}
+	inTurn(named)
+	for _, c := range named {
+		if !take(taken, c) {
+			f.shut[c.id] = true
+			delete(f.added, c.id)
+		}
+	}
+	return f
+}
+
+func inTurn(claims []*claim) {
+	slices.SortStableFunc(claims, func(a, b *claim) int {
 		first := 0
-		if asked[a.id] != asked[b.id] {
+		if a.asked != b.asked {
 			first = 1
-			if asked[a.id] {
+			if a.asked {
 				first = -1
 			}
 		}
-		return cmp.Or(cmp.Compare(b.there, a.there), first, cmp.Compare(b.songs, a.songs))
+		return cmp.Or(cmp.Compare(b.there, a.there), first, cmp.Compare(len(b.songs), len(a.songs)))
 	})
-	taken, out := map[string]bool{}, map[string]bool{}
-	for _, a := range albums {
-		for f := range a.folders {
-			if taken[f] {
-				out[a.id] = true
-			}
-		}
-		if !out[a.id] {
-			maps.Copy(taken, a.folders)
+}
+
+// take gives an album its folders, all or none.
+func take(taken map[string]*claim, c *claim) bool {
+	for folder := range c.wants {
+		if taken[folder] != nil {
+			return false
 		}
 	}
-	return out
+	for folder := range c.wants {
+		taken[folder] = c
+	}
+	return true
+}
+
+// toldApart: whoever has its folders is surely another release, of another
+// type.
+func (c *claim) toldApart(taken map[string]*claim) bool {
+	if kinds[c.kind] == "" || c.group == "" {
+		return false
+	}
+	for folder := range c.wants {
+		if by := taken[folder]; by != nil && (by.group == "" || by.group == c.group || by.kind == "" || by.kind == c.kind) {
+			return false
+		}
+	}
+	return true
+}
+
+// path is where a song belongs, as Pattern.Path gives it.
+func (f allotted) path(s store.NamedSong) (string, []string) {
+	to, missing := f.pattern.Path(ValuesOf(s))
+	added := f.added[s.AlbumID]
+	if added == "" || len(missing) > 0 {
+		return to, missing
+	}
+	dirs := scanner.AlbumFolders(path.Dir(to))
+	folder := dirs[len(dirs)-1]
+	return folder + added + strings.TrimPrefix(to, folder), nil
 }
 
 // wish is a song and the place the pattern has for it.
@@ -172,20 +257,20 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 		return PathPlan{}, err
 	}
 	var right, fits []string
-	out := shutOut(pattern, songs, all)
-	folders := map[string]bool{}
+	share := foldersFor(pattern, songs, all)
+	touched := map[string]bool{}
 	for _, s := range songs {
-		if to, missing := pattern.Path(ValuesOf(s)); len(missing) == 0 && to+path.Ext(s.Path) != s.Path {
-			folders[path.Dir(s.Path)], folders[path.Dir(to)] = true, true
+		if to, missing := share.path(s); len(missing) == 0 && to+path.Ext(s.Path) != s.Path {
+			touched[path.Dir(s.Path)], touched[path.Dir(to)] = true, true
 		}
 	}
-	p.tree.read(ctx, folders)
+	p.tree.read(ctx, touched)
 	var waiting []wish
 	for _, s := range songs {
 		if err := ctx.Err(); err != nil {
 			return PathPlan{}, err
 		}
-		to, missing := pattern.Path(ValuesOf(s))
+		to, missing := share.path(s)
 		if len(missing) > 0 {
 			p.stay(s.Path, StaysMissing, missing[0])
 			continue
@@ -203,7 +288,7 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 			p.stay(s.Path, StaysGone, "")
 		case !e.regular:
 			p.stay(s.Path, StaysLink, "")
-		case out[s.AlbumID] && albumFolder(s.Path) != albumFolder(to):
+		case share.shut[s.AlbumID] && albumFolder(s.Path) != albumFolder(to):
 			p.stay(s.Path, StaysAlbum, path.Dir(to))
 		case p.tree.device(path.Dir(s.Path)) != p.tree.device(path.Dir(to)):
 			p.stay(s.Path, StaysDisk, "")

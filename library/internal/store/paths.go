@@ -23,6 +23,7 @@ type NamedSong struct {
 	GroupedArtist       string // the album's, as Beacon shows it
 	MainArtist          string // the first of those, tags.MainArtist
 	AlbumID             string
+	ReleaseGroup        string // at MusicBrainz
 	Bitrate             int
 	Size                int64
 	// Untitled: the file has no title, Title is made from its name.
@@ -32,7 +33,7 @@ type NamedSong struct {
 const namedSong = `SELECT s.id, s.path, s.title, s.artist, s.album_artist, s.album, s.album_version, s.compilation,
 		coalesce(a.year, s.year), coalesce(a.original_year, s.original_year), s.disc, s.track,
 		coalesce(a.genre, ''), coalesce(json_extract(s.release_types, '$[0]'), ''), s.suffix, coalesce(a.album_artist, ''), s.untitled,
-		coalesce(s.album_id, ''), s.bitrate, s.size
+		coalesce(s.album_id, ''), lower(s.mbz_release_group_id), s.bitrate, s.size
 	FROM song s LEFT JOIN album a ON a.id = s.album_id
 	WHERE s.missing = 0 AND s.library_id = ?1`
 
@@ -47,7 +48,7 @@ func (s *Store) namedSongs(ctx context.Context, query string, args ...any) ([]Na
 		var n NamedSong
 		if err := rows.Scan(&n.ID, &n.Path, &n.Title, &n.Artist, &n.AlbumArtist, &n.Album, &n.Version, &n.Compilation,
 			&n.Year, &n.OriginalYear, &n.Disc, &n.Track, &n.Genre, &n.ReleaseType, &n.Suffix, &n.GroupedArtist, &n.Untitled,
-			&n.AlbumID, &n.Bitrate, &n.Size); err != nil {
+			&n.AlbumID, &n.ReleaseGroup, &n.Bitrate, &n.Size); err != nil {
 			return nil, err
 		}
 		out = append(out, n)

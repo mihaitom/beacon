@@ -367,6 +367,11 @@ with that.
   left behind in the history and moves it after its music.
 - Two albums that Beacon tells apart never share a folder the pattern makes
   for an album: the one with songs there already gets it, the other stays.
+- Another release of the same name, a single beside its album, gets its type
+  behind the folder's name: `Survivor (2001) [Single]`. Only where the folder is
+  taken, and whoever has it keeps the plain name, so an album beside a single
+  that came first is the one with `[Album]`. Release group and type both have to
+  differ; two editions of one album stay apart as before (2026-12-29).
 - Of copies with the same path the one the duplicates would keep gets it. A
   resolved duplicate's entry moves into the trash folder with its file, so
   that its old path is free.

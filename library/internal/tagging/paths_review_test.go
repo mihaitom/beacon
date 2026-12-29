@@ -3,12 +3,14 @@ package tagging
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -266,6 +268,84 @@ func TestTwoEditionsAreNotMixed(t *testing.T) {
 	e.ok(err)
 	if len(p.Moves) != 0 || len(p.Stays) != 2 {
 		t.Errorf("%+v", p)
+	}
+}
+
+// release writes an album called "Al" of so many songs into dir.
+func (e *env) release(dir, id, group, kind string, songs int) {
+	for i := 1; i <= songs; i++ {
+		e.tagged(fmt.Sprintf("%s/%d.mp3", dir, i), fmt.Sprintf("%s %d", dir, i), i, map[string]string{
+			"MUSICBRAINZ_ALBUMID":        strings.Repeat(id, 8) + "-1111-4111-8111-111111111111",
+			"MUSICBRAINZ_RELEASEGROUPID": group, "RELEASETYPE": kind,
+		})
+	}
+}
+
+func TestASingleGetsAFolderBesideItsAlbum(t *testing.T) {
+	e := named(t, "{artist}/{album}/[CD {disc}/]{track}")
+	e.release("lp", "1", "g1", "Album", 3)
+	e.release("cd", "2", "g2", "Single", 1)
+	e.file("cd/cover.jpg")
+	e.scan()
+	if p := e.plan(); len(p.Stays) != 0 {
+		t.Fatalf("%+v", p.Stays)
+	}
+	e.rename()
+	want := []string{"X/Al/01.mp3", "X/Al/02.mp3", "X/Al/03.mp3", "X/Al [Single]/01.mp3", "X/Al [Single]/cover.jpg"}
+	e.isDisk(want...)
+	// It stays so, also when only one of them is asked for.
+	for path, id := range e.ids() {
+		var album string
+		e.ok(e.store.DB().QueryRow(`SELECT album_id FROM song WHERE id = ?`, id).Scan(&album))
+		p, err := e.job.PreviewPaths(e.ctx, Naming{Albums: []string{album}})
+		e.ok(err)
+		if len(p.Moves)+len(p.Stays) != 0 {
+			t.Errorf("%s: %+v", path, p)
+		}
+	}
+}
+
+func TestTheOneInTheFolderKeepsItsName(t *testing.T) {
+	e := named(t, "{artist}/{album}/{track}")
+	e.release("lp", "1", "g1", "Album", 3)
+	e.release("X/Al", "2", "g2", "Single", 1)
+	e.scan()
+	e.rename()
+	e.isDisk("X/Al/01.mp3", "X/Al [Album]/01.mp3", "X/Al [Album]/02.mp3", "X/Al [Album]/03.mp3")
+}
+
+func TestATypeIsOnlyAddedWhereItTellsThemApart(t *testing.T) {
+	for name, other := range map[string][2]string{
+		"another edition":     {"g1", "Single"},
+		"of the same type":    {"g2", "Album"},
+		"of no known type":    {"g2", ""},
+		"of no known release": {"", "Single"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := named(t, "{artist}/{album}/{track}")
+			e.release("lp", "1", "g1", "Album", 3)
+			e.release("cd", "2", other[0], other[1], 1)
+			e.scan()
+			if p := e.plan(); !slices.Equal(p.Stays, []Stays{{"cd/1.mp3", StaysAlbum, "X/Al"}}) || len(p.Moves) != 3 {
+				t.Errorf("%+v", p)
+			}
+		})
+	}
+}
+
+// Two editions of the single: the one in the folder keeps that too.
+func TestOnlyOneEditionGetsTheFolderWithTheType(t *testing.T) {
+	e := named(t, "{artist}/{album}/{track}")
+	e.release("lp", "1", "g1", "Album", 4)
+	e.release("X/Al [Single]", "2", "g2", "Single", 1)
+	e.release("cd", "3", "g2", "Single", 2)
+	e.scan()
+	p := e.plan()
+	if len(p.Stays) != 2 || p.Stays[0].Path != "cd/1.mp3" || p.Stays[0].Reason != StaysAlbum {
+		t.Errorf("%+v", p.Stays)
+	}
+	if !slices.ContainsFunc(p.Moves, func(m FileMove) bool { return m.To == "X/Al [Single]/01.mp3" }) {
+		t.Errorf("%+v", p.Moves)
 	}
 }
 
