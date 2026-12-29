@@ -38,6 +38,7 @@
       <v-btn
         v-if="hasPlayable"
         :icon="lyricsIcon"
+        :class="{ 'now-playing__toolbar-hinted': source.ui.lyricsHinted }"
         :color="source.ui.lyricsOpen || lyricsInPicture ? 'primary' : undefined"
         variant="text"
         density="comfortable"
@@ -258,6 +259,18 @@ export default {
 </script>
 
 <style scoped>
+/* Runs once for the hint; the class staying on after it shows nothing. */
+.now-playing__toolbar-hinted {
+  animation: toolbar-hint 1.2s ease-in-out 3;
+}
+
+@keyframes toolbar-hint {
+  50% {
+    color: rgb(var(--v-theme-primary));
+    box-shadow: 0 0 14px 3px rgba(var(--v-theme-primary), 0.7);
+  }
+}
+
 .now-playing__toolbar {
   position: absolute;
   top: 24px;

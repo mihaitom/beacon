@@ -1786,6 +1786,8 @@ export default {
     prefer: '{name} automatisch wählen',
     uploaded: 'Hochgeladen',
     demanding: 'Fordert die Grafikkarte',
+    bestWithLyrics: 'Am besten mit Songtext',
+    lyricsHint: 'Schalte den Songtext ein',
     delete: 'Preset löschen',
     noMatch: 'Kein Preset passt.',
     upload: 'Presets hochladen',

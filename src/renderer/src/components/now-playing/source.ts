@@ -117,6 +117,8 @@ export interface NowPlayingMilkdrop {
   /** The song's title while it is time to show it, for a preset that letters
    * words (services/milkdrop/lyricTitle.ts). */
   title: () => LyricNow | null
+  /** Whether to hint that the song's lyrics can be put into the picture. */
+  hintAtLyrics: () => boolean
 }
 
 /** What a given host allows the presentation to do. The app turns everything
@@ -156,6 +158,8 @@ export interface NowPlayingUi {
   /** What the lyrics button steps through; null where it only opens and
    * closes the panel. */
   lyricsPlace: LyricsPlace | null
+  /** Milkdrop is pointing at the lyrics button. */
+  lyricsHinted: boolean
   showVisualizer: boolean
   artworkHidden: boolean
 }
@@ -256,6 +260,7 @@ export interface NowPlayingSource {
   loadOlderTitles(): void
   /** The lyrics button: to the next place, or the panel open or closed. */
   switchLyrics(): void
+  milkdropLyricsHint(): void
   toggleVisualizer(): void
   toggleArtwork(): void
   cycleBackground(): void

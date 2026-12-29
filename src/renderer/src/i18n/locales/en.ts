@@ -1738,6 +1738,8 @@ export default {
     prefer: 'Pick {name} automatically',
     uploaded: 'Uploaded',
     demanding: 'Hard on the graphics card',
+    bestWithLyrics: 'Best with lyrics',
+    lyricsHint: 'Turn on the lyrics',
     delete: 'Delete preset',
     noMatch: 'No preset matches.',
     upload: 'Upload presets',

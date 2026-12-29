@@ -62,9 +62,18 @@
           </span>
         </button>
         <span
+          v-if="entry.lyrics"
+          role="img"
+          class="milkdrop-picker__mark"
+          :title="$t('milkdrop.bestWithLyrics')"
+          :aria-label="$t('milkdrop.bestWithLyrics')"
+        >
+          <v-icon icon="mdi-script-text-play-outline" size="small" />
+        </span>
+        <span
           v-if="entry.demanding"
           role="img"
-          class="milkdrop-picker__demanding"
+          class="milkdrop-picker__mark"
           :title="$t('milkdrop.demanding')"
           :aria-label="$t('milkdrop.demanding')"
         >
@@ -251,7 +260,7 @@ export default {
   border-radius: 6px;
 }
 
-.milkdrop-picker__demanding {
+.milkdrop-picker__mark {
   display: inline-flex;
   flex: none;
   padding: 0 8px;

@@ -1764,6 +1764,8 @@ export default {
     prefer: 'Scegli {name} automaticamente',
     uploaded: 'Caricato',
     demanding: 'Impegnativo per la scheda grafica',
+    bestWithLyrics: 'Ideale con il testo',
+    lyricsHint: 'Attiva il testo',
     delete: 'Elimina preset',
     noMatch: 'Nessun preset corrisponde.',
     upload: 'Carica preset',

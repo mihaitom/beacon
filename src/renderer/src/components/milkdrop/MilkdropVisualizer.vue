@@ -74,7 +74,7 @@ import { PictureWatch, type Area } from '@/services/milkdrop/lyricPlace'
 import { nextStep } from '@/services/milkdrop/pacing'
 import { renderSize } from '@/services/milkdrop/renderSize'
 import { RenderScale } from '@/services/milkdrop/resolution'
-import { isDemandingPreset, loadPresetFile } from '@/services/milkdrop/presets'
+import { isDemandingPreset, isMadeForLyrics, loadPresetFile } from '@/services/milkdrop/presets'
 import { compilePresetShaders } from '@/services/milkdrop/shaderCompile'
 import { showBeat, type BeatNow } from '@/services/milkdrop/beatSignal'
 import { BeatSource } from '@/services/milkdrop/liveBeats'
@@ -217,6 +217,12 @@ export default {
       default: null,
     },
     /** The line being sung, read every frame; null for none. */
+    /** Whether to say, under a preset made for them, that the lyrics can be
+     * switched on. */
+    hintAtLyrics: {
+      type: Function as PropType<(() => boolean) | null>,
+      default: null,
+    },
     /** The song's title when there is nothing sung to letter; asked every
      * frame too. */
     songTitle: {
@@ -229,6 +235,8 @@ export default {
     },
   },
   emits: {
+    /** The hint to switch the lyrics on is up. */
+    'lyrics-hint': () => true,
     /** `key` is more than this device can draw; it is remembered as such
      * here, and another preset should take its place. */
     'too-heavy': (key: string) => typeof key === 'string',
@@ -702,6 +710,10 @@ export default {
       if (this.rt.labelIsName) this.rt.pendingCaption = caption
       else this.showLabel(caption, false)
     },
+    wantsLyrics(): boolean {
+      const key = this.rt.presetKey
+      return key !== null && isMadeForLyrics(key) && this.hintAtLyrics?.() === true
+    },
     showLabel(caption: MilkdropCaption, isName: boolean): void {
       this.labelText = caption.text
       this.labelVisible = true
@@ -712,6 +724,11 @@ export default {
         this.rt.pendingCaption = null
         if (pending) {
           this.showLabel(pending, false)
+          return
+        }
+        if (this.rt.labelIsName && this.wantsLyrics()) {
+          this.showLabel({ text: i18n.global.t('milkdrop.lyricsHint') }, false)
+          this.$emit('lyrics-hint')
           return
         }
         this.labelVisible = false

@@ -35,6 +35,8 @@
           :beat="source.milkdrop.beat"
           :lyric="source.milkdrop.lyric"
           :song-title="source.milkdrop.title"
+          :hint-at-lyrics="source.milkdrop.hintAtLyrics"
+          @lyrics-hint="source.milkdropLyricsHint"
           @too-heavy="source.milkdropTooHeavy"
         />
       </now-playing-backdrop>

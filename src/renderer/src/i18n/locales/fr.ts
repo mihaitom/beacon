@@ -1774,6 +1774,8 @@ export default {
     prefer: 'Choisir {name} automatiquement',
     uploaded: 'Importé',
     demanding: 'Exigeant pour la carte graphique',
+    bestWithLyrics: 'Idéal avec les paroles',
+    lyricsHint: 'Activez les paroles',
     delete: 'Supprimer le preset',
     noMatch: 'Aucun preset ne correspond.',
     upload: 'Importer des presets',

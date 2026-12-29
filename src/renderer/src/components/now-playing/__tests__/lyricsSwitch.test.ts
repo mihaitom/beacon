@@ -5,7 +5,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useLyricsStore } from '@/stores/lyrics'
 import { useMilkdropStore } from '@/stores/milkdrop'
 import type { Song } from '@/types/library'
-import { lyricsPlace, moveLyricsIntoPicture, switchLyrics } from '../hostSource'
+import { rememberLyricsHint } from '@/services/milkdrop/lyricsHint'
+import { hintAtLyrics, lyricsPlace, moveLyricsIntoPicture, switchLyrics } from '../hostSource'
 
 vi.mock('@/services/connect/accountSettings', () => ({
   pushAccountSettings: vi.fn().mockResolvedValue(undefined),
@@ -83,5 +84,20 @@ describe('the lyrics button', () => {
     api.showLyrics = true
     moveLyricsIntoPicture(api)
     expect(lyricsPlace(api)).toBe('panel')
+  })
+
+  it('is hinted at a single time, and only where pressing it would help', () => {
+    const { api, press } = player()
+    expect(hintAtLyrics(api)).toBe(true)
+    expect(hintAtLyrics(player({ milkdropActive: false }).api)).toBe(false)
+    useLyricsStore().synced = false
+    expect(hintAtLyrics(api)).toBe(false)
+    useLyricsStore().synced = true
+    press()
+    expect(hintAtLyrics(api)).toBe(false)
+    press()
+    expect(hintAtLyrics(api)).toBe(true)
+    rememberLyricsHint()
+    expect(hintAtLyrics(api)).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import { computed, defineAsyncComponent, markRaw, reactive } from 'vue'
+import { computed, defineAsyncComponent, markRaw, reactive, ref } from 'vue'
 import ArtistCredit from '@/components/library/ArtistCredit.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import RadioTitleLog from '@/components/radio/RadioTitleLog.vue'
@@ -19,6 +19,7 @@ import type { BeatNow } from '@/services/milkdrop/beatSignal'
 import { chorusLines } from '@/services/milkdrop/lyricChorus'
 import type { LyricNow } from '@/services/milkdrop/lyricLayer'
 import { titleLine } from '@/services/milkdrop/lyricTitle'
+import { lyricsHintSeen, rememberLyricsHint } from '@/services/milkdrop/lyricsHint'
 import { playbackClock } from '@/services/lights/stagePreview'
 import { activeLineIndex } from '@/services/lyrics/activeLine'
 import { FILE_SOURCE, useLyricsStore } from '@/stores/lyrics'
@@ -235,6 +236,15 @@ export function switchLyrics(api: LyricsSwitchApi): void {
   api.setLyricsOpen(picture ? place === 'picture' : !api.showLyrics)
 }
 
+/** Whether pressing the lyrics button would bring lyrics into the picture,
+ * and nobody was told so yet. */
+export function hintAtLyrics(api: Omit<LyricsSwitchApi, 'setLyricsOpen'>): boolean {
+  const lyrics = useLyricsStore()
+  const place = lyricsPlace(api)
+  const timed = lyrics.synced && lyrics.songId === api.currentSong?.id
+  return timed && place !== null && place !== 'picture' && !lyricsHintSeen()
+}
+
 /** For Milkdrop being switched on: lyrics open in the panel move into its
  * picture, where it can show them. */
 export function moveLyricsIntoPicture(
@@ -289,6 +299,7 @@ function hostRadio(api: HostNowPlayingApi): NowPlayingRadio | null {
  * reactive without the view having to copy anything. */
 export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
   const lyricClock = playbackClock()
+  const lyricsHinted = ref(false)
   return reactive({
     song: computed(() => toNowPlayingSong(api.currentSong)),
     radio: computed(() => hostRadio(api)),
@@ -331,6 +342,7 @@ export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
       beat: () => api.milkdropBeat(),
       lyric: () =>
         milkdropLyric(api, lyricClock(performance.now(), api.localPosition, api.isPlaying)),
+      hintAtLyrics: () => hintAtLyrics(api),
       title: () =>
         milkdropTitle(api, lyricClock(performance.now(), api.localPosition, api.isPlaying)),
     }),
@@ -370,13 +382,21 @@ export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
     ui: reactive({
       lyricsOpen: computed(() => api.showLyrics),
       lyricsPlace: computed(() => lyricsPlace(api)),
+      lyricsHinted,
       showVisualizer: computed(() => api.showVisualizer),
       artworkHidden: computed(() => api.artworkHidden),
     }),
     panels: computed(() => api.cornerPanels),
     searchTitles: (query: string) => api.searchTitleLog(query),
     loadOlderTitles: () => api.loadOlderTitles(),
-    switchLyrics: () => switchLyrics(api),
+    switchLyrics: () => {
+      lyricsHinted.value = false
+      switchLyrics(api)
+    },
+    milkdropLyricsHint: () => {
+      rememberLyricsHint()
+      lyricsHinted.value = true
+    },
     toggleVisualizer: () => api.toggleVisualizer(),
     toggleArtwork: () => api.toggleArtwork(),
     cycleBackground: () => api.cycleArtistBackground(),

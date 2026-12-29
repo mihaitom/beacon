@@ -492,6 +492,7 @@ export function useGuestNowPlayingSource(
       waveform: milkdropWaveform,
       beat: () => null,
       lyric: () => null,
+      hintAtLyrics: () => false,
       title: () => (song.value ? titleLine(song.value, store.position) : null),
       analyser: null,
     }),
@@ -528,12 +529,14 @@ export function useGuestNowPlayingSource(
     ui: reactive({
       lyricsOpen: computed(() => showLyrics.value),
       lyricsPlace: null,
+      lyricsHinted: false,
       showVisualizer: computed(() => showVisualizer.value),
       artworkHidden,
     }),
     panels,
     searchTitles: () => {},
     loadOlderTitles: () => {},
+    milkdropLyricsHint: () => {},
     switchLyrics: () => {
       showLyrics.value = !showLyrics.value
       persist('showLyrics', showLyrics.value)

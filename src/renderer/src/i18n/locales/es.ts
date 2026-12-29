@@ -1770,6 +1770,8 @@ export default {
     prefer: 'Elegir {name} automáticamente',
     uploaded: 'Subido',
     demanding: 'Exigente con la tarjeta gráfica',
+    bestWithLyrics: 'Mejor con letra',
+    lyricsHint: 'Activa la letra',
     delete: 'Eliminar preset',
     noMatch: 'Ningún preset coincide.',
     upload: 'Subir presets',

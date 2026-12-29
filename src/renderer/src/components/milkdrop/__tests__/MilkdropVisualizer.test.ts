@@ -26,6 +26,7 @@ const slowLoad = vi.hoisted(() => ({ release: () => {} }))
 
 vi.mock('@/services/milkdrop/presets', () => ({
   isDemandingPreset: (key: string) => key === 'builtin:demanding',
+  isMadeForLyrics: (key: string) => key === 'builtin:other',
   loadPresetFile: async (key: string) => {
     if (key === 'builtin:slow') {
       await new Promise<void>((resolve) => (slowLoad.release = resolve))
@@ -133,6 +134,24 @@ describe('MilkdropVisualizer captions', () => {
     expect(label(wrapper)).toBe('Mandelbrot set')
     await vi.advanceTimersByTimeAsync(LABEL_MS)
     expect(label(wrapper)).toBeNull()
+  })
+
+  it('hints at the lyrics after the name of a preset made for them, where asked to', async () => {
+    const hinted = async (preset: string, hintAtLyrics: () => boolean) => {
+      const wrapper = await mountPlaying(preset)
+      await wrapper.setProps({ hintAtLyrics })
+      await frames()
+      expect(wrapper.emitted('lyrics-hint')).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(LABEL_MS)
+      const shown = label(wrapper)
+      expect(wrapper.emitted('lyrics-hint') !== undefined).toBe(shown !== null)
+      await vi.advanceTimersByTimeAsync(LABEL_MS)
+      expect(label(wrapper)).toBeNull()
+      return shown !== null
+    }
+    expect(await hinted('builtin:other', () => true)).toBe(true)
+    expect(await hinted('builtin:other', () => false)).toBe(false)
+    expect(await hinted('builtin:beacon-fractal-zoom', () => true)).toBe(false)
   })
 
   it('shows a new caption as soon as the preset asks for it, once', async () => {
