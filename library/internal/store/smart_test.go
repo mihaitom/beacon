@@ -412,24 +412,14 @@ func TestSmartFieldsForRulesWrittenElsewhere(t *testing.T) {
 	}
 }
 
-// Missing songs are chosen only by rules that ask about them, wherever in
-// the rules; one deleted or set aside in Beacon is none of them.
-func TestOnlyRulesNamingMissingChooseMissingSongs(t *testing.T) {
+// A missing song is in no playlist, so it must not take a place under the
+// limit either, whatever the rules ask.
+func TestNoRulesChooseMissingSongs(t *testing.T) {
 	e := newSmartEnv(t)
-	for id, change := range map[string]string{"deleted": `deleted_at = 1`, "aside": `path = '` + DuplicatesFolder + `/a.flac'`} {
-		if _, err := e.st.db.Exec(`INSERT INTO song (id, library_id, path, missing, mtime, size, title, order_title, created_at, updated_at)
-			SELECT ?, id, ?, 1, 0, 1, 'x', 'x', 0, 0 FROM library`, id, id); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := e.st.db.Exec(`UPDATE song SET `+change+` WHERE id = ?`, id); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for rules, want := range map[string][]string{
-		`{"all": [{"is": {"missing": true}}]}`:  {"gone"},
+		`{"all": [{"is": {"missing": true}}]}`:  nil,
 		`{"all": [{"is": {"missing": false}}]}`: {"blue", "paranoid", "sowhat"},
-		`{"all": [{"is": {"genre": "Jazz"}}, {"any": [{"is": {"Missing": "true"}}, {"gt": {"bpm": 100}}]}]}`: {"gone", "sowhat"},
-		`{"all": [{"is": {"genre": "Jazz"}}], "sort": "missing"}`:                                            {"blue", "sowhat"},
+		`{"any": [{"is": {"missing": true}}, {"is": {"missing": false}}], "sort": "missing", "order": "desc", "limit": 3}`: {"blue", "paranoid", "sowhat"},
 	} {
 		got := e.songs(e.me, rules)
 		slices.Sort(got)

@@ -71,7 +71,7 @@ func TestTheFirstTranscodingProfileTheLibraryCanMeetIsTaken(t *testing.T) {
 		"skips hls, vorbis and mp4, takes opus": {
 			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("mp3", "mp3", "hls"), profile("ogg", "vorbis", "http"),
 				profile("mp4", "aac", "http"), profile("ogg", "opus", "http"), profile("mp3", "mp3", "http")}},
-			0, Decision{Format: Formats["opus"], Kbps: 128},
+			0, Decision{Format: Formats["opus"], Kbps: 128, Channels: 6},
 			Stream{Protocol: "http", Container: "ogg", Codec: "opus", Channels: 6, Bitrate: 128000, SampleRate: 48000}},
 		"the transcoding bit rate": {
 			ClientInfo{MaxTranscodingAudioBitrate: 96000, TranscodingProfiles: []TranscodingProfile{profile("mp3", "mp3", "http")}},
@@ -88,7 +88,7 @@ func TestTheFirstTranscodingProfileTheLibraryCanMeetIsTaken(t *testing.T) {
 		"opus stays at 48 kHz": {
 			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("opus", "opus", "http")},
 				CodecProfiles: []CodecProfile{limit("opus", "audioSamplerate", "LessThanEqual", false, "44100")}},
-			0, Decision{Format: Formats["opus"], Kbps: 128}, Stream{Codec: "opus", SampleRate: 48000}},
+			0, Decision{Format: Formats["opus"], Kbps: 128, Channels: 6}, Stream{Codec: "opus", SampleRate: 48000}},
 		"the profile's channels": {
 			ClientInfo{TranscodingProfiles: []TranscodingProfile{{Container: "aac", AudioCodec: "aac", Protocol: "http", MaxAudioChannels: 2}}},
 			0, Decision{Format: Formats["aac"], Kbps: 256, Channels: 2}, Stream{Container: "aac", Codec: "aac", Channels: 2}},
@@ -102,7 +102,7 @@ func TestTheFirstTranscodingProfileTheLibraryCanMeetIsTaken(t *testing.T) {
 			Stream{Codec: "mp3", Channels: 2, SampleRate: 48000}},
 		"no protocol and no codec: the container's": {
 			ClientInfo{TranscodingProfiles: []TranscodingProfile{{Container: "ogg"}}},
-			0, Decision{Format: Formats["opus"], Kbps: 128}, Stream{Codec: "opus", Container: "ogg"}},
+			0, Decision{Format: Formats["opus"], Kbps: 128, Channels: 6}, Stream{Codec: "opus", Container: "ogg"}},
 		"a required Equals is brought to": {
 			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("aac", "aac", "http")}, CodecProfiles: []CodecProfile{
 				limit("aac", "audioSamplerate", "Equals", true, "44100", "48000"), limit("aac", "audioChannels", "Equals", true, "2")}},
@@ -114,11 +114,11 @@ func TestTheFirstTranscodingProfileTheLibraryCanMeetIsTaken(t *testing.T) {
 			0, Decision{Format: Formats["opus"], Kbps: 128, Channels: 7}, Stream{Codec: "opus", Channels: 7}},
 		"a bit rate below 1 kbps is still a limit": {
 			ClientInfo{MaxTranscodingAudioBitrate: 400, TranscodingProfiles: []TranscodingProfile{profile("opus", "opus", "http")}},
-			0, Decision{Format: Formats["opus"], Kbps: 1}, Stream{Codec: "opus", Bitrate: 1000}},
+			0, Decision{Format: Formats["opus"], Kbps: 1, Channels: 6}, Stream{Codec: "opus", Bitrate: 1000}},
 		"a flac held to a bit rate is passed over": {
 			ClientInfo{TranscodingProfiles: []TranscodingProfile{profile("flac", "flac", "http"), profile("opus", "opus", "http")},
 				CodecProfiles: []CodecProfile{limit("flac", "audioBitrate", "LessThanEqual", true, "128000")}},
-			0, Decision{Format: Formats["opus"], Kbps: 128}, Stream{Codec: "opus"}},
+			0, Decision{Format: Formats["opus"], Kbps: 128, Channels: 6}, Stream{Codec: "opus"}},
 	} {
 		got := Choose(c.client, hiRes, c.app)
 		if got.Transcode == nil {

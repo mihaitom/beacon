@@ -202,7 +202,8 @@ func TestAnEstimatedLengthIsTheLengthSent(t *testing.T) {
 	}
 }
 
-// ffmpeg refuses 7.1 as AAC, and more than 7.1 as FLAC, before its first byte.
+// ffmpeg refuses 7.1 as AAC, more than 7.1 as FLAC and many a layout as Opus
+// before its first byte.
 func TestSurroundIsBroughtDownToWhatTheFormatTakes(t *testing.T) {
 	surround := func(root, name, layout string) {
 		file := filepath.Join(root, name)
@@ -216,6 +217,9 @@ func TestSurroundIsBroughtDownToWhatTheFormatTakes(t *testing.T) {
 		defaultMusic(t, root)
 		surround(root, "a.wav", "7.1")
 		surround(root, "b.wav", "7.1.4")
+		surround(root, "c.wav", "5.1(side)")
+		surround(root, "d.wav", "4.0")
+		surround(root, "e.wav", "2.1")
 	})
 	songs := map[string]string{}
 	rows, err := e.store.DB().Query(`SELECT path, id FROM song WHERE channels > 2`)
@@ -230,7 +234,7 @@ func TestSurroundIsBroughtDownToWhatTheFormatTakes(t *testing.T) {
 		}
 		songs[path] = id
 	}
-	if len(songs) != 2 {
+	if len(songs) != 5 {
 		t.Fatalf("songs with more than two channels: %v", songs)
 	}
 	channels := func(format string, body []byte) string {
@@ -241,7 +245,8 @@ func TestSurroundIsBroughtDownToWhatTheFormatTakes(t *testing.T) {
 		out, _ := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=channels", "-of", "csv=p=0", file).CombinedOutput()
 		return strings.TrimSpace(string(out))
 	}
-	for _, c := range []struct{ path, format, want string }{{"a.wav", "aac", "6"}, {"b.wav", "aac", "6"}, {"b.wav", "flac", "8"}} {
+	for _, c := range []struct{ path, format, want string }{{"a.wav", "aac", "6"}, {"b.wav", "aac", "6"}, {"b.wav", "flac", "8"},
+		{"a.wav", "opus", "8"}, {"b.wav", "opus", "8"}, {"c.wav", "opus", "6"}, {"d.wav", "opus", "4"}, {"e.wav", "opus", "3"}} {
 		id := songs[c.path]
 		_, body := e.get("stream", auth(owner, ownerPw, "id", id, "format", c.format))
 		if got := channels(c.format, body); got != c.want {

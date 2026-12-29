@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -273,14 +272,6 @@ func (c *Criteria) Playlists() []string {
 	}
 	walk(c.root)
 	return out
-}
-
-// NamesMissing reports whether a rule asks about missing: only then may
-// the songs be missing ones.
-func (c *Criteria) NamesMissing() bool {
-	var in func(n node) bool
-	in = func(n node) bool { return n.name == "missing" || slices.ContainsFunc(n.children, in) }
-	return in(c.root)
 }
 
 // Where is the condition on a song, run as Query describes. ownerID is

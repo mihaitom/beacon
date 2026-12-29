@@ -46,8 +46,9 @@ type field struct {
 
 // The orders Navidrome's song lists have (persistence/mediafile_repository.go),
 // by names folded and without their article. Unlike Navidrome's, they follow
-// sort tags where a file has them, as the library's own lists do. A song not
-// grouped yet has only its tags, whose accents SQL cannot fold.
+// sort tags where a file has them, but for the album artist's, as the
+// library's own lists do. A song not grouped yet has only its tags, whose
+// accents SQL cannot fold.
 var (
 	artistName = "COALESCE((SELECT a.order_name FROM song_artist sa JOIN artist a ON a.id = sa.artist_id" +
 		" WHERE sa.song_id = s.id ORDER BY sa.position LIMIT 1), " + withoutArticle("lower(s.artist)") + ")"
@@ -130,7 +131,7 @@ var fields = map[string]field{
 	"originaldate": {kind: date, expr: "s.original_date"},
 	"releasedate":  {kind: date, expr: "s.release_date"},
 
-	// Naming it lets the rules see missing songs (Criteria.NamesMissing).
+	// Taken so that the rules run; no playlist holds a missing song.
 	"missing":     {kind: boolean, expr: "(s.missing != 0)"},
 	"compilation": {kind: boolean, expr: "(s.compilation != 0)"},
 	"hascoverart": {kind: boolean, expr: "(COALESCE(al.cover_version, '') != '')"},

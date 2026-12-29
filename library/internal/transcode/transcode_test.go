@@ -57,13 +57,14 @@ func TestABitRateIsKeptWithinTheEncoders(t *testing.T) {
 	}
 }
 
+// Opus names its channels above stereo: it does not take every layout of them.
 func TestOnlyTooManyChannelsAreBroughtDown(t *testing.T) {
 	for _, c := range []struct {
 		format         string
 		channels, want int
 	}{
 		{"aac", 8, 6}, {"aac", 7, 6}, {"aac", 6, 0}, {"aac", 2, 0}, {"aac", 0, 0},
-		{"flac", 12, 8}, {"flac", 8, 0}, {"mp3", 6, 2}, {"mp3", 1, 0},
+		{"flac", 12, 8}, {"flac", 8, 0}, {"opus", 12, 8}, {"opus", 6, 6}, {"opus", 2, 0}, {"opus", 0, 0}, {"mp3", 6, 2}, {"mp3", 1, 0},
 	} {
 		if d := Decide(Request{Format: c.format, Suffix: "wav", Channels: c.channels}); d.Raw || d.Channels != c.want {
 			t.Errorf("%s from %d channels: %+v, want %d", c.format, c.channels, d, c.want)
@@ -73,7 +74,7 @@ func TestOnlyTooManyChannelsAreBroughtDown(t *testing.T) {
 
 func TestArgsSeekAndLimit(t *testing.T) {
 	got := Args("/m/a.flac", Decision{Format: Formats["opus"], Kbps: 96, Channels: 2, SampleRate: 44100}, 30)
-	for _, want := range [][]string{{"-ss", "30"}, {"-c:a", "libopus"}, {"-b:a", "96k"}, {"-f", "ogg"}, {"-ac", "2"}, {"-ar", "44100"}} {
+	for _, want := range [][]string{{"-ss", "30"}, {"-c:a", "libopus"}, {"-b:a", "96k"}, {"-f", "ogg"}, {"-af", "aformat=channel_layouts=stereo"}, {"-ar", "44100"}} {
 		if i := slices.Index(got, want[0]); i < 0 || got[i+1] != want[1] {
 			t.Errorf("%v lacks %v", got, want)
 		}

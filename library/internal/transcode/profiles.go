@@ -281,10 +281,7 @@ func target(f Format, p TranscodingProfile, src Stream, limitKbps int, codecs []
 	if f.Name == "opus" {
 		rate = 48000
 	}
-	d := Decision{Format: f, Kbps: bitrate}
-	if channels != src.Channels {
-		d.Channels = channels
-	}
+	d := Decision{Format: f, Kbps: bitrate, Channels: f.bringTo(channels, src.Channels)}
 	if rate != src.SampleRate && f.Name != "opus" {
 		d.SampleRate = rate
 	}
