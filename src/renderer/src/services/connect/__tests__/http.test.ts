@@ -1,4 +1,4 @@
-import { getHealth } from '../config'
+import { getHealth, postSignOut } from '../config'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
@@ -121,6 +121,15 @@ describe('fetchConnect', () => {
     await expect(getHealth()).rejects.toBeInstanceOf(ConnectApiError)
     expect(again).not.toHaveBeenCalled()
     const [, init] = vi.mocked(fetch).mock.calls[0]!
+    expect((init!.headers as Record<string, string>)['X-Connect-Session']).toBe('test-session')
+  })
+
+  it('names the key it ends, also after a refused sign-in', async () => {
+    useAuthStore().authenticated = false
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, {}))
+    await postSignOut()
+    const [, init] = vi.mocked(fetch).mock.calls[0]!
+    expect(init!.keepalive).toBe(true)
     expect((init!.headers as Record<string, string>)['X-Connect-Session']).toBe('test-session')
   })
 

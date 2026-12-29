@@ -11,8 +11,8 @@ export async function getHealth(): Promise<HealthResponse> {
   return fetchConnect<HealthResponse>('/health', { withSession: false })
 }
 
-/** Ends this device's key to the session. The account's other devices stay
+/** Ends this login's key to the session. The account's other logins stay
  * signed in. */
 export async function postSignOut(): Promise<void> {
-  await fetchConnect('/sign-out', { method: 'POST', withSession: false })
+  await fetchConnect('/sign-out', { method: 'POST', withSession: false, keepalive: true })
 }

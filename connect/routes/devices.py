@@ -12,7 +12,7 @@ import logging
 import os
 from urllib.parse import parse_qs, urlsplit
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel
 
 from core import (
@@ -322,9 +322,12 @@ def _take_over_settings(identity: tuple[str, str, str], server: str, typed: str)
     """Up to 2.1 the settings lay under the name as typed, also where the
     server calls the account something else. Not if that is somebody's real
     name: anything can be typed."""
-    server_type, url, _ = identity
+    server_type, url, name = identity
     known = cast_permissions.known_accounts(server_type.lower(), server)
-    if typed.casefold() in (name.casefold() for name in known):
+    if typed.casefold() in (known_name.casefold() for known_name in known):
+        return
+    # max@example.org or EXAMPLE\max for max.
+    if name.casefold() not in (typed.split("@")[0].casefold(), typed.split("\\")[-1].casefold()):
         return
     settings = account_settings.load(server_type, url, typed)
     if not settings or account_settings.load(*identity):
@@ -349,6 +352,8 @@ async def configure(req: ConfigRequest):
     server_type = req.server_type.lower()
     if server_type not in ("jellyfin", "plex"):
         server_type = "subsonic"
+    # Everything below has to judge it as the same one.
+    req.server_type = server_type
     if server_type == "subsonic" and len(parse_qs(req.credential).get("u", [])) > 1:
         # Which of them the server checks is anybody's guess.
         raise LoginFailed(REASON_REJECTED, "more than one user name")
@@ -475,12 +480,16 @@ async def configure(req: ConfigRequest):
     session.settings_identity = (req.server_type, req.url, name) if name else None
     # The verified name when there is one, so "in use by" shows the real account.
     session.display_name = (account.username if account else "") or name
-    if not await asyncio.to_thread(allowed_servers.is_allowed, server_type, server_url):
+    if not await asyncio.to_thread(
+        allowed_servers.may_stay, server_type, server_url, req.url, session.account_username
+    ):
         # Removed, or somebody else's was the first, while this one was asked.
         registry.sign_out(session)
         raise LoginFailed(REASON_SERVER_NOT_ALLOWED, req.url)
+    if session.settings_identity:
+        asked_as = (server_type, normalize_server_url(req.url), req.username)
+        session.settings_identities[asked_as] = session.settings_identity
     if name and req.username and req.username != name:
-        session.typed_names.add(req.username)
         await asyncio.to_thread(
             _take_over_settings, session.settings_identity, session.account_server_url, req.username
         )
@@ -556,9 +565,12 @@ async def configure(req: ConfigRequest):
 
 
 @router.post("/sign-out", dependencies=[Depends(require_authenticated_session)])
-async def sign_out(x_connect_session: str = Header(default="")) -> dict:
-    """This device only. What is playing on speakers plays on."""
-    registry.forget_key(x_connect_session)
+async def sign_out(
+    x_connect_session: str | None = Header(default=None), session: str | None = Query(default=None)
+) -> dict:
+    """This login only; a device with the very same one signs in again by
+    itself. What is playing on speakers plays on."""
+    registry.forget_key(x_connect_session or session or "")
     return {"status": "ok"}
 
 

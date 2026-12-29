@@ -383,8 +383,8 @@ def session_of(headers):
 def test_with_server_url_set_nobody_can_come_first_elsewhere(client, contacted, monkeypatch):
     monkeypatch.setenv("SERVER_URL", HOME)
     assert reason(sign_in(client, "admin", OTHER)) == (403, "server_not_allowed")
-    signed_in(client, "admin", HOME)
-    # Taken away again, the server somebody was first at stays closed to others.
+    signed_in(client, "guest", HOME)
+    # Taken away again, it opens nothing.
     monkeypatch.delenv("SERVER_URL")
     assert reason(sign_in(client, "admin", OTHER)) == (403, "server_not_allowed")
 
@@ -463,22 +463,26 @@ def test_a_plex_account_shares_its_session_over_every_address(client, contacted,
     assert session_of(lan).account_username == "sam"
 
 
-def test_the_name_in_the_request_is_not_asked_about(client, monkeypatch):
+@pytest.mark.parametrize("server_type", ["subsonic", "foo", "subsonic "])
+def test_the_name_in_the_request_is_not_asked_about(client, monkeypatch, server_type):
     monkeypatch.setattr(SubsonicClient, "ping", lambda self: True)
     # A server that tells its administrators about others.
     monkeypatch.setattr(
         SubsonicClient, "get_user", lambda self, name: {"username": name, "adminRole": False}
     )
     alice = signed_in(client, "alice")
-    boss = signed_in(client, "alice", credential="u=boss&t=t&s=s")
+    boss = signed_in(client, "alice", credential="u=boss&t=t&s=s", server_type=server_type)
     assert session_of(boss) is not session_of(alice)
     assert session_of(boss).account_username == "boss"
 
 
-def test_signing_out_ends_this_devices_key_only(client, contacted):
+@pytest.mark.parametrize(
+    "how", [lambda h: {"headers": h}, lambda h: {"params": {"session": h["X-Connect-Session"]}}]
+)
+def test_signing_out_ends_this_logins_key_only(client, contacted, how):
     phone = signed_in(client, "alice")
     laptop = signed_in(client, "alice", credential="u=alice&t=t2&s=s2")
-    assert client.post("/sign-out", headers=phone).status_code == 200
+    assert client.post("/sign-out", **how(phone)).status_code == 200
     assert client.get("/status", headers=phone).status_code == 401
     assert client.get("/status", headers=laptop).status_code == 200
 
@@ -547,3 +551,36 @@ def test_somebody_elses_settings_do_not_come_along(client, jellyfin_max):
     login = {"server_type": "jellyfin", "credential": "tok", "user_id": "1"}
     headers = signed_in(client, "boss", "http://jf", **login)
     assert settings_of(client, "max", headers).json() == {}
+
+
+def test_a_strangers_settings_do_not_come_along_either(client, jellyfin_max):
+    account_settings.save("jellyfin", "http://jf", "eve@firma.de", {"locale": "fr"})
+    login = {"server_type": "jellyfin", "credential": "tok", "user_id": "1"}
+    headers = signed_in(client, "eve@firma.de", "http://jf", **login)
+    assert settings_of(client, "eve@firma.de", headers).json() == {}
+
+
+def test_two_devices_at_two_addresses_of_a_plex_server_keep_their_settings(
+    client, contacted, plex_tv
+):
+    login = {"server_type": "plex", "credential": "tok", "plex_account_token": "owner"}
+    lan, direct = "http://10.0.0.2:32400", "https://x.plex.direct:32400"
+
+    def who(url):
+        return {"server_type": "plex", "server_url": url, "username": "sam"}
+
+    desktop = signed_in(client, "sam", lan, **login)
+    phone = signed_in(client, "sam", direct, **login)
+    for url, headers in ((lan, desktop), (direct, phone)):
+        body = {**who(url), "settings": {"locale": url[:5]}}
+        assert client.post("/account-settings", json=body, headers=headers).status_code == 200
+    for url, headers in ((lan, desktop), (direct, phone)):
+        answer = client.get("/account-settings", params=who(url), headers=headers)
+        assert answer.json() == {"locale": url[:5]}
+
+
+def test_a_plex_server_nobody_confirmed_is_gone_once_the_login_closes(client, contacted, plex_tv):
+    forged = {"X-Connect-Session": plex(client, token="forged").json()["session"]}
+    assert client.get("/status", headers=forged).status_code == 200
+    assert plex(client, account_token="owner").status_code == 200
+    assert client.get("/status", headers=forged).status_code == 401

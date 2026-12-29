@@ -61,7 +61,11 @@ async def sign_out_refused() -> None:
         for session in registry.all()
         if session.authenticated
         and not await asyncio.to_thread(
-            allowed_servers.is_allowed, session.account_server_type, session.account_server_url
+            allowed_servers.may_stay,
+            session.account_server_type,
+            session.account_server_url,
+            session.media.base_url,
+            session.account_username,
         )
     ]
     for session in refused:

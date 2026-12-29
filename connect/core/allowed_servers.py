@@ -6,9 +6,9 @@ a media server, so the ones that count are chosen here.
 
 Always allowed are Beacon's own library and SERVER_URL. On a new install the
 server of the first administrator to sign in joins them, and until then the
-login is open - unless SERVER_URL has said already where it is. An install from before this rule starts with every server
-somebody has signed in at. Any other is refused, and listed for an
-administrator to allow.
+login is open - unless SERVER_URL has said already where it is. An install
+from before this rule starts with every server somebody has signed in at. Any
+other is refused, and listed for an administrator to allow.
 
 Subsonic and Jellyfin servers go by their address, Plex by the server's id as
 plex.tv confirms it (routes/devices.py). Linked servers (core/linked_servers.py)
@@ -119,6 +119,17 @@ def is_allowed(server_type: str, server_url: str) -> bool:
     return not auth.HOSTED or _allows(_state(), server_type, server_url)
 
 
+def may_stay(server_type: str, server_url: str, address: str, username: str) -> bool:
+    """Whether a session signed in there still counts. A Plex login plex.tv
+    has not confirmed only did while the login was open: until then a server
+    may call itself what it likes."""
+    if not is_allowed(server_type, server_url):
+        return False
+    if not auth.HOSTED or server_type.lower() != "plex" or username:
+        return True
+    return _is_open(_state()) or _is_fixed(server_type, address)
+
+
 def _note_asked(server_type: str, server_url: str, address: str) -> None:
     """For the administrator's list. The address is a stranger's to choose."""
     parts = urlsplit(address)
@@ -184,11 +195,16 @@ def admit(server_type: str, server_url: str, address: str, confirmed: bool, admi
             _add(data, server_type, server_url, address)
 
     state = _state()
-    may_be_first = _is_open(state) or _is_fixed(server_type, address)
-    if state.get("open") and may_be_first and admin and confirmed:
+    if os.getenv("SERVER_URL"):
+        # Whoever runs Beacon has chosen, and that was the right address.
+        # Taking SERVER_URL away later opens nothing.
+        decided = _is_fixed(server_type, address)
+    else:
+        decided = admin and confirmed
+    if state.get("open") and decided:
         installation().update(close)
         if closed_now:
-            logger.info(f"[login-servers] First administrator: only {address} from now on")
+            logger.info(f"[login-servers] Closed, starting with {address}")
         state = _state()
     if _is_fixed(server_type, address):
         # Everything after the login only knows a Plex server by its id.

@@ -51,5 +51,9 @@ def _secret() -> str:
 
 
 def key_for(session_id: str, credential: str) -> str:
+    """The same for the same login, so the addresses of covers stay the same
+    and the browser keeps them. It follows that a login used on two devices
+    has one key, and that signing in with it again brings an ended key back:
+    what ends a login for good is the media server."""
     message = _digest(session_id, credential).encode()
     return hmac.new(_secret().encode(), message, hashlib.sha256).hexdigest()

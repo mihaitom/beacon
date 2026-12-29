@@ -103,9 +103,10 @@ class SessionState:
         # what routes/account_settings.py files its settings under, which is
         # not the verified account above (that one prefers a server id).
         self.settings_identity: tuple[str, str, str] | None = None
-        # What its devices typed as the user name where the server calls the
-        # account something else, an email address for one.
-        self.typed_names: set[str] = set()
+        # Where each of its devices has them, by the server type, address and
+        # user name it signed in with: a Plex server has several addresses,
+        # and what was typed can be an email address.
+        self.settings_identities: dict[tuple[str, str, str], tuple[str, str, str]] = {}
         # Navidrome's own API token for the smart playlist editor (see
         # routes/navidrome.py). Memory only, like the session itself; the
         # password it was issued for is never kept.
