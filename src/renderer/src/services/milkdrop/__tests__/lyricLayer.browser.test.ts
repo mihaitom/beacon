@@ -3,7 +3,7 @@
 // they stay in the preset's image once they are sung.
 import { describe, expect, it } from 'vitest'
 import { butterchurn } from '@/services/milkdrop/butterchurn'
-import { LyricLayer, balancedRows } from '../lyricLayer'
+import { LEAVE_MS, LyricLayer, balancedRows, motionOf } from '../lyricLayer'
 
 // Black, and keeps whatever is drawn into it.
 const BLACK = {
@@ -101,6 +101,18 @@ describe('LyricLayer', () => {
     expect(bright().count).toBe(0)
   })
 
+  it('lets a line come apart where the preset keeps nothing of it', () => {
+    const { frame, bright } = setup(FORGETS)
+    for (let i = 0; i < 120; i++) frame(LINE)
+    const sung = bright().count
+    for (let i = 0; i < 20; i++) frame(null)
+    const going = bright().count
+    expect(going).toBeGreaterThan(20)
+    expect(going).toBeLessThan(sung)
+    for (let i = 0; i < LEAVE_MS / 16; i++) frame(null)
+    expect(bright().count).toBe(0)
+  })
+
   it('leaves nothing behind when it is cleared', () => {
     const { frame, bright, layer, visualizer } = setup(FORGETS)
     for (let i = 0; i < 120; i++) frame(LINE)
@@ -116,5 +128,46 @@ describe('balancedRows', () => {
   it('keeps a short line whole and splits a long one evenly', () => {
     expect(balancedRows('one two', 20, length)).toEqual(['one two'])
     expect(balancedRows('aaaa bbbb cccc dddd', 16, length)).toEqual(['aaaa bbbb', 'cccc dddd'])
+  })
+})
+
+describe('motionOf', () => {
+  const COLUMNS = 48
+  const ROWS = 36
+  /** The grid of a preset that takes each point from where `from` says. */
+  const grid = (from: (x: number, y: number) => [number, number]) => {
+    const points: number[] = []
+    for (let row = 0; row <= ROWS; row++) {
+      for (let column = 0; column <= COLUMNS; column++) {
+        points.push(...from(column / COLUMNS, 1 - row / ROWS))
+      }
+    }
+    return motionOf(points, COLUMNS, ROWS)
+  }
+
+  it('finds none in a picture that stands still', () => {
+    const { drift, turn } = grid((x, y) => [x, y])
+    for (const part of [...drift, ...turn]) expect(part).toBeCloseTo(0)
+  })
+
+  it('moves the way the picture does', () => {
+    const { drift, turn } = grid((x, y) => [x - 0.002, y + 0.001])
+    expect(drift[0]).toBeCloseTo(0.12)
+    expect(drift[1]).toBeCloseTo(-0.06)
+    for (const part of turn) expect(part).toBeCloseTo(0)
+  })
+
+  it('goes outwards when the picture zooms in', () => {
+    const { drift, turn } = grid((x, y) => [0.5 + (x - 0.5) * 0.995, 0.5 + (y - 0.5) * 0.995])
+    expect(drift[0]).toBeCloseTo(0)
+    expect(turn[0]).toBeCloseTo(0.3)
+    expect(turn[1]).toBeCloseTo(0)
+    expect(turn[2]).toBeCloseTo(0)
+    expect(turn[3]).toBeCloseTo(0.3)
+  })
+
+  it('holds back a picture that rushes by, and survives a broken one', () => {
+    expect(grid((x, y) => [x - 0.5, y]).drift[0]).toBeLessThan(0.5)
+    expect(grid(() => [NaN, NaN]).drift).toEqual([0, 0])
   })
 })
