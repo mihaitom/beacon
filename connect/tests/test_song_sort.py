@@ -772,6 +772,16 @@ class TestAfresh:
         songs = {1: (8, [track(one, 1), track(other, 1)]), 2: (9, [track(other, 2)])}
         assert set(self.afresh(songs).values()) == {"best"}
 
+    def test_two_starts_of_an_album_become_one_on_the_longer_edition(self):
+        def edition(n, of):
+            return album(n, of=of, group=500)
+
+        # Emptier than the first was, 6 of 15 after 5 of 11: still one album.
+        short, long = edition(8, 11), edition(9, 15)
+        songs = {n: (8, [track(short, n), track(long, n)]) for n in range(1, 6)}
+        songs[6] = (9, [track(long, 12)])
+        assert self.afresh(songs) == {n: uid(9) for n in range(1, 6)} | {6: "best"}
+
     def test_a_file_of_another_length_does_not_keep_an_edition_of_its_own(self):
         few, most = album(8, of=4, group=500), album(9, of=4, group=500)
         recordings = {

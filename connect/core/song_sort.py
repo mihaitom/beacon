@@ -935,7 +935,9 @@ class _Sorting:
                 ]
                 for other in sorted(others, key=lambda r: (-self.staying[r], self.order(r))):
                     then = self.share(other, self.staying[other] + len(songs))
-                    if then < min(_MOSTLY, self.share(release, len(songs))):
+                    # An album mostly there is not to become the start of
+                    # another. Two starts are better off as one, however long.
+                    if then < _MOSTLY <= self.share(release, len(songs)):
                         continue
                     if tracks := self.room(other, songs, held, reserved):
                         self.join(release, other, tracks)

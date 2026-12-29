@@ -795,8 +795,10 @@ sorted apart.
   otherwise made two albums of one name. An edition at least half there is one
   of its own and stays.
 - In the end an edition goes into another one that has room for all its songs
-  (`join_editions`, 2026-12-27), unless that one stays emptier than half and
-  than the first was. A single of one track is full with it and was picked
+  (`join_editions`, 2026-12-27), unless the first is at least half there and
+  that one would not be. Two starts become one even where it is emptier than
+  the first was (2026-12-29): 5 of 11 and 1 of 15 songs of "Netzwerk" stayed two
+  albums before. Over 567 artists that joined 12 more. A single of one track is full with it and was picked
   before the one with all. Here a file may be of another length than its track,
   as it is where it was: "Stay" with 340 seconds instead of 210 was all that
   kept a second "Guetta Blaster". Over 250 artists that made 26 albums fewer.
