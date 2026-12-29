@@ -290,8 +290,6 @@ export interface TagEdits {
   matched: Record<string, TagFields>
   /** Groups of the match that are not taken. */
   unticked: ReadonlySet<string>
-  /** The match is a shop's album, which has no ids and no sort names. */
-  fromShop?: boolean
 }
 
 /** What is taken from the match for a file. An empty list is a value
@@ -302,13 +300,13 @@ function takenFields(file: TagFile, edits: TagEdits): TagFields {
       ([field, values]) => values.length > 0 && !edits.unticked.has(groupOf(field)),
     ),
   )
-  return edits.fromShop && edits.matched[file.id] ? withoutOldIds(file, taken, edits) : taken
+  return edits.matched[file.id] ? withoutOld(file, taken, edits) : taken
 }
 
-/** The ids and sort names that go with names. */
+/** What goes with names: ids, sort names, and whether it is a compilation. */
 const OF_NAMES: readonly { names: readonly string[]; with: readonly string[] }[] = [
   { names: ['artist'], with: ['artistsort', 'mb_artist'] },
-  { names: ['albumartist'], with: ['albumartistsort', 'mb_albumartist'] },
+  { names: ['albumartist'], with: ['albumartistsort', 'mb_albumartist', 'compilation'] },
   { names: ['title'], with: ['titlesort'] },
   { names: ['album'], with: ['albumsort'] },
   { names: ['title', 'artist'], with: ['mb_recording'] },
@@ -326,10 +324,10 @@ function sameName(a: string, b: string): boolean {
   return bare(a) || bare(b) ? bare(a) === bare(b) : a === b
 }
 
-/** Also takes away what a shop does not say and is of another song or album:
- * the library tells artists by their ids. The import does the same
+/** Also takes away what the match does not say and is of another song or
+ * album: the library tells artists by their ids. The import does the same
  * (library/internal/importing/match.go, fieldsOf). */
-function withoutOldIds(file: TagFile, taken: TagFields, edits: TagEdits): TagFields {
+function withoutOld(file: TagFile, taken: TagFields, edits: TagEdits): TagFields {
   // A file none of whose songs is on the album has nothing to take.
   if (!Object.keys(taken).length) return taken
   const typed = { ...edits.album, ...edits.songs[file.id] }

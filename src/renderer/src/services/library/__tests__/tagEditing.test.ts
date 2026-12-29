@@ -258,8 +258,7 @@ describe('fileChanges', () => {
       },
     } as unknown as Parameters<typeof fileChanges>[0]
     const matched = { a: { artist: ['JAY Z'], albumartist: ['The Piers'] } }
-    const change = (more: object = {}) =>
-      fileChanges(old, edits({ matched, fromShop: true, ...more }), NOBODY)
+    const change = (more: object = {}) => fileChanges(old, edits({ matched, ...more }), NOBODY)
 
     it('takes away the ids of another artist and those of the edition', () => {
       expect(change()).toEqual({
@@ -268,12 +267,30 @@ describe('fileChanges', () => {
         mb_albumartist: [],
         mb_release: [],
       })
-      expect(change({ fromShop: false })).not.toHaveProperty('mb_release')
     })
 
     it('leaves what was unticked or typed', () => {
       expect(change({ unticked: new Set(['albumartist', 'mbids']) })).toEqual({ artist: ['JAY Z'] })
       expect(change({ songs: { a: { mb_release: ['4'] } } })).toMatchObject({ mb_release: ['4'] })
+    })
+  })
+
+  it('takes away what sorted the old names and called the old album a compilation', () => {
+    const hits = file('a', {
+      title: ['Same'],
+      titlesort: ['Same, The'],
+      album: ['Hits'],
+      albumsort: ['Hits, The'],
+      albumartist: ['Various Artists'],
+      compilation: ['1'],
+      barcode: ['1'],
+    })
+    const matched = { a: { title: ['Same'], album: ['Showcase'], albumartist: ['Patsy'] } }
+    expect(fileChanges(hits, edits({ matched }), NOBODY)).toEqual({
+      album: ['Showcase'],
+      albumsort: [],
+      albumartist: ['Patsy'],
+      compilation: [],
     })
   })
 

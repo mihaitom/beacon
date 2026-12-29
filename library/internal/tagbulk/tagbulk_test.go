@@ -362,6 +362,44 @@ func TestAFieldThatBelongsToAnotherFollowsIt(t *testing.T) {
 	}
 }
 
+func TestNothingOfTheOldNamesOrEditionStaysBesideTheNew(t *testing.T) {
+	match := map[string][]string{"title": {"Crazy"}, "album": {"Showcase"}, "albumartist": {"Patsy"}, "mb_release": {"r2"},
+		"mb_releasetrack": {"t2"}, "mb_recording": {"c2"}, "mb_releasegroup": {"g2"}}
+	has := map[string][]string{"title": {"Crazy"}, "titlesort": {"Crazy, The"}, "album": {"Hits"}, "albumsort": {"Hits, The"},
+		"albumartist": {"Various Artists"}, "compilation": {"1"}, "releasetype": {"compilation"}, "genre": {"Pop"},
+		"mb_release": {"r1"}, "barcode": {"123"}, "label": {"Old"}, "date": {"1999"}}
+	gone := func(fields map[string][]string) []string {
+		out := []string{}
+		for field, values := range fields {
+			if len(values) == 0 {
+				out = append(out, field)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	check := func(what string, got map[string][]string, want ...string) {
+		t.Helper()
+		if want == nil {
+			want = []string{}
+		}
+		if !slices.Equal(gone(got), want) {
+			t.Errorf("%s takes away %v, not %v", what, gone(got), want)
+		}
+	}
+	check("all", wanted(has, match, All), "albumsort", "barcode", "compilation", "label")
+	check("missing", wanted(has, match, Missing))
+	check("a song moved", Moved(has, match), "albumsort", "barcode", "compilation", "date", "label", "releasetype")
+	check("a song joined", wantedAsOne(has, match, nil, Missing), "albumsort", "barcode", "compilation", "date", "label")
+	check("a song not on it", wanted(has, nil, All))
+
+	has["originaldate"] = []string{"1998"}
+	check("with another year", wanted(has, match, All), "albumsort", "barcode", "compilation", "date", "label")
+
+	has["mb_release"], has["album"], has["albumartist"] = match["mb_release"], match["album"], []string{"PATSY"}
+	check("the same edition", wanted(has, match, All))
+}
+
 // What a format cannot hold would otherwise be offered again every time.
 func TestAValueTheFormatCannotHoldIsNoChange(t *testing.T) {
 	e := newEnv(t)
@@ -1169,7 +1207,7 @@ func TestAlbumsOfAnEarlierJudgingAreLookedForAgain(t *testing.T) {
 	e.mb.asked = nil
 	if _, err := e.job.change(e.ctx, func(a *album) *album {
 		next := *a
-		next.Judged = 2
+		next.Judged = importing.Judging - 1
 		if a.Name == "Doubtful" {
 			next.Clear = false
 		}
@@ -1180,7 +1218,7 @@ func TestAlbumsOfAnEarlierJudgingAreLookedForAgain(t *testing.T) {
 	e.restart()
 	e.is("Clear", Waiting, "")
 	e.is("Incomplete", Waiting, "")
-	e.is("Doubtful", Found, "")
+	e.is("Doubtful", Waiting, "")
 }
 
 // An older change of the album is not what became of this one.

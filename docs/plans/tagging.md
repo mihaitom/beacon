@@ -55,8 +55,17 @@ before anything can be written.
   sees old and new values for every file.
 - Files are paired in a fixed order: the administrator's own choice, the
   recording AcoustID heard, disc and track number, then title and length.
-  A number whose title and length both disagree is not trusted. Doubtful
-  pairs are marked.
+  A number is not trusted where title and length both disagree, or where the
+  title names another free track of the edition: an edition can have another
+  order than the files. Of tracks that fit alike the nearest in length is
+  taken, and with less than a second between them the pair is in doubt.
+  Doubtful pairs are marked.
+- **What went with a name goes with it**: a sort name, an id or "compilation"
+  that the match has nothing for is taken away once the title, artist or album
+  it belongs to is another (`importing.Stale`, `withoutOld` on the page).
+  Replacing all values of many albums also takes away what only the old edition
+  has, such as its barcode and label. The album's page leaves those: somebody
+  sees them there.
 - Preferred editions (types and countries, and types to avoid) only order the
   list. They never make a doubtful match look certain. They are kept in the
   library's settings and hold for everyone who edits tags. A preference is
@@ -298,7 +307,8 @@ songs somebody tagged as one album they are not from.
   two under one now and then (Milk Inc.'s Sunrise and Sleepwalker).
 - On an album's page a track filed under the sound at most a third as often as
   another song is called doubtful, and pairs a file only in its own length
-  (`_is_stray`). One file sounded like "I Wish Everyday Could Be Like Christmas"
+  and where the other song is not on the album (`song_sound.is_stray`). Where
+  nobody looks (`_verdict`), it pairs none, and neither does an unsure sound. One file sounded like "I Wish Everyday Could Be Like Christmas"
   on a single and like "Bed of Roses" on the album: 1 entry against 6. Of 35,000
   songs a quarter had several titles, the most frequent mostly the right one.
 - The page is a list with the choice beside it (2026-12-26): which song first,

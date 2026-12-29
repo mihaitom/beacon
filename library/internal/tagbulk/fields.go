@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/tagging"
 	"golang.org/x/text/unicode/norm"
 )
@@ -46,7 +47,16 @@ func wanted(has, match map[string][]string, mode string) map[string][]string {
 		}
 	}
 	if mode == All {
-		return out
+		if len(match) > 0 && otherEdition(has, match) {
+			for _, field := range edition {
+				// The year of another edition is better than none.
+				onlyYear := field == "date" && len(match["originaldate"])+len(has["originaldate"]) == 0
+				if len(clean(field, match[field])) == 0 && len(clean(field, has[field])) > 0 && !onlyYear {
+					out[field] = []string{}
+				}
+			}
+		}
+		return withoutStale(has, out, match)
 	}
 	maps.DeleteFunc(out, func(field string, _ []string) bool { return len(clean(field, has[field])) > 0 })
 	for _, b := range belongs {
@@ -67,6 +77,17 @@ func wanted(has, match map[string][]string, mode string) map[string][]string {
 		}
 	}
 	return out
+}
+
+// withoutStale are changes that also take away what went with the names they
+// replace.
+func withoutStale(has, changes, match map[string][]string) map[string][]string {
+	if len(match) > 0 {
+		for _, field := range importing.Stale(has, changes, match) {
+			changes[field] = []string{}
+		}
+	}
+	return changes
 }
 
 // ofTheAlbum are the fields that make songs one album, and it one kind of
@@ -98,7 +119,7 @@ func wantedAsOne(has, match map[string][]string, mixed map[string]bool, mode str
 	maps.Copy(then, one)
 	out := wanted(then, match, mode)
 	maps.Copy(out, one)
-	return out
+	return withoutStale(has, out, match)
 }
 
 // mixedIn are the fields that songs do not all have the same values in.
@@ -188,7 +209,7 @@ func comparable(field, value string) string {
 // the song itself.
 func Moved(has, match map[string][]string) map[string][]string {
 	out := wanted(has, match, All)
-	for _, field := range asOne {
+	for _, field := range append([]string{"releasetype"}, asOne...) {
 		if len(clean(field, match[field])) == 0 && len(clean(field, has[field])) > 0 {
 			out[field] = []string{}
 		}

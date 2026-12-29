@@ -116,7 +116,7 @@ func TestThatAnAlbumIsIncompleteIsKept(t *testing.T) {
 }
 
 // What the judging may think differently of by now is asked for once more,
-// and only that: at first it was the doubtful, then the sure.
+// and only that: here the doubtful alone, then all of them.
 func TestAlbumsOfAnEarlierJudgingAreAskedForAgain(t *testing.T) {
 	e := newEnv(t)
 	for i, name := range []string{"Clear", "Incomplete", "Doubtful"} {
@@ -151,13 +151,13 @@ func TestAlbumsOfAnEarlierJudgingAreAskedForAgain(t *testing.T) {
 	}
 	for key, k := range e.job.matched {
 		m := k.match
-		m.Judged = 2
+		m.Judged = min(fewerDoubts, moreDoubts) - 1
 		e.job.keepAnswer(e.ctx, key, nil, m)
 	}
 	e.matcher.asked = nil
 	e.restart()
 	e.arrive()
-	if len(e.matcher.asked) != 2 || slices.ContainsFunc(e.matcher.asked, func(r MatchRequest) bool { return r.Files[0].Album == "Doubtful" }) {
+	if len(e.matcher.asked) != 3 {
 		t.Fatalf("%+v", e.matcher.asked)
 	}
 }
@@ -341,28 +341,30 @@ func TestADoubtfulMatchFromBeforeTheShopsIsAskedForOnceMore(t *testing.T) {
 	}
 }
 
-func TestAShopsAlbumLeavesNoIdsOfAnotherArtist(t *testing.T) {
+func TestAMatchLeavesNothingOfAnotherArtist(t *testing.T) {
 	const id = "0000000a-0000-4000-8000-00000000000a"
 	s := &song{}
 	s.ID = "s"
 	s.Fields = map[string][]string{"artist": {"Jay-Z"}, "artistsort": {"Z"}, "mb_artist": {id}, "albumartist": {"Gull"},
-		"mb_albumartist": {id}, "albumartistsort": {"Gull"}, "title": {"One"}, "mb_recording": {id}, "mb_release": {id}}
+		"mb_albumartist": {id}, "albumartistsort": {"Gull"}, "title": {"One"}, "mb_recording": {id}, "mb_release": {id}, "compilation": {"1"}}
 	m := &Match{Release: json.RawMessage(`{"id":"deezer:1","source":"deezer"}`), Fields: map[string]map[string][]string{
 		"s": {"artist": {"JAY Z"}, "albumartist": {"Piers"}, "title": {"One"}}}}
-	var gone []string
-	for field, values := range m.fieldsOf(s) {
-		if len(values) == 0 {
-			gone = append(gone, field)
+	check := func(want ...string) {
+		t.Helper()
+		var gone []string
+		for field, values := range m.fieldsOf(s) {
+			if len(values) == 0 {
+				gone = append(gone, field)
+			}
+		}
+		if slices.Sort(gone); !slices.Equal(gone, want) {
+			t.Errorf("%v, want %v", gone, want)
 		}
 	}
-	slices.Sort(gone)
-	if want := []string{"albumartistsort", "mb_albumartist", "mb_release"}; !slices.Equal(gone, want) {
-		t.Errorf("%v, want %v", gone, want)
-	}
+	check("albumartistsort", "compilation", "mb_albumartist", "mb_release")
 	m.Release = json.RawMessage(`{"id":"r1"}`)
-	if n := len(m.fieldsOf(s)); n != 3 {
-		t.Errorf("%d fields of MusicBrainz' album", n)
-	}
+	m.Fields["s"]["mb_release"], m.Fields["s"]["mb_albumartist"] = []string{"r1"}, []string{"a1"}
+	check("albumartistsort", "compilation")
 }
 
 // A share that is not mounted shows an empty folder.

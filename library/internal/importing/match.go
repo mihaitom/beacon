@@ -49,13 +49,13 @@ type Match struct {
 
 // Judging counts the changes to how connect judges a match (tag_match.py,
 // best). What was doubtful by an earlier one is asked for again.
-const Judging = 3
+const Judging = 4
 
 // The last changes that took doubts away, and that found new ones: only
 // those change what is thought of a doubtful match, and of a sure one.
 const (
-	fewerDoubts = 2
-	moreDoubts  = 3
+	fewerDoubts = 4
+	moreDoubts  = 4
 )
 
 // JudgedAnew says whether a match may be thought of differently by now.
@@ -476,12 +476,11 @@ func (m *Match) describe(songs []*song) {
 	}
 }
 
-// ofNames are the ids and sort names that go with names, which no shop has.
-// Those of other names would go on counting: the library tells artists by
-// their ids.
+// ofNames are what goes with names. That of other names would go on counting:
+// the library tells artists by their ids, and sorts by the sort names.
 var ofNames = []struct{ names, with []string }{
 	{[]string{"artist"}, []string{"artistsort", "mb_artist"}},
-	{[]string{"albumartist"}, []string{"albumartistsort", "mb_albumartist"}},
+	{[]string{"albumartist"}, []string{"albumartistsort", "mb_albumartist", "compilation"}},
 	{[]string{"title"}, []string{"titlesort"}},
 	{[]string{"album"}, []string{"albumsort"}},
 	{[]string{"title", "artist"}, []string{"mb_recording"}},
@@ -490,28 +489,38 @@ var ofNames = []struct{ names, with []string }{
 }
 
 // fieldsOf are a song's new values, nil for one that is not on the release.
-// What a shop does not say and is of another song or album is taken away, as
-// the page does it (services/library/tagEditing.ts, withoutOldIds).
+// What the match does not say and is of another song or album is taken away,
+// as the page does it (services/library/tagEditing.ts, withoutOld).
 func (m *Match) fieldsOf(s *song) map[string][]string {
 	fields := m.Fields[s.ID]
-	if len(fields) == 0 || !m.fromShop() {
+	if len(fields) == 0 {
 		return fields
 	}
 	fields = maps.Clone(fields)
+	for _, field := range Stale(s.Fields, fields, fields) {
+		fields[field] = []string{}
+	}
+	return fields
+}
+
+// Stale are the fields a song has beside names that change, and that match
+// has nothing for: the sort name of the old album, the ids of the old artist.
+func Stale(has, changes, match map[string][]string) []string {
+	var out []string
 	for _, o := range ofNames {
 		same := func(name string) bool {
-			return len(fields[name]) == 0 || sameName(one(s.Fields, name), one(fields, name))
+			return len(changes[name]) == 0 || sameName(one(has, name), one(changes, name))
 		}
 		if len(o.names) > 0 && !slices.ContainsFunc(o.names, func(name string) bool { return !same(name) }) {
 			continue
 		}
 		for _, field := range o.with {
-			if len(fields[field]) == 0 && len(s.Fields[field]) > 0 {
-				fields[field] = []string{}
+			if len(match[field]) == 0 && len(has[field]) > 0 {
+				out = append(out, field)
 			}
 		}
 	}
-	return fields
+	return out
 }
 
 // sameName: "JAY Z" is "Jay-Z".

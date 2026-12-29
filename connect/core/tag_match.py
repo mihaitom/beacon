@@ -54,6 +54,13 @@ def _length_match(file: song_sound.File, track: mb_release.Track) -> bool | None
     return abs(file.duration - track.length) <= song_sound.LENGTH_TOLERANCE
 
 
+def _apart(file: song_sound.File, track: mb_release.Track) -> float:
+    """By how many seconds the lengths differ."""
+    if _length_match(file, track) is None:
+        return song_sound.LENGTH_TOLERANCE
+    return abs(file.duration - track.length)
+
+
 def _evidence(file: song_sound.File, track: mb_release.Track) -> float:
     """How much speaks for the pair, 0..2; what is unknown counts half."""
     title, length = _title_match(file, track), _length_match(file, track)
@@ -611,8 +618,9 @@ class _Pairing:
         return [f for f in self.files if f.id not in self.of and f.id not in self.left_out]
 
     def take(self, options: list[tuple[float, song_sound.File, mb_release.Track]]) -> None:
-        """The best option first; each file and each track once."""
-        for _, file, track in sorted(options, key=lambda option: -option[0]):
+        """The best option first, of those alike the nearest in length; each
+        file and each track once."""
+        for _, file, track in sorted(options, key=lambda o: (-o[0], _apart(o[1], o[2]))):
             if file.id not in self.of and track.id not in self.taken:
                 self.of[file.id] = track
                 self.taken.add(track.id)
@@ -637,6 +645,50 @@ def _alike(file: song_sound.File, track: mb_release.Track) -> bool:
     if title is None:
         return length is True and abs(file.duration - track.length) <= 2
     return title >= (0.5 if length else song_names.SAME_TITLE)
+
+
+def _is_named(file: song_sound.File, track: mb_release.Track) -> bool:
+    """The very title, and nothing against it in the length."""
+    return _title_match(file, track) == 1 and _length_match(file, track) is not False
+
+
+def _named_better(
+    file: song_sound.File, tracks: list[mb_release.Track], numbered: mb_release.Track
+) -> list[mb_release.Track]:
+    """The tracks a file's title names rather than the one its number does:
+    an edition can have another order than the files."""
+    here = _title_match(file, numbered)
+    if here is None or _is_named(file, numbered):
+        return []
+    return [
+        t
+        for t in tracks
+        if (_length_match(file, t) is not False or _length_match(file, numbered) is False)
+        and (title := _title_match(file, t)) is not None
+        and title >= song_names.SAME_TITLE
+        # Of two that are only alike the number decides.
+        and (here < song_names.SAME_TITLE or title == 1)
+        and (_is_named(file, t) or here < 1)
+    ]
+
+
+# Two tracks this close in length are the same to a file that has only its
+# length to go by, in seconds. A rip is mostly within a tenth of its track.
+_TOO_CLOSE = 1.0
+
+
+def _has_rival(
+    file: song_sound.File, track: mb_release.Track, free: list[mb_release.Track]
+) -> bool:
+    """Whether it could as well be another of the tracks that were free."""
+    title = _title_match(file, track) or 0
+    return any(
+        t.id != track.id
+        and _alike(file, t)
+        and (_title_match(file, t) or 0) >= title
+        and _apart(file, t) - _apart(file, track) < _TOO_CLOSE
+        for t in free
+    )
 
 
 def _tagged_as(file: song_sound.File, track: mb_release.Track) -> bool:
@@ -700,8 +752,8 @@ def pair(
     heard: dict[str, list[str]] | None = None,
 ) -> dict[str, Pair]:
     """A track for every file, each at most once: the administrator's choice,
-    then the recording, then the number unless title and length both speak
-    against it, then title and length."""
+    then the recording, then the number unless the title names another track
+    or title and length both speak against it, then title and length."""
     tracks = mb_release.tracks_of(release)
     chosen, heard = chosen or {}, heard or {}
     pairing = _Pairing(files)
@@ -719,6 +771,17 @@ def pair(
     pairing.take(options)
     by_recording = {file.id for _, file, track in options if pairing.of.get(file.id) is track}
 
+    # Where number and title agree the track is given, before others ask for it.
+    agreed = [(f, t) for f in pairing.open() if (t := numbered.get(f.id)) and _is_named(f, t)]
+    pairing.take([(_evidence(f, t), f, t) for f, t in agreed])
+    free = [t for t in tracks if t.id not in pairing.taken]
+    options = []
+    for file in pairing.open():
+        if number := numbered.get(file.id):
+            better = _named_better(file, free, number)
+            options.extend((_evidence(file, t), file, t) for t in better)
+    pairing.take(options)
+
     options = []
     for file in pairing.open():
         track = numbered.get(file.id)
@@ -735,7 +798,9 @@ def pair(
     pairing.take(options)
 
     free = [t for t in tracks if t.id not in pairing.taken]
-    pairing.take([(_evidence(f, t), f, t) for f in pairing.open() for t in free if _alike(f, t)])
+    left = pairing.open()
+    pairing.take([(_evidence(f, t), f, t) for f in left for t in free if _alike(f, t)])
+    guessed = {f.id for f in left if (track := pairing.of.get(f.id)) and _has_rival(f, track, free)}
 
     pairs = {}
     for file in files:
@@ -746,6 +811,8 @@ def pair(
             continue
         notes = _notes(file, track, numbered)
         sure = _confidence(file, track, notes, file.id in by_recording)
+        if file.id in guessed:
+            sure = "check"
         pairs[file.id] = Pair(track, sure, notes)
     return pairs
 
@@ -964,18 +1031,16 @@ def _heard_here(
     release: dict, files: list[song_sound.File], sounds: dict[str, song_sound.Sound]
 ) -> dict[str, list[str]]:
     """heard_in() without what is on this release by mistake: a song hardly
-    ever filed under the sound, and of another length than the file."""
+    ever filed under the sound, and of another length than the file or beside
+    the song it is mostly filed as."""
     heard, tracks = heard_in(sounds), mb_release.tracks_of(release)
     for file in files:
         if file.id not in heard:
             continue
-        stray = {
-            t.recording
-            for t in tracks
-            if t.recording in heard[file.id]
-            and _length_match(file, t) is False
-            and song_sound.is_stray(sounds[file.id], t)
-        }
+        here = [t for t in tracks if t.recording in heard[file.id]]
+        strays = [t for t in here if song_sound.is_stray(sounds[file.id], t)]
+        right = any(t not in strays and _length_match(file, t) is not False for t in here)
+        stray = {t.recording for t in strays if right or _length_match(file, t) is False}
         heard[file.id] = [id for id in heard[file.id] if id not in stray]
     return heard
 
@@ -1079,6 +1144,11 @@ def _against(
         if (sound := sounds.get(f.id)) and (p := pairs.get(f.id)) and (track := p.track)
     ]
     other = sum(alike is False and sound.sure for sound, alike in said)
+    # Without a title nothing says that the rare one is meant.
+    untitled = [f for f in files if _untitled(f)]
+    for f in untitled:
+        sound, track = sounds.get(f.id), pairs[f.id].track if f.id in pairs else None
+        other += bool(sound and sound.sure and track and song_sound.is_stray(sound, track))
     if other:
         found.append({"kind": "sound", "have": other, "of": len(files)})
     return found
@@ -1104,6 +1174,10 @@ def _with_sound(
     return out
 
 
+def _untitled(file: song_sound.File) -> bool:
+    return bool(song_names.NO_TITLE.fullmatch(file.title.strip()))
+
+
 def _by_ear(
     files: list[song_sound.File], sounds: dict[str, song_sound.Sound]
 ) -> dict[str, list[str]]:
@@ -1115,9 +1189,22 @@ def _by_ear(
         for f in files
         if (sound := sounds.get(f.id))
         and sound.songs
-        and song_names.NO_TITLE.fullmatch(f.title.strip())
+        and _untitled(f)
         and not (mb_ask.mbid(f.mb_recording) or mb_ask.mbid(f.mb_releasetrack))
     }
+
+
+def _surely_heard(
+    release: dict, files: list[song_sound.File], sounds: dict[str, song_sound.Sound]
+) -> dict[str, list[str]]:
+    """_by_ear() as far as nobody has to look: what is heard for sure, without
+    songs hardly ever filed under the sound."""
+    tracks, heard = mb_release.tracks_of(release), {}
+    for id, recordings in _by_ear(files, sounds).items():
+        stray = {t.recording for t in tracks if song_sound.is_stray(sounds[id], t)}
+        if sounds[id].sure:
+            heard[id] = [recording for recording in recordings if recording not in stray]
+    return heard
 
 
 def doubts(release: dict, pairs: dict[str, Pair], points: int) -> list[dict]:
@@ -1144,7 +1231,7 @@ def _verdict(
     more likely another album; one the files name is never that. `incomplete` is an album of which songs are
     missing, but those there are fit it without a doubt."""
     sounds = sounds or {}
-    by_ear = _by_ear(files, sounds)
+    by_ear = _surely_heard(release, files, sounds)
     shown = matched(release, files, heard=by_ear, want=want)
     points = shown["release"]["score"]
     # How many songs are there says nothing against the album.

@@ -194,7 +194,7 @@ The list under "Not finished" says why. Often a file changed after the search: t
 
 ## Will MusicBrainz overwrite tags I care about?
 
-It replaces the fields it has a value for, genres included. You see old and new values first, and a click on a field keeps what is there. Fields MusicBrainz knows nothing about stay as they are.
+It replaces the fields it has a value for, genres included. You see old and new values first, and a click on a field keeps what is there. Fields MusicBrainz knows nothing about stay as they are, except what belonged to the old name: if the album gets another one, its old name for sorting goes too. If you replace all values of many albums at once, what only the old edition had, such as its barcode or label, is removed as well.
 
 ## Why is the cover from another edition?
 

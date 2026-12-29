@@ -132,6 +132,55 @@ def test_one_contradiction_keeps_the_number_but_marks_it(title, seconds, note):
     assert (pairs["a"].confidence, pairs["a"].notes) == ("check", [note])
 
 
+@pytest.mark.parametrize(
+    "songs",
+    [
+        [("Alpha", 200), ("Beta", 203)],
+        [("Prelude in C major", 120), ("Prelude in G major", 124)],
+        # Of two called the same the length says which one the title means.
+        [("Interlude", 60), ("Interlude", 90)],
+    ],
+)
+def test_a_title_that_names_another_track_goes_before_the_number(songs):
+    made = release([medium(1, [track(i, *s) for i, s in enumerate(songs, 1)])])
+    files = [file("a", songs[1][0], 1, songs[1][1]), file("b", songs[0][0], 2, songs[0][1])]
+    pairs = tag_match.pair(made, files)
+    assert tracks_paired(pairs) == {"a": uid(2), "b": uid(1)}
+    assert all((p.confidence, p.notes) == ("check", ["number"]) for p in pairs.values())
+
+
+def test_the_number_decides_where_another_file_has_the_track_the_title_names():
+    songs = [("Harbour", 200), ("Lanterns", 201)]
+    made = release([medium(1, [track(i, *s) for i, s in enumerate(songs, 1)])])
+    files = [file("a", "Harbour", 2, 201), file("b", "Harbour", 1, 200)]
+    pairs = tag_match.pair(made, files)
+    assert tracks_paired(pairs) == {"a": uid(2), "b": uid(1)}
+    assert pairs["a"].notes == ["title"]
+
+
+def of_lengths(*seconds, title="Song {}"):
+    tracks = [track(i, title.format(i), s) for i, s in enumerate(seconds, 1)]
+    return release([medium(1, tracks)])
+
+
+@pytest.mark.parametrize("title", ["", "Interlude"])
+def test_files_with_only_a_length_get_the_nearest_track(title):
+    made = of_lengths(215, 216.5, title=title or "Song {}")
+    late, early = file("10", title, "", 216.5), file("2", title, "", 215)
+    pairs = tag_match.pair(made, [late, early])
+    assert tracks_paired(pairs) == {"10": uid(2), "2": uid(1)}
+    assert {p.confidence for p in pairs.values()} == {"high"}
+    # With a song missing as well.
+    alone = tag_match.pair(made, [late])
+    assert tracks_paired(alone) == {"10": uid(2)}
+
+
+@pytest.mark.parametrize(("other", "confidence"), [(200.5, "check"), (201.5, "high")])
+def test_two_tracks_of_one_length_leave_a_doubt(other, confidence):
+    pairs = tag_match.pair(of_lengths(200, other), [file("a", "", "", 200)])
+    assert (pairs["a"].track.id, pairs["a"].confidence) == (uid(1), confidence)
+
+
 def test_what_was_heard_goes_before_the_number_and_a_choice_before_both():
     files = [file("a", "Harbour", 1, 200)]
     heard = {"a": [uid(9999), uid(1003)]}
@@ -1113,6 +1162,34 @@ def test_a_stray_recording_pairs_only_a_file_of_its_length(seconds, track):
     # The administrator knows better.
     chosen = tag_match.compared(release(), files, {"a": uid(1)}, {"a": sound})["pairs"]
     assert (chosen["a"]["track"], chosen["a"]["stray"]) == (uid(1), True)
+
+
+def judged(made, files, sounds):
+    return tag_match._verdict(made, files, tag_match.wanted(files, "The Piers", "Low Tide"), sounds)
+
+
+def test_an_unsure_sound_pairs_nothing_by_itself():
+    made = of_lengths(230, 200)
+    sound = song_sound.Sound("s", False, [{"id": uid(1001), "title": "Song 1", "artists": []}])
+    fields = judged(made, [file("a", "", "", 200)], {"a": sound})["fields"]
+    assert fields["a"]["title"] == ["Song 2"]
+    sure = replace(sound, sure=True)
+    fields = judged(made, [file("a", "", "", 200)], {"a": sure})["fields"]
+    assert fields["a"]["title"] == ["Song 1"]
+
+
+def test_a_song_hardly_ever_filed_under_the_sound_is_not_taken_for_it():
+    # The stray one is first on the album, and fits as well.
+    made = release([medium(1, [track(1, "Beta", 200), track(2, "Alpha", 204)])])
+    alpha = [{"id": uid(1002 if n == 0 else 5000 + n), "title": "Alpha"} for n in range(9)]
+    sound = song_sound.Sound("s", True, [{"id": uid(1001), "title": "Beta"}, *alpha])
+    files = [file("a", "", "", 200)]
+    assert judged(made, files, {"a": sound})["fields"]["a"]["title"] == ["Alpha"]
+    pairs = tag_match.compared(made, files, sounds={"a": sound})["pairs"]
+    assert pairs["a"]["track"] == uid(2)
+    # Where it is not on the album, the stray one is at least doubtful.
+    made = release([medium(1, [track(1, "Beta", 200)])])
+    assert {"kind": "sound", "have": 1, "of": 1} in judged(made, files, {"a": sound})["doubts"]
 
 
 def test_a_second_file_surely_heard_as_another_song_is_no_copy():

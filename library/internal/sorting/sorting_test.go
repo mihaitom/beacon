@@ -446,6 +446,28 @@ func TestWhatCannotBeWrittenSaysWhy(t *testing.T) {
 	}
 }
 
+func TestASongCorrectedDuringTheWritingIsLeft(t *testing.T) {
+	for name, tags := range map[string]map[string][]string{
+		"title":     {"TITLE": {"Really Another"}},
+		"recording": {"MUSICBRAINZ_TRACKID": {"another"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := hits(t)
+			song := filepath.Join(e.root, "Hits/1.flac")
+			e.ok(taglib.WriteTags(song, map[string][]string{"MUSICBRAINZ_TRACKID": {"first"}}, 0))
+			e.scan()
+			e.start("Various Artists", Options{Alone: "Single songs"})
+			e.ok(e.job.Write(e.ctx, false))
+			e.ok(taglib.WriteTags(song, tags, 0))
+			run := e.work()
+			if s := run.song("Crazy"); s.State != Failed || s.Error != KeyChanged {
+				t.Errorf("%+v", s)
+			}
+			e.is("Hits/1.flac", "ALBUM", "Hits")
+		})
+	}
+}
+
 func TestStopLeavesTheRest(t *testing.T) {
 	e := hits(t)
 	e.start("Various Artists", Options{Alone: "Single songs"})

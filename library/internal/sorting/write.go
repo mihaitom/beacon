@@ -270,7 +270,7 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 		switch {
 		case len(changes) == 0: // written before a restart, or by hand
 			out = append(out, outcome{songs: []string{id}, change: written[id]})
-		case !strings.EqualFold(strings.Join(f.Fields["mb_release"], ""), songs[id].Release):
+		case retagged(songs[id], f.Fields):
 			refuse(id, KeyChanged, "")
 		case taken[id]:
 			refuse(id, KeyTaken, "")
@@ -330,6 +330,15 @@ func (j *Job) move(ctx, asking context.Context, b *batch) ([]outcome, error) {
 		return append(out, moved), nil
 	}
 	return append(out, j.settled(ctx, id, moved)...), nil
+}
+
+// retagged: the file is no longer tagged as the song that was sorted. A file
+// without a title goes by its name, which says nothing here.
+func retagged(s Song, has map[string][]string) bool {
+	title, recording := strings.TrimSpace(strings.Join(has["title"][:min(1, len(has["title"]))], "")), strings.Join(has["mb_recording"], "")
+	return !strings.EqualFold(strings.Join(has["mb_release"], ""), s.Release) ||
+		(title != "" && title != s.Title) ||
+		(s.recording != "" && !strings.EqualFold(recording, s.recording))
 }
 
 // taken are the songs whose track another one has: since they were sorted,
