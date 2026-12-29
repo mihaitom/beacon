@@ -260,6 +260,15 @@ describe('Ink & Paper turning its paper over with the bass', () => {
     expect(step().q4).toBe(1)
   })
 
+  it('stays as it is when the beat only comes back after a pause', () => {
+    const step = run(inkAndPaper.preset)
+    sing(false)
+    turns(step, 60, 30)
+    showBeat({ index: 1, strength: 0 })
+    for (let i = 0; i < 600; i++) step()
+    expect(turns(step, 300, 30)).toEqual([])
+  })
+
   it('turns on each hit of the drums coming in, and is back after the last', () => {
     const step = run(inkAndPaper.preset)
     sing(false)
