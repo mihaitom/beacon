@@ -182,18 +182,18 @@ func TestAnArtistOnManyAlbumsIsScatteredUntilSorted(t *testing.T) {
 		t.Errorf("left: %v", left)
 	}
 	e.steps("POST", "/leave", `{"step": "artists", "id": "`+id+`", "leave": false}`)
-	if err := e.store.ArtistSorted(t.Context(), id, true); err != nil {
+	if err := e.store.ArtistsSorted(t.Context(), []string{id}, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.expectStep("sorted", e.steps("GET", "", ""), "artists", [4]float64{1, was[1], 0, 0})
-	if err := e.store.ArtistSorted(t.Context(), id, false); err != nil {
+	if err := e.store.ArtistsSorted(t.Context(), []string{id}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.expectStep("undone", e.steps("GET", "", ""), "artists", was)
 
 	// Sorted, until as many are scattered again.
 	sorted := func(yes bool) {
-		if err := e.store.ArtistSorted(t.Context(), id, yes); err != nil {
+		if err := e.store.ArtistsSorted(t.Context(), []string{id}, yes, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -221,13 +221,91 @@ func TestAnArtistOnManyAlbumsIsScatteredUntilSorted(t *testing.T) {
 	}
 }
 
+func (e *env) editionOf(album, dir, release, title string) {
+	tags := tidySong(album, title, "Björk", "1")
+	tags["MUSICBRAINZ_ALBUMID"] = []string{release}
+	e.tidyAlbum(dir, tags)
+}
+
+// counted is the steps once the look in the background is over.
+func (e *env) counted() map[string]any {
+	e.t.Helper()
+	for range 200 {
+		if out := e.steps("GET", "", ""); out["names"].(map[string]any)["counting"] != true {
+			return e.steps("GET", "", "")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	e.t.Fatal("still counting")
+	return nil
+}
+
+func TestAnAlbumThereTwiceOpensTheArtist(t *testing.T) {
+	e := newEnv(t)
+	e.editionOf("Demo", "a", "rel-1", "One")
+	e.editionOf("Demo", "b", "rel-2", "Two")
+	e.rescan()
+	out := e.counted()
+	if numbers(out, "artists")[2] != 1 {
+		t.Fatalf("artists: %v", out["artists"])
+	}
+	as := credentials(admin, adminPw)
+	as.Set("open", "true")
+	_, list := e.do("GET", "/tagging/steps/artists", as, "")
+	artists := list["artists"].([]any)
+	if len(artists) != 1 {
+		t.Fatalf("open: %v", list)
+	}
+	first := artists[0].(map[string]any)
+	if first["name"] != "Björk" || first["doubles"] != 1.0 || first["songs"] != 2.0 {
+		t.Errorf("open: %v", first)
+	}
+	leave := func(yes bool) map[string]any {
+		return e.steps("POST", "/leave", fmt.Sprintf(`{"step": "artists", "id": %q, "leave": %v}`, first["id"], yes))
+	}
+	if n := numbers(leave(true), "artists"); n[2] != 0 || n[3] != 1 {
+		t.Errorf("left: %v", n)
+	}
+	// Another one there twice is something new.
+	e.editionOf("Next", "c", "rel-3", "Three")
+	e.editionOf("Next", "d", "rel-4", "Four")
+	e.rescan()
+	if n := numbers(e.counted(), "artists"); n[2] != 1 || n[3] != 0 {
+		t.Errorf("with one more: %v", n)
+	}
+	if left := e.steps("GET", "/artists/left", "")["left"].([]any); len(left) != 0 {
+		t.Errorf("still left: %v", left)
+	}
+}
+
+func TestSeveralArtistsAreSortedInOneRun(t *testing.T) {
+	e := newEnv(t)
+	e.tidyAlbum("a", tidySong("Demo", "One", "Björk", "1"))
+	e.tidyAlbum("b", tidySong("Other", "Two", "Arvo", "1"))
+	e.rescan()
+	id := func(name string) string { return e.text(`SELECT id FROM artist WHERE name = '` + name + `'`) }
+	as := credentials(admin, adminPw)
+	body := fmt.Sprintf(`{"artists": [%q, %q, %q], "options": {"join": true}}`, id("Arvo"), id("Björk"), id("Arvo"))
+	code, out := e.do("POST", "/sorting/start", as, body)
+	if code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	run := out["run"].(map[string]any)
+	if len(run["artists"].([]any)) != 2 || run["artist"] != "Arvo +1" || run["options"].(map[string]any)["join"] != true {
+		t.Errorf("%v", run)
+	}
+	if code, _ := e.do("POST", "/sorting/start", as, fmt.Sprintf(`{"artists": [%q, "nobody"], "options": {}}`, id("Arvo"))); code != 404 {
+		t.Errorf("with one nobody knows: %d", code)
+	}
+}
+
 func TestAnArtistWhoWasNeverScatteredIsNotPutRight(t *testing.T) {
 	e := newEnv(t)
 	e.rescan()
 	was := numbers(e.steps("GET", "", ""), "artists")
 	id := e.text(`SELECT id FROM artist LIMIT 1`)
 	for _, sorted := range []bool{true, false} {
-		if err := e.store.ArtistSorted(t.Context(), id, sorted); err != nil {
+		if err := e.store.ArtistsSorted(t.Context(), []string{id}, sorted, nil); err != nil {
 			t.Fatal(err)
 		}
 		e.expectStep(fmt.Sprint("sorted: ", sorted), e.steps("GET", "", ""), "artists", was)

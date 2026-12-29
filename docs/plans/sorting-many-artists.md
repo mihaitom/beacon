@@ -1,6 +1,7 @@
 # Sorting many artists at once
 
-Status: planned 2026-12-29. Built: joining in connect (step 1). Extends step 3 of
+Status: planned 2026-12-29. Built on
+`feature/sort-many-artists`: connect and the library (steps 1 to 3). Extends step 3 of
 [Tags & files](tagging-steps.md); how one artist is sorted is in
 [tagging.md](tagging.md), "Sorting an artist's albums".
 
@@ -64,13 +65,26 @@ Measured on a copy, one artist after the other, with the type added to a folder
 1. **connect** (built): `join` as a way for `/library-sort/places`: all songs
    placed where they are, then `join_editions`. The library's versions move together
    with connect's in one image, so no old one has to understand it.
-2. **library, the run:** `Run` has a list of artists instead of one, and each
+2. **library, the run** (built): `Run` has a list of artists instead of one, and each
    song says whose it is. A run kept from before is read as a list of one. A
    song that belongs to two artists of the run is in it once.
-3. **library, the list:** doubles from `foldersFor`, kept in the background like
+3. **library, the list** (built): doubles from `foldersFor`, kept in the background like
    the count of files to rename, as it needs every song's path.
 4. **Frontend:** the list, the start, the groups in the result.
 5. **Texts** in five languages, help (`docs/help/faq/tagging.md`), changelog.
+
+What the library does beyond that:
+
+- An artist of the run for whom nothing could be done counts as "nothing more to
+  be had" once it was written, and no longer as open. One more double, or ten
+  more scattered songs, bring them back. Songs that failed keep them open.
+- `POST /sorting/start` takes `artists`, and still `artist` from an app that
+  knows only one. A run is called "Klangkarussell +281" where there is room for
+  one name only.
+- `GET /tagging/steps/artists?open=true` lists all, with `doubles` and `songs`.
+- Counting the doubles takes 1.2 s and reads no folder, so it runs before the
+  look at the files. In the real library: 238 artists have doubles, 315 are open
+  with the scattered ones, and a run of the 238 has 3,841 songs.
 
 To check while building:
 

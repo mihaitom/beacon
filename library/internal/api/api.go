@@ -328,6 +328,8 @@ const (
 	// KeyAppPassword is an app password where only a sign-in to Beacon
 	// is taken.
 	KeyAppPassword = "app_password"
+	// KeyTooManySongs is a sorting of more than one run takes.
+	KeyTooManySongs = "too_many_songs"
 	// KeyTooManyPasswords is an account with store.MaxAppPasswords.
 	KeyTooManyPasswords = "too_many_passwords"
 	// KeyAccountPassword is the account password chosen as an app's.

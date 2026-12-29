@@ -38,6 +38,8 @@ func (s *Server) sortingAnswer(r *http.Request, err error) (any, error) {
 		return nil, &Error{Status: http.StatusConflict, Key: KeyBusy}
 	case errors.Is(err, sorting.ErrNothing):
 		return nil, &Error{Status: http.StatusConflict, Key: KeyNothing}
+	case errors.Is(err, sorting.ErrTooMany):
+		return nil, &Error{Status: http.StatusConflict, Key: KeyTooManySongs}
 	case errors.Is(err, sorting.ErrUnavailable):
 		return nil, &Error{Status: http.StatusServiceUnavailable, Key: KeyNoMusicBrainz}
 	case err != nil:
@@ -63,7 +65,9 @@ func checkSortOptions(o *sorting.Options) error {
 
 func (s *Server) sortingStart(r *http.Request, _ *caller) (any, error) {
 	var req struct {
+		// Artist is one, from an app that knows no more.
 		Artist  string          `json:"artist"`
+		Artists []string        `json:"artists"`
 		Options sorting.Options `json:"options"`
 	}
 	if err := decode(r, &req); err != nil {
@@ -72,14 +76,27 @@ func (s *Server) sortingStart(r *http.Request, _ *caller) (any, error) {
 	if err := checkSortOptions(&req.Options); err != nil {
 		return nil, err
 	}
-	name, err := s.store.ArtistName(r.Context(), req.Artist)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+	ids := req.Artists
+	if len(ids) == 0 {
+		ids = []string{req.Artist}
 	}
-	if err != nil {
-		return nil, err
+	var artists []sorting.Of
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		name, err := s.store.ArtistName(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
+		}
+		if err != nil {
+			return nil, err
+		}
+		artists = append(artists, sorting.Of{ID: id, Name: name})
 	}
-	return s.sortingAnswer(r, s.sorting.Start(r.Context(), req.Artist, name, req.Options))
+	return s.sortingAnswer(r, s.sorting.Start(r.Context(), artists, req.Options))
 }
 
 func (s *Server) sortingOptions(r *http.Request, _ *caller) (any, error) {

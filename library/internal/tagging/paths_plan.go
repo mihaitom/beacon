@@ -151,6 +151,30 @@ func foldersFor(pattern naming.Pattern, songs, all []store.NamedSong) allotted {
 	return f
 }
 
+// Doubles are the albums the patterns have no folder for, as another edition has
+// it, by the first of their artists. It reads no folder.
+func (j *Job) Doubles(ctx context.Context) (store.Doubles, error) {
+	libs, err := j.store.Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var shut []string
+	for _, lib := range libs {
+		pattern, err := naming.Parse(lib.Pattern)
+		if err != nil {
+			return nil, err
+		}
+		all, err := j.store.SongsToName(ctx, lib.ID, nil)
+		if err != nil {
+			return nil, err
+		}
+		for id := range foldersFor(pattern, all, all).shut {
+			shut = append(shut, id)
+		}
+	}
+	return j.store.ByFirstArtist(ctx, shut)
+}
+
 func inTurn(claims []*claim) {
 	slices.SortStableFunc(claims, func(a, b *claim) int {
 		first := 0

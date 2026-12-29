@@ -55,13 +55,16 @@ type TidyAlbums struct {
 	Finds []AlbumGap `json:"finds"`
 }
 
-// TidyArtist is an artist whose songs are scattered over many albums.
+// TidyArtist is an artist whose songs are scattered over many albums, or who
+// has albums that are there twice.
 type TidyArtist struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	CoverArt string `json:"coverArt"`
 	Albums   int    `json:"albums"`
 	Single   int    `json:"single"` // with one song each
+	Doubles  int    `json:"doubles"`
+	Songs    int    `json:"songs"`
 }
 
 // TidyArtists is the step for sorting them.
@@ -106,14 +109,20 @@ type TidyNames struct {
 func tidyArtistsOf(all []store.ScatteredArtist) []TidyArtist {
 	out := []TidyArtist{}
 	for _, a := range all {
-		out = append(out, TidyArtist{ID: a.ID, Name: a.Name, CoverArt: a.CoverArt, Albums: a.Albums, Single: a.Single})
+		out = append(out, TidyArtist{ID: a.ID, Name: a.Name, CoverArt: a.CoverArt, Albums: a.Albums, Single: a.Single, Doubles: a.Double, Songs: a.Songs})
 	}
 	return out
 }
 
 // tidyArtistsNamed is GET /tagging/steps/artists?q=: any artist can be sorted.
+// With ?open=true it is all that need it.
 func (s *Server) tidyArtistsNamed(r *http.Request, _ *caller) (any, error) {
-	found, err := s.store.ArtistsNamed(r.Context(), strings.Fields(tags.Fold(r.URL.Query().Get("q"))), tidyNamed)
+	q := r.URL.Query()
+	if q.Get("open") == "true" {
+		_, open, err := s.store.TidyArtistsCount(r.Context(), 0, s.names.doublesNow())
+		return map[string]any{"artists": tidyArtistsOf(open)}, err
+	}
+	found, err := s.store.ArtistsNamed(r.Context(), strings.Fields(tags.Fold(q.Get("q"))), tidyNamed, s.names.doublesNow())
 	return map[string]any{"artists": tidyArtistsOf(found)}, err
 }
 
@@ -167,7 +176,7 @@ func (s *Server) tidySteps(r *http.Request, _ *caller) (any, error) {
 		albums.Finds = append(albums.Finds, AlbumGap{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Lacks: a.Lacks})
 	}
 
-	count, scattered, err := s.store.TidyArtistsCount(ctx, through)
+	count, scattered, err := s.store.TidyArtistsCount(ctx, through, s.names.doublesNow())
 	if err != nil {
 		return nil, err
 	}
@@ -221,6 +230,14 @@ type namesCount struct {
 	at    time.Time
 	found TidyNames
 	open  []string // the songs
+	// doubles are none until they are counted.
+	doubles store.Doubles
+}
+
+func (n *namesCount) doublesNow() store.Doubles {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.doubles
 }
 
 func (s *Server) tidyNames(ctx context.Context, through int64) (TidyNames, []string, error) {
@@ -255,6 +272,17 @@ func (s *Server) runsWriting() bool {
 }
 
 func (s *Server) countNames(state string) {
+	// First, as it needs no folder: a library may be out of reach for long.
+	doubles, err := s.tagging.Doubles(s.ctx)
+	if err != nil {
+		if s.ctx.Err() == nil {
+			s.log.Warn("albums there twice not counted", "err", err)
+		}
+	} else {
+		s.names.mu.Lock()
+		s.names.doubles = doubles
+		s.names.mu.Unlock()
+	}
 	found, open, err := s.lookAtNames(s.ctx)
 	if err != nil && s.ctx.Err() == nil {
 		s.log.Warn("files not compared with their tags", "err", err)
@@ -360,6 +388,14 @@ func (s *Server) tidyLeave(r *http.Request, c *caller) (any, error) {
 	case store.TidySound:
 		err = s.acceptSound(r.Context(), []string{req.ID}, req.Leave)
 	case store.TidyTags, store.TidyArtists:
+		if req.Step == store.TidyArtists && req.Leave {
+			// Counted now: with too few of them the artist would soon be back.
+			var doubles store.Doubles
+			if doubles, err = s.tagging.Doubles(r.Context()); err == nil {
+				err = s.store.LeaveArtist(r.Context(), req.ID, doubles)
+			}
+			break
+		}
 		err = s.store.LeaveTidy(r.Context(), req.Step, req.ID, req.Leave)
 	case store.TidyDuplicates:
 		if req.Leave {
@@ -390,7 +426,9 @@ type TidyLeft struct {
 func (s *Server) tidyLeft(r *http.Request, _ *caller) (any, error) {
 	list, ok := map[string]func(context.Context) ([]store.LeftItem, error){
 		store.TidySound: s.store.LeftSounds, store.TidyTags: s.store.LeftAlbums,
-		store.TidyArtists: s.store.LeftArtists, store.TidyDuplicates: s.store.LeftDuplicates,
+		store.TidyArtists: func(ctx context.Context) ([]store.LeftItem, error) {
+			return s.store.LeftArtists(ctx, s.names.doublesNow())
+		}, store.TidyDuplicates: s.store.LeftDuplicates,
 	}[r.PathValue("step")]
 	if !ok {
 		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}

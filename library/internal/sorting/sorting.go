@@ -1,8 +1,7 @@
-// Package sorting puts the songs of one artist onto the albums they belong
-// on, by the library's settings (docs/plans/tagging.md, "Sorting an artist's
+// Package sorting puts the songs of artists onto the albums they belong on, by the library's settings (docs/plans/tagging.md, "Sorting an artist's
 // albums").
 //
-// There is one run at a time: every song of the artist, where connect says it
+// There is one run at a time: every song of its artists, where connect says it
 // belongs (connect/core/song_sort.py), and what became of it. It is kept in
 // the database, so a restart goes on where it was. Every album is written as
 // a change of its own through internal/tagging, with that one's checks,
@@ -14,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"slices"
@@ -71,7 +71,8 @@ const (
 
 var (
 	ErrBusy        = errors.New("songs are being written")
-	ErrNothing     = errors.New("the artist has no songs")
+	ErrNothing     = errors.New("the artists have no songs")
+	ErrTooMany     = errors.New("too many songs for one run")
 	ErrUnavailable = errors.New("MusicBrainz cannot be asked")
 )
 
@@ -80,6 +81,8 @@ const (
 	lookedUpAtOnce = 20
 	// connect takes 500 files for a release at most.
 	writtenAtOnce = 500
+	// connect places all songs of a run together, this many at most.
+	maxSongs = 50_000
 	// Songs written are regrouped into their albums after so long at most.
 	regroupWithin = 5 * time.Minute
 )
@@ -92,14 +95,25 @@ type Options struct {
 	Whole bool `json:"whole"`
 	// Fresh places all songs anew, whatever they are on, for the fullest albums.
 	Fresh bool `json:"fresh"`
+	// Join puts editions of one album together and nothing else, whatever the
+	// others say.
+	Join bool `json:"join"`
 	// Alone names the album for songs that came out on compilations only, ""
 	// to leave them on as few of those as possible.
 	Alone string `json:"alone"`
 }
 
+// Of is an artist a run is about.
+type Of struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // Song is a song of the run, as the page gets it.
 type Song struct {
-	ID       string  `json:"id"`
+	ID string `json:"id"`
+	// For is the id of the artist it is sorted for.
+	For      string  `json:"for"`
 	Title    string  `json:"title"`
 	Artist   string  `json:"artist"`
 	AlbumID  string  `json:"albumId"`
@@ -159,11 +173,14 @@ func (s *Song) open() bool { return s.State != Queued && s.State != Written }
 
 // Run is all of it.
 type Run struct {
-	ID        string  `json:"id"`
-	CreatedAt int64   `json:"createdAt"`
-	ArtistID  string  `json:"artistId"`
-	Artist    string  `json:"artist"`
-	Options   Options `json:"options"`
+	ID        string `json:"id"`
+	CreatedAt int64  `json:"createdAt"`
+	Artists   []Of   `json:"artists"`
+	// ArtistID is that of the only one, "" with several, and Artist what the
+	// run is called.
+	ArtistID string  `json:"artistId"`
+	Artist   string  `json:"artist"`
+	Options  Options `json:"options"`
 	// Compilations is what became of Options.Compilations.
 	Compilations string `json:"compilations"`
 	State        string `json:"state"`
@@ -256,6 +273,12 @@ func (j *Job) Load(ctx context.Context) error {
 		k.Song.looked, k.Song.unknowable, k.Song.recording = k.Looked, k.Unknowable, k.Recording
 		run.Songs = append(run.Songs, &k.Song)
 	}
+	if run.Artists == nil { // from before a run could have several
+		run.Artists = []Of{{run.ArtistID, run.Artist}}
+		for _, s := range run.Songs {
+			s.For = run.ArtistID
+		}
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.begin(&run)
@@ -330,23 +353,39 @@ func (j *Job) writing() bool {
 	return j.active || (j.run != nil && (j.run.State == Writing || j.run.State == Undoing))
 }
 
-// Start sorts the songs of an artist, in place of any run before.
-func (j *Job) Start(ctx context.Context, artistID, artist string, o Options) error {
+// Start sorts the songs of artists, in place of any run before.
+func (j *Job) Start(ctx context.Context, artists []Of, o Options) error {
 	if j.sorter == nil {
 		return ErrUnavailable
 	}
-	songs, err := j.store.SongsToSort(ctx, artistID, true)
+	ids := make([]string, len(artists))
+	for i, a := range artists {
+		ids[i] = a.ID
+	}
+	songs, err := j.store.SongsToSort(ctx, ids, true)
 	if err != nil {
 		return err
 	}
-	if len(songs) == 0 {
+	switch {
+	case len(songs) == 0:
 		return ErrNothing
+	case len(songs) > maxSongs:
+		return ErrTooMany
 	}
-	run := &Run{ID: store.NewID(), CreatedAt: time.Now().Unix(), ArtistID: artistID, Artist: artist, Options: o,
+	sortedFor, err := j.store.SortedFor(ctx, ids)
+	if err != nil {
+		return err
+	}
+	run := &Run{ID: store.NewID(), CreatedAt: time.Now().Unix(), Artists: artists, Artist: artists[0].Name, Options: o,
 		State: Looking, Total: len(songs)}
+	if len(artists) == 1 {
+		run.ArtistID = artists[0].ID
+	} else {
+		run.Artist = fmt.Sprintf("%s +%d", artists[0].Name, len(artists)-1)
+	}
 	rows := make([]store.SortRunSong, len(songs))
 	for i, s := range songs {
-		song := &Song{ID: s.ID}
+		song := &Song{ID: s.ID, For: sortedFor[s.ID]}
 		song.describe(s)
 		run.Songs = append(run.Songs, song)
 		if rows[i], err = rowOf(song); err != nil {

@@ -93,7 +93,7 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 		return err
 	}
 	now := map[string]store.SortSong{}
-	req := PlacesRequest{Compilations: o.Compilations, Whole: o.Whole, Alone: o.Alone != "", Fresh: o.Fresh}
+	req := PlacesRequest{Compilations: o.Compilations, Whole: o.Whole, Alone: o.Alone != "", Fresh: o.Fresh, Join: o.Join}
 	for _, s := range songs {
 		now[s.ID] = s
 		if !s.Other && !unknowable[s.ID] {
@@ -179,6 +179,6 @@ func (j *Job) place(ctx context.Context, epoch int) error {
 	}
 	j.run.State, j.run.Compilations = Ready, placed.Compilations
 	j.ends.Add(task.Finished{Kind: task.Sorting, Phase: task.Looking, Name: j.run.Artist, Total: j.run.Total, Unit: task.Songs}, j.since)
-	j.log.Info("an artist's songs are sorted", "artist", j.run.Artist, "songs", len(ids))
+	j.log.Info("songs are sorted", "artist", j.run.Artist, "songs", len(ids))
 	return j.save(ctx, changed...)
 }

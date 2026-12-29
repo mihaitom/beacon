@@ -24,12 +24,36 @@ type SortSong struct {
 	Sound *Sound
 }
 
-// SongsToSort are the songs on albums of the artist, and with elsewhere those
+// SongsToSort are the songs on albums of the artists, and with elsewhere those
 // by them on compilations of others.
-func (s *Store) SongsToSort(ctx context.Context, artist string, elsewhere bool) ([]SortSong, error) {
-	return s.sortSongs(ctx, `s.album_id IN (SELECT album_id FROM album_artist WHERE artist_id = ?1)
-		OR ?2 AND a.compilation AND EXISTS (SELECT 1 FROM song_artist WHERE song_id = s.id AND artist_id = ?1 AND position = 0)`,
-		artist, elsewhere)
+func (s *Store) SongsToSort(ctx context.Context, artists []string, elsewhere bool) ([]SortSong, error) {
+	return s.sortSongs(ctx, `s.album_id IN (SELECT album_id FROM album_artist WHERE artist_id IN (SELECT value FROM json_each(?1)))
+		OR ?2 AND a.compilation AND s.id IN (SELECT song_id FROM song_artist WHERE position = 0 AND artist_id IN (SELECT value FROM json_each(?1)))`,
+		jsonList(artists), elsewhere)
+}
+
+// SortedFor says for which of the artists each of their songs is sorted: its
+// album's, or on a compilation of others its own.
+func (s *Store) SortedFor(ctx context.Context, artists []string) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT song, artist FROM (
+			SELECT s.id AS song, aa.artist_id AS artist, 0 AS way, aa.position AS position
+				FROM album_artist aa JOIN song s ON s.album_id = aa.album_id WHERE aa.artist_id IN (SELECT value FROM json_each(?1))
+			UNION ALL SELECT song_id, artist_id, 1, 0 FROM song_artist
+				WHERE position = 0 AND artist_id IN (SELECT value FROM json_each(?1)))
+		ORDER BY way DESC, position DESC`, jsonList(artists))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var song, artist string
+		if err := rows.Scan(&song, &artist); err != nil {
+			return nil, err
+		}
+		out[song] = artist // the last one is the first choice
+	}
+	return out, rows.Err()
 }
 
 // SortSongs are those named, as they are now.

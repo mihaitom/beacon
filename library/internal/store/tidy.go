@@ -72,47 +72,109 @@ func (s *Store) setTidy(ctx context.Context, step, id, state string, lacked []st
 	return err
 }
 
-// ArtistSorted says that an artist's songs were sorted, or that it was undone.
-// It holds until as many more are scattered as make an artist scattered. One
-// left as it is stays so, and one who never was scattered was not put right.
-func (s *Store) ArtistSorted(ctx context.Context, artist string, sorted bool) error {
-	all, err := s.albumArtists(ctx, 0)
+// Doubles are the albums that are there once more, as another edition, by the
+// artist (tagging.Doubles).
+type Doubles map[string][]string
+
+// ByFirstArtist are the albums by the first of their artists.
+func (s *Store) ByFirstArtist(ctx context.Context, albums []string) (Doubles, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT artist_id, album_id FROM album_artist aa
+		WHERE album_id IN (SELECT value FROM json_each(?))
+			AND position = (SELECT min(position) FROM album_artist WHERE album_id = aa.album_id)
+		ORDER BY album_id`, jsonList(albums))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := Doubles{}
+	for rows.Next() {
+		var artist, album string
+		if err := rows.Scan(&artist, &album); err != nil {
+			return nil, err
+		}
+		out[artist] = append(out[artist], album)
+	}
+	return out, rows.Err()
+}
+
+// ArtistsSorted says that artists' songs were sorted, or that it was undone. It
+// holds until as many more are scattered as make an artist scattered, or one
+// more album is there twice. One left as it is stays so, and one who had
+// nothing to sort was not put right.
+func (s *Store) ArtistsSorted(ctx context.Context, artists []string, sorted bool, doubles Doubles) error {
+	if !sorted {
+		_, err := s.db.ExecContext(ctx, `UPDATE tidy_item SET state = '', lacked = '[]'
+			WHERE step = 'artists' AND state IN ('done', 'searched') AND item_id IN (SELECT value FROM json_each(?))`, jsonList(artists))
+		return err
+	}
+	return s.settleArtists(ctx, artists, tidyDone, doubles)
+}
+
+// ArtistsSearched says that sorting has no better place for any song of the
+// artists. It holds as long as being sorted.
+func (s *Store) ArtistsSearched(ctx context.Context, artists []string, doubles Doubles) error {
+	return s.settleArtists(ctx, artists, tidySearched, doubles)
+}
+
+func (s *Store) settleArtists(ctx context.Context, artists []string, state string, doubles Doubles) error {
+	all, err := s.albumArtists(ctx, 0, doubles)
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(all, func(a ScatteredArtist) bool { return a.ID == artist })
-	if !sorted || i < 0 || !scattered(all[i].Single, all[i].Albums) {
-		_, err := s.db.ExecContext(ctx, `UPDATE tidy_item SET state = '', lacked = '[]'
-			WHERE step = 'artists' AND item_id = ? AND state = 'done'`, artist)
+	about := make(map[string]bool, len(artists))
+	for _, id := range artists {
+		about[id] = true
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	then, _ := json.Marshal([]int{all[i].Single})
-	_, err = s.db.ExecContext(ctx, `INSERT INTO tidy_item (step, item_id, state, lacked) VALUES ('artists', ?, 'done', ?)
-		ON CONFLICT (step, item_id) DO UPDATE SET state = excluded.state, lacked = excluded.lacked
-		WHERE state <> 'left'`, artist, string(then))
+	defer tx.Rollback()
+	for _, a := range all {
+		switch {
+		case !about[a.ID]:
+			continue
+		case !scattered(a.Single, a.Albums) && a.Double == 0:
+			_, err = tx.ExecContext(ctx, `UPDATE tidy_item SET state = '', lacked = '[]'
+				WHERE step = 'artists' AND item_id = ? AND state IN ('done', 'searched')`, a.ID)
+		default:
+			_, err = tx.ExecContext(ctx, `INSERT INTO tidy_item (step, item_id, state, lacked) VALUES ('artists', ?, ?, ?)
+				ON CONFLICT (step, item_id) DO UPDATE SET state = excluded.state, lacked = excluded.lacked
+				WHERE state <> 'left'`, a.ID, state, a.lacks())
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// LeaveArtist leaves an artist as they are, until one more album is there
+// twice.
+func (s *Store) LeaveArtist(ctx context.Context, id string, doubles Doubles) error {
+	if _, err := s.ArtistName(ctx, id); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO tidy_item (step, item_id, state, lacked) VALUES ('artists', ?, 'left', ?)
+		ON CONFLICT (step, item_id) DO UPDATE SET state = excluded.state, lacked = excluded.lacked`,
+		id, ScatteredArtist{Double: len(doubles[id])}.lacks())
 	return err
 }
 
-// LeaveTidy leaves an album or an artist as it is, or takes that back.
+// LeaveTidy leaves an album as it is, or takes that or LeaveArtist back.
 func (s *Store) LeaveTidy(ctx context.Context, step, id string, leave bool) error {
 	if !leave {
 		return s.setTidy(ctx, step, id, tidyFound, nil)
 	}
-	var lacks []string
-	if step == TidyTags {
-		all, err := s.AlbumGaps(ctx)
-		if err != nil {
-			return err
-		}
-		i := slices.IndexFunc(all, func(a AlbumGap) bool { return a.ID == id })
-		if i < 0 {
-			return ErrNotFound
-		}
-		lacks = all[i].Lacks
-	} else if _, err := s.ArtistName(ctx, id); err != nil {
+	all, err := s.AlbumGaps(ctx)
+	if err != nil {
 		return err
 	}
-	return s.setTidy(ctx, step, id, tidyLeft, lacks)
+	i := slices.IndexFunc(all, func(a AlbumGap) bool { return a.ID == id })
+	if i < 0 {
+		return ErrNotFound
+	}
+	return s.setTidy(ctx, step, id, tidyLeft, all[i].Lacks)
 }
 
 // TagsSearched keeps what a search found nobody to have: the gaps, by the
@@ -229,15 +291,22 @@ func (s *Store) TidyTagsCount(ctx context.Context, fresh map[string]bool) (TidyC
 	return n, open, s.TidyFound(ctx, TidyTags, found)
 }
 
-// ScatteredArtist is one whose songs lie on many albums, and how many of those
-// there is only one song of.
+// ScatteredArtist is one whose songs lie on many albums, how many of those there
+// is only one song of, and how many are there twice.
 type ScatteredArtist struct {
-	ID, Name, CoverArt string
-	Albums, Single     int
+	ID, Name, CoverArt            string
+	Songs, Albums, Single, Double int
 	// of these, new ones
-	freshAlbums, freshSingle int
-	state                    string
-	sorted                   int // Single after they were sorted
+	freshAlbums, freshSingle, freshDouble int
+	state                                 string
+	// Single and Double when they were sorted or left
+	settledSingle, settledDouble int
+}
+
+// lacks is what of an artist is kept with being settled.
+func (a ScatteredArtist) lacks() string {
+	kept, _ := json.Marshal([]int{a.Single, a.Double})
+	return string(kept)
 }
 
 func scattered(single, albums int) bool {
@@ -245,28 +314,40 @@ func scattered(single, albums int) bool {
 }
 
 // open: with so many albums the artist needs somebody.
-func (a ScatteredArtist) open(single, albums int) bool {
-	if a.state == tidyLeft || a.state == tidyDone && single-a.sorted < scatteredFrom {
+func (a ScatteredArtist) open(single, albums, double int) bool {
+	switch {
+	case double > a.settledDouble:
+		return true
+	case a.state == tidyLeft:
+		return false
+	case a.settled() && single-a.settledSingle < scatteredFrom:
 		return false
 	}
 	return scattered(single, albums)
 }
 
+func (a ScatteredArtist) settled() bool { return a.state == tidyDone || a.state == tidySearched }
+
 func (a ScatteredArtist) fresh() bool {
-	return !a.open(a.Single-a.freshSingle, a.Albums-a.freshAlbums)
+	return !a.open(a.Single-a.freshSingle, a.Albums-a.freshAlbums, a.Double-a.freshDouble)
 }
 
 // albumArtists are all of them. An album with a song that came after since is
 // a new one, none for zero.
-func (s *Store) albumArtists(ctx context.Context, since int64) ([]ScatteredArtist, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT ar.id, ar.name, count(*), sum(per.songs = 1),
-			sum(per.fresh), sum(per.fresh AND per.songs = 1), coalesce(t.state, ''), coalesce(t.lacked ->> 0, 0)
-		FROM (SELECT aa.artist_id, count(*) AS songs, ?1 > 0 AND max(s.created_at) > ?1 AS fresh
+func (s *Store) albumArtists(ctx context.Context, since int64, doubles Doubles) ([]ScatteredArtist, error) {
+	twice := []string{}
+	for _, albums := range doubles {
+		twice = append(twice, albums...)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT ar.id, ar.name, sum(per.songs), count(*), sum(per.songs = 1),
+			sum(per.fresh), sum(per.fresh AND per.songs = 1), sum(per.fresh AND per.album IN (SELECT value FROM json_each(?2))),
+			coalesce(t.state, ''), coalesce(t.lacked ->> 0, 0), coalesce(t.lacked ->> 1, 0)
+		FROM (SELECT al.id AS album, aa.artist_id, count(*) AS songs, ?1 > 0 AND max(s.created_at) > ?1 AS fresh
 			FROM album_artist aa JOIN album al ON al.id = aa.album_id JOIN song s ON s.album_id = al.id
 			WHERE s.missing = 0 GROUP BY aa.artist_id, al.id) per
 		JOIN artist ar ON ar.id = per.artist_id
 		LEFT JOIN tidy_item t ON t.step = 'artists' AND t.item_id = ar.id
-		GROUP BY ar.id ORDER BY 4 DESC, ar.order_name`, since)
+		GROUP BY ar.id ORDER BY 5 DESC, ar.order_name`, since, jsonList(twice))
 	if err != nil {
 		return nil, err
 	}
@@ -274,9 +355,12 @@ func (s *Store) albumArtists(ctx context.Context, since int64) ([]ScatteredArtis
 	out := []ScatteredArtist{}
 	for rows.Next() {
 		var a ScatteredArtist
-		if err := rows.Scan(&a.ID, &a.Name, &a.Albums, &a.Single,
-			&a.freshAlbums, &a.freshSingle, &a.state, &a.sorted); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Songs, &a.Albums, &a.Single,
+			&a.freshAlbums, &a.freshSingle, &a.freshDouble, &a.state, &a.settledSingle, &a.settledDouble); err != nil {
 			return nil, err
+		}
+		if a.Double = len(doubles[a.ID]); a.Double == 0 {
+			a.freshDouble = 0 // it counts for another of the album's artists
 		}
 		a.CoverArt = "ar-" + a.ID
 		out = append(out, a)
@@ -284,11 +368,11 @@ func (s *Store) albumArtists(ctx context.Context, since int64) ([]ScatteredArtis
 	return out, rows.Err()
 }
 
-// TidyArtistsCount counts artists by whether their songs are scattered, and
-// answers those that are, the most scattered first.
-func (s *Store) TidyArtistsCount(ctx context.Context, since int64) (TidyCount, []ScatteredArtist, error) {
+// TidyArtistsCount counts artists by whether their songs are scattered or an
+// album is there twice, and answers those, the most scattered first.
+func (s *Store) TidyArtistsCount(ctx context.Context, since int64, doubles Doubles) (TidyCount, []ScatteredArtist, error) {
 	var n TidyCount
-	all, err := s.albumArtists(ctx, since)
+	all, err := s.albumArtists(ctx, since, doubles)
 	if err != nil {
 		return n, nil, err
 	}
@@ -300,9 +384,7 @@ func (s *Store) TidyArtistsCount(ctx context.Context, since int64) (TidyCount, [
 	for _, a := range all {
 		_, before := known[a.ID]
 		switch {
-		case a.state == tidyLeft:
-			n.Left++
-		case a.open(a.Single, a.Albums):
+		case a.open(a.Single, a.Albums, a.Double):
 			n.Open++
 			if a.fresh() {
 				n.Fresh++
@@ -311,6 +393,10 @@ func (s *Store) TidyArtistsCount(ctx context.Context, since int64) (TidyCount, [
 			if !before {
 				found = append(found, a.ID)
 			}
+		case a.state == tidyLeft:
+			n.Left++
+		case a.state == tidySearched:
+			n.NothingMore++
 		case before:
 			n.Right++
 		default:
@@ -320,7 +406,7 @@ func (s *Store) TidyArtistsCount(ctx context.Context, since int64) (TidyCount, [
 	return n, open, s.TidyFound(ctx, TidyArtists, found)
 }
 
-// FreshArtistAlbums are the new albums of artists only scattered through them.
+// FreshArtistAlbums are the new albums of artists only open through them.
 func (s *Store) FreshArtistAlbums(ctx context.Context, open []ScatteredArtist, since int64) ([]string, error) {
 	var ids []string
 	for _, a := range open {
@@ -335,8 +421,8 @@ func (s *Store) FreshArtistAlbums(ctx context.Context, open []ScatteredArtist, s
 
 // ArtistsNamed are those with all the words in their name, up to limit, the
 // most scattered first.
-func (s *Store) ArtistsNamed(ctx context.Context, words []string, limit int) ([]ScatteredArtist, error) {
-	all, err := s.albumArtists(ctx, 0)
+func (s *Store) ArtistsNamed(ctx context.Context, words []string, limit int, doubles Doubles) ([]ScatteredArtist, error) {
+	all, err := s.albumArtists(ctx, 0, doubles)
 	out := []ScatteredArtist{}
 	for _, a := range all {
 		name := tags.Fold(a.Name)
@@ -422,11 +508,11 @@ func (s *Store) LeftAlbums(ctx context.Context) ([]LeftItem, error) {
 }
 
 // LeftArtists are the artists left as they are.
-func (s *Store) LeftArtists(ctx context.Context) ([]LeftItem, error) {
-	all, err := s.albumArtists(ctx, 0)
+func (s *Store) LeftArtists(ctx context.Context, doubles Doubles) ([]LeftItem, error) {
+	all, err := s.albumArtists(ctx, 0, doubles)
 	out := []LeftItem{}
 	for _, a := range all {
-		if a.state == tidyLeft {
+		if a.state == tidyLeft && !a.open(a.Single, a.Albums, a.Double) {
 			out = append(out, LeftItem{ID: a.ID, Name: a.Name, CoverArt: a.CoverArt})
 		}
 	}

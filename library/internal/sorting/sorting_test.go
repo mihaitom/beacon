@@ -219,7 +219,7 @@ func (e *env) artist(name string) string {
 
 func (e *env) start(artist string, o Options) *Run {
 	e.t.Helper()
-	e.ok(e.job.Start(e.ctx, e.artist(artist), artist, o))
+	e.ok(e.job.Start(e.ctx, []Of{{e.artist(artist), artist}}, o))
 	return e.work()
 }
 
@@ -314,7 +314,7 @@ func TestSongsGoWhereTheyBelongAndBack(t *testing.T) {
 	if after := e.ids(); after["Crazy"] != ids["Crazy"] || after["Obscure"] != ids["Obscure"] {
 		t.Error("the songs are other ones than before")
 	}
-	albums, err := e.store.SongsToSort(e.ctx, e.artist("Patsy"), false)
+	albums, err := e.store.SongsToSort(e.ctx, []string{e.artist("Patsy")}, false)
 	if err != nil || len(albums) != 1 || albums[0].Album != "Showcase" {
 		t.Errorf("Patsy has %+v, %v", albums, err)
 	}
@@ -380,7 +380,7 @@ func TestWhatIsLeftWhereItIsStaysSoInALaterRun(t *testing.T) {
 
 func TestARestartGoesOn(t *testing.T) {
 	e := hits(t)
-	e.ok(e.job.Start(e.ctx, e.artist("Various Artists"), "Various Artists", Options{Alone: "Single songs"}))
+	e.ok(e.job.Start(e.ctx, []Of{{e.artist("Various Artists"), "Various Artists"}}, Options{Alone: "Single songs"}))
 	e.job.step(e.ctx) // looked up, not placed
 	e.restart()
 	e.work()
@@ -496,7 +496,7 @@ func TestStartedAnewForgetsAnAnswerStillToCome(t *testing.T) {
 	e.scan()
 	e.mb.during = func() {
 		e.mb.during = nil
-		e.ok(e.job.Start(e.ctx, e.artist("Patsy"), "Patsy", Options{}))
+		e.ok(e.job.Start(e.ctx, []Of{{e.artist("Patsy"), "Patsy"}}, Options{}))
 	}
 	run := e.start("Various Artists", Options{})
 	// By Patsy on a sampler of others.
@@ -917,7 +917,7 @@ func TestAnArtistIsSortedOnceSomethingWasWritten(t *testing.T) {
 	e.scan()
 	open := func() int {
 		t.Helper()
-		n, _, err := e.store.TidyArtistsCount(e.ctx, 0)
+		n, _, err := e.store.TidyArtistsCount(e.ctx, 0, nil)
 		e.ok(err)
 		return n.Open
 	}

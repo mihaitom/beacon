@@ -98,20 +98,36 @@ func (j *Job) idle() {
 }
 
 // over ends a writing or an undo with nothing left to do, and tells the steps
-// for tidying up what became of the artist (store.ArtistSorted).
+// for tidying up what became of the artists (store.ArtistsSorted).
 func (j *Job) over(ctx context.Context) {
 	// What is still scattered is counted by album.
 	j.regroup(ctx, true)
+	doubles, err := j.tagging.Doubles(ctx)
+	if err != nil {
+		j.log.Error("albums there twice are not counted", "err", err)
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.run == nil || (j.run.State != Writing && j.run.State != Undoing) {
 		return
 	}
 	became := map[string]string{Writing: Written, Undoing: Undone}[j.run.State]
-	if slices.ContainsFunc(j.run.Songs, func(s *Song) bool { return s.State == became }) {
-		if err := j.store.ArtistSorted(ctx, j.run.ArtistID, became == Written); err != nil {
-			j.log.Error("the artist is not recorded as sorted", "err", err)
+	sorted, more := map[string]bool{}, map[string]bool{}
+	for _, s := range j.run.Songs {
+		goal, _ := s.goal()
+		sorted[s.For] = sorted[s.For] || s.State == became
+		more[s.For] = more[s.For] || goal != "" && s.open()
+	}
+	var did, nothing []string
+	for artist, is := range sorted {
+		if is {
+			did = append(did, artist)
+		} else if !more[artist] && became == Written {
+			nothing = append(nothing, artist)
 		}
+	}
+	if err := errors.Join(j.store.ArtistsSorted(ctx, did, became == Written, doubles), j.store.ArtistsSearched(ctx, nothing, doubles)); err != nil {
+		j.log.Error("the artists are not recorded as sorted", "err", err)
 	}
 	if j.unsaid == 0 && j.run.Done > 0 {
 		j.ends.Add(task.Finished{Kind: task.Sorting, Phase: phases[j.run.State], Name: j.run.Artist, Total: j.run.Done, Unit: task.Songs}, j.since)
