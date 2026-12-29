@@ -147,8 +147,15 @@ export interface NowPlayingCapabilities {
   equalizer: boolean
 }
 
+/** Where the lyrics are while Milkdrop is on: nowhere, drawn into its
+ * picture, or in the panel beside it. */
+export type LyricsPlace = 'off' | 'picture' | 'panel'
+
 export interface NowPlayingUi {
   lyricsOpen: boolean
+  /** What the lyrics button steps through; null where it only opens and
+   * closes the panel. */
+  lyricsPlace: LyricsPlace | null
   showVisualizer: boolean
   artworkHidden: boolean
 }
@@ -247,7 +254,8 @@ export interface NowPlayingSource {
   /** The radio log's search, and its paging. */
   searchTitles(query: string): void
   loadOlderTitles(): void
-  setLyricsOpen(open: boolean): void
+  /** The lyrics button: to the next place, or the panel open or closed. */
+  switchLyrics(): void
   toggleVisualizer(): void
   toggleArtwork(): void
   cycleBackground(): void

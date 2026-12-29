@@ -527,15 +527,16 @@ export function useGuestNowPlayingSource(
     milkdropMenuComponent: markRaw(GuestMilkdropButton),
     ui: reactive({
       lyricsOpen: computed(() => showLyrics.value),
+      lyricsPlace: null,
       showVisualizer: computed(() => showVisualizer.value),
       artworkHidden,
     }),
     panels,
     searchTitles: () => {},
     loadOlderTitles: () => {},
-    setLyricsOpen: (open: boolean) => {
-      showLyrics.value = open
-      persist('showLyrics', open)
+    switchLyrics: () => {
+      showLyrics.value = !showLyrics.value
+      persist('showLyrics', showLyrics.value)
     },
     toggleVisualizer: () => {
       showVisualizer.value = !showVisualizer.value

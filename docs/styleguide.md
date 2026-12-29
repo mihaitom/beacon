@@ -156,7 +156,8 @@ Body text stays on Vuetify's scale: `text-body-medium`, `text-body-small`,
 The Stats hero's display is the one exception to the faces above: it reads in
 VT323, as a device's own display would, and nothing else uses it.
 Dancing Script is likewise only for the lyrics the light writes in Milkdrop's
-Strange Attractors.
+Strange Attractors, and Permanent Marker, Rock Salt, Covered By Your Grace and
+Nothing You Could Do only for the lettering in its Ink & Paper.
 
 Inter is bundled (`@fontsource-variable/inter`, imported in `main.css`) and
 reaches Vuetify through `--v-font-body`/`--v-font-heading` in `base.css`.

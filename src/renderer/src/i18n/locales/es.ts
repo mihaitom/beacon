@@ -1389,6 +1389,11 @@ export default {
     nextBackground: 'Mostrar otro fondo',
     toggleMilkdrop: 'Mostrar Milkdrop en lugar del fondo',
     nextMilkdropPreset: 'Siguiente preset de Milkdrop',
+    lyricsPlace: {
+      off: 'Letra: desactivada',
+      picture: 'Letra: en la imagen',
+      panel: 'Letra: al lado',
+    },
     toggleFullscreen: 'Alternar pantalla completa',
     reducedMotionToastTitle: 'Visualizador',
     reducedMotionToastMessage:
@@ -1756,9 +1761,6 @@ export default {
     poolHint: 'Elige entre el {n} preset marcado. | Elige entre los {n} presets marcados.',
     poolEmptyHint:
       'Elige entre todos los presets. Marca algunos abajo para elegir solo entre ellos.',
-    lyrics: 'Mostrar la letra en la imagen',
-    lyricsHint:
-      'Línea a línea, en canciones con letra sincronizada y mientras el panel de la letra esté cerrado.',
     presetsTitle: 'Presets',
     presetsHint:
       'Haz clic en un nombre para mostrarlo ya. Los marcados son el grupo del que elige el cambio automático.',

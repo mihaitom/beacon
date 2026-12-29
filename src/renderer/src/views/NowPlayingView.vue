@@ -20,6 +20,7 @@ import {
   hostNowPlayingSource,
   toNowPlayingSong,
   type HostNowPlayingApi,
+  moveLyricsIntoPicture,
 } from '@/components/now-playing/hostSource'
 import NowPlayingPresentation from '@/components/now-playing/NowPlayingPresentation.vue'
 import type { NextUpTransition, NowPlayingPanel } from '@/components/now-playing/source'
@@ -866,6 +867,7 @@ export default {
     },
     toggleMilkdrop(): void {
       this.milkdropEnabled = !this.milkdropEnabled
+      if (this.milkdropEnabled) moveLyricsIntoPicture(this)
     },
     /** Another preset from the pool, at random - of those this device
      * can draw. */

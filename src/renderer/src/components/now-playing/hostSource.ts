@@ -26,7 +26,13 @@ import { useMilkdropStore } from '@/stores/milkdrop'
 import { useAppearanceStore } from '@/stores/appearance'
 import { lyricsPageUrl } from '@/services/lyrics/providerUrl'
 import { i18n } from '@/i18n'
-import type { NowPlayingPanel, NowPlayingRadio, NowPlayingSong, NowPlayingSource } from './source'
+import type {
+  NowPlayingPanel,
+  NowPlayingRadio,
+  NowPlayingSong,
+  NowPlayingSource,
+  LyricsPlace,
+} from './source'
 
 /** A song's cover for Milkdrop, through the app's cover cache. */
 function milkdropCover(coverArtId: string | null): MilkdropCover | null {
@@ -201,6 +207,44 @@ export function milkdropLyric(
   return now
 }
 
+type LyricsSwitchApi = Pick<
+  HostNowPlayingApi,
+  'currentSong' | 'milkdropActive' | 'showLyrics' | 'setLyricsOpen'
+>
+
+/** Whether the picture can show this song's lyrics, or may once they are
+ * loaded. */
+function picturable(song: Song): boolean {
+  const lyrics = useLyricsStore()
+  return lyrics.songId !== song.id || lyrics.loading || lyrics.synced
+}
+
+export function lyricsPlace(api: Omit<LyricsSwitchApi, 'setLyricsOpen'>): LyricsPlace | null {
+  if (!api.milkdropActive || !api.currentSong) return null
+  if (api.showLyrics) return 'panel'
+  return useMilkdropStore().settings.lyrics && picturable(api.currentSong) ? 'picture' : 'off'
+}
+
+/** Off, in the picture, in the panel, and round again. Lyrics without times
+ * only have the panel; what was chosen for the picture stays as it is then,
+ * for the next song. */
+export function switchLyrics(api: LyricsSwitchApi): void {
+  const place = lyricsPlace(api)
+  const picture = place !== null && picturable(api.currentSong!)
+  if (picture && place !== 'picture') useMilkdropStore().set({ lyrics: place === 'off' })
+  api.setLyricsOpen(picture ? place === 'picture' : !api.showLyrics)
+}
+
+/** For Milkdrop being switched on: lyrics open in the panel move into its
+ * picture, where it can show them. */
+export function moveLyricsIntoPicture(
+  api: Pick<HostNowPlayingApi, 'currentSong' | 'showLyrics' | 'setLyricsOpen'>,
+): void {
+  if (!api.showLyrics || !api.currentSong || !picturable(api.currentSong)) return
+  useMilkdropStore().set({ lyrics: true })
+  api.setLyricsOpen(false)
+}
+
 // An intro shorter than this is no time to read the title in.
 const LEAST_INTRO = 4
 
@@ -325,13 +369,14 @@ export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
     milkdropMenuComponent: markRaw(MilkdropButton),
     ui: reactive({
       lyricsOpen: computed(() => api.showLyrics),
+      lyricsPlace: computed(() => lyricsPlace(api)),
       showVisualizer: computed(() => api.showVisualizer),
       artworkHidden: computed(() => api.artworkHidden),
     }),
     panels: computed(() => api.cornerPanels),
     searchTitles: (query: string) => api.searchTitleLog(query),
     loadOlderTitles: () => api.loadOlderTitles(),
-    setLyricsOpen: (open: boolean) => api.setLyricsOpen(open),
+    switchLyrics: () => switchLyrics(api),
     toggleVisualizer: () => api.toggleVisualizer(),
     toggleArtwork: () => api.toggleArtwork(),
     cycleBackground: () => api.cycleArtistBackground(),

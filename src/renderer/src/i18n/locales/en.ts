@@ -1368,6 +1368,11 @@ export default {
     nextBackground: 'Show another background',
     toggleMilkdrop: 'Show Milkdrop instead of the background',
     nextMilkdropPreset: 'Next Milkdrop preset',
+    lyricsPlace: {
+      off: 'Lyrics: off',
+      picture: 'Lyrics: in the picture',
+      panel: 'Lyrics: beside it',
+    },
     toggleFullscreen: 'Toggle fullscreen',
     reducedMotionToastTitle: 'Visualizer',
     reducedMotionToastMessage: 'Not shown because your system has "Reduce Motion" turned on.',
@@ -1725,8 +1730,6 @@ export default {
     switchFixedHint: 'The preset picked below stays on screen.',
     poolHint: 'Picks from the {n} ticked preset. | Picks from the {n} ticked presets.',
     poolEmptyHint: 'Picks from all presets. Tick some below to pick only from those.',
-    lyrics: 'Show lyrics in the picture',
-    lyricsHint: 'Line by line, for songs with synced lyrics and while the lyrics panel is closed.',
     presetsTitle: 'Presets',
     presetsHint:
       'Click a name to show it now. The ticked ones are the pool an automatic change picks from.',

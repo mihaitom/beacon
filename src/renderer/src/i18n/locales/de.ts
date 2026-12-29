@@ -1409,6 +1409,7 @@ export default {
     nextBackground: 'Anderes Hintergrundbild anzeigen',
     toggleMilkdrop: 'Milkdrop statt Hintergrundbild zeigen',
     nextMilkdropPreset: 'Nächstes Milkdrop-Preset',
+    lyricsPlace: { off: 'Songtext: aus', picture: 'Songtext: im Bild', panel: 'Songtext: daneben' },
     toggleFullscreen: 'Vollbild umschalten',
     reducedMotionToastTitle: 'Visualizer',
     reducedMotionToastMessage:
@@ -1776,9 +1777,6 @@ export default {
     switchFixedHint: 'Das unten gewählte Preset bleibt stehen.',
     poolHint: 'Wählt aus dem {n} angehakten Preset. | Wählt aus den {n} angehakten Presets.',
     poolEmptyHint: 'Wählt aus allen Presets. Hake unten welche an, um nur aus diesen zu wählen.',
-    lyrics: 'Songtext im Bild zeigen',
-    lyricsHint:
-      'Zeile für Zeile, bei Songs mit synchronisiertem Text und solange die Songtext-Ansicht zu ist.',
     presetsTitle: 'Presets',
     presetsHint:
       'Ein Klick auf den Namen zeigt das Preset sofort. Die angehakten sind der Pool für den automatischen Wechsel.',

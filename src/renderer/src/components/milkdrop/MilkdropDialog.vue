@@ -51,17 +51,6 @@
         </div>
         <p class="setting__hint">{{ switchHint }}</p>
 
-        <v-switch
-          :model-value="settings.lyrics"
-          :label="$t('milkdrop.lyrics')"
-          color="primary"
-          density="compact"
-          hide-details
-          class="milkdrop-menu__lyrics"
-          @update:model-value="store.set({ lyrics: !!$event })"
-        />
-        <p class="setting__hint">{{ $t('milkdrop.lyricsHint') }}</p>
-
         <milkdrop-preset-picker
           ref="picker"
           :entries="store.presets"
@@ -254,10 +243,6 @@ export default {
 
 .setting__hint {
   margin-top: 6px;
-}
-
-.milkdrop-menu__lyrics {
-  margin-top: 12px;
 }
 
 .milkdrop-menu__status {
