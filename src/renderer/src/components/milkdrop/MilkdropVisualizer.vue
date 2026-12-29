@@ -71,7 +71,7 @@ import {
   type LyricsAs,
 } from '@/services/milkdrop/lyricPicture'
 import { PictureWatch, type Area } from '@/services/milkdrop/lyricPlace'
-import { nextStep } from '@/services/milkdrop/pacing'
+import { nextStep, stepSeconds } from '@/services/milkdrop/pacing'
 import { renderSize } from '@/services/milkdrop/renderSize'
 import { RenderScale } from '@/services/milkdrop/resolution'
 import { isDemandingPreset, isMadeForLyrics, loadPresetFile } from '@/services/milkdrop/presets'
@@ -135,6 +135,8 @@ interface Runtime {
   gaveUp: boolean
   /** When the next step is due (see services/milkdrop/pacing.ts). */
   nextStepAt: number
+  /** When the last step was drawn. */
+  lastStepAt: number | null
   /** The cover being fetched, so a song change can call it off. */
   coverLoad: AbortController | null
   /** The cover and the accent, each faded over from the last. */
@@ -216,7 +218,6 @@ export default {
       type: Function as PropType<(() => BeatNow | null) | null>,
       default: null,
     },
-    /** The line being sung, read every frame; null for none. */
     /** Whether to say, under a preset made for them, that the lyrics can be
      * switched on. */
     hintAtLyrics: {
@@ -229,6 +230,7 @@ export default {
       type: Function as PropType<(() => LyricNow | null) | null>,
       default: null,
     },
+    /** The line being sung, read every frame; null for none. */
     lyric: {
       type: Function as PropType<(() => LyricNow | null) | null>,
       default: null,
@@ -266,6 +268,7 @@ export default {
         framesDrawn: 0,
         gaveUp: false,
         nextStepAt: 0,
+        lastStepAt: null,
         coverLoad: null,
         coverFade: new PictureFade(COVER_SIZE, PICTURE_FADE_MS),
         accentFade: new PictureFade(1, PICTURE_FADE_MS),
@@ -467,6 +470,8 @@ export default {
       // again for a preset picked while paused.
       if (!this.rt.visualizer || !this.rt.presetKey) return
       if (!this.playing && this.ready) return
+      const elapsedTime = stepSeconds(now, this.rt.lastStepAt)
+      this.rt.lastStepAt = now
       this.rt.renderScale?.begin()
       const waveform = this.waveform ? (this.waveform() ?? SILENCE) : null
       const beat = this.rt.beats.at(
@@ -498,6 +503,7 @@ export default {
         // Mono: connect decodes one channel. Frames come at ~43/s, so a
         // frame at 60 Hz sometimes draws the same samples twice.
         this.rt.visualizer.render({
+          elapsedTime,
           audioLevels: {
             timeByteArray: waveform,
             timeByteArrayL: waveform,
@@ -505,7 +511,7 @@ export default {
           },
         })
       } else {
-        this.rt.visualizer.render()
+        this.rt.visualizer.render({ elapsedTime })
       }
       if (lyric && canvas && this.rt.lyricsAs === 'halo') this.rt.watch.look(canvas, now)
       this.rt.lyrics.draw(this.rt.visualizer, this.rt.drawsLyrics ? null : lyric, now, beat)

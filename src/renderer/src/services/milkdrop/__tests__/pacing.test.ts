@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STEPS_PER_SECOND, nextStep } from '../pacing'
+import { STEPS_PER_SECOND, nextStep, stepSeconds } from '../pacing'
 
 /** How many steps one second of display frames at `hz` draws. */
 function stepsIn(hz: number): number {
@@ -36,5 +36,18 @@ describe('nextStep', () => {
   it('draws every frame of a slower display, without bursts after', () => {
     expect(stepsIn(50)).toBe(50)
     expect(nextStep(10_000, 0)).toBe(10_000 - 100)
+  })
+})
+
+describe('stepSeconds', () => {
+  it('is the time since the last step, however slow the device', () => {
+    expect(stepSeconds(1016, 1000)).toBeCloseTo(0.016)
+    expect(stepSeconds(1100, 1000)).toBeCloseTo(0.1)
+  })
+
+  it('counts a hidden window or a pause as a single step', () => {
+    expect(stepSeconds(1999, 1000)).toBeCloseTo(1 / STEPS_PER_SECOND)
+    expect(stepSeconds(60_000, 1000)).toBeCloseTo(1 / STEPS_PER_SECOND)
+    expect(stepSeconds(1000, null)).toBeCloseTo(1 / STEPS_PER_SECOND)
   })
 })

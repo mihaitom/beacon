@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Own library: songs added from another server can be edited by other programs too
 - Own library: duplicates Beacon moved aside are no longer listed as missing files
 - Now Playing with the artwork hidden: the next song slides into place smoothly, without its cover flickering
+- Milkdrop visuals no longer race for a few seconds after you come back to Beacon from another window or tab
 - The page of an artist with very many albums opens quickly and shows the most played songs
 - Smaller display fixes in the phone's queue, the info dialog, the scan settings and Milky Way
 

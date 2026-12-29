@@ -10,6 +10,9 @@ const SLACK_MS = 2
 // A display slower than 60 Hz can only fall behind; this keeps the backlog
 // from piling up into a burst once it catches up.
 const MAX_BEHIND_MS = 100
+/** A gap this long between frames is a pause or a hidden window, not a slow
+ * frame. */
+export const PAUSE_MS = 250
 
 /** When the step after this one is due, or null when this display frame
  * draws nothing. Due times rather than "time since the last frame", so a
@@ -18,4 +21,14 @@ const MAX_BEHIND_MS = 100
 export function nextStep(now: number, dueAt: number): number | null {
   if (now < dueAt - SLACK_MS) return null
   return Math.max(dueAt + STEP_MS, now - MAX_BEHIND_MS)
+}
+
+/** The seconds to tell Butterchurn have passed since the last step (`last`,
+ * null for the first). It works out its frame rate from the last 120 of
+ * them, and a preset's time from that: with the one frame a second a browser
+ * draws of a hidden window among them, a preset ran 20 times too fast for
+ * the first seconds back. */
+export function stepSeconds(now: number, last: number | null): number {
+  const gap = last === null ? Infinity : now - last
+  return (gap > PAUSE_MS ? STEP_MS : gap) / 1000
 }

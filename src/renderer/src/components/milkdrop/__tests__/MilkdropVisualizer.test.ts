@@ -7,13 +7,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 const qs: Record<string, number> = {}
 const loadPreset = vi.hoisted(() => vi.fn())
 const createVisualizer = vi.hoisted(() => vi.fn())
+const render = vi.hoisted(() => vi.fn())
 
 vi.mock('@/services/milkdrop/butterchurn', () => ({
   butterchurn: {
     createVisualizer: createVisualizer.mockImplementation(() => ({
       renderer: { presetEquationRunner: { mdVSQAfterFrame: qs } },
       loadPreset,
-      render: vi.fn(),
+      render,
       setRendererSize: vi.fn(),
       connectAudio: vi.fn(),
       disconnectAudio: vi.fn(),
@@ -188,6 +189,22 @@ describe('MilkdropVisualizer captions', () => {
     const wrapper = await mountPlaying('builtin:other')
     await frames()
     expect(wrapper.find('.milkdrop__zoom').exists()).toBe(false)
+  })
+
+  it('does not count the time in a hidden window as slow frames', async () => {
+    const callbacks: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      callbacks.push(callback),
+    )
+    const wrapper = await mountPlaying()
+    render.mockClear()
+    // Once a second while hidden, then back.
+    for (const now of [1000, 1999, 2998, 3018]) callbacks.at(-1)!(now)
+    const elapsed = render.mock.calls.map(([options]) => options.elapsedTime)
+    expect(elapsed).toHaveLength(4)
+    for (const seconds of elapsed.slice(0, 3)) expect(seconds).toBeCloseTo(1 / 60)
+    expect(elapsed[3]).toBeCloseTo(0.02)
+    wrapper.unmount()
   })
 
   it('hands the preset the analysed beat every frame', async () => {

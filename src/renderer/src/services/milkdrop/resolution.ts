@@ -1,4 +1,5 @@
 import type { MilkdropVisualizer } from 'butterchurn'
+import { PAUSE_MS } from './pacing'
 
 /** Draws a preset in fewer pixels while the GPU cannot keep up, and in
  * more again once it can. Measured with the GPU's own clock where WebGL
@@ -22,8 +23,6 @@ const TARGET_GPU_MS = 8
 // Frames this far apart are slower than 40 a second - a display's own
 // refresh rate (50 Hz is 20 ms) stays below it.
 const SLOW_FRAME_MS = 25
-// A gap this long is a pause or a hidden window, not a slow frame.
-const PAUSE_MS = 250
 const SAMPLES = 60
 // Twice the mark or more, a weak card drawing a heavy preset at a few
 // frames a second: the compositor shares that GPU, so the whole browser
