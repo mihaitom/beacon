@@ -4008,6 +4008,8 @@ export default {
       libraries: 'Bibliothèques à parcourir',
       part: 'Bibliothèque {part} sur {parts}',
       searchedIn: 'Recherché dans {names}',
+      hidden:
+        'Depuis la dernière recherche, les bibliothèques sont gardées séparées. Relance la recherche pour voir tous les doublons au sein d’une même bibliothèque.',
       searchedGone:
         'Les bibliothèques parcourues la dernière fois n’existent plus ; choisissez lesquelles parcourir.',
       searchedWithin: 'chaque bibliothèque séparément',

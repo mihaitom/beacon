@@ -3976,6 +3976,8 @@ export default {
       libraries: 'Librerie in cui cercare',
       part: 'Libreria {part} di {parts}',
       searchedIn: 'Cercato in {names}',
+      hidden:
+        'Dall’ultima ricerca le librerie sono tenute separate. Cerca di nuovo per vedere tutti i duplicati all’interno di una stessa libreria.',
       searchedGone: 'Le librerie cercate l’ultima volta non esistono più; scegli in quali cercare.',
       searchedWithin: 'ogni libreria per conto suo',
       losingReach:

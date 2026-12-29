@@ -47,6 +47,8 @@ type Match struct {
 	// by the library's id (Album.In).
 	Here map[int64]*Match `json:"here,omitempty"`
 
+	// named are the Fields with the ids the songs have (Named).
+	named map[string]map[string][]string
 	// as are the songs as their tags would then describe them.
 	as map[string]store.AlbumSong
 }
@@ -497,6 +499,11 @@ func (m *Match) describe(songs []*song) {
 	for _, there := range m.Here {
 		there.describe(songs)
 	}
+	has := map[string]map[string][]string{}
+	for _, s := range songs {
+		has[s.ID] = s.Fields
+	}
+	m.named = Named(has, m.Fields)
 	m.as = map[string]store.AlbumSong{}
 	for _, s := range songs {
 		if fields := m.fieldsOf(s); len(fields) > 0 && s.Locked == "" {
@@ -523,7 +530,7 @@ var ofNames = []struct{ names, with []string }{
 // What the match does not say and is of another song or album is taken away,
 // as the page does it (services/library/tagEditing.ts, withoutOld).
 func (m *Match) fieldsOf(s *song) map[string][]string {
-	match := m.Fields[s.ID]
+	match := m.named[s.ID]
 	if len(match) == 0 {
 		return match
 	}

@@ -233,6 +233,7 @@
           :saved="isSaved"
           :remaining="remaining"
           :saving="saving"
+          :closed="closed"
           :dirty="dirty"
           :editing="step === 'edit' && files.length > 0"
         />
@@ -252,8 +253,8 @@
           variant="flat"
           rounded="pill"
           prepend-icon="mdi-check"
-          :disabled="!canSave || pairing || !!picking || saving"
-          :loading="asking"
+          :disabled="!canSave || source.busy || pairing || !!picking || saving"
+          :loading="asking || source.busy"
           @click="save"
         >
           {{ source.saveLabel }}
@@ -314,6 +315,7 @@ import {
   saveRequest,
   summarizeGroups,
   valueText,
+  withKnownIds,
   type CoverChoice,
   type FileChange,
   type GroupSummary,
@@ -500,13 +502,17 @@ export default {
     shownMatch(): ReleaseMatch | null {
       return this.step === 'match' ? this.match : null
     },
+    matched(): Record<string, TagFields> {
+      return withKnownIds(this.taking, this.shownMatch?.fields ?? {})
+    },
     edits(): TagEdits {
       return {
         album: this.albumEdits,
         songs: this.songEdits,
-        matched: this.shownMatch?.fields ?? {},
+        matched: this.matched,
         unticked: new Set(this.off),
         onlyMissing: this.onlyMissing,
+        joins: this.source.joins,
       }
     },
     changes(): FileChange[] {
@@ -525,9 +531,10 @@ export default {
       const all = {
         album: this.albumEdits,
         songs: this.songEdits,
-        matched: this.shownMatch?.fields ?? {},
+        matched: this.matched,
         unticked: new Set<string>(),
         onlyMissing: this.onlyMissing,
+        joins: this.source.joins,
       }
       return albumChanges(this.taking, all, this.hardlinks, this.knownArtists)
     },
@@ -978,7 +985,7 @@ export default {
       this.rest = this.toDo
     },
     async save(): Promise<void> {
-      if (!this.canSave || this.asking) return
+      if (!this.canSave || this.source.busy || this.asking) return
       this.asking = true
       this.failure = ''
       this.note = ''

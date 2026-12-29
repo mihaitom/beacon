@@ -3991,6 +3991,8 @@ export default {
       libraries: 'Bibliotecas a buscar',
       part: 'Biblioteca {part} de {parts}',
       searchedIn: 'Buscado en {names}',
+      hidden:
+        'Desde la última búsqueda, las bibliotecas se mantienen separadas. Busca de nuevo para ver todos los duplicados dentro de una misma biblioteca.',
       searchedGone: 'Las bibliotecas buscadas la última vez ya no existen; elige cuáles buscar.',
       searchedWithin: 'cada biblioteca por separado',
       losingReach:

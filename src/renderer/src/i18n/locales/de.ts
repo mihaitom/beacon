@@ -4001,6 +4001,8 @@ export default {
       libraries: 'Zu durchsuchende Bibliotheken',
       part: 'Bibliothek {part} von {parts}',
       searchedIn: 'Durchsucht: {names}',
+      hidden:
+        'Seit der letzten Suche werden Bibliotheken getrennt gehalten. Suche erneut, um alle Duplikate innerhalb einer Bibliothek zu sehen.',
       searchedGone:
         'Die zuletzt durchsuchten Bibliotheken gibt es nicht mehr; wähle, welche durchsucht werden.',
       searchedWithin: 'jede Bibliothek für sich',

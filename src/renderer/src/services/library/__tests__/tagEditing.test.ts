@@ -25,6 +25,7 @@ import {
   summarizeGroups,
   withCredits,
   withEdit,
+  withKnownIds,
   type TagEdits,
 } from '../tagEditing'
 
@@ -344,6 +345,67 @@ describe('fileChanges', () => {
     const same = file('b', { albumartist: ['Band'], mb_albumartist: [ID] })
     expect(fileChanges(same, edits({ album: { albumartist: ['Band'] } }), NOBODY)).toEqual({})
   })
+})
+
+describe('the match of a shop', () => {
+  const has = {
+    title: ['One'],
+    barcode: ['0111'],
+    mb_release: [ID],
+    mb_releasetrack: ['t1'],
+    mb_releasegroup: ['g1'],
+    label: ['Old'],
+    media: ['CD'],
+  }
+  const match = { title: ['One'], barcode: ['111'], date: ['2001'] }
+  const all = (files: TagFile[], matched: Record<string, TagFields>, joins = false) =>
+    files.map((one) =>
+      fileChanges(
+        one,
+        edits({ matched: withKnownIds(files, matched), unticked: new Set(['barcode']), joins }),
+        NOBODY,
+      ),
+    )
+
+  it('is the release the files name where it has their barcode', () => {
+    expect(all([file('a', has)], { a: match })).toEqual([{ date: ['2001'] }])
+    // Another song now, so no longer that track.
+    expect(all([file('a', has)], { a: { ...match, title: ['Two'] } })).toEqual([
+      { date: ['2001'], title: ['Two'], mb_releasetrack: [] },
+    ])
+  })
+
+  it('makes one album of files that do not all say so', () => {
+    const { barcode: _, ...named } = has
+    const files = [file('a', has), file('b', named), file('c', { title: ['One'] })]
+    const [, b, c] = all(files, { a: match, b: match, c: match })
+    expect(b).toEqual({ date: ['2001'] })
+    expect(c).toEqual({ date: ['2001'], mb_release: [ID], mb_releasegroup: ['g1'] })
+  })
+
+  it.each([
+    ['another barcode', [has, { ...has, barcode: ['222'] }], match],
+    ['two releases', [has, { ...has, mb_release: [ID.replace(/^./, 'f')] }], match],
+    ['no barcode to go by', [{ ...has, barcode: [] }], match],
+    ['ids of its own', [has], { ...match, mb_release: ['r2'] }],
+  ])('is taken as it is with %s', (_, files, found) => {
+    const tagged = files.map((fields, i) => file(`${i}`, fields))
+    const matched = Object.fromEntries(tagged.map(({ id }) => [id, found]))
+    expect(withKnownIds(tagged, matched)).toBe(matched)
+  })
+})
+
+it('makes albums one also beside details of another edition', () => {
+  const part = file('a', { album: ['Tide'], barcode: ['111'] })
+  const fields = { album: ['Tide'], barcode: ['222'], mb_release: ['r2'], label: ['New'] }
+  const change = (joins: boolean) =>
+    fileChanges(
+      part,
+      edits({ matched: { a: fields }, unticked: new Set(['barcode']), onlyMissing: true, joins }),
+      NOBODY,
+    )
+  expect(change(false)).toEqual({})
+  expect(change(true)).toEqual({ mb_release: ['r2'] })
 })
 
 describe('a match of another edition', () => {

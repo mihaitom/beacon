@@ -1183,3 +1183,33 @@ func TestADamagedCopyIsNotSuggested(t *testing.T) {
 		t.Error("the quality of a damaged file")
 	}
 }
+
+func TestBeforeTheFirstSearchEveryLibraryIsTaken(t *testing.T) {
+	e := newResolveEnv(t)
+	if at, scope, err := e.st.DuplicateSearchedAt(e.ctx); err != nil || !at.IsZero() || !scope.All {
+		t.Errorf("%v %+v %v", at, scope, err)
+	}
+}
+
+// Two copies in one library are listed only by a new search where the last one
+// has them together with one of another library.
+func TestDuplicatesHiddenWithThoseOfAnotherLibraryAreKnown(t *testing.T) {
+	e := newResolveEnv(t)
+	_, addOther := e.otherLibrary()
+	a, b, there := e.add("A/x.mp3", ""), e.add("B/x.mp3", ""), addOther("A/x.mp3")
+	hidden := func(want bool, songs ...string) {
+		t.Helper()
+		if err := e.st.ReplaceDuplicates(e.ctx, []store.DuplicateGroup{{ID: "g", Kind: KindTags, Suggested: songs[0], SongIDs: songs}},
+			store.DuplicateScope{}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := e.st.HiddenDuplicates(e.ctx); err != nil || got != want {
+			t.Errorf("%v: %v %v", songs, got, err)
+		}
+	}
+	hidden(true, a, b, there)
+	hidden(false, a, there)
+	hidden(false, a, b)
+	e.apart("off")
+	hidden(false, a, b, there)
+}

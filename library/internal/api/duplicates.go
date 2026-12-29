@@ -119,7 +119,10 @@ type DuplicateList struct {
 	Scope SearchScope `json:"scope"`
 	Total int         `json:"total"`
 	// Whether songs were kept apart, which DELETE /duplicates/apart undoes.
-	Apart  bool             `json:"apart"`
+	Apart bool `json:"apart"`
+	// Hidden: a new search would find duplicates the last one has only
+	// together with copies of other libraries (store.HiddenDuplicates).
+	Hidden bool             `json:"hidden"`
 	Groups []DuplicateGroup `json:"groups"`
 	// The copies moved into the duplicates folders and still there.
 	Trash TrashWaiting `json:"trash"`
@@ -216,12 +219,16 @@ func (s *Server) duplicateList(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	hidden, err := s.store.HiddenDuplicates(r.Context())
+	if err != nil {
+		return nil, err
+	}
 	files, earliest, err := s.store.TrashSummary(r.Context(), store.TrashDuplicate)
 	if err != nil {
 		return nil, err
 	}
 	out := DuplicateList{SearchedAt: timeOrNil(at), Scope: SearchScope{Libraries: scope.Libraries, Within: scope.Within, All: scope.All},
-		Total: listing.Total, Apart: apart,
+		Total: listing.Total, Apart: apart, Hidden: hidden,
 		Groups: []DuplicateGroup{}, Trash: TrashWaiting{Files: files}}
 	if files > 0 {
 		out.Trash.NextAt = earliest + int64(trash.Kept/time.Second)

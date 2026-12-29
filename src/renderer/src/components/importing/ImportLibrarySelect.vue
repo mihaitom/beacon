@@ -9,6 +9,7 @@
     item-title="name"
     item-value="id"
     :label="$t('importing.into')"
+    :disabled="disabled"
     variant="solo-filled"
     density="compact"
     flat
@@ -24,6 +25,9 @@ import { useImportingStore } from '@/stores/importing'
 /** Which library albums are added to. With one there is nothing to ask. */
 export default {
   name: 'ImportLibrarySelect',
+  props: {
+    disabled: { type: Boolean, default: false },
+  },
   computed: {
     libraries(): OwnLibrary[] {
       return useImportingStore().libraries

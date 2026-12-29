@@ -218,7 +218,8 @@ func (s *Store) ForgetApart(ctx context.Context) error {
 	return err
 }
 
-// DuplicateSearchedAt is when the last search ended; zero before the first.
+// DuplicateSearchedAt is when the last search ended; zero before the first,
+// which starts from every library.
 func (s *Store) DuplicateSearchedAt(ctx context.Context) (time.Time, DuplicateScope, error) {
 	var at int64
 	var libraries string
@@ -226,7 +227,7 @@ func (s *Store) DuplicateSearchedAt(ctx context.Context) (time.Time, DuplicateSc
 	err := s.db.QueryRowContext(ctx, `SELECT finished_at, libraries, within FROM duplicate_search WHERE id = 1`).
 		Scan(&at, &libraries, &scope.Within)
 	if errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, scope, nil
+		return time.Time{}, DuplicateScope{All: true}, nil
 	}
 	if err != nil {
 		return time.Time{}, scope, err
@@ -314,6 +315,19 @@ type DuplicateFilter struct {
 const liveGroup = `(SELECT count(*) >= 2 AND (count(DISTINCT s.library_id) = 1
 		OR EXISTS (SELECT 1 FROM setting WHERE key = '` + SettingLibrariesApart + `' AND value = 'off'))
 	FROM duplicate_song ds JOIN song s ON s.id = ds.song_id WHERE ds.group_id = g.id AND s.missing = 0)`
+
+// HiddenDuplicates says whether a group left out for spanning libraries
+// (liveGroup) also has two copies in one of them: only a new search finds
+// those by themselves.
+func (s *Store) HiddenDuplicates(ctx context.Context) (hidden bool, err error) {
+	if !s.LibrariesApart(ctx) {
+		return false, nil
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM duplicate_song ds JOIN song s ON s.id = ds.song_id
+		WHERE s.missing = 0 GROUP BY ds.group_id
+		HAVING count(DISTINCT s.library_id) > 1 AND count(*) > count(DISTINCT s.library_id))`).Scan(&hidden)
+	return hidden, err
+}
 
 // Duplicates lists a page of the last search's groups.
 func (s *Store) Duplicates(ctx context.Context, f DuplicateFilter) (DuplicateListing, error) {

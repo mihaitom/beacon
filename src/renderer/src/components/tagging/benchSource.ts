@@ -38,6 +38,8 @@ export interface BenchSource {
   waiting?: boolean
   /** The library they go to then. */
   library?: number
+  /** Something the songs are saved with is being looked up. */
+  busy?: boolean
   /** What saving does to so many songs. */
   willDo: (songs: number) => string
   read: () => Promise<TagFile[]>

@@ -518,6 +518,10 @@ export interface DuplicateList {
   total: number
   /** Whether groups were kept apart, which forgetDuplicatesApart() undoes. */
   apart: boolean
+  /** Only a new search finds some duplicates: the last one has them together
+   * with copies in libraries that are kept apart by now. Absent from an older
+   * library. */
+  hidden?: boolean
   groups: DuplicateGroup[]
   /** The copies moved into the duplicates folders, deleted 30 days after;
    * nextAt in Unix seconds, 0 with none. */

@@ -1,6 +1,7 @@
 package importing
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,6 +42,60 @@ func OfOldEdition(has, match map[string][]string) []string {
 		if len(Clean(field, match[field])) == 0 && len(Clean(field, has[field])) > 0 && !onlyYear {
 			out = append(out, field)
 		}
+	}
+	return out
+}
+
+// Named is the match of a shop with the ids the songs have, both by song:
+// where it has their barcode, it is the release they name, and nothing they
+// say of that is of another edition. As it was where they name several, or it
+// has ids of its own.
+func Named(songs, match map[string]map[string][]string) map[string]map[string][]string {
+	var release, group []string
+	same := false
+	for id, fields := range match {
+		has := songs[id]
+		if len(fields) == 0 || len(has) == 0 {
+			continue
+		}
+		if len(fields["mb_release"]) > 0 {
+			return match
+		}
+		mine, theirs := codes(has["barcode"]), codes(fields["barcode"])
+		fits := slices.ContainsFunc(mine, func(c string) bool { return slices.Contains(theirs, c) })
+		if len(mine) > 0 && len(theirs) > 0 && !fits {
+			return match
+		}
+		named := Clean("mb_release", has["mb_release"])
+		if len(named) == 0 {
+			continue
+		}
+		if len(release) > 0 && !SameValues("mb_release", release, named) {
+			return match
+		}
+		release, same = named, same || fits
+		if len(has["mb_releasegroup"]) > 0 {
+			group = has["mb_releasegroup"]
+		}
+	}
+	if !same {
+		return match
+	}
+	out := map[string]map[string][]string{}
+	for id, fields := range match {
+		if out[id] = fields; len(fields) == 0 {
+			continue
+		}
+		with, has := maps.Clone(fields), songs[id]
+		with["mb_release"] = release
+		if len(group) > 0 {
+			with["mb_releasegroup"] = group
+		}
+		// Its track's as long as it is that song.
+		if len(has["mb_releasetrack"]) > 0 && sameName(one(has, "title"), one(fields, "title")) {
+			with["mb_releasetrack"] = has["mb_releasetrack"]
+		}
+		out[id] = with
 	}
 	return out
 }

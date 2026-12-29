@@ -200,6 +200,12 @@ func (s *Server) tidySteps(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	hidden, err := s.store.HiddenDuplicates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Once the groups shown are decided on, it takes another search.
+	searched := !at.IsZero() && (!hidden || count.Open > 0)
 
 	names, onAlbums, err := s.tidyNames(ctx, through)
 	if err != nil {
@@ -223,7 +229,7 @@ func (s *Server) tidySteps(r *http.Request, _ *caller) (any, error) {
 	}
 	// Only connect knows whether there is a way to listen: both numbers.
 	return map[string]any{"through": through, "fresh": len(unchecked), "freshTagged": freshTagged, "skipped": skipped, "sound": sound, "tags": albums,
-		"artists": artists, "duplicates": TidyDuplicates{tidyStep(count), !at.IsZero()}, "names": names}, nil
+		"artists": artists, "duplicates": TidyDuplicates{tidyStep(count), searched}, "names": names}, nil
 }
 
 // namesCount is the last look at how many files the libraries' patterns would

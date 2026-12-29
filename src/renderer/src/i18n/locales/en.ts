@@ -3929,6 +3929,8 @@ export default {
       libraries: 'Libraries to search',
       part: 'Library {part} of {parts}',
       searchedIn: 'Searched in {names}',
+      hidden:
+        'Libraries are kept apart since the last search. Search again to see every duplicate within one library.',
       searchedGone: 'The libraries last searched are gone; pick which to search.',
       searchedWithin: 'each library on its own',
       losingReach: 'Not visible to {names}: what they had on the other copies is gone for them.',

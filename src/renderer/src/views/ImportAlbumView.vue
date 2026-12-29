@@ -57,8 +57,12 @@
         {{ $t(`importing.bench.${markOf(file.id)}`) }}
       </span>
     </template>
-    <template #actions="{ saved }">
-      <import-library-select v-if="files.length && !saved" class="import-album__library" />
+    <template #actions="{ saved, closed }">
+      <import-library-select
+        v-if="files.length && !saved"
+        :disabled="closed"
+        class="import-album__library"
+      />
     </template>
   </tag-bench>
   <v-container v-else fluid>
@@ -72,6 +76,7 @@
 
 <script lang="ts">
 import type { RouteLocationNormalized } from 'vue-router'
+import { emitter } from '@/emitter'
 import EmptyState from '@/components/EmptyState.vue'
 import ImportParts from '@/components/importing/ImportParts.vue'
 import ImportThere from '@/components/importing/ImportThere.vue'
@@ -117,6 +122,8 @@ export default {
       following: false,
       album: null as ImportAlbum | null,
       release: null as ReleaseCandidate | null,
+      /** The library that release is for, 0 before it is read. */
+      foundFor: 0,
       files: [] as ImportFile[],
       beside: [] as string[],
       leftOut: [] as string[],
@@ -178,6 +185,7 @@ export default {
         unchangedToo: true,
         waiting: true,
         library: this.library,
+        busy: !!this.foundFor && this.foundFor !== this.library,
         willDo: (songs) => {
           const old = this.replacing.length
           const added = this.$t('importing.bench.willAdd', { n: this.$n(songs) }, songs)
@@ -202,13 +210,14 @@ export default {
     albumId() {
       if (this.$route.name !== 'import-album') return
       this.opening += 1
+      this.foundFor = 0
       Object.assign(this, { regrouping: false, gone: false, partsFailure: '' })
       this.show(null, [], [])
     },
     /** Another library has other songs already. */
-    library(_: number, before: number) {
+    library(library: number) {
       this.leaveOut()
-      if (before) void this.moveTo()
+      if (this.foundFor && this.foundFor !== library) void this.moveTo()
     },
     /** Left out is not replaced with either. */
     leftOut(ids: string[]) {
@@ -242,12 +251,15 @@ export default {
       const { opening } = this
       // The edition found depends on it.
       await useImportingStore().loadLibraries()
-      const { album, release, files, beside } = await getImportAlbum(this.albumId, this.library)
+      const { library } = this
+      const { album, release, files, beside } = await getImportAlbum(this.albumId, library)
       if (album.state === 'arriving' || album.state === 'reading')
         throw new ImportRefused('arriving')
       if (album.state === 'queued' || album.state === 'taking') throw new ImportRefused('busy')
       if (opening === this.opening) {
         this.release = release
+        this.foundFor = library
+        if (library !== this.library) void this.moveTo()
         const { files: before, thereOf: had, leftOut, replacing } = this
         this.show(album, files, beside)
         this.leaveOut()
@@ -256,19 +268,25 @@ export default {
       }
       return files
     },
-    /** The library chosen now may have the album in another edition. */
+    /** The library chosen now may have the album in another edition. While
+     * that is not known, it stays the one before. */
     async moveTo(): Promise<void> {
       const { opening, library, release: before } = this
       try {
         const { release } = await getImportAlbum(this.albumId, library)
         if (opening !== this.opening || library !== this.library) return
         this.release = release
+        this.foundFor = library
         await (this.$refs.bench as InstanceType<typeof TagBench> | undefined)?.moved(
           before,
           release,
         )
       } catch (error) {
+        if (opening !== this.opening || library !== this.library) return
         console.warn('[importing] the edition was not looked up for the other library:', error)
+        useImportingStore().chooseLibrary(this.foundFor)
+        const why = describeImportError(error, this.$t)
+        emitter.emit('toast', ['error', this.$t('importing.title'), why])
       }
     },
     /** Read again, what was decided about a song holds, as long as it and the

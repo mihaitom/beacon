@@ -1,6 +1,7 @@
 package importing
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -344,13 +345,15 @@ func TestADoubtfulMatchFromBeforeTheShopsIsAskedForOnceMore(t *testing.T) {
 func TestAMatchLeavesNothingOfAnotherArtist(t *testing.T) {
 	const id = "0000000a-0000-4000-8000-00000000000a"
 	s := &song{}
-	s.ID = "s"
+	s.ID, s.Locked = "s", "read_only" // it has no file to be described by
 	s.Fields = map[string][]string{"artist": {"Jay-Z"}, "artistsort": {"Z"}, "mb_artist": {id}, "albumartist": {"Gull"},
 		"mb_albumartist": {id}, "albumartistsort": {"Gull"}, "title": {"One"}, "mb_recording": {id}, "mb_release": {id}, "compilation": {"1"}}
 	m := &Match{Release: json.RawMessage(`{"id":"deezer:1","source":"deezer"}`), Fields: map[string]map[string][]string{
 		"s": {"artist": {"JAY Z"}, "albumartist": {"Piers"}, "title": {"One"}}}}
 	check := func(want ...string) {
 		t.Helper()
+		m.as = nil
+		m.describe([]*song{s})
 		var gone []string
 		for field, values := range m.fieldsOf(s) {
 			if len(values) == 0 {
@@ -418,5 +421,51 @@ func TestAnswersOutlastAFileThatCannotBeRead(t *testing.T) {
 	e.arrive()
 	if len(e.matcher.asked) != 0 {
 		t.Errorf("asked %d times", len(e.matcher.asked))
+	}
+}
+
+// A shop has no ids: with the barcode of the files it is the release they
+// name all the same.
+func TestAShopsMatchIsTheReleaseItsBarcodeSays(t *testing.T) {
+	with := func(change map[string][]string) map[string][]string {
+		out := map[string][]string{"title": {"One"}, "barcode": {"0111"}, "mb_release": {"r1"}, "mb_releasetrack": {"t1"},
+			"mb_releasegroup": {"g1"}, "label": {"Old"}}
+		maps.Copy(out, change)
+		return out
+	}
+	noCode := map[string][]string{"barcode": nil}
+	for name, c := range map[string]struct {
+		songs []map[string][]string
+		match map[string][]string
+		want  string
+	}{
+		"the same":         {[]map[string][]string{with(nil)}, nil, "[r1 t1 Old]"},
+		"another song":     {[]map[string][]string{with(map[string][]string{"title": {"Two"}})}, nil, "[r1 - Old]"},
+		"one without code": {[]map[string][]string{with(noCode), with(nil)}, nil, "[r1 t1 Old]"},
+		"one without ids":  {[]map[string][]string{{"title": {"One"}, "label": {"Old"}}, with(nil)}, nil, "[r1 - Old]"},
+		"no code":          {[]map[string][]string{with(noCode)}, nil, "[- - -]"},
+		"another code":     {[]map[string][]string{with(nil), with(map[string][]string{"barcode": {"222"}})}, nil, "[- - -]"},
+		"two releases":     {[]map[string][]string{with(nil), with(map[string][]string{"mb_release": {"r2"}})}, nil, "[- - -]"},
+		"ids of its own":   {[]map[string][]string{with(nil)}, map[string][]string{"mb_release": {"r3"}}, "[r3 - -]"},
+	} {
+		m := &Match{Fields: map[string]map[string][]string{}}
+		var songs []*song
+		for i, has := range c.songs {
+			s := &song{}
+			s.ID, s.Fields, s.Locked = string(rune('a'+i)), has, "read_only" // without a file
+			songs = append(songs, s)
+			m.Fields[s.ID] = map[string][]string{"title": {"One"}, "barcode": {"111"}}
+			maps.Copy(m.Fields[s.ID], c.match)
+		}
+		m.describe(songs)
+		then := maps.Clone(c.songs[0])
+		maps.Copy(then, m.fieldsOf(songs[0]))
+		var got []string
+		for _, field := range []string{"mb_release", "mb_releasetrack", "label"} {
+			got = append(got, cmp.Or(one(then, field), "-"))
+		}
+		if fmt.Sprint(got) != c.want {
+			t.Errorf("%s: %v, not %s", name, got, c.want)
+		}
 	}
 }

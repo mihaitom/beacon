@@ -914,6 +914,11 @@ nothing that fits:
 
 - **A song searched for by name** (`song_match.called`): where MusicBrainz
   lacks it in the file's length, or does not answer, as somebody is waiting.
+- **A shop's album can be the release the files name** (2026-12-29): with their
+  barcode it is taken for it, and their ids stay (`importing.Named`,
+  `withKnownIds`). Decided for all files of an album at once, as one that kept
+  its id beside others without would be an album of its own. Without a barcode
+  to go by, what is of the old edition still goes.
 - **The import folder** (`shop_match.best`): once MusicBrainz has answered and
   has no album of that name with enough songs. While it is away the album waits
   as before, or it would be left without ids for good. A shop's album is never

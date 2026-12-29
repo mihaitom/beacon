@@ -69,6 +69,9 @@ func TestACopyKeptOutOfSomeAccountsReachSaysWhose(t *testing.T) {
 	as := credentials(admin, adminPw)
 	group, keep := e.duplicatePair()
 	other := e.throwawayLibrary()
+	if _, list := e.do("GET", "/duplicates", as, ""); list["hidden"] != false {
+		t.Errorf("hidden: %v", list["hidden"])
+	}
 	for _, q := range []string{
 		`DELETE FROM user_library`,
 		`INSERT INTO user_library (user_id, library_id) SELECT id, 1 FROM user`,
@@ -171,6 +174,31 @@ func TestEachCopySaysWhoseReachKeepingItLeaves(t *testing.T) {
 		copy := c.(map[string]any)
 		if got := copy["losingIfKept"].([]any); !slices.Equal(got, want[copy["id"].(string)]) {
 			t.Errorf("%s kept: %v, want %v", copy["path"], got, want[copy["id"].(string)])
+		}
+	}
+}
+
+func TestAStepWithHiddenDuplicatesTakesAnotherSearch(t *testing.T) {
+	e := newEnv(t)
+	as := credentials(admin, adminPw)
+	_, first := e.duplicatePair()
+	second := e.songID(e.song("E-" + store.NewID() + "/c.mp3"))
+	third := e.songID(e.song("F-" + store.NewID() + "/c.mp3"))
+	if _, err := e.store.DB().Exec(`UPDATE song SET library_id = ` + e.throwawayLibrary() + ` WHERE id = '` + third + `'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		songs  []string
+		hidden bool
+	}{{[]string{first, second, third}, true}, {[]string{first, third}, false}} {
+		if err := e.store.ReplaceDuplicates(t.Context(), []store.DuplicateGroup{{ID: "g", Kind: "tags", Suggested: first, SongIDs: c.songs}},
+			store.DuplicateScope{}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		_, list := e.do("GET", "/duplicates", as, "")
+		step := e.steps("GET", "", "")["duplicates"].(map[string]any)
+		if list["hidden"] != c.hidden || step["searched"] != !c.hidden {
+			t.Errorf("%d songs: hidden %v, searched %v", len(c.songs), list["hidden"], step["searched"])
 		}
 	}
 }

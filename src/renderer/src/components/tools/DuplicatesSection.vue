@@ -22,6 +22,9 @@
         <p class="text-body-small text-medium-emphasis">
           {{ [lastSearch, scopeText].filter(Boolean).join(' · ') }}
         </p>
+        <p v-if="list?.hidden" class="text-body-small text-warning">
+          {{ $t('tools.duplicates.hidden') }}
+        </p>
         <p v-if="waiting" class="text-body-small text-medium-emphasis">{{ waiting }}</p>
         <p v-if="search?.error" class="text-body-small text-error">
           {{ $t('tools.duplicates.searchError', { error: search.error }) }}

@@ -362,6 +362,29 @@ func TestAFieldThatBelongsToAnotherFollowsIt(t *testing.T) {
 	}
 }
 
+func TestAShopsMatchTakesNothingFromTheReleaseItIs(t *testing.T) {
+	e := newEnv(t)
+	e.titled("A", 1, "a", of("r1", fields{"BARCODE": {"0111"}, "LABEL": {"Old"}, "GENRE": {"Pop"}}))
+	e.titled("A", 2, "b", of("r1", fields{"LABEL": {"Old"}, "GENRE": {"Pop"}}))
+	e.scan()
+	e.mb.match["Low Tide"] = func(r importing.MatchRequest) (*importing.Match, error) {
+		m := &importing.Match{Release: json.RawMessage(`{"id": "deezer:1", "source": "deezer"}`), Clear: true, Fields: map[string]fields{}}
+		for _, f := range r.Files {
+			m.Fields[f.ID] = fields{"album": {"Low Tide"}, "barcode": {"111"}, "genre": {"Rock"}}
+		}
+		return m, nil
+	}
+	e.search()
+	e.writeAll(All)
+	e.work()
+	for _, song := range []string{"A/a.flac", "A/b.flac"} {
+		e.has(song, "GENRE", "Rock")
+		e.has(song, "MUSICBRAINZ_ALBUMID", "r1")
+		e.has(song, "LABEL", "Old")
+	}
+	e.grouped("A")
+}
+
 func TestNothingOfTheOldNamesOrEditionStaysBesideTheNew(t *testing.T) {
 	match := map[string][]string{"title": {"Crazy"}, "album": {"Showcase"}, "albumartist": {"Patsy"}, "mb_release": {"r2"},
 		"mb_releasetrack": {"t2"}, "mb_recording": {"c2"}, "mb_releasegroup": {"g2"}}

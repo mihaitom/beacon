@@ -296,6 +296,9 @@ export interface TagEdits {
   /** The match is only to fill in what is missing. Groups that would replace
    * a value are unticked then; this is about what does not go beside it. */
   onlyMissing?: boolean
+  /** The songs are to become one album: what makes them one goes beside values
+   * of another edition too. */
+  joins?: boolean
 }
 
 /** What is taken from the match for a file. An empty list is a value
@@ -308,7 +311,11 @@ function takenFields(file: TagFile, edits: TagEdits): TagFields {
       ([field, values]) => values.length > 0 && !edits.unticked.has(groupOf(field)),
     ),
   )
-  return withoutOld(file, edits.onlyMissing ? besideOld(file, taken, match) : taken, edits)
+  return withoutOld(
+    file,
+    edits.onlyMissing ? besideOld(file, taken, match, edits.joins) : taken,
+    edits,
+  )
 }
 
 /** Fields that differ from one edition of an album to the next, and when a
@@ -352,9 +359,52 @@ function isOtherEdition(has: TagFields, match: TagFields): boolean {
   })
 }
 
+/**
+ * The match of a shop with the ids the files have, both by file: where it has
+ * their barcode, it is the release they name, and nothing they say of that is
+ * of another edition. As it was where they name several, or it has ids of its
+ * own (library/internal/importing/edition.go, Named).
+ */
+export function withKnownIds(
+  files: readonly TagFile[],
+  matched: Record<string, TagFields>,
+): Record<string, TagFields> {
+  const pairs = files
+    .map(({ id, fields }) => ({ id, has: fields, match: matched[id] ?? {} }))
+    .filter(({ match }) => Object.keys(match).length > 0)
+  const naming = pairs.filter(({ has }) => cleanValues('mb_release', has.mb_release ?? []).length)
+  const release = naming[0]?.has.mb_release
+  const shares = ({ has, match }: (typeof pairs)[number]): boolean =>
+    codes(has.barcode).some((code) => codes(match.barcode).includes(code))
+  const isOther = (pair: (typeof pairs)[number]): boolean =>
+    !!pair.match.mb_release?.length ||
+    (codes(pair.has.barcode).length > 0 && codes(pair.match.barcode).length > 0 && !shares(pair))
+  if (
+    !release ||
+    !naming.some(shares) ||
+    pairs.some(isOther) ||
+    !naming.every(({ has }) => sameValues('mb_release', has.mb_release, release))
+  ) {
+    return matched
+  }
+  const group = naming.find(({ has }) => has.mb_releasegroup?.length)?.has.mb_releasegroup
+  const known = pairs.map(({ id, has, match }) => {
+    // Its track's as long as it is that song.
+    const isSong = sameName(valueText(has.title), valueText(match.title))
+    const track = isSong ? has.mb_releasetrack : undefined
+    const ids = {
+      mb_release: release,
+      ...(group ? { mb_releasegroup: group } : {}),
+      ...(track?.length ? { mb_releasetrack: track } : {}),
+    }
+    return [id, { ...match, ...ids }]
+  })
+  return { ...matched, ...Object.fromEntries(known) }
+}
+
 /** Without what is filled in beside a value that stays and says something
  * else: details of an edition beside another one's. */
-function besideOld(file: TagFile, taken: TagFields, match: TagFields): TagFields {
+function besideOld(file: TagFile, taken: TagFields, match: TagFields, joins = false): TagFields {
   const then = { ...file.fields, ...taken }
   const isOther = (field: string): boolean =>
     !!then[field]?.length && !sameValues(field, then[field], match[field])
@@ -364,7 +414,12 @@ function besideOld(file: TagFile, taken: TagFields, match: TagFields): TagFields
     ...(isOther('disc') ? ['discsubtitle'] : []),
   ])
   return Object.fromEntries(
-    Object.entries(taken).filter(([field]) => !wrong.has(field) || file.fields[field]?.length),
+    Object.entries(taken).filter(
+      ([field]) =>
+        !wrong.has(field) ||
+        file.fields[field]?.length ||
+        (joins && JOINING_GROUPS.includes(groupOf(field))),
+    ),
   )
 }
 

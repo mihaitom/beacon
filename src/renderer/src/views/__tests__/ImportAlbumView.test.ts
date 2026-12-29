@@ -7,6 +7,7 @@ import { createRouter, createWebHashHistory, RouterView, type Router } from 'vue
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
+import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import {
   getImportAlbum,
@@ -252,6 +253,29 @@ describe('adding an album', () => {
         ['r1', 1],
         ['r2', 2],
       ])
+    })
+
+    it('adds nothing until that is known, and stays with the library before without', async () => {
+      await editions()
+      const toast = vi.fn()
+      emitter.on('toast', toast)
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      let fail!: (error: Error) => void
+      vi.mocked(getImportAlbum).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+      useImportingStore().chooseLibrary(2)
+      await flushPromises()
+      const add = () => button(t('importing.add'))!
+      expect(add().disabled).toBe(true)
+      fail(new Error('away'))
+      await flushPromises()
+      emitter.off('toast', toast)
+      expect(toast).toHaveBeenCalledOnce()
+      expect(useImportingStore().libraryId).toBe(1)
+      expect(add().disabled).toBe(false)
+      add().click()
+      await flushPromises()
+      expect(sent().library).toBe(1)
+      expect(opened()).toEqual([['r1', 1]])
     })
 
     it('leaves the edition somebody picked', async () => {

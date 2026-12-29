@@ -690,6 +690,17 @@ describe('DuplicatesSection', () => {
       expect(startDuplicateSearch).toHaveBeenLastCalledWith([])
     })
 
+    it('says that the last search has some only across libraries', async () => {
+      const { wrapper } = mountIt()
+      await flushPromises()
+      expect(wrapper.text()).not.toContain('kept apart since')
+      wrapper.unmount()
+      vi.mocked(listDuplicates).mockResolvedValue({ ...listing([]), hidden: true })
+      const { wrapper: other } = mountIt()
+      await flushPromises()
+      expect(other.text()).toContain('kept apart since')
+    })
+
     it('lists the groups of one library when filtered', async () => {
       const { wrapper } = mountIt()
       await flushPromises()

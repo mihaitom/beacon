@@ -550,13 +550,18 @@ func (j *Job) weigh(ctx context.Context, a *album, f *found, files []tagging.Fil
 			return err
 		}
 	}
+	has := map[string]map[string][]string{}
+	for _, file := range files {
+		has[file.ID] = file.Fields
+	}
+	matched := importing.Named(has, match.Fields)
 	want := func(f tagging.File, mode string) map[string][]string {
-		return wanted(f.Fields, match.Fields[f.ID], mode)
+		return wanted(f.Fields, matched[f.ID], mode)
 	}
 	if f.Together = nil; a.joined() {
 		mixed := mixedIn(files)
 		want = func(f tagging.File, mode string) map[string][]string {
-			return wantedAsOne(f.Fields, match.Fields[f.ID], mixed, mode)
+			return wantedAsOne(f.Fields, matched[f.ID], mixed, mode)
 		}
 		for _, file := range files {
 			f.Together = append(f.Together, file.ID)
