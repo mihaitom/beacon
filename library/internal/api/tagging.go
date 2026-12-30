@@ -102,15 +102,31 @@ type TagRequest struct {
 	CoverMode string   `json:"coverMode"`
 	Hardlinks bool     `json:"hardlinks"`
 	Confirm   []string `json:"confirm"`
+	// Decided: somebody chose the track of each song, so that nobody is asked
+	// about it by its sound again.
+	Decided bool `json:"decided"`
 }
 
-func tagRequest(r *http.Request) (tagging.Request, error) {
+// settling are the tracks the songs get, "" for one that keeps its own.
+func (r TagRequest) settling() map[string]string {
+	tracks := map[string]string{}
+	for _, c := range r.Changes {
+		if track, changes := c.Fields["mb_releasetrack"]; !changes {
+			tracks[c.ID] = ""
+		} else if len(track) > 0 {
+			tracks[c.ID] = track[0]
+		}
+	}
+	return tracks
+}
+
+func tagRequest(r *http.Request) (tagging.Request, map[string]string, error) {
 	var req TagRequest
 	if err := decode(r, &req); err != nil {
-		return tagging.Request{}, err
+		return tagging.Request{}, nil, err
 	}
 	if len(req.Changes) == 0 || len(req.Changes) > tagSongsMax {
-		return tagging.Request{}, badBody("no songs, or too many")
+		return tagging.Request{}, nil, badBody("no songs, or too many")
 	}
 	out := tagging.Request{Name: req.Name, Cover: req.Cover, CoverMissing: req.CoverMode == "missing",
 		CoverRemove: req.Cover == "" && req.CoverMode == "remove",
@@ -118,12 +134,15 @@ func tagRequest(r *http.Request) (tagging.Request, error) {
 	seen := map[string]bool{}
 	for _, c := range req.Changes {
 		if seen[c.ID] {
-			return tagging.Request{}, badBody("a song twice")
+			return tagging.Request{}, nil, badBody("a song twice")
 		}
 		seen[c.ID] = true
 		out.Changes = append(out.Changes, tagging.Change{ID: c.ID, Revision: c.Revision, Fields: c.Fields, Loose: c.Loose, Whole: c.Whole})
 	}
-	return out, nil
+	if !req.Decided {
+		return out, nil, nil
+	}
+	return out, req.settling(), nil
 }
 
 // TagWarning is what saving would do to an album (tagging.Warning).
@@ -141,7 +160,7 @@ type TagFitted struct {
 }
 
 func (s *Server) tagsPreview(r *http.Request, _ *caller) (any, error) {
-	req, err := tagRequest(r)
+	req, _, err := tagRequest(r)
 	if err != nil {
 		return nil, err
 	}
@@ -170,9 +189,15 @@ type TagStarted struct {
 }
 
 func (s *Server) tagsSave(r *http.Request, _ *caller) (any, error) {
-	req, err := tagRequest(r)
+	req, tracks, err := tagRequest(r)
 	if err != nil {
 		return nil, err
+	}
+	// Before writing: tags that are right already are refused as nothing to do.
+	if len(tracks) > 0 {
+		if err := s.store.SettleTracks(r.Context(), tracks); err != nil {
+			return nil, err
+		}
 	}
 	return s.inTurn(r, s.tagGuard, tagRefusal, func(asked context.Context, guard tagging.Guard) (any, error) {
 		id, err := s.tagging.Save(s.ctx, asked, guard, req)

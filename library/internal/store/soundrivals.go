@@ -174,7 +174,7 @@ const rivalOf = `FROM song o JOIN sound_rival r ON (r.song_id = s.id AND r.other
 	WHERE o.missing = 0 AND r.likeness >= 0 AND r.likeness < 0.8 AND lower(o.mbz_recording_id) = lower(s.mbz_recording_id)`
 
 // hasRival: the tags of the song s are, or may be, another file's.
-const hasRival = `(c.rival_for <> '' AND c.rival_for = lower(s.mbz_recording_id) AND NOT c.accepted AND ` + judged + `
+const hasRival = `(c.rival_for <> '' AND c.rival_for = lower(s.mbz_recording_id) AND NOT c.accepted AND NOT ` + settled + ` AND ` + judged + `
 	AND EXISTS (SELECT 1 ` + rivalOf + `))`
 
 // otherVersion: the song s has the tags of another file too, and nothing better

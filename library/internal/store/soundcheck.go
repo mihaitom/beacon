@@ -54,7 +54,10 @@ const judged = `(c.title = s.title AND c.artist = s.artist AND c.artists = s.art
 // file, and nobody has said that they are right.
 const soundsOther = `(` + heardAsOther + ` OR ` + hasRival + `)`
 
-const heardAsOther = `(c.verdict = 'other' AND NOT c.accepted AND ` + judged + `)`
+const heardAsOther = `(c.verdict = 'other' AND NOT c.accepted AND NOT ` + settled + ` AND ` + judged + `)`
+
+// settled: somebody decided that the song s is the track its tags name.
+const settled = `(c.settled_track <> '' AND c.settled_track = lower(s.mbz_release_track_id))`
 
 // needsSomebody: of those, the ones there is something to decide about.
 const needsSomebody = `(` + heardAsOther + ` OR (` + hasRival + ` AND c.rival_asks))`
@@ -183,6 +186,21 @@ func (s *Store) KeepTagsHeard(ctx context.Context, songs []string) error {
 	return err
 }
 
+// SettleTracks keeps which track somebody decided songs are, "" for the one
+// their tags name now. It holds once the tags name that track, and until they
+// name another: it can be kept before they are written.
+func (s *Store) SettleTracks(ctx context.Context, tracks map[string]string) error {
+	list, err := json.Marshal(tracks)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE sound_check SET settled_track = lower(iif(n.track = '', n.now, n.track))
+		FROM (SELECT s.id, s.mbz_release_track_id AS now, t.value AS track
+			FROM json_each(?) t JOIN song s ON s.id = t.key) n
+		WHERE song_id = n.id`, string(list))
+	return err
+}
+
 // SettleSounds gives songs tagged anew their verdict without hearing them
 // again, where that takes no comparing of names (SongsToJudge): the tags name a
 // recording that was surely heard in the file, which is "same" to connect too
@@ -192,11 +210,11 @@ func (s *Store) SettleSounds(ctx context.Context) error {
 	if err := s.keepUnsure(ctx); err != nil {
 		return err
 	}
-	const settled = `s.missing = 0 AND s.untitled = 0 AND s.mbz_recording_id != '' AND NOT c.again AND NOT ` + judged + `
+	const anew = `s.missing = 0 AND s.untitled = 0 AND s.mbz_recording_id != '' AND NOT c.again AND NOT ` + judged + `
 		AND ` + surelyHeard + `
 		AND EXISTS (SELECT 1 FROM json_each(h.songs) heard
 			WHERE lower(heard.value ->> 'id') = lower(s.mbz_recording_id))`
-	const from = ` FROM sound_check c JOIN song s ON s.id = c.song_id JOIN song_sound h ON h.song_id = s.id WHERE ` + settled
+	const from = ` FROM sound_check c JOIN song s ON s.id = c.song_id JOIN song_sound h ON h.song_id = s.id WHERE ` + anew
 	// Mostly there is none, and then nothing is written.
 	var any bool
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1`+from+`)`).Scan(&any); err != nil || !any {

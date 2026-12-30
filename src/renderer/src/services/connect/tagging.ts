@@ -86,6 +86,9 @@ export interface TagSaveRequest {
   hardlinks: boolean
   /** The warnings the administrator accepted. */
   confirm: TagWarningKind[]
+  /** Somebody chose the track of each song: nobody is asked again whether it
+   * sounds like it. */
+  decided?: boolean
 }
 
 export function previewTags(

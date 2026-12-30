@@ -119,7 +119,9 @@ describe('assignSongs', () => {
         sounds: { a: expect.anything() },
       }),
     )
-    expect(requests()).toMatchObject([{ name: 'Album r1', cover: 'cov', coverMode: 'replace' }])
+    expect(requests()).toMatchObject([
+      { name: 'Album r1', cover: 'cov', coverMode: 'replace', decided: true },
+    ])
     expect(requests()[0]!.changes[0]!.fields).toEqual({ title: ['Right a'], album: [], label: [] })
     expect(written).toEqual(['a'])
   })

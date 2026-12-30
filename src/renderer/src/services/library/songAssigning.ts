@@ -444,6 +444,7 @@ export async function assignSongs(
       confirm: ['split', 'merge'],
     })
     if (!cover) request.coverMode = 'remove'
+    request.decided = true
     const songs = some.map(({ id }) => id)
     const save = () => useTaggingStore().save(request, { songs }, { quiet: true })
     let change: Awaited<ReturnType<typeof save>>

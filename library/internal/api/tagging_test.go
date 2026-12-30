@@ -457,3 +457,47 @@ func TestWhoWouldLoseASongWithItsFileIsSaid(t *testing.T) {
 		t.Errorf("one of another library though they are kept apart: %v", out)
 	}
 }
+
+func TestATrackSomebodyChoseIsKept(t *testing.T) {
+	e := newEnv(t)
+	login := credentials(admin, adminPw)
+	song := e.presentSong()
+	kept := func() (track string) {
+		if err := e.store.DB().QueryRow(`SELECT settled_track FROM sound_check WHERE song_id = ?`, song).Scan(&track); err != nil {
+			t.Fatal(err)
+		}
+		return track
+	}
+	for _, q := range []string{
+		`DELETE FROM sound_check`,
+		`INSERT INTO sound_check (song_id, title, artist, artists, recording, duration, mtime, size, verdict, heard_title, heard_artist, checked_at)
+			SELECT id, title, artist, artists, '', duration, mtime, size, 'same', '', '', 1 FROM song`,
+	} {
+		if _, err := e.store.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const decided = `{"decided": true, "changes"`
+	e.do("POST", "/tagging/save", login, strings.Replace(e.tagBody("One"), `"title"`, `"mb_releasetrack":["XYZ"],"title"`, 1))
+	if got := kept(); got != "" {
+		t.Errorf("without anybody deciding: %q", got)
+	}
+	body := strings.Replace(e.tagBody("Two"), `"title"`, `"mb_releasetrack":["ABC"],"title"`, 1)
+	if code, out := e.do("POST", "/tagging/save", login, strings.Replace(body, `{"changes"`, decided, 1)); code != http.StatusOK {
+		t.Fatalf("saving: %d %v", code, out)
+	}
+	if got := kept(); got != "abc" {
+		t.Errorf("chosen: %q", got)
+	}
+	// The one its tags name already, which leaves nothing to write.
+	e.tagsSettled()
+	if _, err := e.store.DB().Exec(`UPDATE song SET mbz_release_track_id = 'DEF'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, out := e.do("POST", "/tagging/save", login, strings.Replace(e.tagBody("Two"), `{"changes"`, decided, 1)); out["error"] != KeyNothing {
+		t.Errorf("the same tags: %v", out)
+	}
+	if got := kept(); got != "def" {
+		t.Errorf("chosen again: %q", got)
+	}
+}

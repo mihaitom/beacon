@@ -571,3 +571,41 @@ type awayFor struct{ lengthOf }
 func (awayFor) Versions(context.Context, []importing.RivalSong) ([]string, error) {
 	return nil, errors.New("MusicBrainz is away")
 }
+
+func TestASongSomebodyChoseIsNotAskedAboutAgain(t *testing.T) {
+	for name, track := range map[string]string{
+		"with these tags":         "",
+		"before they are written": "TRACK",
+	} {
+		e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
+		// Mix is a rival, Far sounds like another song.
+		e.song("Far", store.SoundOther, "Far")
+		e.check(false)
+		e.exec(`UPDATE song SET mbz_release_track_id = 'track' WHERE id = 'Far'`)
+		e.job.findRivals(t.Context())
+		before, err := e.store.OtherSongs(t.Context(), 9)
+		if err != nil || len(before) != 2 {
+			t.Fatalf("%s: asked about %+v, %v", name, before, err)
+		}
+		if n, _, _ := e.sounds(); n.Open != 2 {
+			t.Fatalf("%s: counted %+v before", name, n)
+		}
+		if err := e.store.SettleTracks(t.Context(), map[string]string{"Mix": track, "Far": track}); err != nil {
+			t.Fatal(err)
+		}
+		e.job.settled = false
+		e.job.findRivals(t.Context())
+		if after, err := e.store.OtherSongs(t.Context(), 9); err != nil || len(after) != 0 {
+			t.Errorf("%s: asked again about %+v, %v", name, after, err)
+		}
+		n, versions, _ := e.sounds()
+		if n.Right != 2 || n.Left != 0 || versions != 0 {
+			t.Errorf("%s: counted %+v, %d versions", name, n, versions)
+		}
+		// Tagged as another track, or taken back, it is a new question.
+		e.exec(`UPDATE song SET mbz_release_track_id = 'other'`)
+		if again, err := e.store.OtherSongs(t.Context(), 9); err != nil || len(again) != 2 {
+			t.Errorf("%s: with other tags asked about %+v, %v", name, again, err)
+		}
+	}
+}
