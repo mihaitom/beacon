@@ -665,6 +665,26 @@ describe('remoteControl store', () => {
       expect(snapshot.queue).toEqual([expect.objectContaining({ id: 'a' })])
     })
 
+    it('sends the song waiting to fade in beside the one heard, once it is known when', async () => {
+      const store = await enableStore()
+      const playback = usePlaybackStore()
+      playback.setQueue([makeSong('b', { title: 'Picked' })], 0)
+      const pushed = async () => {
+        vi.mocked(remoteHttp.pushRemoteState).mockClear()
+        store.reportDeviceVolume(0)
+        await vi.waitFor(() => expect(remoteHttp.pushRemoteState).toHaveBeenCalled())
+        return vi.mocked(remoteHttp.pushRemoteState).mock.calls.at(-1)![0]
+      }
+
+      playback.fadingOut = { song: makeSong('a'), startsIn: null }
+      expect(await pushed()).toMatchObject({ fading_in: null })
+      playback.fadingOut = { song: makeSong('a'), startsIn: 11.2 }
+      expect(await pushed()).toMatchObject({
+        current_song: { id: 'a' },
+        fading_in: { title: 'Picked', starts_in: 11.2 },
+      })
+    })
+
     it('carries the read-only party status for Home Assistant', async () => {
       await enableStore()
       vi.mocked(remoteHttp.pushRemoteState).mockClear()

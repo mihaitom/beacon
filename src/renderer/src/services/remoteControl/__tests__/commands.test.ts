@@ -65,6 +65,12 @@ describe('handleRemoteCommand', () => {
       expect(spy).toHaveBeenCalledTimes(calls)
     })
 
+    it('start-picked-now calls playback.startPickedNow()', async () => {
+      const spy = vi.spyOn(usePlaybackStore(), 'startPickedNow').mockResolvedValue()
+      await handleRemoteCommand('start-picked-now', {})
+      expect(spy).toHaveBeenCalledOnce()
+    })
+
     it('next calls playback.playNext()', async () => {
       const spy = vi.spyOn(usePlaybackStore(), 'playNext').mockResolvedValue()
       await handleRemoteCommand('next', {})

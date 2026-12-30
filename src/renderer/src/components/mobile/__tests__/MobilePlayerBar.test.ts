@@ -114,6 +114,23 @@ describe('MobilePlayerBar', () => {
     expect(labels(wrapper)).toEqual(['Track A', 'Artist A'])
   })
 
+  /** A song picked in the library is met here first, not on Now Playing. */
+  it('counts down to a picked song, and starts it without opening Now Playing', async () => {
+    const wrapper = await mountBar()
+    const playback = usePlaybackStore()
+    const start = vi.spyOn(playback, 'startPickedNow').mockResolvedValue()
+    playback.setQueue([makeSong('b')], 0)
+    playback.fadingOut = { song: makeSong('a'), startsIn: 11.2 }
+    await wrapper.vm.$nextTick()
+
+    const countdown = wrapper.findAll('button').find((button) => button.text() === '12')
+    await countdown!.trigger('click')
+    await flushPromises()
+
+    expect(start).toHaveBeenCalledOnce()
+    expect(wrapper.vm.$router.currentRoute.value.path).toBe('/')
+  })
+
   describe('radio', () => {
     // Same fallback chain (and the same swap once a tag arrives)
     // NowPlayingView.vue/SongInfo.vue use — the ICY tag is the prominent

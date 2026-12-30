@@ -300,6 +300,15 @@ export const useRemoteControlStore = defineStore('remoteControl', {
           // The heart on the phone's Now Playing and in its song actions.
           favorites_supported: useAuthStore().capabilities.favorites,
           current_song: playback.currentSong ? toRemoteSong(playback.currentSong) : null,
+          // A song picked by hand that fades in over current_song: the
+          // countdown of FadeCountdown.vue and FadeStatus.vue.
+          fading_in:
+            playback.fadingOut?.startsIn != null
+              ? {
+                  title: playback.queuedSong?.title ?? '',
+                  starts_in: playback.fadingOut.startsIn,
+                }
+              : null,
           radio: playback.radioStation
             ? {
                 name: playback.radioStation.name,

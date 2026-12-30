@@ -68,6 +68,30 @@ describe("the Remote Control's Now Playing", () => {
     return { root, cleanup }
   }
 
+  it('says when a picked song fades in, and starts it at once when asked', async () => {
+    const { root, cleanup } = await mount()
+    const { setSnapshot } = await import(
+      /* @vite-ignore */ pathToFileURL(resolve(REMOTE, 'js/state.js')).href
+    )
+    const row = root.querySelector('#np-fade')!
+    expect(row.classList.contains('hidden')).toBe(true)
+
+    const playing = { playing: true, current_song: SONG, radio: null, queue: [SONG], casting: [] }
+    setSnapshot({ ...playing, fading_in: { title: 'Picked', starts_in: 11.2 } })
+    expect(row.classList.contains('hidden')).toBe(false)
+    expect(row.textContent).toContain('Picked')
+    expect(row.textContent).toContain('12')
+    // The song on its way out cannot be sought in.
+    expect(root.querySelector('.waveform--disabled')).not.toBeNull()
+    root.querySelector<HTMLButtonElement>('#np-fade-start')!.click()
+    const sent = vi.mocked(fetch).mock.calls.map(([, init]) => String(init?.body ?? ''))
+    expect(sent.some((body) => body.includes('start-picked-now'))).toBe(true)
+
+    setSnapshot({ ...playing, fading_in: null })
+    expect(row.classList.contains('hidden')).toBe(true)
+    cleanup?.()
+  })
+
   it('puts its toolbar in the app bar and still wires the transport', async () => {
     const { cleanup } = await mount()
 

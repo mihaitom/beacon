@@ -89,10 +89,11 @@ import { MOBILE_ROW_ART_SIZE } from './rowMetrics'
 import { radioFaviconRequest, type RadioFaviconRequest } from '@/services/connect/radio'
 import ArtistCredit from '@/components/library/ArtistCredit.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
+import FadeCountdown from '@/components/player/FadeCountdown.vue'
 
 export default {
   name: 'MobilePlayerBar',
-  components: { ArtistCredit, CoverArt },
+  components: { ArtistCredit, CoverArt, FadeCountdown },
   data() {
     return { MOBILE_ROW_ART_SIZE }
   },
@@ -142,6 +143,7 @@ export default {
 }
 
 .mobile-player-bar__art {
+  position: relative; /* FadeCountdown.vue lies over it */
   flex-shrink: 0;
   margin-right: 12px;
 }

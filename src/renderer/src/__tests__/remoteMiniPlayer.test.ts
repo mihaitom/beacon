@@ -17,7 +17,7 @@ const text = (id: string) => document.getElementById(id)!.textContent
 beforeAll(async () => {
   document.body.innerHTML = `
     <div id="mini-player" class="hidden">
-      <div id="mini-art"></div><div id="mini-title"></div><div id="mini-subtitle"></div>
+      <div id="mini-art"></div><button id="mini-countdown" class="hidden"></button><div id="mini-title"></div><div id="mini-subtitle"></div>
       <button id="mini-prev"></button><button id="mini-play"></button><button id="mini-next"></button>
     </div>`
   vi.stubGlobal('fetch', fetchMock)
@@ -63,5 +63,22 @@ describe("the Remote Control's mini player", () => {
     document.getElementById('mini-play')!.click()
 
     expect(lastCommand()).toEqual({ type: 'toggle-play', payload: {} })
+  })
+
+  it('counts down to a picked song, and starts it without opening Now Playing', () => {
+    const countdown = document.getElementById('mini-countdown')!
+    setSnapshot({ current_song: song('a', 'First') })
+    expect(countdown.classList.contains('hidden')).toBe(true)
+
+    setSnapshot({
+      current_song: song('a', 'First'),
+      fading_in: { title: 'Second', starts_in: 11.2 },
+    })
+    expect(countdown.classList.contains('hidden')).toBe(false)
+    expect(countdown.textContent).toBe('12')
+    countdown.click()
+
+    expect(lastCommand()).toEqual({ type: 'start-picked-now', payload: {} })
+    expect(location.hash).toBe('#/queue')
   })
 })

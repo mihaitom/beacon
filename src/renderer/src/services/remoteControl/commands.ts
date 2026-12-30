@@ -536,6 +536,9 @@ export async function handleRemoteCommand(
     case 'previous':
       await playback.playPrevious()
       return
+    case 'start-picked-now':
+      await playback.startPickedNow()
+      return
     case 'seek':
       await playback.seek(Number(payload.position))
       return

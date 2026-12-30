@@ -42,10 +42,9 @@ export default {
   min-width: 0;
 }
 
+/* Wraps instead of being cut off: the seconds come last. */
 .fade-status__label {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 </style>

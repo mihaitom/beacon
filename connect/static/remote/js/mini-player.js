@@ -22,6 +22,7 @@ function currentPath() {
 export function initMiniPlayer() {
   const bar = document.getElementById('mini-player');
   const art = document.getElementById('mini-art');
+  const countdown = document.getElementById('mini-countdown');
   const title = document.getElementById('mini-title');
   const subtitle = document.getElementById('mini-subtitle');
   const prevBtn = document.getElementById('mini-prev');
@@ -49,6 +50,15 @@ export function initMiniPlayer() {
       setArt(art, artUrl, radio ? 'mdi-radio' : 'mdi-music-note');
     }
 
+    // Seconds until a picked song fades in, over the one still heard - the
+    // app's FadeCountdown.vue.
+    const fading = snapshot.fading_in;
+    countdown.classList.toggle('hidden', !fading);
+    if (fading) {
+      countdown.textContent = Math.ceil(fading.starts_in);
+      countdown.setAttribute('aria-label', t('nowPlaying.startPickedNow', { title: fading.title }));
+    }
+
     // The station's ICY tag on top and the station underneath it, the same
     // order and the same fallback chain the app's own bars use (see
     // MobilePlayerBar.vue) — station name alone up top until a tag
@@ -71,6 +81,10 @@ export function initMiniPlayer() {
   bar.addEventListener('click', () => navigate('/now-playing'));
   // stopPropagation, or the tap would also open Now Playing underneath —
   // MobilePlayerBar.vue's buttons carry @click.stop for the same reason.
+  countdown.addEventListener('click', (event) => {
+    event.stopPropagation();
+    fireCommand('start-picked-now');
+  });
   prevBtn.addEventListener('click', (event) => {
     event.stopPropagation();
     fireCommand('previous');

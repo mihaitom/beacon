@@ -16,7 +16,7 @@ on a device, what is decided and what is not.
 
 ## Across areas
 
-- [Not released yet: what is still to be tried live](live-checks.md) - changes that wait, importing, AcoustID, the five steps
+- [Not released yet: what is still to be tried live](live-checks.md) - the five steps of Tags & files
 
 ## Casting
 

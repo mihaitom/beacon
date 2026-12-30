@@ -114,6 +114,11 @@ export function renderNowPlaying(root) {
             <button id="np-cast" title="${t('nowPlaying.playOn')}"><i class="mdi mdi-cast"></i></button>
           </div>
         </div>
+        <!-- The app's FadeStatus.vue: which picked song fades in, and when. -->
+        <div class="fade-status hidden" id="np-fade">
+          <span class="fade-status__label" id="np-fade-label"></span>
+          <button class="fade-status__start" id="np-fade-start">${t('nowPlaying.startNow')}</button>
+        </div>
         <!-- Below the transport buttons, elapsed and total either side of the
              bar - the same order and the same row MobileTransportControls.vue
              has, rather than above them with the times stacked underneath. -->
@@ -182,6 +187,8 @@ export function renderNowPlaying(root) {
   const title = root.querySelector('#np-title');
   const artist = root.querySelector('#np-artist');
   const album = root.querySelector('#np-album');
+  const fadeRow = root.querySelector('#np-fade');
+  const fadeLabel = root.querySelector('#np-fade-label');
   const seekRow = root.querySelector('#np-seek-row');
   const liveRow = root.querySelector('#np-live-row');
   const liveBuffering = root.querySelector('#np-live-buffering');
@@ -664,6 +671,15 @@ export function renderNowPlaying(root) {
         ? t('nowPlaying.playingOn', { names: casting.map((target) => target.name).join(', ') })
         : t('nowPlaying.playOn');
 
+    const fading = snapshot.fading_in;
+    fadeRow.classList.toggle('hidden', !fading);
+    if (fading) {
+      fadeLabel.textContent = t('nowPlaying.fadesIn', {
+        title: fading.title,
+        seconds: Math.ceil(fading.starts_in),
+      });
+    }
+
     seekRow.classList.toggle('hidden', isRadio);
     liveRow.classList.toggle('hidden', !isRadio);
     if (isRadio) {
@@ -685,7 +701,7 @@ export function renderNowPlaying(root) {
       // Peaks are keyed on the track, so this is a no-op on every snapshot
       // but the first of a new one.
       void waveform.load(song?.id ?? null);
-      waveform.setDisabled(!song);
+      waveform.setDisabled(!song || !!fading);
       if (!waveform.dragging) {
         waveform.setProgress(snapshot.position || 0, snapshot.duration || 0);
         elapsedLabel.textContent = formatTime(snapshot.position || 0);
@@ -729,6 +745,9 @@ export function renderNowPlaying(root) {
 
   castBtn.addEventListener('click', () => void openDevicePicker());
   playBtn.addEventListener('click', () => fireCommand('toggle-play'));
+  root
+    .querySelector('#np-fade-start')
+    .addEventListener('click', () => fireCommand('start-picked-now'));
   prevBtn.addEventListener('click', () => fireCommand('previous'));
   nextBtn.addEventListener('click', () => fireCommand('next'));
   shuffleBtn.addEventListener('click', () => fireCommand('shuffle'));

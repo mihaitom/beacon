@@ -191,6 +191,28 @@ textarea {
  * it was written against the web app's mini bar rather than against the
  * rows next to it. Only the things a fixed bar genuinely needs differently
  * are left here. */
+.mini-player__art {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* The app's FadeCountdown.vue: dark over any cover, in either theme. */
+.fade-countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .mini-player__labels {
   flex: 1;
   min-width: 0;
@@ -408,6 +430,33 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* The app's FadeStatus.vue. */
+.fade-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Wraps instead of being cut off: the seconds come last. */
+.fade-status__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.fade-status__start {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 9999px;
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent);
+  font-size: 0.75rem;
 }
 
 /* Elapsed, bar, total - one row, the same shape

@@ -56,7 +56,10 @@
      - not of a view: it has to survive route changes. See
      - js/mini-player.js. -->
       <div id="mini-player" class="mini-player hidden">
-        <div class="row-art" id="mini-art"></div>
+        <div class="mini-player__art">
+          <div class="row-art" id="mini-art"></div>
+          <button id="mini-countdown" class="fade-countdown hidden"></button>
+        </div>
         <div class="mini-player__labels">
           <div class="row-title" id="mini-title"></div>
           <div class="row-subtitle" id="mini-subtitle"></div>
