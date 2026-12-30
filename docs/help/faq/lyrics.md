@@ -9,7 +9,7 @@ order: 2
 
 From the song file first, if it has any: from its tags, or from an `.lrc` file beside it. Where it has none, Beacon asks lyrics services on the internet. Below the lyrics you see which source they are from.
 
-Which services Beacon asks is up to you, under Settings > Services > **Lyrics providers**. With none chosen, only lyrics in the file are shown. What is sent to them is listed under Settings > About Beacon > **Privacy**.
+Which services Beacon asks is up to you, under Settings > Services > **Lyrics providers**. With none chosen, only lyrics in the file are shown. That goes for party guests and [your own apps](apps-and-api.md) too. What is sent to them is listed under Settings > About Beacon > **Privacy**.
 
 ## The lyrics are wrong, or from another version of the song
 

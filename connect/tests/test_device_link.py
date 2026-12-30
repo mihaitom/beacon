@@ -49,6 +49,7 @@ from core.remote import remote
 from core.session import SessionState
 from core.state import TEST_TONE_TRACK_ID
 from core.store import installation_secrets, section
+from lyrics import LyricSource
 from main import app
 from media import JellyfinClient, PlexClient, SubsonicClient
 from media.base import Track
@@ -2844,6 +2845,18 @@ def test_apps_get_the_sheet_the_account_sees(public, default_session, at_positio
         assert lyrics(public).json()["lines"][0]["text"] == "First"
 
 
+def test_apps_get_no_lyrics_from_a_service_that_is_switched_off(
+    public, default_session, at_position, sheet
+):
+    cast(default_session)
+    lyrics_sheets.save(ALICE, {"s1": PICKED})
+    account_settings.save(*ALICE_SETTINGS, {"lyricsProviders": ["NetEase"]})
+    with patch("lyrics.lookup.by_remote_id", AsyncMock(return_value="[00:07.00]Picked")) as asked:
+        lyrics(public)
+    asked.assert_not_awaited()
+    assert sheet.await_args.args[1] == [LyricSource.NETEASE]
+
+
 def test_a_song_without_lyrics_says_so(public, default_session, at_position):
     cast(default_session)
     with patch.object(device_link, "auto_for_party", AsyncMock(return_value=None)):
@@ -3513,6 +3526,8 @@ def test_a_cast_a_key_starts_lands_in_the_accounts_own_session(
     assert session.session_id == session_keys.session_id_for(
         "subsonic", "music.example", "alice", ""
     )
+    # What connect looks up for that music keeps to the account's settings.
+    assert session.settings_identity == ALICE_SETTINGS
 
 
 def test_a_browser_signed_in_there_keeps_its_own_login(public, on_server, handlers, media_server):

@@ -42,10 +42,9 @@ from typing import Literal
 from pydantic import BaseModel
 
 from delivery.errors import delivery_error_response
-from lyrics.lookup import first_sung_line
 from media.base import Track
 
-from . import import_songs, preview, previews, replay_gain, song_ahead
+from . import import_songs, lookups_allowed, preview, previews, replay_gain, song_ahead
 from .cast_position import start_position_sync
 from .equalizer import Band
 from .local_mixes import SongEntry
@@ -208,7 +207,7 @@ def new_mix(session: SessionState, first: MixItem, position: float) -> MixEngine
         next_fn,
         lead_seconds=LOOKAHEAD_SECONDS,
         settings=planner_settings(session.state.transitions),
-        vocals_fn=first_sung_line,
+        vocals_fn=lookups_allowed.vocals_fn(session),
     )
 
 

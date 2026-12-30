@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 import lyrics.lookup as lyrics_lookup
+from core import lookups_allowed
 from core.mix_engine import MixItem
 from lyrics import (
     ACTIVE_SOURCES,
@@ -312,7 +313,9 @@ async def test_party_fallback_does_not_ask_a_disabled_source():
     simpmusic = AsyncMock(return_value=None)
     others = {source: AsyncMock(return_value=None) for source in ACTIVE_SOURCES}
     with patch.dict(SEARCH_FETCHERS, {**others, LyricSource.SIMPMUSIC: simpmusic}):
-        await lyrics_lookup.auto_for_party({"title": "Song", "artist": "Artist"})
+        await lyrics_lookup.auto_for_party(
+            {"title": "Song", "artist": "Artist"}, lookups_allowed.lyric_sources(None)
+        )
 
     simpmusic.assert_not_awaited()
     assert all(fetch.await_count == 1 for fetch in others.values())
@@ -1207,13 +1210,14 @@ async def test_first_sung_line_is_where_the_first_synced_words_are(lyrics, start
     others = {source: AsyncMock(return_value=None) for source in ACTIVE_SOURCES}
     with patch.dict(SEARCH_FETCHERS, {**others, LyricSource.LRCLIB: _found(lyrics)}):
         item = MixItem("s", 0, duration=200.0, artist="Artist", title="Song")
-        assert await lyrics_lookup.first_sung_line(item) == starts
+        assert await lyrics_lookup.first_sung_line(item, list(ACTIVE_SOURCES)) == starts
 
 
 async def test_first_sung_line_asks_nobody_without_artist_and_title():
     fetch = AsyncMock(return_value=None)
     with patch.dict(SEARCH_FETCHERS, {source: fetch for source in ACTIVE_SOURCES}):
-        assert await lyrics_lookup.first_sung_line(MixItem("s", 0, title="Song")) is None
+        item = MixItem("s", 0, title="Song")
+        assert await lyrics_lookup.first_sung_line(item, list(ACTIVE_SOURCES)) is None
     fetch.assert_not_awaited()
 
 
@@ -1233,7 +1237,9 @@ async def test_first_sung_line_asks_nobody_without_artist_and_title():
 )
 async def test_the_party_fallback_hands_out_lines_or_nothing(found, expected):
     with patch.object(lyrics_lookup, "_lookup", AsyncMock(return_value=found)):
-        got = await lyrics_lookup.auto_for_party({"title": "Song", "artist": "Artist"})
+        got = await lyrics_lookup.auto_for_party(
+            {"title": "Song", "artist": "Artist"}, list(ACTIVE_SOURCES)
+        )
     assert got == expected
 
 

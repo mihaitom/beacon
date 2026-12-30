@@ -66,6 +66,7 @@ from core.transition_planner import (
     plan_transition,
     song_seconds,
 )
+from lyrics import ACTIVE_SOURCES
 from lyrics.lookup import first_sung_line
 
 SR = SAMPLE_RATE
@@ -512,7 +513,7 @@ async def probe(
         analyse_region(urls[1], is_, id_, in_item.bpm),
         decode(urls[0], os_, od, 1, ANALYSIS_RATE),
         decode(urls[1], is_, id_, 1, ANALYSIS_RATE),
-        first_sung_line(in_item) if use_lyrics else asyncio.sleep(0, None),
+        first_sung_line(in_item, list(ACTIVE_SOURCES)) if use_lyrics else asyncio.sleep(0, None),
     )
     if out_r is None or in_r is None:
         print(f"  could not analyse {out_item.name} / {in_item.name}")

@@ -471,12 +471,15 @@ async def by_remote_id(source: str, id: str) -> Any:
     return await _lookup(("by-remote-id", source, id), lambda: _do_by_remote_id(source, id))
 
 
-async def auto_for_party(song: dict) -> dict | None:
+async def auto_for_party(song: dict, sources: list[LyricSource]) -> dict | None:
     """The auto lyrics match for a song, parsed into {synced, lines}: for
     party mode's fallback (core/party.py) when the host's window has not
     named the song's lyrics, and for the account's own apps
     (routes/device_link.py). Reuses the same cache as /lyrics/auto, so the
-    host's own window looking the song up costs nothing extra."""
+    host's own window looking the song up costs nothing extra. `sources` are
+    the ones the account allows (core/lookups_allowed.py)."""
+    if not sources:
+        return None
     duration = song.get("duration")
     params = {
         "name": song.get("title"),
@@ -488,7 +491,7 @@ async def auto_for_party(song: dict) -> dict | None:
         # the providers twice.
         "duration": float(duration) if duration is not None else None,
     }
-    result = await auto(params, list(ACTIVE_SOURCES))
+    result = await auto(params, sources)
     if result is UNAVAILABLE or not result:
         return None
     synced, lines = parse_lyrics(result["lyrics"])
@@ -497,10 +500,10 @@ async def auto_for_party(song: dict) -> dict | None:
     return {"synced": synced, "lines": lines}
 
 
-async def sheet_for_apps(sheet: Sheet | None) -> dict | None:
+async def sheet_for_apps(sheet: Sheet | None, sources: list[LyricSource]) -> dict | None:
     """A sheet an account has settled on (core/lyrics_sheets.py), in
-    auto_for_party()'s shape."""
-    if sheet is None:
+    auto_for_party()'s shape. None where its source is switched off."""
+    if sheet is None or sheet["source"] not in {source.value for source in sources}:
         return None
     raw = await by_remote_id(sheet["source"], sheet["id"])
     if raw is UNAVAILABLE or not raw:
@@ -509,11 +512,11 @@ async def sheet_for_apps(sheet: Sheet | None) -> dict | None:
     return {"synced": synced, "lines": lines} if lines else None
 
 
-async def first_sung_line(item: MixItem) -> float | None:
+async def first_sung_line(item: MixItem, sources: list[LyricSource]) -> float | None:
     """Where `item`'s singing starts: its first synced lyric line, by the
     same lookup and cache as /lyrics/auto - None for a song without synced
     lyrics. What a DJ mix ends on (core/transition_planner.py)."""
-    if not item.title or not item.artist:
+    if not sources or not item.title or not item.artist:
         return None
     params = {
         "name": item.title,
@@ -521,7 +524,7 @@ async def first_sung_line(item: MixItem) -> float | None:
         "album": item.album,
         "duration": float(item.duration) if item.duration else None,
     }
-    result = await auto(params, list(ACTIVE_SOURCES))
+    result = await auto(params, sources)
     if result is UNAVAILABLE or not result:
         return None
     synced, lines = parse_lyrics(result["lyrics"])

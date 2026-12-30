@@ -34,7 +34,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from core import hls, local_mixes, preview, server_away
+from core import hls, local_mixes, lookups_allowed, preview, server_away
 from core.auth import require_token
 from core.local_mixes import SongEntry
 from core.mix_cast import TransitionSettings, mix_audio, planner_settings, source_url_fn
@@ -46,7 +46,6 @@ from core.streamer import (
     lossy_codec_args,
     lossy_encode_args,
 )
-from lyrics.lookup import first_sung_line
 from media import server_ids
 
 from .local_stream import ALLOWED_BITRATES, LOSSLESS_FORMAT, refuse_byte_resume
@@ -172,7 +171,7 @@ async def start_mix(
         LOCAL_LEAD_SECONDS,
         planner_settings(req.transitions),
         paused=req.paused,
-        vocals_fn=first_sung_line,
+        vocals_fn=lookups_allowed.vocals_fn(session),
         away_fn=partial(server_away.is_away, session),
     )
     logger.info(f"[mix] ▶ {mix.engine.first.name} from {position:.1f}s (this device)")

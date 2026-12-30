@@ -33,6 +33,7 @@ from core import (
     device_keys,
     external_source,
     linked_servers,
+    lookups_allowed,
     lyrics_offsets,
     lyrics_sheets,
     mdns,
@@ -632,7 +633,8 @@ async def get_now_playing_lyrics(owner: KeyOwner = _reading(device_keys.LYRICS))
     try:
         # The sheet the account sees, which is the one its correction fits.
         sheet = await asyncio.to_thread(lyrics_sheets.sheet_of, owner.account, song["id"])
-        found = await sheet_for_apps(sheet) or await auto_for_party(song)
+        sources = await asyncio.to_thread(lookups_allowed.lyric_sources, owner.settings_identity)
+        found = await sheet_for_apps(sheet, sources) or await auto_for_party(song, sources)
     except Exception as e:
         logger.warning(f"[device-link] Lyrics lookup failed: {e}")
         found = None

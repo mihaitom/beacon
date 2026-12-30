@@ -11,6 +11,7 @@ import asyncio
 import re
 import time
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import Response
@@ -19,12 +20,13 @@ from fastapi.testclient import TestClient
 import lyrics.lookup as lyrics_lookup
 import routes.coverart as coverart_module
 import routes.party as party_routes
+from core import account_settings, queue_jump
 from core import fanart as fanart_module
-from core import queue_jump
 from core.party import Settings, clean_name, party
 from core.remote import KEEPALIVE_TIMEOUT, remote
 from core.session import build_status_dict
 from delivery.base import BaseDelivery
+from lyrics import LyricSource
 from main import app
 from media import SubsonicClient
 from media.base import Track
@@ -1078,7 +1080,7 @@ async def test_connect_looks_up_the_lyrics_a_sleeping_window_never_named(
     _join(guest_client, token)
     asked = []
 
-    async def fake_auto(song):
+    async def fake_auto(song, sources):
         asked.append(song["title"])
         return {"synced": True, "lines": [{"time": 1.0, "text": "Found by connect"}]}
 
@@ -1094,13 +1096,33 @@ async def test_connect_looks_up_the_lyrics_a_sleeping_window_never_named(
     assert state["lyrics_key"] == "b:connect"
 
 
+async def test_connect_asks_no_service_the_host_switched_off(
+    client, guest_client, default_session, monkeypatch
+):
+    host = ("subsonic", "https://music.example", "alice")
+    default_session.settings_identity = host
+    account_settings.save(*host, {"lyricsProviders": ["NetEase"], "fanartEnabled": False})
+    token = _start(client)
+    _update(_snapshot(["a", "b"], session_id=default_session.session_id))
+    _cast(default_session, ["a", "b"], index=1)
+    _join(guest_client, token)
+    lyrics = AsyncMock(return_value=None)
+    art = AsyncMock(return_value=None)
+    monkeypatch.setattr(lyrics_lookup, "auto_for_party", lyrics)
+    monkeypatch.setattr(fanart_module, "get_artist_art", art)
+    party.rebuild()
+    await asyncio.sleep(0.05)
+    assert lyrics.await_args.args[1] == [LyricSource.NETEASE]
+    art.assert_not_awaited()
+
+
 async def test_connect_looks_up_a_song_once(client, default_session, monkeypatch):
     _start(client)
     _update(_snapshot(["a"], session_id=default_session.session_id))
     _cast(default_session, ["a"])
     asked = []
 
-    async def fake_auto(song):
+    async def fake_auto(song, sources):
         asked.append(song["title"])
         return {"synced": True, "lines": [{"time": 1.0, "text": "x"}]}
 
@@ -2370,7 +2392,7 @@ async def test_a_failing_lyrics_lookup_is_not_retried_for_the_song(
     _join(guest_client, token)
     asked = []
 
-    async def broken(song):
+    async def broken(song, sources):
         asked.append(song["id"])
         raise RuntimeError("lrclib down")
 

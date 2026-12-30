@@ -422,6 +422,7 @@ async def _key_session(owner: KeyOwner, library) -> SessionState:
         session.account_server_type = server_type
         session.account_server_url = server_url
         session.account_username = username
+        session.settings_identity = owner.settings_identity
         session.account_is_admin = await _is_admin(owner, library)
         session.display_name = username
         session.authenticated = True

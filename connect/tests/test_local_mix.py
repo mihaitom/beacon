@@ -4,14 +4,16 @@ there; decks are silent stand-ins here, so nothing starts ffmpeg."""
 
 import time
 from typing import ClassVar
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 import core.mix_engine as me
-from core import local_mixes
+from core import account_settings, local_mixes
 from core.local_mixes import LocalMix, SongEntry
 from core.mix_engine import MixEngine, MixItem
+from lyrics import LyricSource
+from lyrics import lookup as lyrics_lookup
 from routes import local_mix as routes
 
 from .test_mix_cast import SilentDeck
@@ -448,3 +450,14 @@ def test_asking_for_the_timeline_keeps_the_run_alive(configured, default_session
 
 def test_a_mix_needs_songs(configured):
     assert _start(configured).status_code == 400
+
+
+async def test_a_mix_asks_no_lyrics_service_that_is_switched_off(configured, default_session):
+    alice = ("subsonic", "https://music.example", "alice")
+    default_session.settings_identity = alice
+    account_settings.save(*alice, {"lyricsProviders": ["NetEase"]})
+    _start(configured, "a", "b")
+    engine = local_mixes.get(default_session.session_id, PLAYER).engine
+    with patch.object(lyrics_lookup, "auto", AsyncMock(return_value=None)) as asked:
+        await engine._vocals_fn(MixItem("a", 0, title="Song", artist="Artist"))
+    assert asked.await_args.args[1] == [LyricSource.NETEASE]

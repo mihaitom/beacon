@@ -525,7 +525,7 @@ class PartyState:
         if self._worth_telling(previous, self.snapshot):
             await self.broadcast()
 
-    def _maybe_fetch_lyrics(self, song: dict) -> None:
+    def _maybe_fetch_lyrics(self, session, song: dict) -> None:
         """Starts connect's own lyrics lookup for the cast's current song,
         when the host's window has not named its lyrics. Only from inside
         the event loop - rebuild() is also called where there is none."""
@@ -541,12 +541,17 @@ class PartyState:
         except RuntimeError:
             return
         self._lyrics_fetching.add(song_id)
-        asyncio.create_task(self._fetch_fallback_lyrics(song))
+        asyncio.create_task(self._fetch_fallback_lyrics(session, song))
 
-    async def _fetch_fallback_lyrics(self, song: dict) -> None:
+    async def _fetch_fallback_lyrics(self, session, song: dict) -> None:
+        from . import lookups_allowed
+
         song_id = song["id"]
         try:
-            result = await lyrics_lookup.auto_for_party(song)
+            sources = await asyncio.to_thread(
+                lookups_allowed.lyric_sources, session.settings_identity
+            )
+            result = await lyrics_lookup.auto_for_party(song, sources)
         except Exception as e:
             logger.info(f"[party] Could not look up lyrics for {song_id}: {e}")
             result = None
@@ -573,7 +578,7 @@ class PartyState:
         if self._worth_telling(previous, self.snapshot):
             await self.broadcast()
 
-    def _maybe_fetch_backdrop(self, artist: str | None) -> None:
+    def _maybe_fetch_backdrop(self, session, artist: str | None) -> None:
         """Starts connect's own Fanart.tv lookup for the cast's current
         artist, when the host's window has not named a background."""
         if not artist:
@@ -585,13 +590,14 @@ class PartyState:
         except RuntimeError:
             return
         self._backdrop_fetching.add(artist)
-        asyncio.create_task(self._fetch_fallback_backdrop(artist))
+        asyncio.create_task(self._fetch_fallback_backdrop(session, artist))
 
-    async def _fetch_fallback_backdrop(self, artist: str) -> None:
-        from . import fanart
+    async def _fetch_fallback_backdrop(self, session, artist: str) -> None:
+        from . import fanart, lookups_allowed
 
         try:
-            art = await fanart.get_artist_art(artist)
+            allowed = await asyncio.to_thread(lookups_allowed.fanart, session.settings_identity)
+            art = await fanart.get_artist_art(artist) if allowed else None
         except Exception as e:
             logger.info(f"[party] Could not look up the background for {artist!r}: {e}")
             art = None
@@ -726,8 +732,8 @@ class PartyState:
             # looked up by connect itself, so guests keep them while it
             # sleeps (see _fetch_fallback_lyrics/_fetch_fallback_backdrop).
             if current_song is not None:
-                self._maybe_fetch_lyrics(current_song)
-                self._maybe_fetch_backdrop(current_song.get("artist"))
+                self._maybe_fetch_lyrics(session, current_song)
+                self._maybe_fetch_backdrop(session, current_song.get("artist"))
         self._set_backdrop(raw, session, current_song, extras)
         if radio is None:
             self.radio_logo = None
