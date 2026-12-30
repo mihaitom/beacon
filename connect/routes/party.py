@@ -680,7 +680,7 @@ async def vote_skip(guest: Guest = Depends(require_guest)):
         # connect skips itself - the host's window may be asleep.
         session = party.host_cast()
         if session is not None:
-            await advance_now(session)
+            await advance_now(session, from_heard=True)
         else:
             await relay_command("next", {})
     await party.broadcast()

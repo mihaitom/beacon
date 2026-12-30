@@ -183,8 +183,10 @@ a crossfade are marked 23 ms late, by the splitter's delay.
   new one at once had lyrics and visualizer running ahead of the sound - and
   only the queue stands at the picked one: `starts_in` in the status,
   `fadingOut` in the store. A resume, or another pick, starts a new run from
-  the picked song; a seek does nothing meanwhile. Ruled out: a new dispatch
-  with volume ramps, which leaves a gap and can strand the volume.
+  the picked song; a seek does nothing meanwhile, and going back means the song
+  before the picked one. Whoever tells others both the song and its place in the
+  queue uses `heard_index()` / `heardIndex`. Ruled out: a new dispatch with
+  volume ramps, which leaves a gap and can strand the volume.
 - Anything else by hand starts a new run: seek, skip, party skip, resume, and
   resuming after an interruption. The speaker holds 15 s of the old run, so
   a change inside it would be heard that late. A pause freezes the mix.

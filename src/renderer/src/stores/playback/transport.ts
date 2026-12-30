@@ -22,7 +22,7 @@ import { createLock } from '@/services/playback/lock'
 import { noteSkipped } from '@/services/playback/skips'
 import { getLocalMix, STALE_PAUSE_MS } from '@/services/playback/localMix'
 import { stopRadioMetadataWatch } from '@/services/connect/radioMetadata'
-import { localSongChangeGuard, positionTracker } from './shared'
+import { announceNowPlaying, localSongChangeGuard, positionTracker } from './shared'
 import { runtime } from './shared'
 import type { PlaybackContext } from './context'
 
@@ -33,6 +33,9 @@ import type { PlaybackContext } from './context'
 // three seconds ran out before a reaction to a track change realistically
 // lands, so the correction restarted the song it was trying to leave.
 const RESTART_THRESHOLD_SECONDS = 5
+
+/** As connect's DUPLICATE_DISPATCH_COOLDOWN, for the same thing. */
+const DOUBLE_CLICK_MS = 1000
 
 // Guards switchToIndex()'s catch block against rolling currentIndex back
 // once it's no longer the *latest* switch attempt. Without this, a
@@ -162,6 +165,17 @@ async function skipServersAway(this: PlaybackContext, song: Song): Promise<boole
   return true
 }
 
+/** Lets go of a song still waiting to fade in, for a start that is to be
+ * heard at once. */
+function giveUpFade(this: PlaybackContext): void {
+  runtime.fadeCut = this.fadingOut && {
+    song: this.fadingOut.song,
+    position: this.localPosition,
+    counted: runtime.scrobbledSongId,
+  }
+  this.fadingOut = null
+}
+
 export const transportActions: TransportActions & ThisType<PlaybackContext> = {
   /** Switches to `index` and starts it — rolls currentIndex back to
    * whatever it was before if the dispatch fails, so a transient error
@@ -176,6 +190,13 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
    * true; playAtIndex() (explicitly picking a song from the queue, closer
    * to "play this now") deliberately leaves it false, same as before. */
   async switchToIndex(index: number, preservePause = false): Promise<void> {
+    // The second half of a double click is no wish to cut to the song.
+    if (
+      this.fadingOut &&
+      index === this.currentIndex &&
+      performance.now() - runtime.pickedAt < DOUBLE_CLICK_MS
+    )
+      return
     const previous = this.currentIndex
     const wasPlaying = this.isPlaying
     this.holdForFade()
@@ -241,7 +262,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
     if (this.fadingOut && this.fadingOut.startsIn !== null) {
       // Not waiting for the picked song any longer; the position given was
       // the outgoing one's.
-      this.fadingOut = null
+      giveUpFade.call(this)
       startPosition = 0
     }
     const song = this.queuedSong
@@ -334,15 +355,24 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       } finally {
         localSongChangeGuard.end(song.id)
       }
-      if (this.fadingOut) {
-        if (response.fading) {
+      if (response.fading) {
+        if (!startCurrentGuard.isCurrent(seq)) return false
+        const cut = runtime.fadeCut
+        if (!this.fadingOut && cut) {
+          this.fadingOut = { song: cut.song, startsIn: null }
+          this.localPosition = cut.position
+          runtime.scrobbledSongId = cut.counted
+        }
+        if (this.fadingOut) {
           // Heard in a while; until then the status keeps the song playing
           // current, and counts down (adoptFade()).
+          runtime.pickToAnnounce = song.id
           const startsIn = response.starts_in ?? 0
           runtime.fadesInAt = performance.now() + startsIn * 1000
           this.fadingOut.startsIn = startsIn
           return true
         }
+      } else if (this.fadingOut) {
         this.fadingOut = null
         this.localPosition = startPosition
         runtime.scrobbledSongId = null
@@ -375,10 +405,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
     if (!startCurrentGuard.isCurrent(seq)) return false
     this.isPlaying = !castPaused
     if (castPaused) return true
-    void useLibraryStore()
-      .client()
-      .scrobble(song.id, false)
-      .catch((error) => console.error('[scrobble] now-playing failed:', error))
+    announceNowPlaying(song.id)
     void this.maybeAutoplay()
     return true
   },
@@ -391,7 +418,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
   holdForFade(): void {
     const song = this.currentSong
     const waiting = this.fadingOut !== null
-    this.fadingOut = null
+    giveUpFade.call(this)
     if (waiting || !song || !this.isPlaying || this.preview || this.radioStation) return
     const transitions = useTransitionsStore()
     if (transitions.skipSeconds === null) return
@@ -402,6 +429,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       if (alone && !transitions.skipBeatmix) return
     }
     this.fadingOut = { song, startsIn: null }
+    runtime.pickedAt = performance.now()
   },
 
   /** The song that is waiting to fade in, now and without the fade. */
@@ -602,7 +630,8 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       return
     }
     if (this.radioStation) return
-    if (this.localPosition > RESTART_THRESHOLD_SECONDS) {
+    // Back from a song that is still to fade in is always the one before.
+    if (!this.fadingOut && this.localPosition > RESTART_THRESHOLD_SECONDS) {
       await this.switchToIndex(this.currentIndex, true)
       return
     }

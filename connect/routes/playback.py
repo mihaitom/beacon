@@ -87,12 +87,18 @@ def _is_duplicate_dispatch(st: AppState, key: str) -> bool:
     """True if `key` matches the last dispatch and it happened within
     DUPLICATE_DISPATCH_COOLDOWN — and leaves state untouched. Otherwise
     records `key` as the new last dispatch and returns False."""
-    now = time.time()
-    if key == st.last_dispatch_key and now - st.last_dispatch_at < DUPLICATE_DISPATCH_COOLDOWN:
+    if _dispatched_just_now(st, key):
         return True
     st.last_dispatch_key = key
-    st.last_dispatch_at = now
+    st.last_dispatch_at = time.time()
     return False
+
+
+def _dispatched_just_now(st: AppState, key: str) -> bool:
+    return (
+        key == st.last_dispatch_key
+        and time.time() - st.last_dispatch_at < DUPLICATE_DISPATCH_COOLDOWN
+    )
 
 
 # update_queue()'s own dedup window — wide enough to cover a real
@@ -606,6 +612,10 @@ def _fade_in(
         and sanitize_device_formats(req.device_formats) != st.device_formats
     ):
         return False  # may need another encode than the one running
+    key = f"play:{target}:{track.id}:mix"
+    if st.mix.picked is not None and st.mix.picked.song_id == track.id:
+        # A double click is no wish to cut to it; a later one is.
+        return _dispatched_just_now(st, key)
     before = {name: getattr(st, name) for name in _PLAY_ROLLBACK_FIELDS}
     _remember_sound_settings(st, req)
     if req.song_hints:
@@ -617,8 +627,7 @@ def _fade_in(
         for name, value in before.items():
             setattr(st, name, value)
         return False
-    # A double click on it is no wish to cut to it.
-    _is_duplicate_dispatch(st, f"play:{target}:{track.id}:mix")
+    _is_duplicate_dispatch(st, key)
     return True
 
 

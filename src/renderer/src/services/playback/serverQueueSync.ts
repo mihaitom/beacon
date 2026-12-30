@@ -143,7 +143,7 @@ function localSnapshot(): QueueSnapshot | null {
   return {
     songIds: playback.queue.map((song) => song.id),
     currentIndex: playback.currentIndex,
-    position: playback.preview ? playback.preview.resumeAt : playback.localPosition,
+    position: playback.queuedPosition,
   }
 }
 

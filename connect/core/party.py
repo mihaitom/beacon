@@ -462,6 +462,7 @@ class PartyState:
         a song it never saw - an autoplay top-up made while it slept - is
         looked up on the media server (see _look_up) and left out until
         then."""
+        from .mix_cast import heard_index
         from .session import compute_position
 
         st = session.state
@@ -478,7 +479,7 @@ class PartyState:
         return {
             "current": current,
             "queue": [self.songs.get(song_id) for song_id in st.queue],
-            "index": st.queue_index,
+            "index": heard_index(session),
             "playing": st.is_streaming and not st.clock.is_paused,
             "position": compute_position(session),
             "duration": float(track.duration or 0),

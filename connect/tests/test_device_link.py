@@ -3422,6 +3422,24 @@ def test_previous_goes_back_at_the_start_of_a_song(public, as_server, default_se
     assert handlers.jump.await_args.args[:2] == (default_session, 0)
 
 
+def test_a_song_waiting_to_fade_in_is_not_the_one_playing(
+    public, as_server, default_session, handlers
+):
+    queued_cast(default_session)
+    st = default_session.state
+    st.mix = SimpleNamespace(picked=object(), stop=lambda: None)
+    st.queue_index = 2
+    key = control_key()
+    with patch.object(player_server, "compute_position", return_value=40.0):
+        assert public.get(PLAYER, headers=auth(key)).json()["queue_index"] == 1
+        send(public, key, type="previous")
+        assert handlers.jump.await_args.args[:2] == (default_session, 1)
+        st.queue_index = 0
+        assert send(public, key, type="previous").status_code == 409
+    handlers.seek.assert_not_awaited()
+    st.mix = None
+
+
 def test_volume_reaches_every_speaker_of_the_cast(public, as_server, default_session, handlers):
     queued_cast(default_session)
     send(public, control_key(), type="volume", volume=0.42)

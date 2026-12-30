@@ -5,7 +5,7 @@ import { useLibraryStore } from '../library'
 import { useTransitionsStore } from '../transitions'
 import type { Song } from '@/types/library'
 import { getLocalMix, upcomingSongs } from '@/services/playback/localMix'
-import { runtime } from './shared'
+import { announceNowPlaying, runtime } from './shared'
 import type { PlaybackContext } from './context'
 
 // Stream time at which the song this device's mix is playing began - see
@@ -134,6 +134,8 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
       this.fadingOut = null
       song = this.queuedSong ?? song
       position = 0
+      this.localPosition = 0
+      runtime.scrobbledSongId = null
     }
     this.mixNextLocked = false
     this.mixTransitions = []
@@ -264,10 +266,7 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
     const song = this.queue[index]!
     this.duration = song.duration
     runtime.scrobbledSongId = null
-    void useLibraryStore()
-      .client()
-      .scrobble(song.id, false)
-      .catch((error) => console.error('[scrobble] now-playing failed:', error))
+    announceNowPlaying(song.id)
     void this.maybeAutoplay()
     this.syncLocalMixQueue()
   },

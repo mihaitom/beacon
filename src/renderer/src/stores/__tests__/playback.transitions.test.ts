@@ -11,6 +11,7 @@ import { getLocalMix, STALE_PAUSE_MS } from '@/services/playback/localMix'
 import * as streamQuality from '@/services/streamQuality'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import type { MixTransition, PlayResponse } from '@/services/connect/types'
+import { runtime } from '../playback/shared'
 import { makeSong, makeStatus } from './fixtures'
 
 vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn() }))
@@ -674,5 +675,133 @@ describe('a song picked by hand that fades in within the stream', () => {
     await playback.playNext()
     await playback.startCurrent(playback.localPosition)
     expect(mix.start).toHaveBeenLastCalledWith(expect.objectContaining({ position: 0 }))
+  })
+
+  function onASpeaker() {
+    useConnectStore().status = makeStatus({
+      targets: [{ name: 'Room A', type: 'sonos' }],
+      streaming: true,
+    })
+    const play = vi.spyOn(connectPlayback, 'play')
+    play.mockClear()
+    return play
+  }
+
+  it('the second half of a double click changes nothing', async () => {
+    const playback = await onAPhone()
+    await playback.playAtIndex(2)
+    await playback.playAtIndex(2)
+    expect(mix.fadeTo).toHaveBeenCalledOnce()
+    expect(mix.start).not.toHaveBeenCalled()
+    expect(playback.currentSong?.id).toBe('a')
+  })
+
+  it('goes on waiting where connect takes the second start for a double click', async () => {
+    const playback = await onAPhone()
+    const play = onASpeaker()
+    play.mockResolvedValue({ status: 'playing', fading: true, starts_in: 15 })
+    runtime.scrobbledSongId = 'a'
+    await playback.playSongList(songs, 2)
+    await playback.playSongList(songs, 2)
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(playback.currentSong?.id).toBe('a')
+    expect(playback.fadingOut?.startsIn).toBe(15)
+    expect(playback.localPosition).toBe(90)
+    // Or the old song would count a second time.
+    expect(runtime.scrobbledSongId).toBe('a')
+    play.mockRestore()
+  })
+
+  it('tells the media server of a song faded in on a speaker once it is heard', async () => {
+    const playback = await onAPhone()
+    const play = onASpeaker()
+    play.mockResolvedValue({ status: 'playing', fading: true, starts_in: 15 })
+    await playback.playNext()
+    const heard = (id: string, startsIn: number | null) =>
+      makeStatus({
+        streaming: true,
+        starts_in: startsIn,
+        current_song: { id, title: id, artist: '', album: '', cover_art_url: null, duration: 200 },
+      })
+    scrobble.mockClear()
+    playback.adoptFade(heard('a', 3))
+    expect(scrobble).not.toHaveBeenCalled()
+    playback.adoptFade(heard('b', null))
+    playback.adoptFade(heard('b', null))
+    expect(scrobble).toHaveBeenCalledExactlyOnceWith('b', false)
+    play.mockRestore()
+  })
+
+  it('casting meanwhile starts the picked song on the speaker, from its beginning', async () => {
+    const playback = await onAPhone()
+    await playback.playNext()
+    const play = vi.spyOn(connectPlayback, 'play').mockResolvedValue({ status: 'playing' })
+    play.mockClear()
+    await playback.castTo([{ name: 'Room A', type: 'sonos' }])
+    expect(play).toHaveBeenCalledExactlyOnceWith(
+      'b',
+      expect.objectContaining({ startPosition: 0, queueIndex: 1 }),
+    )
+    expect(playback.currentSong?.id).toBe('b')
+    expect(playback.localPosition).toBe(0)
+    play.mockRestore()
+  })
+
+  it('a cast that ends meanwhile leaves the picked song at its beginning', async () => {
+    const playback = await onAPhone()
+    await playback.playNext()
+    playback.prepareLocalPlayback()
+    expect(playback.currentSong?.id).toBe('b')
+    expect(playback.localPosition).toBe(0)
+  })
+
+  it('previous goes back to the song before the picked one', async () => {
+    const playback = await onAPhone()
+    await playback.playNext()
+    await playback.playPrevious()
+    expect(playback.currentSong?.id).toBe('a')
+    expect(mix.start).toHaveBeenCalledOnce()
+  })
+
+  it('tells others the place of the song heard, and where the picked one starts', async () => {
+    const playback = await onAPhone()
+    expect([playback.heardIndex, playback.queuedPosition]).toEqual([0, 90])
+    await playback.playAtIndex(2)
+    expect([playback.heardIndex, playback.queuedPosition]).toEqual([0, 0])
+    playback.queue = playback.queue.slice(1)
+    expect(playback.heardIndex).toBe(-1)
+  })
+
+  it('a preview meanwhile comes back to the picked song', async () => {
+    const playback = await onAPhone()
+    await playback.playNext()
+    Object.assign(mix, { startPreview: vi.fn(async () => true) })
+    await playback.startTracksPreview([makeSong('x')])
+    playback.endPreview()
+    expect(playback.currentSong?.id).toBe('b')
+    expect(playback.localPosition).toBe(0)
+  })
+
+  it('knows the song heard from the status where the queue is a new list', async () => {
+    const playback = usePlaybackStore()
+    playback.setQueue([makeSong('x')], 0)
+    const getSong = vi.fn().mockResolvedValue(makeSong('a', { artistId: 'ar' }))
+    vi.spyOn(useLibraryStore(), 'client').mockReturnValue({ getSong } as unknown as SubsonicClient)
+    playback.adoptFade(
+      makeStatus({
+        starts_in: 9,
+        current_song: {
+          id: 'a',
+          title: 'A',
+          artist: '',
+          album: '',
+          cover_art_url: null,
+          duration: 200,
+        },
+      }),
+    )
+    expect(playback.currentSong).toMatchObject({ id: 'a', title: 'A' })
+    await flushPromises()
+    expect(playback.currentSong?.artistId).toBe('ar')
   })
 })

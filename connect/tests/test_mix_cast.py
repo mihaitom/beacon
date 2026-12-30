@@ -1136,10 +1136,14 @@ def test_picking_another_song_meanwhile_cuts_to_it(client, default_session, fadi
 
 
 def test_a_double_click_is_no_wish_to_cut(client, default_session, fading):
+    st = default_session.state
+    starts = st.song_starts
     _pick(client)
-    _pick(client)
+    assert _pick(client).json()["fading"]
     fading.assert_not_awaited()
-    default_session.state.last_dispatch_at -= 5
+    assert st.current_track.id == "1" and st.song_starts == starts
+    assert st.mix.picked.song_id == "3"
+    st.last_dispatch_at -= 5
     _pick(client)
     fading.assert_awaited_once()
 
@@ -1191,6 +1195,57 @@ async def test_a_skip_from_inside_connect_fades_too(client, default_session, fad
     assert await advance_now(default_session)
     fading.assert_not_awaited()
     assert mix.picked.song_id == "2" and default_session.state.queue_index == 1
+
+
+async def test_a_skip_away_from_the_song_heard_starts_the_one_waiting(
+    client, default_session, fading
+):
+    assert await advance_now(default_session, from_heard=True)
+    assert default_session.state.mix.picked.song_id == "2"
+    # Voted for again while "2" waits: that one, not the one after it.
+    assert await advance_now(default_session, from_heard=True)
+    fading.assert_awaited_once()
+    st = default_session.state
+    assert st.mix.first.song_id == "2" and st.queue_index == 1
+
+
+def test_a_preview_while_one_waits_goes_back_to_the_picked_song(client, default_session, fading):
+    _pick(client)
+    with patch.object(ChromecastDelivery, "pause", new=AsyncMock()):
+        client.post("/preview", json={"songs": [{"id": "2", "queue_index": 0}], "index": 0})
+        client.post("/preview/end")
+    st = default_session.state
+    assert st.current_track.id == "3" and st.queue_index == 2
+    assert st.mix.first.song_id == "3" and st.mix.start_position == 0
+
+
+def test_the_place_in_the_queue_told_with_a_song_is_that_songs(client, default_session, fading):
+    assert mix_cast.heard_index(default_session) == 0
+    _pick(client)
+    assert mix_cast.heard_index(default_session) == 0
+    default_session.state.queue = ["2", "3"]
+    assert mix_cast.heard_index(default_session) is None
+
+
+async def test_a_pick_made_while_another_change_is_taken_up_stays(default_session):
+    st = default_session.state
+    items = [MixItem(i, n, payload=TRACKS[i]) for n, i in enumerate(("1", "2", "3"))]
+    mix = MixEngine(items[0], 0.0, AsyncMock(), AsyncMock())
+    st.queue, st.is_streaming, st.mix = ["1", "2", "3"], True, mix
+    st.active_delivery = ChromecastDelivery("TV")
+    st.current_track, st.queue_index = TRACKS["1"], 2
+    mix.picked, mix._pick_pending = items[2], True
+    st.clock.start(0.0)
+    mix.timeline.mark(SR // 10, "2", 1, 2.0, playing=True, payload=items[1], starts=True)
+    task = asyncio.create_task(mix_cast.follow(default_session, mix))
+    for _ in range(300):
+        await asyncio.sleep(0.01)
+        if st.current_track.id == "2":
+            break
+    task.cancel()
+    assert st.current_track.id == "2"
+    assert mix.picked is items[2] and st.queue_index == 2
+    default_session.stop_mix()
 
 
 async def test_the_session_moves_on_when_the_picked_song_is_heard(default_session):

@@ -325,7 +325,7 @@ export const useRemoteControlStore = defineStore('remoteControl', {
               }
             : null,
           queue: playback.queue.map(toRemoteSong),
-          queue_index: playback.currentIndex,
+          queue_index: playback.heardIndex,
           // The song the mix has settled on as the next one, -1 without:
           // it can be neither moved nor removed.
           queue_locked_index: playback.lockedNextIndex,

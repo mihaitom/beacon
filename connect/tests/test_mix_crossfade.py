@@ -913,7 +913,7 @@ async def test_a_plan_for_a_song_that_is_over_by_then_is_dropped():
     rig.engine._analyse_fn = slow
     await _playing(rig, 10)
     deck = rig.engine._deck
-    task = asyncio.create_task(rig.engine._plan_pick(deck, rig.items["c"], 4.0))
+    task = asyncio.create_task(rig.engine._plan_pick(deck, rig.items["c"]))
     for _ in range(20):
         rig.clock.now += 0.5
         rig.engine.step()
@@ -924,3 +924,85 @@ async def test_a_plan_for_a_song_that_is_over_by_then_is_dropped():
     await task
     assert rig.engine._fade_now is None
     rig.engine.stop()
+
+
+@pytest.mark.parametrize("album", [None, "same"])
+async def test_a_beatmix_wanted_near_the_end_waits_for_its_analysis_and_not_the_end(album):
+    songs = {"a": tone(440, 30), "c": tone(880, 30)}
+    items = {
+        sid: MixItem(sid, i, duration=30.0, album_id=album, disc=1, track=i + 1)
+        for i, sid in enumerate(songs)
+    }
+    rig = Rig(songs, Settings("crossfade", 20.0, 8), **items)
+    # The render is within the 20 s a crossfade of its own would take.
+    await _playing(rig, 12)
+    rig.engine._drop_next()
+    rig.engine._next_state = "done"
+    head = rig.engine.rendered_time
+    assert rig.engine.fade_to(rig.items["c"], 4.0, 12.0, beatmix=True)
+    await _finish(rig)
+    told = rig.engine.transitions()[0]
+    # Tones have no beat to go by; found out at once, and faded over the pick's 4 s.
+    assert (told["kind"], told["no_beatmix"]) == ("crossfade", "unsure_beat")
+    assert rig.engine.timeline.next_change(0).stream_time < head + 4.0
+
+
+async def test_an_analysis_that_outlasts_the_song_leaves_room_for_the_fade():
+    rig = Rig({"a": tone(440, 20), "c": tone(880, 30)}, Settings("crossfade", 2.0))
+    await _playing(rig, 10)
+
+    async def never(item, start, duration):
+        await asyncio.Event().wait()
+
+    rig.engine._drop_next()
+    rig.engine._next_state = "done"
+    rig.engine._analyse_fn = never
+    assert rig.engine.fade_to(rig.items["c"], 4.0, 10.0, beatmix=True)
+    await _finish(rig)
+    told = rig.engine.transitions()[0]
+    assert (told["kind"], told["no_beatmix"]) == ("crossfade", "analysis_late")
+    assert told["change"] - told["start"] == pytest.approx(2.0)
+
+
+async def test_a_lyrics_lookup_that_hangs_does_not_cost_the_beatmix(monkeypatch):
+    monkeypatch.setattr("core.mix_engine._PICK_VOCALS_SECONDS", 0.05)
+    monkeypatch.setattr("core.mix_engine._PICK_ANALYSIS_SECONDS", 5.0)
+    rig = _beats(125)
+
+    async def never(item):
+        await asyncio.Event().wait()
+
+    await _playing(rig, 10)
+    rig.engine._vocals_fn = never
+    assert rig.engine.fade_to(rig.items["c"], 4.0, 10.0, beatmix=True)
+    await asyncio.sleep(0.5)
+    await _finish(rig)
+    assert rig.engine.transitions()[0]["kind"] == "beatmix"
+
+
+async def test_a_picked_song_on_repeat_is_not_still_waiting():
+    rig = _three_songs()
+    repeat = True
+
+    async def following(current):
+        if repeat:
+            return current
+        return None if current.song_id == "b" else rig.items["b"]
+
+    await _playing(rig, 10)
+    rig.engine._next_fn = following
+    assert rig.engine.fade_to(rig.items["c"], 4.0, 10.0)
+    for _ in range(12):
+        rig.clock.now += 0.5
+        rig.engine.step()
+        for _ in range(5):
+            await asyncio.sleep(0)
+    # The very same item comes up next, which is not the pick any more.
+    assert rig.engine._next.item is rig.engine.picked
+    assert not rig.engine.next_committed
+    assert not rig.engine.pick_ahead(16.0)
+    repeat = False
+    rig.engine.queue_changed()
+    await _finish(rig)
+    ids = [e.song_id for e in rig.engine.timeline.entries if e.starts]
+    assert ids[-1] == "b" and ids.count("c") <= 1

@@ -1,5 +1,6 @@
 /** Module-level state and helpers the playback store's action groups share. */
 import { useLibraryStore } from '../library'
+import type { StatusSong } from '@/services/connect/types'
 import type { Song } from '@/types/library'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
@@ -75,6 +76,30 @@ export const localRadioChangeGuard = createKeyedGuard<string>()
 // ends stays silent (see prepareLocalPlayback()).
 export const playHereRequest = { pending: false }
 
+/** A song as far as connect's status knows it. */
+export function songFromStatus(song: StatusSong): Song {
+  return {
+    id: song.id,
+    title: song.title,
+    artist: song.artist,
+    artistId: '',
+    album: song.album,
+    albumId: '',
+    duration: song.duration,
+    trackNumber: null,
+    discNumber: null,
+    year: null,
+    genre: null,
+    coverArtId: null,
+    starred: false,
+    rating: 0,
+    playCount: 0,
+    format: null,
+    bitRate: null,
+    replayGain: null,
+  }
+}
+
 /** The songs for `ids`, in that order: from `known` (this client's own
  * objects - rows are keyed by them), the library, or the server. Null when
  * any lookup fails, rather than a list with a hole in it. */
@@ -109,6 +134,14 @@ export async function resolveSongs(
 // apply_position_offset) — exactly what record() should anchor to.
 export const positionTracker = createPositionTracker()
 
+/** Tells the media server what plays now - not that it counts as played. */
+export function announceNowPlaying(songId: string): void {
+  void useLibraryStore()
+    .client()
+    .scrobble(songId, false)
+    .catch((error) => console.error('[scrobble] now-playing failed:', error))
+}
+
 /** Module state more than one group of actions writes - plain `let`s
  * until the store was split, and an imported binding cannot be
  * reassigned. Outside Pinia's state on purpose, like the guards. */
@@ -137,4 +170,11 @@ export const runtime = {
   // When the song fading in over `fadingOut` on a cast is due, in
   // performance.now() time.
   fadesInAt: 0,
+  // When a song was last picked that fades in, to tell a double click by.
+  pickedAt: 0,
+  // What was heard when a fade was given up for a new start - put back if
+  // connect takes that for a double click and fades after all.
+  fadeCut: null as { song: Song; position: number; counted: string | null } | null,
+  // The song picked here that the media server is told of once it is heard.
+  pickToAnnounce: null as string | null,
 }

@@ -289,9 +289,11 @@ async def follow(session: SessionState, mix: MixEngine) -> None:
             item: MixItem = change.payload
             st.current_track = item.payload
             st.current_track_gain = item_gain(item)
-            mix.picked = None
             st.song_starts += 1
-            _follow_queue(session, item)
+            # Another song may have been picked since: the queue stands there.
+            if not mix.pick_ahead(change.stream_time):
+                mix.picked = None
+                _follow_queue(session, item)
             track = item.payload
             logger.info(f"[mix] Now playing {track.artist} — {track.title}")
             await session.event_bus.broadcast(build_status_dict(session))
@@ -467,6 +469,16 @@ async def skip_to(session: SessionState, queue_index: int) -> bool:
     return await restart(session, item, 0.0) is None
 
 
+def heard_index(session: SessionState) -> int | None:
+    """Where in the queue the song heard is. Not queue_index while another
+    one waits to fade in, which that stands at already; None if the song is
+    not in the queue any more."""
+    st = session.state
+    if st.mix is None or st.mix.picked is None or st.current_track is None:
+        return st.queue_index
+    return locate(st.queue, MixItem(st.current_track.id, max(st.queue_index - 1, 0)))
+
+
 def queue_changed(session: SessionState) -> None:
     # A preview's list is its own; the queue is for after it.
     if session.state.mix is not None and session.state.preview is None:
@@ -528,13 +540,18 @@ async def start_preview(session: SessionState, entries: list[SongEntry], index: 
     if first is None:
         return {"error": "No such song"}
     if st.preview is None:
+        track, gain, position = st.current_track, st.current_track_gain, compute_position(session)
+        if st.mix is not None and st.mix.picked is not None:
+            # The queue has left the song still heard.
+            picked = st.mix.picked
+            track, gain, position = picked.payload, item_gain(picked), picked.start
         st.preview = preview.CastPreview(
             songs=songs,
             index=index,
-            resume_track=st.current_track,
-            resume_gain=st.current_track_gain,
+            resume_track=track,
+            resume_gain=gain,
             resume_format=st.current_output_format,
-            resume_position=compute_position(session),
+            resume_position=position,
             resume_mixed=st.mix is not None,
         )
     else:

@@ -156,6 +156,23 @@ export const usePlaybackStore = defineStore('playback', {
     queuedSong(state): Song | null {
       return state.currentIndex >= 0 ? (state.queue[state.currentIndex] ?? null) : null
     },
+    /** Where in it the queue's song stands: at its start for one that is still
+     * to fade in, and where a preview interrupted it. */
+    queuedPosition(state): number {
+      if (state.preview) return state.preview.resumeAt
+      return state.fadingOut ? 0 : state.localPosition
+    },
+    /** The place of the song heard in the queue, for those who are told both.
+     * Not currentIndex while another one waits to fade in; -1 for a song that
+     * has left the queue. */
+    heardIndex(state): number {
+      if (!state.fadingOut) return state.currentIndex
+      const ids = state.queue.map((song) => song.id)
+      const id = state.fadingOut.song.id
+      // A song queued twice: the one before the picked song was playing.
+      const before = ids.slice(0, state.currentIndex).lastIndexOf(id)
+      return before >= 0 ? before : ids.indexOf(id)
+    },
     /** The queue position the mix has settled on as the next song (see
      * mixNextLocked), or -1. Every queue edit keeps that song right after
      * the current one: connect no longer takes a change there, and a

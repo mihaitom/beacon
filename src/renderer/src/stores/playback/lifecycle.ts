@@ -23,11 +23,14 @@ import {
 import { loadReplayGain } from '@/services/playback/replayGainSetting'
 import { markQueueRestored } from '@/services/playback/serverQueueSync'
 import {
+  announceNowPlaying,
   autoplayExhaustedSeedIds,
   localRadioChangeGuard,
   localSongChangeGuard,
   playHereRequest,
   positionTracker,
+  resolveSongs,
+  songFromStatus,
 } from './shared'
 import { runtime } from './shared'
 import type { PlaybackContext } from './context'
@@ -330,6 +333,9 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     if (localSongChangeGuard.hasAny()) return
     if (status.starts_in == null || !status.current_song) {
       this.fadingOut = null
+      const announced = runtime.pickToAnnounce
+      runtime.pickToAnnounce = null
+      if (announced !== null && status.current_song?.id === announced) announceNowPlaying(announced)
       return
     }
     runtime.fadesInAt = performance.now() + status.starts_in * 1000
@@ -338,7 +344,16 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     // still heard is still at hand.
     const song =
       this.currentSong?.id === id ? this.currentSong : this.queue.find((s) => s.id === id)
-    if (song) this.fadingOut = { song, startsIn: status.starts_in }
+    this.fadingOut = {
+      song: song ?? songFromStatus(status.current_song),
+      startsIn: status.starts_in,
+    }
+    if (song) return
+    // Not in this client's queue, which is a new list already: what the
+    // status says of it will do until the server has said the rest.
+    void resolveSongs([id], []).then((resolved) => {
+      if (resolved && this.fadingOut?.song.id === id) this.fadingOut.song = resolved[0]!
+    })
   },
 
   /** App-lifetime timers. Each is a no-op while it has nothing to do, so
@@ -504,7 +519,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       volume: this.volume,
       // Never the preview's: a reload is back on the queue's song. Nor that
       // of a song on its way out, which the queue has left already.
-      localPosition: this.preview ? this.preview.resumeAt : this.fadingOut ? 0 : this.localPosition,
+      localPosition: this.queuedPosition,
       countedSongId: this.fadingOut ? null : runtime.scrobbledSongId,
     })
     // Not just this.isPlaying — resumeLocalPlayback() (the only reader of

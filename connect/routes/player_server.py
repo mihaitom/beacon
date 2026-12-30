@@ -22,6 +22,7 @@ from core import (
     cast_permissions,
     linked_servers,
     media_login,
+    mix_cast,
     now_playing,
     queue_jump,
     session_keys,
@@ -194,7 +195,7 @@ def state(owner: KeyOwner, now: float | None = None) -> dict:
         "repeat": st.repeat_mode if track is not None else None,
         "autoplay": st.autoplay_enabled if track is not None else None,
         "queue": _queue(session) if track is not None else [],
-        "queue_index": st.queue_index if track is not None else None,
+        "queue_index": mix_cast.heard_index(session) if track is not None else None,
         "devices": [
             {"type": kind, "name": name} for kind, name in list_target_pairs(st.active_delivery)
         ],
@@ -284,7 +285,11 @@ async def command(owner: KeyOwner, cmd, library=None) -> None:
             raise HTTPException(status_code=409, detail="nothing_next")
     elif kind == "previous":
         back = st.queue_index - 1
-        if compute_position(session) > _RESTART_THRESHOLD_SECONDS or back < 0:
+        waiting = st.mix is not None and st.mix.picked is not None
+        if waiting and back < 0:
+            raise HTTPException(status_code=409, detail="nothing_before")
+        # Back from a song that is still to fade in is always the one before.
+        if not waiting and (compute_position(session) > _RESTART_THRESHOLD_SECONDS or back < 0):
             _failed(await playback.seek_playback(playback.SeekRequest(position=0), session))
         elif not await queue_jump.jump_to(session, back, "App previous"):
             raise HTTPException(status_code=409, detail="nothing_before")

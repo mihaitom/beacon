@@ -36,7 +36,8 @@ export const previewActions: PreviewActions & ThisType<PlaybackContext> = {
     // A preview of something else in the middle of one goes back to
     // where the queue was before the first. While casting connect keeps
     // this itself, and its status corrects it (adoptCastPreview()).
-    const resumeAt = this.preview?.resumeAt ?? this.localPosition
+    const resumeAt = this.queuedPosition
+    this.fadingOut = null
     this.leaveRadio()
     this.preview = { songs, picks, index: 0, resumeAt, whole: true }
     await this.playPreviewAt(0)
@@ -50,7 +51,8 @@ export const previewActions: PreviewActions & ThisType<PlaybackContext> = {
    * album or playlist to "Play from here" (`whole`), only the song. */
   async startTracksPreview(songs: Song[]): Promise<void> {
     if (!songs.length) return
-    const resumeAt = this.preview?.resumeAt ?? this.localPosition
+    const resumeAt = this.queuedPosition
+    this.fadingOut = null
     this.leaveRadio()
     this.preview = { songs, picks: songs.map((_, i) => i), index: 0, resumeAt, whole: false }
     await this.playPreviewAt(0)

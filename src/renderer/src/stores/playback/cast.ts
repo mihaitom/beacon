@@ -16,6 +16,7 @@ import type { ConnectDeviceRef, ConnectStatus } from '@/services/connect/types'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { createKeyedGuard } from '@/services/playback/keyedGuard'
+import { calculateReplayGain } from '@/services/replayGain'
 import { diffCastQueue } from '@/services/playback/queueReconcile'
 import { resolveRadioStation } from '@/services/playback/radioStation'
 import { getLocalMix } from '@/services/playback/localMix'
@@ -25,6 +26,7 @@ import {
   playHereRequest,
   resolveSongs,
   positionTracker,
+  runtime,
 } from './shared'
 import type { PlaybackContext } from './context'
 
@@ -402,10 +404,12 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
       }
       if (force) await play(true)
       else await connect.withTakeoverHandling(play)
-    } else if (this.currentSong) {
-      const song = this.currentSong
-      const startPosition = this.localPosition
-      const gain = this.replayGainMultiplier
+    } else if (this.queuedSong) {
+      // The queue's, not the one heard: a song waiting to fade in is what
+      // starts there, from its beginning.
+      const song = this.queuedSong
+      const startPosition = this.queuedPosition
+      const gain = calculateReplayGain(song, this.replayGainSettings)
       const {
         fullQueue,
         queueIndex,
@@ -443,6 +447,11 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
         })
         // See the radio branch's identical check above.
         if (response.status === 'superseded') return
+        if (this.fadingOut) {
+          this.fadingOut = null
+          this.localPosition = startPosition
+          runtime.scrobbledSongId = null
+        }
         this.isPlaying = wasPlaying
       }
       if (force) await play(true)
