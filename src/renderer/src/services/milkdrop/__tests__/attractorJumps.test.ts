@@ -1,8 +1,9 @@
 // The jumps name a system by its number in the preset's table: when the
 // table changes order, a jump would quietly land on another system. Runs
 // the preset's own equations and reads the caption it arrives at.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import attractors from '@/assets/milkdrop/presets/beacon-strange-attractors.json'
+import { showBeat } from '../beatSignal'
 import { ATTRACTOR_DESTINATIONS, jumpToSystem } from '../attractorJumps'
 
 type Vars = Record<string, number | number[]>
@@ -53,4 +54,48 @@ describe('Strange Attractors jumps', () => {
     expect(a.ofade).toBe(0)
     expect(a.built).toBeGreaterThanOrEqual(4096)
   })
+})
+
+describe('Strange Attractors where the drums break in', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    showBeat(null)
+  })
+
+  /** How far the figure spreads on the screen, on average. */
+  function spread(a: Vars): number {
+    const G = a.gmegabuf as number[]
+    const points = G[200000]!
+    let sum = 0
+    for (let i = 0; i < points; i++)
+      sum += Math.hypot((G[200003 + i * 6]! - 0.5) * 1.78, G[200004 + i * 6]! - 0.5)
+    return sum / points
+  }
+
+  // How far it spreads depends on where it is seen from, so it is held
+  // against one of the same system, at the same frame, that nothing happens to.
+  it.each(ATTRACTOR_DESTINATIONS.map((to, i) => [to.label, i]))(
+    'draws the %s together before it and bursts it open on the first hit',
+    (_label, system) => {
+      vi.spyOn(Math, 'random').mockReturnValue((system + 0.5) / 9)
+      const run = running()
+      const calm = running()
+      const against = (frames: number, beat: Parameters<typeof showBeat>[0]) => {
+        showBeat(beat)
+        const here = spread(run(frames))
+        showBeat({ index: 1, strength: 0 })
+        return here / spread(calm(frames))
+      }
+      const hushed = (left: number) =>
+        against(20, { index: 1, strength: 0, hush: { since: 20 - left, left } })
+      expect(hushed(5)).toBeCloseTo(1)
+      expect(hushed(0.1)).toBeLessThan(0.7)
+      const entry = { index: 1, strength: 0, entry: 1 }
+      const burst = Array.from({ length: 40 }, () => against(1, entry))
+      expect(Math.max(...burst)).toBeGreaterThan(1.2)
+      const after = run(300)
+      expect(after.size).toBeCloseTo(1)
+      expect(after.burst).toBeLessThan(0.01)
+    },
+  )
 })
