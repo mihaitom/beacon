@@ -2685,8 +2685,11 @@ export default {
       "Senza pause riproduce i brani uno dopo l'altro senza silenzio. La dissolvenza incrociata fa sfumare un brano nel successivo: dove il ritmo lo consente, Beacon mixa a tempo: allinea il tempo, fa entrare il basso del brano successivo a tempo e poi sfuma il precedente. Altrimenti fa una dissolvenza normale. La dissolvenza si imposta in secondi, il mix a tempo in battute - meno quando un brano non lascia loro spazio. I brani che si susseguono in un album vengono sempre riprodotti senza pause. In entrambi i casi la musica passa da Beacon come un unico flusso continuo, su questo dispositivo come sugli altoparlanti.",
     transitionsOnSkip: 'Quando cambio brano io',
     transitionsBeatmix: 'Mix a tempo',
-    transitionsOnSkipHint:
-      'Dissolvenza incrociata: il brano scelto entra in dissolvenza, in 6 secondi al massimo. Sul computer si sente quasi subito; su altoparlanti, telefoni e Safari dopo 15-20 secondi. Mix a tempo: viene mixato a tempo, il che richiede ovunque circa 30-60 secondi; se i due brani non si accordano, entra in dissolvenza. Un conto alla rovescia sulla copertina indica quando tocca al brano e un clic lo avvia subito.',
+    transitionsOnSkipOffHint: 'Il brano scelto parte subito.',
+    transitionsOnSkipCrossfadeHint:
+      'Il brano scelto entra in dissolvenza, in 6 secondi al massimo. Sul computer si sente quasi subito. Altoparlanti, telefoni e Safari ricevono la musica con 15-20 secondi di anticipo, perché non si interrompa se la connessione è scarsa, ed è il tempo che ci vuole. Un conto alla rovescia sulla copertina indica quando tocca al brano e un clic lo avvia subito.',
+    transitionsOnSkipBeatmixHint:
+      'Il brano scelto viene mixato a tempo. Ci vogliono ovunque circa 30-60 secondi, perché prima si adegua il tempo. Se i due brani non si accordano, entra in dissolvenza. Un conto alla rovescia sulla copertina indica quando tocca al brano e un clic lo avvia subito.',
     about: 'Informazioni su Beacon',
     whatsNew: 'Novità?',
     libraryHomeText:

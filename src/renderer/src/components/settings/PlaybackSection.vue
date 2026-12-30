@@ -98,7 +98,7 @@
             :options="onSkipOptions"
             :label="$t('settings.transitionsOnSkip')"
           />
-          <p class="setting__hint">{{ $t('settings.transitionsOnSkipHint') }}</p>
+          <p class="setting__hint">{{ onSkipHint }}</p>
         </template>
       </div>
 
@@ -230,6 +230,11 @@ export default {
         { title: this.$t('settings.transitionsCrossfade'), value: 'crossfade' },
         { title: this.$t('settings.transitionsBeatmix'), value: 'beatmix' },
       ]
+    },
+    onSkipHint(): string {
+      if (this.onSkip === 'crossfade') return this.$t('settings.transitionsOnSkipCrossfadeHint')
+      if (this.onSkip === 'beatmix') return this.$t('settings.transitionsOnSkipBeatmixHint')
+      return this.$t('settings.transitionsOnSkipOffHint')
     },
     beatmixBarOptions(): { title: string; value: BeatmixBars }[] {
       return BEATMIX_BARS.map((n) => ({ title: this.$t('settings.beatmixBars', { n }), value: n }))
