@@ -1021,6 +1021,13 @@ body {
   transform-origin: bottom right;
 }
 
+/* Vuetify's `will-change: transform` (4.4.2) makes the overlay what `fixed`
+ * above is measured from. It lies at the top of the page, so on a page that is
+ * scrolled the popover would be that much too high. */
+.v-overlay:has(.beacon-player-popover) {
+  will-change: auto;
+}
+
 /* ── Volume sliders ───────────────────────────────────────────────────────
  *
  * Vuetify leaves a horizontal slider's track scrollable

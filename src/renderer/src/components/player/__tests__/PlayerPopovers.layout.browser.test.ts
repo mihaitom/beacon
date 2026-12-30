@@ -90,6 +90,23 @@ describe('player bar popovers', () => {
     expect(Math.round(window.innerHeight - popover.bottom)).toBe(PLAYER_BAR_HEIGHT + GAP)
   })
 
+  it('stays in that corner on a page scrolled far down', async () => {
+    // A menu's overlay lies at the top of the page, not of the window.
+    await page.viewport(1400, 800)
+    const long = document.createElement('div')
+    long.style.height = '5000px'
+    document.body.append(long)
+    try {
+      await mountBar()
+      window.scrollTo(0, 1200)
+      const popover = await openPopover('mdi-cast')
+      expect(window.scrollY).toBe(1200)
+      expect(Math.round(window.innerHeight - popover.bottom)).toBe(PLAYER_BAR_HEIGHT + GAP)
+    } finally {
+      long.remove()
+    }
+  })
+
   it('puts the volume popover in that exact same corner, not off its own button', async () => {
     // Narrow enough for the toolbar to fold the volume slider into a
     // popover at all (see PlayerBar.vue's volumeCollapsed).
