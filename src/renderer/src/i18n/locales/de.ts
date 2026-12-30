@@ -857,12 +857,25 @@ export default {
         'Ein Song bekommt eine Nummer hinter den Namen, etwa „_1“, weil dort schon eine andere Datei liegt. | {n} Songs bekommen eine Nummer hinter den Namen, etwa „_1“, weil dort schon eine andere Datei liegt.',
       duplicateHint:
         'Gleicher Song doppelt? Räum erst unter Werkzeuge > Duplikate auf. Klingen sie verschieden, sind die Tags bei einem falsch: Werkzeuge > Tags & Dateien > Songs erkennen listet sie auf.',
+      heads: {
+        now: 'Song und jetziger Ordner',
+        wanted: 'Gehört laut Tags nach',
+        lacks: 'Fehlender Wert',
+      },
+      about: {
+        album:
+          'Laut Tags gehören diese Songs zu einem Album, dessen Ordner schon ein anderes Album hat, meist eine andere Ausgabe davon. Zusammen in einem Ordner kämen die beiden durcheinander, deshalb bleiben die Songs, wo sie sind.',
+        taken:
+          'Am richtigen Platz liegt schon eine andere Datei, oder er gehört einem fehlenden Song. Beacon überschreibt nichts, deshalb bleiben diese Dateien, wo sie sind.',
+        missing:
+          'Der Pfad braucht einen Wert, der diesen Songs fehlt. Trag ihn in den Tags nach, dann ziehen sie beim nächsten Umbenennen um.',
+      },
       why: {
         missing: 'Dieser Wert fehlt: {about}',
         taken:
           'Dort liegt schon eine andere Datei, oder der Platz gehört einem fehlenden Song: {path}',
         album:
-          'Diesen Ordner hat schon ein anderes Album, zum Beispiel eine andere Ausgabe: {path}',
+          'Gehört laut Tags nach {path}. Diesen Ordner hat schon ein anderes Album, meist eine andere Ausgabe.',
         gone: 'Die Datei ist nicht mehr da.',
         link: 'Ein symbolischer Link, der von woanders aus ins Leere führen könnte.',
         disk: 'Der neue Ordner liegt auf einem anderen Datenträger.',

@@ -842,11 +842,24 @@ export default {
         'Un morceau reçoit un numéro après son nom, par exemple « _1 », car un autre fichier s’y trouve déjà. | {n} morceaux reçoivent un numéro après leur nom, par exemple « _1 », car un autre fichier s’y trouve déjà.',
       duplicateHint:
         'Le même morceau en double ? Faites d’abord le tri dans Outils > Doublons. S’ils sonnent différemment, les tags de l’un sont faux : la reconnaissance des morceaux, dans les outils de tags, les affiche.',
+      heads: {
+        now: 'Morceau et dossier actuel',
+        wanted: 'Sa place selon les tags',
+        lacks: 'Valeur manquante',
+      },
+      about: {
+        album:
+          'Selon leurs tags, ces morceaux font partie d’un album dont le dossier est déjà celui d’un autre album, le plus souvent une autre édition. Dans un même dossier, les deux se mélangeraient : les morceaux restent donc où ils sont.',
+        taken:
+          'Un autre fichier est déjà à la bonne place, ou c’est celle d’un morceau manquant. Beacon n’écrase rien : ces fichiers restent donc où ils sont.',
+        missing:
+          'Le chemin a besoin d’une valeur que ces morceaux n’ont pas. Ajoutez-la dans leurs tags et ils seront déplacés au prochain renommage.',
+      },
       why: {
         missing: 'Cette valeur manque : {about}',
         taken: 'Un autre fichier s’y trouve déjà, ou c’est la place d’un morceau manquant : {path}',
         album:
-          'Ce dossier est déjà celui d’un autre album, par exemple d’une autre édition : {path}',
+          'Sa place selon les tags : {path}. Ce dossier est déjà celui d’un autre album, le plus souvent une autre édition.',
         gone: 'Le fichier n’est plus là.',
         link: 'Un lien symbolique, qui pourrait ne mener nulle part depuis un autre endroit.',
         disk: 'Le nouveau dossier est sur un autre disque.',

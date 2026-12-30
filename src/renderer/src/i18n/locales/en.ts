@@ -832,10 +832,24 @@ export default {
         'One song gets a number behind its name, such as "_1", as another file is there already. | {n} songs get a number behind their name, such as "_1", as another file is there already.',
       duplicateHint:
         'The same song twice? Tidy up under Tools > Duplicates first. If they sound different, the tags of one are wrong: Tools > Tags & files > Recognize songs lists those.',
+      heads: {
+        now: 'Song and current folder',
+        wanted: 'Belongs in, by its tags',
+        lacks: 'Missing value',
+      },
+      about: {
+        album:
+          'By their tags these songs belong to an album whose folder another album already has, mostly another edition of it. In one folder the two would get mixed up, so the songs stay where they are.',
+        taken:
+          'Another file is in the right place already, or it is that of a missing song. Beacon overwrites nothing, so these files stay where they are.',
+        missing:
+          'The path needs a value these songs lack. Add it to their tags, and they move the next time you rename.',
+      },
       why: {
         missing: 'No value for: {about}',
         taken: 'Another file is there already, or a missing song: {path}',
-        album: 'Another album already has this folder, for example another edition: {path}',
+        album:
+          'Belongs in {path} by its tags. Another album already has this folder, mostly another edition.',
         gone: 'The file is not there any more.',
         link: 'A symbolic link, which might lead nowhere from another place.',
         disk: 'The new folder is on another disk.',

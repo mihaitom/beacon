@@ -844,10 +844,24 @@ export default {
         'Una canción recibe un número tras su nombre, como «_1», porque ya hay otro archivo ahí. | {n} canciones reciben un número tras su nombre, como «_1», porque ya hay otro archivo ahí.',
       duplicateHint:
         '¿La misma canción dos veces? Ordena primero en Herramientas > Duplicados. Si suenan distinto, las etiquetas de una están mal: el reconocimiento de canciones, en las herramientas de etiquetas, las muestra.',
+      heads: {
+        now: 'Canción y carpeta actual',
+        wanted: 'Su sitio según las etiquetas',
+        lacks: 'Valor que falta',
+      },
+      about: {
+        album:
+          'Según sus etiquetas, estas canciones son de un álbum cuya carpeta ya es de otro álbum, casi siempre otra edición. En una misma carpeta se mezclarían, así que las canciones se quedan donde están.',
+        taken:
+          'En su sitio ya hay otro archivo, o es el de una canción que falta. Beacon no sobrescribe nada, así que estos archivos se quedan donde están.',
+        missing:
+          'La ruta necesita un valor que estas canciones no tienen. Añádelo a sus etiquetas y se moverán la próxima vez que renombres.',
+      },
       why: {
         missing: 'Falta este valor: {about}',
         taken: 'Allí ya hay otro archivo, o es el sitio de una canción que falta: {path}',
-        album: 'Esta carpeta ya es de otro álbum, por ejemplo de otra edición: {path}',
+        album:
+          'Su sitio según las etiquetas: {path}. Esa carpeta ya es de otro álbum, casi siempre otra edición.',
         gone: 'El archivo ya no está.',
         link: 'Un enlace simbólico, que desde otro sitio podría no llevar a nada.',
         disk: 'La carpeta nueva está en otro disco.',

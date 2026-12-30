@@ -4,6 +4,11 @@
       <p class="text-body-small text-error" role="alert">{{ failure }}</p>
       <v-btn variant="text" size="small" @click="fetchAround(top)">{{ $t('common.retry') }}</v-btn>
     </div>
+    <!-- Each row says it too, for a screen reader and where it is narrow. -->
+    <div v-if="heads" class="path-list__heads text-body-small" aria-hidden="true">
+      <span>{{ heads.from }}</span>
+      <span>{{ heads.wanted }}</span>
+    </div>
     <v-virtual-scroll
       ref="scroller"
       :items="indexes"
@@ -18,12 +23,24 @@
       <template #default="{ item: index }">
         <div
           class="path-list__row"
+          :class="{ 'path-list__row--staying': heads }"
           role="listitem"
           :aria-setsize="total"
           :aria-posinset="index + 1"
           :aria-label="rows[index] ? undefined : $t('common.loading')"
         >
-          <template v-if="rows[index]">
+          <template v-if="rows[index] && heads">
+            <span class="path-list__song" :title="rows[index].from">
+              <span class="path-list__name text-body-medium">{{ fileName(rows[index].from) }}</span>
+              <span class="path-list__name text-body-small text-medium-emphasis">
+                {{ folderOf(rows[index].from).slice(0, -1) }}
+              </span>
+            </span>
+            <span class="path-list__name text-body-medium" :title="rows[index].wanted">
+              <span class="path-list__label">{{ heads.wanted }}: </span>{{ rows[index].wanted }}
+            </span>
+          </template>
+          <template v-else-if="rows[index]">
             <span class="path-list__line text-body-small" :title="rows[index].from">
               <span class="path-list__folder">{{ folderOf(rows[index].from) }}</span>
               <span class="path-list__file">{{ fileName(rows[index].from) }}</span>
@@ -62,6 +79,8 @@ export interface PathRow {
   to?: string
   /** Why it stayed. */
   note?: string
+  /** What the second column says of one that stays. */
+  wanted?: string
 }
 
 /** Every row is this high: only then does a list whose rows are not there
@@ -86,6 +105,8 @@ export default {
       required: true,
     },
     label: { type: String, required: true },
+    /** For files that stay: what the two columns are. */
+    heads: { type: Object as PropType<{ from: string; wanted: string } | null>, default: null },
   },
   data() {
     return {
@@ -191,6 +212,61 @@ export default {
   height: 72px;
   padding: 0 14px;
   border-bottom: 1px solid var(--beacon-hairline);
+}
+
+.path-list__heads,
+.path-list__row--staying {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2px 24px;
+  align-items: center;
+  align-content: center;
+}
+
+.path-list__heads {
+  padding: 0 15px;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.path-list__song {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.path-list__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-list__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@container (max-width: 640px) {
+  .path-list__heads {
+    display: none;
+  }
+
+  .path-list__row--staying {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .path-list__song {
+    gap: 0;
+  }
+
+  .path-list__label {
+    position: static;
+    clip-path: none;
+  }
 }
 
 .path-list__line {

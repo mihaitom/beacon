@@ -32,8 +32,25 @@
               >
                 {{ $t('tagging.rename.overview') }}
               </v-btn>
+              <h3 class="eyebrow-label panel-title">{{ listed.label }}</h3>
+              <p v-if="listed.about" class="text-body-medium rename-dialog__about">
+                {{ listed.about }}
+              </p>
+              <p
+                v-if="listed.name === 'album' && plan.editions"
+                class="text-body-medium rename-dialog__about"
+              >
+                {{ $t('tagging.rename.editionsHint') }}
+                <router-link
+                  :to="{ name: 'sort-artists', query: { group: 'doubles' } }"
+                  class="rename-dialog__link"
+                  @click="close"
+                  >{{ $t('tools.sort.artists.title') }}</router-link
+                >
+              </p>
               <path-list
                 :key="listed.name"
+                :heads="listed.heads"
                 :total="listed.total"
                 :load="listed.load"
                 :label="listed.label"
@@ -109,7 +126,7 @@
                   <template v-if="plan.stays.length">
                     <li v-for="file in plan.stays" :key="file.path" class="rename-dialog__move">
                       <span class="text-body-medium">{{ file.path }}</span>
-                      <span class="text-body-small text-warning">{{ whyOf(file) }}</span>
+                      <span class="text-body-small text-medium-emphasis">{{ whyOf(file) }}</span>
                     </li>
                   </template>
                   <template v-else>
@@ -184,6 +201,9 @@ interface Listed {
   total: number
   label: string
   load: (offset: number, limit: number) => Promise<PathRow[]>
+  /** Why these files stay, once for all of them. */
+  about?: string
+  heads?: { from: string; wanted: string }
 }
 
 function fresh() {
@@ -291,14 +311,23 @@ export default {
     },
     listStays({ reason, count }: RenamePlan['reasons'][number]): void {
       const { list } = this.plan!
+      const lacks = reason === 'missing'
+      const wanted = lacks || reason === 'album' || reason === 'taken'
       this.openList({
         name: reason,
         total: count,
         label: this.$t(`tagging.rename.reason.${reason}`),
+        about: this.$t(`tagging.rename.${wanted ? 'about' : 'why'}.${reason}`),
+        heads: wanted
+          ? {
+              from: this.$t('tagging.rename.heads.now'),
+              wanted: this.$t(`tagging.rename.heads.${lacks ? 'lacks' : 'wanted'}`),
+            }
+          : undefined,
         load: async (offset, limit) =>
-          (await plannedStays(list, reason, offset, limit)).map((file) => ({
-            from: file.path,
-            note: this.whyOf(file),
+          (await plannedStays(list, reason, offset, limit)).map(({ path, detail }) => ({
+            from: path,
+            wanted: lacks ? this.$t(`settings.paths.names.${detail}`) : detail,
           })),
       })
     },
@@ -451,6 +480,10 @@ export default {
   flex-shrink: 0;
   margin: 0;
   list-style: none;
+}
+
+.rename-dialog__about {
+  max-width: 80ch;
 }
 
 .rename-dialog__back {

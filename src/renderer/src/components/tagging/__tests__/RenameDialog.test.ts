@@ -234,6 +234,18 @@ describe('RenameDialog', () => {
     expect(plannedStays).toHaveBeenCalledWith('l1', 'missing', 0, expect.any(Number))
   })
 
+  it('says once why files stay, and leads to joining the editions', async () => {
+    vi.mocked(plannedStays).mockResolvedValue([])
+    const reasons = [{ reason: 'album' as const, count: 2 }]
+    for (const editions of [false, true]) {
+      vi.mocked(previewRename).mockResolvedValue(plan({ stayCount: 2, reasons, editions }))
+      await open()
+      await click(t('tagging.rename.show'))
+      expect(text()).toContain(t('tagging.rename.about.album'))
+      expect(text().includes(t('tagging.rename.editionsHint'))).toBe(editions)
+    }
+  })
+
   describe('cancelled while the library still checks', () => {
     const isOpen = () => (wrapper.vm as unknown as { open: boolean }).open
     let answer: { resolve: (v: unknown) => void; reject: (e: unknown) => void }

@@ -844,10 +844,24 @@ export default {
         'Un brano riceve un numero dopo il nome, ad esempio «_1», perché lì c’è già un altro file. | {n} brani ricevono un numero dopo il nome, ad esempio «_1», perché lì c’è già un altro file.',
       duplicateHint:
         'Lo stesso brano due volte? Prima fai ordine in Strumenti > Duplicati. Se suonano diversi, i tag di uno sono sbagliati: il riconoscimento dei brani, negli strumenti per i tag, li elenca.',
+      heads: {
+        now: 'Brano e cartella attuale',
+        wanted: 'Il suo posto secondo i tag',
+        lacks: 'Valore mancante',
+      },
+      about: {
+        album:
+          'Secondo i tag, questi brani fanno parte di un album la cui cartella è già di un altro album, di solito un’altra edizione. In una sola cartella si mescolerebbero, perciò i brani restano dove sono.',
+        taken:
+          'Al posto giusto c’è già un altro file, oppure è quello di un brano mancante. Beacon non sovrascrive nulla, perciò questi file restano dove sono.',
+        missing:
+          'Il percorso ha bisogno di un valore che a questi brani manca. Aggiungilo nei tag e verranno spostati alla prossima rinomina.',
+      },
       why: {
         missing: 'Manca questo valore: {about}',
         taken: 'Lì c’è già un altro file, o è il posto di un brano mancante: {path}',
-        album: 'Questa cartella è già di un altro album, per esempio di un’altra edizione: {path}',
+        album:
+          'Il suo posto secondo i tag: {path}. Questa cartella è già di un altro album, di solito un’altra edizione.',
         gone: 'Il file non c’è più.',
         link: 'Un collegamento simbolico, che da un altro posto potrebbe non portare a nulla.',
         disk: 'La nuova cartella è su un altro disco.',
