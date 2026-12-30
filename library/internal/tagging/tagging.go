@@ -76,7 +76,7 @@ func Detail(err error) string {
 	var field *tagedit.FieldError
 	name, reason := "", ""
 	switch ErrorKey(err) {
-	case KeyBroken, KeyTaken, KeyDenied, KeyUnreachable, KeyInterrupted, KeyNoSpace:
+	case KeyBroken, KeyTaken, KeyDenied, KeyUnreachable, KeyInterrupted, KeyNoSpace, KeyUnfinished:
 		return strings.ReplaceAll(file.Path, "\n", " ") + "\n\n" // the key says it all
 	}
 	if errors.As(err, &field) {
@@ -157,6 +157,8 @@ const (
 	// The library's folder is not there: a share not mounted.
 	KeyUnreachable = "unreachable"
 	KeyNoSpace     = "no_space"
+	// An earlier write into the file was cut off (tagwrite.ErrUnfinished).
+	KeyUnfinished = "unfinished"
 )
 
 func errorKey(err error) string {
@@ -167,6 +169,7 @@ func errorKey(err error) string {
 		err error
 		key string
 	}{
+		{tagwrite.ErrUnfinished, KeyUnfinished},
 		{tagwrite.ErrChanged, KeyChanged},
 		{tagwrite.ErrReadOnly, KeyReadOnly},
 		{tagwrite.ErrHardlinked, KeyHardlinked},

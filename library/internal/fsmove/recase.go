@@ -42,8 +42,12 @@ func Recase(from, to string) error {
 	return finish(from, to)
 }
 
+// ErrBeside: another file took both names of a Recase, so the file was put
+// beside it under one more. Nothing is left to be tried again.
+var ErrBeside = errors.New("another file has the name, the file was put beside it")
+
 // FinishRecase ends a Recase that was cut off halfway, if there is one. An
-// error leaves the file under its third name, to be tried again.
+// error but ErrBeside leaves the file under its third name, to be tried again.
 func FinishRecase(from, to string) error {
 	if _, err := os.Lstat(byName(to)); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -51,7 +55,7 @@ func FinishRecase(from, to string) error {
 		return err
 	}
 	if err := finish(from, to); err != nil {
-		if _, still := os.Lstat(byName(to)); still == nil {
+		if _, still := os.Lstat(byName(to)); still == nil || errors.Is(err, ErrBeside) {
 			return err
 		}
 	}
@@ -64,17 +68,40 @@ func IsHalfway(to string) bool {
 	return err == nil
 }
 
-// finish gives the file its new name, or else its old one back.
+// finish gives the file its new name, or else its old one back, or else one
+// beside whoever has them: under its third name no scan would see it.
 func finish(from, to string) error {
 	by := byName(to)
 	err := fromBy(by, to)
 	if err == nil {
 		return nil
 	}
-	if back := fromBy(by, from); back != nil {
-		return errors.Join(err, fmt.Errorf("left as %s: %w", by, back))
+	back := fromBy(by, from)
+	if back == nil {
+		return err
 	}
-	return err
+	if errors.Is(err, os.ErrExist) && errors.Is(back, os.ErrExist) {
+		beside, besideErr := putBeside(by, to)
+		if besideErr == nil {
+			return fmt.Errorf("%w: %s", ErrBeside, beside)
+		}
+		back = besideErr
+	}
+	return errors.Join(err, fmt.Errorf("left as %s: %w", by, back))
+}
+
+func putBeside(by, to string) (string, error) {
+	// A mount that only remembers the name has nothing to put it beside.
+	if there, err := isListedInAnyCase(to); err != nil {
+		return "", err
+	} else if !there {
+		return "", os.ErrExist
+	}
+	beside, err := FreeName(to, map[string]bool{to: true})
+	if err != nil {
+		return "", err
+	}
+	return beside, Rename(by, beside)
 }
 
 func byName(to string) string { return filepath.Join(filepath.Dir(to), recasing+filepath.Base(to)) }
@@ -92,9 +119,15 @@ func fromBy(by, to string) error {
 
 // isListed: a file has exactly this name.
 func isListed(p string) (bool, error) {
+	return lists(p, func(a, b string) bool { return a == b })
+}
+
+func isListedInAnyCase(p string) (bool, error) { return lists(p, strings.EqualFold) }
+
+func lists(p string, same func(a, b string) bool) (bool, error) {
 	entries, err := os.ReadDir(filepath.Dir(p))
 	for _, e := range entries {
-		if e.Name() == filepath.Base(p) {
+		if same(e.Name(), filepath.Base(p)) {
 			return true, nil
 		}
 	}

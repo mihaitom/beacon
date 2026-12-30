@@ -885,6 +885,8 @@ export default {
       denied: 'Beacon may not write there.',
       unreachable: 'The library folder cannot be reached.',
       interrupted: 'Beacon was stopped in the middle.',
+      unfinished:
+        'An earlier change to this file was cut off. Beacon puts the file right as soon as it can get at it. Please try again later.',
       no_space: "There is not enough space left on the library's disk. Nothing more was written.",
       busy: 'A scan, a measuring run, a duplicate search or another change is running. Please try again in a moment.',
       changed: 'A file has changed since it was read.',

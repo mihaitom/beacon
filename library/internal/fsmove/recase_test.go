@@ -119,3 +119,38 @@ func TestAChangeOfCaseCutOffIsFinished(t *testing.T) {
 		}
 	}
 }
+
+// Whoever took the names meanwhile has one file for both on a disk without case.
+func TestAChangeOfCaseCutOffIsPutBesideWhoeverHasItsNames(t *testing.T) {
+	for _, there := range []string{"song.mp3", "Song.mp3"} {
+		t.Run(there, func(t *testing.T) {
+			dir := t.TempDir()
+			withoutCase(t, 0)
+			from, to := filepath.Join(dir, "song.mp3"), filepath.Join(dir, "Song.mp3")
+			file(t, byName(to), "x")
+			file(t, filepath.Join(dir, there), "another")
+			if err := FinishRecase(from, to); !errors.Is(err, ErrBeside) {
+				t.Errorf("%v", err)
+			}
+			if IsHalfway(to) || content(t, filepath.Join(dir, "Song_1.mp3")) != "x" || content(t, filepath.Join(dir, there)) != "another" {
+				t.Errorf("%v", listed(t, dir))
+			}
+		})
+	}
+}
+
+func TestANameOnlyRememberedIsWaitedFor(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "song.mp3"), filepath.Join(dir, "Song.mp3")
+	file(t, byName(to), "x")
+	withoutCase(t, 0)
+	renameat2 = func(from, to string) error {
+		if strings.EqualFold(filepath.Base(to), "song.mp3") {
+			return unix.EEXIST
+		}
+		return os.Rename(from, to)
+	}
+	if err := FinishRecase(from, to); err == nil || errors.Is(err, ErrBeside) || !IsHalfway(to) {
+		t.Errorf("%v: %v", err, listed(t, dir))
+	}
+}

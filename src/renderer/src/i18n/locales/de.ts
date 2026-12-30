@@ -912,6 +912,8 @@ export default {
       denied: 'Beacon darf dort nicht schreiben.',
       unreachable: 'Der Ordner der Bibliothek ist nicht erreichbar.',
       interrupted: 'Beacon wurde mittendrin beendet.',
+      unfinished:
+        'In diese Datei wurde schon einmal geschrieben, und das ist nicht fertig geworden. Beacon bringt sie in Ordnung, sobald es an sie herankommt. Bitte später noch einmal versuchen.',
       no_space:
         'Auf dem Laufwerk der Bibliothek ist nicht genug Platz. Es wurde nichts weiter geschrieben.',
       busy: 'Ein Scan, eine Messung, eine Duplikatsuche oder eine andere Änderung läuft. Bitte gleich noch einmal versuchen.',

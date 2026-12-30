@@ -731,6 +731,7 @@ const REFUSALS = [
   'denied',
   'unreachable',
   'interrupted',
+  'unfinished',
   'no_space',
   'undone',
   'nothing_left',

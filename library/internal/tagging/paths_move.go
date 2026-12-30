@@ -53,6 +53,11 @@ func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) 
 		j.end(ctx, id, store.TagFailed, err)
 		return
 	}
+	unfinished, err := tagwrite.UnfinishedIn(ctx, j.store.Journal())
+	if err != nil {
+		j.end(ctx, id, store.TagFailed, err)
+		return
+	}
 	byID := map[int64]store.Library{}
 	for _, l := range libs {
 		byID[l.ID] = l
@@ -136,7 +141,14 @@ func (j *Job) move(ctx context.Context, id string, moves []FileMove, total int) 
 		if places[lib.ID] == nil {
 			places[lib.ID] = newFolders(lib.Path)
 		}
-		if err := places[lib.ID].move(f.Path, f.ToPath); err != nil {
+		var err error
+		if len(unfinished) > 0 {
+			err = unfinished.Check(ondisk.Path(lib.Path, f.Path))
+		}
+		if err == nil {
+			err = places[lib.ID].move(f.Path, f.ToPath)
+		}
+		if err != nil {
 			// Not this file but all of them: no use going on.
 			if whole := writable(lib); whole != nil {
 				failure = &FileError{f.Path, whole}

@@ -14,6 +14,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/duplicates"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 type env struct {
@@ -146,10 +147,36 @@ func TestLyricsStayWithTheOtherSongOfThatName(t *testing.T) {
 	if done, err := e.delete(flac); err != nil || done.Files != 2 || exists(e.at("A/Album/01 One.lrc")) {
 		t.Errorf("the last of that name: %+v %v", done, err)
 	}
+	other := e.song("A/Album/04 four.mp3")
+	e.song("A/Album/04 Four.flac")
+	e.file("A/Album/04 four.lrc")
+	if done, err := e.delete(other); err != nil || done.Files != 1 {
+		t.Errorf("in another case: %+v %v", done, err)
+	}
 	both := []string{e.song("A/Album/03 Three.mp3"), e.song("A/Album/03 Three.flac")}
 	e.file("A/Album/03 Three.lrc")
 	if done, err := e.delete(both...); err != nil || done.Files != 3 {
 		t.Errorf("both at once: %+v %v", done, err)
+	}
+}
+
+func TestASongCutOffInAWriteIsNotDeleted(t *testing.T) {
+	e := newEnv(t)
+	one := e.song("A/Album/01 One.mp3")
+	entry := tagwrite.JournalEntry{Path: e.at("A/Album/01 One.mp3"), Runs: []tagwrite.Run{{Old: []byte("x"), New: []byte("y")}}}
+	id, err := e.st.Journal().Begin(e.ctx, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.delete(one); !errors.Is(err, ErrMove) || !errors.Is(err, tagwrite.ErrUnfinished) || !exists(entry.Path) {
+		t.Errorf("%v", err)
+	}
+	// Only leftovers beside it: the file itself is whole.
+	if err := e.st.Journal().Settled(e.ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.delete(one); err != nil {
+		t.Error(err)
 	}
 }
 

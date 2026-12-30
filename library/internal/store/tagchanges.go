@@ -427,14 +427,18 @@ func (s *Store) UnfinishedTagChanges(ctx context.Context) ([]string, error) {
 type NotMoved struct {
 	Change string
 	TagChangeFile
+	// There: its song still has the old path, or it is no song's.
+	There bool
 }
 
-// NotMoved are those of all renamings, each with its id, library and paths.
+// NotMoved are those of all renamings, each with its id, library and paths,
+// the last renaming first.
 func (s *Store) NotMoved(ctx context.Context) ([]NotMoved, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id, f.position, coalesce(f.song_id, ''), f.library_id, f.path, f.to_path
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id, f.position, coalesce(f.song_id, ''), f.library_id, f.path, f.to_path,
+			f.song_id IS NULL OR EXISTS (SELECT 1 FROM song s WHERE s.id = f.song_id AND s.library_id = f.library_id AND s.path = f.path)
 		FROM tag_change c JOIN tag_change_file f ON f.change_id = c.id
 		WHERE c.what = 'paths' AND c.state IN (?, ?) AND f.written = 0 AND f.to_path != ''
-		ORDER BY c.created_at, c.rowid, f.position`, TagFailed, TagPartial)
+		ORDER BY c.created_at DESC, c.rowid DESC, f.position`, TagFailed, TagPartial)
 	if err != nil {
 		return nil, err
 	}
@@ -442,12 +446,49 @@ func (s *Store) NotMoved(ctx context.Context) ([]NotMoved, error) {
 	var out []NotMoved
 	for rows.Next() {
 		var f NotMoved
-		if err := rows.Scan(&f.Change, &f.Position, &f.SongID, &f.LibraryID, &f.Path, &f.ToPath); err != nil {
+		if err := rows.Scan(&f.Change, &f.Position, &f.SongID, &f.LibraryID, &f.Path, &f.ToPath, &f.There); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// PutBack is what the undos of a change have done.
+type PutBack struct {
+	// Last are the files of the last one, with what it left alone.
+	Last []TagChangeFile
+	// Images are the album folders' pictures any of them put back, by path.
+	Images map[int64]map[string]bool
+}
+
+// PutBackOf looks at the undos of a change that hold.
+func (s *Store) PutBackOf(ctx context.Context, id string) (PutBack, error) {
+	out := PutBack{Images: map[int64]map[string]bool{}}
+	undos, err := s.strings(ctx, `SELECT id FROM tag_change WHERE target_id = ? AND state = ? AND undone = 0
+		ORDER BY created_at DESC, rowid DESC`, id, TagDone)
+	if err != nil {
+		return out, err
+	}
+	for i, undo := range undos {
+		files, err := s.TagChangeFiles(ctx, undo)
+		if err != nil {
+			return out, err
+		}
+		if i == 0 {
+			out.Last = files
+		}
+		for _, f := range files {
+			if f.SongID != "" || !f.Cover || !f.Written {
+				continue
+			}
+			if out.Images[f.LibraryID] == nil {
+				out.Images[f.LibraryID] = map[string]bool{}
+			}
+			out.Images[f.LibraryID][f.Path] = true
+		}
+	}
+	return out, nil
 }
 
 // ForgetTagChanges drops the changes from before a time, and answers the

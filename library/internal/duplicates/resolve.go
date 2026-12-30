@@ -13,6 +13,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tags"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 // Folder is where a library's duplicates go, at the top of its own folder:
@@ -108,6 +109,15 @@ func unchanged(songs []store.DuplicateSong) error {
 
 // keepOne moves the others away and gives kept their history.
 func (j *Job) keepOne(ctx context.Context, group string, kept store.DuplicateSong, others []store.DuplicateSong) (Resolved, error) {
+	unfinished, err := tagwrite.UnfinishedIn(ctx, j.store.Journal())
+	if err != nil {
+		return Resolved{}, err
+	}
+	for _, s := range append([]store.DuplicateSong{kept}, others...) {
+		if err := unfinished.Check(ondisk.Path(s.LibraryPath, s.Path)); err != nil {
+			return Resolved{}, fmt.Errorf("%w: %s: %w", ErrMove, s.Path, err)
+		}
+	}
 	moves, err := planMoves(others)
 	if err != nil {
 		return Resolved{}, err

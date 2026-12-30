@@ -13,6 +13,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
 	"github.com/mihaitom/beacon/library/internal/tagedit"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 // manner is how a change is written: see Request.
@@ -169,13 +170,22 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 			}
 		}
 	}()
+	// Before the copies below, which are in the journal too.
+	unfinished, err := tagwrite.UnfinishedIn(ctx, j.store.Journal())
+	if err != nil {
+		end(store.TagFailed, err)
+		return
+	}
 	files := make([]store.TagChangeFile, 0, len(steps)+len(images))
 	done := 0
 	for i := range steps {
 		s := &steps[i]
 		var p *tagedit.Prepared
 		if !s.idle {
-			err := j.hasRoom(s.abs, s.expect.Size)
+			err := unfinished.Check(s.abs)
+			if err == nil {
+				err = j.hasRoom(s.abs, s.expect.Size)
+			}
 			if err == nil {
 				p, err = tagedit.Prepare(ctx, j.store.Journal(), s.abs, s.expect, s.edit, tagedit.Options{Hardlinks: how.hardlinks})
 			}
@@ -225,7 +235,10 @@ func (j *Job) write(ctx context.Context, id string, steps []step, images []pictu
 	total -= len(images) - len(kept)
 	images = kept
 	for i, img := range images {
-		err := j.hasRoom(img.abs, int64(len(img.cover.Data)))
+		err := unfinished.Check(img.abs)
+		if err == nil {
+			err = j.hasRoom(img.abs, int64(len(img.cover.Data)))
+		}
 		var p *tagedit.Prepared
 		if err == nil {
 			p, err = tagedit.PrepareImage(ctx, j.store.Journal(), img.abs, img.expect, img.cover, tagedit.Options{Hardlinks: how.hardlinks})

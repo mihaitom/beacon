@@ -183,6 +183,12 @@ would be a tag library of our own.
   an original that waits as a backup, the original goes beside it
   (`Song_1.mp3`). A change of case the share went away in is finished the same
   way, though its renaming is over and says it failed.
+- **A file that could not be put right yet is left alone**: it is not written,
+  renamed, deleted or put aside as a duplicate, while the others of the change
+  go on where they can. What it takes is known by its name and its bytes.
+- **A change of case that finds both its names taken** puts the file beside
+  whoever has them, as `Song_1.mp3`: hidden, no scan would find it.
+- **An undo made again** only looks at what the last one left alone.
 - **An undo that left values alone can be made again** (`TagChange.Rest`), for
   when the change that came after it is undone too.
 - **Hardlinked files** are written only when that is switched on: in the

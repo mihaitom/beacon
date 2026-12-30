@@ -16,6 +16,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/fsmove"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tagwrite"
 )
 
 func song(id, path, suffix, artist, title string, duration float64) store.DuplicateCandidate {
@@ -599,6 +600,20 @@ func TestAChangedCopyIsNotDecidedOn(t *testing.T) {
 	}
 	if _, err := e.job.Resolve(e.ctx, "nothing", keep, direct); !errors.Is(err, ErrGone) {
 		t.Errorf("no group: %v", err)
+	}
+}
+
+func TestACopyCutOffInAWriteIsNotDecidedOn(t *testing.T) {
+	for _, cut := range []string{"A/Song.flac", "B/Song.mp3"} {
+		e := newResolveEnv(t)
+		keep, other := e.add("A/Song.flac", "a"), e.add("B/Song.mp3", "b")
+		entry := tagwrite.JournalEntry{Path: filepath.Join(e.root, cut), Runs: []tagwrite.Run{{Old: []byte("x"), New: []byte("y")}}}
+		if _, err := e.st.Journal().Begin(e.ctx, entry); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.job.Resolve(e.ctx, e.group(keep, other), keep, direct); !errors.Is(err, ErrMove) || !errors.Is(err, tagwrite.ErrUnfinished) {
+			t.Errorf("%s: %v", cut, err)
+		}
 	}
 }
 

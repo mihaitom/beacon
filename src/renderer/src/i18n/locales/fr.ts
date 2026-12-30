@@ -897,6 +897,8 @@ export default {
       denied: 'Beacon n’a pas le droit d’y écrire.',
       unreachable: 'Le dossier de la bibliothèque est inaccessible.',
       interrupted: 'Beacon a été arrêté en cours de route.',
+      unfinished:
+        'Une modification précédente de ce fichier a été interrompue. Beacon le remettra en ordre dès qu’il pourra y accéder. Réessayez plus tard.',
       no_space:
         'Il ne reste pas assez de place sur le disque de la bibliothèque. Rien d’autre n’a été écrit.',
       busy: 'Un scan, une mesure, une recherche de doublons ou une autre modification est en cours. Réessayez dans un instant.',

@@ -285,6 +285,37 @@ func Write(ctx context.Context, j Journal, path string, expect Expect, fields []
 	return res, nil
 }
 
+// ErrUnfinished: a write into the file was cut off and could not be put right
+// yet. That is known by the file's name and its bytes, so it is neither to be
+// moved nor written to before.
+var ErrUnfinished = errors.New("an earlier write into the file was cut off and is not put right yet")
+
+// Unfinished are the paths of such files.
+type Unfinished map[string]bool
+
+// UnfinishedIn are those the journal has now, so ask before writing.
+func UnfinishedIn(ctx context.Context, j Journal) (Unfinished, error) {
+	entries, err := j.Pending(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := Unfinished{}
+	for _, e := range entries {
+		if !e.Settled {
+			out[e.Path] = true
+		}
+	}
+	return out, nil
+}
+
+// Check is ErrUnfinished for a file among them.
+func (u Unfinished) Check(path string) error {
+	if u[path] {
+		return ErrUnfinished
+	}
+	return nil
+}
+
 // CheckSame is ErrChanged for a file that is not as expected.
 func CheckSame(fi os.FileInfo, expect Expect) error {
 	if !fi.ModTime().Equal(expect.ModTime) || fi.Size() != expect.Size {
@@ -492,9 +523,10 @@ var ErrNameTaken = errors.New("another file has the name, the original was put b
 
 // recoverCopy finishes or undoes a write by rename that stopped. With
 // the name taken, whichever file holds it is whole, the original or the
-// copy, and the other goes. Unless both still wait: then it is neither. With the name free the original waits as the
-// backup, or, from a version of Beacon that renamed onto the name, only
-// the copy is left: either takes the name back.
+// copy, and the other goes. Unless both still wait: then it is neither.
+// With the name free the original waits as the backup, or, from a version
+// of Beacon that renamed onto the name, only the copy is left: either takes
+// the name back.
 func recoverCopy(path, temp string, roots []string) (settled bool, err error) {
 	backup := backupOf(temp)
 	if _, err := os.Lstat(path); err == nil {

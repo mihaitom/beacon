@@ -625,6 +625,80 @@ func TestAChangeOfCaseTheShareWentAwayInIsFinishedLater(t *testing.T) {
 	}
 }
 
+// Two renamings wanted the same name, and the last one was cut off.
+func TestAFileCutOffInARenamingIsThatOnesSong(t *testing.T) {
+	for name, gone := range map[string]bool{"the last one's": false, "of no song any more": true} {
+		t.Run(name, func(t *testing.T) {
+			e := named(t, "{artist}/{title}")
+			e.song("X/song.mp3", "Song", "X", "One", 1)
+			e.song("X/SONG.mp3", "Other", "X", "One", 2)
+			e.scan()
+			first, second := e.ids()["X/song.mp3"], e.ids()["X/SONG.mp3"]
+			for i, f := range []store.TagChangeFile{{SongID: first, Path: "X/song.mp3"}, {SongID: second, Path: "X/SONG.mp3"}} {
+				f.LibraryID, f.ToPath = e.library(), "X/Song.mp3"
+				c := store.TagChange{ID: store.NewID(), Kind: store.TagSave, What: store.ChangePaths, CreatedAt: int64(i + 1)}
+				e.ok(e.store.BeginTagChange(e.ctx, c))
+				e.ok(e.store.PlanTagChange(e.ctx, c.ID, []store.TagChangeFile{f}))
+				e.ok(e.store.EndTagChange(e.ctx, c.ID, store.TagFailed, KeyTaken, ""))
+			}
+			e.ok(os.Remove(e.path("X/song.mp3")))
+			e.ok(os.Rename(e.path("X/SONG.mp3"), e.path("X/.beacon-case-Song.mp3")))
+			if gone {
+				_, err := e.store.DB().Exec(`UPDATE song SET path = 'X/elsewhere.mp3' WHERE id = ?`, second)
+				e.ok(err)
+			}
+			e.ok(e.job.Recover(e.ctx))
+			e.isDisk("X/Song.mp3")
+			ids := e.ids()
+			if ids["X/song.mp3"] != first || !gone && ids["X/Song.mp3"] != second {
+				t.Errorf("%v, not %q and %q", ids, first, second)
+			}
+			if left, err := e.job.Unsettled(e.ctx); err != nil || left {
+				t.Errorf("left: %v %v", left, err)
+			}
+			var written int
+			e.ok(e.store.DB().QueryRow(`SELECT sum(written) FROM tag_change_file`).Scan(&written))
+			if want := map[bool]int{false: 1, true: 0}[gone]; written != want {
+				t.Errorf("%d in the history, not %d", written, want)
+			}
+		})
+	}
+}
+
+// The service stopped, and the missing song was put there anew meanwhile.
+func TestAFileCutOffInARenamingIsNotTheOneInItsPlace(t *testing.T) {
+	e := named(t, "{artist}/{title}")
+	e.song("X/song.mp3", "Song", "X", "One", 1)
+	e.scan()
+	id := e.ids()["X/song.mp3"]
+	c := store.TagChange{ID: store.NewID(), Kind: store.TagSave, What: store.ChangePaths, CreatedAt: 1}
+	e.ok(e.store.BeginTagChange(e.ctx, c))
+	e.ok(e.store.PlanTagChange(e.ctx, c.ID, []store.TagChangeFile{
+		{SongID: id, LibraryID: e.library(), Path: "X/song.mp3", ToPath: "X/Song.mp3"}}))
+	e.ok(os.Rename(e.path("X/song.mp3"), e.path("X/.beacon-case-Song.mp3")))
+	e.song("X/Song.mp3", "Song", "X", "One", 1)
+	e.song("X/song.mp3", "Song", "X", "One", 1)
+	e.ok(e.job.Recover(e.ctx))
+	e.isDisk("X/Song.mp3", "X/Song_1.mp3", "X/song.mp3")
+	if after, _ := e.store.TagChangeByID(e.ctx, c.ID); after.State != store.TagFailed || after.Written != 0 {
+		t.Errorf("%+v", after)
+	}
+}
+
+func TestAFileCutOffInAWriteKeepsItsName(t *testing.T) {
+	e := named(t, "{artist}/{title}")
+	e.song("X/a.mp3", "One", "X", "One", 1)
+	e.song("X/b.mp3", "Two", "X", "One", 2)
+	e.scan()
+	_, err := e.store.Journal().Begin(e.ctx, tagwrite.JournalEntry{Path: e.path("X/a.mp3"),
+		Runs: []tagwrite.Run{{Offset: 0, Old: []byte("x"), New: []byte("y")}}})
+	e.ok(err)
+	if c := e.rename(); c.Error != KeyUnfinished || c.Written != 1 {
+		t.Errorf("%+v", c)
+	}
+	e.isDisk("X/Two.mp3", "X/a.mp3")
+}
+
 // TestSongsWithEachOthersNumbersSwapAndBack: neither can go first.
 func TestSongsWithEachOthersNumbersSwapAndBack(t *testing.T) {
 	e := named(t, "{artist}/{track}")

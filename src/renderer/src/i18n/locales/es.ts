@@ -897,6 +897,8 @@ export default {
       denied: 'Beacon no puede escribir allí.',
       unreachable: 'No se puede acceder a la carpeta de la biblioteca.',
       interrupted: 'Beacon se detuvo a mitad.',
+      unfinished:
+        'Un cambio anterior en este archivo se interrumpió. Beacon lo arreglará en cuanto pueda acceder a él. Inténtalo de nuevo más tarde.',
       no_space:
         'No queda espacio suficiente en el disco de la biblioteca. No se escribió nada más.',
       busy: 'Hay un escaneo, una medición, una búsqueda de duplicados u otro cambio en curso. Inténtalo de nuevo en un momento.',

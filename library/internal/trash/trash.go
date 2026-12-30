@@ -67,8 +67,8 @@ type Deleted struct {
 
 // Delete moves the songs' files into their library's trash and marks them
 // deleted. Side files beside a song with its name (an .lrc) go with it,
-// unless another song there has that name too, and a folder left with nothing but side files (a cover, a rip log) goes
-// whole.
+// unless another song there has that name too, and a folder left with
+// nothing but side files (a cover, a rip log) goes whole.
 func (j *Job) Delete(ctx context.Context, songs []store.TrashSong) (Deleted, error) {
 	if len(songs) == 0 {
 		return Deleted{}, ErrNothing
@@ -88,8 +88,15 @@ func (j *Job) Delete(ctx context.Context, songs []store.TrashSong) (Deleted, err
 	if err != nil {
 		return Deleted{}, err
 	}
+	unfinished, err := tagwrite.UnfinishedIn(ctx, j.store.Journal())
+	if err != nil {
+		return Deleted{}, err
+	}
 	moves := make([]store.TrashMove, len(files))
 	for i, f := range files {
+		if err := unfinished.Check(f.From); err != nil {
+			return Deleted{}, fmt.Errorf("%w: %s: %w", ErrMove, f.From, err)
+		}
 		moves[i] = store.TrashMove{From: f.From, To: f.Path}
 	}
 	if err := j.store.PlanTrashMoves(ctx, moves); err != nil {
@@ -153,9 +160,10 @@ func planDeletion(songs []store.TrashSong) ([]store.TrashFile, []string, error) 
 			return nil, nil, fmt.Errorf("%w: %s: %w", ErrMove, dir, err)
 		}
 		stem := stemOf(from)
-		// The lyrics of 01.mp3 are those of a 01.flac beside it too.
+		// The lyrics of 01.mp3 are those of a 01.flac beside it too, in any
+		// case where the disk finds them so.
 		shared := slices.ContainsFunc(entries, func(e os.DirEntry) bool {
-			return e.Type().IsRegular() && stemOf(e.Name()) == stem && scanner.AudioSuffixes[suffixOf(e.Name())] && !going[filepath.Join(dir, e.Name())]
+			return e.Type().IsRegular() && strings.EqualFold(stemOf(e.Name()), stem) && scanner.AudioSuffixes[suffixOf(e.Name())] && !going[filepath.Join(dir, e.Name())]
 		})
 		for _, e := range entries {
 			name := e.Name()

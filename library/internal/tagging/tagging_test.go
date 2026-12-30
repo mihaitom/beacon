@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -335,6 +336,48 @@ func TestWhatAnUndoLeftAloneCanBeUndoneLater(t *testing.T) {
 	}
 }
 
+func TestAnUndoMadeAgainLeavesWhatWasSetAnew(t *testing.T) {
+	e := newEnv(t)
+	f := e.files()
+	ours := map[string][]string{"comment": {"ours"}}
+	first := e.save(Request{Changes: []Change{
+		change(f["a"], map[string][]string{"title": {"B"}, "comment": {"ours"}}), change(f["b"], ours)}})
+	second := e.save(Request{Changes: []Change{change(e.files()["B"], map[string][]string{"title": {"C"}})}})
+	e.undo(first.ID)
+	e.save(Request{Changes: []Change{change(e.files()["C"], ours), change(e.files()["b"], ours)}})
+	if _, err := e.job.Undo(e.ctx, e.ctx, e.guarded, first.ID, nil, "", false); !errors.Is(err, ErrNothingLeft) {
+		t.Errorf("with the title still another one: %v", err)
+	}
+	e.undo(second.ID)
+	e.undo(first.ID)
+	if got := e.value("One/a.flac", "TITLE"); got[0] != "a" {
+		t.Errorf("title: %v", got)
+	}
+	for _, rel := range []string{"One/a.flac", "One/b.mp3"} {
+		if got := e.value(rel, "COMMENT"); len(got) != 1 || got[0] != "ours" {
+			t.Errorf("%s: %v", rel, got)
+		}
+	}
+}
+
+func TestAFileCutOffInAWriteIsNotTouchedUntilItIsPutRight(t *testing.T) {
+	e := newEnv(t)
+	f := e.files()
+	id, err := e.store.Journal().Begin(e.ctx, tagwrite.JournalEntry{Path: e.path("One/a.flac"),
+		Runs: []tagwrite.Run{{Offset: 0, Old: []byte("x"), New: []byte("y")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	title := map[string][]string{"title": {"New"}}
+	change := e.save(Request{Partly: true, Changes: []Change{change(f["a"], title), change(f["b"], title)}})
+	if change.Error != KeyUnfinished || change.Written != 1 || e.value("One/a.flac", "TITLE")[0] != "a" {
+		t.Errorf("%+v", change)
+	}
+	if err := e.store.Journal().Done(e.ctx, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestACoverReplacesTheFoldersImageAndComesBack(t *testing.T) {
 	e := newEnv(t)
 	old, fresh := jpegOf(t, 10), jpegOf(t, 200)
@@ -372,6 +415,50 @@ func TestACoverReplacesTheFoldersImageAndComesBack(t *testing.T) {
 		t.Error("b's picture did not come back")
 	}
 	e.noLeftovers()
+}
+
+func TestAnUndoMadeAgainLeavesACoverSetAnew(t *testing.T) {
+	e := newEnv(t)
+	old, fresh := jpegOf(t, 10), jpegOf(t, 200)
+	os.WriteFile(e.path("One/folder.jpg"), old, 0o644)
+	if err := taglib.WriteImage(e.path("One/a.flac"), old); err != nil {
+		t.Fatal(err)
+	}
+	e.scan()
+	id, err := e.job.KeepCover(fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withCover := func(title string) store.TagChange {
+		f := e.files()
+		var changes []Change
+		for name, file := range f {
+			if !strings.HasPrefix(file.Path, "One/") {
+				continue
+			}
+			var fields map[string][]string
+			if title != "" && strings.HasSuffix(file.Path, "a.flac") {
+				fields = map[string][]string{"title": {title}}
+			}
+			changes = append(changes, change(f[name], fields))
+		}
+		return e.save(Request{Cover: id, Changes: changes})
+	}
+	first := withCover("B")
+	second := e.save(Request{Changes: []Change{change(e.files()["B"], map[string][]string{"title": {"C"}})}})
+	e.undo(first.ID)
+	withCover("")
+	e.undo(second.ID)
+	e.undo(first.ID)
+	if got := e.value("One/a.flac", "TITLE"); got[0] != "a" {
+		t.Errorf("title: %v", got)
+	}
+	if now, _ := tagedit.FrontCover(e.path("One/a.flac")); !bytes.Equal(now, fresh) {
+		t.Error("the song's new cover is gone")
+	}
+	if now, _ := os.ReadFile(e.path("One/folder.jpg")); !bytes.Equal(now, fresh) {
+		t.Error("the folder's new image is gone")
+	}
 }
 
 // The picture of another album, in a song whose own nobody knows.
@@ -699,7 +786,7 @@ func TestAnUndoThatGotHalfwayCanBeTriedAgain(t *testing.T) {
 	e := newEnv(t)
 	f := e.files()
 	saved := e.save(Request{Changes: []Change{change(f["a"], both), change(f["b"], both), change(f["c"], both)}})
-	steps, images, err := e.job.planUndo(e.ctx, saved.ID)
+	steps, images, err := e.job.planUndo(e.ctx, saved)
 	if err != nil {
 		t.Fatal(err)
 	}

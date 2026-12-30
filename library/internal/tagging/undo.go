@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/mihaitom/beacon/library/internal/fsmove"
@@ -20,7 +21,8 @@ import (
 // Undo starts putting back what a change replaced, wherever the files
 // still hold what it wrote. It is a change of its own, so it can be taken
 // back too. A hardlinked file was allowed to be written once already. One that
-// left values alone, as they were changed since, can be made again for them.
+// left values alone, as they were changed since, can be made again for them,
+// and only for them: the others may have been set anew on purpose.
 //
 // Planning ends with asked, the undo itself with ctx. batch and
 // later are as in Request.
@@ -45,7 +47,7 @@ func (j *Job) Undo(ctx, asked context.Context, guard Guard, id string, confirm [
 			})
 	}
 	undo, err := j.start(ctx, asked, guard, store.TagChange{Kind: store.TagUndo, TargetID: id, Name: target.Name, Batch: batch}, confirm, nil, manner{hardlinks: true, later: later},
-		func() ([]step, []picture, error) { return j.planUndo(asked, id) })
+		func() ([]step, []picture, error) { return j.planUndo(asked, target) })
 	if target.Undone && batch != "" && errors.Is(err, ErrNothingLeft) {
 		return "", ErrUndone // for a run it is as good as undone
 	}
@@ -55,10 +57,20 @@ func (j *Job) Undo(ctx, asked context.Context, guard Guard, id string, confirm [
 // SkippedSong stands for a whole file that is gone.
 const SkippedSong = "song"
 
-func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error) {
-	files, err := j.store.TagChangeFiles(ctx, id)
+func (j *Job) planUndo(ctx context.Context, target store.TagChange) ([]step, []picture, error) {
+	files, err := j.store.TagChangeFiles(ctx, target.ID)
 	if err != nil {
 		return nil, nil, err
+	}
+	var before store.PutBack
+	if target.Undone {
+		if before, err = j.store.PutBackOf(ctx, target.ID); err != nil {
+			return nil, nil, err
+		}
+	}
+	// open: what the last undo left alone of a file, all of it without one.
+	open := func(f store.TagChangeFile, key string) bool {
+		return !target.Undone || leftAlone(before.Last, f, key)
 	}
 	var ids []string
 	for _, f := range files {
@@ -91,7 +103,7 @@ func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error
 		}
 		if f.SongID == "" && f.Cover && len(f.Before) == 0 {
 			i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == f.LibraryID })
-			if i < 0 || f.CoverBefore == "" {
+			if i < 0 || f.CoverBefore == "" || before.Images[f.LibraryID][f.Path] {
 				continue
 			}
 			img, same, err := imageAt(libs[i], f.Path, f.CoverAfter)
@@ -104,6 +116,9 @@ func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error
 			}
 			img.cover = tagedit.Cover{Data: old, Undo: true}
 			images = append(images, img)
+			continue
+		}
+		if !open(f, "") {
 			continue
 		}
 		song, there := byID[f.SongID]
@@ -130,6 +145,9 @@ func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error
 		s.after = read.Tags
 		s.edit.Raw = map[string][]string{}
 		for key := range union(f.Before, f.After) {
+			if !open(f, key) {
+				continue
+			}
 			now := read.Tags[key]
 			switch {
 			case same(now, f.Before[key]):
@@ -140,7 +158,7 @@ func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error
 				releaseChanged = releaseChanged || isRelease(key)
 			}
 		}
-		if f.Cover {
+		if f.Cover && open(f, "cover") {
 			now, err := tagedit.FrontCover(s.abs)
 			if err != nil {
 				return nil, nil, &FileError{song.Path, err}
@@ -192,6 +210,17 @@ func (j *Job) planUndo(ctx context.Context, id string) ([]step, []picture, error
 		}
 	}
 	return steps, images, nil
+}
+
+// leftAlone: an undo with these files left a key of f as it was, or with "" for
+// one, any. A song that was gone altogether is there without its id.
+func leftAlone(undo []store.TagChangeFile, f store.TagChangeFile, key string) bool {
+	return slices.ContainsFunc(undo, func(u store.TagChangeFile) bool {
+		if u.SongID != "" && u.SongID != f.SongID || u.SongID == "" && (u.LibraryID != f.LibraryID || u.Path != f.Path) {
+			return false
+		}
+		return len(u.Skipped) > 0 && (key == "" || slices.Contains(u.Skipped, key) || slices.Contains(u.Skipped, SkippedSong))
+	})
 }
 
 func same(a, b []string) bool { return len(a)+len(b) == 0 || slices.Equal(a, b) }
@@ -260,6 +289,8 @@ func (j *Job) halfway(ctx context.Context) ([]recased, error) {
 		return nil, err
 	}
 	var out []recased
+	// One name may be that of several renamings: the last one left the file.
+	seen := map[string]bool{}
 	for _, f := range files {
 		i := slices.IndexFunc(libs, func(l store.Library) bool { return l.ID == f.LibraryID })
 		if i < 0 || !fsmove.CaseOnly(f.Path, f.ToPath) {
@@ -267,7 +298,8 @@ func (j *Job) halfway(ctx context.Context) ([]recased, error) {
 		}
 		dir := ondisk.Path(libs[i].Path, path.Dir(f.ToPath))
 		r := recased{f, libs[i].Path, filepath.Join(dir, path.Base(f.Path)), filepath.Join(dir, path.Base(f.ToPath))}
-		if fsmove.IsHalfway(r.to) {
+		if name := strings.ToLower(r.to); !seen[name] && fsmove.IsHalfway(r.to) {
+			seen[name] = true
 			out = append(out, r)
 		}
 	}
@@ -280,7 +312,7 @@ func (j *Job) finishRecase(ctx context.Context, f recased) error {
 	if err := fsmove.FinishRecase(f.from, f.to); err != nil {
 		return err
 	}
-	if !hasMoved(f.root, f.TagChangeFile) {
+	if !f.There || !hasMoved(f.root, f.TagChangeFile) {
 		return nil
 	}
 	if err := errors.Join(j.store.FileMoved(ctx, f.Change, f.TagChangeFile), j.store.TagFileSkipped(ctx, f.Change, f.Position)); err != nil {
@@ -332,7 +364,10 @@ func (j *Job) settle(ctx context.Context, id string) error {
 		if !f.Written && f.ToPath != "" {
 			if fsmove.CaseOnly(f.Path, f.ToPath) {
 				dir := ondisk.Path(libs[i].Path, path.Dir(f.ToPath))
-				if err := fsmove.FinishRecase(filepath.Join(dir, path.Base(f.Path)), filepath.Join(dir, path.Base(f.ToPath))); err != nil {
+				if err := fsmove.FinishRecase(filepath.Join(dir, path.Base(f.Path)), filepath.Join(dir, path.Base(f.ToPath))); errors.Is(err, fsmove.ErrBeside) {
+					j.log.Warn("a file cut off while it was renamed is beside another one now", "change", id, "file", f.Path, "err", err)
+					continue // whoever has the new name is not it
+				} else if err != nil {
 					return err
 				}
 			}
