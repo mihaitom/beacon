@@ -222,8 +222,23 @@ describe('Ink & Paper where nobody sings', () => {
   })
 })
 
+describe('Ink & Paper from one song to the next', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('does not always begin with the same strokes', () => {
+    const first = (roll: number) => {
+      vi.spyOn(Math, 'random').mockReturnValue(roll)
+      return run(inkAndPaper.preset)().q8
+    }
+    expect(first(0.1)).not.toBe(first(0.6))
+  })
+})
+
 describe('Ink & Paper turning its paper over', () => {
+  // The sheet it begins with is drawn by lot, and with it the paper's colour.
+  beforeEach(() => void vi.spyOn(Math, 'random').mockReturnValue(0))
   afterEach(() => {
+    vi.restoreAllMocks()
     showBeat(null)
     showLyric(null)
   })
