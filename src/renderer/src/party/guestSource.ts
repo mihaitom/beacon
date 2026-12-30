@@ -22,7 +22,7 @@ import { canShowMilkdrop, visualizerFeed, type VisualizerFeed } from '@/services
 import type { MilkdropCover } from '@/services/milkdrop/textures'
 import { decodeWaveform } from '@/services/milkdrop/waveform'
 import type { GuestRadio, GuestSong } from './api'
-import { titleLine } from '@/services/milkdrop/lyricTitle'
+import { closingLine, titleLine } from '@/services/milkdrop/lyricTitle'
 import { BACKDROP_URL, LISTEN_VISUALIZER_URL, VISUALIZER_URL } from './api'
 import { usePartyGuestStore } from './store'
 import type {
@@ -489,11 +489,16 @@ export function useGuestNowPlayingSource(
       preset: milkdropPreset,
       mode: 'cast' as const,
       cover: computed(() => guestMilkdropCover(song.value?.coverUrl ?? null)),
+      // The page has no way to Fanart.tv; the title is lettered instead.
+      logo: null,
       waveform: milkdropWaveform,
       beat: () => null,
       lyric: () => null,
       hintAtLyrics: () => false,
-      title: () => (song.value ? titleLine(song.value, store.position) : null),
+      title: () =>
+        song.value &&
+        (closingLine(song.value, store.position, duration.value) ??
+          titleLine(song.value, store.position, undefined, duration.value)),
       analyser: null,
     }),
     // Always Beacon: the listener's own theme on this same origin is not

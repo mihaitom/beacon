@@ -98,6 +98,8 @@ export interface NowPlayingMilkdrop {
   preset: string | null
   /** The song's cover, which Beacon's own presets work into the picture. */
   cover: MilkdropCover | null
+  /** The address of the artist's logo, where there is one. */
+  logo: string | null
   /** Where the sound comes from: this device's own audio graph, or while
    * casting the waveform connect sends along with the bars' frames. */
   mode: 'local' | 'cast'

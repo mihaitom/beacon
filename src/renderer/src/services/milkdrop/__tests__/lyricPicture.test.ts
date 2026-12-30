@@ -57,6 +57,14 @@ describe('LyricPicture', () => {
     expect(at(11_000, 'a').here).toBe(-1)
     expect(at(12_000, 'b').here).toBe(0)
   })
+
+  it('keeps the last picture of a song until the song is over', () => {
+    const closing = (ms: number, ends: number) =>
+      picture.step(visualizer, { ...line('a'), ends }, ms, lyricShape(undefined, 1600, 900))
+    expect(closing(0, 13)).toMatchObject({ here: 0 })
+    expect(closing(12_000, 1)).toMatchObject({ here: 12 })
+    expect(at(13_000, null).here).toBe(-1)
+  })
 })
 
 describe('lyricShape', () => {

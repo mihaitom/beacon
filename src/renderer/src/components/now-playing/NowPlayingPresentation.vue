@@ -29,6 +29,7 @@
           :playing="source.milkdrop.playing"
           :preset="source.milkdrop.preset"
           :cover="source.milkdrop.cover"
+          :logo="source.milkdrop.logo"
           :accent="borrowedAccent"
           :waveform="source.milkdrop.mode === 'cast' ? source.milkdrop.waveform : null"
           :analyser="source.milkdrop.analyser"

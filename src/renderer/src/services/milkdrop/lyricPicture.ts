@@ -230,7 +230,7 @@ export class LyricPicture {
     this.shape = shape
     const over =
       this.current !== null &&
-      (now - this.current.since >= MAX_HOLD_MS ||
+      ((now - this.current.since >= MAX_HOLD_MS && line?.ends === undefined) ||
         (shape.ahead > 0 && line !== null && makesWay(line, shape.ahead)))
     if (this.current && (key !== this.current.key || over)) {
       if (key === this.current.key) this.spent = key
@@ -319,6 +319,7 @@ export class LyricPicture {
             text: line.text,
             title: line.title,
             by: line.by,
+            logo: line.logo,
             look: line.look,
             after: line.next?.after,
             beats: line.beats?.(line.next?.after ?? 6),

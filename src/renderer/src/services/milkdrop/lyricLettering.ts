@@ -1,3 +1,4 @@
+import type { LogoDrawing } from './lyricLogo'
 import '@fontsource/permanent-marker/latin-400.css'
 import '@fontsource/rock-salt/latin-400.css'
 import '@fontsource/covered-by-your-grace/latin-400.css'
@@ -486,7 +487,7 @@ export function roomBeside(
 
 /** A mark's green in the picture: apart enough to be told from its
  * neighbours after rounding. The shader reads it back. */
-const greenOf = (mark: number) => mark * 2 + 1
+export const greenOf = (mark: number) => mark * 2 + 1
 
 const MOST_DRAWINGS = 3
 
@@ -502,6 +503,8 @@ export interface Line {
   by?: string
   /** Absent: draws whatever there is a drawing for. */
   look?: LineLook
+  /** Drawn large above the words. */
+  logo?: LogoDrawing | null
 }
 
 // With room for the drawings, or an underline.
@@ -581,6 +584,40 @@ export function marksOf(
   return marks.map((mark) => inTime(mark, writtenBy(after))).sort((a, b) => a.start - b.start)
 }
 
+// The pen, and the brush after it, already under way when the pen is done.
+const LOGO_MARKS = [
+  { start: 0, takes: 1.6, kind: Kind.Pen },
+  { start: 1.1, takes: 1.3, kind: Kind.Brush },
+]
+const LOGO_DONE = 2.1
+
+/** The artist's logo with the song's title under it: where the logo goes, and
+ * the marks, its own two first. */
+export function logoSheet(
+  context: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
+  { text }: Line,
+  logo: { width: number; height: number },
+  { width, height }: { width: number; height: number },
+  random: () => number,
+) {
+  const words = titleWords(text, '', random).slice(0, MOST_WORDS)
+  const placed = place(context, words, { width: width * 0.62, height: height * 0.4 }, random)
+  const highest = Math.min(...placed.map(({ y, up }) => y - up))
+  const lowest = Math.max(...placed.map(({ y, down }) => y + down))
+  const scale = Math.min((width * 0.7) / logo.width, (height * 0.42) / logo.height)
+  const size = { width: logo.width * scale, height: logo.height * scale }
+  const gap = height * 0.06
+  const top = (height - size.height - gap - (lowest - highest)) / 2
+  const marks = placed.map((word, i) =>
+    wordMark(
+      { ...word, x: word.x + width * 0.19, y: word.y - highest + top + size.height + gap },
+      LOGO_DONE + i * 0.22,
+      0.2,
+    ),
+  )
+  return { spot: { x: (width - size.width) / 2, y: top, ...size }, marks }
+}
+
 /** A line being lettered. A whole one takes several frames' time, so it is
  * drawn mark by mark while the one before it is still being sung. */
 export class Lettering {
@@ -614,10 +651,13 @@ export class Lettering {
     if (!context) return
     const { text, look } = this.line
     const random = dice(look?.take ? `${text}\n${look.take}` : text)
-    const marks = marksOf(context, this.line, this.size, random)
-    marks.forEach(({ start, takes, kind }, i) =>
-      this.marks.set([start, takes, kind, random()], i * 4),
-    )
+    const { logo } = this.line
+    const withLogo = logo ? logoSheet(context, this.line, logo, this.size, random) : null
+    const marks = withLogo?.marks ?? marksOf(context, this.line, this.size, random)
+    const before = withLogo ? LOGO_MARKS : []
+    for (const [i, { start, takes, kind }] of [...before, ...marks].entries()) {
+      this.marks.set([start, takes, kind, random()], i * 4)
+    }
     context.fillStyle = '#000'
     context.fillRect(0, 0, width, height)
     context.lineJoin = 'round'
@@ -628,7 +668,21 @@ export class Lettering {
     // later one is written: so the last goes first, under the others.
     const reach = width * 0.004
     for (let i = marks.length - 1; i >= 0; i--) {
-      marks[i]!.draw(context, (along) => `rgb(0 ${greenOf(i)} ${Math.round(along * 255)})`, reach)
+      marks[i]!.draw(
+        context,
+        (along) => `rgb(0 ${greenOf(i + before.length)} ${Math.round(along * 255)})`,
+        reach,
+      )
+      yield
+    }
+    if (logo && withLogo) {
+      const { x, y, width: wide, height: high } = withLogo.spot
+      // Not smoothed, which would make up marks between two.
+      context.imageSmoothingEnabled = false
+      context.drawImage(logo.whose, x, y, wide, high)
+      context.imageSmoothingEnabled = true
+      context.globalCompositeOperation = 'lighter'
+      context.drawImage(logo.ink, x, y, wide, high)
       yield
     }
     context.globalCompositeOperation = 'lighter'

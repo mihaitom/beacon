@@ -1,3 +1,4 @@
+import type { LogoDrawing } from './lyricLogo'
 import type { LineLook } from './lyricLooks'
 import type { MilkdropVisualizer } from 'butterchurn'
 import type { BeatNow } from './beatSignal'
@@ -46,6 +47,14 @@ export interface LyricNow {
   /** The song's beats in this many seconds from the line's start, counted
    * from there. */
   beats?: (seconds: number) => number[]
+  /** For the last picture of a song (lyricTitle.ts): seconds until it is
+   * over. It stays until then. */
+  ends?: number
+  /** For the title at the start of a song: there is time to draw the artist's
+   * logo with it. */
+  opens?: boolean
+  /** The artist's logo, to go with either. */
+  logo?: LogoDrawing | null
 }
 
 // How fast a line arrives: most of the way there after twice this.

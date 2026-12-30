@@ -19,7 +19,8 @@ import type { BeatNow } from '@/services/milkdrop/beatSignal'
 import { chorusLines } from '@/services/milkdrop/lyricChorus'
 import { songLooks } from '@/services/milkdrop/lyricLooks'
 import type { LyricNow } from '@/services/milkdrop/lyricLayer'
-import { titleLine } from '@/services/milkdrop/lyricTitle'
+import type { LyricLine } from '@/services/lyrics/parseLrc'
+import { closingLine, titleLine } from '@/services/milkdrop/lyricTitle'
 import { lyricsHintSeen, rememberLyricsHint } from '@/services/milkdrop/lyricsHint'
 import { playbackClock } from '@/services/lights/stagePreview'
 import { activeLineIndex } from '@/services/lyrics/activeLine'
@@ -77,6 +78,7 @@ export interface HostNowPlayingApi {
   milkdropPreset: string | null
   milkdropMode: 'local' | 'cast'
   milkdropCoverArtId: string | null
+  milkdropLogo: string | null
   milkdropWaveform: () => Uint8Array | null
   milkdropBeat: () => BeatNow | null
   milkdropBeatsBetween: (from: number, to: number) => number[]
@@ -261,9 +263,20 @@ export function moveLyricsIntoPicture(
 
 // An intro shorter than this is no time to read the title in.
 const LEAST_INTRO = 4
+// Nor to see the artist's logo drawn, with this much left of it.
+const LEAST_FOR_LOGO = 6
+// A last line without an end of its own is taken to be over after this long.
+const LAST_LINE_SECONDS = 6
+
+function sungUntil(lines: readonly LyricLine[]): number {
+  let last = lines.length - 1
+  while (last >= 0 && !lines[last]!.text) last--
+  if (last < 0) return 0
+  return lines[last + 1]?.time ?? lines[last]!.time + LAST_LINE_SECONDS
+}
 
 /** The song's title for Milkdrop: throughout a song without lyrics to show,
- * and in the intro of one with them. */
+ * in the intro of one with them, and as the last picture of either. */
 export function milkdropTitle(
   api: Pick<
     HostNowPlayingApi,
@@ -276,10 +289,19 @@ export function milkdropTitle(
   const lyrics = useLyricsStore()
   if (useMilkdropStore().settings.lyrics && lyrics.synced && lyrics.songId === song.id) {
     const first = lyrics.lines.find((line) => line.text)
+    const over = sungUntil(lyrics.lines) + lyrics.offset
+    const closing = closingLine(song, heard, song.duration, over, api.milkdropBeatsBetween)
+    if (closing) return closing
     const sung = first ? first.time + lyrics.offset : Infinity
     if (sung < LEAST_INTRO || heard >= sung) return null
+    const title = titleLine(song, heard, api.milkdropBeatsBetween, song.duration)
+    const starts = heard - (title?.into ?? 0)
+    return title && { ...title, opens: title.opens && sung - starts >= LEAST_FOR_LOGO }
   }
-  return titleLine(song, heard, api.milkdropBeatsBetween)
+  return (
+    closingLine(song, heard, song.duration, 0, api.milkdropBeatsBetween) ??
+    titleLine(song, heard, api.milkdropBeatsBetween, song.duration)
+  )
 }
 
 function hostRadio(api: HostNowPlayingApi): NowPlayingRadio | null {
@@ -341,6 +363,7 @@ export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
       preset: computed(() => api.milkdropPreset),
       mode: computed(() => api.milkdropMode),
       cover: computed(() => milkdropCover(api.milkdropCoverArtId)),
+      logo: computed(() => api.milkdropLogo),
       waveform: () => api.milkdropWaveform(),
       analyser: () => getAudioEngine().getAnalyser(),
       beat: () => api.milkdropBeat(),

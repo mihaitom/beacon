@@ -66,6 +66,8 @@ describe('the Playlists grid', () => {
         ...makePlaylist(id),
         songs: [{ id: '1', artist: 'A', coverArtId: 'c' } as Song],
       }),
+      // Asked for as soon as a real pointer happens to rest on a card.
+      coverArtUrl: () => null,
     } as unknown as SubsonicClient)
 
     const host = document.createElement('div')

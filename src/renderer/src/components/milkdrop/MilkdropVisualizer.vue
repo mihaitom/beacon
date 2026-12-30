@@ -54,6 +54,8 @@ import { ORBIT_LENGTH, ORBIT_SAMPLER, orbitsFor } from '@/services/milkdrop/orbi
 import { BlaKeeper } from '@/services/milkdrop/bla'
 import { LineLayer, showLines } from '@/services/milkdrop/lineLayer'
 import { LyricLayer, type LyricNow } from '@/services/milkdrop/lyricLayer'
+import { loadLogo, type LogoDrawing } from '@/services/milkdrop/lyricLogo'
+import { wordsToLetter } from '@/services/milkdrop/lyricTitle'
 import { PictureFade, type FadePicture } from '@/services/milkdrop/pictureFade'
 import { i18n } from '@/i18n'
 import {
@@ -139,6 +141,9 @@ interface Runtime {
   lastStepAt: number | null
   /** The cover being fetched, so a song change can call it off. */
   coverLoad: AbortController | null
+  /** The artist's logo as a drawing, undefined while it is being fetched. */
+  logo: LogoDrawing | null | undefined
+  logoLoad: AbortController | null
   /** The cover and the accent, each faded over from the last. */
   coverFade: PictureFade
   accentFade: PictureFade
@@ -188,6 +193,8 @@ export default {
       type: String as PropType<string | null>,
       default: null,
     },
+    /** The address of the artist's logo, for a preset that draws it. */
+    logo: { type: String as PropType<string | null>, default: null },
     /** The song's cover, for the presets that work it into the picture
      * (see services/milkdrop/textures.ts). */
     cover: {
@@ -270,6 +277,8 @@ export default {
         nextStepAt: 0,
         lastStepAt: null,
         coverLoad: null,
+        logo: null,
+        logoLoad: null,
         coverFade: new PictureFade(COVER_SIZE, PICTURE_FADE_MS),
         accentFade: new PictureFade(1, PICTURE_FADE_MS),
         presetData: null,
@@ -309,6 +318,9 @@ export default {
   watch: {
     preset(key: string | null) {
       void this.showPreset(key)
+    },
+    logo() {
+      void this.loadLogo()
     },
     'cover.key'() {
       void this.showCover(this.cover)
@@ -363,6 +375,7 @@ export default {
   beforeUnmount() {
     this.rememberSize()
     this.rt.coverLoad?.abort()
+    this.rt.logoLoad?.abort()
     this.rt.coverFade.dispose()
     this.rt.accentFade.dispose()
     this.rt.compile?.abort()
@@ -536,8 +549,26 @@ export default {
     /** The line being sung, or the title for a preset that letters it. */
     words(): LyricNow | null {
       const lyric = this.lyric?.() ?? null
-      if (lyric?.text || this.rt.lyricsAs !== 'lettering') return lyric
-      return this.songTitle?.() ?? lyric
+      if (this.rt.lyricsAs !== 'lettering') return lyric
+      return wordsToLetter(lyric, this.songTitle?.() ?? null, this.rt.logo)
+    },
+    /** Has the artist's logo ready for a preset that draws it. */
+    async loadLogo(): Promise<void> {
+      this.rt.logoLoad?.abort()
+      this.rt.logo = null
+      if (!this.logo || this.rt.lyricsAs !== 'lettering') return
+      const load = new AbortController()
+      this.rt.logoLoad = load
+      this.rt.logo = undefined
+      try {
+        const drawing = await loadLogo(this.logo, load.signal)
+        if (!load.signal.aborted) this.rt.logo = drawing
+      } catch (error) {
+        if (load.signal.aborted) return
+        // The title is lettered instead.
+        this.rt.logo = null
+        console.error('[milkdrop] Could not load the logo:', error)
+      }
     },
     async showPreset(key: string | null): Promise<void> {
       if (!key || key === this.rt.presetKey) return
@@ -589,6 +620,7 @@ export default {
         this.rt.presetData = preset
         this.rt.drawsLyrics = file.lyricsAs !== undefined || drawsLyrics(preset)
         this.rt.lyricsAs = file.lyricsAs
+        void this.loadLogo()
         this.rt.lyricPicture.clear()
         this.rt.watch.clear()
         this.rt.captions = file.captions

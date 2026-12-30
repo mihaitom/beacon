@@ -106,6 +106,19 @@ describe('milkdropTitle', () => {
     expect(title(1)).toBeNull()
   })
 
+  it('leaves the logo to an intro long enough to draw it in', () => {
+    const opens = () =>
+      milkdropTitle({
+        currentSong: named,
+        showLyrics: false,
+        localPosition: 1,
+        milkdropBeatsBetween: () => [],
+      })?.opens
+    expect(opens()).toBe(false)
+    useLyricsStore().lines = [{ time: 9, text: 'la' }]
+    expect(opens()).toBe(true)
+  })
+
   it('comes back throughout a song without lyrics to show', () => {
     useMilkdropStore().set({ lyrics: false })
     expect(title(46)).toBe('Cross Me')
@@ -113,5 +126,37 @@ describe('milkdropTitle', () => {
     useLyricsStore().synced = false
     expect(title(46)).toBe('Cross Me')
     expect(title(46, true)).toBeNull()
+  })
+
+  describe('at the end of the song', () => {
+    const long = { ...named, duration: 200 } as Song
+    const last = (localPosition: number) =>
+      milkdropTitle({
+        currentSong: long,
+        showLyrics: false,
+        localPosition,
+        milkdropBeatsBetween: () => [],
+      })
+
+    it('closes with title and artist, until the song is over', () => {
+      expect(last(186)).toBeNull()
+      expect(last(190)).toMatchObject({ text: 'Cross Me', by: 'Ed Sheeran', into: 3, ends: 10 })
+      expect(last(199.5)?.key).toBe(last(190)?.key)
+    })
+
+    it('waits for the singing to be over, and stays away where it goes on too long', () => {
+      useLyricsStore().lines = [{ time: 185, text: 'la' }]
+      expect(last(190)).toBeNull()
+      expect(last(192)?.into).toBe(1)
+      useLyricsStore().lines = [{ time: 190, text: 'la' }]
+      expect(last(199)).toBeNull()
+    })
+
+    it('leaves out the title shortly before, and closes no short song', () => {
+      useMilkdropStore().set({ lyrics: false })
+      expect(last(181)).toBeNull()
+      expect(last(136)?.ends).toBeUndefined()
+      expect(title(46)).toBe('Cross Me')
+    })
   })
 })

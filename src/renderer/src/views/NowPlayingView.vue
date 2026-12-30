@@ -231,6 +231,7 @@ export default {
       // Every background Fanart.tv has for the current artist, the shown
       // one among them - what the toolbar's cycle button steps through.
       artistBackgrounds: [] as string[],
+      artistLogo: null as string | null,
       // The artist background's own dominant colour, extracted for the
       // visualizer bars only - see visualizerColor.
       artistColor: null as string | null,
@@ -543,6 +544,9 @@ export default {
     milkdropBeatSongId(): string | null {
       if (!this.milkdropActive || this.playbackStore.radioStation) return null
       return this.currentSong?.id ?? null
+    },
+    milkdropLogo(): string | null {
+      return this.artistLogo
     },
     milkdropCoverArtId(): string | null {
       return this.currentSong?.coverArtId ?? null
@@ -1002,6 +1006,7 @@ export default {
         delete this.preloadedArt[artist]
         this.artistBackground = preloaded?.background ?? null
         this.artistBackgrounds = preloaded?.backgrounds ?? []
+        this.artistLogo = preloaded?.logo ?? null
         this.backgroundArtist = artist
         this.artistColor = null
         if (this.artistBackground) {
@@ -1019,6 +1024,7 @@ export default {
       if (!sameArtist) {
         this.artistBackground = null
         this.artistBackgrounds = []
+        this.artistLogo = null
         this.artistColor = null
         this.backgroundArtist = ''
       }
@@ -1030,6 +1036,7 @@ export default {
         console.error('[now-playing] Fanart.tv lookup failed:', error)
       }
       if (this.currentArtist !== artist) return
+      this.artistLogo = art?.logo ?? null
       // Preload before setting it: the backdrop crossfades to the artist
       // image, and that only reads as a fade if the image is already
       // paintable when the swap happens.
