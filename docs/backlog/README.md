@@ -26,7 +26,7 @@ on a device, what is decided and what is not.
 
 ## Playback
 
-- [Keep playing while the media server restarts: what is left](playback/keep-playing-while-the-media-server-restarts.md) - built for casts 2026-12-25; the app's own next song and a look at a real update are open
+- [Keep playing while the media server restarts: what is left](playback/keep-playing-while-the-media-server-restarts.md) - built for casts 2026-12-25; tried on a Sonos 2026-12-30; the app's own player and a real update are open
 
 ## Library
 

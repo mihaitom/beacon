@@ -1,7 +1,8 @@
 # Keep playing while the media server restarts: what is left
 
-**Status:** built 2026-12-25, tested against a local test server only. Never
-watched on a real speaker during a real update.
+**Status:** built 2026-12-25, tried on a Sonos on 2026-12-30 with Navidrome
+stopped for over two minutes: the song played on, the change to the next one
+went through and its waveform was there. Not seen yet: a real update.
 
 Built: a cast fetches its next song ahead as a whole file
 (`connect/core/song_ahead.py`), ffmpeg waits out a 502, 503 or 504 while a
@@ -23,8 +24,10 @@ an error.
 
 ## Still open
 
-- **The app's own player at a song change.** Without a cast nothing is fetched
-  ahead: a song that starts during the outage is skipped as unplayable.
+- **The app's own player.** Without a cast nothing is fetched ahead: a song that
+  starts during the outage is skipped as unplayable. With transitions on, the
+  next song is open early and does start, but breaks off once what was read of
+  it runs out, and the songs after it are skipped (seen 2026-12-30).
 - What the reverse proxy answers during an update. Traefik may drop the route
   with the container and answer 404, which is not retried: it is also the
   answer for a song that is gone.
