@@ -55,8 +55,11 @@ const soundsOther = `(` + heardAsOther + ` OR ` + hasRival + `)`
 
 const heardAsOther = `(c.verdict = 'other' AND NOT c.accepted AND NOT ` + settled + ` AND ` + judged + `)`
 
-// settled: somebody decided that the song s is the track its tags name.
-const settled = `(c.settled_track <> '' AND c.settled_track = lower(s.mbz_release_track_id))`
+// settled: somebody decided that the song s is what its tags name, and it is
+// still that.
+const settled = `(c.settled_as = ` + songNow + ` AND abs(c.settled_length - s.duration) < 1)`
+
+const songNow = `json_array(lower(s.mbz_release_track_id), lower(s.mbz_recording_id), s.title, s.artist)`
 
 // needsSomebody: of those, the ones there is something to decide about.
 const needsSomebody = `(` + heardAsOther + ` OR (` + hasRival + ` AND c.rival_asks))`
@@ -185,18 +188,13 @@ func (s *Store) KeepTagsHeard(ctx context.Context, songs []string) error {
 	return err
 }
 
-// SettleTracks keeps which track somebody decided songs are, "" for the one
-// their tags name now. It holds once the tags name that track, and until they
-// name another: it can be kept before they are written.
-func (s *Store) SettleTracks(ctx context.Context, tracks map[string]string) error {
-	list, err := json.Marshal(tracks)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.ExecContext(ctx, `UPDATE sound_check SET settled_track = lower(iif(n.track = '', n.now, n.track))
-		FROM (SELECT s.id, s.mbz_release_track_id AS now, t.value AS track
-			FROM json_each(?) t JOIN song s ON s.id = t.key) n
-		WHERE song_id = n.id`, string(list))
+// SettleTracks keeps that somebody decided songs are what their tags name now.
+// It is for tags that are written: those only asked for may be refused.
+func (s *Store) SettleTracks(ctx context.Context, songs []string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET settled_as = n.now, settled_length = n.duration
+		FROM (SELECT s.id, `+songNow+` AS now, s.duration FROM song s
+			WHERE s.mbz_release_track_id <> '' AND s.id IN (SELECT value FROM json_each(?))) n
+		WHERE song_id = n.id`, jsonList(songs))
 	return err
 }
 
@@ -358,9 +356,10 @@ func (s *Store) ChooseForSound(ctx context.Context, song, choice string) error {
 	return err
 }
 
-// AcceptSound says that the tags of songs are right, or takes that back.
+// AcceptSound says that the tags of songs are right, or takes that back, and
+// with it what was decided about them otherwise (SettleTracks).
 func (s *Store) AcceptSound(ctx context.Context, songs []string, accepted bool) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET accepted = ?
-		WHERE song_id IN (SELECT value FROM json_each(?))`, accepted, jsonList(songs))
+	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET accepted = ?1, settled_as = iif(?1, settled_as, '')
+		WHERE song_id IN (SELECT value FROM json_each(?2))`, accepted, jsonList(songs))
 	return err
 }

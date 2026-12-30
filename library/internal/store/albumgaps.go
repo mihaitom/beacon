@@ -25,9 +25,10 @@ const (
 const noNumbers = `lower(al.name) IN ('[standalone recordings]', '[non-album tracks]')`
 
 // oneTrack is the same for files that MusicBrainz has as one track of a
-// release: they rightly have one number. Whether one of them is too many, or is
-// another song, is for the search for duplicates and the sound check to say.
-const oneTrack = `iif(mbz_release_track_id != '', lower(mbz_release_track_id), id)`
+// release: they rightly have one number. With another title the id was copied
+// along. Whether one of them is too many, or another song, is for the search for
+// duplicates and the sound check to say.
+const oneTrack = `iif(mbz_release_track_id != '', lower(mbz_release_track_id || ' ' || title), id)`
 
 // AlbumGap is an album and what its tags lack, nothing for a tidy one.
 type AlbumGap struct {

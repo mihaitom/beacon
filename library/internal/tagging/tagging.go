@@ -131,13 +131,31 @@ type Guard func(func() error) error
 // Save starts writing a request and answers its change's id as soon as it
 // is accepted. ctx is the service's: the writing outlives the request.
 func (j *Job) Save(ctx, asked context.Context, guard Guard, req Request) (string, error) {
-	return j.start(ctx, asked, guard, store.TagChange{Kind: store.TagSave, Name: req.Name, Batch: req.Batch}, req.Confirm, req.Together,
-		manner{hardlinks: req.Hardlinks, later: req.Later, partly: req.Partly},
+	how := manner{hardlinks: req.Hardlinks, later: req.Later, partly: req.Partly}
+	if req.Decided {
+		for _, c := range req.Changes {
+			how.decided = append(how.decided, c.ID)
+		}
+	}
+	id, err := j.start(ctx, asked, guard, store.TagChange{Kind: store.TagSave, Name: req.Name, Batch: req.Batch}, req.Confirm, req.Together, how,
 		func() ([]step, []picture, error) {
 			steps, images, err := j.planSave(asked, req)
 			// Only an undo lists the files it leaves alone.
 			return slices.DeleteFunc(steps, func(s step) bool { return s.idle && s.refused == nil }), images, err
 		})
+	if errors.Is(err, ErrNothing) {
+		j.decided(ctx, how.decided) // the files say so already
+	}
+	return id, err
+}
+
+func (j *Job) decided(ctx context.Context, songs []string) {
+	if len(songs) == 0 {
+		return
+	}
+	if err := j.store.SettleTracks(context.WithoutCancel(ctx), songs); err != nil {
+		j.log.Warn("songs somebody chose may be asked about again", "err", err)
+	}
 }
 
 // The keys a failed change is recorded with.

@@ -3968,7 +3968,8 @@ export default {
           'Las carpetas y los archivos se llaman como las etiquetas. Por eso esto va al final.',
         running: 'Comparando los archivos con sus etiquetas',
         unavailable: 'No es posible',
-        stays: 'Un archivo no se puede renombrar | {n} archivos no se pueden renombrar',
+        lacking:
+          'A un archivo le falta para ello un valor en las etiquetas | A {n} archivos les falta para ello un valor en las etiquetas',
         doneStays:
           'Hecho, un archivo se queda donde está | Hecho, {n} archivos se quedan donde están',
         cannot: 'no se pueden renombrar',

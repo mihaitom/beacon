@@ -537,7 +537,8 @@ export default {
      * of another file it may be another version than it seems. */
     bestOnes(): { id: string; best: OneChoice }[] {
       return this.grouped.there.flatMap(({ id }) => {
-        if (this.choiceOf(id).kind !== 'there' || this.heard[id]?.rival) return []
+        const files = this.found[id]?.elsewhere?.files ?? []
+        if (this.choiceOf(id).kind !== 'there' || files.some(this.hasOthersTags)) return []
         const best = keepingBest(this.found[id]!)
         const kept = best && filesToKeep([best])[0]
         const can = kept && !(kept.tags && this.unwritable.includes(kept.file.id))
@@ -630,6 +631,9 @@ export default {
     if (this.onDeleted) emitter.off('songsDeleted', this.onDeleted)
   },
   methods: {
+    hasOthersTags({ id }: { id: string }): boolean {
+      return !!this.heard[id]?.rival || this.versions.includes(id)
+    },
     /** As a row shows it. */
     nameOf({ fields }: TagFile): string {
       return [valueText(fields.title), valueText(fields.artist)].join('\n').toLowerCase()

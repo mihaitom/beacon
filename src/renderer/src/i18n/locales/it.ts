@@ -3953,7 +3953,8 @@ export default {
         about: 'Cartelle e file prendono il nome dai tag. Per questo viene per ultimo.',
         running: 'Confronto dei file con i loro tag',
         unavailable: 'Non possibile',
-        stays: 'Un file non può essere rinominato | {n} file non possono essere rinominati',
+        lacking:
+          'A un file manca per questo un valore nei tag | A {n} file manca per questo un valore nei tag',
         doneStays: 'Fatto, un file resta dov’è | Fatto, {n} file restano dove sono',
         cannot: 'non si possono rinominare',
         why: 'Vedi perché',

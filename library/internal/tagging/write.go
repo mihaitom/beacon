@@ -17,7 +17,11 @@ import (
 )
 
 // manner is how a change is written: see Request.
-type manner struct{ hardlinks, later, partly bool }
+type manner struct {
+	hardlinks, later, partly bool
+	// decided are the songs of Request.Decided.
+	decided []string
+}
 
 // start plans under the guard, answers once the change is recorded, and
 // goes on writing with the guard held.
@@ -365,9 +369,17 @@ func (j *Job) commit(ctx context.Context, id string, steps []step, prepared []*t
 			failure = fmt.Errorf("%w: %w", errUnrecorded, err)
 		}
 	}
-	if err := j.readIn(ctx, again, touched, how.later); err != nil && failure == nil {
-		// Written as asked; the next scan reads what is missing here.
-		j.log.Warn("changed files not read into the library yet", "err", err)
+	if err := j.readIn(ctx, again, touched, how.later); err != nil {
+		if failure == nil {
+			// Written as asked; the next scan reads what is missing here.
+			j.log.Warn("changed files not read into the library yet", "err", err)
+		}
+	} else if len(how.decided) > 0 {
+		// Of one cut off, only what is written.
+		j.decided(ctx, slices.DeleteFunc(slices.Clone(how.decided), func(id string) bool {
+			at := slices.IndexFunc(steps, func(s step) bool { return s.song.ID == id })
+			return at >= 0 && !slices.ContainsFunc(again, func(s store.TagSong) bool { return s.ID == id })
+		}))
 	}
 	return written, failure
 }

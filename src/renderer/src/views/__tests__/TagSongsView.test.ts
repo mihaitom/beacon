@@ -658,6 +658,20 @@ describe('TagSongsView', () => {
       expect(row(1).props('choice')).toMatchObject({ kind: 'one', keep: 'x' })
     })
 
+    it('does not throw a file with the tags of another one away with the best of a song', async () => {
+      // Both are listed, and only one has the tags of another file.
+      found({ a: twice('a', [copy('b')], 'b'), b: twice('b', [copy('a')], 'b') })
+      await openAll(['a', 'b'])
+      wrapper.unmount()
+      vi.mocked(listOtherSongs).mockResolvedValue([
+        { id: 'a', rival: { id: 'z', path: 'F/z.mp3', sure: true, alike: false } },
+        { id: 'b' },
+      ] as OtherSong[])
+      await open('', true)
+      await group('there')
+      expect(wrapper.text()).not.toContain(t('tagging.single.keepBetter', { n: 1 }, 1))
+    })
+
     it('completes an album rather than calling the song one too many', async () => {
       const there = { songs: 3, of: 12, double: '' }
       const songs = [songOf([{ ...optionOf('r1'), there }])]

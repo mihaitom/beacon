@@ -3907,7 +3907,8 @@ export default {
         about: 'Folders and files are named after the tags. That is why this comes last.',
         running: 'Comparing files with their tags',
         unavailable: 'Not possible',
-        stays: 'One file cannot be renamed | {n} files cannot be renamed',
+        lacking:
+          'One file lacks a value in its tags for that | {n} files lack a value in their tags for that',
         doneStays: 'Done, one file stays where it is | Done, {n} files stay where they are',
         cannot: 'cannot be renamed',
         why: 'See why',

@@ -103,6 +103,9 @@ it('does not show all steps again while files are compared after a restart', () 
 it('calls files done once the rest cannot be renamed, but not where none were looked at', () => {
   expect(states(tidySteps({ names: { stays: 1 } })).names).toBe('done')
   expect(states(tidySteps({ names: { stays: 1, open: 1 } })).names).toBe('found')
+  // A value can be added, and old numbers say nothing of the end.
+  expect(states(tidySteps({ names: { stays: 2, lacking: 1 } })).names).toBe('unavailable')
+  expect(states(tidySteps({ names: { stays: 1, counting: true } })).names).toBe('running')
   const missed = [{ name: 'Away', failure: 'unreachable' }]
   expect(states(tidySteps({ names: { missed } })).names).toBe('unavailable')
   expect(settled(tidySteps({ names: { missed, stays: 1 } }))).toBe(true)

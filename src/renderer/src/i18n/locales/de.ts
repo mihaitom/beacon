@@ -3974,7 +3974,8 @@ export default {
         about: 'Ordner und Dateien heißen nach den Tags. Darum kommt das zuletzt.',
         running: 'Dateien werden mit den Tags verglichen',
         unavailable: 'Nicht möglich',
-        stays: 'Eine Datei kann nicht umbenannt werden | {n} Dateien können nicht umbenannt werden',
+        lacking:
+          'Einer Datei fehlt dafür ein Wert in den Tags | {n} Dateien fehlt dafür ein Wert in den Tags',
         doneStays:
           'Erledigt, eine Datei bleibt, wo sie ist | Erledigt, {n} Dateien bleiben, wo sie sind',
         cannot: 'lassen sich nicht umbenennen',

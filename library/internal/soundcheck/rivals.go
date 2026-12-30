@@ -263,8 +263,9 @@ func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFou
 		}
 		return !slices.ContainsFunc(song.Pairs, func(p store.RivalPair) bool {
 			its := off(byID[p.Other])
-			// Of one without a length nobody knows how badly it fits.
-			return byID[p.Other].Accepted || math.IsInf(its, 1) || its <= fits || its < off(song)+apart
+			// Of one without a length nobody knows how badly it fits. That
+			// somebody left the other one as it is makes this one no worse.
+			return math.IsInf(its, 1) || its <= fits || its < off(song)+apart
 		})
 	}
 	right := map[string]bool{}
@@ -290,9 +291,7 @@ func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFou
 				return cmp.Or(cmp.Compare(off(byID[a.Other]), off(byID[b.Other])), cmp.Compare(a.Other, b.Other))
 			})
 			found.Owner, found.Sure = owner.Other, owner.Differ()
-			// Not one as long as its track, only because somebody said so of the
-			// other: whoever leaves one as it is would be asked about the next.
-			found.Asks = off(song) > fits || off(byID[owner.Other]) <= fits
+			found.Asks = true
 		}
 		out = append(out, found)
 	}

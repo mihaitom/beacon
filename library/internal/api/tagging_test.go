@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -463,7 +464,8 @@ func TestATrackSomebodyChoseIsKept(t *testing.T) {
 	login := credentials(admin, adminPw)
 	song := e.presentSong()
 	kept := func() (track string) {
-		if err := e.store.DB().QueryRow(`SELECT settled_track FROM sound_check WHERE song_id = ?`, song).Scan(&track); err != nil {
+		if err := e.store.DB().QueryRow(`SELECT iif(settled_as = '', '', settled_as ->> 0 || ' ' || (settled_as ->> 2))
+			FROM sound_check WHERE song_id = ?`, song).Scan(&track); err != nil {
 			t.Fatal(err)
 		}
 		return track
@@ -486,7 +488,8 @@ func TestATrackSomebodyChoseIsKept(t *testing.T) {
 	if code, out := e.do("POST", "/tagging/save", login, strings.Replace(body, `{"changes"`, decided, 1)); code != http.StatusOK {
 		t.Fatalf("saving: %d %v", code, out)
 	}
-	if got := kept(); got != "abc" {
+	e.tagsSettled()
+	if got := kept(); got != "abc Two" {
 		t.Errorf("chosen: %q", got)
 	}
 	// The one its tags name already, which leaves nothing to write.
@@ -497,7 +500,18 @@ func TestATrackSomebodyChoseIsKept(t *testing.T) {
 	if _, out := e.do("POST", "/tagging/save", login, strings.Replace(e.tagBody("Two"), `{"changes"`, decided, 1)); out["error"] != KeyNothing {
 		t.Errorf("the same tags: %v", out)
 	}
-	if got := kept(); got != "def" {
+	if got := kept(); got != "def Two" {
 		t.Errorf("chosen again: %q", got)
+	}
+	// Refused, the file is what it was, and so is the question.
+	if _, err := e.store.DB().Exec(`UPDATE sound_check SET settled_as = ''`); err != nil {
+		t.Fatal(err)
+	}
+	stale := regexp.MustCompile(`"revision":"[^"]*"`).ReplaceAllString(e.tagBody("Three"), `"revision":"1-1"`)
+	if code, out := e.do("POST", "/tagging/save", login, strings.Replace(stale, `{"changes"`, decided, 1)); code != http.StatusConflict {
+		t.Errorf("changed since: %d %v", code, out)
+	}
+	if got := kept(); got != "" {
+		t.Errorf("chosen, but not written: %q", got)
 	}
 }

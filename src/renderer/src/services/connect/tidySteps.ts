@@ -59,6 +59,9 @@ export interface TidySteps {
     /** `stays` are files that have another place but cannot go there. */
     libraries: { id: number; name: string; files: number; stays: number; pattern: string }[]
     stays: number
+    /** Of `stays`, for want of a value in their tags; a library from before
+     * they were told apart does not say. */
+    lacking?: number
     /** Libraries that could not be looked at, with a refusal each. */
     missed: { name: string; failure: string }[]
   }

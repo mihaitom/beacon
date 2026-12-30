@@ -47,7 +47,7 @@
       :percent="search.total ? (search.done / search.total) * 100 : null"
     />
     <v-progress-linear
-      v-else-if="key === 'names' && !steps.names.known && !steps.names.failure"
+      v-else-if="key === 'names' && view.state === 'running'"
       indeterminate
       color="primary"
       rounded

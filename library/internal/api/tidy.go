@@ -106,6 +106,7 @@ type TidyNames struct {
 	Failure   string        `json:"failure"` // a tagging key
 	Libraries []TidyLibrary `json:"libraries"`
 	Stays     int           `json:"stays"`
+	Lacking   int           `json:"lacking"` // of Stays, for want of a value in their tags
 	Missed    []TidyMissed  `json:"missed"`
 }
 
@@ -351,6 +352,11 @@ func (s *Server) lookAtNames(ctx context.Context) (TidyNames, []string, error) {
 			continue
 		}
 		out.Stays += stays
+		for _, st := range plan.Stays {
+			if st.Reason == tagging.StaysMissing {
+				out.Lacking++
+			}
+		}
 		out.Libraries = append(out.Libraries, TidyLibrary{ID: lib.ID, Name: lib.Name, Files: len(songs), Stays: stays, Pattern: patternOf(lib)})
 		for _, m := range songs {
 			open = append(open, m.SongID)

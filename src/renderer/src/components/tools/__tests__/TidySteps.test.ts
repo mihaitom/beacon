@@ -601,6 +601,10 @@ it('says which files cannot be renamed, and leads to the reasons', async () => {
   await click(s('names.why'))
   emitter.off('renameFiles', renamed)
   expect(renamed).toHaveBeenCalledWith({ library: 1, name: 'Music', pattern: '{title}' })
+  wrapper.unmount()
+
+  await show(tidySteps({ tags: { open: 1 }, names: { stays: 2, lacking: 1 } }))
+  expect(wrapper.text()).toContain(s('names.lacking', 1))
 })
 
 it('counts the albums there is nothing more to find for beside those that need somebody', async () => {

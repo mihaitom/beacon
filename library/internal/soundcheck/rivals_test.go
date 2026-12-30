@@ -32,6 +32,8 @@ func TestWhoseTheTagsAreIsToldByTheLength(t *testing.T) {
 	}
 	accepted := group(differ, 100, 140)
 	accepted[1].Accepted = true
+	neither := group(differ, 120, 140)
+	neither[1].Accepted = true
 	both := group(differ, 100, 140)
 	both[0].Accepted, both[1].Accepted = true, true
 	for name, c := range map[string]struct {
@@ -44,7 +46,8 @@ func TestWhoseTheTagsAreIsToldByTheLength(t *testing.T) {
 		"hardly worse":             {group(differ, 102.8, 103.2), "0 1"},
 		"none fits":                {group(differ, 120, 140), "0 1"},
 		"nearly the same":          {group(alike, 100, 140), "1 of 0"},
-		"somebody said so":         {accepted, "0 sure of 1"},
+		"somebody said so":         {accepted, ""},
+		"said so, and none fits":   {neither, "0 sure of 1"},
 		"somebody said so of both": {both, ""},
 	} {
 		lengths := map[string]float64{}
@@ -204,11 +207,11 @@ func TestAFileWithTheTagsOfAnotherOneIsListed(t *testing.T) {
 		t.Errorf("accepted, and still %v", got)
 	}
 	e.job.findRivals(t.Context())
-	// Nor is anybody asked about the other one, which is as long as its track.
+	// The other one is as long as its track, and stays the right one.
 	if got := e.listed(); len(got) != 0 {
 		t.Errorf("asked about the next: %v", got)
 	}
-	if _, _, versions := e.sounds(); !slices.Equal(versions, []string{"Real"}) {
+	if _, _, versions := e.sounds(); len(versions) != 0 {
 		t.Errorf("another version: %v", versions)
 	}
 	left := func() (out []string) {
@@ -221,7 +224,7 @@ func TestAFileWithTheTagsOfAnotherOneIsListed(t *testing.T) {
 		}
 		return out
 	}
-	if n, _, _, _, err := e.store.TidySoundCount(t.Context(), 0); err != nil || n.Left != 1 || n.Open+n.Right+n.Fine != 0 {
+	if n, _, _, _, err := e.store.TidySoundCount(t.Context(), 0); err != nil || n.Left != 1 || n.Open != 0 || n.Right+n.Fine != 1 {
 		t.Errorf("counted %+v %v", n, err)
 	}
 	if got := left(); !slices.Equal(got, []string{"Mix"}) {
@@ -580,39 +583,69 @@ func (awayFor) Versions(context.Context, []importing.RivalSong) ([]string, error
 }
 
 func TestASongSomebodyChoseIsNotAskedAboutAgain(t *testing.T) {
-	for name, track := range map[string]string{
-		"with these tags":         "",
-		"before they are written": "TRACK",
-	} {
-		e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
-		// Mix is a rival, Far sounds like another song.
-		e.song("Far", store.SoundOther, "Far")
-		e.check(false)
-		e.exec(`UPDATE song SET mbz_release_track_id = 'track' WHERE id = 'Far'`)
-		e.job.findRivals(t.Context())
-		before, err := e.store.OtherSongs(t.Context(), 9)
-		if err != nil || len(before) != 2 {
-			t.Fatalf("%s: asked about %+v, %v", name, before, err)
+	e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
+	// Mix is a rival, Far sounds like another song.
+	e.song("Far", store.SoundOther, "Far")
+	e.check(false)
+	e.exec(`UPDATE song SET mbz_release_track_id = 'track' WHERE id = 'Far'`)
+	e.job.findRivals(t.Context())
+	asked := func() (ids []string) {
+		t.Helper()
+		songs, err := e.store.OtherSongs(t.Context(), 9)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if n, _, _ := e.sounds(); n.Open != 2 {
-			t.Fatalf("%s: counted %+v before", name, n)
+		for _, s := range songs {
+			ids = append(ids, s.ID)
 		}
-		if err := e.store.SettleTracks(t.Context(), map[string]string{"Mix": track, "Far": track}); err != nil {
+		slices.Sort(ids)
+		return ids
+	}
+	both := []string{"Far", "Mix"}
+	if got := asked(); !slices.Equal(got, both) {
+		t.Fatalf("asked about %v", got)
+	}
+	if n, _, _ := e.sounds(); n.Open != 2 {
+		t.Fatalf("counted %+v before", n)
+	}
+	settle := func() {
+		t.Helper()
+		if err := e.store.SettleTracks(t.Context(), both); err != nil {
 			t.Fatal(err)
 		}
 		e.job.settled = false
 		e.job.findRivals(t.Context())
-		if after, err := e.store.OtherSongs(t.Context(), 9); err != nil || len(after) != 0 {
-			t.Errorf("%s: asked again about %+v, %v", name, after, err)
+		if got := asked(); len(got) != 0 {
+			t.Errorf("asked again about %v", got)
 		}
-		n, versions, _ := e.sounds()
-		if n.Right != 2 || n.Left != 0 || versions != 0 {
-			t.Errorf("%s: counted %+v, %d versions", name, n, versions)
+	}
+	settle()
+	if n, versions, _ := e.sounds(); n.Right != 2 || n.Left != 0 || versions != 0 {
+		t.Errorf("counted %+v, %d versions", n, versions)
+	}
+	// As another song it is a new question: tagged so, taken back, or with
+	// another file in its place.
+	for _, change := range [][2]string{
+		{`mbz_release_track_id = 'other'`, `mbz_release_track_id = 'track'`},
+		{`title = title || '!'`, `title = rtrim(title, '!')`},
+		{`artist = artist || '!'`, `artist = rtrim(artist, '!')`},
+		{`duration = duration + 5`, `duration = duration - 5`},
+	} {
+		e.exec(`UPDATE song SET ` + change[0] + ` WHERE id = 'Far'`)
+		e.exec(`UPDATE sound_check SET title = s.title, artist = s.artist, duration = s.duration FROM song s WHERE s.id = song_id`)
+		if got := asked(); !slices.Equal(got, []string{"Far"}) {
+			t.Errorf("%s: asked about %v", change[0], got)
 		}
-		// Tagged as another track, or taken back, it is a new question.
-		e.exec(`UPDATE song SET mbz_release_track_id = 'other'`)
-		if again, err := e.store.OtherSongs(t.Context(), 9); err != nil || len(again) != 2 {
-			t.Errorf("%s: with other tags asked about %+v, %v", name, again, err)
+		e.exec(`UPDATE song SET ` + change[1] + ` WHERE id = 'Far'`)
+		e.exec(`UPDATE sound_check SET title = s.title, artist = s.artist, duration = s.duration FROM song s WHERE s.id = song_id`)
+	}
+	// Left as it is besides, and brought back.
+	for _, leave := range []bool{true, false} {
+		if err := e.store.AcceptSound(t.Context(), []string{"Far"}, leave); err != nil {
+			t.Fatal(err)
 		}
+	}
+	if got := asked(); !slices.Equal(got, []string{"Far"}) {
+		t.Errorf("brought back: asked about %v", got)
 	}
 }

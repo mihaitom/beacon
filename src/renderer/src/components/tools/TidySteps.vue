@@ -334,8 +334,10 @@ export default {
       else if (state === 'running') parts.push(this.$t(`tools.steps.${key}.running`))
       else if (state === 'stopped') parts.push(this.$t('tools.steps.stopped'))
       else if (state === 'unavailable') {
-        const { failure } = steps!.names
-        const some = stays ? this.count('names.stays', stays) : this.$t('tools.steps.names.missed')
+        const { failure, lacking } = steps!.names
+        const some = lacking
+          ? this.count('names.lacking', lacking)
+          : this.$t('tools.steps.names.missed')
         parts.push(failure ? this.$t('tools.steps.names.unavailable') : some)
       } else if (key === 'tags' && waitingMatches(this.bulk))
         parts.push(this.count('tags.waiting', waitingMatches(this.bulk)))

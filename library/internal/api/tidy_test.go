@@ -400,6 +400,17 @@ func TestFilesThatCannotBeRenamedAreNotPutRight(t *testing.T) {
 	if lib := names["libraries"].([]any)[0].(map[string]any); lib["stays"] != 1.0 {
 		t.Errorf("the library: %v", lib)
 	}
+	if names["lacking"] != 1.0 {
+		t.Errorf("a value to be added: %v", names)
+	}
+	// Nothing in the tags helps a file that is gone.
+	if err := os.Remove(filepath.Join(e.root, e.text(`SELECT path FROM song WHERE title = 'One'`))); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE song SET updated_at = updated_at + 1`)
+	if names = e.names(); names["stays"] != 2.0 || names["lacking"] != 1.0 {
+		t.Errorf("with one gone: %v", names)
+	}
 }
 
 func TestALibraryOutOfReachIsNotPutRightAndLookedAtAgain(t *testing.T) {
@@ -665,9 +676,13 @@ func TestAllArtistsAreLeftAtOnce(t *testing.T) {
 
 func TestOnlyNumbersSomebodyCanPutRightAreMissed(t *testing.T) {
 	e := newEnv(t)
-	twins := func(album, one, two string) {
+	twins := func(album, one, two string, titles ...string) {
 		for i, track := range []string{one, two} {
-			tags := tidySong(album, album+strconv.Itoa(i), "Björk", "1")
+			title := album
+			if len(titles) > 0 {
+				title = titles[i]
+			}
+			tags := tidySong(album, title, "Björk", "1")
 			if track != "" {
 				tags["MUSICBRAINZ_RELEASETRACKID"] = []string{track}
 			}
@@ -676,6 +691,8 @@ func TestOnlyNumbersSomebodyCanPutRightAreMissed(t *testing.T) {
 	}
 	const a, b = "f467181e-d5e0-4285-b47e-e853dcc89ee7", "a467181e-d5e0-4285-b47e-e853dcc89ee7"
 	twins("One track", a, a)
+	twins("Spelled otherwise", a, a, "The song", "The Song")
+	twins("Copied id", a, a, "One song", "Another")
 	twins("Two tracks", a, b)
 	twins("Unknown", "", "")
 	single := tidySong("[standalone recordings]", "Single", "Björk", "1")
@@ -689,7 +706,7 @@ func TestOnlyNumbersSomebodyCanPutRightAreMissed(t *testing.T) {
 	_, out := e.do("GET", "/tagging/albums", as, "")
 	got := gapsOf(out)
 	delete(got, "A") // the env's own
-	if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, []string{"Two tracks", "Unknown", "Unnumbered"}) {
+	if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, []string{"Copied id", "Two tracks", "Unknown", "Unnumbered"}) {
 		t.Errorf("without a number of their own: %v", names)
 	}
 }

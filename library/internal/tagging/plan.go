@@ -54,6 +54,8 @@ type Request struct {
 	// without it: for many in a row, as each takes a second or so in a
 	// library of 36,000 songs, more than writing a file does.
 	Later bool
+	// Decided: somebody chose which song each is (store.SettleTracks).
+	Decided bool
 	// Batch is the run of many albums the saving belongs to, if any.
 	Batch string
 }

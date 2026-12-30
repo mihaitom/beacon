@@ -3984,7 +3984,8 @@ export default {
           'Les dossiers et fichiers portent le nom des tags. C’est pourquoi cette étape vient en dernier.',
         running: 'Comparaison des fichiers avec leurs tags',
         unavailable: 'Impossible',
-        stays: 'Un fichier ne peut pas être renommé | {n} fichiers ne peuvent pas être renommés',
+        lacking:
+          'Il manque pour cela une valeur dans les tags d’un fichier | Il manque pour cela une valeur dans les tags de {n} fichiers',
         doneStays:
           'Terminé, un fichier reste où il est | Terminé, {n} fichiers restent où ils sont',
         cannot: 'ne peuvent pas être renommés',

@@ -719,11 +719,12 @@ be renamed, as another one had their place, and that were no duplicates either.
   keeps them from being taken for the recording they name still holds.
 - That is looked up again after a day, or once AcoustID was asked anew. A new
   pair is listed until MusicBrainz has answered.
-- A track somebody chose under "recognise songs" is kept (`settled_track`,
-  2026-12-30): while the tags name it, the file is not asked about again, neither
-  for another file with these tags nor for its sound. The other file still can
-  be, but not one as long as its track, only because of what was said of the
-  first.
+- A track somebody chose under "recognise songs" is kept (`settled_as`,
+  2026-12-30) once its tags are written: while they name that track, title and
+  artist and the file is as long, it is not asked about again, neither for
+  another file with these tags nor for its sound. The other file still can be.
+- A file as long as its track has its own tags, whatever was said of the other
+  one: leaving that as it is makes this one no worse.
 - What cannot be read is tried again after an hour and holds up no other pair.
 - The other file never counts as "already there", as it would be suggested for
   the trash.

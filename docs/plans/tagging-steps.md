@@ -91,10 +91,11 @@ somebody has a new album and wants it in, or one album put right.
   shows up with the next search.
 - **Put right** needs proof: a file counts once its name fits. One that cannot
   be renamed (a value missing, the name taken) is named as such, but the step
-  counts as done: there is nothing to do about it. A library out of reach does
-  not, and is looked at again after a minute.
+  counts as done, unless a value is missing: that can be added to the tags. A
+  library out of reach does not either, and is looked at again after a minute.
 - **A number is missed** only where somebody can put it right (2026-12-30): two
-  files MusicBrainz has as one track of a release rightly share theirs, and what
+  files MusicBrainz has as one track of a release, by the same title, rightly
+  share theirs, and what
   Picard files under "[standalone recordings]" has none. In a real library that
   left 9 albums of 235; whether a file is too many is for the other steps.
 - **Heard** is a song only as long as the verdict is about its tags as they are:

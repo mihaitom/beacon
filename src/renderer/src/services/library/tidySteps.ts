@@ -61,15 +61,17 @@ function stateOf(key: TidyStepKey, steps: TidySteps, work: TidyWork): TidyState 
       if (steps.names.failure) return 'unavailable'
       if (!steps.names.known) return 'running'
       if (open) return 'found'
-      // Those that stay cannot be renamed: nothing anybody could do here.
-      return steps.names.missed.length ? 'unavailable' : 'done'
+      if (steps.names.counting) return 'running'
+      // A value can be added to the tags. For the others that stay there is
+      // nothing to do here.
+      return steps.names.missed.length || steps.names.lacking ? 'unavailable' : 'done'
   }
 }
 
 /** Whether all there is to do in a step came with new music. */
 function onlyFresh(key: TidyStepKey, state: TidyState, steps: TidySteps): boolean {
   // Files are compared anew after every restart: no reason to show the steps.
-  if (key === 'names' && !steps.names.known) return steps.through > 0
+  if (key === 'names' && state === 'running') return steps.through > 0
   if (state === 'running' || state === 'stopped') return false
   const { open, fresh } = steps[key]
   const waiting = key === 'sound' ? open + steps.sound.unheard : open
