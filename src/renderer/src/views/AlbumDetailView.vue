@@ -23,16 +23,8 @@
       >
         <!-- As on the artist page: only with more than one background to
          - step through. -->
-        <template v-if="canCycleBackground || taggable" #controls>
+        <template v-if="canCycleBackground" #controls>
           <v-btn
-            v-if="taggable"
-            icon="mdi-tag-edit-outline"
-            variant="text"
-            :title="$t('tagging.menu')"
-            @click="editTags"
-          />
-          <v-btn
-            v-if="canCycleBackground"
             icon="mdi-wallpaper"
             variant="text"
             :title="$t('nowPlaying.nextBackground')"
@@ -93,6 +85,16 @@
               @take-in="download"
               @save="saveFiles"
             />
+            <v-btn
+              v-if="taggable"
+              variant="tonal"
+              rounded="pill"
+              size="large"
+              prepend-icon="mdi-tag-edit-outline"
+              @click="editTags"
+            >
+              {{ $t('tagging.menu') }}
+            </v-btn>
           </div>
         </template>
       </detail-hero>
@@ -503,6 +505,7 @@ export default {
 
 .album-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }

@@ -91,7 +91,7 @@ function makeRouter(): Router {
   })
 }
 
-async function mountAlbum(album: Album | null) {
+async function mountAlbum(album: Album | null, hero: boolean | object = true) {
   const store = useLibraryStore()
   store.fetchAlbum = vi.fn().mockResolvedValue(album)
   vi.spyOn(store, 'client').mockReturnValue({
@@ -105,7 +105,7 @@ async function mountAlbum(album: Album | null) {
   const wrapper = mount(AlbumDetailView, {
     global: {
       plugins: [vuetify, i18n, router],
-      stubs: { DetailHero: true, SongTable: true, PageLoader: true },
+      stubs: { DetailHero: hero, SongTable: true, PageLoader: true },
       mocks: { $emitter: toasts },
     },
   })
@@ -480,6 +480,35 @@ describe('downloading the album from a linked server', () => {
   it("is not offered for the library's own", async () => {
     const { vm } = await mountAlbum(makeAlbum({ id: 'al1' }))
     expect(vm.takeInFrom).toBe('')
+  })
+})
+
+describe("editing the album's tags", () => {
+  const actionsOnly = { template: '<div><slot name="actions" /></div>' }
+  const editButton = async () => {
+    const mounted = await mountAlbum(makeAlbum(), actionsOnly)
+    const label = i18n.global.t('tagging.menu')
+    return {
+      ...mounted,
+      button: mounted.wrapper.findAll('button').find((button) => button.text() === label),
+    }
+  }
+
+  it("is among the album's actions for an administrator of the own library", async () => {
+    useAuthStore().$patch({
+      isAdmin: true,
+      health: { session_server_software: 'beacon', session_library_beside: true } as never,
+    })
+    const { button, router } = await editButton()
+    const push = vi.spyOn(router, 'push').mockResolvedValue(undefined)
+
+    await button!.trigger('click')
+
+    expect(push).toHaveBeenCalledWith({ name: 'tag-album', params: { id: 'al1' } })
+  })
+
+  it('is not offered to anybody else', async () => {
+    expect((await editButton()).button).toBeUndefined()
   })
 })
 

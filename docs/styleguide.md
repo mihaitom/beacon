@@ -616,8 +616,10 @@ sits the release type ("Single", "Album · Compilation") rather than a plain
 "Album"; under the meta line, label, edition and reissue year as small
 tonal chips, then the album's Wikipedia paragraph (three lines before "Show
 more"), then Play, Shuffle and Preview (`PreviewButton.vue`, tonal like
-Shuffle; a playlist page has Play and Preview), and last "Missing songs",
-tonal too. The header's height is a minimum, so an
+Shuffle; a playlist page has Play and Preview), then "Missing songs",
+the download and last "Edit tags", tonal too; on a narrow window they wrap.
+What works on the album is a pill down here; the controls at the top right
+are for the favourite, the rating and the background. The header's height is a minimum, so an
 expanded paragraph grows it rather than spilling out.
 
 The missing songs it shows (`MissingSongRow.vue`) sit in the track list at
