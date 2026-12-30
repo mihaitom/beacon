@@ -218,6 +218,20 @@ beforeEach(() => {
 afterEach(() => wrapper.unmount())
 
 describe('TagSongsView', () => {
+  it('tells files of the same name apart by their own', async () => {
+    const twin = { title: ['Westerland'], artist: ['Die Ärzte'] }
+    vi.mocked(readTags).mockResolvedValue([
+      { ...fileOf('a'), fields: twin, duration: 595 },
+      { ...fileOf('b'), fields: twin, duration: 288 },
+      fileOf('c'),
+    ])
+    found({})
+    await open()
+    expect(row(0).text()).toContain('9:55 · a.mp3')
+    expect(row(1).text()).toContain('4:48 · b.mp3')
+    expect(row(2).text()).not.toContain('3:20')
+  })
+
   it('suggests what there is no doubt about, and leaves the rest alone', async () => {
     await open()
     expect(row(0).text()).toContain('Album r1')

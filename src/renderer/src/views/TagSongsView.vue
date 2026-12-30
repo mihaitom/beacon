@@ -125,6 +125,7 @@
               :file="file"
               :choice="choiceOf(file.id)"
               :current="file === current"
+              :twin="names.get(nameOf(file))! > 1"
               :locked="!isWritable(file, hardlinks)"
               :written="written.includes(file.id)"
               :failed="file.id in failed"
@@ -517,6 +518,15 @@ export default {
       const holds = (key: Group) => this.grouped[key].some(({ id }) => id === this.shownId)
       return GROUPS.find(holds) ?? GROUPS.find((key) => this.grouped[key].length) ?? 'clear'
     },
+    /** How many files of the list go by each name. */
+    names(): Map<string, number> {
+      const names = new Map<string, number>()
+      for (const file of this.listed) {
+        const name = this.nameOf(file)
+        names.set(name, (names.get(name) ?? 0) + 1)
+      }
+      return names
+    },
     listed(): TagFile[] {
       return this.shownGroup ? this.grouped[this.shownGroup] : this.files
     },
@@ -617,6 +627,10 @@ export default {
     if (this.onDeleted) emitter.off('songsDeleted', this.onDeleted)
   },
   methods: {
+    /** As a row shows it. */
+    nameOf({ fields }: TagFile): string {
+      return [valueText(fields.title), valueText(fields.artist)].join('\n').toLowerCase()
+    },
     isWritable,
     choiceOf(id: string): SongChoice {
       const { [id]: chosen } = this.choices

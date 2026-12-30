@@ -22,6 +22,7 @@
         @keydown.space="hear"
       >
         <name-and-artist :name="name" :artist="artist" />
+        <span v-if="which" class="text-body-small list-row__line">{{ which }}</span>
         <span v-if="line" class="text-body-small text-medium-emphasis list-row__line">
           {{ line }}
         </span>
@@ -77,6 +78,8 @@ export default {
     name: { type: String, required: true },
     artist: { type: String, default: '' },
     line: { type: String, default: '' },
+    /** Tells it from another entry of the same name. */
+    which: { type: String, default: '' },
     /** What sets it apart from the others in its list. */
     state: { type: String, default: '' },
     /** The state is what somebody decided. */

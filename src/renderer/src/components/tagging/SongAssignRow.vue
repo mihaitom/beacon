@@ -2,6 +2,7 @@
   <list-row
     :name="title"
     :artist="valueText(file.fields.artist)"
+    :which="twin ? about : ''"
     :line="becomes"
     :state="state?.text"
     :chosen="state?.chosen"
@@ -22,6 +23,7 @@ import type { SongOption, TagFile } from '@/services/connect/tagging'
 import ListRow from '@/components/tools/ListRow.vue'
 import { songsToHear } from '@/services/library/listening'
 import { isOpen, withRightTags, type SongChoice } from '@/services/library/songAssigning'
+import { formatDuration } from '@/services/library/songFormat'
 import { fileName, valueText } from '@/services/library/tagEditing'
 import ReleaseThumb from './ReleaseThumb.vue'
 
@@ -43,6 +45,9 @@ export default {
     choice: { type: Object as PropType<SongChoice>, required: true },
     /** It is the one shown beside the list. */
     current: { type: Boolean, default: false },
+    /** Another file of the list has the same title and artist: without its
+     * own name and length it looks like the same question twice. */
+    twin: { type: Boolean, default: false },
     locked: { type: Boolean, default: false },
     written: { type: Boolean, default: false },
     failed: { type: Boolean, default: false },
@@ -52,6 +57,10 @@ export default {
   computed: {
     title(): string {
       return valueText(this.file.fields.title) || fileName(this.file.path)
+    },
+    about(): string {
+      const { duration, path } = this.file
+      return [formatDuration(duration || null), fileName(path)].filter(Boolean).join(' · ')
     },
     option(): SongOption | undefined {
       const { choice } = this
