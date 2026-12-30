@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Import new albums into Beacon's own library.** Beacon tags and names what arrives in a folder mounted at `/import`, and adds it once you confirm
   - Better files can replace the ones you have, and favourites, playlists and plays stay
 - See what your library is working on from an icon in the top bar, and pause or stop it there (administrators only)
-- Music on your speakers keeps playing while your media server restarts
+- Music on your speakers keeps playing while your media server restarts. That includes a Beacon server the desktop app plays from, but not music cast in the browser from that server itself
 - With Crossfade on, songs you change yourself can fade in or be mixed in on the beat too, also in the middle of a song. You choose which under Settings > Playback. A countdown on the artwork shows when the new song is due, and a click on it starts the song at once, on the phone and in the Remote Control too
 - The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
 - Milkdrop can show the lyrics inside the picture, in every visual; the lyrics button switches between off, in the picture and beside it
