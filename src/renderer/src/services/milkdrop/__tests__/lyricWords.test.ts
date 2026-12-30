@@ -1,6 +1,6 @@
 // The guess at when each word of a line is sung.
 import { describe, expect, it } from 'vitest'
-import { wordTimes, wordsOf } from '../lyricWords'
+import { wordTimes, wordsOf, writtenBy } from '../lyricWords'
 
 const LINE = 'Just know if you cross her, then you cross me'.split(' ')
 
@@ -15,7 +15,7 @@ describe('wordsOf', () => {
 
 describe('wordTimes', () => {
   it('has every word written, in order, before the next line comes', () => {
-    for (const after of [0.4, 1.5, 4]) {
+    for (const after of [0.4, 0.8, 1, 1.5, 2, 4]) {
       const beats = Array.from({ length: 10 }, (_, i) => i * 0.47)
       for (const grid of [[], beats]) {
         const times = wordTimes(LINE, after, grid)
@@ -23,7 +23,8 @@ describe('wordTimes', () => {
         for (let i = 1; i < times.length; i++) {
           expect(times[i]!.start).toBeGreaterThan(times[i - 1]!.start)
         }
-        expect(times.at(-1)!.start).toBeLessThan(after)
+        const { start, takes } = times.at(-1)!
+        expect(start + takes).toBeLessThanOrEqual(writtenBy(after) + 1e-6)
       }
     }
   })

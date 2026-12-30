@@ -6,7 +6,7 @@ import '@fontsource/nothing-you-could-do/latin-400.css'
 import { drawingFor, type Strokes } from './lyricDrawings'
 import { appFace } from './lyricLayer'
 import type { LineLook } from './lyricLooks'
-import { lettersOnly, wordTimes, wordsOf } from './lyricWords'
+import { lettersOnly, wordTimes, wordsOf, writtenBy } from './lyricWords'
 
 /** A line of lyrics lettered by hand, for a preset that writes it word by
  * word (Ink & Paper, see lyricPicture.ts): every word in a pen, a size and
@@ -518,6 +518,16 @@ export function titleWords(title: string, artist: string, random?: () => number)
   return [...named, ...by]
 }
 
+// Quicker than this, what is added to a word only flickers up.
+const LEAST_SECONDS = 0.15
+
+/** `mark` hurried up, and begun sooner if need be, to be done by `end`. */
+function inTime(mark: Mark, end: number): Mark {
+  if (mark.start + mark.takes <= end) return mark
+  const takes = Math.min(mark.takes, Math.max(end - mark.start, LEAST_SECONDS))
+  return { ...mark, start: Math.max(0, end - takes), takes }
+}
+
 export function marksOf(
   context: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
   { text, after = 6, beats, title, by, look }: Line,
@@ -568,7 +578,7 @@ export function marksOf(
     const others = placed.filter((other) => other !== word)
     marks.push(burstMark(burstRound(word, others, random), word.size, start + LAND_SECONDS / 2))
   }
-  return marks.sort((a, b) => a.start - b.start)
+  return marks.map((mark) => inTime(mark, writtenBy(after))).sort((a, b) => a.start - b.start)
 }
 
 /** A line being lettered. A whole one takes several frames' time, so it is

@@ -48,6 +48,13 @@ const PAUSE = 0.7
 const TO_BEAT = 0.11
 const LEAST_APART = 0.07
 
+// What is written stands for a moment before the next sheet comes, or the last
+// word of a fast line would never be seen whole.
+const STANDS_SECONDS = 0.25
+
+/** When all of a line has to be on the paper, `after` seconds before the next. */
+export const writtenBy = (after: number) => after - Math.min(STANDS_SECONDS, after / 4)
+
 /** `after`: seconds until the next line. `beats`: when they fall in this
  * one, in seconds from its start. */
 export function wordTimes(words: string[], after: number, beats: number[] = []): WordTime[] {
@@ -73,9 +80,13 @@ export function wordTimes(words: string[], after: number, beats: number[] = []):
     starts.push(i > 0 ? Math.max(start, starts[i - 1]! + apart) : 0)
     sung += load
   }
-  return starts.map((start, i) => {
+  const times = starts.map((start, i) => {
     const until = starts[i + 1] ?? start + loads[i]! * pace
     const natural = 0.1 + 0.035 * words[i]!.length
     return { start, takes: Math.max(0.05, Math.min(natural, (until - start) * 0.95)) }
   })
+  // The beats can have moved the last words past the end of a fast line.
+  const last = times.at(-1)
+  const faster = last ? Math.min(1, writtenBy(after) / (last.start + last.takes)) : 1
+  return times.map(({ start, takes }) => ({ start: start * faster, takes: takes * faster }))
 }

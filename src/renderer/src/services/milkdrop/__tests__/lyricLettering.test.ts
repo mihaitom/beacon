@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { drawingFor, songDrawings } from '../lyricDrawings'
 import { Kind, roomBeside, weighed, place, burstRound, marksOf } from '../lyricLettering'
+import { writtenBy } from '../lyricWords'
 
 describe('drawingFor', () => {
   it('knows a word in any of the languages, however it is written', () => {
@@ -128,6 +129,19 @@ describe('marksOf', () => {
     expect(marks).toHaveLength(4)
     expect(marks.indexOf(Kind.Coloured)).toBe(1)
     expect(marks.lastIndexOf(Kind.Coloured)).toBe(1)
+  })
+
+  // The rolls for an underline, and for a burst.
+  it.each([0.1, 0.4])('is done with everything before the next line comes (%s)', (roll) => {
+    for (const after of [0.8, 1.2, 2]) {
+      const line = { text: 'nobody ever told me about EVERYWHERE', after }
+      const marks = marksOf(context, line, sheet, () => roll)
+      expect(marks.length).toBeGreaterThan(6)
+      for (const { start, takes } of marks) {
+        expect(start).toBeGreaterThanOrEqual(0)
+        expect(start + takes).toBeLessThanOrEqual(writtenBy(after) + 1e-6)
+      }
+    }
   })
 })
 

@@ -87,14 +87,16 @@ _LULL_FADE_BEATS = 4
 _SWELL_FROM = 0.3
 _SWELL_DECAY_SECONDS = 0.5
 
-# The drums coming in: after this long without a strong one, at least
-# _ENTRY_HITS full hits within _ENTRY_SECONDS. Strengths are against the
-# song's hardest hits. Rare on purpose, but 20 s missed most breakdowns: of 34
-# dance songs 5 had an entry at 20 s, 13 at 12 s and 15 at 10 s, of 34 taken at
-# random 4, 7 and 8.
+# The drums coming in: after this long without a strong hit, at least
+# _ENTRY_HITS of them within _ENTRY_SECONDS, _ENTRY_FULL_HITS of those full
+# ones. Strengths are against the song's hardest hits. Not only a fill: a beat
+# that simply sets in again starts with a kick that is none of the hardest. Of
+# 35 dance songs 20 have an entry, of 36 taken at random 13, mostly one or two.
+# At 20 s and full hits only it was 5 and 4, which missed most breakdowns.
 _ENTRY_HUSH_SECONDS = 12.0
 _ENTRY_SECONDS = 2.4
 _ENTRY_HITS = 4
+_ENTRY_FULL_HITS = 2
 _ENTRY_FULL = 0.9
 _ENTRY_STRONG = 0.6
 # Hits closer together count as one: whoever flashes on them must stay below
@@ -257,8 +259,8 @@ def swell_curve(full: np.ndarray, lull: np.ndarray) -> np.ndarray:
 
 def drum_entries(punch: np.ndarray) -> tuple[tuple[float, ...], ...]:
     """Where the drums break into a song that had none for a while, as the
-    times of their first hits. Those are played as a fill, so they are taken
-    as heard and not from the beat grid. Always an even number of them: what
+    times of their first hits. Those are often played as a fill, so they are
+    taken as heard and not from the beat grid. Always an even number of them: what
     turns over on each is back as it was after the last."""
     hardest = float(np.percentile(punch, 99.5)) if len(punch) else 0.0
     if hardest <= 0:
@@ -272,16 +274,17 @@ def drum_entries(punch: np.ndarray) -> tuple[tuple[float, ...], ...]:
     entries = []
     before = 0.0
     for n, (start, strength) in enumerate(hits):
-        if start - before >= _ENTRY_HUSH_SECONDS and strength >= _ENTRY_FULL:
-            entry = [start]
+        if start - before >= _ENTRY_HUSH_SECONDS:
+            entry = [(start, strength)]
             for t, s in hits[n + 1 :]:
                 if t > start + _ENTRY_SECONDS:
                     break
-                if s >= _ENTRY_FULL and t - entry[-1] >= _ENTRY_GAP_SECONDS:
-                    entry.append(t)
+                if t - entry[-1][0] >= _ENTRY_GAP_SECONDS:
+                    entry.append((t, s))
             entry = entry[: len(entry) // 2 * 2]
-            if len(entry) >= _ENTRY_HITS:
-                entries.append(tuple(float(t) for t in entry))
+            full = sum(s >= _ENTRY_FULL for _, s in entry)
+            if len(entry) >= _ENTRY_HITS and full >= _ENTRY_FULL_HITS:
+                entries.append(tuple(float(t) for t, _ in entry))
         before = start
     return tuple(entries)
 
