@@ -638,6 +638,26 @@ describe('TagSongsView', () => {
       expect(chooseForSound).toHaveBeenCalledTimes(2)
     })
 
+    it('has a file with the tags of another one among those there twice, one by one', async () => {
+      found({ a: twice('a'), b: twice('b'), c: doubtful })
+      await openAll(['a', 'b', 'c'])
+      wrapper.unmount()
+      const rival = { id: 'z', path: 'F/z.mp3', sure: true, alike: false }
+      vi.mocked(listOtherSongs).mockResolvedValue([
+        { id: 'a', rival },
+        { id: 'b' },
+        { id: 'c', rival },
+      ] as OtherSong[])
+      await open('', true)
+      await group('rival')
+      expect(rows()).toEqual(['c'])
+      await group('there')
+      expect(rows()).toEqual(['a', 'b'])
+      await click(t('tagging.single.keepBetter', { n: 1 }, 1))
+      expect(row(0).props('choice').kind).toBe('there')
+      expect(row(1).props('choice')).toMatchObject({ kind: 'one', keep: 'x' })
+    })
+
     it('completes an album rather than calling the song one too many', async () => {
       const there = { songs: 3, of: 12, double: '' }
       const songs = [songOf([{ ...optionOf('r1'), there }])]

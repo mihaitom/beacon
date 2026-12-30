@@ -483,11 +483,13 @@ export default {
         none: [],
       }
       for (const file of this.files) {
-        if (this.heard[file.id]?.rival) {
+        const { kind } = suggestionFor(this.found[file.id])
+        // One that is there under its right tags too is a file too many,
+        // whoever else has the tags it has now.
+        if (this.heard[file.id]?.rival && kind !== 'there') {
           groups.rival.push(file)
           continue
         }
-        const { kind } = suggestionFor(this.found[file.id])
         // Among all, one nobody knows is still to be decided (choiceOf).
         const rest = kind === 'keep' && !this.all ? 'none' : 'open'
         groups[kind === 'song' ? 'clear' : kind === 'there' ? 'there' : rest].push(file)
@@ -531,10 +533,11 @@ export default {
       return this.shownGroup ? this.grouped[this.shownGroup] : this.files
     },
     /** The best file for each song there more than once of which nobody has
-     * said which one stays, and of which nobody has to look. */
+     * said which one stays, and of which nobody has to look: with the tags
+     * of another file it may be another version than it seems. */
     bestOnes(): { id: string; best: OneChoice }[] {
       return this.grouped.there.flatMap(({ id }) => {
-        if (this.choiceOf(id).kind !== 'there') return []
+        if (this.choiceOf(id).kind !== 'there' || this.heard[id]?.rival) return []
         const best = keepingBest(this.found[id]!)
         const kept = best && filesToKeep([best])[0]
         const can = kept && !(kept.tags && this.unwritable.includes(kept.file.id))
