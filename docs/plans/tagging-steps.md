@@ -52,7 +52,9 @@ are examples.
   way (a live version, a song without a year), and without this a step would
   never be done. What was left is listed in its step and can be brought back.
   Kept in the library, for all administrators, and asked about again only when
-  the file's tags change.
+  the file's tags change. **"Leave all as is"** does so with everything a step
+  has found, after a question: for who wants a step ticked off without going
+  through what is left.
 - **Buttons say what they do**, with the value or the number: "Set the genre to
   Trance", "Look at 38 new names", not "Fix" or "Continue". Where the answer is
   clear it is right on the finding; everything else leads to its page.
@@ -88,8 +90,13 @@ somebody has a new album and wants it in, or one album put right.
   (`sound_check`, `duplicate_apart`), so a group of duplicates brought back only
   shows up with the next search.
 - **Put right** needs proof: a file counts once its name fits. One that cannot
-  be renamed (a value missing, the name taken) is named as such, and so is a
-  library out of reach, which is looked at again after a minute.
+  be renamed (a value missing, the name taken) is named as such, but the step
+  counts as done: there is nothing to do about it. A library out of reach does
+  not, and is looked at again after a minute.
+- **A number is missed** only where somebody can put it right (2026-12-30): two
+  files MusicBrainz has as one track of a release rightly share theirs, and what
+  Picard files under "[standalone recordings]" has none. In a real library that
+  left 9 albums of 235; whether a file is too many is for the other steps.
 - **Heard** is a song only as long as the verdict is about its tags as they are:
   tagged anew it has to be listened to again.
 - **Left for tags** holds until the album lacks something other than then.

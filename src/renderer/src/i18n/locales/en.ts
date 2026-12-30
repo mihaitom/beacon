@@ -3837,6 +3837,10 @@ export default {
       fine: 'already fine',
       nothingMore: 'nothing more to find',
       needsYou: 'needs you | need you',
+      leaveAll: 'Leave all as is',
+      leaveAllTitle: 'Leave one finding as it is? | Leave {n} findings as they are?',
+      leaveAllText:
+        'Your files stay unchanged, and the step counts as done. What you left is listed in the step, where you can bring each finding back.',
       leave: 'Leave as is',
       left: '{n} left as is',
       back: 'Bring back',
@@ -3904,6 +3908,7 @@ export default {
         running: 'Comparing files with their tags',
         unavailable: 'Not possible',
         stays: 'One file cannot be renamed | {n} files cannot be renamed',
+        doneStays: 'Done, one file stays where it is | Done, {n} files stay where they are',
         cannot: 'cannot be renamed',
         why: 'See why',
         missed: 'Not all libraries checked',

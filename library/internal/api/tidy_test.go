@@ -3,9 +3,12 @@ package api
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -638,5 +641,96 @@ func TestNamesAreCountedAfterARunNotDuringIt(t *testing.T) {
 	e.names()
 	if counted() == before {
 		t.Error("not counted after")
+	}
+}
+
+func TestAllArtistsAreLeftAtOnce(t *testing.T) {
+	e := newEnv(t)
+	e.editionOf("Demo", "a", "rel-1", "One")
+	e.editionOf("Demo", "b", "rel-2", "Two")
+	e.rescan()
+	if n := numbers(e.counted(), "artists"); n[2] != 1 {
+		t.Fatalf("before: %v", n)
+	}
+	if n := numbers(e.steps("POST", "/leave", `{"step": "artists", "all": true, "leave": true}`), "artists"); n[2] != 0 || n[3] != 1 {
+		t.Errorf("left: %v", n)
+	}
+	e.editionOf("Next", "c", "rel-3", "Three")
+	e.editionOf("Next", "d", "rel-4", "Four")
+	e.rescan()
+	if n := numbers(e.counted(), "artists"); n[2] != 1 || n[3] != 0 {
+		t.Errorf("with one more there twice: %v", n)
+	}
+}
+
+func TestOnlyNumbersSomebodyCanPutRightAreMissed(t *testing.T) {
+	e := newEnv(t)
+	twins := func(album, one, two string) {
+		for i, track := range []string{one, two} {
+			tags := tidySong(album, album+strconv.Itoa(i), "Björk", "1")
+			if track != "" {
+				tags["MUSICBRAINZ_RELEASETRACKID"] = []string{track}
+			}
+			testmusic.Write(t, e.root, album+"/"+strconv.Itoa(i)+".flac", tags)
+		}
+	}
+	const a, b = "f467181e-d5e0-4285-b47e-e853dcc89ee7", "a467181e-d5e0-4285-b47e-e853dcc89ee7"
+	twins("One track", a, a)
+	twins("Two tracks", a, b)
+	twins("Unknown", "", "")
+	single := tidySong("[standalone recordings]", "Single", "Björk", "1")
+	delete(single, "TRACKNUMBER")
+	testmusic.Write(t, e.root, "Single/1.flac", single)
+	single["ALBUM"] = []string{"Unnumbered"}
+	testmusic.Write(t, e.root, "Unnumbered/1.flac", single)
+	e.rescan()
+	as := credentials(admin, adminPw)
+	as.Set("lacks", "number")
+	_, out := e.do("GET", "/tagging/albums", as, "")
+	got := gapsOf(out)
+	delete(got, "A") // the env's own
+	if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, []string{"Two tracks", "Unknown", "Unnumbered"}) {
+		t.Errorf("without a number of their own: %v", names)
+	}
+}
+
+func TestAllAStepFoundIsLeftAtOnce(t *testing.T) {
+	e := newEnv(t)
+	noYear := tidySong("Demo", "One", "Björk", "1")
+	delete(noYear, "DATE")
+	e.tidyAlbum("Demo", noYear)
+	for _, title := range []string{"Two", "Three", "Four", "Five"} {
+		e.tidyAlbum(title, tidySong(title, title, "Björk", "1"))
+	}
+	e.rescan()
+	e.exec(`DELETE FROM sound_check`)
+	e.exec(`INSERT INTO sound_check (song_id, title, artist, artists, recording, duration, mtime, size,
+		verdict, heard_title, heard_artist, checked_at)
+		SELECT id, title, artist, artists, mbz_recording_id, duration, mtime, size,
+			iif(title IN ('Two', 'Three'), 'other', 'same'), '', '', 0 FROM song`)
+	for _, pair := range [][2]string{{"Two", "Three"}, {"Four", "Five"}} {
+		e.exec(`INSERT INTO duplicate_group (id, position, kind, suggested) SELECT ?1, 0, 'exact', id FROM song WHERE title = ?1`, pair[0])
+		e.exec(`INSERT INTO duplicate_song (group_id, song_id, position) SELECT ?1, id, 0 FROM song WHERE title IN (?1, ?2)`, pair[0], pair[1])
+	}
+	out := e.steps("GET", "", "")
+	for step, want := range map[string][2]float64{"sound": {2, 0}, "tags": {2, 0}, "duplicates": {2, 0}} {
+		if n := numbers(out, step); n[2] != want[0] || n[3] != want[1] {
+			t.Fatalf("%s before: %v", step, n)
+		}
+		after := numbers(e.steps("POST", "/leave", `{"step": "`+step+`", "all": true, "leave": true}`), step)
+		if after[2] != 0 || after[3] != 2 {
+			t.Errorf("%s: %v (right, fine, open, left)", step, after)
+		}
+	}
+	// One of them comes back alone, and one that lacks something else by itself.
+	id := e.text(`SELECT id FROM album WHERE name = 'Demo'`)
+	e.expectStep("brought back", e.steps("POST", "/leave", `{"step": "tags", "id": "`+id+`", "leave": false}`), "tags", [4]float64{0, 4, 1, 1})
+	e.steps("POST", "/leave", `{"step": "tags", "all": true, "leave": true}`)
+	e.exec(`UPDATE song SET genres = '[]' WHERE album = 'Demo'`)
+	e.expectStep("without a genre too", e.steps("GET", "", ""), "tags", [4]float64{0, 4, 1, 1})
+	for _, body := range []string{`{"step": "names", "all": true, "leave": true}`, `{"step": "tags", "all": true}`} {
+		if code, _ := e.do("POST", "/tagging/steps/leave", credentials(admin, adminPw), body); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", body, code)
+		}
 	}
 }

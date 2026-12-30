@@ -3913,6 +3913,10 @@ export default {
       fine: 'déjà en ordre',
       nothingMore: 'plus rien à trouver',
       needsYou: 'a besoin de vous | ont besoin de vous',
+      leaveAll: 'Tout laisser tel quel',
+      leaveAllTitle: 'Laisser un élément tel quel ? | Laisser {n} éléments tels quels ?',
+      leaveAllText:
+        'Vos fichiers ne changent pas et l’étape est considérée comme terminée. Ce que vous avez laissé reste listé dans l’étape, où vous pouvez reprendre chaque élément.',
       leave: 'Laisser tel quel',
       left: '{n} laissés tels quels',
       back: 'Proposer à nouveau',
@@ -3981,6 +3985,8 @@ export default {
         running: 'Comparaison des fichiers avec leurs tags',
         unavailable: 'Impossible',
         stays: 'Un fichier ne peut pas être renommé | {n} fichiers ne peuvent pas être renommés',
+        doneStays:
+          'Terminé, un fichier reste où il est | Terminé, {n} fichiers restent où ils sont',
         cannot: 'ne peuvent pas être renommés',
         why: 'Voir pourquoi',
         missed: 'Toutes les bibliothèques n’ont pas été vérifiées',

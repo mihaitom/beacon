@@ -397,15 +397,49 @@ func (s *Server) tidyChange(r *http.Request, c *caller) (any, error) {
 	return s.tidySteps(r, c)
 }
 
-// tidyLeave leaves something a step found as it is, or brings it back.
+// leaveAll leaves everything a step found as it is.
+func (s *Server) leaveAll(ctx context.Context, step string) error {
+	switch step {
+	case store.TidySound:
+		songs, err := s.store.SoundsToDecide(ctx)
+		if err != nil {
+			return err
+		}
+		return s.acceptSound(ctx, songs, true)
+	case store.TidyTags:
+		return s.store.LeaveAlbums(ctx)
+	case store.TidyArtists:
+		doubles, err := s.countDoubles(ctx)
+		if err != nil {
+			return err
+		}
+		return s.store.LeaveArtists(ctx, doubles)
+	case store.TidyDuplicates:
+		return s.store.KeepAllApart(ctx)
+	}
+	return badBody("no such step")
+}
+
+// tidyLeave leaves something a step found as it is, or brings it back. With
+// `all` it is everything the step found, which only comes back one by one.
 func (s *Server) tidyLeave(r *http.Request, c *caller) (any, error) {
 	var req struct {
 		Step  string `json:"step"`
 		ID    string `json:"id"`
 		Leave bool   `json:"leave"`
+		All   bool   `json:"all"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
+	}
+	if req.All {
+		if !req.Leave {
+			return nil, badBody("all can only be left")
+		}
+		if err := s.leaveAll(r.Context(), req.Step); err != nil {
+			return nil, err
+		}
+		return s.tidySteps(r, c)
 	}
 	var err error
 	switch req.Step {

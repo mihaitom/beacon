@@ -321,8 +321,11 @@ export default {
     statusOf({ key, state, skipped }: TidyStepView): string {
       const { steps } = this.store
       const { open, left } = steps![key]
+      const { stays } = steps!.names
       const parts = [key === 'artists' && state !== 'done' ? this.$t('tools.steps.optional') : '']
-      if (state === 'done')
+      if (state === 'done' && key === 'names' && stays)
+        parts.push(this.count('names.doneStays', stays))
+      else if (state === 'done')
         parts.push(
           left
             ? this.$t('tools.steps.doneLeft', { n: this.$n(left) })
@@ -331,7 +334,7 @@ export default {
       else if (state === 'running') parts.push(this.$t(`tools.steps.${key}.running`))
       else if (state === 'stopped') parts.push(this.$t('tools.steps.stopped'))
       else if (state === 'unavailable') {
-        const { failure, stays } = steps!.names
+        const { failure } = steps!.names
         const some = stays ? this.count('names.stays', stays) : this.$t('tools.steps.names.missed')
         parts.push(failure ? this.$t('tools.steps.names.unavailable') : some)
       } else if (key === 'tags' && waitingMatches(this.bulk))

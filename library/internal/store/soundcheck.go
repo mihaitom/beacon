@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"time"
 )
 
@@ -348,6 +347,11 @@ func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) 
 	return out, rows.Err()
 }
 
+// SoundsToDecide are the ids of all of them.
+func (s *Store) SoundsToDecide(ctx context.Context) ([]string, error) {
+	return s.strings(ctx, `SELECT s.id FROM sound_check c JOIN song s ON s.id = c.song_id WHERE s.missing = 0 AND `+needsSomebody)
+}
+
 // ChooseForSound keeps what is to be done with a song, "" for nothing yet.
 func (s *Store) ChooseForSound(ctx context.Context, song, choice string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET choice = ? WHERE song_id = ?`, choice, song)
@@ -356,14 +360,7 @@ func (s *Store) ChooseForSound(ctx context.Context, song, choice string) error {
 
 // AcceptSound says that the tags of songs are right, or takes that back.
 func (s *Store) AcceptSound(ctx context.Context, songs []string, accepted bool) error {
-	if len(songs) == 0 {
-		return nil
-	}
-	args := []any{accepted}
-	for _, id := range songs {
-		args = append(args, id)
-	}
-	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET accepted = ? WHERE song_id IN (`+
-		strings.TrimSuffix(strings.Repeat("?,", len(songs)), ",")+`)`, args...)
+	_, err := s.db.ExecContext(ctx, `UPDATE sound_check SET accepted = ?
+		WHERE song_id IN (SELECT value FROM json_each(?))`, accepted, jsonList(songs))
 	return err
 }

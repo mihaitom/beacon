@@ -204,8 +204,12 @@ func TestAFileWithTheTagsOfAnotherOneIsListed(t *testing.T) {
 		t.Errorf("accepted, and still %v", got)
 	}
 	e.job.findRivals(t.Context())
-	if got := e.listed(); !slices.Equal(got, []string{"Real for Mix sure=true alike=false"}) {
-		t.Error(got)
+	// Nor is anybody asked about the other one, which is as long as its track.
+	if got := e.listed(); len(got) != 0 {
+		t.Errorf("asked about the next: %v", got)
+	}
+	if _, _, versions := e.sounds(); !slices.Equal(versions, []string{"Real"}) {
+		t.Errorf("another version: %v", versions)
 	}
 	left := func() (out []string) {
 		songs, err := e.store.LeftSounds(t.Context())
@@ -217,7 +221,7 @@ func TestAFileWithTheTagsOfAnotherOneIsListed(t *testing.T) {
 		}
 		return out
 	}
-	if n, _, _, _, err := e.store.TidySoundCount(t.Context(), 0); err != nil || n.Left != 1 || n.Open != 1 || n.Right+n.Fine != 0 {
+	if n, _, _, _, err := e.store.TidySoundCount(t.Context(), 0); err != nil || n.Left != 1 || n.Open+n.Right+n.Fine != 0 {
 		t.Errorf("counted %+v %v", n, err)
 	}
 	if got := left(); !slices.Equal(got, []string{"Mix"}) {
@@ -330,6 +334,9 @@ func TestAnUnreadableFileHoldsUpNoOther(t *testing.T) {
 	if got := e.listed(); !slices.Equal(got, want) {
 		t.Fatal(got)
 	}
+	e.exec(`UPDATE song SET duration = 90 WHERE id = 'Real'`)
+	e.exec(`UPDATE song_sound SET duration = 90 WHERE song_id = 'Real'`)
+	e.exec(`UPDATE sound_check SET duration = 90 WHERE song_id = 'Real'`)
 	// Not tried over and over, and what is decided is still heeded.
 	tried.Store(0)
 	if err := e.store.AcceptSound(t.Context(), []string{"Mix"}, true); err != nil {

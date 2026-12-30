@@ -100,6 +100,11 @@ export function leaveTidy(step: TidyStepKey, id: string, leave: boolean): Promis
   return fetchConnect(`${PATH}/leave`, { method: 'POST', body: { step, id, leave } })
 }
 
+/** Leaves everything the step has found as it is. */
+export function leaveAllTidy(step: TidyStepKey): Promise<TidySteps> {
+  return fetchConnect(`${PATH}/leave`, { method: 'POST', body: { step, all: true, leave: true } })
+}
+
 export async function listTidyLeft(step: TidyStepKey): Promise<TidyLeft[]> {
   return (await fetchConnect<{ left: TidyLeft[] }>(`${PATH}/${step}/left`)).left
 }

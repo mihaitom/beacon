@@ -3904,6 +3904,10 @@ export default {
       fine: 'passte schon',
       nothingMore: 'nichts mehr zu finden',
       needsYou: 'braucht dich | brauchen dich',
+      leaveAll: 'Alle so lassen',
+      leaveAllTitle: 'Einen Fund so lassen? | {n} Funde so lassen?',
+      leaveAllText:
+        'An deinen Dateien ändert sich nichts. Der Schritt gilt damit als erledigt. Unter „so gelassen“ kannst du jeden Fund einzeln wieder vorlegen.',
       leave: 'So lassen',
       left: '{n} so gelassen',
       back: 'Wieder vorlegen',
@@ -3971,6 +3975,8 @@ export default {
         running: 'Dateien werden mit den Tags verglichen',
         unavailable: 'Nicht möglich',
         stays: 'Eine Datei kann nicht umbenannt werden | {n} Dateien können nicht umbenannt werden',
+        doneStays:
+          'Erledigt, eine Datei bleibt, wo sie ist | Erledigt, {n} Dateien bleiben, wo sie sind',
         cannot: 'lassen sich nicht umbenennen',
         why: 'Ansehen, warum',
         missed: 'Nicht alle Bibliotheken geprüft',

@@ -179,6 +179,20 @@ func (s *Store) KeepApart(ctx context.Context, groupID string) error {
 	return tx.Commit()
 }
 
+// KeepAllApart does so with every group there is.
+func (s *Store) KeepAllApart(ctx context.Context) error {
+	groups, err := s.strings(ctx, `SELECT g.id FROM duplicate_group g WHERE `+liveGroup)
+	if err != nil {
+		return err
+	}
+	for _, id := range groups {
+		if err := s.KeepApart(ctx, id); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
 func presentCopies(ctx context.Context, tx *sql.Tx, groupID string) ([]string, error) {
 	var one int
 	err := tx.QueryRowContext(ctx, `SELECT 1 FROM duplicate_group WHERE id = ?`, groupID).Scan(&one)

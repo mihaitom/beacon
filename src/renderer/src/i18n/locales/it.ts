@@ -3883,6 +3883,10 @@ export default {
       fine: 'già a posto',
       nothingMore: 'nient’altro da trovare',
       needsYou: 'ha bisogno di te | hanno bisogno di te',
+      leaveAll: 'Lascia tutto così',
+      leaveAllTitle: 'Lasciare un risultato così com’è? | Lasciare {n} risultati così come sono?',
+      leaveAllText:
+        'I tuoi file non cambiano e il passaggio risulta completato. Ciò che hai lasciato è elencato nel passaggio, dove puoi riprendere ogni risultato.',
       leave: 'Lascia così',
       left: '{n} lasciati così',
       back: 'Riproponi',
@@ -3950,6 +3954,7 @@ export default {
         running: 'Confronto dei file con i loro tag',
         unavailable: 'Non possibile',
         stays: 'Un file non può essere rinominato | {n} file non possono essere rinominati',
+        doneStays: 'Fatto, un file resta dov’è | Fatto, {n} file restano dove sono',
         cannot: 'non si possono rinominare',
         why: 'Vedi perché',
         missed: 'Non tutte le librerie sono state controllate',

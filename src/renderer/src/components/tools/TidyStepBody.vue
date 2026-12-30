@@ -154,6 +154,9 @@
       >
         {{ $t('tools.steps.skip') }}
       </v-btn>
+      <v-btn v-if="leavesAll" variant="text" rounded="pill" :disabled="!!busy" @click="leaveAll">
+        {{ $t('tools.steps.leaveAll') }}
+      </v-btn>
       <v-btn
         v-if="numbers.left"
         variant="text"
@@ -193,6 +196,7 @@
         </tidy-find>
       </div>
     </template>
+    <ask-dialog ref="ask" />
   </div>
 </template>
 
@@ -211,6 +215,7 @@ import { bulkGroup, type BulkAlbum, type BulkRun } from '@/services/connect/tagB
 import { describeTagError, describeTagRefusal, type AlbumGap } from '@/services/connect/tagging'
 import {
   findTidyArtists,
+  leaveAllTidy,
   leaveTidy,
   listTidyLeft,
   skipTidyStep,
@@ -230,6 +235,7 @@ import { useTaggingStore } from '@/stores/tagging'
 import { useTidyStepsStore } from '@/stores/tidySteps'
 import { isCalledOff, useTurnsStore } from '@/stores/turns'
 import type { Song } from '@/types/library'
+import AskDialog from '@/components/AskDialog.vue'
 import OtherVersions from './OtherVersions.vue'
 import SoundCheckPanel from './SoundCheckPanel.vue'
 import TagBulkProgress from './TagBulkProgress.vue'
@@ -272,7 +278,14 @@ interface Find {
  * pages it leads to. */
 export default {
   name: 'TidyStepBody',
-  components: { OtherVersions, SoundCheckPanel, TagBulkProgress, TidyFind, ToolProgress },
+  components: {
+    AskDialog,
+    OtherVersions,
+    SoundCheckPanel,
+    TagBulkProgress,
+    TidyFind,
+    ToolProgress,
+  },
   props: {
     view: { type: Object as PropType<TidyStepView>, required: true },
     steps: { type: Object as PropType<TidySteps>, required: true },
@@ -352,6 +365,10 @@ export default {
     },
     skippable(): boolean {
       return ['idle', 'found', 'stopped'].includes(this.view.state)
+    },
+    /** For who wants a step ticked off. The names have nothing to leave. */
+    leavesAll(): boolean {
+      return this.key !== 'names' && this.numbers.open > 1 && !this.halfway
     },
     matches(): number {
       return waitingMatches(this.bulk)
@@ -606,7 +623,24 @@ export default {
       const done = await this.run(`leave ${id}`, () =>
         useTidyStepsStore().change(() => leaveTidy(key, id, leave)),
       )
-      if (!done) return
+      if (done) this.tellLeft(key)
+    },
+    async leaveAll(): Promise<void> {
+      const { key } = this
+      const { open } = this.numbers
+      const sure = await (this.$refs.ask as InstanceType<typeof AskDialog>).ask({
+        title: this.$t('tools.steps.leaveAllTitle', { n: this.$n(open) }, open),
+        lines: [this.$t('tools.steps.leaveAllText')],
+        confirm: this.$t('tools.steps.leaveAll'),
+        cancel: this.$t('common.cancel'),
+      })
+      if (!sure) return
+      const done = await this.run('leave all', () =>
+        useTidyStepsStore().change(() => leaveAllTidy(key)),
+      )
+      if (done) this.tellLeft(key)
+    },
+    tellLeft(key: TidyStepKey): void {
       if (key === 'sound') void useSoundCheckStore().load()
       if (key === 'duplicates') this.$emitter.emit('duplicatesChanged')
       if (key === 'tags') this.$emitter.emit('albumsLeft')

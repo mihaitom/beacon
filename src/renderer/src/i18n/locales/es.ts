@@ -3897,6 +3897,10 @@ export default {
       fine: 'ya estaban bien',
       nothingMore: 'sin nada más que encontrar',
       needsYou: 'te necesita | te necesitan',
+      leaveAll: 'Dejar todo como está',
+      leaveAllTitle: '¿Dejar un resultado como está? | ¿Dejar {n} resultados como están?',
+      leaveAllText:
+        'Tus archivos no cambian y el paso se da por terminado. Lo que dejaste aparece en el paso, donde puedes recuperar cada resultado.',
       leave: 'Dejar así',
       left: '{n} sin tocar',
       back: 'Volver a mostrar',
@@ -3965,6 +3969,8 @@ export default {
         running: 'Comparando los archivos con sus etiquetas',
         unavailable: 'No es posible',
         stays: 'Un archivo no se puede renombrar | {n} archivos no se pueden renombrar',
+        doneStays:
+          'Hecho, un archivo se queda donde está | Hecho, {n} archivos se quedan donde están',
         cannot: 'no se pueden renombrar',
         why: 'Ver por qué',
         missed: 'No se han revisado todas las bibliotecas',

@@ -61,7 +61,8 @@ function stateOf(key: TidyStepKey, steps: TidySteps, work: TidyWork): TidyState 
       if (steps.names.failure) return 'unavailable'
       if (!steps.names.known) return 'running'
       if (open) return 'found'
-      return steps.names.stays || steps.names.missed.length ? 'unavailable' : 'done'
+      // Those that stay cannot be renamed: nothing anybody could do here.
+      return steps.names.missed.length ? 'unavailable' : 'done'
   }
 }
 

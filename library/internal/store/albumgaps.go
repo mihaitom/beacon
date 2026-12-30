@@ -15,10 +15,19 @@ const (
 	GapTitle  = "title"  // songs with no title
 	GapArtist = "artist" // songs with none; a missing album artist is not kept, as the first artist stands in
 	GapYear   = "year"
-	GapNumber = "number" // songs without a number, or two with the same
+	GapNumber = "number" // songs without a number, or two with the same (oneTrack)
 	GapGenre  = "genre"
 	GapCover  = "cover"
 )
+
+// noNumbers: the album is what single songs are filed under, by Picard among
+// others. They have no numbers to have.
+const noNumbers = `lower(al.name) IN ('[standalone recordings]', '[non-album tracks]')`
+
+// oneTrack is the same for files that MusicBrainz has as one track of a
+// release: they rightly have one number. Whether one of them is too many, or is
+// another song, is for the search for duplicates and the sound check to say.
+const oneTrack = `iif(mbz_release_track_id != '', lower(mbz_release_track_id), id)`
 
 // AlbumGap is an album and what its tags lack, nothing for a tidy one.
 type AlbumGap struct {
@@ -46,7 +55,7 @@ func (s *Store) AlbumGaps(ctx context.Context) ([]AlbumGap, error) {
 // leaves.
 func (s *Store) albumGaps(ctx context.Context, which string, args ...any) ([]AlbumGap, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT al.id, al.name, al.album_artist, al.cover_version,
-			g.album, g.title, g.artist, g.year, g.number, g.genre,
+			g.album, g.title, g.artist, g.year, g.number AND NOT `+noNumbers+`, g.genre,
 			al.cover_path = '' AND al.cover_song_id = '', g.songs,
 			al.id IN (SELECT s.album_id FROM sound_check c JOIN song s ON s.id = c.song_id
 				WHERE s.missing = 0 AND `+needsSomebody+`),
@@ -56,7 +65,8 @@ func (s *Store) albumGaps(ctx context.Context, which string, args ...any) ([]Alb
 				max(artist = '') AS artist,
 				max(year = 0 AND original_year = 0 AND release_year = 0) AS year,
 				min(track > 0 OR track_side != '') = 0
-					OR count(DISTINCT max(disc, 1) || '-' || track || track_side) < count(*) AS number,
+					OR count(DISTINCT max(disc, 1) || '-' || track || track_side)
+						< count(DISTINCT max(disc, 1) || '-' || track || track_side || ' ' || `+oneTrack+`) AS number,
 				max(genres = '[]') AS genre, count(*) AS songs
 			FROM song WHERE missing = 0`+which+` GROUP BY album_id) g
 		JOIN album al ON al.id = g.album_id

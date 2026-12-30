@@ -185,6 +185,47 @@ func (s *Store) LeaveArtist(ctx context.Context, id string, doubles Doubles) err
 	return err
 }
 
+// leaveAll leaves what a step found as it is, by its id with what is kept of
+// it.
+func (s *Store) leaveAll(ctx context.Context, step string, items map[string]json.RawMessage) error {
+	list, err := json.Marshal(items)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO tidy_item (step, item_id, state, lacked)
+		SELECT ?, key, 'left', value FROM json_each(?) WHERE true
+		ON CONFLICT (step, item_id) DO UPDATE SET state = excluded.state, lacked = excluded.lacked`, step, string(list))
+	return err
+}
+
+// LeaveAlbums leaves all albums that lack something as they are.
+func (s *Store) LeaveAlbums(ctx context.Context) error {
+	all, err := s.AlbumGaps(ctx)
+	if err != nil {
+		return err
+	}
+	open := map[string]json.RawMessage{}
+	for _, a := range all {
+		if a.Incomplete() {
+			open[a.ID] = json.RawMessage(jsonList(a.Lacks))
+		}
+	}
+	return s.leaveAll(ctx, TidyTags, open)
+}
+
+// LeaveArtists leaves all artists there is something to sort for.
+func (s *Store) LeaveArtists(ctx context.Context, doubles Doubles) error {
+	_, open, err := s.TidyArtistsCount(ctx, 0, doubles)
+	if err != nil {
+		return err
+	}
+	items := map[string]json.RawMessage{}
+	for _, a := range open {
+		items[a.ID] = json.RawMessage(settledWith(0, a.Doubles))
+	}
+	return s.leaveAll(ctx, TidyArtists, items)
+}
+
 // LeaveTidy leaves an album as it is, or takes that or LeaveArtist back.
 func (s *Store) LeaveTidy(ctx context.Context, step, id string, leave bool) error {
 	if !leave {

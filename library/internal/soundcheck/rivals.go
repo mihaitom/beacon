@@ -290,7 +290,9 @@ func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFou
 				return cmp.Or(cmp.Compare(off(byID[a.Other]), off(byID[b.Other])), cmp.Compare(a.Other, b.Other))
 			})
 			found.Owner, found.Sure = owner.Other, owner.Differ()
-			found.Asks = true
+			// Not one as long as its track, only because somebody said so of the
+			// other: whoever leaves one as it is would be asked about the next.
+			found.Asks = off(song) > fits || off(byID[owner.Other]) <= fits
 		}
 		out = append(out, found)
 	}

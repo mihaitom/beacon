@@ -100,8 +100,9 @@ it('does not show all steps again while files are compared after a restart', () 
   expect(settled(tidySteps({ names: { known: false, failure: 'read_only' } }))).toBe(true)
 })
 
-it('does not call files done that cannot be renamed, or were not looked at', () => {
-  expect(states(tidySteps({ names: { stays: 1 } })).names).toBe('unavailable')
+it('calls files done once the rest cannot be renamed, but not where none were looked at', () => {
+  expect(states(tidySteps({ names: { stays: 1 } })).names).toBe('done')
+  expect(states(tidySteps({ names: { stays: 1, open: 1 } })).names).toBe('found')
   const missed = [{ name: 'Away', failure: 'unreachable' }]
   expect(states(tidySteps({ names: { missed } })).names).toBe('unavailable')
   expect(settled(tidySteps({ names: { missed, stays: 1 } }))).toBe(true)

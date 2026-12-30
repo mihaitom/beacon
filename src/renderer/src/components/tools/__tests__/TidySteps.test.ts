@@ -22,6 +22,7 @@ import { getAcoustId } from '@/services/connect/tagging'
 import {
   findTidyArtists,
   getTidySteps,
+  leaveAllTidy,
   leaveTidy,
   listTidyLeft,
   listTidyVersions,
@@ -42,6 +43,7 @@ import TidySteps from '../TidySteps.vue'
 vi.mock('@/services/connect/tidySteps', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tidySteps')>()),
   findTidyArtists: vi.fn(),
+  leaveAllTidy: vi.fn(),
   getTidySteps: vi.fn(),
   leaveTidy: vi.fn(),
   listTidyLeft: vi.fn(),
@@ -284,6 +286,34 @@ it('leaves something as it is, and brings it back', async () => {
   await click(t('tools.steps.left', { n: '1' }))
   await click(s('back'))
   expect(leaveTidy).toHaveBeenLastCalledWith('artists', 'ar', false)
+})
+
+it('leaves all a step has found at once, but not without asking', async () => {
+  const gap = (id: string) => ({ id, name: id, artist: '', coverArt: '', lacks: ['year' as const] })
+  const left = vi.fn()
+  emitter.on('albumsLeft', left)
+  await show(tidySteps({ tags: { open: 1, finds: [gap('a')] } }))
+  // One has its own button.
+  expect(button(s('leaveAll'))).toBeUndefined()
+  wrapper.unmount()
+
+  await show(tidySteps({ tags: { open: 2, finds: [gap('a'), gap('b')] } }))
+  vi.mocked(leaveAllTidy).mockResolvedValue(tidySteps({ tags: { left: 2 } }))
+  const answer = async (text: string) => {
+    const buttons = [...document.querySelectorAll<HTMLElement>('.v-dialog .v-btn')]
+    buttons.find((b) => b.textContent?.trim() === text)!.click()
+    await flushPromises()
+  }
+  await click(s('leaveAll'))
+  expect(document.body.textContent).toContain(s('leaveAllTitle', 2))
+  await answer(t('common.cancel'))
+  expect(leaveAllTidy).not.toHaveBeenCalled()
+  await click(s('leaveAll'))
+  await answer(s('leaveAll'))
+  emitter.off('albumsLeft', left)
+  expect(leaveAllTidy).toHaveBeenCalledWith('tags')
+  expect(left).toHaveBeenCalled()
+  expect(wrapper.text()).toContain(s('allTidy'))
 })
 
 it('plays what is named from its cover, and what was left as it is', async () => {
@@ -566,7 +596,7 @@ it('says which files cannot be renamed, and leads to the reasons', async () => {
       },
     }),
   )
-  expect(wrapper.text()).toContain(s('names.stays', 2))
+  expect(wrapper.text()).toContain(s('names.doneStays', 2))
   await wrapper.findAll('.tidy-steps__line').at(-1)!.trigger('click')
   await click(s('names.why'))
   emitter.off('renameFiles', renamed)
