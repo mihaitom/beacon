@@ -616,6 +616,16 @@ export default {
       XW: 'Weltweit',
     },
     menu: 'Tags bearbeiten',
+    report: {
+      title: 'Problem melden',
+      theirs:
+        'Das ist für Fälle, in denen Beacon falsch gewählt hat, obwohl das Richtige da war. Die Daten selbst kommen von MusicBrainz und AcoustID, darauf hat Beacon keinen Einfluss: Was dort falsch ist oder fehlt, muss dort korrigiert werden.',
+      intro:
+        'In dieser Datei steht alles, was Beacon dazu weiß: Tags, Längen und Pfade der Dateien, die Antworten von MusicBrainz und AcoustID, was gewählt wurde und die letzten Änderungen. Konten, Adressen und die Musik selbst sind nicht enthalten. Sieh sie dir an, bevor du sie teilst.',
+      how: 'Speichere sie und hänge sie an deine Meldung an, mit einem Satz dazu, was richtig gewesen wäre.',
+      form: 'Formular auf GitHub öffnen',
+      save: 'Datei speichern',
+    },
     unnamed: 'Album ohne Namen',
     forAlbum: 'Für das ganze Album',
     songs: 'Songs',
@@ -2563,6 +2573,8 @@ export default {
     reportSetup: 'Installation',
     diagnosticsHint:
       'Für einen Fehlerbericht: eine Zusammenfassung deines Setups zum Kopieren, und was Beacon protokolliert hat.',
+    diagnosticsTags:
+      'Hat Beacon ein falsches Album oder einen falschen Song gewählt, nimm "Problem melden" dort, wo du die Tags bearbeitest.',
     diagnosticsSummary: 'Setup-Zusammenfassung',
     diagnosticsLog: 'Log',
     logHint: 'Nennt Adressen, Lautsprecher, Konten und Songs: vor dem Teilen durchsehen.',

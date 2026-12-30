@@ -614,6 +614,16 @@ export default {
       XW: 'Todo el mundo',
     },
     menu: 'Editar etiquetas',
+    report: {
+      title: 'Informar de un problema',
+      theirs:
+        'Es para los casos en que Beacon eligió mal aunque lo correcto estaba disponible. Los datos vienen de MusicBrainz y AcoustID, y Beacon no influye en ellos: lo que allí esté mal o falte debe corregirse allí.',
+      intro:
+        'Este archivo contiene todo lo que Beacon sabe al respecto: las etiquetas, duraciones y rutas de los archivos, lo que respondieron MusicBrainz y AcoustID, lo que se eligió y los últimos cambios. No incluye cuentas, direcciones ni la música. Revísalo antes de compartirlo.',
+      how: 'Guárdalo y adjúntalo a tu informe, con una frase sobre lo que habría sido correcto.',
+      form: 'Abrir el formulario en GitHub',
+      save: 'Guardar archivo',
+    },
     unnamed: 'Álbum sin nombre',
     forAlbum: 'Para todo el álbum',
     songs: 'Canciones',
@@ -2551,6 +2561,8 @@ export default {
     reportSetup: 'Instalación',
     diagnosticsHint:
       'Para un informe de errores: un resumen de tu configuración para copiar, y lo que Beacon registró.',
+    diagnosticsTags:
+      'Si Beacon eligió un álbum o una canción equivocados, usa "Informar de un problema" donde editas sus etiquetas.',
     diagnosticsSummary: 'Resumen de la configuración',
     diagnosticsLog: 'Registro',
     logHint: 'Contiene direcciones, altavoces, cuentas y canciones: revísalo antes de compartirlo.',

@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
+import { saveBlob } from '@/services/download'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { ConnectApiError } from '@/services/connect/http'
@@ -52,12 +53,18 @@ import TagSongsView from '../TagSongsView.vue'
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
   readTags: vi.fn(),
+  listTagChanges: vi.fn().mockResolvedValue({ changes: [] }),
   getAcoustId: vi.fn(),
   listenToSongs: vi.fn(),
   loadRelease: vi.fn(),
   findSongs: vi.fn(),
   searchSong: vi.fn(),
   fetchEditionCover: vi.fn().mockResolvedValue(''),
+}))
+vi.mock('@/services/download', () => ({ saveBlob: vi.fn() }))
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
+  getOwnLibrarySettings: vi.fn().mockResolvedValue({}),
 }))
 vi.mock('@/services/connect/soundCheck', () => ({
   acceptSound: vi.fn(),
@@ -1275,5 +1282,24 @@ describe('TagSongsView', () => {
       // The one stopped before, and the one chosen meanwhile.
       expect(saveButton(2)).toBeDefined()
     })
+  })
+})
+
+describe('reporting a problem', () => {
+  it('saves a file about the song shown and no other', async () => {
+    vi.mocked(readTags).mockResolvedValue([fileOf('a'), fileOf('b')])
+    found({ b: { clear: false, songs: [songOf([optionOf('r1')])] } })
+    await open()
+    await show(1)
+    await except(t('tagging.report.title'))
+    const save = [...document.querySelectorAll('button')].filter(
+      (b) => b.textContent?.trim() === t('tagging.report.save'),
+    )
+    save.at(-1)!.click()
+    const [blob] = vi.mocked(saveBlob).mock.calls.at(-1)!
+    const report = JSON.parse(await blob.text())
+    expect(report.files).toMatchObject([{ id: 'b' }])
+    expect(report.found.songs[0].options[0].release).toBe('r1')
+    expect(report.sound).toEqual(sounds.b)
   })
 })

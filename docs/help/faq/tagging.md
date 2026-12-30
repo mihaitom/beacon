@@ -86,6 +86,8 @@ Changed your mind after saving? Pick another edition on the same page and save a
 
 If MusicBrainz does not know the album, Beacon looks for it at Deezer and in the iTunes Store, also for albums in the import folder. Such an album says "From Deezer" or "From the iTunes Store" and gets no MusicBrainz ids. If nobody has it, use "Edit by hand".
 
+If MusicBrainz itself has it wrong, it has to be corrected there. If the right edition was in the list and Beacon opened another, [report it](reporting.md#beacon-picked-the-wrong-album-or-song-what-should-i-send): the bug icon at the top right makes a file that shows why it chose what it did.
+
 ## All songs of an album are tagged wrong. How do I get them right?
 
 Open the album under "Edit tags". Beside the edition you see each of your files with its length, and at the top whether it is this album at all. If it is not, choose "Match songs one by one".

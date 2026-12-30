@@ -29,6 +29,14 @@
           <p class="text-body-medium text-medium-emphasis">{{ subtitle }}</p>
         </div>
         <preview-button v-if="files.length && !closed" :load="hear" :song-count="files.length" />
+        <v-btn
+          v-if="files.length && !source.waiting"
+          icon="mdi-bug-outline"
+          variant="text"
+          :title="$t('tagging.report.title')"
+          :aria-label="$t('tagging.report.title')"
+          @click="report"
+        />
       </header>
 
       <main class="tag-bench__body">
@@ -46,6 +54,7 @@
              - wheel. -->
           <div v-if="searchFiles.length" v-show="step === 'match'" class="tag-bench__editions">
             <tag-match-search
+              ref="search"
               :key="`${source.library ?? 0} ${searchKey}`"
               :files="searchFiles"
               :library="source.library"
@@ -277,6 +286,7 @@
       </footer>
     </div>
     <ask-dialog ref="ask" />
+    <tag-report-dialog ref="report" />
     <library-item-menu ref="libraryMenu" />
     <import-item-menu ref="importMenu" />
   </div>
@@ -296,6 +306,7 @@ import TagAlbumForm from './TagAlbumForm.vue'
 import TagCompare from './TagCompare.vue'
 import TagHardlinks from './TagHardlinks.vue'
 import TagMatchSearch from './TagMatchSearch.vue'
+import TagReportDialog from './TagReportDialog.vue'
 import TagReview from './TagReview.vue'
 import TagVerdict from './TagVerdict.vue'
 import TagWhatChanges, { type CoverMode } from './TagWhatChanges.vue'
@@ -366,6 +377,7 @@ export default {
     TagCompare,
     TagHardlinks,
     TagMatchSearch,
+    TagReportDialog,
     TagReview,
     TagVerdict,
     TagWhatChanges,
@@ -911,6 +923,32 @@ export default {
       }
     },
     /** It asks first, and says when it is done (songsDeleted). */
+    /** What the page knows, also of what is shown on another step. */
+    report(): void {
+      const search = this.$refs.search as InstanceType<typeof TagMatchSearch> | undefined
+      void (this.$refs.report as InstanceType<typeof TagReportDialog>).show({
+        about: 'album',
+        history: { album: this.files[0]?.albumId },
+        files: this.files,
+        sounds: this.sounds,
+        search: search?.report(),
+        openEdition: this.match,
+        pairedByHand: this.chosen,
+        typed: { album: this.albumEdits, songs: this.songEdits },
+        wouldWrite: this.changes.map(({ file, fields }) => ({ id: file.id, fields })),
+        options: {
+          step: this.step,
+          onlyMissing: this.onlyMissing,
+          unticked: this.off,
+          leftOut: this.without,
+          cover: this.cover?.source,
+          coverMode: this.coverMode,
+        },
+        lacks: this.source.lacks,
+        failure: this.failure,
+        written: this.written,
+      })
+    },
     trash(file: TagFile): void {
       emitter.emit('deleteSongs', { songs: [file.id], name: this.titleOf(file) })
     },

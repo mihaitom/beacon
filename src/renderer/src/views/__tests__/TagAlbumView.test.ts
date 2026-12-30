@@ -28,6 +28,7 @@ import {
   type TagFields,
   type TagFile,
 } from '@/services/connect/tagging'
+import { saveBlob } from '@/services/download'
 import { leaveTidy } from '@/services/connect/tidySteps'
 import { getBulkRelease, type BulkRelease } from '@/services/connect/tagBulk'
 import { useTagBulkStore } from '@/stores/tagBulk'
@@ -46,6 +47,11 @@ import TagReview from '@/components/tagging/TagReview.vue'
 import TagWhatChanges from '@/components/tagging/TagWhatChanges.vue'
 import TagAlbumView from '../TagAlbumView.vue'
 
+vi.mock('@/services/download', () => ({ saveBlob: vi.fn() }))
+vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
+  getOwnLibrarySettings: vi.fn().mockResolvedValue({}),
+}))
 vi.mock('@/services/library/songAssigning', async (importActual) => ({
   ...(await importActual<typeof import('@/services/library/songAssigning')>()),
   assignSongs: vi.fn(),
@@ -58,6 +64,7 @@ vi.mock('@/services/connect/tidySteps', () => ({ leaveTidy: vi.fn().mockResolved
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
   readTags: vi.fn(),
+  listTagChanges: vi.fn().mockResolvedValue({ changes: [] }),
   albumGap: vi.fn(),
   previewTags: vi.fn(),
   loadRelease: vi.fn(),
@@ -1300,5 +1307,37 @@ describe('opened from the results for many albums', () => {
   it('asks for none when it was opened from elsewhere', async () => {
     await open()
     expect(getBulkRelease).not.toHaveBeenCalled()
+  })
+})
+
+describe('reporting a problem', () => {
+  it('saves a file with the editions found, the open one and the pairs put right', async () => {
+    vi.mocked(matchReleases).mockResolvedValueOnce([
+      {
+        id: 'r9',
+        title: 'Another',
+        score: 40,
+        date: '',
+        types: [],
+        countries: [],
+      } as unknown as ReleaseCandidate,
+    ])
+    await open()
+    await pick()
+    compare().vm.$emit('pair', 'a', 't2')
+    await flushPromises()
+    await wrapper.find(`button[aria-label="${t('tagging.report.title')}"]`).trigger('click')
+    await flushPromises()
+    await click(t('tagging.report.save'))
+    const [blob] = vi.mocked(saveBlob).mock.calls.at(-1)!
+    const report = JSON.parse(await blob.text())
+    expect(report).toMatchObject({
+      about: 'album',
+      search: { editions: [{ id: 'r9', score: 40 }] },
+      openEdition: { release: { id: 'r1' } },
+      pairedByHand: { a: 't2' },
+    })
+    expect(report.files).toHaveLength(2)
+    expect(report.wouldWrite.length).toBeGreaterThan(0)
   })
 })

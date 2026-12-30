@@ -29,6 +29,19 @@ Unlike the summary, the log names addresses, speakers, accounts and songs. The l
 
 With the log level at Debug, Now Playing shows a small panel while casting: what was sent and how far into the song it reaches, whether the speaker is still reading (`STALLED` once it has stopped), how many seconds it has ahead, and what it asked for. The `?` on the panel explains each line. Copying it needs the page to be served over HTTPS; on plain HTTP, select the text and copy it by hand.
 
+## Beacon picked the wrong album or song. What should I send?
+
+First look where the mistake is. The data comes from MusicBrainz and AcoustID, which are kept by their own communities, and Beacon has no influence on it. If an album is missing or wrong at MusicBrainz, or AcoustID has a sound under the wrong song, please correct it there: a report to Beacon cannot change that. In the meantime, pick another edition or song, or edit the tags by hand.
+
+If the right one was there and Beacon chose another, that is ours. The log does not say why Beacon chose something, so make a report on the spot:
+
+- **For an album:** open "Edit tags" and choose the bug icon at the top right.
+- **For a song:** under Tools > Tags & files, in "Recognize songs", open the menu below what is offered for the song and choose "Report a problem".
+
+Beacon shows you the file first. It holds the tags, lengths and paths of the files, what MusicBrainz and AcoustID answered at that moment, what was chosen, and the latest changes to these files. Names of accounts and libraries, addresses and the music itself are not in it. Save it and attach it to your report, and say which album or song would have been right.
+
+Do it before you correct anything, if you can: afterwards the answers may be different ones. Never send the library's database, as it also holds accounts and plays.
+
 ## What should a report contain?
 
 - The summary from Settings > System > Setup summary, which has a copy button. You tick what goes in: your media servers with their versions, this device and browser, the speaker models Beacon found, your playback settings, and how Beacon is installed. Beacon's version is always there. Whatever you tick, it holds no addresses and no names - not of servers, accounts or speakers.

@@ -175,6 +175,8 @@ export default {
       comparing: false,
       comparison: null as AbortController | null,
       searching: false,
+      /** What was searched for last, beside what the files say. */
+      terms: {} as Partial<MatchRequest>,
       listening: false,
       heardNote: '',
       failure: '',
@@ -289,6 +291,7 @@ export default {
     async search(terms: Partial<MatchRequest>): Promise<void> {
       const mine = ++this.asked
       this.searching = true
+      this.terms = terms
       this.failure = ''
       try {
         const candidates = await matchReleases({
@@ -303,6 +306,12 @@ export default {
       } finally {
         if (mine === this.asked) this.searching = false
       }
+    },
+    /** For a bug report: what was asked, and what came of it. */
+    report(): object {
+      const { files, terms, failure, fits, listed } = this
+      const editions = listed.map((edition) => ({ ...edition, fit: fits[edition.id] }))
+      return { files, terms, failure, editions }
     },
     sayHeard(): number {
       const n = Object.values(this.sounds).filter(({ songs }) => songs.length).length

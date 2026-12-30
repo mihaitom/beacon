@@ -605,6 +605,16 @@ export default {
       XW: 'Worldwide',
     },
     menu: 'Edit tags',
+    report: {
+      title: 'Report a problem',
+      theirs:
+        'This is for when Beacon chose wrongly although the right one was there. The data itself comes from MusicBrainz and AcoustID, and Beacon has no influence on it: if something is wrong or missing there, it has to be corrected there.',
+      intro:
+        'This file holds everything Beacon knows about it: the tags, lengths and paths of the files, what MusicBrainz and AcoustID answered, what was chosen, and the latest changes. Accounts, addresses and the music itself are not in it. Look through it before you share it.',
+      how: 'Save it and attach it to your report, with a sentence on what would have been right.',
+      form: 'Open the form on GitHub',
+      save: 'Save file',
+    },
     unnamed: 'Album without a name',
     forAlbum: 'For the whole album',
     songs: 'Songs',
@@ -2507,6 +2517,8 @@ export default {
     reportPlayback: 'Playback settings',
     reportSetup: 'Installation',
     diagnosticsHint: 'For a bug report: a summary of your setup to copy, and what Beacon logged.',
+    diagnosticsTags:
+      'If Beacon picked a wrong album or song, use "Report a problem" where you edit its tags.',
     diagnosticsSummary: 'Setup summary',
     diagnosticsLog: 'Log',
     logHint: 'Names addresses, speakers, accounts and songs: look through it before sharing.',

@@ -612,6 +612,16 @@ export default {
       XW: 'Tutto il mondo',
     },
     menu: 'Modifica tag',
+    report: {
+      title: 'Segnala un problema',
+      theirs:
+        'Serve quando Beacon ha scelto male anche se quello giusto c’era. I dati vengono da MusicBrainz e AcoustID e Beacon non ha alcuna influenza su di essi: ciò che lì è sbagliato o manca va corretto lì.',
+      intro:
+        'Questo file contiene tutto ciò che Beacon sa al riguardo: tag, durate e percorsi dei file, le risposte di MusicBrainz e AcoustID, ciò che è stato scelto e le ultime modifiche. Account, indirizzi e la musica stessa non sono inclusi. Controllalo prima di condividerlo.',
+      how: 'Salvalo e allegalo alla segnalazione, con una frase su ciò che sarebbe stato giusto.',
+      form: 'Apri il modulo su GitHub',
+      save: 'Salva file',
+    },
     unnamed: 'Album senza nome',
     forAlbum: 'Per tutto l’album',
     songs: 'Brani',
@@ -2542,6 +2552,8 @@ export default {
     reportSetup: 'Installazione',
     diagnosticsHint:
       'Per una segnalazione di bug: un riepilogo della tua configurazione da copiare, e ciò che Beacon ha registrato.',
+    diagnosticsTags:
+      'Se Beacon ha scelto un album o un brano sbagliato, usa "Segnala un problema" dove ne modifichi i tag.',
     diagnosticsSummary: 'Riepilogo della configurazione',
     diagnosticsLog: 'Log',
     logHint:

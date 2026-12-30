@@ -195,6 +195,7 @@
           </v-list>
         </v-menu>
       </div>
+      <tag-report-dialog ref="report" />
     </template>
   </div>
 </template>
@@ -222,6 +223,7 @@ import SongChoices from './SongChoices.vue'
 import SongOptionCard from './SongOptionCard.vue'
 import SongThere from './SongThere.vue'
 import SoundSays from './SoundSays.vue'
+import TagReportDialog from './TagReportDialog.vue'
 
 /** A way out where none of what is offered is right. */
 interface Exception {
@@ -242,6 +244,7 @@ export default {
     SongOptionCard,
     SongThere,
     SoundSays,
+    TagReportDialog,
   },
   props: {
     file: { type: Object as PropType<TagFile>, required: true },
@@ -390,6 +393,12 @@ export default {
           icon: 'mdi-delete-outline',
           run: () => this.$emit('trash'),
         },
+        {
+          fits: true,
+          text: this.$t('tagging.report.title'),
+          icon: 'mdi-bug-outline',
+          run: this.report,
+        },
       ]
       return all.filter(({ fits }) => fits)
     },
@@ -400,6 +409,20 @@ export default {
     valueText,
     keyOf({ release, track }: SongOption): string {
       return `${release}/${track}`
+    },
+    report(): void {
+      void (this.$refs.report as InstanceType<typeof TagReportDialog>).show({
+        about: 'song',
+        history: { song: this.file.id },
+        files: [this.file],
+        sound: this.sound,
+        check: this.heard,
+        found: this.found,
+        foundByName: this.named,
+        choice: this.choice,
+        otherWrongSongs: this.beside?.length,
+        failure: this.failure,
+      })
     },
     /** The choice with this album for it, or without one. */
     withAlbum(option?: SongOption): SongChoice {

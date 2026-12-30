@@ -46,6 +46,7 @@ body:
       description: With several media servers in Beacon, pick all of them.
       multiple: true
       options:
+        - Beacon's own library
         - Navidrome
         - Jellyfin
         - Plex
@@ -96,6 +97,13 @@ body:
       placeholder: |
         1. ...
         2. ...
+
+  - type: textarea
+    id: tag-report
+    attributes:
+      label: Tag report
+      description: |
+        Only if Beacon chose the wrong album or song in its own library although the right one was there. Data that is wrong or missing at MusicBrainz or AcoustID has to be corrected there, Beacon has no influence on it. Attach the file from "Report a problem", which is the bug icon at the top right of "Edit tags" or in the menu below a song under "Recognize songs". Say which album or song would have been right.
 
   - type: textarea
     id: logs

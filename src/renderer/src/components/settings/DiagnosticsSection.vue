@@ -7,6 +7,7 @@
     <div class="beacon-panel">
       <div class="setting">
         <p class="setting__description">{{ $t('settings.diagnosticsHint') }}</p>
+        <p v-if="editsTags" class="setting__description">{{ $t('settings.diagnosticsTags') }}</p>
         <div class="diagnostics-actions">
           <v-btn
             variant="tonal"
@@ -93,6 +94,9 @@ export default {
     },
     /** The desktop app reads its own connect's log; on a server, the media
      * server's administrators do. connect checks this itself. */
+    editsTags(): boolean {
+      return useAuthStore().administersOwnLibrary
+    },
     mayReadLog(): boolean {
       return this.authStore.managesInstallation
     },
