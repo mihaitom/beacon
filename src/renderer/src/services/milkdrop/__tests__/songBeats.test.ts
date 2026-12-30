@@ -262,6 +262,25 @@ describe('the Fractal Zoom where the drums break in', () => {
   })
 })
 
+describe('Cover Glow where the drums break in', () => {
+  afterEach(() => showBeat(null))
+
+  it('goes low in the hush, and is back with a puff of smoke on the first hit', () => {
+    const step = run(coverGlow.preset)
+    const wait = (frames: number) => {
+      for (let i = 1; i < frames; i++) step()
+      return step()
+    }
+    expect(step()).toMatchObject({ q10: 1, q11: 0 })
+    showBeat({ index: 1, strength: 0, hush: { since: 5, left: 10 } })
+    expect(wait(300).q10).toBeCloseTo(0.2)
+    showBeat({ index: 1, strength: 0, entry: 1 })
+    expect(step().q11).toBe(1)
+    expect(wait(30).q10).toBeGreaterThan(0.95)
+    expect(wait(200).q11).toBeLessThan(0.01)
+  })
+})
+
 describe('Cover Stage where the drums break in', () => {
   afterEach(() => showBeat(null))
 
