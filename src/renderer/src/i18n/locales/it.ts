@@ -3879,6 +3879,7 @@ export default {
         compare: 'Confronta',
         see: 'Guarda il brano | Guarda {n} brani',
         versions: 'Un’altra versione | {n} altre versioni',
+        right: 'I tag sono giusti',
         versionsAbout:
           'Questi brani hanno gli stessi tag di un altro file, ma suonano diversi. Non si conosce una versione più adatta, quindi tag e file restano come sono.',
       },

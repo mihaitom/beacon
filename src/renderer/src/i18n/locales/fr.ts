@@ -3910,6 +3910,7 @@ export default {
         compare: 'Comparer',
         see: 'Voir le morceau | Voir {n} morceaux',
         versions: 'Une autre version | {n} autres versions',
+        right: 'Les tags sont justes',
         versionsAbout:
           'Ces morceaux ont les mêmes tags qu’un autre fichier, mais un son différent. Aucune version plus adaptée n’est connue : leurs tags et leurs fichiers restent donc tels quels.',
       },

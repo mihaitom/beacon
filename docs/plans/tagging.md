@@ -701,10 +701,13 @@ be renamed, as another one had their place, and that were no duplicates either.
   and the wrong one would take its place on the album.
 - Somebody is only asked where there is something to decide (2026-12-30): the
   file is off its track's length, and a recording under its sound is as long as
-  it (1.5 s) on a release that is no sampler or DJ mix. Of 378 songs listed
-  before, that left 70: the others had nothing to be chosen but "leave as is".
-  They are counted and listed apart ("other versions"), and all that keeps them
-  from being taken for the recording they name still holds.
+  it (1.5 s) on a release that is no sampler or DJ mix; an artist's best-of is
+  one like any other. Of 378 songs listed before, that left 79: the others had
+  nothing to be chosen but "leave as is". They are counted and listed apart
+  ("other versions"), where the tags of one can be said to be right, and all that
+  keeps them from being taken for the recording they name still holds.
+- That is looked up again after a day, or once AcoustID was asked anew. A new
+  pair is listed until MusicBrainz has answered.
 - What cannot be read is tried again after an hour and holds up no other pair.
 - The other file never counts as "already there", as it would be suggested for
   the trash.
@@ -722,6 +725,9 @@ songs with sure tags, on half a second and without samplers:
 - A single song by its length and a version's name is less sure, as remixes of one
   release are often equally long. It is only chosen beforehand as before: where
   no other version is as long.
+- Two songs of the edition equally long, for one file, are for a listener. An
+  unofficial release is never chosen beforehand, one of a kind to avoid only
+  after the others.
 - 5.1, surround, 360 Reality Audio, Atmos, a cappella, instrumental, karaoke and
   demo versions are never to be chosen beforehand.
 

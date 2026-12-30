@@ -485,9 +485,10 @@ async def test_the_length_of_what_the_tags_name(musicbrainz):
         (recording(2, on(2, seconds=241), title="Harbour (Ann remix)"), True),
         (recording(2, on(2, seconds=241, kind="Single")), True),
         (recording(2, on(2, seconds=242)), False),
-        (recording(2, on(2, seconds=240, more=["Compilation"])), False),
+        # A best-of is an album of the artist's own.
+        (recording(2, on(2, seconds=240, more=["Compilation"])), True),
         (recording(2, on(2, seconds=240, more=["DJ-mix"])), False),
-        (recording(2, on(2, seconds=240, more=["Compilation"]), on(3, seconds=240)), True),
+        (recording(2, on(2, seconds=240, more=["DJ-mix"]), on(3, seconds=240)), True),
         (recording(2, on(2, seconds=240), artist="Somebody Else"), False),
         (recording(2), False),
     ],
@@ -600,3 +601,74 @@ async def test_files_nobody_else_has_the_tags_of_keep_their_album(musicbrainz):
     found = await song_match.heard(files, sounds, Preferences(), rivals={})
     # The others are too far off its length to come first there.
     assert [found[id]["songs"][0]["options"][0]["release"] for id in ("f1", "f2")] == [uid(80)] * 2
+
+
+async def test_two_remixes_equally_long_are_for_a_listener(musicbrainz):
+    known, files, sounds = anniversary(5)
+    other = recording(40, on(90), title="Song 1 (Ben remix)")
+    other["releases"][0]["media"][0]["track"][0] |= {
+        "id": uid(340),
+        "title": "Song 1 (Ben remix)",
+        "length": 201_200,
+    }
+    known["recordings"].append(other)
+    sounds["f1"] = sound(
+        *((n, "Song 1", "The Piers") for n in (1, 21)), (40, "Song 1 (Ben remix)", "The Piers")
+    )
+    assert await chosen(musicbrainz, (known, files, sounds)) == ["f2", "f3", "f4", "f5"]
+
+
+@pytest.mark.parametrize(
+    "edition",
+    [
+        {"status": "Bootleg"},
+        {"title": "Album (Instrumentals)"},
+        {"disambiguation": "5.1 surround"},
+    ],
+)
+async def test_an_unusual_edition_is_never_chosen_unasked(musicbrainz, edition):
+    known, files, sounds = anniversary(4)
+    for found in known["recordings"]:
+        for release in found["releases"]:
+            if release["id"] == uid(90):
+                release |= edition
+    assert await chosen(musicbrainz, (known, files, sounds)) == []
+
+
+async def test_an_unusual_recording_is_never_chosen_unasked(musicbrainz):
+    known, files, sounds = anniversary(1)
+    assert await chosen(musicbrainz, (known, files, sounds), sure=True) == ["f1"]
+    forget_recordings()
+    known["recordings"][1]["disambiguation"] = "5.1 mix"
+    assert await chosen(musicbrainz, (known, files, sounds), sure=True) == []
+
+
+async def test_of_two_editions_that_fit_the_settings_say_which(musicbrainz):
+    known, files, sounds = anniversary(4, date="2001")
+    for found in known["recordings"]:
+        first = found["releases"][0]
+        if first["id"] == uid(90):
+            live = first | {"id": uid(91), "date": "1999"}
+            live["release-group"] = {"id": uid(591), "primary-type": "Album"}
+            live["release-group"]["secondary-types"] = ["Live"]
+            found["releases"].append(live)
+    musicbrainz[1]["recording"] = known
+    rivals = {f.id: False for f in files}
+    for avoided, wanted in (((), 91), (("Live",), 90)):
+        preferences = Preferences(avoid_types=avoided)
+        answer = await song_match.heard(files, sounds, preferences, rivals=rivals)
+        firsts = {f["songs"][0]["options"][0]["release"] for f in answer.values()}
+        assert firsts == {uid(wanted)}
+
+
+async def test_a_single_of_the_albums_name_stays_among_the_options(musicbrainz):
+    known, files, sounds = anniversary(4)
+    single = on(95, title="Album (anniversary)", kind="Single", seconds=201)
+    single["media"][0]["track"][0] |= {"title": "Song 1 (anniversary)"}
+    known["recordings"][1]["releases"].append(single)
+    musicbrainz[1]["recording"] = known
+    answer = await song_match.heard(
+        files, sounds, Preferences(), rivals={f.id: False for f in files}
+    )
+    offered = [o["release"] for o in answer["f1"]["songs"][0]["options"]]
+    assert offered[0] == uid(90) and uid(95) in offered

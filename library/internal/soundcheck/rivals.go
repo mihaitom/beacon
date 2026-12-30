@@ -25,7 +25,12 @@ const (
 	apart = 2.0
 	// Two files of which one could not be read are tried again after that.
 	unreadFor = time.Hour
+	// MusicBrainz may have learned of another version after that. Most of its
+	// answers connect has kept.
+	settledFor = 24 * time.Hour
 )
+
+var errStarted = errors.New("a check was started")
 
 // findRivals compares what was not yet, and has the songs listed whose tags
 // are another file's.
@@ -126,7 +131,7 @@ func (j *Job) compareRivals(ctx context.Context) error {
 			return unsaved
 		}
 		if j.hasStarted() {
-			return errors.New("a check was started")
+			return errStarted
 		}
 	}
 	return nil
@@ -143,7 +148,7 @@ func (j *Job) settleRivals(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if j.settled && reflect.DeepEqual(groups, j.settledFor) {
+	if j.settled && time.Since(j.settledAt) < settledFor && reflect.DeepEqual(groups, j.settledFor) {
 		return nil
 	}
 	var asked []importing.TaggedTrack
@@ -155,6 +160,9 @@ func (j *Job) settleRivals(ctx context.Context) error {
 	lengths := map[string]float64{}
 	if j.lengths != nil {
 		for some := range slices.Chunk(asked, importing.MaxSounds) {
+			if j.hasStarted() {
+				return errStarted
+			}
 			told, err := j.lengths.Lengths(ctx, some)
 			if err != nil {
 				return err
@@ -168,13 +176,18 @@ func (j *Job) settleRivals(ctx context.Context) error {
 	for _, group := range groups {
 		found = append(found, whoseTags(group, lengths)...)
 	}
+	// Before the longer question, which may go unanswered: until then a new one
+	// would pass for the recording its tags name.
+	if err := j.store.SaveRivals(ctx, found, false); err != nil {
+		return err
+	}
 	if err := j.askWhereBetter(ctx, groups, found); err != nil {
 		return err
 	}
-	if err := j.store.SaveRivals(ctx, found); err != nil {
+	if err := j.store.SaveRivals(ctx, found, true); err != nil {
 		return err
 	}
-	j.settled, j.settledFor = true, groups
+	j.settled, j.settledFor, j.settledAt = true, groups, time.Now()
 	return nil
 }
 
@@ -199,6 +212,9 @@ func (j *Job) askWhereBetter(ctx context.Context, groups [][]store.Rival, found 
 	}
 	better := map[string]bool{}
 	for some := range slices.Chunk(ids, importing.MaxSounds) {
+		if j.hasStarted() {
+			return errStarted
+		}
 		sounds, err := j.store.Sounds(ctx, some)
 		if err != nil {
 			return err

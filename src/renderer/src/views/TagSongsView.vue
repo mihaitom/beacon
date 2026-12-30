@@ -12,11 +12,16 @@
     <template v-if="all">
       <sound-check-panel detailed />
       <sound-check-summary v-if="status?.checked" :status="status" />
+      <other-versions
+        v-if="versions.length"
+        :count="versions.length"
+        @accepted="(id: string) => (versions = versions.filter((one) => one !== id))"
+      />
       <p v-if="beside.length" class="text-body-medium text-medium-emphasis tag-songs__hint">
         {{ $t('tools.sound.assignText') }} {{ $t('tools.sound.hint') }}
       </p>
       <p v-if="cut" class="text-body-medium" role="status">
-        {{ $t('tools.sound.cut', { n: $n(wrong.length), of: $n(others - gone.size) }) }}
+        {{ $t('tools.sound.cut', { n: $n(open.length), of: $n(others - gone.size) }) }}
       </p>
       <!-- Not by itself: the list would move under the mouse. -->
       <v-btn
@@ -223,6 +228,7 @@ import SongAssignRow from '@/components/tagging/SongAssignRow.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
 import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
 import ListAndDetail from '@/components/tools/ListAndDetail.vue'
+import OtherVersions from '@/components/tools/OtherVersions.vue'
 import SoundCheckPanel from '@/components/tools/SoundCheckPanel.vue'
 import SoundCheckSummary from '@/components/tools/SoundCheckSummary.vue'
 import { emitter } from '@/emitter'
@@ -263,6 +269,7 @@ import {
   type OtherSong,
   type SoundCheckStatus,
 } from '@/services/connect/soundCheck'
+import { listTidyVersions } from '@/services/connect/tidySteps'
 import { inTrackOrder, isWritable, matchFile, valueText } from '@/services/library/tagEditing'
 import { useAuthStore } from '@/stores/auth'
 import { useSongAssignStore, type SongSave } from '@/stores/songAssign'
@@ -290,6 +297,7 @@ export default {
     ListAndDetail,
     SongAssignDetail,
     SongAssignRow,
+    OtherVersions,
     SoundCheckPanel,
     SoundCheckSummary,
     TagAcoustId,
@@ -327,6 +335,8 @@ export default {
       beside: [] as string[],
       /** Of many: those to come. */
       unread: [] as string[],
+      /** Songs with another file's tags that nobody is asked about. */
+      versions: [] as string[],
       /** Of the loose ones: the albums whose songs are not known yet, and
        * those that were read. */
       unopened: [] as BulkAlbum[],
@@ -417,13 +427,16 @@ export default {
       const { other = 0 } = this.status ?? {}
       return other > this.others - this.gone.size || (this.cut && this.gone.size > 0)
     },
-    /** Of all, those whose tags are still wrong: the others count as being
-     * where their tags say. No more than one question may name. */
-    wrong(): string[] {
+    /** Of all, those whose tags are still wrong. */
+    open(): string[] {
       const right = new Set([...this.written, ...this.gone])
-      return this.beside
-        .filter((id) => !right.has(id) && this.choices[id]?.kind !== 'keep')
-        .slice(0, MOST)
+      return this.beside.filter((id) => !right.has(id) && this.choices[id]?.kind !== 'keep')
+    },
+    /** With the versions nobody is asked about, which would seem to hold the
+     * place of the right song: all others count as being where their tags say.
+     * No more than one question may name. */
+    wrong(): string[] {
+      return [...this.open, ...this.versions].slice(0, MOST)
     },
     matchFiles(): MatchFile[] {
       return this.files.map((file) => matchFile(file, { album: {}, songs: {} }))
@@ -769,7 +782,8 @@ export default {
     },
     /** The songs the check has found, those not here yet at the end. */
     async readOthers(): Promise<void> {
-      const songs = await listOtherSongs()
+      const [songs, versions] = await Promise.all([listOtherSongs(), listTidyVersions()])
+      this.versions = versions.map(({ id }) => id)
       const fresh = songs.map(({ id }) => id).filter((id) => !this.beside.includes(id))
       for (const song of songs) this.heard[song.id] = song
       this.beside = [...this.beside, ...fresh]

@@ -40,9 +40,6 @@ _MAX_OPTIONS = 12
 _ALONE_SHARE = 0.9
 # Seconds a file may be off the version it is to be taken for.
 _SAME_VERSION = 1.5
-# Releases that cut a song their own way: a version only on these is no better
-# name for a file.
-_CUTS_SONGS = {"Compilation", "DJ-mix"}
 # So many songs of an album that are exactly as long as those of another
 # edition are from it. With 1,576 well tagged songs the album was always right
 # from four on, and two or three were too few (docs/plans/tagging.md).
@@ -51,7 +48,7 @@ _EXACTLY = 0.5
 # Versions as long as the song itself, or that hardly anybody has: never taken
 # unasked.
 _NEVER_UNASKED = re.compile(
-    r"\b(?:a ?cap+ella|instrumental|karaoke|demo|atmos|surround|quad|binaural|5[. ]1|360)\b",
+    r"\b(?:a ?cap+ella|instrumentals?|karaoke|demos?|atmos|surround|quad|binaural|5[. ]1|360)\b",
     re.IGNORECASE,
 )
 # Seconds between two cuts of a song, less than between two editions.
@@ -370,22 +367,33 @@ async def versions(songs: Mapping[str, tuple[File, Sound]]) -> list[str]:
     ]
 
 
-def _versions_of(file: File, recording: dict, within: float) -> list[dict]:
+def _versions_of(file: File, recording: dict, within: float) -> list[tuple[dict, dict]]:
     """The tracks of a recording a file may be, by its song, its artist and its
-    length, on releases of the artist's own."""
+    length, on releases of the artist's own: (release, option)."""
     by = mb_release.printed(mb_release.credit_of(recording))
     if not song_names.is_by(file.artist, by):
         return []
-    options = [_option(recording, release, track) for release, track in _tracks(recording)]
+    found = [
+        (release, _option(recording, release, track))
+        for release, track in _tracks(recording)
+        if _keeps_its_songs(release)
+    ]
     return [
-        option
-        for option in options
+        (release, option)
+        for release, option in found
         if option["length"]
         and _apart(option, file) <= within
-        and not option["various"]
-        and _CUTS_SONGS.isdisjoint(option["types"])
         and song_names.same_song(file.title, option["title"])
     ]
+
+
+def _keeps_its_songs(release: dict) -> bool:
+    """Whether songs are on it as they are: samplers and DJ mixes cut them their
+    own way, and a version only on those is no better name for a file."""
+    types = mb_release.types_of(release)
+    if "DJ-mix" in types or mb_release.is_various(release):
+        return False
+    return "Compilation" not in types or tag_match.is_best_of(release)
 
 
 def _without_tagged(file: File, sound: Sound) -> Sound:
@@ -439,7 +447,7 @@ async def heard(
     shared = _shared(known, {file.id: file.duration for file in files})
     there = await _editions_there(list(found.values()), library)
     elsewhere = await _elsewhere(files, sounds, library)
-    editions = await _other_editions(files, known, rivals, there, library)
+    editions = await _other_editions(files, known, rivals, preferences, there, library)
     out = {}
     for file in files:
         songs, first, versions = [], False, []
@@ -459,12 +467,12 @@ async def heard(
                 one = (
                     first
                     and rivals[file.id]
-                    and not _NEVER_UNASKED.search(songs[0]["options"][0]["title"])
+                    and not _is_unusual(songs[0]["options"][0], versions)
                     and _is_plain_version(file, songs[0]["options"][0], versions)
                 )
             clear = one and songs[0]["fits"]
             if edition := editions.get(file.id):
-                songs, one, clear = _with_edition(songs, edition, file), True, True
+                songs, one, clear = _with_edition(songs, edition, file, known[file.id]), True, True
             out[file.id] = {"clear": clear, "one": one, "songs": songs}
             if file.id in elsewhere:
                 out[file.id]["elsewhere"] = elsewhere[file.id]
@@ -475,6 +483,7 @@ async def _other_editions(
     files: list[File],
     known: dict[str, list[dict]],
     rivals: Mapping[str, bool],
+    preferences: Preferences,
     there: Mapping[str, int],
     library: Shelves | None,
 ) -> dict[str, dict]:
@@ -489,53 +498,89 @@ async def _other_editions(
     for some in albums.values():
         if len(some) < _EDITION_FROM:
             continue
-        # By release, then by file: its track, the nearest one.
-        editions: dict[str, dict[str, dict]] = defaultdict(dict)
+        releases: dict[str, dict] = {}
+        # By release, then by file, the tracks it may be.
+        tracks: dict[str, dict[str, dict[str, dict]]] = defaultdict(lambda: defaultdict(dict))
         for file in some:
-            for option in _exact_tracks(file, known[file.id]):
-                nearest = editions[option["release"]].setdefault(file.id, option)
-                if _apart(option, file) < _apart(nearest, file):
-                    editions[option["release"]][file.id] = option
+            for release, option in _exact_tracks(file, known[file.id]):
+                releases[release["id"]] = release
+                tracks[release["id"]][file.id][option["track"]] = option
         # Two files of one track are no two songs of it.
-        songs = {id: len({o["track"] for o in its.values()}) for id, its in editions.items()}
-        if max(songs.values(), default=0) < _EDITION_FROM:
+        songs = {id: len(set(_sure_tracks(its).values())) for id, its in tracks.items()}
+        likely = [id for id, n in songs.items() if n >= _EDITION_FROM]
+        if not likely:
             continue
         best = min(
-            songs,
-            key=lambda id: (
-                -songs[id],
-                id not in there,
-                next(iter(editions[id].values()))["date"] or "9",
-                id,
-            ),
+            likely,
+            key=lambda id: (-songs[id], *_edition_rank(releases[id], preferences, there)),
         )
-        taken = Counter(option["track"] for option in editions[best].values())
-        ids = [id for id, option in editions[best].items() if taken[option["track"]] == 1]
-        shown = await _with_shelves([editions[best][id] for id in ids], there, library)
-        for id, option in zip(ids, shown, strict=True):
+        taken = Counter(track for its in tracks[best].values() for track in its)
+        its = {
+            id: tracks[best][id][track]
+            for id, track in _sure_tracks(tracks[best]).items()
+            if taken[track] == 1
+        }
+        shown = await _with_shelves(list(its.values()), there, library)
+        for id, option in zip(its, shown, strict=True):
             if not (option.get("there") or {}).get("double"):
                 out[id] = option
     return out
+
+
+def _sure_tracks(tracks: dict[str, dict[str, dict]]) -> dict[str, str]:
+    """The track of each file that can be only one: the length says nothing
+    where a release has two remixes of a song equally long."""
+    return {id: next(iter(its)) for id, its in tracks.items() if len(its) == 1}
+
+
+def _edition_rank(release: dict, preferences: Preferences, there: Mapping[str, int]) -> tuple:
+    return (
+        any(t in preferences.avoid_types for t in preferences.types_of(release)),
+        release["id"] not in there,
+        mb_release.date_of(release),
+        -preferences.bonus(release),
+        release["id"],
+    )
 
 
 def _apart(option: dict, file: File) -> float:
     return abs(option["length"] - file.duration)
 
 
-def _exact_tracks(file: File, recordings: list[dict]) -> list[dict]:
+def _exact_tracks(file: File, recordings: list[dict]) -> list[tuple[dict, dict]]:
+    """The tracks of _versions_of that may be chosen unasked."""
     tagged = mb_ask.mbid(file.mb_recording)
     return [
-        option
+        (release, option)
         for recording in recordings
         if recording["id"] != tagged
-        and not _NEVER_UNASKED.search(recording.get("disambiguation") or "")
-        for option in _versions_of(file, recording, _EXACTLY)
-        if not _NEVER_UNASKED.search(option["title"])
+        for release, option in _versions_of(file, recording, _EXACTLY)
+        if release.get("status") in (None, "Official")
+        and "Compilation" not in mb_release.types_of(release)
+        and not _names_unusual(recording, release, option["title"])
     ]
 
 
-def _with_edition(songs: list[dict], option: dict, file: File) -> list[dict]:
-    """The songs with this track as the first option of the first one."""
+def _names_unusual(recording: dict, release: dict, title: str) -> bool:
+    said = [title, release.get("title"), *(r.get("disambiguation") for r in (recording, release))]
+    return any(_NEVER_UNASKED.search(text or "") for text in said)
+
+
+def _is_unusual(option: dict, recordings: list[dict]) -> bool:
+    return any(
+        _names_unusual(recording, release, option["title"])
+        for recording in recordings
+        for release, track in _tracks(recording)
+        if (release["id"], track["id"]) == (option["release"], option["track"])
+    )
+
+
+def _with_edition(
+    songs: list[dict], option: dict, file: File, recordings: list[dict]
+) -> list[dict]:
+    """The songs with this track as the first option of the first one, in place
+    of the song on other editions of the album."""
+    groups = {r["id"]: _group(r) for recording in recordings for r, _ in _tracks(recording)}
     at = next(
         (
             n
@@ -550,7 +595,8 @@ def _with_edition(songs: list[dict], option: dict, file: File) -> list[dict]:
         o
         for o in song["options"]
         if o["track"] != option["track"]
-        and (o["album"], _song_key(o)) != (option["album"], _song_key(option))
+        and (groups.get(o["release"]), _song_key(o))
+        != (groups.get(option["release"]), _song_key(option))
     ]
     first = song | {"fits": True, "options": [shown, *others][:_MAX_OPTIONS]}
     return [first, *songs[:at], *songs[at + 1 :]]

@@ -116,6 +116,7 @@ type Job struct {
 	// The rivals the listed ones were found among, for Run alone.
 	settled    bool
 	settledFor [][]store.Rival
+	settledAt  time.Time
 	// unread are pairs with a file that could not be read, and when that was.
 	unread map[store.RivalPair]time.Time
 }

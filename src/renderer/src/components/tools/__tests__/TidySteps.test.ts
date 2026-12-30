@@ -17,7 +17,7 @@ import {
   startDuplicateSearch,
   type DuplicateGroup,
 } from '@/services/connect/ownLibrary'
-import { getSoundCheck, startSoundCheck } from '@/services/connect/soundCheck'
+import { acceptSound, getSoundCheck, startSoundCheck } from '@/services/connect/soundCheck'
 import { getAcoustId } from '@/services/connect/tagging'
 import {
   findTidyArtists,
@@ -57,6 +57,7 @@ vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   startDuplicateSearch: vi.fn(),
 }))
 vi.mock('@/services/connect/soundCheck', () => ({
+  acceptSound: vi.fn(),
   getSoundCheck: vi.fn(),
   startSoundCheck: vi.fn(),
 }))
@@ -329,7 +330,11 @@ it('shows the songs it does not ask about, with a way to their tags', async () =
   expect(wrapper.text()).toContain(t('tools.steps.sound.versionsAbout'))
   expect(wrapper.text()).toContain('Mix')
   expect(button(s('tags.byHand'))!.attributes('href')).toBe('/albums/al')
-  await click(words)
+  vi.mocked(getTidySteps).mockClear()
+  vi.mocked(acceptSound).mockResolvedValue(HEARD)
+  await click(s('sound.right'))
+  expect(acceptSound).toHaveBeenLastCalledWith(['v'], true)
+  expect(getTidySteps).toHaveBeenCalled()
   expect(wrapper.text()).not.toContain('Mix')
 })
 

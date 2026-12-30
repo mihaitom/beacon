@@ -52,10 +52,12 @@ const judged = `(c.title = s.title AND c.artist = s.artist AND c.artists = s.art
 
 // soundsOther: the song s sounds like another one, or has the tags of another
 // file, and nobody has said that they are right.
-const soundsOther = `((c.verdict = 'other' AND NOT c.accepted AND ` + judged + `) OR ` + hasRival + `)`
+const soundsOther = `(` + heardAsOther + ` OR ` + hasRival + `)`
+
+const heardAsOther = `(c.verdict = 'other' AND NOT c.accepted AND ` + judged + `)`
 
 // needsSomebody: of those, the ones there is something to decide about.
-const needsSomebody = `(` + soundsOther + ` AND NOT ` + otherVersion + `)`
+const needsSomebody = `(` + heardAsOther + ` OR (` + hasRival + ` AND c.rival_asks))`
 
 // SongsToHear are the songs without a verdict on what they are now, those of
 // a folder together.

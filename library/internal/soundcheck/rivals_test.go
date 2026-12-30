@@ -488,6 +488,73 @@ func TestNobodyIsAskedAboutSongsAsLongAsTheirTrack(t *testing.T) {
 	}
 }
 
+func TestASongHeardAsAnotherOneIsAskedAboutWhateverWasFound(t *testing.T) {
+	e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
+	e.job.lengths = noVersion{lengthOf: 100}
+	e.job.findRivals(t.Context())
+	if _, versions, _ := e.sounds(); versions != 1 {
+		t.Fatalf("%d versions", versions)
+	}
+	e.exec(`UPDATE sound_check SET verdict = 'other' WHERE song_id = 'Mix'`)
+	n, versions, listed := e.sounds()
+	if n.Open != 1 || versions != 0 || len(listed) != 0 || len(e.listed()) != 1 {
+		t.Errorf("counted %+v, versions %d: %v", n, versions, listed)
+	}
+}
+
+func TestANewOneIsKeptApartWhileMusicBrainzIsAway(t *testing.T) {
+	e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
+	e.job.lengths = awayFor{100}
+	e.job.findRivals(t.Context())
+	if got := e.listed(); !slices.Equal(got, []string{"Mix for Real sure=true alike=false"}) || e.job.settled {
+		t.Errorf("%v, settled %v", got, e.job.settled)
+	}
+	// One that is known to have no better version is not asked about again.
+	e.job.lengths = noVersion{lengthOf: 100}
+	e.job.findRivals(t.Context())
+	e.job.settled, e.job.lengths = false, awayFor{100}
+	e.job.findRivals(t.Context())
+	if got := e.listed(); len(got) != 0 {
+		t.Errorf("asked about again: %v", got)
+	}
+}
+
+func TestAnotherVersionMayBecomeKnownLater(t *testing.T) {
+	for name, change := range map[string]func(e *env){
+		"to AcoustID":    func(e *env) { e.exec(`UPDATE song_sound SET heard_at = heard_at + 60 WHERE song_id = 'Mix'`) },
+		"to MusicBrainz": func(e *env) { e.job.settledAt = e.job.settledAt.Add(-settledFor) },
+	} {
+		e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
+		e.job.lengths = noVersion{lengthOf: 100}
+		e.job.findRivals(t.Context())
+		e.job.lengths = noVersion{lengthOf: 100, but: []string{"Mix"}}
+		e.job.findRivals(t.Context())
+		if got := e.listed(); len(got) != 0 {
+			t.Fatalf("%s: looked up with nothing new: %v", name, got)
+		}
+		change(e)
+		e.job.findRivals(t.Context())
+		if got := e.listed(); len(got) != 1 {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+func TestAStartedCheckDoesNotWaitForMusicBrainz(t *testing.T) {
+	e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
+	var asked []importing.RivalSong
+	e.job.lengths = noVersion{lengthOf: 100, asked: &asked}
+	groups, err := e.store.Rivals(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.job.running = true
+	found := []store.RivalFound{{ID: "Mix", Recording: "rec", Asks: true}}
+	if err := e.job.askWhereBetter(t.Context(), groups, found); !errors.Is(err, errStarted) || len(asked) != 0 {
+		t.Errorf("%v, asked about %d", err, len(asked))
+	}
+}
+
 func TestAllAreAskedAboutUntilMusicBrainzAnswers(t *testing.T) {
 	e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
 	e.job.findRivals(t.Context())

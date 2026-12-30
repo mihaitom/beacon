@@ -3893,6 +3893,7 @@ export default {
         compare: 'Comparar',
         see: 'Ver la canción | Ver {n} canciones',
         versions: 'Otra versión | {n} otras versiones',
+        right: 'Las etiquetas son correctas',
         versionsAbout:
           'Estas canciones tienen las mismas etiquetas que otro archivo, pero suenan distinto. No se conoce ninguna versión más adecuada, así que sus etiquetas y archivos se quedan como están.',
       },

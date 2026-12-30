@@ -121,7 +121,7 @@
     <p v-if="failure" class="text-body-small text-error" role="alert">{{ failure }}</p>
 
     <div
-      v-if="actions.length || skippable || view.skipped || numbers.left || versions"
+      v-if="actions.length || skippable || view.skipped || numbers.left"
       class="tidy-step__buttons"
     >
       <v-btn
@@ -164,16 +164,6 @@
       >
         {{ $t('tools.steps.left', { n: $n(numbers.left) }) }}
       </v-btn>
-      <v-btn
-        v-if="versions"
-        variant="text"
-        rounded="pill"
-        :aria-expanded="!!otherVersions"
-        :append-icon="otherVersions ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-        @click="toggleVersions"
-      >
-        {{ $t('tools.steps.sound.versions', { n: $n(versions) }, versions) }}
-      </v-btn>
     </div>
     <template v-if="left?.length">
       <p v-if="key === 'duplicates'" class="text-body-small text-medium-emphasis">
@@ -202,33 +192,7 @@
         </tidy-find>
       </div>
     </template>
-    <template v-if="otherVersions?.length">
-      <p class="text-body-small text-medium-emphasis">
-        {{ $t('tools.steps.sound.versionsAbout') }}
-      </p>
-      <div class="beacon-panel beacon-panel--flush tidy-step__left">
-        <tidy-find
-          v-for="item in otherVersions"
-          :key="item.id"
-          :name="item.name || $t('tagging.unnamed')"
-          :artist="item.artist"
-          :cover-art="item.coverArt"
-          :hears="item.id"
-          :load="hearLeft(item)"
-        >
-          <v-btn
-            v-if="item.albumId"
-            variant="tonal"
-            rounded="pill"
-            size="small"
-            :aria-label="`${$t('tools.steps.tags.byHand')}: ${item.name}`"
-            :to="{ name: 'tag-album', params: { id: item.albumId } }"
-          >
-            {{ $t('tools.steps.tags.byHand') }}
-          </v-btn>
-        </tidy-find>
-      </div>
-    </template>
+    <other-versions v-if="versions" :count="versions" @accepted="reload" />
   </div>
 </template>
 
@@ -249,7 +213,6 @@ import {
   findTidyArtists,
   leaveTidy,
   listTidyLeft,
-  listTidyVersions,
   skipTidyStep,
   type TidyArtist,
   type TidyLeft,
@@ -267,6 +230,7 @@ import { useTaggingStore } from '@/stores/tagging'
 import { useTidyStepsStore } from '@/stores/tidySteps'
 import { isCalledOff, useTurnsStore } from '@/stores/turns'
 import type { Song } from '@/types/library'
+import OtherVersions from './OtherVersions.vue'
 import SoundCheckPanel from './SoundCheckPanel.vue'
 import TagBulkProgress from './TagBulkProgress.vue'
 import TidyFind from './TidyFind.vue'
@@ -308,7 +272,7 @@ interface Find {
  * pages it leads to. */
 export default {
   name: 'TidyStepBody',
-  components: { SoundCheckPanel, TagBulkProgress, TidyFind, ToolProgress },
+  components: { OtherVersions, SoundCheckPanel, TagBulkProgress, TidyFind, ToolProgress },
   props: {
     view: { type: Object as PropType<TidyStepView>, required: true },
     steps: { type: Object as PropType<TidySteps>, required: true },
@@ -327,7 +291,6 @@ export default {
       busy: '',
       failure: '',
       left: null as TidyLeft[] | null,
-      otherVersions: null as TidyLeft[] | null,
       groups: [] as DuplicateGroup[],
       /** Which reading of them is the last. */
       reading: 0,
@@ -526,15 +489,15 @@ export default {
     'numbers.left'() {
       if (this.left) void this.readLeft()
     },
-    versions() {
-      if (this.otherVersions) void this.readVersions()
-    },
   },
   beforeUnmount() {
     clearTimeout(this.timer)
   },
   methods: {
     describeTagRefusal,
+    reload(): void {
+      void useTidyStepsStore().load()
+    },
     sortPage({ id, name }: TidyArtist): RouteLocationRaw {
       return { name: 'sort-artist', query: { artist: id, name } }
     },
@@ -663,17 +626,6 @@ export default {
     async readLeft(): Promise<void> {
       try {
         this.left = await listTidyLeft(this.key)
-      } catch (error) {
-        this.failure = describeTagError(error, this.$t)
-      }
-    },
-    async toggleVersions(): Promise<void> {
-      if (this.otherVersions) this.otherVersions = null
-      else await this.readVersions()
-    },
-    async readVersions(): Promise<void> {
-      try {
-        this.otherVersions = await listTidyVersions()
       } catch (error) {
         this.failure = describeTagError(error, this.$t)
       }

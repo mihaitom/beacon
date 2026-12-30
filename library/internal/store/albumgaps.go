@@ -25,7 +25,8 @@ type AlbumGap struct {
 	ID, Name, Artist, CoverArt string
 	Lacks                      []string
 	Songs                      int
-	// SoundsOther: one of its songs sounds like another one than its tags say.
+	// SoundsOther: one of its songs sounds like another one than its tags say,
+	// and somebody has to decide.
 	SoundsOther bool
 	// Left: an administrator leaves it as it is, for what it lacks now.
 	Left bool
@@ -48,7 +49,7 @@ func (s *Store) albumGaps(ctx context.Context, which string, args ...any) ([]Alb
 			g.album, g.title, g.artist, g.year, g.number, g.genre,
 			al.cover_path = '' AND al.cover_song_id = '', g.songs,
 			al.id IN (SELECT s.album_id FROM sound_check c JOIN song s ON s.id = c.song_id
-				WHERE s.missing = 0 AND `+soundsOther+`),
+				WHERE s.missing = 0 AND `+needsSomebody+`),
 			coalesce(t.state = 'left', 0), coalesce(t.state = 'searched', 0), coalesce(t.lacked, '[]')
 		FROM (SELECT album_id,
 				max(album = '') AS album, max(untitled) AS title,

@@ -36,6 +36,7 @@ import {
 import { bulkAlbum, bulkRun } from '@/services/connect/__tests__/bulkFixtures'
 import { getBulkRun, settleBulk } from '@/services/connect/tagBulk'
 import { forgetSounds } from '@/services/library/heardSounds'
+import { listTidyVersions, type TidyLeft } from '@/services/connect/tidySteps'
 import { forgetLookUps } from '@/services/library/songLookUps'
 import { assignSongs } from '@/services/library/songAssigning'
 import { fileName } from '@/services/library/tagEditing'
@@ -63,6 +64,10 @@ vi.mock('@/services/connect/soundCheck', () => ({
   chooseForSound: vi.fn(),
   getSoundCheck: vi.fn(),
   listOtherSongs: vi.fn(),
+}))
+vi.mock('@/services/connect/tidySteps', async (importActual) => ({
+  ...(await importActual<typeof import('@/services/connect/tidySteps')>()),
+  listTidyVersions: vi.fn(),
 }))
 vi.mock('@/services/connect/tagBulk', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagBulk')>()),
@@ -203,6 +208,7 @@ beforeEach(() => {
   vi.mocked(acceptSound).mockReset()
   vi.mocked(chooseForSound).mockReset()
   vi.mocked(listOtherSongs).mockReset()
+  vi.mocked(listTidyVersions).mockReset().mockResolvedValue([])
   vi.mocked(getSoundCheck).mockReset().mockResolvedValue(undefined)
   vi.mocked(assignSongs)
     .mockReset()
@@ -1032,6 +1038,21 @@ describe('TagSongsView', () => {
       const [files, , beside] = vi.mocked(findSongs).mock.lastCall!
       expect(files.map(({ id }) => id)).toEqual(ids.slice(50))
       expect(beside).toEqual(ids)
+    })
+
+    it('counts the versions nobody is asked about as in no place, until one is right', async () => {
+      vi.mocked(findSongs).mockResolvedValue({ songs: {} })
+      const version = { id: 'v', name: 'Mix', artist: 'Band', coverArt: '' } as TidyLeft
+      vi.mocked(listTidyVersions).mockResolvedValue([version])
+      await openAll(['a'])
+      expect(vi.mocked(findSongs).mock.lastCall![2]).toEqual(['a', 'v'])
+      expect(rows()).toEqual(['a'])
+      await click(t('tools.steps.sound.versions', { n: '1' }, 1))
+      expect(wrapper.text()).toContain('Mix')
+      await click(t('tools.steps.sound.right'))
+      expect(acceptSound).toHaveBeenLastCalledWith(['v'], true)
+      expect(wrapper.text()).not.toContain('Mix')
+      expect(detail().props('beside')).toEqual(['a'])
     })
 
     it('looks the songs of an album up together, unless there are too many', async () => {

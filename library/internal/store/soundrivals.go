@@ -33,7 +33,7 @@ func (p RivalPair) Differ() bool { return p.Likeness >= 0 && p.Likeness < rivals
 // taggedAsHeard are the songs surely heard to be what their tags name.
 const taggedAsHeard = `tagged AS MATERIALIZED (
 	SELECT s.id, lower(s.mbz_recording_id) AS recording, lower(s.mbz_release_track_id) AS track, h.acoustid,
-		s.duration, c.accepted, s.title, s.artist
+		s.duration, c.accepted, s.title, s.artist, h.heard_at
 	FROM song s JOIN sound_check c ON c.song_id = s.id JOIN song_sound h ON h.song_id = s.id
 	WHERE s.missing = 0 AND s.mbz_recording_id <> '' AND c.verdict = 'same' AND ` + judged + ` AND ` + surelyHeard + `)`
 
@@ -79,6 +79,8 @@ type Rival struct {
 	Artist   string
 	// Accepted: somebody said that its tags are right.
 	Accepted bool
+	// HeardAt is when AcoustID was asked: it may know more by now.
+	HeardAt int64
 	// Pairs are those with the others. Alike ones are only among them if
 	// both are to be the same track of a release: on two albums a recording
 	// may well be mastered anew.
@@ -89,8 +91,8 @@ type Rival struct {
 // tags of.
 func (s *Store) Rivals(ctx context.Context) ([][]Rival, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH `+taggedAsHeard+`
-		SELECT a.recording, r.likeness, a.id, a.track, a.duration, a.accepted, a.title, a.artist,
-			b.id, b.track, b.duration, b.accepted, b.title, b.artist
+		SELECT a.recording, r.likeness, a.id, a.track, a.duration, a.accepted, a.title, a.artist, a.heard_at,
+			b.id, b.track, b.duration, b.accepted, b.title, b.artist, b.heard_at
 		FROM sound_rival r JOIN tagged a ON a.id = r.song_id JOIN tagged b ON b.id = r.other_id
 		WHERE a.recording = b.recording AND r.acoustid = a.acoustid AND r.other_acoustid = b.acoustid
 			AND r.likeness >= 0 AND (r.likeness < ? OR (r.likeness < ? AND a.track <> '' AND a.track = b.track))
@@ -103,8 +105,8 @@ func (s *Store) Rivals(ctx context.Context) ([][]Rival, error) {
 	for rows.Next() {
 		var a, b Rival
 		var likeness float64
-		if err := rows.Scan(&a.Recording, &likeness, &a.ID, &a.Track, &a.Duration, &a.Accepted, &a.Title, &a.Artist,
-			&b.ID, &b.Track, &b.Duration, &b.Accepted, &b.Title, &b.Artist); err != nil {
+		if err := rows.Scan(&a.Recording, &likeness, &a.ID, &a.Track, &a.Duration, &a.Accepted, &a.Title, &a.Artist, &a.HeardAt,
+			&b.ID, &b.Track, &b.Duration, &b.Accepted, &b.Title, &b.Artist, &b.HeardAt); err != nil {
 			return nil, err
 		}
 		b.Recording = a.Recording
@@ -137,8 +139,9 @@ type RivalFound struct {
 }
 
 // SaveRivals has these songs listed, and no others. Accepted ones keep what was
-// found, to be back at once when that is taken back.
-func (s *Store) SaveRivals(ctx context.Context, found []RivalFound) error {
+// found, to be back at once when that is taken back. Before it is `looked` up
+// which of them ask, those known already stay as they are.
+func (s *Store) SaveRivals(ctx context.Context, found []RivalFound, looked bool) error {
 	if found == nil {
 		found = []RivalFound{}
 	}
@@ -156,9 +159,10 @@ func (s *Store) SaveRivals(ctx context.Context, found []RivalFound) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE sound_check SET rival_for = n.recording, rival_sure = n.sure, rival_owner = n.owner, rival_asks = n.asks
-		FROM (SELECT value ->> 'id' AS id, value ->> 'recording' AS recording, value ->> 'sure' AS sure,
-			value ->> 'owner' AS owner, value ->> 'asks' AS asks FROM json_each(?)) n
-		WHERE song_id = n.id AND (rival_for <> n.recording OR rival_sure <> n.sure OR rival_owner <> n.owner OR rival_asks <> n.asks)`, string(list)); err != nil {
+		FROM (SELECT k.song_id AS id, f.value ->> 'recording' AS recording, f.value ->> 'sure' AS sure, f.value ->> 'owner' AS owner,
+				f.value ->> 'asks' AND (?2 OR k.rival_asks OR k.rival_for <> f.value ->> 'recording') AS asks
+			FROM json_each(?1) f JOIN sound_check k ON k.song_id = f.value ->> 'id') n
+		WHERE song_id = n.id AND (rival_for <> n.recording OR rival_sure <> n.sure OR rival_owner <> n.owner OR rival_asks <> n.asks)`, string(list), looked); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -175,7 +179,7 @@ const hasRival = `(c.rival_for <> '' AND c.rival_for = lower(s.mbz_recording_id)
 
 // otherVersion: the song s has the tags of another file too, and nothing better
 // is known for it.
-const otherVersion = `(` + hasRival + ` AND NOT c.rival_asks)`
+const otherVersion = `(` + hasRival + ` AND NOT c.rival_asks AND NOT ` + heardAsOther + `)`
 
 // saidRight: somebody said that the tags of the song s are right, against what
 // was found.
@@ -183,7 +187,7 @@ const saidRight = `(c.accepted AND ` + judged + ` AND (c.verdict = 'other'
 	OR (c.verdict = 'same' AND s.mbz_recording_id <> '' AND EXISTS (SELECT 1 ` + rivalOf + `))))`
 
 // strangeTags: the tags of the song s are surely not its own.
-const strangeTags = `((c.verdict = 'other' AND NOT c.accepted AND ` + judged + `) OR (c.rival_sure AND ` + hasRival + `))`
+const strangeTags = `(` + heardAsOther + ` OR (c.rival_sure AND ` + hasRival + `))`
 
 // SoundRival is the other file with a song's tags.
 type SoundRival struct {
