@@ -12,6 +12,7 @@ import 'vuetify/styles'
 import '@/assets/base.css'
 import { i18n } from '@/i18n'
 import { chooseForSound, listOtherSongs, type OtherSong } from '@/services/connect/soundCheck'
+import { listTidyVersions } from '@/services/connect/tidySteps'
 import type { FoundSong, SongOption, TagFile } from '@/services/connect/tagging'
 import { lookUpSongs } from '@/services/library/songLookUps'
 import { useAuthStore } from '@/stores/auth'
@@ -21,6 +22,7 @@ import TagSongsView from '../TagSongsView.vue'
 vi.mock('@/services/library/editionCovers', () => ({ editionCover: vi.fn(async () => '') }))
 vi.mock('@/services/library/songLookUps', { spy: true })
 vi.mock('@/services/connect/soundCheck', { spy: true })
+vi.mock('@/services/connect/tidySteps', { spy: true })
 
 const IDS = Array.from({ length: 30 }, (_, n) => `s${n}`)
 
@@ -104,6 +106,7 @@ async function open(width: number): Promise<void> {
   vi.mocked(listOtherSongs).mockResolvedValue(
     IDS.map((id) => ({ id, heardArtist: 'Madonna', heardTitle: `Real ${id}` }) as OtherSong),
   )
+  vi.mocked(listTidyVersions).mockResolvedValue([])
   vi.mocked(lookUpSongs).mockImplementation(async (ids) =>
     ids.map((id) => ({ file: file(id), found: found(id) }) as never),
   )

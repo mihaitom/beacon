@@ -1,5 +1,10 @@
 import type { Question } from '@/components/AskDialog.vue'
-import type { ReleaseCandidate, TagFile, TagSaveRequest } from '@/services/connect/tagging'
+import type {
+  AlbumLack,
+  ReleaseCandidate,
+  TagFile,
+  TagSaveRequest,
+} from '@/services/connect/tagging'
 
 /** `partly`: some files were not written, and can be tried again. */
 export interface Saved {
@@ -56,6 +61,10 @@ export interface BenchSource {
   save: (request: TagSaveRequest, saving: BenchSaving) => Promise<BenchOutcome>
   /** After the page shows that it is saved. */
   saved?: () => Promise<void>
+  /** What the album lacks in the library. */
+  lacks?: AlbumLack[]
+  /** Leaves it as it is, where that is still to be decided. */
+  leave?: () => Promise<void>
   /** Goes back, where that takes more than the browser's own step. */
   back?: () => void
   /** Where back leads when there is nothing to go back to. */

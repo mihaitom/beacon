@@ -1,14 +1,6 @@
 <template>
   <div v-if="allowed" class="tag-bulk">
     <header class="tag-bulk__head">
-      <v-btn
-        variant="text"
-        rounded="pill"
-        prepend-icon="mdi-arrow-left"
-        :to="{ name: 'tools', params: { tool: 'tags' } }"
-      >
-        {{ $t('tools.tabs.tags') }}
-      </v-btn>
       <h1 class="page-title tag-bulk__title">{{ $t('tagging.bulk.title') }}</h1>
       <template v-if="run">
         <v-btn
@@ -128,6 +120,7 @@
         </template>
       </album-worklist>
     </template>
+    <page-foot class="tag-bulk__foot" />
     <ask-dialog ref="ask" />
     <library-item-menu ref="menu" />
   </div>
@@ -147,6 +140,7 @@ import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
 import AlbumWorklist, { type WorkGroup } from '@/components/tools/AlbumWorklist.vue'
+import PageFoot from '@/components/tools/PageFoot.vue'
 import TagBulkDetails from '@/components/tools/TagBulkDetails.vue'
 import TagBulkProgress from '@/components/tools/TagBulkProgress.vue'
 import TagBulkRow from '@/components/tools/TagBulkRow.vue'
@@ -187,6 +181,7 @@ const GROUPS = [
 export default {
   name: 'TagBulkView',
   components: {
+    PageFoot,
     AlbumWorklist,
     AskDialog,
     EmptyState,
@@ -441,15 +436,19 @@ export default {
   height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px));
   /* v-virtual-scroll measures how far down its list begins from here. */
   position: relative;
-  padding: 16px 24px 32px;
+  padding: 16px 24px 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   --list-detail-top: 12px;
+  --beacon-sticky-bottom: 0px;
 }
 
 /* A column with a height would squeeze the list rather than scroll. */
 .tag-bulk > * {
   flex: none;
+}
+
+.tag-bulk > :not(.tag-bulk__foot) {
   width: 100%;
   max-width: 1400px;
 }

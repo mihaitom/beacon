@@ -626,7 +626,6 @@ export default {
     moreDetails: 'Un altro dettaglio | Altri {n} dettagli',
     byHand: 'Modifica a mano',
     openAlbum: 'Vai all’album',
-    toOverview: 'Torna alla panoramica',
     pickTitle: 'Quale edizione è?',
     pickText:
       'Scegline una e vedrai cosa cambierebbe. Non viene salvato nulla finché non lo dici tu.',
@@ -641,6 +640,7 @@ export default {
     fillsIn: 'Aggiunto: {fields}',
     replaces: 'Sostituito: {fields}',
     noChanges: 'Qui non cambia nulla.',
+    stillLacks: '{what}. Questa edizione non può aggiungerlo.',
     inSongs: 'in un brano | in {n} brani',
     removed: 'Rimosso',
     various: 'Vari',
@@ -676,7 +676,6 @@ export default {
       search: 'Confronta un album con MusicBrainz | Confronta {n} album con MusicBrainz',
       untick: 'Annulla selezione',
       show: 'Mostra corrispondenze',
-      back: 'Torna ai risultati',
       start: 'Cerca',
       replace: {
         text: 'Un album dell’ultima ricerca è ancora in sospeso. La nuova la sostituisce. | {n} album dell’ultima ricerca sono ancora in sospeso. La nuova la sostituisce.',
@@ -3637,7 +3636,6 @@ export default {
           'Il risultato per {name} è ancora aperto. Viene scartato se ricominci. Ciò che è già scritto resta.',
         otherWrites: 'I brani di {name} sono in fase di scrittura. Dopo potrai iniziare qui.',
         tooMany: 'Sono troppi brani in una volta. Scegli meno artisti.',
-        back: 'All’elenco degli artisti',
       },
       hows: {
         fill: 'Completa gli album',
@@ -3969,7 +3967,7 @@ export default {
       searched: 'Nient’altro da trovare',
       searchedHint:
         'Né MusicBrainz né Deezer o iTunes hanno ciò che manca qui. Puoi completarlo a mano o cercare di nuovo questi album più avanti.',
-      title: 'Qui manca qualcosa',
+      title: 'Album',
       found: 'Album trovati',
       search: 'Cerca un album da modificare',
       searchHint: 'La ricerca trova tutti gli album, anche quelli a cui non manca nulla.',

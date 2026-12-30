@@ -106,6 +106,17 @@ func TestAlbumsAreListedByWhatTheirTagsLack(t *testing.T) {
 	if out := ask("lacks", "title"); len(gapsOf(out)) != 1 || gapsOf(out)["Partly"] == nil || out["tidy"] != 2.0 {
 		t.Errorf("lacking a title: %v", out)
 	}
+	// One by its id, tidy or not, and whether it waits for somebody.
+	for name, open := range map[string]bool{"Tidy": false, "Twice": true} {
+		var id string
+		if err := e.store.DB().QueryRow(`SELECT id FROM album WHERE name = ?`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		found := ask("id", id)["found"].([]any)
+		if len(found) != 1 || found[0].(map[string]any)["name"] != name || found[0].(map[string]any)["open"] != open {
+			t.Errorf("%s by its id: %v", name, found)
+		}
+	}
 	// Words find any album, a tidy one too.
 	if got := gapsOf(ask("q", "bjork tid")); len(got) != 1 || got["Tidy"] == nil || len(got["Tidy"]) != 0 {
 		t.Errorf("by words: %v", got)

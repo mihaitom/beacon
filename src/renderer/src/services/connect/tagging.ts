@@ -214,6 +214,9 @@ export interface AlbumGap {
   coverArt: string
   /** Nothing for a tidy one. */
   lacks: AlbumLack[]
+  /** It lacks something, neither left as it is nor searched for in vain. Not
+   * from an older library. */
+  open?: boolean
 }
 
 export interface AlbumGapPage {
@@ -243,6 +246,14 @@ export function listAlbumGaps(
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(filter)) if (value) query.set(key, String(value))
   return fetchConnect<AlbumGapPage>(`/own-library/tagging/albums?${query}`)
+}
+
+/** What one album lacks. An older library lists others in its place. */
+export async function albumGap(id: string): Promise<AlbumGap | undefined> {
+  const { found } = await fetchConnect<AlbumGapPage>(
+    `/own-library/tagging/albums?${new URLSearchParams({ id })}`,
+  )
+  return found.find((album) => album.id === id)
 }
 
 /** The changes, newest first; those of a run are one, unless asked for. */

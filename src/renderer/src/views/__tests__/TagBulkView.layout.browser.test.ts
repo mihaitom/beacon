@@ -67,6 +67,18 @@ it('keeps only the albums on screen, wherever the page is scrolled to', async ()
   expect(names().length).toBeLessThan(60)
 })
 
+it('keeps the way back at the foot of the window, wherever the page is scrolled to', async () => {
+  const page = await show(1300)
+  const foot = () => wrapper.find('.page-foot').element.getBoundingClientRect()
+  for (const top of [0, 60_000, page.scrollHeight]) {
+    page.scrollTop = top
+    await expect.poll(() => Math.round(foot().bottom)).toBe(window.innerHeight)
+    // As wide as the page: a list shows through nowhere beside it.
+    expect(foot().left).toBe(0)
+    expect(foot().right).toBe(page.clientWidth)
+  }
+})
+
 it('has the detail in sight beside the end of a long list', async () => {
   const page = await show(1300)
   page.scrollTop = page.scrollHeight
@@ -76,7 +88,7 @@ it('has the detail in sight beside the end of a long list', async () => {
   const { top, bottom } = detail().getBoundingClientRect()
   expect(top).toBeGreaterThanOrEqual(0)
   expect(top).toBeLessThan(40)
-  expect(bottom).toBeLessThanOrEqual(window.innerHeight)
+  expect(bottom).toBeLessThanOrEqual(wrapper.find('.page-foot').element.getBoundingClientRect().top)
 })
 
 it('comes back to the row in the middle of a long list where only one fits', async () => {

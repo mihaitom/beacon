@@ -126,6 +126,9 @@
                   <!-- Then the way is to the songs left out (actions). -->
                   <slot v-if="!isSaved" name="verdict" :verdict="verdict" />
                 </tag-verdict>
+                <p v-if="lacking" class="text-body-medium text-medium-emphasis" role="status">
+                  {{ lacking }}
+                </p>
                 <tag-what-changes
                   v-if="taking.length"
                   :unticked="off"
@@ -246,6 +249,18 @@
           @click="go('review')"
         >
           {{ $t('tagging.review') }}
+        </v-btn>
+        <!-- There is nothing to save, and this is what is left to decide. -->
+        <v-btn
+          v-else-if="source.leave && nothingToDo"
+          color="primary"
+          variant="flat"
+          rounded="pill"
+          prepend-icon="mdi-check"
+          :loading="leaving"
+          @click="leave"
+        >
+          {{ $t('tools.steps.leave') }}
         </v-btn>
         <v-btn
           v-else-if="!isSaved && (step === 'review' || match)"
@@ -408,6 +423,7 @@ export default {
       /** A folder's image has a second name, which only a save finds out. */
       imageHardlinked: false,
       asking: false,
+      leaving: false,
       saving: false,
       /** The save under way, see newTurn(). */
       turn: 0,
@@ -583,6 +599,24 @@ export default {
       return this.source.unchangedToo
         ? this.taking.length > 0
         : this.changes.length > 0 || this.coverWanted
+    },
+    /** The open edition was looked at in full, and has nothing the files do
+     * not have already. */
+    nothingToDo(): boolean {
+      const { match, picking, pairing, coverState, cover, without, allChanges } = this
+      if (this.step !== 'match' || !match || picking || pairing || coverState || this.saved)
+        return false
+      return !without.length && !allChanges.length && !this.coverWanted && this.sound && !cover?.id
+    },
+    /** What the album lacks and will still lack with this edition. */
+    lacking(): string {
+      const { source, cover, coverState } = this
+      if (this.saved) return ''
+      const lacks = (source.lacks ?? []).filter(
+        (kind) => this.nothingToDo || (kind === 'cover' && !cover && !coverState && !this.picking),
+      )
+      const what = lacks.map((kind) => this.$t(`tools.overview.lacks.${kind}`)).join(' · ')
+      return what && this.$t('tagging.stillLacks', { what })
     },
     typed(): boolean {
       return Object.keys(this.albumEdits).length > 0 || Object.keys(this.songEdits).length > 0
@@ -983,6 +1017,19 @@ export default {
       )
       if (this.step === 'review') this.step = 'edit'
       this.rest = this.toDo
+    },
+    async leave(): Promise<void> {
+      if (this.leaving) return
+      this.leaving = true
+      this.failure = ''
+      try {
+        await this.source.leave?.()
+        if (!this.left) this.back()
+      } catch (error) {
+        if (!this.left) this.failure = this.source.describe(error)
+      } finally {
+        this.leaving = false
+      }
     },
     async save(): Promise<void> {
       if (!this.canSave || this.source.busy || this.asking) return

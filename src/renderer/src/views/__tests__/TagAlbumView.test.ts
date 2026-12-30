@@ -16,6 +16,7 @@ import * as directives from 'vuetify/directives'
 import { i18n } from '@/i18n'
 import { ConnectApiError } from '@/services/connect/http'
 import {
+  albumGap,
   fetchReleaseCover,
   loadRelease,
   matchReleases,
@@ -27,6 +28,7 @@ import {
   type TagFields,
   type TagFile,
 } from '@/services/connect/tagging'
+import { leaveTidy } from '@/services/connect/tidySteps'
 import { getBulkRelease, type BulkRelease } from '@/services/connect/tagBulk'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { emitter } from '@/emitter'
@@ -52,9 +54,11 @@ vi.mock('@/services/connect/tagBulk', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagBulk')>()),
   getBulkRelease: vi.fn(),
 }))
+vi.mock('@/services/connect/tidySteps', () => ({ leaveTidy: vi.fn().mockResolvedValue({}) }))
 vi.mock('@/services/connect/tagging', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/tagging')>()),
   readTags: vi.fn(),
+  albumGap: vi.fn(),
   previewTags: vi.fn(),
   loadRelease: vi.fn(),
   fetchReleaseCover: vi.fn(),
@@ -175,6 +179,8 @@ beforeEach(() => {
   vi.mocked(previewTags).mockReset().mockResolvedValue({ files: 1, warnings: [], fitted: [] })
   vi.mocked(loadRelease).mockReset().mockResolvedValue(match())
   vi.mocked(fetchReleaseCover).mockReset().mockResolvedValue(null)
+  vi.mocked(albumGap).mockReset().mockResolvedValue(undefined)
+  vi.mocked(leaveTidy).mockClear()
   save = vi.fn().mockResolvedValue(DONE)
   useTaggingStore().save = save as never
   useAuthStore().$patch({ isAdmin: true, health: { session_library_beside: true } as never })
@@ -246,25 +252,14 @@ describe('typing', () => {
     expect(router.currentRoute.value.path).toBe('/albums/merged')
   })
 
-  it('leads back to the overview it was opened from, and only to that', async () => {
-    const saveOne = async () => {
-      await byHand()
-      await typeTitle('New')
-      await click(t('tagging.review'))
-      await click(t('common.save'))
-    }
-    await router.push('/')
-    window.history.replaceState({ back: '/albums/al' }, '')
-    await saveOne()
-    expect(button(t('tagging.toOverview'))).toBeUndefined()
-    // Back leaves the page, and does not lead to what was typed.
-    await click(t('nav.back'))
-    await vi.waitFor(() => expect(isOpen()).toBe(false))
-
+  it('leaves the page with back once it is saved, not to what was typed', async () => {
     await router.push('/')
     window.history.replaceState({ back: '/tools?lacks=year' }, '')
-    await saveOne()
-    await click(t('tagging.toOverview'))
+    await byHand()
+    await typeTitle('New')
+    await click(t('tagging.review'))
+    await click(t('common.save'))
+    await click(t('nav.back'))
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'))
     window.history.replaceState(null, '')
   })
@@ -577,6 +572,62 @@ describe('matching', () => {
     answer(match())
     await flushPromises()
     expect(compare().exists()).toBe(false)
+  })
+})
+
+describe('an album the edition adds nothing to', () => {
+  const gap = (open: boolean) => ({
+    id: 'al',
+    name: 'Album',
+    artist: 'Band',
+    coverArt: '',
+    lacks: ['cover' as const],
+    open,
+  })
+  const says = () => t('tagging.stillLacks', { what: t('tools.overview.lacks.cover') })
+
+  beforeEach(() => {
+    vi.mocked(loadRelease).mockResolvedValue(match({ fields: { a: {}, b: {} } }))
+  })
+
+  it('says what it still lacks, and can be left as it is', async () => {
+    vi.mocked(albumGap).mockResolvedValue(gap(true))
+    await open()
+    await pick()
+    expect(document.body.textContent).toContain(says())
+    expect(button(t('common.save'))).toBeUndefined()
+    await click(t('tools.steps.leave'))
+    expect(leaveTidy).toHaveBeenCalledWith('tags', 'al', true)
+    expect(isOpen()).toBe(false)
+  })
+
+  it('stays open when that did not work', async () => {
+    vi.mocked(albumGap).mockResolvedValue(gap(true))
+    vi.mocked(leaveTidy).mockRejectedValueOnce(new Error('away'))
+    await open()
+    await pick()
+    expect(wrapper.find('.tag-bench__content > .text-error').exists()).toBe(false)
+    await click(t('tools.steps.leave'))
+    expect(isOpen()).toBe(true)
+    expect(wrapper.find('.tag-bench__content > .text-error').exists()).toBe(true)
+  })
+
+  it('has nothing to decide once it was left or searched for', async () => {
+    vi.mocked(albumGap).mockResolvedValue(gap(false))
+    await open()
+    await pick()
+    expect(document.body.textContent).toContain(says())
+    expect(button(t('tools.steps.leave'))).toBeUndefined()
+  })
+
+  it('is saved as ever where there is something to write', async () => {
+    vi.mocked(loadRelease).mockResolvedValue(match())
+    vi.mocked(albumGap).mockResolvedValue(gap(true))
+    await open()
+    await pick()
+    expect(document.body.textContent).toContain(says())
+    expect(button(t('tools.steps.leave'))).toBeUndefined()
+    expect(button(t('common.save'))!.disabled).toBe(false)
   })
 })
 
@@ -1225,12 +1276,11 @@ describe('opened from the results for many albums', () => {
     expect(router.currentRoute.value.query.with).toBeUndefined()
   })
 
-  it('is off that list once it is saved, and leads back to it', async () => {
+  it('is off that list once it is saved', async () => {
     await openResult('?mode=all')
     expect(settle).not.toHaveBeenCalled()
     await click(t('common.save'))
     expect(settle).toHaveBeenCalledWith(['al'])
-    expect(button(t('tagging.bulk.back'))).toBeDefined()
   })
 
   it('stays on it when not all of it was written', async () => {

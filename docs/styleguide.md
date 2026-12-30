@@ -434,6 +434,11 @@ other, another track for it, what it sounds like, what is written into it, and
 the ways to clear or delete it. What was typed by hand is looked over in the same
 kind of list (`TagReview.vue`). The artist stands in a row only where it is not
 the album's (`ownArtist`).
+An edition that adds nothing says what the album still lacks, and the button that
+saves is "Leave as is" then.
+A page opened from the tools has its way back at the left of that bar, always
+called "Back" (`PageFoot.vue`): not above the title, and not a second one beside
+the other buttons.
 Where it is narrow the editions are a strip above. Each side scrolls on
 its own, and there is one bar of buttons at the foot that stays in reach. The new
 cover lights the top of the page, blurred and faint enough for text to stay on

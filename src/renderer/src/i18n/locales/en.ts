@@ -619,7 +619,6 @@ export default {
     moreDetails: 'One more detail | {n} more details',
     byHand: 'Edit by hand',
     openAlbum: 'Open album',
-    toOverview: 'Back to the overview',
     pickTitle: 'Which edition is it?',
     pickText: 'Pick one, and you see what it would change. Nothing is saved until you say so.',
     willWrite:
@@ -633,6 +632,7 @@ export default {
     fillsIn: 'Added: {fields}',
     replaces: 'Replaced: {fields}',
     noChanges: 'Nothing changes here.',
+    stillLacks: '{what}. This edition cannot add that.',
     inSongs: 'in one song | in {n} songs',
     removed: 'Removed',
     various: 'Various',
@@ -667,7 +667,6 @@ export default {
       search: 'Match one album with MusicBrainz | Match {n} albums with MusicBrainz',
       untick: 'Clear selection',
       show: 'Show matches',
-      back: 'Back to the results',
       start: 'Search',
       replace: {
         text: 'One album from the last search is still open. The new search replaces it. | {n} albums from the last search are still open. The new search replaces them.',
@@ -3591,7 +3590,6 @@ export default {
           'The result for {name} is still open. It is discarded when you start again. What is written already stays.',
         otherWrites: 'The songs of {name} are being written. You can start here afterwards.',
         tooMany: 'These are too many songs at once. Choose fewer artists.',
-        back: 'To the list of artists',
       },
       hows: {
         fill: 'Fill up albums',
@@ -3923,7 +3921,7 @@ export default {
       searched: 'Nothing more to find',
       searchedHint:
         'Neither MusicBrainz nor Deezer or iTunes has what is missing here. You can fill it in by hand or look these albums up again later.',
-      title: 'Something is missing here',
+      title: 'Albums',
       found: 'Albums found',
       search: 'Find an album to edit',
       searchHint: 'The search finds every album, also those that lack nothing.',

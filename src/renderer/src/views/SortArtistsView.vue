@@ -1,15 +1,6 @@
 <template>
   <div v-if="allowed" class="sort-artists">
     <header class="sort-artists__head">
-      <v-btn
-        variant="text"
-        rounded="pill"
-        prepend-icon="mdi-arrow-left"
-        class="sort-artists__back"
-        :to="{ name: 'tools', params: { tool: 'tags' } }"
-      >
-        {{ $t('tools.tabs.tags') }}
-      </v-btn>
       <h1 class="page-title">{{ $t('tools.sort.artists.title') }}</h1>
       <p class="text-body-medium text-medium-emphasis sort-artists__intro">
         {{ $t('tools.sort.artists.intro') }}
@@ -118,6 +109,7 @@
         </template>
       </album-worklist>
     </template>
+    <page-foot class="sort-artists__foot" />
     <ask-dialog ref="ask" />
   </div>
 </template>
@@ -127,6 +119,7 @@ import AskDialog from '@/components/AskDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import AlbumWorklist, { type WorkGroup } from '@/components/tools/AlbumWorklist.vue'
+import PageFoot from '@/components/tools/PageFoot.vue'
 import ListRow from '@/components/tools/ListRow.vue'
 import NameAndArtist from '@/components/tools/NameAndArtist.vue'
 import SortHow from '@/components/tools/SortHow.vue'
@@ -155,6 +148,7 @@ type Group = (typeof GROUPS)[number]
 export default {
   name: 'SortArtistsView',
   components: {
+    PageFoot,
     AlbumWorklist,
     AskDialog,
     CoverArt,
@@ -314,15 +308,19 @@ export default {
   height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px));
   /* v-virtual-scroll measures how far down its list begins from here. */
   position: relative;
-  padding: 16px 24px 32px;
+  padding: 16px 24px 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   --list-detail-top: 12px;
+  --beacon-sticky-bottom: 0px;
 }
 
 /* A column with a height would squeeze the list rather than scroll. */
 .sort-artists > * {
   flex: none;
+}
+
+.sort-artists > :not(.sort-artists__foot) {
   width: 100%;
   max-width: 1400px;
 }
@@ -331,10 +329,6 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-.sort-artists__back {
-  align-self: flex-start;
 }
 
 .sort-artists__intro {

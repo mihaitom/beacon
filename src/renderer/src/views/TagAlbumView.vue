@@ -63,18 +63,6 @@
       >
         {{ $t('tagging.openAlbum') }}
       </v-btn>
-      <!-- One album of many: on to the next. -->
-      <v-btn
-        v-if="saved && from"
-        color="primary"
-        variant="flat"
-        rounded="pill"
-        prepend-icon="mdi-arrow-left"
-        :disabled="saving"
-        @click="$router.back()"
-      >
-        {{ $t(from === 'results' ? 'tagging.bulk.back' : 'tagging.toOverview') }}
-      </v-btn>
     </template>
   </tag-bench>
   <v-container v-else fluid>
@@ -97,16 +85,20 @@ import { emitter } from '@/emitter'
 import { ownLibraryErrorKey } from '@/services/connect/ownLibrary'
 import { getBulkRelease } from '@/services/connect/tagBulk'
 import {
+  albumGap,
   describeTagError,
   readTags,
+  type AlbumGap,
   type ReleaseCandidate,
   type TagFile,
   type TagSaveRequest,
 } from '@/services/connect/tagging'
+import { leaveTidy } from '@/services/connect/tidySteps'
 import { rememberSounds } from '@/services/library/heardSounds'
 import { useAuthStore } from '@/stores/auth'
 import { useTagBulkStore } from '@/stores/tagBulk'
 import { useTaggingStore } from '@/stores/tagging'
+import { useTidyStepsStore } from '@/stores/tidySteps'
 
 /** The list with more albums to go that this page was opened from. */
 function openedFrom(address: string): 'overview' | 'results' | '' {
@@ -138,6 +130,8 @@ export default {
       from: openedFrom(window.history.state?.back ?? ''),
       /** What the search for many albums found for this one. */
       release: null as ReleaseCandidate | null,
+      /** What the album lacks. */
+      gap: null as AlbumGap | null,
       /** The album's id when it was opened, and after the save. */
       openedAs: id,
       albumNow: '',
@@ -173,6 +167,8 @@ export default {
         found: () => this.release,
         onlyMissing: this.from === 'results' && this.$route.query.mode !== 'all',
         joins: this.albumIds.length > 1,
+        lacks: this.gap?.lacks,
+        leave: this.gap?.open ? this.leave : undefined,
         save: this.save,
         saved: this.findAlbum,
         back: this.goBack,
@@ -188,7 +184,7 @@ export default {
       // own with its save (findAlbum).
       if (this.$route.name !== 'tag-album' || id === this.albumNow) return
       this.opening += 1
-      Object.assign(this, { openedAs: id, albumNow: '', savedSong: '', release: null })
+      Object.assign(this, { openedAs: id, albumNow: '', savedSong: '', release: null, gap: null })
     },
   },
   beforeUnmount() {
@@ -202,6 +198,7 @@ export default {
     },
     async read(): Promise<TagFile[]> {
       const { opening, albumId } = this
+      void this.findGap()
       const [files, release] = await Promise.all([
         readTags({ albums: this.albumIds }),
         this.from === 'results' ? this.findRelease(albumId) : null,
@@ -209,6 +206,23 @@ export default {
       rememberSounds(files)
       if (opening === this.opening) this.release = release
       return files
+    },
+    /** Only said beside the edition: the page does without. */
+    async findGap(): Promise<void> {
+      const { opening, albumId } = this
+      if (this.albumIds.length > 1) return
+      try {
+        const gap = await albumGap(albumId)
+        if (opening === this.opening && albumId === this.albumId) this.gap = gap ?? null
+      } catch (error) {
+        console.warn('[tagging] what the album lacks was not read:', error)
+      }
+    },
+    async leave(): Promise<void> {
+      const { albumId } = this
+      await useTidyStepsStore().change(() => leaveTidy('tags', albumId, true))
+      if (this.from === 'results') await this.settle(this.openedAs)
+      emitter.emit('albumsLeft')
     },
     /** Without it the page searches itself, as for any album. */
     async findRelease(album: string): Promise<ReleaseCandidate | null> {
@@ -300,6 +314,9 @@ export default {
         await this.$router.replace({ name: 'tag-album', params: { id: file.albumId } })
       } catch (error) {
         console.warn('[tagging] album not found again:', error)
+      } finally {
+        // What was saved may have filled the gap.
+        if (opening === this.opening) void this.findGap()
       }
     },
   },

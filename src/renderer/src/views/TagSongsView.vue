@@ -163,7 +163,7 @@
       </list-and-detail>
     </template>
 
-    <footer class="tag-songs__foot">
+    <page-foot class="tag-songs__foot" :say="say" :home="loose ? { name: 'tag-bulk' } : undefined">
       <v-progress-linear
         v-if="saving"
         :model-value="(done / writing.length) * 100"
@@ -174,10 +174,6 @@
         location="top"
         :aria-label="$t('tagging.preparing')"
       />
-      <v-btn variant="text" rounded="pill" prepend-icon="mdi-arrow-left" @click="back">
-        {{ $t('nav.back') }}
-      </v-btn>
-      <p class="text-body-medium text-medium-emphasis tag-songs__say" role="status">{{ say }}</p>
       <!-- They still lie together, and show the picture in that folder. -->
       <v-btn
         v-if="albumsNow.length && !saving"
@@ -211,7 +207,7 @@
       >
         {{ saves }}
       </v-btn>
-    </footer>
+    </page-foot>
   </div>
   <v-container v-else fluid>
     <empty-state
@@ -229,6 +225,7 @@ import SongAssignRow from '@/components/tagging/SongAssignRow.vue'
 import TagAcoustId from '@/components/tagging/TagAcoustId.vue'
 import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
 import ListAndDetail from '@/components/tools/ListAndDetail.vue'
+import PageFoot from '@/components/tools/PageFoot.vue'
 import OtherVersions from '@/components/tools/OtherVersions.vue'
 import SoundCheckPanel from '@/components/tools/SoundCheckPanel.vue'
 import SoundCheckSummary from '@/components/tools/SoundCheckSummary.vue'
@@ -295,6 +292,7 @@ type Group = (typeof GROUPS)[number]
 export default {
   name: 'TagSongsView',
   components: {
+    PageFoot,
     EmptyState,
     ListAndDetail,
     SongAssignDetail,
@@ -994,12 +992,6 @@ export default {
         name: this.label,
       })
     },
-    back(): void {
-      // Opened from a link or a reload there is nothing to go back to.
-      if (window.history.state?.back) this.$router.back()
-      else if (this.loose) void this.$router.push({ name: 'tag-bulk' })
-      else void this.$router.push({ name: 'tools', params: { tool: 'tags' } })
-    },
   },
 }
 </script>
@@ -1065,24 +1057,5 @@ export default {
 .tag-songs__row {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 69px;
-}
-
-.tag-songs__foot {
-  position: sticky;
-  /* The phone shell scrolls a pane that ends above the bars. */
-  bottom: var(--beacon-sticky-bottom, var(--v-layout-bottom, 0px));
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: auto -24px 0;
-  padding: 12px 28px;
-  border-top: 1px solid var(--beacon-hairline);
-  background: rgb(var(--v-theme-background));
-}
-
-.tag-songs__say {
-  flex: 1 1 200px;
 }
 </style>

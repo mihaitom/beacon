@@ -1,16 +1,6 @@
 <template>
   <div v-if="allowed" class="sort-artist">
     <header class="sort-artist__head">
-      <v-btn
-        v-if="several"
-        variant="text"
-        rounded="pill"
-        prepend-icon="mdi-arrow-left"
-        class="sort-artist__back"
-        :to="{ name: 'sort-artists' }"
-      >
-        {{ $t('tools.sort.artists.back') }}
-      </v-btn>
       <p class="eyebrow-label">
         {{ $t(several ? 'tools.sort.artists.title' : 'tools.sort.title') }}
       </p>
@@ -344,11 +334,9 @@
       </template>
 
       <tag-hardlinks v-if="hardlinked && !writing" v-model="hardlinks" :count="hardlinked" />
-
-      <footer v-if="run && placed" class="sort-artist__foot">
-        <p class="text-body-medium sort-artist__say" role="status">
-          {{ sum }}
-        </p>
+    </template>
+    <page-foot class="sort-artist__foot" :say="run && placed ? sum : ''">
+      <template v-if="run && placed">
         <v-btn
           v-if="open"
           variant="text"
@@ -398,8 +386,8 @@
         >
           {{ $t('tools.sort.write', { n: $n(moving) }, moving) }}
         </v-btn>
-      </footer>
-    </template>
+      </template>
+    </page-foot>
     <ask-dialog ref="ask" />
     <library-item-menu ref="menu" />
   </div>
@@ -411,6 +399,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl.vue'
 import LibraryItemMenu from '@/components/library/LibraryItemMenu.vue'
 import TagHardlinks from '@/components/tagging/TagHardlinks.vue'
+import PageFoot from '@/components/tools/PageFoot.vue'
 import ListAndDetail from '@/components/tools/ListAndDetail.vue'
 import SortAlbumDetail from '@/components/tools/SortAlbumDetail.vue'
 import SortAlbumRow from '@/components/tools/SortAlbumRow.vue'
@@ -477,6 +466,7 @@ const OWN_ERRORS: readonly string[] = [
 export default {
   name: 'SortArtistView',
   components: {
+    PageFoot,
     AskDialog,
     EmptyState,
     LibraryItemMenu,
@@ -946,10 +936,6 @@ export default {
   gap: 4px;
 }
 
-.sort-artist__back {
-  align-self: flex-start;
-}
-
 .sort-artist__result {
   display: flex;
   flex-direction: column;
@@ -1009,23 +995,5 @@ export default {
 
 .sort-artist__more {
   margin-top: 12px;
-}
-
-.sort-artist__foot {
-  position: sticky;
-  bottom: var(--beacon-sticky-bottom, var(--v-layout-bottom, 0px));
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: auto -24px 0;
-  padding: 12px 28px;
-  border-top: 1px solid var(--beacon-hairline);
-  background: rgb(var(--v-theme-background));
-}
-
-.sort-artist__say {
-  flex: 1 1 200px;
 }
 </style>

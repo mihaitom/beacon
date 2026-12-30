@@ -16,6 +16,8 @@ type AlbumGap struct {
 	Artist   string   `json:"artist"`
 	CoverArt string   `json:"coverArt"`
 	Lacks    []string `json:"lacks"`
+	// Open: it lacks something, neither left as it is nor searched for in vain.
+	Open bool `json:"open"`
 }
 
 // albumGaps is GET /tagging/albums: how many albums there are, how many of
@@ -26,7 +28,7 @@ type AlbumGap struct {
 // `left` how many are left as they are, which only words or ?lacks=all find,
 // `searched` how many lack only what a search found nobody to have, which
 // ?lacks=searched lists, and `open` how many of the others sound different or
-// lack something.
+// lack something. ?id= lists just that album, whatever it lacks.
 func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 	all, err := s.store.AlbumGaps(r.Context())
 	if err != nil {
@@ -56,10 +58,13 @@ func (s *Server) albumGaps(r *http.Request, _ *caller) (any, error) {
 		}
 	}
 	found := gapsListed(all, q.Get("lacks"), q.Get("q"))
+	if id := q.Get("id"); id != "" {
+		found = slices.DeleteFunc(slices.Clone(all), func(a store.AlbumGap) bool { return a.ID != id })
+	}
 	offset, limit := pageOf(r)
 	albums := []AlbumGap{}
 	for _, a := range page(found, offset, limit) {
-		albums = append(albums, AlbumGap{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Lacks: a.Lacks})
+		albums = append(albums, AlbumGap{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt, Lacks: a.Lacks, Open: a.Incomplete()})
 	}
 	return map[string]any{"albums": len(all), "tidy": tidy, "lacks": counts,
 		"other": other, "left": left, "searched": searched, "open": open, "total": len(found), "found": albums}, nil
