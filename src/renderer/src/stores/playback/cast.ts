@@ -69,6 +69,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
    * and position, and reconcileFromStatus() the queue and station. */
   yieldToCastPlayback(): void {
     this.preview = null
+    this.fadingOut = null
     getAudioEngine().stop()
     getLocalMix().stop()
     // Both belonged to the element that just let go, and nothing refills

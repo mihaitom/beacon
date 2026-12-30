@@ -21,6 +21,15 @@ Songs that follow each other on an album still play gaplessly, and online party 
 
 What it does not do is choose the order: the queue decides which songs meet. With most songs tagged with a BPM and shuffle off, "Sort queue by BPM" puts songs of a similar tempo next to each other, so more of them get a beatmix. And it assumes four beats to a bar, so a waltz or a song in 6/8 can be mixed off the bar.
 
+## Can a song I pick myself fade in too?
+
+Yes. With Crossfade chosen under Settings, Playback, Transitions, choose what happens under "When I change songs myself":
+
+- **Crossfade**: the song you pick fades in over the one playing, wherever that is, for as long as your normal crossfade but at most 6 seconds. On a computer you hear it almost at once. On a speaker, a phone or in Safari it takes about 15 to 20 seconds. They are always sent that much music ahead, so that a hiccup in the connection is never heard, and what they already have cannot be taken back.
+- **Beatmix**: the song playing eases into the new one's tempo and the new one comes in on the beat, as at the end of a song, for the number of bars you have set. That takes about 30 to 60 seconds on every device, longer with 16 bars or slow songs. Where the two songs cannot be matched, because their tempos are too far apart or one has no steady beat, the new one fades in instead, and sooner.
+
+Until then everything stays with the song you hear, lyrics and visualizer included, and a countdown on the artwork in the player bar shows when the new one is due. Click the countdown to start it at once. Picking yet another song meanwhile also changes at once.
+
 ## Why does my speaker's own app show the wrong song with gapless or crossfade on?
 
 With transitions on, Beacon sends a speaker one continuous stream for the whole queue and changes songs inside it, so there is no gap and the songs can blend. The speaker is only told about the stream once, when it starts, so its own app (the Sonos app, Google Home, an AirPlay display) keeps showing the song the stream started with. Beacon itself always shows the right one. Sending the stream as a radio station would let the title change, but a speaker reports no playing position for a station, and Beacon needs that to keep lyrics and the seek bar in time.

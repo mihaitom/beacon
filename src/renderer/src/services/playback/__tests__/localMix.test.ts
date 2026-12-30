@@ -10,6 +10,7 @@ vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn() }))
 vi.mock('@/services/connect/localMix', () => ({
   startLocalMix: vi.fn(),
   startLocalPreview: vi.fn(),
+  fadeLocalMix: vi.fn(),
   updateLocalMixQueue: vi.fn().mockResolvedValue({}),
   pauseLocalMix: vi.fn().mockResolvedValue({}),
   resumeLocalMix: vi.fn().mockResolvedValue({}),
@@ -28,6 +29,7 @@ const state = (epoch = 'e1', end: number | null = null, nextCommitted = false) =
   epoch,
   end,
   next_committed: nextCommitted,
+  next_due: 20,
   transitions: [],
   timeline: [
     { t: 0, song_id: 'a', queue_index: 0, position: 0, playing: true, rate: 1, start: true },
@@ -286,6 +288,37 @@ describe('LocalMixPlayer', () => {
     expect(client.pauseLocalMix).not.toHaveBeenCalled()
     expect(client.updateLocalMixQueue).not.toHaveBeenCalled()
     expect(client.stopLocalMix).not.toHaveBeenCalled()
+  })
+})
+
+describe('fading to a picked song', () => {
+  it('stays in the run and says when the song is due, better once it is rendered', async () => {
+    engine()
+    vi.mocked(client.startLocalMix).mockResolvedValue(state())
+    const mix = new LocalMixPlayer()
+    await mix.start(startOptions())
+    mix.heard(5)
+    const songs = upcomingSongs(queue, 2, 'off', OFF)
+    const { transitions } = startOptions()
+
+    vi.mocked(client.fadeLocalMix).mockResolvedValue({ ...state(), next_due: 25, fading: true })
+    expect(await mix.fadeTo(songs, 'off', transitions)).toBe(true)
+    expect(client.fadeLocalMix).toHaveBeenCalledWith(
+      mix.player,
+      expect.objectContaining({ songs, stream_time: 5 }),
+    )
+    expect(mix.nextStartsIn).toBe(20)
+
+    const picked = { ...state().timeline[0]!, t: 27, song_id: 'c', queue_index: 2 }
+    vi.mocked(client.fadeLocalMix).mockResolvedValue({
+      ...state(),
+      timeline: [...state().timeline, picked],
+      next_due: 40,
+      fading: false,
+    })
+    expect(await mix.fadeTo(songs, 'off', transitions)).toBe(false)
+    expect(mix.nextStartsIn).toBe(22)
+    mix.stop()
   })
 })
 

@@ -145,8 +145,39 @@ function webAudioAllowed(): boolean {
   }
 }
 
+interface Deck {
+  audio: HTMLAudioElement
+  fade: GainNode
+}
+
+// Steps of a fade curve; Web Audio interpolates between them.
+const FADE_STEPS = 64
+
+/** Equal power, like connect's own crossfade: two unrelated songs at half
+ * their amplitude each would dip in the middle. */
+function fadeCurve(level: (progress: number) => number): Float32Array<ArrayBuffer> {
+  return Float32Array.from({ length: FADE_STEPS + 1 }, (_, i) => level(i / FADE_STEPS))
+}
+
 export class AudioEngine {
-  private readonly audio: HTMLAudioElement
+  // The element everything below is about. A crossfade by hand puts another
+  // in its place - see crossfadeNext().
+  private audio: HTMLAudioElement
+  // Its way into the graph, moved only by a crossfade.
+  private fadeNode: GainNode | null = null
+  private outgoing: Deck | null = null
+  // Kept for the next crossfade: an element cannot be tapped twice.
+  private spare: Deck | null = null
+  // Seconds, from crossfadeNext() until the next source is loaded, then
+  // until that one is heard.
+  private armedFade: number | null = null
+  private pendingFade: number | null = null
+  private fadeTimer: ReturnType<typeof setTimeout> | null = null
+  // The outgoing song's level, against the ReplayGain of the one after it.
+  private outgoingLevel = 1
+  // Skipped again before the last skip had finished: cuts until a song is
+  // heard, so skipping through several stays quick.
+  private skippingOn = false
   private audioContext: AudioContext | null = null
   private analyserNode: AnalyserNode | null = null
   private gainNode: GainNode | null = null
@@ -266,14 +297,7 @@ export class AudioEngine {
   onExternalPause: (() => void) | null = null
 
   constructor() {
-    this.audio = new Audio()
-    // Otherwise the analyser taps a "tainted" source (a different port is
-    // another origin) and reads back silence. connect's CORS allows the
-    // app's origin.
-    this.audio.crossOrigin = 'anonymous'
-    // Without it some browsers (mobile Chrome on cellular) buffer only
-    // enough to start, and a short reception gap becomes a dropout.
-    this.audio.preload = 'auto'
+    this.audio = this.createElement()
     // Built now, before anything plays: createMediaElementSource() reroutes
     // the element with an audible dropout on Chromium, which should land on
     // silence rather than a playing song. A failure only costs the graph's
@@ -285,7 +309,26 @@ export class AudioEngine {
         console.error('[audio-engine] Failed to set up analyser:', error)
       }
     }
-    this.audio.addEventListener('timeupdate', () => {
+    // The network is back: no need to sit out the rest of a backoff step.
+    window.addEventListener('online', () => this.retryNow())
+  }
+
+  /** An element wired to report as the engine's - only while it is the
+   * current one: a song fading out (crossfadeNext()) has nothing to say. */
+  private createElement(): HTMLAudioElement {
+    const element = new Audio()
+    const on = (event: string, listener: () => void): void =>
+      element.addEventListener(event, () => {
+        if (element === this.audio) listener()
+      })
+    // Otherwise the analyser taps a "tainted" source (a different port is
+    // another origin) and reads back silence. connect's CORS allows the
+    // app's origin.
+    element.crossOrigin = 'anonymous'
+    // Without it some browsers (mobile Chrome on cellular) buffer only
+    // enough to start, and a short reception gap becomes a dropout.
+    element.preload = 'auto'
+    on('timeupdate', () => {
       const position = this.audio.currentTime + this.positionOffset
       // Some platforms keep firing 'timeupdate' at a stalled playhead, so
       // only a position that moved counts as progress.
@@ -300,7 +343,7 @@ export class AudioEngine {
       this.lastKnownPosition = position
       this.onTimeUpdate?.(position)
     })
-    this.audio.addEventListener('ended', () => {
+    on('ended', () => {
       // A station has no end: this is its connection closed cleanly (the
       // station, or the relay restarting). The watchdog cannot catch it -
       // an ended element reads as paused.
@@ -328,23 +371,25 @@ export class AudioEngine {
     })
     // Playing again resets the ladder, so the next drop gets all its
     // attempts.
-    this.audio.addEventListener('playing', () => {
+    on('playing', () => {
       this.reconnectAttempts = 0
       this.dropStartedAt = null
       // Unconditional, not through reportReconnecting(): the store can show
       // the state on its own (reconnectRadio() sets it before loading).
       this.reconnecting = false
       this.onReconnectStateChange?.(false)
+      this.skippingOn = false
+      this.beginFade()
       this.onPlaying?.()
     })
     // A pause the browser made (Bluetooth gone, a call). Ours clears
     // playWanted first; a track's end arrives with `ended` set.
-    this.audio.addEventListener('pause', () => {
+    on('pause', () => {
       if (!this.playWanted || !this.audio.paused || this.audio.ended) return
       this.pause()
       this.onExternalPause?.()
     })
-    this.audio.addEventListener('error', () => {
+    on('error', () => {
       const code = (this.audio.error as { code?: number } | null)?.code
       // A retry answered with a 502 is reported as NOT_SUPPORTED, but the
       // song played before: the server is still away, not the song broken.
@@ -356,6 +401,7 @@ export class AudioEngine {
       }
       this.reconnectUrl = null
       this.sourceFailed = true
+      this.releaseOutgoing()
       if (code === MEDIA_ERR_DECODE && this.failedAtSongEnd()) {
         console.warn('[audio-engine] decode error at the very end, treating the song as ended')
         this.endedByError = true
@@ -366,7 +412,7 @@ export class AudioEngine {
       const unplayable = code === MEDIA_ERR_DECODE || code === MEDIA_ERR_SRC_NOT_SUPPORTED
       if (unplayable && this.playWanted) this.onUnplayable?.()
     })
-    this.audio.addEventListener('durationchange', () => {
+    on('durationchange', () => {
       // Never from an offset stream or a mix: the element works out the
       // length of what it was sent (1:10 for a song resumed at 3:00), not
       // the song's.
@@ -375,14 +421,13 @@ export class AudioEngine {
     })
     // 'progress' as data arrives; 'seeked' for a seek into a stretch
     // already buffered, which fires no 'progress'.
-    this.audio.addEventListener('progress', () => {
+    on('progress', () => {
       this.reportBuffered()
     })
-    this.audio.addEventListener('seeked', () => {
+    on('seeked', () => {
       this.reportBuffered()
     })
-    // The network is back: no need to sit out the rest of a backoff step.
-    window.addEventListener('online', () => this.retryNow())
+    return element
   }
 
   /** Reports the end of the buffered range that contains the playhead - a
@@ -650,6 +695,7 @@ export class AudioEngine {
     const url = this.reconnectUrl
     this.reconnectUrl = null
     this.sourceFailed = true
+    this.releaseOutgoing()
     this.disarmStallWatchdog()
     console.error(`[audio-engine] Giving up on ${url} ${reason}`)
     // Unconditional for the same reason as 'playing' — see the listener.
@@ -776,6 +822,7 @@ export class AudioEngine {
     this.dropStartedAt = null
     this.reconnecting = false
     this.lastKnownPosition = startPosition
+    this.swapForFade(hls)
     this.audio.src = url
     // Not for a station (no position) nor an offset stream, whose start is
     // in its URL and which has no length to seek within.
@@ -872,17 +919,119 @@ export class AudioEngine {
     })
   }
 
+  /** Whether crossfadeNext() can work here: it takes the graph, which a phone
+   * goes without. */
+  get canCrossfade(): boolean {
+    return this.fadeNode !== null
+  }
+
+  /** The next source loaded fades in over the one playing, which goes on
+   * from its buffer until then - for a song picked by hand. Does nothing
+   * (the next source cuts in as ever) where there is no graph to fade in,
+   * nothing is playing, or the last fade is still under way: skipping twice
+   * means "get on with it". */
+  crossfadeNext(seconds: number): void {
+    const busy = this.outgoing !== null || this.armedFade !== null || this.skippingOn
+    this.armedFade = null
+    if (busy) {
+      this.skippingOn = true
+      return
+    }
+    const audible = this.playWanted && !this.audio.paused && !this.audio.ended
+    if (!this.fadeNode || !audible || this.liveStream || this.sourceFailed) return
+    this.armedFade = seconds
+  }
+
+  /** Before a new source is loaded: onto the other element if it is to fade
+   * in, the old one playing on beside it. Not for HLS - Safari wants a click
+   * for each element it lets play. */
+  private swapForFade(hls: boolean): void {
+    const seconds = this.armedFade
+    this.releaseOutgoing()
+    if (seconds === null || hls || !this.fadeNode) return
+    const next = this.spare ?? this.createDeck()
+    this.spare = null
+    this.outgoing = { audio: this.audio, fade: this.fadeNode }
+    this.outgoingLevel = 1
+    this.audio = next.audio
+    this.fadeNode = next.fade
+    this.fadeNode.gain.cancelScheduledValues(0)
+    this.fadeNode.gain.value = 0
+    this.pendingFade = seconds
+  }
+
+  /** The new song is heard from here on, however long it took to arrive. */
+  private beginFade(): void {
+    const seconds = this.pendingFade
+    if (seconds === null || !this.outgoing || !this.fadeNode) return
+    this.pendingFade = null
+    const now = this.audioContext!.currentTime
+    const level = this.outgoingLevel
+    const quarter = Math.PI / 2
+    this.outgoing.fade.gain.setValueCurveAtTime(
+      fadeCurve((t) => level * Math.cos(t * quarter)),
+      now,
+      seconds,
+    )
+    this.fadeNode.gain.setValueCurveAtTime(
+      fadeCurve((t) => Math.sin(t * quarter)),
+      now,
+      seconds,
+    )
+    this.fadeTimer = setTimeout(() => {
+      this.fadeTimer = null
+      this.releaseOutgoing()
+    }, seconds * 1000)
+  }
+
+  /** Lets go of the song fading out, and of a fade not begun. One cut short
+   * leaves the current song at its full level. */
+  private releaseOutgoing(): void {
+    this.armedFade = null
+    this.pendingFade = null
+    const cutShort = this.fadeTimer !== null
+    if (this.fadeTimer !== null) clearTimeout(this.fadeTimer)
+    this.fadeTimer = null
+    const deck = this.outgoing
+    if (!deck) return
+    this.outgoing = null
+    this.spare = deck
+    deck.audio.pause()
+    deck.audio.removeAttribute('src')
+    deck.audio.load()
+    if (cutShort || this.fadeNode!.gain.value === 0) {
+      this.fadeNode!.gain.cancelScheduledValues(0)
+      this.fadeNode!.gain.value = 1
+    }
+  }
+
+  private createDeck(): Deck {
+    const audio = this.createElement()
+    const fade = this.audioContext!.createGain()
+    this.audioContext!.createMediaElementSource(audio).connect(fade)
+    fade.connect(this.analyserNode!)
+    return { audio, fade }
+  }
+
   /** The song's ReplayGain factor, multiplied with the listener's volume.
    * Assigned, not ramped: it changes at a song boundary. A no-op without a
    * graph. */
   setReplayGain(multiplier: number): void {
-    if (this.gainNode) this.gainNode.gain.value = multiplier
+    if (!this.gainNode) return
+    // One node for both songs, so the one on its way out makes up for the
+    // change on its own. Once it is fading its curve is set.
+    if (this.pendingFade !== null && this.outgoing && multiplier > 0) {
+      this.outgoingLevel *= this.gainNode.gain.value / multiplier
+      this.outgoing.fade.gain.value = this.outgoingLevel
+    }
+    this.gainNode.gain.value = multiplier
   }
 
   pause(): void {
     // A pending retry must not resume sound; the stream stays
     // reconnectable for the next play.
     this.cancelPendingReconnect()
+    this.releaseOutgoing()
     this.playWanted = false
     this.disarmStallWatchdog()
     this.audio.pause()
@@ -896,6 +1045,7 @@ export class AudioEngine {
   stop(): void {
     this.cancelStartPositionRetry?.()
     this.cancelReconnect()
+    this.releaseOutgoing()
     this.playWanted = false
     this.disarmStallWatchdog()
     this.audio.pause()
@@ -996,6 +1146,7 @@ export class AudioEngine {
     // After the analyser too: the visualizer and the lights follow the
     // music, not the curve.
     this.eqHeadroomNode = this.audioContext.createGain()
+    const fade = this.audioContext.createGain()
     this.eqBands = EQ_FREQUENCIES.map((frequency) => {
       const band = this.audioContext!.createBiquadFilter()
       band.type = 'peaking'
@@ -1004,7 +1155,8 @@ export class AudioEngine {
       band.gain.value = 0
       return band
     })
-    source.connect(this.analyserNode)
+    source.connect(fade)
+    fade.connect(this.analyserNode)
     this.analyserNode.connect(this.gainNode)
     this.gainNode.connect(this.eqHeadroomNode)
     this.eqBands.reduce<AudioNode>((from, band) => {
@@ -1013,6 +1165,7 @@ export class AudioEngine {
     }, this.eqHeadroomNode)
     this.setOtherFilters([])
     this.volumeNode.connect(this.audioContext.destination)
+    this.fadeNode = fade
   }
 
   /** Puts `filters` between the fixed bands and the volume node. Unlike

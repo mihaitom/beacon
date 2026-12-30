@@ -700,7 +700,7 @@ def device_key(delivery: BaseDelivery) -> str:
     return f"{type(delivery).__name__.replace('Delivery', '').lower()}:{delivery.target}"
 
 
-def _deliveries(delivery: BaseDelivery | DeliveryManager | None) -> list[BaseDelivery]:
+def active_deliveries(delivery: BaseDelivery | DeliveryManager | None) -> list[BaseDelivery]:
     if isinstance(delivery, DeliveryManager):
         return list(delivery.deliveries)
     return [delivery] if delivery is not None else []
@@ -731,7 +731,7 @@ def plays_continuous_flac(
     BaseDelivery.CONTINUOUS_FLAC_OK, or FLAC ticked for it. False with
     nothing active: a mix with no device to judge goes out in a format
     everything plays."""
-    deliveries = _deliveries(delivery)
+    deliveries = active_deliveries(delivery)
 
     def takes_it(d: BaseDelivery) -> bool:
         ticked = device_formats(d, formats)
@@ -748,7 +748,7 @@ def conversion_target(
     resolve_output_format()'s `convert_to`: the best format every device
     has ticked. None - the MP3 192 fallback as before - unless one of them
     has a ticked list."""
-    deliveries = _deliveries(delivery)
+    deliveries = active_deliveries(delivery)
     if not any(device_formats(d, formats) for d in deliveries):
         return None
     codecs = frozenset.intersection(*(_codecs_of(d, formats) for d in deliveries))
@@ -777,7 +777,7 @@ def playable_codecs(
     `formats` is what the listener ticked per device (DEVICE_FORMATS above),
     which replaces what that device says about itself.
     """
-    deliveries = _deliveries(delivery)
+    deliveries = active_deliveries(delivery)
     if not deliveries:
         return None
     return frozenset.intersection(*(_codecs_of(d, formats) for d in deliveries))

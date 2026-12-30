@@ -571,6 +571,11 @@ async def _load_for_play(
     st.track_ended = False
     st.song_starts += 1
     st.active_delivery = target
+    _take_queue(st, req, queue_index)
+    return mix
+
+
+def _take_queue(st: AppState, req: PlayRequest, queue_index: int) -> None:
     # The whole queue (history included), not just this one track — see
     # AppState.queue's comment. A caller that only ever sends a single id
     # (queue_index defaults to 0 either way) still falls straight through
@@ -583,7 +588,45 @@ async def _load_for_play(
     st.repeat_mode = req.repeat_mode
     st.autoplay_enabled = req.autoplay_enabled
     st.autoplay_batch_size = req.autoplay_batch_size
-    return mix
+
+
+def _fade_in(
+    session: SessionState, req: PlayRequest, target, track: Track, queue_index: int
+) -> bool:
+    """Has `track` fade in within the mix already playing on `target`, if that
+    is wanted and possible (core/mix_cast.py's fade_to()). False leaves the
+    session as it was, for an ordinary dispatch."""
+    st = session.state
+    if req.paused or req.transitions is None or req.transitions.skip_seconds is None:
+        return False
+    if req.start_position > 0 or not mix_cast.can_fade(session, target):
+        return False
+    if (
+        req.device_formats is not None
+        and sanitize_device_formats(req.device_formats) != st.device_formats
+    ):
+        return False  # may need another encode than the one running
+    before = {name: getattr(st, name) for name in _PLAY_ROLLBACK_FIELDS}
+    _remember_sound_settings(st, req)
+    if req.song_hints:
+        st.song_hints = {k: v.model_dump() for k, v in req.song_hints.items()}
+    st.transitions = req.transitions
+    _take_queue(st, req, queue_index)
+    item = replace(mix_cast.mix_item(session, track, queue_index, req.gain), gain=req.gain)
+    if not mix_cast.fade_to(session, item):
+        for name, value in before.items():
+            setattr(st, name, value)
+        return False
+    # A double click on it is no wish to cut to it.
+    _is_duplicate_dispatch(st, f"play:{target}:{track.id}:mix")
+    return True
+
+
+def _fading(session: SessionState) -> dict[str, Any]:
+    """Whether /play left the picked song to fade in, and in how many
+    seconds - what the status says too, but not before the next tick."""
+    starts_in = build_status_dict(session)["starts_in"]
+    return {"fading": starts_in is not None, "starts_in": starts_in}
 
 
 async def _dispatch_play(
@@ -674,6 +717,17 @@ async def play_tracks(
             f" seq={req.seq}" + (f" (start {start_position:.1f}s)" if start_position > 0.5 else "")
         )
 
+        if target and mix_cast.can_fade(session, target):
+            refusal = await _refusal_to_cast(target, session, req.force)
+            if refusal:
+                return refusal
+            if _fade_in(session, req, target, track, queue_index):
+                await session.event_bus.broadcast(build_status_dict(session))
+                url = stream_url(
+                    session.stream_key, session.state.current_output_format.content_type
+                )
+                return {"status": "playing", "stream_url": url, **_fading(session)}
+
         output_format = await _output_format_for(session, req, target, track)
         # After the format, not before it: the URL ends in its extension.
         url = stream_url(session.stream_key, output_format.content_type)
@@ -746,7 +800,8 @@ async def play_tracks(
 
         start_position_sync(session, target)
         await session.event_bus.broadcast(build_status_dict(session))
-        return {"status": "playing", "stream_url": url}
+        # A double click leaves the running mix, and a pick in it, alone.
+        return {"status": "playing", "stream_url": url, **_fading(session)}
 
 
 class PlayUrlRequest(BaseModel):

@@ -12,7 +12,10 @@
     @click="hasPlayable && $router.push('/now-playing')"
     @contextmenu="onContextMenu"
   >
-    <cover-art v-if="currentSong" :cover-art-id="currentSong.coverArtId" :size="48" class="cover" />
+    <div v-if="currentSong" class="cover">
+      <cover-art :cover-art-id="currentSong.coverArtId" :size="48" />
+      <fade-countdown />
+    </div>
     <cover-art
       v-else-if="playbackStore.radioStation"
       :radio-favicon="radioFavicon"
@@ -154,6 +157,7 @@ import AddToPlaylistSubmenu from '@/components/library/AddToPlaylistSubmenu.vue'
 import RatingItem from '@/components/library/RatingItem.vue'
 import CreatePlaylistDialog from '@/components/library/CreatePlaylistDialog.vue'
 import PreviewStatus from './PreviewStatus.vue'
+import FadeCountdown from './FadeCountdown.vue'
 import { copyToClipboard } from '@/services/clipboard'
 
 export default {
@@ -161,6 +165,7 @@ export default {
   components: {
     ArtistCredit,
     CoverArt,
+    FadeCountdown,
     GoToArtistItems,
     PreviewStatus,
     TileContextMenu,
@@ -330,6 +335,7 @@ export default {
 }
 
 .cover {
+  position: relative;
   flex-shrink: 0;
 }
 

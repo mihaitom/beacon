@@ -21,7 +21,9 @@ What that changes for the session:
   resume): the speaker holds seconds of the old run, so a change made
   inside it would be heard that much later. That is also what a pause and
   resume do, which keeps a speaker that dropped its connection while
-  paused from mattering.
+  paused from mattering. The one exception is a song picked by hand that is
+  to fade in (`skip_seconds`, fade_to()): a crossfade needs both songs in
+  one stream, so it is heard that much later, and picking again cuts to it.
 
 A **preview** (core/preview.py) plays the same way: a mix of excerpts
 whose list is fixed, over a queue it leaves alone. While one runs
@@ -39,8 +41,9 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import replace
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from delivery import BaseDelivery, DeliveryManager
 from delivery.errors import delivery_error_response
 from media.base import Track
 
@@ -52,7 +55,7 @@ from .mix_engine import MixEngine, MixItem, item_gain, song_label
 from .mix_timeline import SAMPLE_RATE
 from .queue_advance import maybe_autoplay_topup, next_queued, resolve_track
 from .session import SessionState, build_status_dict, compute_position
-from .state import playable_codecs, plays_continuous_flac, stream_url
+from .state import active_deliveries, playable_codecs, plays_continuous_flac, stream_url
 from .streamer import (
     LOOKAHEAD_SECONDS,
     REASON_DEVICE_FORMATS,
@@ -75,6 +78,10 @@ class TransitionSettings(BaseModel):
     crossfade_seconds: float = 4.0
     # A phrase's worth: 4, 8 or 16 bars, as a DJ counts them.
     beatmix_bars: Literal[4, 8, 16] = 8
+    # Seconds a song picked by hand fades in over; None cuts to it.
+    skip_seconds: float | None = Field(default=None, ge=1, le=30)
+    # Mixed in on the beat instead, where the two songs allow it.
+    skip_beatmix: bool = False
 
 
 class SongHint(BaseModel):
@@ -282,6 +289,7 @@ async def follow(session: SessionState, mix: MixEngine) -> None:
             item: MixItem = change.payload
             st.current_track = item.payload
             st.current_track_gain = item_gain(item)
+            mix.picked = None
             st.song_starts += 1
             _follow_queue(session, item)
             track = item.payload
@@ -299,6 +307,15 @@ def heard_item(session: SessionState, stream_time: float) -> tuple[MixItem, floa
     if heard is None or heard.song_id is None:
         return None
     return heard.entry.payload, heard.position
+
+
+def resume_item(session: SessionState) -> tuple[MixItem, float] | None:
+    """Where a new run picks up what stopped: at the song picked by hand if
+    one was still to fade in, else where the listener was."""
+    st = session.state
+    if st.mix is not None and st.mix.picked is not None:
+        return st.mix.picked, st.mix.picked.start
+    return heard_item(session, st.clock.resume_offset)
 
 
 # ── Starting a run ─────────────────────────────────────────────────────────
@@ -343,6 +360,45 @@ async def restart(session: SessionState, item: MixItem, position: float) -> dict
     return None
 
 
+def can_fade(session: SessionState, target: BaseDelivery | DeliveryManager | None) -> bool:
+    """Whether what is playing on `target` is a run a picked song could fade
+    into."""
+    st = session.state
+    return (
+        st.mix is not None
+        and st.preview is None
+        and st.radio_info is None
+        and st.is_streaming
+        and not st.clock.is_paused
+        and target is not None
+        and _devices(target) == _devices(st.active_delivery)
+    )
+
+
+def _devices(target: BaseDelivery | DeliveryManager | None) -> set[tuple[type, str]]:
+    return {(type(d), d.target) for d in active_deliveries(target)}
+
+
+def fade_to(session: SessionState, item: MixItem) -> bool:
+    """Has a song picked by hand fade in within the running stream, which is
+    heard a lead later (MixEngine.fade_to()). Until then the old song stays
+    the current one - follow() moves on when the ear does - and only the
+    queue stands at the picked one. False when it has to be a new run.
+
+    Must be called holding session.play_lock, the queue already set."""
+    st = session.state
+    seconds = st.transitions.skip_seconds if st.transitions is not None else None
+    if seconds is None or st.mix is None:
+        return False
+    if st.mix.settings != planner_settings(st.transitions):
+        return False  # a run keeps the settings it started with
+    if not st.mix.fade_to(item, seconds, st.clock.elapsed(), st.transitions.skip_beatmix):
+        return False
+    _follow_queue(session, item)
+    logger.info(f"[mix] {item.name} picked, fading in")
+    return True
+
+
 def dispatch_args(
     session: SessionState, track: Track, fmt: OutputFormat
 ) -> tuple[str, str, str, str | None, float | None, str, str]:
@@ -361,8 +417,7 @@ def dispatch_args(
 
 async def resume(session: SessionState) -> dict:
     """/resume with transitions on: a new mix from where the pause was."""
-    st = session.state
-    at = heard_item(session, st.clock.resume_offset)
+    at = resume_item(session)
     if at is None:
         return {"paused": False}
     item, position = at
@@ -372,9 +427,10 @@ async def resume(session: SessionState) -> dict:
 
 async def seek(session: SessionState, position: float) -> dict:
     """/seek with transitions on: a new mix from the same song, elsewhere.
-    Nothing in a preview, which is excerpts."""
+    Nothing in a preview, which is excerpts, nor once another song is picked:
+    this one is on its way out."""
     st = session.state
-    if st.preview is not None:
+    if st.preview is not None or (st.mix is not None and st.mix.picked is not None):
         return {"position": compute_position(session)}
     at = heard_item(
         session, st.clock.elapsed() if not st.clock.is_paused else st.clock.resume_offset
@@ -398,12 +454,16 @@ async def seek(session: SessionState, position: float) -> dict:
 
 
 async def skip_to(session: SessionState, queue_index: int) -> bool:
-    """A party skip vote with transitions on: a new mix from that song."""
+    """A skip from inside connect with transitions on: that song faded in, if
+    wanted, else a new mix from it."""
     found = await next_queued(session, queue_index, "Party skip")
     if found is None:
         return False
     queue_index, track = found
     item = mix_item(session, track, queue_index)
+    if can_fade(session, session.state.active_delivery) and fade_to(session, item):
+        await session.event_bus.broadcast(build_status_dict(session))
+        return True
     return await restart(session, item, 0.0) is None
 
 

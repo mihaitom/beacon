@@ -80,6 +80,8 @@ class LocalMix:
     # A preview of excerpts (core/preview.py): its list is fixed, and the
     # tab's queue has nothing to say about it.
     preview: bool = False
+    # Whether a song's server is off - see start().
+    away_fn: Callable[[str], Awaitable[bool]] | None = None
 
     def touch(self) -> None:
         self.touched = time.monotonic()
@@ -104,6 +106,28 @@ class LocalMix:
             self.hls.close()
             self.hls = None
         self.engine.stop()
+
+    async def fade_to(
+        self,
+        songs: list[SongEntry],
+        repeat_mode: str,
+        seconds: float,
+        stream_time: float,
+        beatmix: bool = False,
+    ) -> bool:
+        """Has songs[0], picked by hand, fade in for the tab listening at
+        `stream_time`, the rest following it (MixEngine.fade_to()). False
+        leaves the mix as it was."""
+        if self.preview or not songs:
+            return False
+        if self.away_fn is not None and await self.away_fn(songs[0].id):
+            return False
+        before = self.songs, self.repeat_mode
+        self.songs, self.repeat_mode = songs, repeat_mode
+        if self.engine.fade_to(songs[0].item(), seconds, stream_time, beatmix):
+            return True
+        self.songs, self.repeat_mode = before
+        return False
 
     def next_item(self, current: MixItem) -> MixItem | None:
         """The song after `current` in the tab's list. The list starts at
@@ -197,7 +221,7 @@ def start(
     )
     if paused:
         engine.freeze()
-    mix = LocalMix(session_id, player, engine, songs[index:], repeat_mode)
+    mix = LocalMix(session_id, player, engine, songs[index:], repeat_mode, away_fn=away_fn)
     holder.append(mix)
     return _install(mix)
 

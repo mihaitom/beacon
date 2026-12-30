@@ -235,7 +235,7 @@ async def resume_after_interruption(session: SessionState) -> bool:
         return False
 
     if st.mix is not None:
-        at = mix_cast.heard_item(session, st.clock.resume_offset)
+        at = mix_cast.resume_item(session)
         if at is None:
             return False
         logger.info(f"[stream] Resuming the mix after an interruption from {at[1]:.1f}s")

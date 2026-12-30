@@ -346,6 +346,7 @@ export default {
     nextSong(): Song | null {
       const playback = this.playbackStore
       if (playback.radioStation || playback.repeatMode === 'one') return null
+      if (playback.fadingOut) return playback.queuedSong // picked, about to fade in
       const index = playback.nextIndex(1)
       return index === null ? null : (playback.queue[index] ?? null)
     },

@@ -10,14 +10,14 @@
       <radio-live-status />
     </div>
     <template v-else>
-      <span class="text-body-small text-medium-emphasis seek-bar__time seek-bar__time--start">{{
-        formatTime(seekPreviewPosition ?? playbackStore.localPosition)
-      }}</span>
+      <span class="text-body-small text-medium-emphasis seek-bar__time seek-bar__time--start">
+        {{ formatTime(seekPreviewPosition ?? playbackStore.localPosition) }}
+      </span>
       <song-waveform
         :model-value="seekPreviewPosition ?? playbackStore.localPosition"
         :duration="playbackStore.duration"
         :buffered="bufferedPosition"
-        :disabled="!hasPlayable || !!playbackStore.preview"
+        :disabled="!hasPlayable || !!playbackStore.preview || !!playbackStore.fadingOut"
         :dimmed="!hasPlayable"
         @update:model-value="seekPreviewPosition = $event"
         @end="onSeekEnd"

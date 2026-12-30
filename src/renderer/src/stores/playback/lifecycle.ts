@@ -25,6 +25,7 @@ import { markQueueRestored } from '@/services/playback/serverQueueSync'
 import {
   autoplayExhaustedSeedIds,
   localRadioChangeGuard,
+  localSongChangeGuard,
   playHereRequest,
   positionTracker,
 } from './shared'
@@ -90,6 +91,7 @@ export interface LifecycleActions {
   init(): void
   wireAudioEngine(): void
   applyCastStatus(status: ConnectStatus | null): void
+  adoptFade(status: ConnectStatus): void
   startBackgroundTimers(): void
   persistOnChange(): void
   restoreFromStorage(): void
@@ -304,6 +306,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       const now = performance.now()
       positionTracker.record(status.elapsed, now)
       this.localPosition = positionTracker.extrapolate(now, this.positionClamp)
+      this.adoptFade(status)
     }
     // connect started a song over by itself (repeat-one, or a repeat-all
     // queue of one): same id as before, but a new listen to count.
@@ -320,6 +323,24 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     if (endedEdge.update(status.ended) === 'rising') void this.advanceOnSongEnd()
   },
 
+  /** Takes up from connect's status whether another song is about to fade in
+   * over the one heard - picked here, or by another client on this cast. */
+  adoptFade(status: ConnectStatus): void {
+    // Our own pick is on its way: this tick was built before connect had it.
+    if (localSongChangeGuard.hasAny()) return
+    if (status.starts_in == null || !status.current_song) {
+      this.fadingOut = null
+      return
+    }
+    runtime.fadesInAt = performance.now() + status.starts_in * 1000
+    const id = status.current_song.id
+    // Before the queue moves on in reconcileFromStatus(), so that the song
+    // still heard is still at hand.
+    const song =
+      this.currentSong?.id === id ? this.currentSong : this.queue.find((s) => s.id === id)
+    if (song) this.fadingOut = { song, startsIn: status.starts_in }
+  },
+
   /** App-lifetime timers. Each is a no-op while it has nothing to do, so
    * they are simply left running. */
   startBackgroundTimers(): void {
@@ -329,6 +350,9 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     // running for the app's whole lifetime rather than starting/stopping
     // it around every play/pause/cast-toggle.
     setInterval(() => {
+      if (this.isCasting && this.isPlaying && this.fadingOut?.startsIn != null) {
+        this.fadingOut.startsIn = Math.max(0, (runtime.fadesInAt - performance.now()) / 1000)
+      }
       if (!this.isCasting || !this.isPlaying || !positionTracker.hasAnchor()) return
       this.localPosition = positionTracker.extrapolate(performance.now(), this.positionClamp)
     }, 200)
@@ -434,6 +458,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     this.leaveRadio()
     this.isPlaying = false
     this.preview = null
+    this.fadingOut = null
     autoplayExhaustedSeedIds.clear()
     // The order is the other app's, already shuffled or not; Beacon's own
     // shuffle would claim an original order it doesn't have.
@@ -477,9 +502,10 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       shuffle: this.shuffle,
       repeatMode: this.repeatMode,
       volume: this.volume,
-      // Never the preview's: a reload is back on the queue's song.
-      localPosition: this.preview ? this.preview.resumeAt : this.localPosition,
-      countedSongId: runtime.scrobbledSongId,
+      // Never the preview's: a reload is back on the queue's song. Nor that
+      // of a song on its way out, which the queue has left already.
+      localPosition: this.preview ? this.preview.resumeAt : this.fadingOut ? 0 : this.localPosition,
+      countedSongId: this.fadingOut ? null : runtime.scrobbledSongId,
     })
     // Not just this.isPlaying — resumeLocalPlayback() (the only reader of
     // this) needs to know whether *local* playback specifically was

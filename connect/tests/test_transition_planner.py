@@ -15,6 +15,7 @@ from core.transition_planner import (
     SongFacts,
     as_crossfade,
     ease_from,
+    plan_pick,
     plan_transition,
     rate_at,
     song_seconds,
@@ -446,3 +447,16 @@ def test_a_late_ease_needs_two_bars():
     bar = 4 * 60 / 128
     assert ease_from(plan, plan.out_start - MIN_EASE_BARS * bar - 0.01) is not None
     assert ease_from(plan, plan.out_start - MIN_EASE_BARS * bar + 0.01) is None
+
+
+def test_a_picked_songs_beatmix_begins_after_the_position_and_as_soon_as_it_can():
+    settings = Settings("crossfade", 4.0, 8)
+    out = out_region(bpm=128.0)
+    position = out.start + 7.0
+    plan = plan_pick(settings, out, in_region(), None, position)
+    assert plan.kind == "beatmix"
+    bar = 4 * 60 / 128
+    assert position <= plan.stretch_start < position + 2 * bar
+    assert plan.out_end <= position + 15 * bar
+    # With no room left for the ease and a bar, there is none.
+    assert plan_pick(settings, out, in_region(), None, out.sound_end - 1.0) == "no_room"

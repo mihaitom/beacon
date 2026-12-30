@@ -31,6 +31,9 @@ export interface LocalMixState {
   /** The song after the one being rendered is blending in already - see
    * connect's MixEngine.next_committed. */
   next_committed: boolean
+  /** When the next song takes over, in stream seconds: an estimate, for as
+   * long as the timeline does not have it. */
+  next_due: number
   transitions: MixTransition[]
 }
 
@@ -75,6 +78,20 @@ export function updateLocalMixQueue(
     method: 'PUT',
     body: { songs, repeat_mode: repeatMode },
   })
+}
+
+/** songs[0], picked by hand, fades in within the run (`fading`), or cannot
+ * and needs a new one. */
+export function fadeLocalMix(
+  player: string,
+  body: {
+    songs: LocalMixSong[]
+    repeat_mode: RepeatMode
+    transitions: TransitionsPayload
+    stream_time: number
+  },
+): Promise<LocalMixState & { fading: boolean }> {
+  return fetchConnect(path(player, '/fade'), { method: 'POST', body })
 }
 
 export function pauseLocalMix(player: string): Promise<unknown> {

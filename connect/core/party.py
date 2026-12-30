@@ -1018,7 +1018,9 @@ class PartyState:
 
             st = session.state
             index = st.queue_index
-            following = st.queue[index + 1] if 0 <= index < len(st.queue) - 1 else None
+            if st.mix is None or st.mix.picked is None:
+                index += 1  # else the queue stands at the next one already
+            following = st.queue[index] if 0 <= index < len(st.queue) else None
             return Hearing(
                 song_id=st.current_track.id,
                 position=compute_position(session),

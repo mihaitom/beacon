@@ -16,6 +16,7 @@
 
 import { getAudioEngine } from '@/services/audioEngine'
 import {
+  fadeLocalMix,
   fetchLocalMixTimeline,
   localMixAudioUrl,
   localMixHlsUrl,
@@ -35,6 +36,7 @@ import type { Song } from '@/types/library'
 import {
   heardAt,
   loadedThrough,
+  nextSongAt,
   songFollows,
   type MixHeard,
   type MixTimelineEntry,
@@ -117,6 +119,7 @@ export class LocalMixPlayer {
   private timeline: MixTimelineEntry[] = []
   private end: number | null = null
   private nextCommitted = false
+  private nextDue = 0
   private upcoming: MixTransition[] = []
   private pollTimer: ReturnType<typeof setInterval> | null = null
   private startSeq = 0
@@ -247,6 +250,33 @@ export class LocalMixPlayer {
     return { player: this.player, epoch: this.epoch, stream_time: this.heardTime }
   }
 
+  /** Has songs[0] fade in within the run instead of starting a new one.
+   * False when it cannot. */
+  async fadeTo(
+    songs: LocalMixSong[],
+    repeatMode: RepeatMode,
+    transitions: TransitionsPayload,
+  ): Promise<boolean> {
+    const epoch = this.epoch
+    if (epoch === null || songs.length === 0) return false
+    const state = await fadeLocalMix(this.player, {
+      songs,
+      repeat_mode: repeatMode,
+      transitions,
+      stream_time: this.heardTime,
+    })
+    if (this.epoch !== epoch || state.epoch !== epoch) return false
+    this.adopt(state)
+    return state.fading
+  }
+
+  /** Seconds until the song after the one last heard takes over. Before it
+   * is rendered, connect's estimate. */
+  get nextStartsIn(): number {
+    const at = nextSongAt(this.timeline, this.heardTime) ?? this.nextDue
+    return Math.max(0, at - this.heardTime)
+  }
+
   syncQueue(songs: LocalMixSong[], repeatMode: RepeatMode): void {
     if (!this.active || songs.length === 0) return
     void updateLocalMixQueue(this.player, songs, repeatMode).catch((error) =>
@@ -295,6 +325,7 @@ export class LocalMixPlayer {
     this.timeline = state.timeline
     this.end = state.end
     this.nextCommitted = state.next_committed
+    this.nextDue = state.next_due
     this.upcoming = state.transitions ?? []
   }
 

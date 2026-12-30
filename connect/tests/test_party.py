@@ -1912,6 +1912,8 @@ def test_the_stream_follows_the_cast_while_the_host_casts(client, default_sessio
 
 
 class _FakeEngine:
+    picked = None
+
     def __init__(self, epoch):
         from core.mix_timeline import Timeline
 

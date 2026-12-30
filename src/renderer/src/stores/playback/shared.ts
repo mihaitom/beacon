@@ -134,4 +134,7 @@ export const runtime = {
   // Songs skipped one after the other because they could not be played - see
   // skipUnplayable().
   unplayableInARow: 0,
+  // When the song fading in over `fadingOut` on a cast is due, in
+  // performance.now() time.
+  fadesInAt: 0,
 }

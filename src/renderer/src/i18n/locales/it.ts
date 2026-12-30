@@ -1369,6 +1369,9 @@ export default {
     },
   },
   player: {
+    startNow: 'Avvia subito',
+    startPickedNow: 'Avvia subito “{title}”',
+    fadesIn: '“{title}” tra {seconds} s',
     play: 'Riproduci',
     pause: 'Pausa',
     previous: 'Precedente',
@@ -2680,6 +2683,10 @@ export default {
     beatmixBars: '{n} battute',
     transitionsHint:
       "Senza pause riproduce i brani uno dopo l'altro senza silenzio. La dissolvenza incrociata fa sfumare un brano nel successivo: dove il ritmo lo consente, Beacon mixa a tempo: allinea il tempo, fa entrare il basso del brano successivo a tempo e poi sfuma il precedente. Altrimenti fa una dissolvenza normale. La dissolvenza si imposta in secondi, il mix a tempo in battute - meno quando un brano non lascia loro spazio. I brani che si susseguono in un album vengono sempre riprodotti senza pause. In entrambi i casi la musica passa da Beacon come un unico flusso continuo, su questo dispositivo come sugli altoparlanti.",
+    transitionsOnSkip: 'Quando cambio brano io',
+    transitionsBeatmix: 'Mix a tempo',
+    transitionsOnSkipHint:
+      'Dissolvenza incrociata: il brano scelto entra in dissolvenza, in 6 secondi al massimo. Sul computer si sente quasi subito; su altoparlanti, telefoni e Safari dopo 15-20 secondi. Mix a tempo: viene mixato a tempo, il che richiede ovunque circa 30-60 secondi; se i due brani non si accordano, entra in dissolvenza. Un conto alla rovescia sulla copertina indica quando tocca al brano e un clic lo avvia subito.',
     about: 'Informazioni su Beacon',
     whatsNew: 'Novità?',
     libraryHomeText:

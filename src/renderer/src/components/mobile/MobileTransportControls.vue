@@ -74,6 +74,7 @@
     </div>
 
     <preview-status class="mobile-transport__preview" />
+    <fade-status class="mobile-transport__preview" />
     <div class="mobile-transport__seek-row">
       <!-- See RadioLiveStatus.vue: radio replaces the whole bar rather
        - than showing one with nothing to represent, buffering state
@@ -84,13 +85,14 @@
       <template v-else>
         <span
           class="text-body-small text-medium-emphasis mobile-transport__time mobile-transport__time--start"
-          >{{ formatTime(seekPreviewPosition ?? playbackStore.localPosition) }}</span
         >
+          {{ formatTime(seekPreviewPosition ?? playbackStore.localPosition) }}
+        </span>
         <song-waveform
           :model-value="seekPreviewPosition ?? playbackStore.localPosition"
           :duration="playbackStore.duration"
           :buffered="bufferedPosition"
-          :disabled="!hasPlayable || !!playbackStore.preview"
+          :disabled="!hasPlayable || !!playbackStore.preview || !!playbackStore.fadingOut"
           :dimmed="!hasPlayable"
           @update:model-value="seekPreviewPosition = $event"
           @end="onSeekEnd"
@@ -159,6 +161,7 @@ import { formatTrackTime } from '@/services/trackTime'
 import SongWaveform from '@/components/player/SongWaveform.vue'
 import PreviewStatus from '@/components/player/PreviewStatus.vue'
 import RadioLiveStatus from '@/components/player/RadioLiveStatus.vue'
+import FadeStatus from '@/components/player/FadeStatus.vue'
 import { getAudioEngine } from '@/services/audioEngine'
 import MobileDevicePicker from './MobileDevicePicker.vue'
 import TouchVolumeSlider from './TouchVolumeSlider.vue'
@@ -172,6 +175,7 @@ export default {
   components: {
     SongWaveform,
     RadioLiveStatus,
+    FadeStatus,
     MobileDevicePicker,
     TouchVolumeSlider,
     PreviewStatus,

@@ -470,6 +470,10 @@ export interface ConnectStatus {
    * and where the queue's song goes back to. */
   preview: { song_ids: string[]; index: number; resume_at: number } | null
   elapsed: number
+  /** Seconds until the song picked by hand, where the queue already stands,
+   * fades in over current_song (connect/core/mix_cast.py's fade_to()).
+   * Absent from an older connect. */
+  starts_in?: number | null
   ended: boolean
   /** Songs begun from the start, seeks and resumes not counted - what tells
    * a repeat-one replay from the same song carrying on. */
@@ -570,6 +574,10 @@ export interface PlayResponse {
   // PlayRequest.paused). The next /resume is what actually starts it.
   status: 'playing' | 'paused' | 'superseded'
   stream_url?: string
+  /** The song was not started but will fade in within the running stream,
+   * in so many seconds. */
+  fading?: boolean
+  starts_in?: number | null
 }
 
 /** POST /queue's response — same `superseded` convention as PlayResponse

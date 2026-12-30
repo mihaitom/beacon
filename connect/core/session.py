@@ -1141,6 +1141,8 @@ def build_status_dict(
         # lockedNextIndex).
         "next_locked": st.mix is not None
         and st.preview is None
+        # What is settled then is the picked song itself, not its next.
+        and st.mix.picked is None
         and st.mix.next_locked(clock_position(session)),
         # With transitions on: when the next song blends in, for clients to
         # show it coming (see MixEngine.transitions()).
@@ -1149,6 +1151,10 @@ def build_status_dict(
         # fields above do not show - see stores/playback.ts's preview.
         "preview": st.preview.describe() if st.preview is not None else None,
         "elapsed": elapsed,
+        # Seconds until the song picked by hand fades in over current_song
+        # (core/mix_cast.py's fade_to()), else None. The queue already stands
+        # at the picked one.
+        "starts_in": st.mix.pick_starts_in(clock_position(session)) if st.mix is not None else None,
         "ended": st.track_ended,
         # See AppState.song_starts.
         "song_starts": st.song_starts,

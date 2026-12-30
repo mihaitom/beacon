@@ -34,7 +34,7 @@ export interface AccountSettingsPayload {
   // this only decides whether the images are asked for.
   fanartEnabled?: boolean
   // Gapless and crossfade - see stores/transitions.ts.
-  transitions?: { mode: string; crossfadeSeconds: number; beatmixBars: number }
+  transitions?: { mode: string; crossfadeSeconds: number; beatmixBars: number; onSkip?: string }
   // ReplayGain - see services/playback/replayGainSetting.ts.
   replayGain?: { mode: string; preamp: number }
   // Each speaker's equalizer, keyed "type:name" - see stores/equalizer.ts.

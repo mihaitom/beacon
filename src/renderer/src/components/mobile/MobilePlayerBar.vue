@@ -20,13 +20,14 @@
       fallback-icon="mdi-radio"
       class="mobile-player-bar__art"
     />
-    <cover-art
-      v-else
-      :cover-art-id="song?.coverArtId ?? null"
-      :size="MOBILE_ROW_ART_SIZE"
-      fallback-icon="mdi-music-note"
-      class="mobile-player-bar__art"
-    />
+    <div v-else class="mobile-player-bar__art">
+      <cover-art
+        :cover-art-id="song?.coverArtId ?? null"
+        :size="MOBILE_ROW_ART_SIZE"
+        fallback-icon="mdi-music-note"
+      />
+      <fade-countdown />
+    </div>
     <!-- Same two labels SongInfo.vue's desktop player bar shows, in the
      - same order and with the same fallback chain — the station's ICY "now
      - playing" tag on top (what is actually playing right now) and the

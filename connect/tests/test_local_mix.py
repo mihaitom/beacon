@@ -461,3 +461,55 @@ async def test_a_mix_asks_no_lyrics_service_that_is_switched_off(configured, def
     with patch.object(lyrics_lookup, "auto", AsyncMock(return_value=None)) as asked:
         await engine._vocals_fn(MixItem("a", 0, title="Song", artist="Artist"))
     assert asked.await_args.args[1] == [LyricSource.NETEASE]
+
+
+# ── A song picked by hand that fades in ────────────────────────────────────
+
+FADING = {"mode": "crossfade", "crossfade_seconds": 8, "skip_seconds": 4}
+
+
+def _fade(client, *ids, transitions=FADING, start=2):
+    body = {"songs": _songs(*ids, start=start), "transitions": transitions, "stream_time": 3.0}
+    return client.post(f"/stream/local/mix/{PLAYER}/fade", json=body).json()
+
+
+def test_a_picked_song_fades_in_within_the_run(configured, default_session):
+    epoch = _start(configured, "a", "b", transitions=FADING).json()["epoch"]
+    answer = _fade(configured, "c", "d")
+    assert answer["fading"] and answer["epoch"] == epoch
+    mix = local_mixes.get(default_session.session_id, PLAYER)
+    assert mix.engine.picked.song_id == "c"
+    # The queue from the picked song on is the mix's from now on.
+    assert mix.next_item(mix.engine.picked).song_id == "d"
+
+
+def test_a_pick_can_ask_for_a_beatmix(configured, default_session):
+    _start(configured, "a", "b", transitions=FADING)
+    engine = local_mixes.get(default_session.session_id, PLAYER).engine
+    with patch.object(engine, "fade_to", return_value=True) as fade_to:
+        _fade(configured, "c", transitions={**FADING, "skip_beatmix": True})
+        _fade(configured, "c")
+    assert [call.args[-1] for call in fade_to.call_args_list] == [True, False]
+
+
+def test_a_pick_that_cannot_fade_leaves_the_mix_alone(configured, default_session):
+    _start(configured, "a", "b", transitions=FADING)
+    mix = local_mixes.get(default_session.session_id, PLAYER)
+    assert not _fade(configured, "c", transitions={**FADING, "skip_seconds": None})["fading"]
+    assert not _fade(configured, "c", transitions={**FADING, "crossfade_seconds": 5})["fading"]
+    assert mix.engine.picked is None
+    assert _fade(configured, "c")["fading"]
+    # The second pick cuts: a new run, which is the tab's to start.
+    assert not _fade(configured, "d")["fading"]
+    assert [song.id for song in mix.songs] == ["c"]
+
+
+async def test_a_song_whose_server_is_off_is_not_faded_to():
+    async def away(song_id):
+        return True
+
+    # No engine to ask: it must not come to that.
+    mix = _local(SongEntry("a", 0))
+    mix.away_fn = away
+    assert not await mix.fade_to([SongEntry("b", 1)], "off", 4.0, 0.0)
+    assert [song.id for song in mix.songs] == ["a"]

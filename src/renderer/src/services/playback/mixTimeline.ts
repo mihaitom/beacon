@@ -64,18 +64,24 @@ export function loadedThrough(
   return then.position
 }
 
-/** Whether the timeline already holds another song after the one heard at
- * `t` - the mix has rendered past the join, so that song is settled. The
- * end of the mix is not a song. Mirrors connect's Timeline.next_change(). */
-export function songFollows(timeline: readonly MixTimelineEntry[], t: number): boolean {
+/** Stream time at which the song after the one heard at `t` begins, or null
+ * while the timeline does not hold it. The end of the mix is not a song.
+ * Mirrors connect's Timeline.next_change(). */
+export function nextSongAt(timeline: readonly MixTimelineEntry[], t: number): number | null {
   const now = heardAt(timeline, t)
-  if (!now) return false
+  if (!now) return null
   for (const entry of timeline) {
     if (entry.t <= t) continue
-    if (entry.song_id === null) return false
+    if (entry.song_id === null) return null
     if (entry.start || entry.song_id !== now.songId || entry.queue_index !== now.queueIndex) {
-      return true
+      return entry.t
     }
   }
-  return false
+  return null
+}
+
+/** Whether the timeline already holds another song after the one heard at
+ * `t` - the mix has rendered past the join, so that song is settled. */
+export function songFollows(timeline: readonly MixTimelineEntry[], t: number): boolean {
+  return nextSongAt(timeline, t) !== null
 }

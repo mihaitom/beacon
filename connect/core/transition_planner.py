@@ -418,6 +418,24 @@ def _beatmix(
     )
 
 
+def plan_pick(
+    settings: Settings,
+    out_region: RegionAnalysis | None,
+    in_region: RegionAnalysis | None,
+    in_vocals: float | None,
+    position: float,
+) -> TransitionPlan | NoBeatmix:
+    """A beatmix out of the middle of a song, for one picked by hand: as soon
+    after `position` as its ease and its bars have room, instead of at the
+    song's end. Why not, where there can be none - the caller fades."""
+    if out_region is not None and out_region.grid is not None:
+        # One bar more, since the overlap ends on the last downbeat before.
+        bars = EASE_BARS + overlap_bars(settings.beatmix_bars or _PHRASE_BARS) + 1
+        end = position + bars * 4 * out_region.grid.period
+        out_region = replace(out_region, start=position, sound_end=min(out_region.sound_end, end))
+    return _beatmix(settings, out_region, in_region, in_vocals)
+
+
 def _vocal_fit(bars: int, sung: int, late_join: bool) -> tuple[int, int] | None:
     """(bars before the swap, bars in all) for a mix of `bars` set whose
     incoming singing starts `sung` bars into the overlap - ending the

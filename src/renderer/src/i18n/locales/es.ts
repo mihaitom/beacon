@@ -1374,6 +1374,9 @@ export default {
     },
   },
   player: {
+    startNow: 'Empezar ahora',
+    startPickedNow: 'Empezar «{title}» ahora',
+    fadesIn: '«{title}» en {seconds} s',
     play: 'Reproducir',
     pause: 'Pausa',
     previous: 'Anterior',
@@ -2688,6 +2691,10 @@ export default {
     beatmixBars: '{n} compases',
     transitionsHint:
       'Sin pausas reproduce las canciones una tras otra sin silencio entre ellas. Fundido mezcla una canción con la siguiente: cuando el ritmo lo permite, Beacon mezcla a tempo: iguala el tempo, introduce el bajo de la siguiente canción a tiempo y luego desvanece la anterior. Si no, hace un fundido normal. El fundido se ajusta en segundos y la mezcla a tempo en compases, menos cuando una canción no deja sitio para ellos. Las canciones que se siguen en un álbum siempre suenan sin pausas. En ambos casos la música pasa por Beacon como un único stream continuo, tanto en este dispositivo como en los altavoces.',
+    transitionsOnSkip: 'Cuando cambio yo de canción',
+    transitionsBeatmix: 'Mezcla a tempo',
+    transitionsOnSkipHint:
+      'Fundido: la canción elegida entra con un fundido de 6 segundos como máximo. En el ordenador se oye casi al momento; en altavoces, móviles y Safari, tras 15 a 20 segundos. Mezcla a tempo: se mezcla siguiendo el ritmo, lo que tarda entre 30 y 60 segundos en todas partes; si las dos canciones no encajan, se funde. Una cuenta atrás sobre la carátula indica cuánto falta y, al pulsarla, la canción empieza al momento.',
     about: 'Acerca de Beacon',
     whatsNew: '¿Qué hay de nuevo?',
     libraryHomeText:

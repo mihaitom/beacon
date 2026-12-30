@@ -197,6 +197,7 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
     // double-counts). Silent for a station Beacon has no Radio Browser
     // id for, which is most of them.
     this.preview = null
+    this.fadingOut = null
     const browserId = radioBrowserIdFor(station.streamUrl)
     if (browserId) registerRadioBrowserClick(browserId)
 

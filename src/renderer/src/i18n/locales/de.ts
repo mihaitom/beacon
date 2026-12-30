@@ -1392,6 +1392,9 @@ export default {
     },
   },
   player: {
+    startNow: 'Sofort starten',
+    startPickedNow: '„{title}“ sofort starten',
+    fadesIn: '„{title}“ in {seconds} s',
     play: 'Abspielen',
     pause: 'Pause',
     previous: 'Zurück',
@@ -2700,6 +2703,10 @@ export default {
     beatmixBars: '{n} Takte',
     transitionsHint:
       'Lückenlos spielt die Titel ohne Pause hintereinander. Überblenden lässt einen Titel in den nächsten übergehen: Wo der Beat es zulässt, mixt Beacon im Takt - es gleicht das Tempo an, holt den Bass des nächsten Titels auf dem Beat rein und blendet den vorigen dann aus. Sonst blendet es normal über. Die Überblendung wird in Sekunden eingestellt, der Beat-Mix in Takten - in weniger, wo ein Titel keinen Platz dafür lässt. Titel, die auf einem Album aufeinander folgen, laufen immer lückenlos. In beiden Fällen läuft die Musik als ein durchgehender Stream über Beacon, auf diesem Gerät wie auf Lautsprechern.',
+    transitionsOnSkip: 'Wenn ich selbst den Titel wechsle',
+    transitionsBeatmix: 'Beat-Mix',
+    transitionsOnSkipHint:
+      'Überblenden: Der gewählte Titel blendet in höchstens 6 Sekunden ein. Am Computer hörst du das fast sofort, auf Lautsprechern, Handys und in Safari nach 15 bis 20 Sekunden. Beat-Mix: Er wird im Takt hineingemischt, das dauert überall etwa 30 bis 60 Sekunden. Passen die beiden Titel nicht zusammen, wird übergeblendet. Ein Countdown auf dem Cover zeigt, wann es so weit ist, und ein Klick darauf startet den Titel sofort.',
     about: 'Über Beacon',
     whatsNew: 'Was ist neu?',
     libraryHomeText:

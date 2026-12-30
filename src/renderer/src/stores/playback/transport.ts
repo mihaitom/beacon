@@ -7,6 +7,7 @@ import { useEqualizerStore } from '../equalizer'
 import { useLinkedServersStore } from '../linkedServers'
 import { useDeviceFormatsStore } from '../deviceFormats'
 import { useDrawersStore } from '../drawers'
+import { useTransitionsStore } from '../transitions'
 import { useRadioMetadataStore } from '../radioMetadata'
 import * as connectPlayback from '@/services/connect/playback'
 import { recordListen } from '@/services/connect/playHistory'
@@ -15,6 +16,7 @@ import { i18n } from '@/i18n'
 import { serverOf } from '@/services/serverIds'
 import type { PlayResponse } from '@/services/connect/types'
 import type { Song } from '@/types/library'
+import { calculateReplayGain } from '@/services/replayGain'
 import { createSequenceGuard } from '@/services/playback/sequenceGuard'
 import { createLock } from '@/services/playback/lock'
 import { noteSkipped } from '@/services/playback/skips'
@@ -95,6 +97,8 @@ const MAX_UNPLAYABLE_IN_A_ROW = 3
 export interface TransportActions {
   switchToIndex(index: number, preservePause?: boolean): Promise<void>
   startCurrent(startPosition?: number, castPaused?: boolean): Promise<boolean>
+  holdForFade(): void
+  startPickedNow(): Promise<void>
   checkScrobbleThreshold(): void
   togglePlay(): Promise<void>
   playNext(): Promise<void>
@@ -174,6 +178,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
   async switchToIndex(index: number, preservePause = false): Promise<void> {
     const previous = this.currentIndex
     const wasPlaying = this.isPlaying
+    this.holdForFade()
     this.currentIndex = index
     const seq = switchToIndexGuard.begin()
     try {
@@ -233,8 +238,17 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
     // Anything started replaces a preview, which only stood in for the
     // queue's song.
     this.preview = null
-    const song = this.currentSong
-    if (!song) return false
+    if (this.fadingOut && this.fadingOut.startsIn !== null) {
+      // Not waiting for the picked song any longer; the position given was
+      // the outgoing one's.
+      this.fadingOut = null
+      startPosition = 0
+    }
+    const song = this.queuedSong
+    if (!song || this.radioStation) {
+      this.fadingOut = null
+      return false
+    }
     const connect = useConnectStore()
     // A second start of the *same* song while the first /play is still in
     // flight is always a duplicate dispatch, never an intent: the first
@@ -258,15 +272,24 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
     // unwinds — the queue index included.
     if (connect.isActive && localSongChangeGuard.isCurrent(song.id)) return false
     const seq = startCurrentGuard.begin()
-    this.localPosition = startPosition
-    runtime.scrobbledSongId = null // fresh play-through, even if it's the same song id as before
-    // Otherwise the extrapolation interval (see positionTracker.ts's own
-    // comment) would keep advancing *this* song's position from the
-    // *previous* song's last known elapsed until the next real SSE tick
-    // corrects it — a stale number that looks like live progress, worse
-    // than just sitting still. Cleared here regardless of cast state;
-    // harmless when not casting since the interval already no-ops then.
-    positionTracker.reset()
+    if (this.fadingOut && !connect.isActive) {
+      const fading = await this.fadeLocalMixTo()
+      if (!startCurrentGuard.isCurrent(seq)) return false
+      if (fading) return true
+      this.fadingOut = null
+    }
+    // The song still playing goes on counting as it did.
+    if (!this.fadingOut) {
+      this.localPosition = startPosition
+      runtime.scrobbledSongId = null // fresh play-through, even if it's the same song id as before
+      // Otherwise the extrapolation interval (see positionTracker.ts's own
+      // comment) would keep advancing *this* song's position from the
+      // *previous* song's last known elapsed until the next real SSE tick
+      // corrects it — a stale number that looks like live progress, worse
+      // than just sitting still. Cleared here regardless of cast state;
+      // harmless when not casting since the interval already no-ops then.
+      positionTracker.reset()
+    }
 
     if (connect.isActive) {
       localSongChangeGuard.begin(song.id)
@@ -292,7 +315,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
           targets: connect.activeTargets,
           startPosition,
           paused: castPaused,
-          gain: this.replayGainMultiplier,
+          gain: calculateReplayGain(song, this.replayGainSettings),
           replayGain: this.replayGainSettings,
           ...this.castMixPayload,
           equalizers: useEqualizerStore().castPayload,
@@ -305,14 +328,33 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
           autoplayEnabled,
           autoplayBatchSize,
         })
+      } catch (error) {
+        this.fadingOut = null
+        throw error
       } finally {
         localSongChangeGuard.end(song.id)
+      }
+      if (this.fadingOut) {
+        if (response.fading) {
+          // Heard in a while; until then the status keeps the song playing
+          // current, and counts down (adoptFade()).
+          const startsIn = response.starts_in ?? 0
+          runtime.fadesInAt = performance.now() + startsIn * 1000
+          this.fadingOut.startsIn = startsIn
+          return true
+        }
+        this.fadingOut = null
+        this.localPosition = startPosition
+        runtime.scrobbledSongId = null
+        positionTracker.reset()
       }
       if (response.status === 'superseded') return false
     } else if (this.localMixWanted()) {
       // Awaited, unlike startLocalSong() below: the mix is started by
       // connect, and a caller pausing right after (switchToIndex()'s
       // preservePause) has to find it already loaded.
+      const seconds = useTransitionsStore().skipSeconds
+      if (seconds !== null) getAudioEngine().crossfadeNext(seconds)
       await this.startLocalMix(song, startPosition, true)
     } else {
       // A song without ReplayGain starts at its own level, not the
@@ -339,6 +381,37 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       .catch((error) => console.error('[scrobble] now-playing failed:', error))
     void this.maybeAutoplay()
     return true
+  },
+
+  /** Keeps the song playing as the current one while another is picked, if
+   * that one is to fade in within the same stream: it is heard a while after
+   * it was picked, and lyrics, visualizer and artwork belong to what is
+   * heard. Called before the queue moves; startCurrent() finds out whether
+   * it works. A second pick meanwhile is somebody who will not wait. */
+  holdForFade(): void {
+    const song = this.currentSong
+    const waiting = this.fadingOut !== null
+    this.fadingOut = null
+    if (waiting || !song || !this.isPlaying || this.preview || this.radioStation) return
+    const transitions = useTransitionsStore()
+    if (transitions.skipSeconds === null) return
+    if (!this.isCasting) {
+      if (!getLocalMix().active) return
+      // This device's own player fades by itself where it can, at once.
+      const alone = getAudioEngine().canCrossfade && !prefersHls()
+      if (alone && !transitions.skipBeatmix) return
+    }
+    this.fadingOut = { song, startsIn: null }
+  },
+
+  /** The song that is waiting to fade in, now and without the fade. */
+  async startPickedNow(): Promise<void> {
+    if (!this.fadingOut) return
+    try {
+      await this.startCurrent()
+    } catch (error) {
+      console.error('[playback] Failed to start the picked song:', error)
+    }
   },
 
   /** Registers the current song as "played" with the media server once
@@ -448,6 +521,8 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
         this.isPlaying = true
       } else if (this.preview && getLocalMix().pausedFor() > STALE_PAUSE_MS) {
         await this.playPreviewAt(this.preview.index)
+      } else if (getLocalMix().pausedFor() > STALE_PAUSE_MS && this.fadingOut) {
+        await this.startCurrent()
       } else if (getLocalMix().pausedFor() > STALE_PAUSE_MS && this.currentSong) {
         // See STALE_PAUSE_MS: a mix paused this long starts over from
         // where it stood rather than trusting connections idle as long.
@@ -549,7 +624,8 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
   },
 
   async seek(position: number): Promise<void> {
-    if (this.preview) return // excerpts, nothing to seek in
+    // Excerpts, or a song on its way out: nothing to seek in.
+    if (this.preview || this.fadingOut) return
     const connect = useConnectStore()
     if (connect.isActive) {
       await connectPlayback.seek(position)
@@ -601,6 +677,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       if (this.radioStation) stopRadioMetadataWatch()
     }
     this.isPlaying = false
+    this.fadingOut = null
     this.localPosition = 0
     this.bufferedPosition = 0
     useRadioMetadataStore().reset()
@@ -627,6 +704,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
    * time only worked because DefaultLayout.vue hadn't mounted the drawer
    * yet, making it an initial render its `appear` covers). */
   async playSongList(songs: Song[], startIndex = 0, pinFirst = true, peek = false): Promise<void> {
+    this.holdForFade()
     this.setQueue(songs, startIndex, pinFirst)
     if (peek) useDrawersStore().peekQueueDrawer(this.queue)
     await this.startCurrent()

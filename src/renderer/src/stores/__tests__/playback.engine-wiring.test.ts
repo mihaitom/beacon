@@ -276,6 +276,49 @@ describe('the store wiring the audio engine', () => {
       expect(playback.localPosition).toBeGreaterThanOrEqual(before)
     })
 
+    it('counts down to a picked song the speaker has not reached yet', async () => {
+      vi.useFakeTimers()
+      try {
+        const playback = usePlaybackStore()
+        playback.init()
+        const connect = useConnectStore()
+        const target = { name: 'Living Room', type: 'sonos' as const }
+
+        playback.setQueue([makeSong('a'), makeSong('b')], 0)
+        const heard = (id: string, extra: object) =>
+          makeStatus({
+            targets: [target],
+            streaming: true,
+            queue: ['a', 'b'],
+            current_song: {
+              id,
+              title: id,
+              artist: '',
+              album: '',
+              cover_art_url: null,
+              duration: 200,
+            },
+            ...extra,
+          })
+
+        // Another client picked b: the queue stands there, a is still heard.
+        connect.status = heard('a', { current_song_index: 1, elapsed: 90, starts_in: 12 })
+        await vi.advanceTimersByTimeAsync(3000)
+        expect(playback.currentSong?.id).toBe('a')
+        expect(playback.queuedSong?.id).toBe('b')
+        expect(playback.localPosition).toBeCloseTo(93, 0)
+        expect(playback.fadingOut?.startsIn).toBeCloseTo(9, 0)
+
+        connect.status = heard('b', { current_song_index: 1, elapsed: 2, starts_in: null })
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(playback.fadingOut).toBeNull()
+        expect(playback.currentSong?.id).toBe('b')
+        expect(playback.localPosition).toBeLessThan(5)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('does not clamp a live station to whatever length the last track left', async () => {
       // Confirmed live 2026-09-06: duration 170 (a previous track's length)
       // and localPosition stuck at exactly 170, on a station a quarter of an

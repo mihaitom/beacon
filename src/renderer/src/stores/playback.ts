@@ -92,6 +92,7 @@ export const usePlaybackStore = defineStore('playback', {
       activeLocalStream: null,
       radioStation: null,
       radioBuffering: false,
+      fadingOut: null,
       radioConnectionLost: false,
       initialized: false,
     }
@@ -138,6 +139,7 @@ export const usePlaybackStore = defineStore('playback', {
       if (state.preview)
         return state.preview.songs[state.preview.picks[state.preview.index]!] ?? null
       if (state.radioStation) return null
+      if (state.fadingOut) return state.fadingOut.song
       return state.currentIndex >= 0 ? (state.queue[state.currentIndex] ?? null) : null
     },
     /** Whether what plays is a library song - not a station, not a
@@ -150,7 +152,7 @@ export const usePlaybackStore = defineStore('playback', {
     /** Where the queue itself stands, station or no station — the song a
      * shuffle toggle re-pins around, "play next" inserts after and "clear
      * queue" keeps. Identical to currentSong whenever no station is
-     * playing; the two only differ for the span of one. */
+     * playing and none is fading in (fadingOut). */
     queuedSong(state): Song | null {
       return state.currentIndex >= 0 ? (state.queue[state.currentIndex] ?? null) : null
     },
@@ -195,7 +197,7 @@ export const usePlaybackStore = defineStore('playback', {
     /** How the current song blends into the next, once the mix has
      * planned it - a crossfade's change comes before the song's own end. */
     upcomingTransition(state): MixTransition | null {
-      const song = state.currentIndex >= 0 ? state.queue[state.currentIndex] : undefined
+      const song = state.fadingOut?.song ?? state.queue[state.currentIndex]
       if (!song || state.radioStation || state.preview) return null
       let found: MixTransition | null = null
       for (const transition of state.mixTransitions) {
@@ -207,7 +209,7 @@ export const usePlaybackStore = defineStore('playback', {
      * song reaches its `end` - the previous song is heard under it from the
      * change until then. A song repeating into itself has none. */
     incomingTransition(state): MixTransition | null {
-      const song = state.currentIndex >= 0 ? state.queue[state.currentIndex] : undefined
+      const song = state.fadingOut?.song ?? state.queue[state.currentIndex]
       if (!song || state.radioStation || state.preview) return null
       let found: MixTransition | null = null
       for (const t of state.mixTransitions) {

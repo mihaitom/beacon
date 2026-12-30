@@ -83,6 +83,11 @@ export interface PlaybackState {
    * bar's live-time label (SeekBar.vue/MobileTransportControls.vue)
    * instead of a frozen or misleading elapsed time. */
   radioBuffering: boolean
+  /** Another song was picked by hand and fades in over this one, which plays
+   * on until then - as currentSong, while the queue already stands at the
+   * picked one (queuedSong). `startsIn`: seconds until it does, null while
+   * connect is still being asked whether it can. */
+  fadingOut: { song: Song; startsIn: number | null } | null
   /** True once local playback has stopped trying to reconnect a dropped
    * station on its own — the end of audioEngine.ts's reconnect ladder (see
    * its onConnectionLost). RadioLiveStatus.vue turns this into the one

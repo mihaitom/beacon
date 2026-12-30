@@ -110,6 +110,7 @@ class FakeGain {
     value: 1,
     cancelScheduledValues: vi.fn(),
     setTargetAtTime: vi.fn(),
+    setValueCurveAtTime: vi.fn(),
   }
   connect = vi.fn()
   disconnect = vi.fn()
@@ -140,10 +141,12 @@ class FakeAudioContext {
   destination = {}
   analyser = new FakeAnalyser()
   /** setupAnalyser() builds these in order: ReplayGain first, the
-   * listener's volume second, the equalizer's headroom third. */
+   * listener's volume second, the equalizer's headroom third, then the element's
+   * own way in. */
   gain = new FakeGain()
   volume = new FakeGain()
   headroom = new FakeGain()
+  fade = new FakeGain()
   bands: FakeBiquad[] = []
   /** The head of each chain of other filters, then the filters. */
   entries: FakeGain[] = []
@@ -154,7 +157,9 @@ class FakeAudioContext {
   createMediaElementSource = vi.fn(() => this.source)
   createAnalyser = vi.fn(() => this.analyser)
   createGain = vi.fn(() => {
-    const fixed = [this.gain, this.volume, this.headroom][this.createGain.mock.calls.length - 1]
+    const fixed = [this.gain, this.volume, this.headroom, this.fade][
+      this.createGain.mock.calls.length - 1
+    ]
     if (fixed) return fixed
     const entry = new FakeGain()
     this.entries.push(entry)
@@ -220,6 +225,92 @@ describe('AudioEngine', () => {
     vi.restoreAllMocks()
   })
 
+  describe('a crossfade by hand', () => {
+    function playing(url = 'a'): FakeAudio {
+      engine.play(url)
+      const element = FakeAudio.last
+      element.paused = false
+      element.dispatchEvent(new Event('playing'))
+      return element
+    }
+
+    it('starts the next song beside the one playing, which is let go of at the end', () => {
+      vi.useFakeTimers()
+      const old = playing()
+      engine.crossfadeNext(4)
+      engine.play('b')
+      const next = FakeAudio.last
+
+      expect(next).not.toBe(old)
+      expect(next.src).toBe('b')
+      expect(old.pause).not.toHaveBeenCalled()
+      // However long the next one takes to arrive.
+      vi.advanceTimersByTime(10_000)
+      expect(old.pause).not.toHaveBeenCalled()
+
+      next.dispatchEvent(new Event('playing'))
+      expect(context.fade.gain.setValueCurveAtTime).toHaveBeenCalledOnce()
+      vi.advanceTimersByTime(4000)
+      expect(old.pause).toHaveBeenCalledOnce()
+      vi.useRealTimers()
+    })
+
+    it('hears nothing more from the song on its way out', () => {
+      const old = playing()
+      const ended = (engine.onEnded = vi.fn())
+      const position = (engine.onTimeUpdate = vi.fn())
+      engine.crossfadeNext(4)
+      engine.play('b')
+
+      old.dispatchEvent(new Event('timeupdate'))
+      old.dispatchEvent(new Event('ended'))
+
+      expect(ended).not.toHaveBeenCalled()
+      expect(position).not.toHaveBeenCalled()
+    })
+
+    it('cuts on a second skip, and fades again once a song was heard', () => {
+      const old = playing()
+      engine.crossfadeNext(4)
+      engine.play('b')
+      const next = FakeAudio.last
+      next.paused = false
+
+      engine.crossfadeNext(4)
+      engine.play('c')
+
+      expect(old.pause).toHaveBeenCalledOnce()
+      expect(next.src).toBe('c')
+
+      next.dispatchEvent(new Event('playing'))
+      engine.crossfadeNext(4)
+      engine.play('d')
+      expect(old.src).toBe('d')
+    })
+
+    it.each([
+      ['while paused', () => engine.pause()],
+      ['out of a station', () => engine.playLive('fm')],
+    ])('does not fade %s', (_when, before) => {
+      const old = playing()
+      before()
+      engine.crossfadeNext(4)
+      engine.play('b')
+      expect(FakeAudio.last).toBe(old)
+      expect(old.src).toBe('b')
+    })
+
+    it('goes silent on both when paused', () => {
+      const old = playing()
+      engine.crossfadeNext(4)
+      engine.play('b')
+      const next = FakeAudio.last
+      engine.pause()
+      expect(old.pause).toHaveBeenCalled()
+      expect(next.pause).toHaveBeenCalled()
+    })
+  })
+
   describe('the analyser graph', () => {
     it('taps the element as a same-origin source, so the visualizer reads real samples and not silence', () => {
       expect(audio.crossOrigin).toBe('anonymous')
@@ -229,7 +320,8 @@ describe('AudioEngine', () => {
     it('routes the tapped signal back to the speakers', () => {
       // Without the last hop the element's audio would be consumed by the
       // graph and never reach the output at all.
-      expect(context.source.connect).toHaveBeenCalledWith(context.analyser)
+      expect(context.source.connect).toHaveBeenCalledWith(context.fade)
+      expect(context.fade.connect).toHaveBeenCalledWith(context.analyser)
       expect(context.analyser.connect).toHaveBeenCalledWith(context.gain)
       expect(context.gain.connect).toHaveBeenCalledWith(context.headroom)
       expect(context.headroom.connect).toHaveBeenCalledWith(context.bands[0])

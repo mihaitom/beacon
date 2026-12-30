@@ -4,11 +4,13 @@ import { flushPromises } from '@vue/test-utils'
 import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
 import { useTransitionsStore } from '../transitions'
+import { useConnectStore } from '../connect'
+import * as connectPlayback from '@/services/connect/playback'
 import { getAudioEngine } from '@/services/audioEngine'
 import { getLocalMix, STALE_PAUSE_MS } from '@/services/playback/localMix'
 import * as streamQuality from '@/services/streamQuality'
 import type { SubsonicClient } from '@/services/subsonic/client'
-import type { MixTransition } from '@/services/connect/types'
+import type { MixTransition, PlayResponse } from '@/services/connect/types'
 import { makeSong, makeStatus } from './fixtures'
 
 vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn() }))
@@ -40,6 +42,8 @@ function fakeMix() {
     resume: vi.fn(),
     pausedFor: vi.fn(() => 0),
     syncQueue: vi.fn(),
+    fadeTo: vi.fn(async (..._args: unknown[]) => true),
+    nextStartsIn: 18,
     onLost: null as (() => void) | null,
   }
   return mix
@@ -59,6 +63,8 @@ function fakeEngine() {
     setVolume: vi.fn(),
     setReplayGain: vi.fn(),
     setEqualizer: vi.fn(),
+    crossfadeNext: vi.fn(),
+    canCrossfade: true,
     hasEnded: false,
     failed: false,
   }
@@ -482,3 +488,191 @@ function initEngineCallbacks(playback: ReturnType<typeof usePlaybackStore>) {
     onBufferedChange: (end: number) => installed.onBufferedChange(end),
   }
 }
+
+describe('a song picked by hand', () => {
+  it('fades in when that is wanted, asked for before its mix starts', async () => {
+    const playback = await playingQueue()
+    useTransitionsStore().set({ mode: 'crossfade', crossfadeSeconds: 4, onSkip: 'crossfade' })
+
+    await playback.playNext()
+
+    expect(engine.crossfadeNext).toHaveBeenCalledExactlyOnceWith(4)
+    expect(engine.crossfadeNext.mock.invocationCallOrder[0]).toBeLessThan(
+      mix.start.mock.invocationCallOrder.at(-1)!,
+    )
+  })
+
+  it('cuts in otherwise, and a seek always does', async () => {
+    const playback = await playingQueue()
+    await playback.playNext()
+    useTransitionsStore().set({ mode: 'crossfade', onSkip: 'crossfade' })
+    engine.crossfadeNext.mockClear()
+    await playback.seek(50)
+    expect(engine.crossfadeNext).not.toHaveBeenCalled()
+  })
+})
+
+/** Where the two cannot be played side by side: a phone, WebKit, a speaker. */
+describe('a song picked by hand that fades in within the stream', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    vi.clearAllMocks()
+    mix = fakeMix()
+    engine = fakeEngine()
+    vi.mocked(getLocalMix).mockReturnValue(mix as never)
+    vi.mocked(getAudioEngine).mockReturnValue(engine as never)
+    scrobble = vi.fn().mockResolvedValue(undefined)
+    vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
+      streamUrl: vi.fn((id: string) => `https://server.example/stream/${id}`),
+      scrobble,
+      getSimilarSongs2: vi.fn().mockResolvedValue({ songs: [], plexPassRequired: false }),
+    } as unknown as SubsonicClient)
+  })
+
+  async function onAPhone() {
+    engine.canCrossfade = false
+    useTransitionsStore().set({ mode: 'crossfade', crossfadeSeconds: 4, onSkip: 'crossfade' })
+    const playback = await playingQueue()
+    playback.localPosition = 90
+    mix.start.mockClear()
+    return playback
+  }
+
+  it('leaves the old song the current one until the new one is heard', async () => {
+    const playback = await onAPhone()
+    const { onTimeUpdate } = initEngineCallbacks(playback)
+    mix.heard.mockReturnValue({ songId: 'a', queueIndex: 0, position: 90, startedAt: 0 })
+    onTimeUpdate(90)
+
+    await playback.playAtIndex(2)
+
+    expect(mix.start).not.toHaveBeenCalled()
+    expect(mix.fadeTo.mock.calls[0]![0]).toMatchObject([{ id: 'c' }])
+    expect(playback.currentSong?.id).toBe('a')
+    expect(playback.queuedSong?.id).toBe('c')
+    expect(playback.localPosition).toBe(90)
+    expect(playback.fadingOut?.startsIn).toBe(18)
+
+    mix.heard.mockReturnValue({ songId: 'c', queueIndex: 2, position: 2, startedAt: 110 })
+    onTimeUpdate(112)
+    expect(playback.fadingOut).toBeNull()
+    expect(playback.currentSong?.id).toBe('c')
+    expect(playback.localPosition).toBe(2)
+  })
+
+  it('does the same for WebKit, graph or not', async () => {
+    const playback = await onAPhone()
+    engine.canCrossfade = true
+    const hls = vi.spyOn(streamQuality, 'prefersHls').mockReturnValue(true)
+    await playback.playNext()
+    hls.mockRestore()
+    expect(mix.fadeTo).toHaveBeenCalledOnce()
+    expect(playback.currentSong?.id).toBe('a')
+  })
+
+  it('leaves a beatmix to connect wherever it plays, a computer too', async () => {
+    const playback = await onAPhone()
+    engine.canCrossfade = true
+    useTransitionsStore().set({ onSkip: 'beatmix' })
+    await playback.playNext()
+    expect(mix.fadeTo.mock.calls[0]![2]).toMatchObject({ skip_seconds: 4, skip_beatmix: true })
+    expect(mix.start).not.toHaveBeenCalled()
+    expect(playback.currentSong?.id).toBe('a')
+  })
+
+  it('starts a new run where the mix cannot, or the pick is not to be waited for', async () => {
+    const playback = await onAPhone()
+    mix.fadeTo.mockResolvedValueOnce(false)
+    await playback.playNext()
+    expect(mix.start).toHaveBeenCalledOnce()
+    expect(playback.currentSong?.id).toBe('b')
+    expect(playback.localPosition).toBe(0)
+
+    await playback.playNext()
+    expect(playback.fadingOut?.song.id).toBe('b')
+    playback.localPosition = 90
+    await playback.startPickedNow()
+    expect(mix.start).toHaveBeenLastCalledWith(expect.objectContaining({ position: 0 }))
+    expect(mix.start).toHaveBeenCalledTimes(2)
+    expect(playback.currentSong?.id).toBe('c')
+  })
+
+  it('a second pick meanwhile cuts to it, and the seek bar is left alone', async () => {
+    const playback = await onAPhone()
+    await playback.playNext()
+    await playback.seek(10)
+    expect(playback.localPosition).toBe(90)
+    await playback.playNext()
+    expect(mix.fadeTo).toHaveBeenCalledOnce()
+    expect(mix.start).toHaveBeenCalledOnce()
+    expect(playback.currentSong?.id).toBe('c')
+  })
+
+  it('a new source meanwhile, for another quality say, is the picked song from its start', async () => {
+    const playback = await onAPhone()
+    await playback.playNext()
+    playback.startLocalSong(playback.currentSong!, 90, true)
+    await flushPromises()
+    expect(playback.currentSong?.id).toBe('b')
+    expect(mix.start).toHaveBeenLastCalledWith(expect.objectContaining({ position: 0 }))
+  })
+
+  it('a new list keeps the old song, too', async () => {
+    const playback = await onAPhone()
+    await playback.playSongList([makeSong('x'), makeSong('y')], 0)
+    expect(playback.currentSong?.id).toBe('a')
+    expect(playback.queue.map((song) => song.id)).toEqual(['x', 'y'])
+  })
+
+  it('on a speaker, connect says whether it fades', async () => {
+    const playback = await onAPhone()
+    const connect = useConnectStore()
+    connect.status = makeStatus({ targets: [{ name: 'Room A', type: 'sonos' }], streaming: true })
+    const play = vi.spyOn(connectPlayback, 'play')
+    play.mockResolvedValueOnce({ status: 'playing', fading: true, starts_in: 15 })
+    playback.isPlaying = true
+
+    await playback.playNext()
+    expect(playback.currentSong?.id).toBe('a')
+    expect(playback.fadingOut?.startsIn).toBe(15)
+    expect(playback.localPosition).toBe(90)
+
+    play.mockResolvedValueOnce({ status: 'playing', fading: false })
+    await playback.playNext()
+    expect(playback.fadingOut).toBeNull()
+    expect(playback.currentSong?.id).toBe('c')
+    expect(playback.localPosition).toBe(0)
+    play.mockRestore()
+  })
+
+  it('on a speaker that cannot, the new song is the current one once it is sent', async () => {
+    const playback = await onAPhone()
+    useConnectStore().status = makeStatus({
+      targets: [{ name: 'Room A', type: 'sonos' }],
+      streaming: true,
+    })
+    const play = vi.spyOn(connectPlayback, 'play')
+    let answer: (response: PlayResponse) => void = () => {}
+    play.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+
+    const switching = playback.playNext()
+    // Built before connect had the pick: it says nothing of a fade.
+    playback.adoptFade(makeStatus({ streaming: true }))
+    expect(playback.currentSong?.id).toBe('a')
+
+    answer({ status: 'playing', fading: false })
+    await switching
+    expect(playback.fadingOut).toBeNull()
+    expect(playback.currentSong?.id).toBe('b')
+    expect(playback.localPosition).toBe(0)
+    play.mockRestore()
+  })
+
+  it("a start at the position heard, for the equalizer say, is not the picked song's", async () => {
+    const playback = await onAPhone()
+    await playback.playNext()
+    await playback.startCurrent(playback.localPosition)
+    expect(mix.start).toHaveBeenLastCalledWith(expect.objectContaining({ position: 0 }))
+  })
+})

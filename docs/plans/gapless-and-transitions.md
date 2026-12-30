@@ -166,7 +166,26 @@ a crossfade are marked 23 ms late, by the splitter's delay.
   `compute_position()` maps it through the timeline. Calibration, resync and
   reconnects work unchanged in those units; resync's two guards against a
   song's own end are skipped, and so is the orphaned-track backstop.
-- Anything by hand starts a new run: seek, skip, party skip, resume, and
+- Optionally (`onSkip`, sent as `skip_seconds`) a song picked by hand fades in.
+  In a browser with a Web Audio graph the new run plays on a second element
+  while the old one goes on from its buffer (`crossfadeNext()` in
+  `audioEngine.ts`), heard almost at once. A speaker, a phone (no graph, so
+  that it plays on under the lock screen) and WebKit's HLS have one stream, so
+  the running mix fades to it at its render head (`MixEngine.fade_to()`), a
+  whole lead after the click. The lead stays at 15 and 20 s, as decided for the
+  equalizer (`equalizer.md`).
+  With `beatmix` chosen (`skip_beatmix`) the run plans one out of the middle of
+  the song: the minute from the render head on is analysed instead of the
+  song's last, and `plan_pick()` ends the overlap as soon as ease and bars have
+  room. That needs connect's mix on a computer too. Without a beatmix, or
+  without an analysis within 10 s, it fades.
+  Until it is heard the old song stays the current one everywhere - showing the
+  new one at once had lyrics and visualizer running ahead of the sound - and
+  only the queue stands at the picked one: `starts_in` in the status,
+  `fadingOut` in the store. A resume, or another pick, starts a new run from
+  the picked song; a seek does nothing meanwhile. Ruled out: a new dispatch
+  with volume ramps, which leaves a gap and can strand the volume.
+- Anything else by hand starts a new run: seek, skip, party skip, resume, and
   resuming after an interruption. The speaker holds 15 s of the old run, so
   a change inside it would be heard that late. A pause freezes the mix.
 - Format: `resolve_mix_format()` - the quality ceiling if one is set, else

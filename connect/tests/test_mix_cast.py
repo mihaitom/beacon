@@ -1083,3 +1083,134 @@ async def test_a_party_skip_to_a_song_the_server_lost_does_nothing(
     play.assert_not_awaited()
     assert st.mix.first.song_id == "1" and st.queue_index == 0
     default_session.stop_mix()
+
+
+# ── A song picked by hand that fades in ────────────────────────────────────
+
+FADING = {"mode": "crossfade", "crossfade_seconds": 8, "skip_seconds": 4}
+
+
+def _pick(client, index=2, **extra):
+    return _play(client, queue_index=index, transitions=FADING, **extra)
+
+
+@pytest.fixture
+def fading(client, default_session, media):
+    """Song 1 playing on the speaker, with picked songs to fade in."""
+    with patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play:
+        _play(client, transitions=FADING, start_position=30)
+        play.reset_mock()
+        yield play
+
+
+def test_a_picked_song_fades_in_without_a_new_dispatch(client, default_session, fading):
+    st = default_session.state
+    mix, starts = st.mix, st.song_starts
+    assert _pick(client).json()["fading"]
+    fading.assert_not_awaited()
+    assert st.mix is mix and not mix.stopped and mix.picked.song_id == "3"
+    # What is heard stays what is shown; only the queue has moved.
+    status = build_status_dict(default_session)
+    assert status["current_song"]["id"] == "1" and status["current_song_index"] == 2
+    assert status["elapsed"] >= 30 and status["starts_in"] >= 0
+    assert not status["next_locked"]
+    assert st.song_starts == starts
+
+
+@pytest.mark.parametrize("beatmix", [True, False])
+def test_a_beatmix_is_asked_of_the_run_where_one_is_wanted(
+    client, default_session, fading, beatmix
+):
+    with patch.object(default_session.state.mix, "fade_to", return_value=True) as fade_to:
+        _play(client, queue_index=2, transitions={**FADING, "skip_beatmix": beatmix})
+    assert fade_to.call_args.args[-1] is beatmix
+
+
+def test_picking_another_song_meanwhile_cuts_to_it(client, default_session, fading):
+    mix = default_session.state.mix
+    _pick(client)
+    _pick(client, 1)
+    fading.assert_awaited_once()
+    assert mix.stopped and default_session.state.mix.first.song_id == "2"
+    assert build_status_dict(default_session)["starts_in"] is None
+
+
+def test_a_double_click_is_no_wish_to_cut(client, default_session, fading):
+    _pick(client)
+    _pick(client)
+    fading.assert_not_awaited()
+    default_session.state.last_dispatch_at -= 5
+    _pick(client)
+    fading.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"transitions": {**FADING, "skip_seconds": None}},
+        {"transitions": {**FADING, "crossfade_seconds": 5}},
+        {"start_position": 30},
+        {"target_name": "Kitchen"},
+        {"device_formats": {"chromecast:TV": ["mp3"]}},
+    ],
+)
+def test_what_cannot_fade_is_dispatched(client, default_session, fading, extra):
+    with patch.object(ChromecastDelivery, "stop", new=AsyncMock()):
+        _play(client, **{"queue_index": 2, "transitions": FADING, **extra})
+    fading.assert_awaited_once()
+    st = default_session.state
+    assert st.mix.picked is None and st.mix.first.song_id == "3" and st.queue_index == 2
+
+
+def test_pause_and_resume_while_waiting_starts_the_picked_song(client, default_session, fading):
+    _pick(client)
+    with patch.object(ChromecastDelivery, "pause", new=AsyncMock()):
+        client.post("/pause")
+    client.post("/resume")
+    fading.assert_awaited_once()
+    mix = default_session.state.mix
+    assert mix.first.song_id == "3" and mix.start_position == 0
+
+
+def test_an_interruption_while_waiting_resumes_at_the_picked_song(client, default_session, fading):
+    _pick(client)
+    default_session.state.clock.pause(1.0)
+    at = mix_cast.resume_item(default_session)
+    assert at[0].song_id == "3" and at[1] == 0
+
+
+def test_a_seek_while_waiting_leaves_the_outgoing_song_alone(client, default_session, fading):
+    _pick(client)
+    client.post("/seek", json={"position": 90})
+    fading.assert_not_awaited()
+    assert default_session.state.mix.picked.song_id == "3"
+
+
+async def test_a_skip_from_inside_connect_fades_too(client, default_session, fading):
+    mix = default_session.state.mix
+    assert await advance_now(default_session)
+    fading.assert_not_awaited()
+    assert mix.picked.song_id == "2" and default_session.state.queue_index == 1
+
+
+async def test_the_session_moves_on_when_the_picked_song_is_heard(default_session):
+    st = default_session.state
+    items = [MixItem(i, n, payload=TRACKS[i]) for n, i in enumerate(("1", "2"))]
+    mix = MixEngine(items[0], 0.0, AsyncMock(), AsyncMock())
+    st.queue, st.is_streaming, st.mix = ["1", "2"], True, mix
+    st.active_delivery = ChromecastDelivery("TV")
+    st.current_track, st.queue_index = TRACKS["1"], 1
+    mix.picked = items[1]
+    st.clock.start(0.0)
+    mix.timeline.mark(SR // 10, "2", 1, 2.0, playing=True, payload=items[1], starts=True)
+    starts = st.song_starts
+    task = asyncio.create_task(mix_cast.follow(default_session, mix))
+    for _ in range(300):
+        await asyncio.sleep(0.01)
+        if mix.picked is None:
+            break
+    task.cancel()
+    assert mix.picked is None and st.song_starts == starts + 1
+    assert st.current_track.id == "2" and compute_position(default_session) >= 2.0
+    assert build_status_dict(default_session)["starts_in"] is None
+    default_session.stop_mix()
