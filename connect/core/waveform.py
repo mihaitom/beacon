@@ -111,9 +111,8 @@ def _compute_peaks(pcm: bytes) -> list[float]:
 
 async def get_waveform(track_id: str, url: str) -> list[float]:
     """Peak-amplitude lookup for one track, decoded fresh every call. `url`
-    should be session.media.get_stream_url(track_id) — a pure string
-    builder, no network call of its own, so callers don't need get_track()
-    first."""
+    is anything ffmpeg reads: an address, or the path of a song held here
+    (core/song_ahead.py)."""
     cmd = [arg if arg != "{url}" else url for arg in _DECODE_CMD]
     i_pos = cmd.index("-i")
     cmd[i_pos:i_pos] = client_cert.ffmpeg_args(url)

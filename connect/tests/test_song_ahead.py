@@ -10,6 +10,7 @@ import pytest
 from core import queue_advance, song_ahead
 from core.session import SessionState
 from media.base import Track
+from routes import waveform as waveform_route
 
 AUDIO = b"fLaC" + bytes(200_000)
 
@@ -77,6 +78,14 @@ async def test_the_next_song_plays_with_the_server_gone(session, monkeypatch):
     assert resolve.await_args.args[0] == path
     with open(path, "rb") as f:
         assert f.read() == AUDIO
+
+
+async def test_the_waveform_is_there_with_the_server_gone(session, monkeypatch):
+    await look(session)
+    peaks = AsyncMock(return_value=[0.5])
+    monkeypatch.setattr(waveform_route.waveform, "get_waveform", peaks)
+    await waveform_route.get_waveform("2", session)
+    peaks.assert_awaited_once_with("2", session.songs_ahead.held["2"].file.name)
 
 
 async def test_a_song_not_held_is_read_from_the_server(session, server):
