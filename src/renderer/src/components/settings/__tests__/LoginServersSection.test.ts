@@ -72,6 +72,7 @@ describe('LoginServersSection', () => {
     vi.mocked(getLoginServers).mockResolvedValue(LIST)
   })
   afterEach(() => {
+    vi.useRealTimers()
     window.api = undefined as unknown as typeof window.api
     document.body.innerHTML = ''
   })
@@ -120,6 +121,35 @@ describe('LoginServersSection', () => {
     await goAhead()
     expect(removeLoginServer).toHaveBeenCalledWith(LIST.allowed[1])
     expect(rowOf(wrapper, 'friend')).toBeUndefined()
+  })
+
+  it('shows a sign-in that was refused while the list is open', async () => {
+    vi.useFakeTimers()
+    vi.mocked(getLoginServers).mockResolvedValue({ ...LIST, asked: [] })
+    const wrapper = await mountSection()
+    expect(rowOf(wrapper, 'stranger')).toBeUndefined()
+    vi.mocked(getLoginServers).mockResolvedValue(LIST)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(rowOf(wrapper, 'stranger').exists()).toBe(true)
+
+    wrapper.unmount()
+    vi.mocked(getLoginServers).mockClear()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(getLoginServers).not.toHaveBeenCalled()
+  })
+
+  it('does not bring a server back with a list from before the change', async () => {
+    vi.useFakeTimers()
+    const wrapper = await mountSection()
+    let answerLate!: (list: LoginServers) => void
+    vi.mocked(getLoginServers).mockReturnValue(new Promise((resolve) => (answerLate = resolve)))
+    await vi.advanceTimersByTimeAsync(10_000)
+    vi.mocked(removeLoginServer).mockResolvedValue({ ...LIST, asked: [] })
+    await rowOf(wrapper, 'stranger').findAll('button')[1]!.trigger('click')
+    await flushPromises()
+    answerLate(LIST)
+    await flushPromises()
+    expect(rowOf(wrapper, 'stranger')).toBeUndefined()
   })
 
   it('says so when a change fails, and shows what is true now', async () => {

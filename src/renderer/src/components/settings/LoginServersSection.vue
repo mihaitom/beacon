@@ -108,7 +108,11 @@ import {
   type LoginServers,
 } from '@/services/connect/loginServers'
 import { useAuthStore } from '@/stores/auth'
+import { pollingAllowed } from '@/services/connect/pollGate'
 import SettingScopes, { type ScopeItem } from './SettingScopes.vue'
+
+/** Somebody may be trying to sign in while the list is open. */
+const REFRESH_MS = 10_000
 
 /** At which media servers people may sign in to this Beacon, for its
  * administrators. A server gets on the list by somebody trying it: there is
@@ -123,6 +127,9 @@ export default {
       chosen: null as LoginServer | null,
       asking: false,
       busy: false,
+      refreshTimer: undefined as ReturnType<typeof setInterval> | undefined,
+      /** Bumped by every change, so a list asked for before it is dropped. */
+      listVersion: 0,
     }
   },
   computed: {
@@ -143,6 +150,15 @@ export default {
       },
     },
   },
+  created() {
+    this.refreshTimer = setInterval(() => {
+      // Without a list there is none to have here, see load().
+      if (this.servers && !this.busy && pollingAllowed()) void this.load()
+    }, REFRESH_MS)
+  },
+  beforeUnmount() {
+    clearInterval(this.refreshTimer)
+  },
   methods: {
     removeLoginServer,
     keyOf(server: LoginServer): string {
@@ -155,8 +171,10 @@ export default {
       return new Date(at * 1000).toLocaleDateString(this.$i18n.locale)
     },
     async load() {
+      const version = this.listVersion
       try {
-        this.servers = await getLoginServers()
+        const servers = await getLoginServers()
+        if (version === this.listVersion && this.isAdmin) this.servers = servers
       } catch (error) {
         const notHere = error instanceof ConnectApiError && error.status === 404
         if (!notHere) console.error('[settings] Failed to load the sign-in servers:', error)
@@ -177,6 +195,7 @@ export default {
     },
     async change(run: () => Promise<LoginServers>) {
       this.busy = true
+      this.listVersion++
       try {
         this.servers = await run()
       } catch (error) {
