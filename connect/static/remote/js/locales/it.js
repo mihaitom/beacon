@@ -235,7 +235,6 @@ export default {
   "queue.nextLocked": "Il prossimo: la transizione è già pronta",
   "queue.repeatsFromStart": "Poi la coda ricomincia dall'inizio",
   "queue.serverLoad": "Carica la coda salvata sul server",
-  "queue.serverLoadCasting": "Carica la coda salvata sul server - non durante il cast",
   "queue.serverLoadCurrent": "Questa coda è già quella salvata sul server",
   "queue.serverLoadEmpty": "Sul server non è salvata nessuna coda",
   "queue.serverSave": "Salva la coda sul server",

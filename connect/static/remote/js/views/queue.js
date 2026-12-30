@@ -29,7 +29,6 @@ const OVERSCAN = 6;
 // The load button's label for each state - why it is greyed out, where it is.
 const LOAD_TITLES = {
   ready: 'queue.serverLoad',
-  casting: 'queue.serverLoadCasting',
   current: 'queue.serverLoadCurrent',
   empty: 'queue.serverLoadEmpty',
 };

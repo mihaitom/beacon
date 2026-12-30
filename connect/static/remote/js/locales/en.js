@@ -235,7 +235,6 @@ export default {
   "queue.nextLocked": "Up next - the transition into it is already prepared",
   "queue.repeatsFromStart": "Then the queue starts over from the top",
   "queue.serverLoad": "Load the queue saved on the server",
-  "queue.serverLoadCasting": "Load the queue saved on the server - not while casting",
   "queue.serverLoadCurrent": "This queue is already the one saved on the server",
   "queue.serverLoadEmpty": "There is no queue saved on the server",
   "queue.serverSave": "Save the queue on the server",

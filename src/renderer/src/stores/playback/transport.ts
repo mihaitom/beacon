@@ -94,7 +94,7 @@ const MAX_UNPLAYABLE_IN_A_ROW = 3
 
 export interface TransportActions {
   switchToIndex(index: number, preservePause?: boolean): Promise<void>
-  startCurrent(startPosition?: number): Promise<boolean>
+  startCurrent(startPosition?: number, castPaused?: boolean): Promise<boolean>
   checkScrobbleThreshold(): void
   togglePlay(): Promise<void>
   playNext(): Promise<void>
@@ -225,8 +225,11 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
    * as current regardless of what actually ended up playing — exactly the
    * "UI shows one song, a different one is audibly playing" desync a
    * multi-client session should never produce. True otherwise (including
-   * always for local, non-cast playback, which has no such race). */
-  async startCurrent(startPosition = 0): Promise<boolean> {
+   * always for local, non-cast playback, which has no such race).
+   *
+   * `castPaused` hands the song to connect without starting the speakers
+   * (see PlayOptions.paused); one that is playing has to be paused first. */
+  async startCurrent(startPosition = 0, castPaused = false): Promise<boolean> {
     // Anything started replaces a preview, which only stood in for the
     // queue's song.
     this.preview = null
@@ -288,6 +291,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
         response = await connectPlayback.play(song.id, {
           targets: connect.activeTargets,
           startPosition,
+          paused: castPaused,
           gain: this.replayGainMultiplier,
           replayGain: this.replayGainSettings,
           ...this.castMixPayload,
@@ -327,7 +331,8 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
     // for a song that isn't the current one anymore. See
     // startCurrentGuard's comment.
     if (!startCurrentGuard.isCurrent(seq)) return false
-    this.isPlaying = true
+    this.isPlaying = !castPaused
+    if (castPaused) return true
     void useLibraryStore()
       .client()
       .scrobble(song.id, false)

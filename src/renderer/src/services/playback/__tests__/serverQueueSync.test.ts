@@ -393,6 +393,7 @@ describe('offering the queue saved elsewhere', () => {
     expect(playback.currentIndex).toBe(1)
     expect(playback.localPosition).toBe(30)
     expect(playback.isPlaying).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve))
     // Taking it over is not a change of this device's own to send back.
     await sync.saveServerQueue()
     expect(client.savePlayQueue).not.toHaveBeenCalled()
@@ -545,14 +546,17 @@ describe("the queue toolbar's load button", () => {
     expect(toasts).toHaveLength(0)
   })
 
-  it('leaves a cast alone', async () => {
-    const { sync, playback, connect } = await load({ queue: serverQueue() })
+  it('says so when the speakers do not take the queue, and does not count it as loaded', async () => {
+    const { sync, playback, toasts } = await load({ queue: serverQueue() })
     playback.setQueue([makeSong('a')], 0)
-    vi.spyOn(connect, 'isActive', 'get').mockReturnValue(true)
+    vi.spyOn(playback, 'adoptServerQueue').mockResolvedValue(false)
 
-    await sync.loadServerQueue()
+    expect(await sync.loadServerQueue()).toBe(false)
 
-    expect(playback.queue.map((song) => song.id)).toEqual(['a'])
+    expect(toasts).toHaveLength(1)
+    // Still somebody else's, so it is offered as such.
+    await sync.checkServerQueue({ force: true })
+    expect(toasts).toHaveLength(2)
   })
 })
 
@@ -601,11 +605,13 @@ describe('whether the buttons have anything to do', () => {
     expect(sync.serverQueueLoadState()).toBe('ready')
   })
 
-  it('greys out loading while casting', async () => {
-    const { sync, connect } = await load()
+  it('offers loading while casting too', async () => {
+    const { sync, playback, connect } = await load({ queue: serverQueue() })
+    playback.setQueue([makeSong('a')], 0)
     vi.spyOn(connect, 'isActive', 'get').mockReturnValue(true)
+    await sync.refreshServerQueueState()
 
-    expect(sync.serverQueueLoadState()).toBe('casting')
+    expect(sync.serverQueueLoadState()).toBe('ready')
   })
 
   it('greys out saving with nothing to save', async () => {

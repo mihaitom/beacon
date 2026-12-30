@@ -6,6 +6,7 @@ import { useConnectStore } from '../connect'
 import { useEqualizerStore } from '../equalizer'
 import { useDrawersStore } from '../drawers'
 import { useRadioMetadataStore } from '../radioMetadata'
+import * as connectPlayback from '@/services/connect/playback'
 import type { ConnectStatus } from '@/services/connect/types'
 import type { Song } from '@/types/library'
 import { initMediaSession, reassertActionHandlers } from '@/services/mediaSession'
@@ -92,7 +93,7 @@ export interface LifecycleActions {
   startBackgroundTimers(): void
   persistOnChange(): void
   restoreFromStorage(): void
-  adoptServerQueue(songs: Song[], index: number, position: number): void
+  adoptServerQueue(songs: Song[], index: number, position: number): Promise<boolean>
   persistNow(): void
   attemptLocalResumeAfterAuth(): void
   decideLocalResume(): void
@@ -414,9 +415,22 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
 
   /** Takes over the queue another app saved on the server (see
    * services/playback/serverQueueSync.ts) - in its order, at its song
-   * and position, loaded but not playing - whatever was playing here
-   * stops. Not while casting. */
-  adoptServerQueue(songs: Song[], index: number, position: number): void {
+   * and position, loaded but not playing - whatever was playing, here or
+   * on the speakers, stops. False if the speakers did not take it, with
+   * the queue put back. */
+  async adoptServerQueue(songs: Song[], index: number, position: number): Promise<boolean> {
+    if (this.isCasting && this.isPlaying) {
+      // connect only loads a paused song, it does not silence the speakers.
+      // Before the queue changes here: the status this pause brings still
+      // carries the old one, and would put it back.
+      try {
+        await connectPlayback.pause()
+      } catch (error) {
+        console.error('[playback] Pausing the speakers failed:', error)
+        return false
+      }
+    }
+    const { queue, originalQueue, currentIndex, shuffle } = this
     this.leaveRadio()
     this.isPlaying = false
     this.preview = null
@@ -429,9 +443,29 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     this.currentIndex = index
     this.localPosition = position
     const song = this.currentSong
-    if (!song) return
+    if (!song) return false
     this.duration = song.duration
-    this.startLocalSong(song, position, false)
+    if (!this.isCasting) {
+      this.startLocalSong(song, position, false)
+      return true
+    }
+    const adopted = this.queue
+    let taken = false
+    try {
+      taken = await this.startCurrent(position, true)
+    } catch (error) {
+      console.error('[playback] The speakers did not take the queue:', error)
+    }
+    // Something else was started or adopted meanwhile.
+    if (this.queue !== adopted) return false
+    if (taken) {
+      // Status ticks went on reporting the previous song until now.
+      this.duration = song.duration
+      this.localPosition = position
+    } else {
+      Object.assign(this, { queue, originalQueue, currentIndex, shuffle })
+    }
+    return taken
   },
 
   persistNow(): void {

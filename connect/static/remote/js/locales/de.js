@@ -235,7 +235,6 @@ export default {
   "queue.nextLocked": "Kommt als Nächstes - der Übergang ist schon vorbereitet",
   "queue.repeatsFromStart": "Danach beginnt die Warteschlange wieder von vorn",
   "queue.serverLoad": "Auf dem Server gespeicherte Warteschlange laden",
-  "queue.serverLoadCasting": "Auf dem Server gespeicherte Warteschlange laden - nicht während des Castens",
   "queue.serverLoadCurrent": "Diese Warteschlange ist schon die auf dem Server gespeicherte",
   "queue.serverLoadEmpty": "Auf dem Server ist keine Warteschlange gespeichert",
   "queue.serverSave": "Warteschlange auf dem Server speichern",

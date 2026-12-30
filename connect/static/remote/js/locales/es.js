@@ -235,7 +235,6 @@ export default {
   "queue.nextLocked": "Suena a continuación: la transición ya está preparada",
   "queue.repeatsFromStart": "Después, la cola vuelve a empezar desde el principio",
   "queue.serverLoad": "Cargar la cola guardada en el servidor",
-  "queue.serverLoadCasting": "Cargar la cola guardada en el servidor - no durante la transmisión",
   "queue.serverLoadCurrent": "Esta cola ya es la guardada en el servidor",
   "queue.serverLoadEmpty": "No hay ninguna cola guardada en el servidor",
   "queue.serverSave": "Guardar la cola en el servidor",

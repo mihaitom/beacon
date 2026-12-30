@@ -1624,10 +1624,9 @@ export default {
     serverOfferAction: 'Übernehmen',
     serverUnknownApp: 'Eine andere App',
     serverLoad: 'Auf dem Server gespeicherte Warteschlange laden',
-    serverLoadCasting:
-      'Auf dem Server gespeicherte Warteschlange laden - nicht während des Castens',
     serverEmpty: 'Auf dem Server ist keine Warteschlange gespeichert.',
     serverLoadFailed: 'Der Server war nicht erreichbar.',
+    serverLoadCastFailed: 'Die Lautsprecher haben die Warteschlange nicht übernommen.',
     serverLoadCurrent: 'Diese Warteschlange ist schon die auf dem Server gespeicherte',
     serverLoadEmpty: 'Auf dem Server ist keine Warteschlange gespeichert',
     serverSave: 'Warteschlange auf dem Server speichern',

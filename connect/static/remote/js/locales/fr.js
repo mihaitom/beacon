@@ -235,7 +235,6 @@ export default {
   "queue.nextLocked": "Joué ensuite : la transition est déjà prête",
   "queue.repeatsFromStart": "Ensuite, la file d'attente reprend depuis le début",
   "queue.serverLoad": "Charger la file d’attente enregistrée sur le serveur",
-  "queue.serverLoadCasting": "Charger la file d’attente enregistrée sur le serveur - pas pendant la diffusion",
   "queue.serverLoadCurrent": "Cette file d’attente est déjà celle enregistrée sur le serveur",
   "queue.serverLoadEmpty": "Aucune file d’attente n’est enregistrée sur le serveur",
   "queue.serverSave": "Enregistrer la file d’attente sur le serveur",

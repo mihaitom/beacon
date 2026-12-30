@@ -304,22 +304,24 @@ function offer(server: ServerPlayQueue, isByIndex: boolean): void {
 function adopt(server: ServerPlayQueue, isByIndex: boolean): void {
   // A cast may have started since the toast went up.
   if (usePlaybackStore().isCasting) return
-  take(server, isByIndex)
+  void take(server, isByIndex)
 }
 
-function take(server: ServerPlayQueue, isByIndex: boolean): void {
-  usePlaybackStore().adoptServerQueue(server.songs, server.currentIndex, server.position)
+/** False if the speakers did not take it. */
+async function take(server: ServerPlayQueue, isByIndex: boolean): Promise<boolean> {
+  const { songs, currentIndex, position } = server
+  if (!(await usePlaybackStore().adoptServerQueue(songs, currentIndex, position))) return false
   // Taken, so in step with the server and not to be offered.
   rememberInStep(serverSnapshot(server), isByIndex)
+  return true
 }
 
 /** The queue toolbar's button: whatever the server holds, however old and
  * whoever saved it - the toast only offers what is new. Asked for, so it
- * replaces a queue that is playing too (loaded paused, like the toast's).
- * Not while casting: the speakers play connect's queue, not this one.
- * Answers whether it did. */
+ * replaces a queue that is playing too, here or on the speakers (loaded
+ * paused, like the toast's). Answers whether it did. */
 export async function loadServerQueue(): Promise<boolean> {
-  if (!enabled() || usePlaybackStore().isCasting) return false
+  if (!enabled()) return false
   const t = i18n.global.t
   let server: ServerPlayQueue | null
   let isByIndex: boolean
@@ -336,8 +338,9 @@ export async function loadServerQueue(): Promise<boolean> {
     emitter.emit('toast', ['information', t('queue.serverLoad'), t('queue.serverEmpty')])
     return false
   }
-  take(server, isByIndex)
-  return true
+  if (await take(server, isByIndex)) return true
+  emitter.emit('toast', ['error', t('queue.serverLoad'), t('queue.serverLoadCastFailed')])
+  return false
 }
 
 /** Asks the server what it holds, for the load button - called as the
@@ -355,13 +358,12 @@ export async function refreshServerQueueState(): Promise<void> {
   }
 }
 
-export type ServerQueueLoadState = 'ready' | 'casting' | 'current' | 'empty'
+export type ServerQueueLoadState = 'ready' | 'current' | 'empty'
 
 /** The load button's tooltip for each state - why it is greyed out, where
  * it is. */
 export const SERVER_QUEUE_LOAD_TITLES: Record<ServerQueueLoadState, string> = {
   ready: 'queue.serverLoad',
-  casting: 'queue.serverLoadCasting',
   current: 'queue.serverLoadCurrent',
   empty: 'queue.serverLoadEmpty',
 }
@@ -371,7 +373,6 @@ export const SERVER_QUEUE_LOAD_TITLES: Record<ServerQueueLoadState, string> = {
  * periodic save behind it), 'empty' when it holds none. While it doesn't
  * know, it lets the button try. */
 export function serverQueueLoadState(): ServerQueueLoadState {
-  if (usePlaybackStore().isCasting) return 'casting'
   const server = knownServer.value
   if (server === null) return 'empty'
   const local = localSnapshot()
