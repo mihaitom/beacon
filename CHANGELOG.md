@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Music on your speakers keeps playing while your media server restarts
 - The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
 - Milkdrop can show the lyrics inside the picture, in every visual; the lyrics button switches between off, in the picture and beside it
-- New Milkdrop preset Ink & Paper, with handwritten lyrics and brush strokes on the beat
+- New Milkdrop preset Ink & Paper, with handwritten lyrics, now and then a key word in colour, and brush strokes on the beat
 - Own library: smart playlists written in other apps or taken over from Navidrome can use 13 more fields, such as the release date
 - Tools > Duplicates also finds copies with other names and marks damaged WAV and AIFF files
 - Tools > Trash can also put back duplicates you sorted out

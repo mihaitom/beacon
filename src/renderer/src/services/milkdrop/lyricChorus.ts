@@ -2,7 +2,8 @@ import type { LyricLine } from '@/services/lyrics/parseLrc'
 
 const known = new WeakMap<readonly LyricLine[], Set<number>>()
 
-const plain = (text: string) =>
+/** A line's words alone, to tell the same line by. */
+export const plainLine = (text: string) =>
   text
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
@@ -14,7 +15,9 @@ const plain = (text: string) =>
 export function chorusLines(lines: readonly LyricLine[]): Set<number> {
   const before = known.get(lines)
   if (before) return before
-  const sung = lines.map((line, index) => ({ text: plain(line.text), index })).filter((l) => l.text)
+  const sung = lines
+    .map((line, index) => ({ text: plainLine(line.text), index }))
+    .filter((l) => l.text)
   const places = new Map<string, number[]>()
   for (let i = 0; i + 1 < sung.length; i++) {
     // The same line over and over is one line, not a pair.

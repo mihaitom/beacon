@@ -10,8 +10,10 @@ export interface WordTime {
   takes: number
 }
 
-const WITHOUT_SPACES = /[\u3040-\u30ff\u3400-\u9fff]/
+export const WITHOUT_SPACES = /[\u3040-\u30ff\u3400-\u9fff]/
 const VOWELS = /[aeiouyæœøаеёиоуыэюяєіїαεηιουω]+/gu
+
+export const lettersOnly = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
 export function wordsOf(text: string): string[] {
   const parts = text.split(/\s+/).filter(Boolean)

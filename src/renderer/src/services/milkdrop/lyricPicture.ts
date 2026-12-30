@@ -180,6 +180,11 @@ function sheetWidth(shape: Shape, aspect: number): number {
   return (shape.halo ?? 1) * Math.max(1, aspect)
 }
 
+/** Whether two lines come out alike: a repeated one has a look of its own. */
+function sameLettering(a: Pick<LyricNow, 'text' | 'look'>, b: Pick<LyricNow, 'text' | 'look'>) {
+  return a.text === b.text && a.look === b.look
+}
+
 const NOTHING_WRITTEN = { line: null, before: null }
 
 const OPEN_SCENE: LyricScene = { aspect: 16 / 9, map: null, covered: () => [] }
@@ -305,7 +310,8 @@ export class LyricPicture {
   private letter(visualizer: MilkdropVisualizer, line: LyricNow, shape: Shape): void {
     const ahead = this.nextLettering
     this.nextLettering = null
-    const ready = ahead?.lettering.line.text === line.text && ahead.lettering.size === shape
+    const ready =
+      ahead !== null && sameLettering(ahead.lettering.line, line) && ahead.lettering.size === shape
     const lettering = ready
       ? ahead.lettering
       : new Lettering(
@@ -313,7 +319,7 @@ export class LyricPicture {
             text: line.text,
             title: line.title,
             by: line.by,
-            drawings: line.drawings,
+            look: line.look,
             after: line.next?.after,
             beats: line.beats?.(line.next?.after ?? 6),
           },
@@ -329,12 +335,12 @@ export class LyricPicture {
    * graphics card sooner than a canvas. */
   private letterAhead({ next, title, beats }: LyricNow, shape: Shape): void {
     if (!next) return
-    if (this.nextLettering?.lettering.line.text !== next.text) {
-      const { text, after, lasts, drawings } = next
+    if (!this.nextLettering || !sameLettering(this.nextLettering.lettering.line, next)) {
+      const { text, after, lasts, look } = next
       const heard = beats?.(after + (lasts ?? 6)).flatMap((beat) =>
         beat >= after ? [beat - after] : [],
       )
-      const lettering = new Lettering({ text, title, after: lasts, beats: heard, drawings }, shape)
+      const lettering = new Lettering({ text, title, after: lasts, beats: heard, look }, shape)
       this.nextLettering = { lettering, done: false, bitmap: null }
       return
     }

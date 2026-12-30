@@ -2,7 +2,7 @@
 // lettering itself is covered by lyricPicture.browser.test.ts.
 import { describe, expect, it } from 'vitest'
 import { drawingFor, songDrawings } from '../lyricDrawings'
-import { roomBeside, weighed, place, burstRound } from '../lyricLettering'
+import { Kind, roomBeside, weighed, place, burstRound, marksOf } from '../lyricLettering'
 
 describe('drawingFor', () => {
   it('knows a word in any of the languages, however it is written', () => {
@@ -98,20 +98,40 @@ describe('roomBeside', () => {
   })
 })
 
-describe('place', () => {
-  // Stands in for a canvas: every pen writes 0.6 wide and 0.8 high.
-  const context = {
-    font: '',
-    measureText(text: string) {
-      const size = parseFloat(this.font)
-      return {
-        width: text.length * size * 0.6,
-        actualBoundingBoxAscent: size * 0.8,
-        actualBoundingBoxDescent: 0,
-      } as TextMetrics
-    },
-  }
+// Stands in for a canvas: every pen writes 0.6 wide and 0.8 high.
+const context = {
+  font: '',
+  measureText(text: string) {
+    const size = parseFloat(this.font)
+    return {
+      width: text.length * size * 0.6,
+      actualBoundingBoxAscent: size * 0.8,
+      actualBoundingBoxDescent: 0,
+    } as TextMetrics
+  },
+}
 
+describe('marksOf', () => {
+  const sheet = { width: 1920, height: 1200 }
+
+  it('colours the chosen word and leaves out an underline or a burst', () => {
+    // Low rolls would underline a word, or let it burst, in any other line.
+    const kinds = (coloured: number | null) =>
+      marksOf(
+        context,
+        { text: 'walking down to nowhere', look: { drawings: new Set(), coloured, take: 0 } },
+        sheet,
+        () => 0.1,
+      ).map((mark) => mark.kind)
+    expect(kinds(null).length).toBeGreaterThan(4)
+    const marks = kinds(1)
+    expect(marks).toHaveLength(4)
+    expect(marks.indexOf(Kind.Coloured)).toBe(1)
+    expect(marks.lastIndexOf(Kind.Coloured)).toBe(1)
+  })
+})
+
+describe('place', () => {
   it.each([0.05, 0.3, 0.5, 0.7, 0.95])('keeps the row below clear of an underline (%s)', (seed) => {
     // Rolls that swing round the seed: slants and lifts of either sign.
     let roll = seed

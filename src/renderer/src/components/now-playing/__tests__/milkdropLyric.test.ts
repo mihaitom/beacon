@@ -10,7 +10,7 @@ vi.mock('@/services/connect/accountSettings', () => ({
   pushAccountSettings: vi.fn().mockResolvedValue(undefined),
 }))
 
-const song = { id: 's1' } as Song
+const song = { id: 's1', title: 'Song' } as Song
 const at = (localPosition: number, showLyrics = false, currentSong: Song | null = song) =>
   milkdropLyric({ currentSong, showLyrics, localPosition, milkdropBeatsBetween: () => [] })
 

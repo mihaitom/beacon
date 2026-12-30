@@ -5,12 +5,14 @@ import '@fontsource/covered-by-your-grace/latin-ext-400.css'
 import '@fontsource/nothing-you-could-do/latin-400.css'
 import { drawingFor, type Strokes } from './lyricDrawings'
 import { appFace } from './lyricLayer'
-import { wordTimes, wordsOf } from './lyricWords'
+import type { LineLook } from './lyricLooks'
+import { lettersOnly, wordTimes, wordsOf } from './lyricWords'
 
 /** A line of lyrics lettered by hand, for a preset that writes it word by
  * word (Ink & Paper, see lyricPicture.ts): every word in a pen, a size and
  * at an angle of its own, the ones that matter large, one now and then
- * underlined or landing with a burst, and drawings of what is sung beside them (lyricDrawings.ts).
+ * underlined, in colour or landing with a burst, and drawings of what is sung
+ * beside them (lyricDrawings.ts).
  *
  * The whole line is one picture from the start. Red is the ink; green says
  * which mark (a word or a scribble) a spot belongs to, blue how far along
@@ -18,12 +20,14 @@ import { wordTimes, wordsOf } from './lyricWords'
  * for each spot whether it has been written yet. */
 
 export const MOST_MARKS = 96
-const enum Kind {
+export const enum Kind {
   Pen,
   Brush,
   Scribble,
   /** Shoots outwards and is gone. */
   Burst,
+  /** A brushed word in the accent colour. */
+  Coloured,
 }
 
 interface Pen {
@@ -47,6 +51,7 @@ export interface Word {
   /** Begins a row of its own. */
   fresh?: boolean
   underlined?: boolean
+  coloured?: boolean
 }
 
 let loading: Promise<unknown> | null = null
@@ -61,7 +66,7 @@ export function pensReady(): boolean {
 }
 
 /** The same numbers each time for the same text: a chorus looks the same
- * when it comes back. */
+ * when it comes back. A line sung again right away gets others, by its take. */
 function dice(text: string): () => number {
   let state = 2166136261
   for (let i = 0; i < text.length; i++) state = Math.imul(state ^ text.charCodeAt(i), 16777619)
@@ -72,8 +77,6 @@ function dice(text: string): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-
-const lettersOnly = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
 /** Which words stand out: those of the song's title first, then long ones
  * and the last, where the rhyme is. Short ones step back. */
@@ -135,7 +138,7 @@ export function place(
   random: () => number,
 ): Placed[] {
   const app = appFace()
-  const chosen = words.map(({ text, weight, fresh, underlined }) => {
+  const chosen = words.map(({ text, weight, fresh, underlined, coloured }) => {
     const pen = pick(
       weight === 'big'
         ? [MARKER, MARKER, SALT]
@@ -149,6 +152,7 @@ export function place(
       weight,
       fresh,
       underlined,
+      coloured,
       text: loud ? text.toLocaleUpperCase() : text,
       size: pen.size * SIZES[weight],
       family: `${pen.family}, ${app.family}`,
@@ -240,7 +244,7 @@ function wordMark(word: Placed, start: number, takes: number): Mark {
   return {
     start,
     takes,
-    kind: word.weight === 'big' ? Kind.Brush : Kind.Pen,
+    kind: word.coloured ? Kind.Coloured : word.weight === 'big' ? Kind.Brush : Kind.Pen,
     draw(context, colour, wider) {
       context.save()
       context.translate(word.x, word.y)
@@ -496,8 +500,8 @@ export interface Line {
   title?: string
   /** For the title itself: the artist, small beneath it. */
   by?: string
-  /** What to draw; whatever there is a drawing for if absent. */
-  drawings?: ReadonlySet<Strokes>
+  /** Absent: draws whatever there is a drawing for. */
+  look?: LineLook
 }
 
 // With room for the drawings, or an underline.
@@ -514,9 +518,9 @@ export function titleWords(title: string, artist: string, random?: () => number)
   return [...named, ...by]
 }
 
-function marksOf(
-  context: CanvasRenderingContext2D,
-  { text, after = 6, beats, title, by, drawings }: Line,
+export function marksOf(
+  context: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
+  { text, after = 6, beats, title, by, look }: Line,
   size: { width: number; height: number },
   random: () => number,
 ): Mark[] {
@@ -530,10 +534,13 @@ function marksOf(
   )
   const wanted = words.map(({ text }) => {
     const drawing = drawingFor(text)
-    return drawing && drawings?.has(drawing) !== false ? drawing : null
+    return drawing && look?.drawings.has(drawing) !== false ? drawing : null
   })
+  const coloured = words[look?.coloured ?? -1]
+  if (coloured) Object.assign(coloured, { weight: 'big', coloured: true })
   // Before they are placed, as an underline needs room under its word.
-  const star = words.findIndex((word) => word.weight === 'big')
+  // One thing at a time: none of it in a line with a coloured word.
+  const star = coloured ? -1 : words.findIndex((word) => word.weight === 'big')
   if (star >= 0 && !wanted.some(Boolean) && random() < 0.35) words[star]!.underlined = true
   const placed = place(context, words, size, random)
   const marks = placed.map((word, i) => wordMark(word, times[i]!.start, times[i]!.takes))
@@ -595,7 +602,8 @@ export class Lettering {
     this.picture.height = height
     const context = this.picture.getContext('2d')
     if (!context) return
-    const random = dice(this.line.text)
+    const { text, look } = this.line
+    const random = dice(look?.take ? `${text}\n${look.take}` : text)
     const marks = marksOf(context, this.line, this.size, random)
     marks.forEach(({ start, takes, kind }, i) =>
       this.marks.set([start, takes, kind, random()], i * 4),

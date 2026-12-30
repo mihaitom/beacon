@@ -17,7 +17,7 @@ import { getAudioEngine } from '@/services/audioEngine'
 import { COVER_SIZE, type MilkdropCover } from '@/services/milkdrop/textures'
 import type { BeatNow } from '@/services/milkdrop/beatSignal'
 import { chorusLines } from '@/services/milkdrop/lyricChorus'
-import { songDrawings } from '@/services/milkdrop/lyricDrawings'
+import { songLooks } from '@/services/milkdrop/lyricLooks'
 import type { LyricNow } from '@/services/milkdrop/lyricLayer'
 import { titleLine } from '@/services/milkdrop/lyricTitle'
 import { lyricsHintSeen, rememberLyricsHint } from '@/services/milkdrop/lyricsHint'
@@ -186,14 +186,14 @@ export function milkdropLyric(
   const line = lyrics.lines[index]
   if (!line) return null
   const starts = line.time + lyrics.offset
-  const drawings = songDrawings(lyrics.lines)
+  const looks = songLooks(lyrics.lines, api.currentSong.title)
   const now: LyricNow = {
     key: `${lyrics.songId}:${index}`,
     text: line.text,
     into: position - line.time,
     chorus: chorusLines(lyrics.lines).has(index),
     title: api.currentSong.title,
-    drawings: drawings[index],
+    look: looks[index],
     beats: (seconds) =>
       api.milkdropBeatsBetween(starts, starts + seconds).map((beat) => beat - starts),
   }
@@ -206,7 +206,7 @@ export function milkdropLyric(
       in: next.time - position,
       after: next.time - line.time,
       lasts: then && then.time - next.time,
-      drawings: drawings[index + 1],
+      look: looks[index + 1],
     }
   }
   return now
