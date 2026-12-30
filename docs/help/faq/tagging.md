@@ -223,7 +223,7 @@ An album still has a folder of its own if its tags only name the artists togethe
 The list says why for each of them. The usual reasons:
 
 - **A value the path needs is missing.** Fill in the tag, or put that part of the path in `[ ]`, so that it is left out where it is empty.
-- **Another file is there already.** Beacon never overwrites one. If it is the same song twice, tidy up under Tools > Duplicates first.
+- **Another file is there already.** Beacon never overwrites one. A song gets a number behind its name then, such as `_1`; other files, a cover for one, stay. If it is the same song twice, tidy up under Tools > Duplicates first.
 - **Another album already has the folder**, often another edition. `{version}` or `{year}` in the path can tell them apart.
 
 ## Do favourites and playlists survive?

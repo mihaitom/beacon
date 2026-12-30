@@ -148,6 +148,13 @@ describe('RenameDialog', () => {
     expect(button(confirmText(0))).toBeUndefined()
   })
 
+  it('says which songs get a number behind their name', async () => {
+    vi.mocked(previewRename).mockResolvedValue(plan({ numbered: 2 }))
+    await open()
+    expect(text()).toContain(t('tagging.rename.numbered', { n: '2' }, 2))
+    expect(text()).toContain(t('tagging.rename.duplicateHint'))
+  })
+
   it('leads to joining editions only where one has the folder of another', async () => {
     const stays = (editions: boolean) =>
       plan({ stayCount: 1, stays: [], reasons: [{ reason: 'album', count: 1 }], editions })

@@ -388,11 +388,11 @@ func TestFilesThatCannotBeRenamedAreNotPutRight(t *testing.T) {
 	e.tidyAlbum("Right", tidySong("Right", "Two", "Björk", "2"))
 	e.rescan()
 	was := e.names()
-	// Both want to be called the same.
-	e.exec(`UPDATE song SET title = 'One', updated_at = updated_at + 1 WHERE title = 'Two'`)
+	// The pattern has no name for it.
+	e.exec(`UPDATE song SET untitled = 1, updated_at = updated_at + 1 WHERE title = 'Two'`)
 	names := e.names()
 	if names["right"] != 0.0 || names["stays"] != 1.0 || names["open"] != was["open"].(float64)-1 {
-		t.Errorf("with the name taken: %v", names)
+		t.Errorf("without a title: %v", names)
 	}
 	if lib := names["libraries"].([]any)[0].(map[string]any); lib["stays"] != 1.0 {
 		t.Errorf("the library: %v", lib)

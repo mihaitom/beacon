@@ -840,6 +840,8 @@ export default {
       },
       stays: 'Estos se quedan donde están',
       editionsHint: 'Antes puedes unir varias ediciones de un álbum:',
+      numbered:
+        'Una canción recibe un número tras su nombre, como «_1», porque ya hay otro archivo ahí. | {n} canciones reciben un número tras su nombre, como «_1», porque ya hay otro archivo ahí.',
       duplicateHint:
         '¿La misma canción dos veces? Ordena primero en Herramientas > Duplicados. Si suenan distinto, las etiquetas de una están mal: el reconocimiento de canciones, en las herramientas de etiquetas, las muestra.',
       why: {

@@ -853,6 +853,8 @@ export default {
       },
       stays: 'Diese bleiben, wo sie sind',
       editionsHint: 'Dasselbe Album in mehreren Ausgaben kannst du vorher zusammenfassen:',
+      numbered:
+        'Ein Song bekommt eine Nummer hinter den Namen, etwa „_1“, weil dort schon eine andere Datei liegt. | {n} Songs bekommen eine Nummer hinter den Namen, etwa „_1“, weil dort schon eine andere Datei liegt.',
       duplicateHint:
         'Gleicher Song doppelt? Räum erst unter Werkzeuge > Duplikate auf. Klingen sie verschieden, sind die Tags bei einem falsch: Werkzeuge > Tags & Dateien > Songs erkennen listet sie auf.',
       why: {

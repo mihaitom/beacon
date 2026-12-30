@@ -398,7 +398,9 @@ with that.
   taken, and whoever has it keeps the plain name, so an album beside a single
   that came first is the one with `[Album]`. Release group and type both have to
   differ; two editions of one album stay apart as before (2026-12-29).
-- Of copies with the same path the one the duplicates would keep gets it. A
+- Of copies with the same path the one the duplicates would keep gets it. The
+  others get a number behind their name (`_1`), as downloads and imports do, and
+  keep it as long as the plain name is taken (2026-12-30). A
   resolved duplicate's entry moves into the trash folder with its file, so
   that its old path is free.
 - Songs of one folder that have each other's names, 1 and 2 with their numbers
@@ -410,6 +412,9 @@ with that.
   library out of reach or read-only ends it.
 - A song without a title tag stays: its title is the file's name, which would
   get longer with every renaming.
+- What an album is called when its songs are divided evenly never depends on
+  their paths: those follow from it, and a file would go back and forth with
+  every renaming.
 - Many shares do not tell upper from lower case. A folder there in another
   case is taken as it is, and two names that differ in case only count as one.
   Whether a share does is told by the names it lists, not by inodes: some SMB

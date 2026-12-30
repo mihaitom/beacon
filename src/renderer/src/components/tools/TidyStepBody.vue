@@ -121,7 +121,7 @@
     <p v-if="failure" class="text-body-small text-error" role="alert">{{ failure }}</p>
 
     <div
-      v-if="actions.length || skippable || view.skipped || numbers.left"
+      v-if="actions.length || skippable || view.skipped || numbers.left || versions"
       class="tidy-step__buttons"
     >
       <v-btn
@@ -164,6 +164,7 @@
       >
         {{ $t('tools.steps.left', { n: $n(numbers.left) }) }}
       </v-btn>
+      <other-versions v-if="versions" :count="versions" @accepted="reload" />
     </div>
     <template v-if="left?.length">
       <p v-if="key === 'duplicates'" class="text-body-small text-medium-emphasis">
@@ -192,7 +193,6 @@
         </tidy-find>
       </div>
     </template>
-    <other-versions v-if="versions" :count="versions" @accepted="reload" />
   </div>
 </template>
 

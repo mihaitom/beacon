@@ -222,13 +222,67 @@ func TestNothingIsOverwritten(t *testing.T) {
 	e.file("X/there.MP3") // in another case: on many shares the same name
 	e.scan()
 	plan := e.plan()
-	taken := slices.DeleteFunc(plan.Stays, func(s Stays) bool { return s.Reason != StaysTaken })
-	if len(plan.Moves) != 1 || len(taken) != 2 {
+	if len(plan.Moves) != 3 || plan.Numbered != 2 {
 		t.Fatalf("%+v", plan)
 	}
+	c := e.rename()
+	e.isDisk("X/Same.mp3", "X/Same_1.mp3", "X/There_1.mp3", "X/there.MP3")
+	if again := e.plan(); len(again.Moves) != 0 || again.Right != 3 {
+		t.Errorf("a second time: %+v", again)
+	}
+	e.undo(c.ID)
+	e.isDisk("X/there.MP3", "a.mp3", "b.mp3", "c.mp3")
+}
+
+func TestANumberedNameIsKeptUntilThePlainOneIsFree(t *testing.T) {
+	e := named(t, "{artist}/{title}")
+	e.song("X/Same.mp3", "Same", "X", "One", 1)
+	e.song("X/Same_3.mp3", "Same", "X", "Two", 1)
+	e.song("X/Same_live.mp3", "Same", "X", "Three", 1)
+	e.song("X/Same_old.mp3", "Same", "X", "Four", 1)
+	e.file("X/Same_live.lrc")
+	e.scan()
 	e.rename()
-	if disk := e.disk(); len(disk) != 4 || !slices.Contains(disk, "c.mp3") {
+	if disk := e.disk(); len(disk) != 5 || !slices.Contains(disk, "X/Same_1.mp3") || !slices.Contains(disk, "X/Same_2.mp3") || !slices.Contains(disk, "X/Same_3.mp3") {
 		t.Errorf("%v", disk)
+	}
+	e.ok(os.Remove(e.path("X/Same.mp3")))
+	if _, err := e.store.DB().Exec(`DELETE FROM song WHERE path = 'X/Same.mp3'`); err != nil {
+		t.Fatal(err)
+	}
+	e.rename()
+	if disk := e.disk(); len(disk) != 4 || !slices.Contains(disk, "X/Same.mp3") {
+		t.Errorf("%v", disk)
+	}
+	if again := e.plan(); len(again.Moves) != 0 || again.Right != 3 {
+		t.Errorf("%+v", again)
+	}
+}
+
+// A file where the folder has to be: no number helps.
+func TestNoNumberIsTriedForever(t *testing.T) {
+	e := named(t, "{artist}/{title}")
+	e.song("a.mp3", "T", "X", "One", 1)
+	e.file("X")
+	e.scan()
+	if plan := e.plan(); len(plan.Moves) != 0 || len(plan.Stays) != 1 || plan.Stays[0].Reason != StaysTaken {
+		t.Errorf("%+v", plan)
+	}
+}
+
+// Two files of one track that name the album's artist differently.
+func TestAnAlbumDoesNotGoBackAndForthBetweenTwoArtists(t *testing.T) {
+	e := named(t, "{mainartist|artist}/{title}")
+	for rel, artist := range map[string]string{"The Band/Song.mp3": "The Band", "Band/Song_1.mp3": "Band"} {
+		e.tagged(rel, "Song", 6, map[string]string{"MUSICBRAINZ_ALBUMID": "ea00c620-aadb-46be-90f6-40bc3c5bafdd", "ALBUM": "One", "ALBUMARTIST": artist, "ARTIST": artist})
+	}
+	e.scan()
+	e.rename()
+	for range 2 {
+		if plan := e.plan(); len(plan.Moves) != 0 {
+			t.Fatalf("%+v", plan.Moves)
+		}
+		e.scan()
 	}
 }
 
@@ -329,7 +383,7 @@ func TestAMissingSongsPlaceIsNotTaken(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.scan()
-	if plan := e.plan(); len(plan.Moves) != 0 || len(plan.Stays) != 1 || plan.Stays[0].Reason != StaysTaken {
+	if plan := e.plan(); len(plan.Moves) != 1 || plan.Moves[0].To != "X/T_1.mp3" {
 		t.Errorf("%+v", plan)
 	}
 }
@@ -740,7 +794,7 @@ func TestSongsWithEachOthersNumbersSwapAndBack(t *testing.T) {
 }
 
 // TestAPlaceSomethingElseHasEndsNoSwap: a song that stepped aside for it
-// would have nowhere to go.
+// would have nowhere to go. It gets a number, and leaves its name to the other.
 func TestAPlaceSomethingElseHasEndsNoSwap(t *testing.T) {
 	e := named(t, "{artist}/{track}")
 	e.song("X/01.mp3", "a", "X", "One", 2)
@@ -751,9 +805,8 @@ func TestAPlaceSomethingElseHasEndsNoSwap(t *testing.T) {
 	if len(disk) != 3 {
 		t.Skip("one name to this disk")
 	}
-	if plan := e.plan(); len(plan.Moves) != 0 {
-		t.Errorf("%+v", plan)
-	}
+	e.rename()
+	e.isDisk("X/01.mp3", "X/02.MP3", "X/02_1.mp3")
 }
 
 // ring3 are three songs that have each other's numbers, two with lyrics.

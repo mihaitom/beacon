@@ -838,6 +838,8 @@ export default {
       },
       stays: 'Ceux-ci restent où ils sont',
       editionsHint: 'Vous pouvez d’abord réunir plusieurs éditions d’un album :',
+      numbered:
+        'Un morceau reçoit un numéro après son nom, par exemple « _1 », car un autre fichier s’y trouve déjà. | {n} morceaux reçoivent un numéro après leur nom, par exemple « _1 », car un autre fichier s’y trouve déjà.',
       duplicateHint:
         'Le même morceau en double ? Faites d’abord le tri dans Outils > Doublons. S’ils sonnent différemment, les tags de l’un sont faux : la reconnaissance des morceaux, dans les outils de tags, les affiche.',
       why: {

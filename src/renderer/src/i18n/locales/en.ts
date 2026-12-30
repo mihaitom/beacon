@@ -828,6 +828,8 @@ export default {
       },
       stays: 'These stay where they are',
       editionsHint: 'You can join several editions of an album first:',
+      numbered:
+        'One song gets a number behind its name, such as "_1", as another file is there already. | {n} songs get a number behind their name, such as "_1", as another file is there already.',
       duplicateHint:
         'The same song twice? Tidy up under Tools > Duplicates first. If they sound different, the tags of one are wrong: Tools > Tags & files > Recognize songs lists those.',
       why: {

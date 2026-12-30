@@ -355,6 +355,7 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 			p.moveNamed(f, to+strings.TrimPrefix(f, from), w.song.Path, aside, origin)
 		}
 	}
+	numbered, stuck := 0, map[string]bool{}
 	// A place another song is about to leave comes free: go round until
 	// nothing moves any more.
 	for again := true; again; {
@@ -390,16 +391,93 @@ func (j *Job) planPaths(ctx context.Context, lib store.Library, songs, all []sto
 			})
 			again = true
 		}
+		if again {
+			continue
+		}
+		// One at a time, as the place it leaves may be another's.
+		if i := p.nextToNumber(waiting, stuck); i >= 0 {
+			w := waiting[i]
+			again = true
+			if to, found := p.numbered(w.to, w.song.Path); found {
+				w.to = to
+				place(w, false)
+				numbered++
+				waiting = slices.Delete(waiting, i, i+1)
+			} else {
+				stuck[w.song.ID] = true
+			}
+		}
 	}
 	for _, w := range waiting {
-		p.stay(w.song.Path, StaysTaken, w.to)
+		if stuck[w.song.ID] {
+			p.stay(w.song.Path, StaysTaken, w.to)
+		} else {
+			right, fits = append(right, w.song.Path), append(fits, w.song.ID)
+		}
 	}
 	left, err := j.store.LeftBehind(ctx, lib.ID)
 	if err != nil {
 		return PathPlan{}, err
 	}
 	p.besides(right, left)
-	return PathPlan{Moves: straight(p.moves), steps: p.moves, Stays: p.stays, Right: len(right), Fits: fits, Songs: len(songs), Editions: editions}, nil
+	return PathPlan{Moves: straight(p.moves), steps: p.moves, Stays: p.stays, Right: len(right), Fits: fits, Songs: len(songs), Editions: editions, Numbered: numbered}, nil
+}
+
+// maxNumber is where numbering names ends: that many songs of one name are
+// none, and something else is in the way, a file in place of the folder say.
+const maxNumber = 1000
+
+// nextToNumber is a song that gets a number, -1 for none: rather one whose
+// place is not that of a song still waiting to leave it.
+func (p *planner) nextToNumber(waiting []wish, stuck map[string]bool) int {
+	leaving := map[string]bool{}
+	for _, w := range waiting {
+		leaving[w.song.Path] = !isNumbered(w.song.Path, w.to) && !stuck[w.song.ID]
+	}
+	next := -1
+	for i, w := range waiting {
+		if !leaving[w.song.Path] {
+			continue
+		}
+		if !p.comesFree(w.to, leaving) {
+			return i
+		}
+		if next < 0 {
+			next = i
+		}
+	}
+	return next
+}
+
+// comesFree: only songs that are leaving are at a path.
+func (p *planner) comesFree(to string, leaving map[string]bool) bool {
+	if p.at[to] != "" && !leaving[to] {
+		return false
+	}
+	for name := range p.tree.list(path.Dir(to)) {
+		if strings.EqualFold(name, path.Base(to)) && !leaving[path.Join(path.Dir(to), name)] {
+			return false
+		}
+	}
+	return true
+}
+
+// numbered is a free name for a song whose place is taken, "name_1.ext" and on
+// as for downloads and imports (fsmove.FreeName).
+func (p *planner) numbered(to, from string) (string, bool) {
+	for i := 1; i < maxNumber; i++ {
+		if name := fmt.Sprintf("%s_%d%s", stem(to), i, path.Ext(to)); p.free(name, from) {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// isNumbered: a song has the name to with a number already. Whichever it is, it
+// keeps that, or a gap would rename all behind it.
+func isNumbered(at, to string) bool {
+	number, is := strings.CutPrefix(stem(at), stem(to)+"_")
+	return is && path.Ext(at) == path.Ext(to) && number != "" && number[0] != '0' && strings.Trim(number, "0123456789") == ""
 }
 
 // circles are the songs of one folder that have each other's places, two or

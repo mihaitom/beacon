@@ -86,6 +86,9 @@ export interface RenamePlan {
   reasons: { reason: StaysReason; count: number }[]
   /** Some stay as another edition of their album has the folder. */
   editions?: boolean
+  /** Songs that get a number behind their name, as another file has it.
+   * Absent from an older library. */
+  numbered?: number
 }
 
 /** A page of the moves of a plan shown before. Rejects with `changed` when

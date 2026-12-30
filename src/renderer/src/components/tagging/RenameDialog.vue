@@ -86,9 +86,14 @@
                 </v-btn>
               </template>
 
+              <p v-if="plan.numbered" class="text-body-small text-medium-emphasis">
+                {{ $t('tagging.rename.numbered', { n: $n(plan.numbered) }, plan.numbered) }}
+                {{ $t('tagging.rename.duplicateHint') }}
+              </p>
+
               <template v-if="plan.stayCount">
                 <h3 class="eyebrow-label panel-title">{{ $t('tagging.rename.stays') }}</h3>
-                <p v-if="anyTaken" class="text-body-small text-medium-emphasis">
+                <p v-if="anyTaken && !plan.numbered" class="text-body-small text-medium-emphasis">
                   {{ $t('tagging.rename.duplicateHint') }}
                 </p>
                 <p v-if="plan.editions" class="text-body-small text-medium-emphasis">

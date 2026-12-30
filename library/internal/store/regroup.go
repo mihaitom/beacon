@@ -967,19 +967,29 @@ func albumName(songs []*groupSong) string {
 	return name
 }
 
-// mostCommon is the value most of an album's songs agree on, the first in
-// track order among equals: one stray "With Luv'" does not rename the album.
+// mostCommon is the value most of an album's songs agree on: one stray "With
+// Luv'" does not rename the album. Among equals it is the first in track order,
+// and of two songs with one number the first by the alphabet. Not by their
+// paths: those are made from it, and every renaming would turn it around.
 func mostCommon(songs []*groupSong, value func(*groupSong) string) string {
-	count := map[string]int{}
-	best := ""
+	count, first := map[string]int{}, map[string]*groupSong{}
 	for _, sg := range songs {
 		v := value(sg)
 		count[v]++
-		if count[v] > count[best] || (best == "" && v != "" && count[v] == count[best]) {
-			best = v
+		if first[v] == nil {
+			first[v] = sg
 		}
 	}
-	return best
+	return slices.MinFunc(slices.Collect(maps.Keys(count)), func(a, b string) int {
+		empty := func(v string) int {
+			if v == "" {
+				return 1
+			}
+			return 0
+		}
+		return cmp.Or(cmp.Compare(count[b], count[a]), empty(a)-empty(b), cmp.Compare(first[a].disc, first[b].disc),
+			cmp.Compare(first[a].track, first[b].track), cmp.Compare(a, b))
+	})
 }
 
 func appendNew(list []string, values ...string) []string {

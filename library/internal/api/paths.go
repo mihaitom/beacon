@@ -199,7 +199,7 @@ func pathsShownOf(plan tagging.PathPlan) map[string]any {
 	}
 	slices.SortStableFunc(reasons, func(a, b PathsReason) int { return b.Count - a.Count })
 	return map[string]any{"token": plan.Token, "right": plan.Right,
-		"songs": songs, "renamed": renamed, "folders": len(folders),
+		"numbered": plan.Numbered, "songs": songs, "renamed": renamed, "folders": len(folders),
 		"moves": moves, "moveCount": len(plan.Moves), "moreFrom": moreFrom, "moreTo": moreTo,
 		"stays": stays, "stayCount": len(plan.Stays), "reasons": reasons, "editions": plan.Editions}
 }

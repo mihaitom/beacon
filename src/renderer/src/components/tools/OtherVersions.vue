@@ -10,12 +10,14 @@
     >
       {{ $t('tools.steps.sound.versions', { n: $n(count) }, count) }}
     </v-btn>
-    <p v-if="failure" class="text-body-small text-error" role="alert">{{ failure }}</p>
+    <p v-if="failure" class="text-body-small text-error other-versions__wide" role="alert">
+      {{ failure }}
+    </p>
     <template v-if="songs?.length">
-      <p class="text-body-small text-medium-emphasis">
+      <p class="text-body-small text-medium-emphasis other-versions__wide">
         {{ $t('tools.steps.sound.versionsAbout') }}
       </p>
-      <div class="beacon-panel beacon-panel--flush other-versions__list">
+      <div class="beacon-panel beacon-panel--flush other-versions__wide other-versions__list">
         <tidy-find
           v-for="song in songs"
           :key="song.id"
@@ -107,14 +109,17 @@ export default {
 </script>
 
 <style scoped>
+/* The button stands among those it is put with, and its list below them. */
 .other-versions {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  display: contents;
 }
 
 .other-versions__toggle {
   align-self: flex-start;
+}
+
+.other-versions__wide {
+  width: 100%;
 }
 
 .other-versions__list {

@@ -840,6 +840,8 @@ export default {
       },
       stays: 'Questi restano dove sono',
       editionsHint: 'Prima puoi unire più edizioni di un album:',
+      numbered:
+        'Un brano riceve un numero dopo il nome, ad esempio «_1», perché lì c’è già un altro file. | {n} brani ricevono un numero dopo il nome, ad esempio «_1», perché lì c’è già un altro file.',
       duplicateHint:
         'Lo stesso brano due volte? Prima fai ordine in Strumenti > Duplicati. Se suonano diversi, i tag di uno sono sbagliati: il riconoscimento dei brani, negli strumenti per i tag, li elenca.',
       why: {

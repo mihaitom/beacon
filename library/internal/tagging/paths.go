@@ -73,6 +73,9 @@ type PathPlan struct {
 	// Fits are their ids, of Songs looked at.
 	Fits  []string
 	Songs int
+	// Numbered are the songs that get a number behind their name, as another
+	// file has the one the pattern gives them.
+	Numbered int
 	// Editions: a song stays as another edition of its album has the folder.
 	Editions bool
 	Token    string
@@ -115,6 +118,7 @@ func (j *Job) PreviewPaths(ctx context.Context, n Naming) (PathPlan, error) {
 		plan.Right += p.Right
 		plan.Fits = append(plan.Fits, p.Fits...)
 		plan.Songs += p.Songs
+		plan.Numbered += p.Numbered
 		plan.Editions = plan.Editions || p.Editions
 	}
 	sum := sha256.New()

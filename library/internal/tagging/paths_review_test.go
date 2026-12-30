@@ -405,7 +405,7 @@ func TestAFolderMeantForSeveralAlbumsIsShared(t *testing.T) {
 		}
 	}
 	// "One" is on both.
-	if songs != 4 || len(p.Stays) != 1 || p.Stays[0].Reason != StaysTaken {
+	if songs != 5 || p.Numbered != 1 || len(p.Stays) != 1 || p.Stays[0].Path != "us/cover.jpg" {
 		t.Errorf("%+v", p)
 	}
 }
@@ -418,7 +418,7 @@ func TestTheBetterCopyGetsTheName(t *testing.T) {
 	for _, better := range []string{"a/1.mp3", "b/1.mp3"} {
 		_, err := e.store.DB().Exec(`UPDATE song SET bitrate = CASE path WHEN ? THEN 320 ELSE 128 END`, better)
 		e.ok(err)
-		if p := e.plan(); len(p.Moves) != 1 || p.Moves[0].From != better {
+		if p := e.plan(); len(p.Moves) != 2 || p.Moves[0].From != better || p.Moves[1].To != "X/Al/One_1.mp3" {
 			t.Errorf("%s: %+v", better, p)
 		}
 	}
