@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -13,6 +14,10 @@ import (
 	"github.com/mihaitom/beacon/library/internal/importing"
 	"github.com/mihaitom/beacon/library/internal/store"
 )
+
+func byID(songs []store.Rival, id string) store.Rival {
+	return songs[slices.IndexFunc(songs, func(s store.Rival) bool { return s.ID == id })]
+}
 
 func TestWhoseTheTagsAreIsToldByTheLength(t *testing.T) {
 	const differ, alike = 0.05, 0.5
@@ -34,21 +39,30 @@ func TestWhoseTheTagsAreIsToldByTheLength(t *testing.T) {
 	accepted[1].Accepted = true
 	neither := group(differ, 120, 140)
 	neither[1].Accepted = true
+	said := func(of int, durations ...float64) []store.Rival {
+		songs := group(differ, durations...)
+		songs[of].Accepted = true
+		return songs
+	}
 	both := group(differ, 100, 140)
 	both[0].Accepted, both[1].Accepted = true, true
 	for name, c := range map[string]struct {
 		group []store.Rival
 		want  string
 	}{
-		"one fits":                 {group(differ, 101, 140), "1 sure of 0"},
-		"one of three fits":        {group(differ, 130, 99, 140), "0 sure of 1 2 sure of 1"},
-		"both fit":                 {group(differ, 100.5, 102.5), "0 1"},
-		"hardly worse":             {group(differ, 102.8, 103.2), "0 1"},
-		"none fits":                {group(differ, 120, 140), "0 1"},
-		"nearly the same":          {group(alike, 100, 140), "1 of 0"},
-		"somebody said so":         {accepted, ""},
-		"said so, and none fits":   {neither, "0 sure of 1"},
-		"somebody said so of both": {both, ""},
+		"one fits":               {group(differ, 101, 140), "1 sure of 0"},
+		"one of three fits":      {group(differ, 130, 99, 140), "0 sure of 1 2 sure of 1"},
+		"both fit":               {group(differ, 100.5, 102.5), "0 1"},
+		"hardly worse":           {group(differ, 102.8, 103.2), "0 1"},
+		"none fits":              {group(differ, 120, 140), "0 1"},
+		"nearly the same":        {group(alike, 100, 140), "1 of 0"},
+		"somebody said so":       {accepted, ""},
+		"said so, and none fits": {neither, "0 sure of 1"},
+		// Those as long as their track are what they were before.
+		"said so of a near one":           {said(1, 102.5, 104), "0"},
+		"said so beside two that fit":     {said(2, 100, 101, 140), "0 1"},
+		"said so of one without a length": {said(1, 100, 0), "0"},
+		"somebody said so of both":        {both, ""},
 	} {
 		lengths := map[string]float64{}
 		for _, song := range c.group {
@@ -57,6 +71,9 @@ func TestWhoseTheTagsAreIsToldByTheLength(t *testing.T) {
 		got := ""
 		for _, found := range whoseTags(c.group, lengths) {
 			got += " " + found.ID
+			if fit := math.Abs(byID(c.group, found.ID).Duration-100) <= fits; found.Asks == fit {
+				t.Errorf("%s: asks about %s: %v", name, found.ID, found.Asks)
+			}
 			if found.Sure {
 				got += " sure"
 			}
@@ -488,13 +505,16 @@ func TestNobodyIsAskedAboutSongsAsLongAsTheirTrack(t *testing.T) {
 	if n, versions, listed := e.sounds(); n != (store.TidyCount{}) || versions != 2 || len(listed) != 2 {
 		t.Errorf("counted %+v, versions %d: %v", n, versions, listed)
 	}
-	// One of them being right, whose the other's are is a question again.
+	// Nor is anybody once one of them is said to be right.
 	if err := e.store.AcceptSound(t.Context(), []string{"One"}, true); err != nil {
 		t.Fatal(err)
 	}
 	e.job.findRivals(t.Context())
-	if got := e.listed(); !slices.Equal(got, []string{"Other for One sure=true alike=false"}) {
+	if got := e.listed(); len(got) != 0 {
 		t.Error(got)
+	}
+	if _, _, listed := e.sounds(); !slices.Equal(listed, []string{"Other"}) {
+		t.Errorf("another version: %v", listed)
 	}
 }
 

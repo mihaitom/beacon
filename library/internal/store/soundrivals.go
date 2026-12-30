@@ -189,6 +189,25 @@ const saidRight = `(c.accepted AND ` + judged + ` AND (c.verdict = 'other'
 // strangeTags: the tags of the song s are surely not its own.
 const strangeTags = `(` + heardAsOther + ` OR (c.rival_sure AND ` + hasRival + `))`
 
+// HaveRivals answers which of the songs have, or may have, another file's tags.
+func (s *Store) HaveRivals(ctx context.Context, songs []string) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id FROM song s JOIN sound_check c ON c.song_id = s.id
+		WHERE s.id IN (SELECT value FROM json_each(?)) AND `+hasRival, jsonList(songs))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // SoundRival is the other file with a song's tags.
 type SoundRival struct {
 	ID   string `json:"id"`

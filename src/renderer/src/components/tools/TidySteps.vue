@@ -247,10 +247,12 @@ export default {
       immediate: true,
       handler: 'openNext',
     },
-    /** So does one that was opened out of turn. */
+    /** So does one that was opened out of turn, but not files that were only
+     * compared once more. */
     views(now: TidyStepView[], before: TidyStepView[]) {
       const stateIn = (views: TidyStepView[]) => views.find(({ key }) => key === this.open)?.state
       const was = stateIn(before)
+      if (this.open === 'names' && was === 'running') return
       if (was && was !== 'done' && stateIn(now) === 'done') this.open = this.running ?? this.next
     },
     /** Found to be running, unless another step was opened by hand. */
@@ -334,11 +336,10 @@ export default {
       else if (state === 'running') parts.push(this.$t(`tools.steps.${key}.running`))
       else if (state === 'stopped') parts.push(this.$t('tools.steps.stopped'))
       else if (state === 'unavailable') {
-        const { failure, lacking } = steps!.names
-        const some = lacking
-          ? this.count('names.lacking', lacking)
-          : this.$t('tools.steps.names.missed')
-        parts.push(failure ? this.$t('tools.steps.names.unavailable') : some)
+        const { failure, lacking, missed } = steps!.names
+        if (failure) parts.push(this.$t('tools.steps.names.unavailable'))
+        if (!failure && missed.length) parts.push(this.$t('tools.steps.names.missed'))
+        if (!failure && lacking) parts.push(this.count('names.lacking', lacking))
       } else if (key === 'tags' && waitingMatches(this.bulk))
         parts.push(this.count('tags.waiting', waitingMatches(this.bulk)))
       else if (open) parts.push(this.count(`${key}.open`, open))

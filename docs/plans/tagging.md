@@ -723,8 +723,8 @@ be renamed, as another one had their place, and that were no duplicates either.
   2026-12-30) once its tags are written: while they name that track, title and
   artist and the file is as long, it is not asked about again, neither for
   another file with these tags nor for its sound. The other file still can be.
-- A file as long as its track has its own tags, whatever was said of the other
-  one: leaving that as it is makes this one no worse.
+- Nobody is asked about a file as long as its track, whatever was said of the
+  others: leaving one as it is makes this one no worse.
 - What cannot be read is tried again after an hour and holds up no other pair.
 - The other file never counts as "already there", as it would be suggested for
   the trash.

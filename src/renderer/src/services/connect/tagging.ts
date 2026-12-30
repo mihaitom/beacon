@@ -558,6 +558,8 @@ export interface SongFile extends FileQuality {
   worse: boolean
   /** The accounts that see another one of the files but not this one. */
   losing: string[]
+  /** Its tags are, or may be, another file's. */
+  rival?: boolean
 }
 
 export interface SongElsewhere {

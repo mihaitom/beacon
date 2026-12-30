@@ -19,8 +19,9 @@ type ungrouped struct {
 }
 
 // readIn stores the written files as they now read, and regroups their
-// libraries, or notes that this is still to be done.
-func (j *Job) readIn(ctx context.Context, songs []store.TagSong, touched map[int64]map[string]bool, later bool) error {
+// libraries, or notes that this is still to be done. It answers the songs it
+// stored, also when something else failed.
+func (j *Job) readIn(ctx context.Context, songs []store.TagSong, touched map[int64]map[string]bool, later bool) ([]string, error) {
 	var batch []store.SongWrite
 	var errs []error
 	for _, s := range songs {
@@ -34,9 +35,10 @@ func (j *Job) readIn(ctx context.Context, songs []store.TagSong, touched map[int
 	}
 	if len(batch) > 0 {
 		if _, err := j.store.WriteSongs(ctx, batch); err != nil {
-			return errors.Join(append(errs, err)...)
+			return nil, errors.Join(append(errs, err)...)
 		}
 	}
+	var stored []string
 	byID := map[string]store.TagSong{}
 	for _, s := range songs {
 		byID[s.ID] = s
@@ -44,23 +46,24 @@ func (j *Job) readIn(ctx context.Context, songs []store.TagSong, touched map[int
 	for _, w := range batch {
 		// The sound is the same: what was measured stays measured.
 		s := byID[w.ID]
+		stored = append(stored, w.ID)
 		errs = append(errs, j.store.MarkMeasured(ctx, w.ID, w.Mtime, s.LoudnessChecked, s.TempoChecked))
 	}
 	// Noted in any case: a regrouping that fails is made up for by the next.
 	j.note(songs, touched)
 	if later {
-		return errors.Join(errs...)
+		return stored, errors.Join(errs...)
 	}
 	libs, err := j.store.Libraries(ctx)
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return stored, errors.Join(append(errs, err)...)
 	}
 	for _, lib := range libs {
 		if len(touched[lib.ID]) > 0 {
 			errs = append(errs, j.regroup(ctx, lib, nil))
 		}
 	}
-	return errors.Join(errs...)
+	return stored, errors.Join(errs...)
 }
 
 func (j *Job) note(songs []store.TagSong, touched map[int64]map[string]bool) {

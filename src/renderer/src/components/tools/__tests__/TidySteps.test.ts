@@ -222,6 +222,17 @@ it('closes a step opened out of turn once it is done', async () => {
   expect(opened()).toContain(s('tags.name'))
 })
 
+it('leaves the files open that were only compared once more', async () => {
+  await show(tidySteps({ tags: { open: 2 } }))
+  await wrapper.findAll('.tidy-steps__line').at(-1)!.trigger('click')
+  for (const counting of [true, false]) {
+    vi.mocked(getTidySteps).mockResolvedValue(tidySteps({ tags: { open: 2 }, names: { counting } }))
+    emitter.emit('tagsChanged', { songs: [], albums: [] })
+    await flushPromises()
+  }
+  expect(opened()).toContain(s('names.name'))
+})
+
 it('fills in a clear match with a click, and leads to the page for the others', async () => {
   const bulk = useTagBulkStore()
   bulk.supported = true
@@ -603,8 +614,10 @@ it('says which files cannot be renamed, and leads to the reasons', async () => {
   expect(renamed).toHaveBeenCalledWith({ library: 1, name: 'Music', pattern: '{title}' })
   wrapper.unmount()
 
-  await show(tidySteps({ tags: { open: 1 }, names: { stays: 2, lacking: 1 } }))
+  const missed = [{ name: 'Away', failure: 'unreachable' }]
+  await show(tidySteps({ tags: { open: 1 }, names: { stays: 2, lacking: 1, missed } }))
   expect(wrapper.text()).toContain(s('names.lacking', 1))
+  expect(wrapper.text()).toContain(s('names.missed'))
 })
 
 it('counts the albums there is nothing more to find for beside those that need somebody', async () => {

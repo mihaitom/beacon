@@ -568,6 +568,10 @@ func (s *Server) tagsHeardThere(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	rivals, err := s.store.HaveRivals(r.Context(), ids)
+	if err != nil {
+		return nil, err
+	}
 	byID := map[string]store.DuplicateCandidate{}
 	for _, song := range songs {
 		byID[song.ID] = song
@@ -589,9 +593,14 @@ func (s *Server) tagsHeardThere(r *http.Request, _ *caller) (any, error) {
 		}
 		all := append([]store.SongThere{{ID: id, Title: mine.Title, Artist: mine.Artist, Path: mine.Path, Tags: store.TagsWrong,
 			Library: names[mine.LibraryID]}}, files...)
-		if out[id], err = heardThere(r.Context(), all, byID, reach); err != nil {
+		found, err := heardThere(r.Context(), all, byID, reach)
+		if err != nil {
 			return nil, err
 		}
+		for i := range found.Files {
+			found.Files[i].Rival = rivals[found.Files[i].ID]
+		}
+		out[id] = found
 	}
 	return map[string]any{"there": out}, nil
 }
@@ -655,6 +664,8 @@ type HeardFile struct {
 	Worse    bool    `json:"worse"` // than the best
 	// The accounts that see another one of the files but not this one.
 	Losing []string `json:"losing"`
+	// Its tags are, or may be, another file's (store.HaveRivals).
+	Rival bool `json:"rival"`
 }
 
 // FileQuality is what tells how good a file sounds.

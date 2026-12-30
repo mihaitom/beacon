@@ -672,6 +672,16 @@ describe('TagSongsView', () => {
       expect(wrapper.text()).not.toContain(t('tagging.single.keepBetter', { n: 1 }, 1))
     })
 
+    it('knows a file with the tags of another one from the library too', async () => {
+      // Of loose songs, and of a file that is not listed itself.
+      found({ a: twice('a', [copy('x', { rival: true })]), b: twice('b') })
+      await openAll(['a', 'b'])
+      await group('there')
+      await click(t('tagging.single.keepBetter', { n: 1 }, 1))
+      expect(row(0).props('choice').kind).toBe('there')
+      expect(row(1).props('choice').kind).toBe('one')
+    })
+
     it('completes an album rather than calling the song one too many', async () => {
       const there = { songs: 3, of: 12, double: '' }
       const songs = [songOf([{ ...optionOf('r1'), there }])]

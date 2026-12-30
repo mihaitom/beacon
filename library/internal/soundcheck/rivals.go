@@ -242,7 +242,8 @@ func (j *Job) askWhereBetter(ctx context.Context, groups [][]store.Rival, found 
 // whoseTags answers which songs of a recording have the tags of another one.
 // It is the file as long as its track that has its own, or the one somebody
 // said so of. Where neither tells, all of them are listed as doubtful, but
-// nobody is asked about one as long as its track.
+// nobody is asked about one as long as its track: that somebody left another
+// one as it is makes that one no worse.
 func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFound {
 	off := func(song store.Rival) float64 {
 		if length := lengths[song.ID]; length > 0 && song.Duration > 0 {
@@ -263,8 +264,7 @@ func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFou
 		}
 		return !slices.ContainsFunc(song.Pairs, func(p store.RivalPair) bool {
 			its := off(byID[p.Other])
-			// Of one without a length nobody knows how badly it fits. That
-			// somebody left the other one as it is makes this one no worse.
+			// Of one without a length nobody knows how badly it fits.
 			return math.IsInf(its, 1) || its <= fits || its < off(song)+apart
 		})
 	}
@@ -279,7 +279,7 @@ func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFou
 		}
 		found := store.RivalFound{ID: song.ID, Recording: song.Recording, Asks: off(song) > fits}
 		owners := slices.DeleteFunc(slices.Clone(song.Pairs), func(p store.RivalPair) bool { return !right[p.Other] })
-		if len(owners) > 0 {
+		if len(owners) > 0 && off(song) > fits {
 			// Several only where somebody said so of them.
 			owner := slices.MinFunc(owners, func(a, b store.RivalPair) int {
 				if a.Differ() != b.Differ() {
@@ -291,7 +291,6 @@ func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFou
 				return cmp.Or(cmp.Compare(off(byID[a.Other]), off(byID[b.Other])), cmp.Compare(a.Other, b.Other))
 			})
 			found.Owner, found.Sure = owner.Other, owner.Differ()
-			found.Asks = true
 		}
 		out = append(out, found)
 	}

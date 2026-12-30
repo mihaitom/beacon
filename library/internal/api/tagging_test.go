@@ -410,6 +410,28 @@ func TestTheBestOfASongsFilesIsNamed(t *testing.T) {
 			t.Errorf("%s: %s, not %s", recording, got, want)
 		}
 	}
+	// Near has the tags of another file, which is much longer.
+	for _, q := range []string{
+		`INSERT INTO song (id, library_id, path, mtime, size, title, order_title, created_at, updated_at, mbz_recording_id, duration)
+			SELECT 'long', library_id, 'long.mp3', 0, 0, 'Song', 'song', 0, 0, 'two', 300 FROM song WHERE id = 'near'`,
+		`INSERT INTO sound_rival (song_id, other_id, acoustid, other_acoustid, likeness) VALUES ('near', 'long', '', '', 0.1)`,
+		`UPDATE sound_check SET rival_for = 'two' WHERE song_id = 'near'`,
+	} {
+		if _, err := e.store.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, out := e.do("POST", "/tagging/heard", credentials(admin, adminPw),
+		`{"songs": [{"id": "near", "duration": 200, "acoustid": "", "recordings": ["one"]}]}`)
+	var rivals []string
+	for _, f := range out["there"].(map[string]any)["near"].(map[string]any)["files"].([]any) {
+		if one := f.(map[string]any); one["rival"].(bool) {
+			rivals = append(rivals, one["id"].(string))
+		}
+	}
+	if len(rivals) != 1 || rivals[0] != "near" {
+		t.Errorf("with the tags of another file: %v", rivals)
+	}
 }
 
 func TestWhoWouldLoseASongWithItsFileIsSaid(t *testing.T) {

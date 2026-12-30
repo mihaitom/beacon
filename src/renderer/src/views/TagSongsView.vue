@@ -245,6 +245,7 @@ import {
   type HeardSounds,
   type MatchFile,
   type SongAlbums,
+  type SongFile,
   type TagFile,
 } from '@/services/connect/tagging'
 import { isLoose, type BulkAlbum, type BulkRun } from '@/services/connect/tagBulk'
@@ -631,8 +632,8 @@ export default {
     if (this.onDeleted) emitter.off('songsDeleted', this.onDeleted)
   },
   methods: {
-    hasOthersTags({ id }: { id: string }): boolean {
-      return !!this.heard[id]?.rival || this.versions.includes(id)
+    hasOthersTags({ id, rival }: SongFile): boolean {
+      return !!rival || !!this.heard[id]?.rival || this.versions.includes(id)
     },
     /** As a row shows it. */
     nameOf({ fields }: TagFile): string {
