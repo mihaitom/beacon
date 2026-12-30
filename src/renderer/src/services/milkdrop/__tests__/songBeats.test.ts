@@ -220,6 +220,42 @@ describe('the Fractal Zoom on the analysed beat', () => {
   })
 })
 
+describe('Cover Stage where the drums break in', () => {
+  afterEach(() => showBeat(null))
+
+  it('closes in and sinks the cover, and has the lighthouse shine at the viewer on the hit', () => {
+    const step = run(coverStage.preset)
+    const hush = (from: number, until: number) => {
+      let a = step()
+      for (let left = from; left > until; left -= 1 / 60) {
+        showBeat({ index: 1, strength: 0, hush: { since: 20 - left, left } })
+        a = step()
+      }
+      return a
+    }
+    // How far the lamp points away from the viewer, 0 to 1.
+    const away = (a: Vars) => (1 - Math.cos(a.q11!)) / 2
+    expect(step()).toMatchObject({ q17: 0, q18: 0 })
+    const { q17: dark, q18: high } = { ...hush(12, 4) }
+    expect(dark).toBeGreaterThan(0.9)
+    expect(high).toBeGreaterThan(-0.2)
+    const turned: number[] = []
+    for (let left = 4; left > 0.5; left -= 0.5) turned.push(away(hush(left, left - 0.5)))
+    // Past the viewer at least once on the way.
+    expect(Math.max(...turned)).toBeGreaterThan(0.6)
+    expect(hush(0.5, 0).q18).toBeLessThan(-0.5)
+    showBeat({ index: 1, strength: 0, entry: 1 })
+    const hit = step()
+    expect(away(hit)).toBeLessThan(0.01)
+    expect(hit.q20).toBeGreaterThan(0.9)
+    for (let i = 0; i < 300; i++) step()
+    const after = step()
+    expect(after.q17).toBeCloseTo(0)
+    expect(after.q18).toBeCloseTo(0)
+    expect(after.q20).toBeLessThan(0.01)
+  })
+})
+
 describe('Ink & Paper where nobody sings', () => {
   afterEach(() => showBeat(null))
 

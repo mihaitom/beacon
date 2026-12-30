@@ -42,7 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - All tools share the same layout, and some have clearer names
 - Settings show more clearly what applies to this device, to all accounts or is synced
 - The Milkdrop visual Milky Way looks better
-- Milky Way and Strange Attractors build up to the moment the drums come back after a breakdown: the ship jumps to the next system right on it, and the figure draws together and bursts open
+- Milky Way, Strange Attractors and Cover Stage build up to the moment the drums come back after a breakdown: the ship jumps to the next system right on it, the figure draws together and bursts open, and the cover sinks into the dark sea until the lighthouse lights it all up again
 - Demanding Milkdrop visuals such as Fractal Zoom are sharp much sooner after opening, where they used to start blurry
 
 ### Fixed
