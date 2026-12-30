@@ -281,8 +281,9 @@ renaming of files, and takes it back for 30 days. See "Editing tags" and
 
 Finds the same song more than once: the same file, the same recording, or the
 same artist and title with the same audio, a radio edit or a longer intro
-included. Live versions, remixes and other takes stay apart. Search all
-libraries together, some of them, or each library on its own.
+included. Live versions, remixes and other takes stay apart. With several
+libraries, each is searched on its own; turn off "Keep libraries apart" under
+Settings > Library to compare across them.
 
 For each group you pick the copy to keep. Everyone's favourites, ratings,
 playlists and plays go to it, and the other copies move into
@@ -409,10 +410,11 @@ For a large library those are a few folders as examples, with the full list one
 click away.
 Good to know:
 
-- Nothing is overwritten. If another file is in the way, the song stays where it
-  is and Beacon says so. The same goes for a song without a value the path needs,
-  and for a file Beacon may not move. The others move all the same.
-- Of the same song twice, the better file gets the name and the other stays.
+- Nothing is overwritten. If another file has the name already, the song gets a
+  number behind its own, such as `_1`. A song without a value the path needs
+  stays where it is, and so does a file Beacon may not move. The others move all
+  the same.
+- Of the same song twice, the better file gets the name and the other a number.
   Tidy up under Tools > Duplicates first.
 - Two editions of an album that would end up in one folder are not mixed: one
   moves, the other stays. `{version}` in the path tells them apart where the

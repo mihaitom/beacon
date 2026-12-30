@@ -1,6 +1,6 @@
 ---
 group: listening
-order: 10
+order: 12
 ---
 
 # Editing tags and renaming files
@@ -23,7 +23,7 @@ Then the steps:
 4. **Remove duplicates.** Songs that are there twice get in the way of renaming.
 5. **Rename files.** The folders are named after the tags, so doing it earlier means doing it twice.
 
-You can do them in any order and skip any of them. Choose "Leave as is" for what is meant to be that way, such as a live recording without a year: it no longer counts, and the step lists it in case you change your mind. Once everything is through, the steps shrink to one line, which tells you when new albums have not been checked yet. "Put away" hides them for your account.
+You can do them in any order and skip any of them. Choose "Leave as is" for what is meant to be that way, such as a live recording without a year: it no longer counts, and the step lists it in case you change your mind. "Leave all as is" does that for everything still open in a step, except when renaming. Your files stay unchanged. Once everything is through, the steps shrink to one line, which tells you when new albums have not been checked yet. "Put away" hides them for your account.
 
 Three habits save trouble later:
 
@@ -133,7 +133,7 @@ Empty the tags only if they are surely wrong and you do not know the song. If on
 No. Beacon looks all of them up at once and sorts them into groups:
 
 - **Clear:** song and album are chosen already. Look over the list and save them together.
-- **Same tags, other sound:** two files name the same song and sound different, for example the album version and a remix. The file as long as MusicBrainz says keeps its tags, and only the other one is listed, with a suggestion where there is one. If the lengths do not tell which is right, both are listed and nothing is chosen for you: play both, and pick the right version or say that the tags are right. Beacon compares such files by itself once the library was checked by sound, which can take a few minutes.
+- **Same tags, other sound:** two files name the same song and sound different, for example the album version and a remix. The file as long as MusicBrainz says keeps its tags, and only the other one is listed, with a suggestion where there is one. If the lengths do not tell which is right, both are listed and nothing is chosen for you: play both, and pick the right version or say that the tags are right. Where no version is known that would fit better, there is nothing to decide: Beacon does not ask, and the step lists these songs as "other versions". It compares such files by itself once the library was checked by sound, which can take a few minutes.
 - **There more than once:** the song is in your library in several files, whether their tags are right or not. Beacon shows the quality of each and what is known of its tags: heard to be right, not confirmed by sound, or wrong. Click the file that should stay, or keep the best one of all songs with one button. When you save, the file you keep gets the right tags and the others go to the trash for 30 days, from where you can put them back. Their favourites, ratings, playlist places and plays move to the one you keep. If none of the files is sure to have the right tags, choose the album as well. If some accounts cannot see the best file, the files differ in length by more than three seconds, or the album is not clear, the button leaves that song for you to decide. Under "None of these" you can also keep all files and give the one with the wrong tags another album. A song that would complete an album you have is under "Clear" instead, unless there are more files of it with wrong tags.
 - **Please choose:** these need you. Once you have picked an album, Beacon goes on to the next song. Where nothing offered is right, "None of these" has the ways out: search for another song, empty the tags, or say that AcoustID is wrong and the tags are right, which takes the song off the list for good.
 
@@ -224,7 +224,7 @@ The list says why for each of them. The usual reasons:
 
 - **A value the path needs is missing.** Fill in the tag, or put that part of the path in `[ ]`, so that it is left out where it is empty.
 - **Another file is there already.** Beacon never overwrites one. A song gets a number behind its name then, such as `_1`; other files, a cover for one, stay. If it is the same song twice, tidy up under Tools > Duplicates first.
-- **Another album already has the folder**, often another edition. `{version}` or `{year}` in the path can tell them apart.
+- **Another album already has the folder**, often another edition. `{version}` or `{year}` in the path can tell them apart. A single and an album of the same name are no problem if MusicBrainz' tags tell them apart: the second one gets its type behind the name, such as `Survivor (2001) [Single]`.
 
 ## Do favourites and playlists survive?
 

@@ -1,6 +1,6 @@
 ---
 group: listening
-order: 8
+order: 10
 ---
 
 # Room lights

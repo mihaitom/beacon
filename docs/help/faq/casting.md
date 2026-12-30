@@ -47,13 +47,13 @@ It is switched off there on purpose, because it could not be made to line up. Th
 
 ## Can I keep people from casting from outside the home network?
 
-Yes, on a Docker or web install. Settings > Casting permissions has two rules: the first says who may cast at all and applies at home, the second says what applies from anywhere else - the same as at home, only selected accounts, only administrators, or nobody. The second can only narrow the first: an account that may not cast at home cannot cast from outside either, even when it is picked there. "Nobody" includes administrators; they can still change the rule from anywhere, so nobody is locked out. The desktop app has no such settings, since it has only one user.
+Yes, on a Docker or web install. Settings > Casting > **Who may cast** has two rules: the first says who may cast at all and applies at home, the second says what applies from anywhere else - the same as at home, only selected accounts, only administrators, or nobody. The second can only narrow the first: an account that may not cast at home cannot cast from outside either, even when it is picked there. "Nobody" includes administrators; they can still change the rule from anywhere, so nobody is locked out. The desktop app has no such settings, since it has only one user.
 
 What decides is the address of the device that starts the cast, the browser or the app with a device key, not where the speaker is. Private addresses count as home, and so do a VPN and Tailscale. Under the rules, the settings show your own address right now and whether it counts as home; checking that once at home and once over mobile data shows the rule works as meant.
 
 ## Beacon says I may not cast from outside, but I am at home
 
-Beacon sees an address that is not a private one. The settings show which one, under the casting permissions. The usual reasons:
+Beacon sees an address that is not a private one. Settings > Casting shows which one, under **Who may cast**. The usual reasons:
 
 - **IPv6.** A device at home often talks from a public IPv6 address. Add your home network's prefix (for example `2001:db8:1::/64`, as shown in your router) under the extra home networks.
 - **The public domain at home.** If you open Beacon through its internet address at home too, the request leaves the house and comes back through the router or a tunnel such as Cloudflare, and arrives with your public address. With a fixed public address you can add it as a home network; otherwise let the domain resolve to Beacon's local address at home (split DNS, set up in the router or a local DNS server).

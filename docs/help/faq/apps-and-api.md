@@ -156,7 +156,7 @@ A browser's `EventSource` cannot send the header. Read the stream with `fetch`, 
 
 `offset` is the correction made for this song in Beacon. A line is reached once `position - offset >= time`. With `synced` false, every `time` is 0 and the text has no timing. A song with no lyrics found has no `lines`.
 
-These are the lyrics Beacon finds by itself. Lyrics somebody picked by hand in Beacon's own panel do not reach an app. There is no search, on purpose: every lookup tells the lyrics services what somebody listens to.
+These are the lyrics the account sees in Beacon, with a match picked by hand. Lyrics stored in the song file are the exception: they do not reach an app, which gets what the lyrics services have. There is no search, on purpose: every lookup tells the lyrics services what somebody listens to.
 
 ## How do I control playback?
 

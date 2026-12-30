@@ -1,6 +1,6 @@
 ---
 group: listening
-order: 11
+order: 13
 ---
 
 # Measuring, duplicates and deleted songs
@@ -38,6 +38,10 @@ The same file, the same recording, or the same artist and title with the same so
 Songs that sound the same but have other names are found once "Recognize songs" under Tools > Tags & files has listened to them. One of the copies often has the wrong name then, and the copy that stays keeps its tags. "Accept all suggestions" asks which kinds of duplicates to take, and keeps the better file here too. If Beacon heard another song in it, it is listed afterwards under "Recognize songs", where you can correct it. To keep the other copy, pick it before.
 
 Songs that are on an album and on a best-of are found as well, since they are the same recording. If you want to keep both, choose "Keep both", and the group does not come back.
+
+## Does the same song in two libraries count as a duplicate?
+
+No. The search stays within each library, and no file is removed in favour of one in another library. To compare across all of them, turn off **Keep libraries apart** under Settings > Library, below the list of libraries, and search again. The switch appears once you have two libraries.
 
 ## Which copy does Beacon suggest keeping?
 
