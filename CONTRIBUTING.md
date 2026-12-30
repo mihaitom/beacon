@@ -90,9 +90,12 @@ You are free to take Beacon in your own direction and publish it. If you do, ple
 
 Before you publish a build, change:
 
-- **The User-Agent** to your repository's address: `USER_AGENT` in `connect/lyrics/shared.py`, which every one of these services gets.
-- **The Fanart.tv project key** to your own, from [Fanart.tv](https://fanart.tv/get-an-api-key/): `_PROJECT_KEY` in `connect/core/fanart.py`. It is the only key built into Beacon, and it is public because it has to be, not because it is there to share. Every other key is entered by whoever runs Beacon.
+- **The User-Agent** to your repository's address: `USER_AGENT` in `connect/lyrics/shared.py`, and `agent` in `library/internal/similar/similar.go` for what Beacon's own library asks.
+- **The Fanart.tv project key** to your own, from [Fanart.tv](https://fanart.tv/get-an-api-key/): `_PROJECT_KEY` in `connect/core/fanart.py`.
+- **The AcoustID application key** to your own, from [AcoustID](https://acoustid.org/new-application): `CLIENT_KEY` in `connect/core/acoustid.py`. Left empty, Beacon does not offer to recognise songs by their sound.
 - **Where updates come from**, or your users are offered this project's releases in place of yours: `GITHUB_REPO` in `src/renderer/src/services/project.ts`, `RELEASE_DOWNLOADS` in `src/main/index.ts` and `publish` in `electron-builder.yml`.
+
+The Fanart.tv and AcoustID keys are the only ones built into Beacon. They are public because they have to be, not because they are there to share. Every other key is entered by whoever runs Beacon.
 
 A fork you only use to prepare a pull request needs none of this, and the pull request should leave these values as they are.
 
