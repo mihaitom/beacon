@@ -503,7 +503,7 @@ export interface Line {
   by?: string
   /** Absent: draws whatever there is a drawing for. */
   look?: LineLook
-  /** Drawn large above the words. */
+  /** Drawn under the words. */
   logo?: LogoDrawing | null
 }
 
@@ -519,6 +519,30 @@ export function titleWords(title: string, artist: string, random?: () => number)
       : weighed(words, '', random)
   const by = wordsOf(artist).map((text, i): Word => ({ text, weight: 'small', fresh: i === 0 }))
   return [...named, ...by]
+}
+
+/** The drawings `wanted` for these words, each where there is room for it
+ * beside them and whatever else is on the sheet. */
+function drawingsBeside(
+  wanted: (Strokes | null)[],
+  words: Spread[],
+  onSheet: Spread[],
+  startOf: (word: number) => number,
+  size: { width: number; height: number },
+  random: () => number,
+): Mark[] {
+  const marks: Mark[] = []
+  const drawn = new Set<Strokes>()
+  const taken: { x: number; y: number; size: number }[] = []
+  wanted.forEach((drawing, i) => {
+    if (!drawing || drawn.has(drawing) || drawn.size >= MOST_DRAWINGS) return
+    const spot = roomBeside(words[i]!, onSheet, taken, size)
+    if (!spot) return
+    drawn.add(drawing)
+    taken.push(spot)
+    marks.push(drawingMark(drawing, spot, startOf(i), random))
+  })
+  return marks
 }
 
 // Quicker than this, what is added to a word only flickers up.
@@ -558,23 +582,14 @@ export function marksOf(
   const placed = place(context, words, size, random)
   const marks = placed.map((word, i) => wordMark(word, times[i]!.start, times[i]!.takes))
 
-  const drawn = new Set<Strokes>()
-  const taken: { x: number; y: number; size: number }[] = []
-  wanted.forEach((drawing, i) => {
-    if (!drawing) return
-    if (drawn.has(drawing) || drawn.size >= MOST_DRAWINGS) return
-    const spot = roomBeside(placed[i]!, placed, taken, size)
-    if (!spot) return
-    drawn.add(drawing)
-    taken.push(spot)
-    marks.push(drawingMark(drawing, spot, times[i]!.start, random))
-  })
+  const drawings = drawingsBeside(wanted, placed, placed, (i) => times[i]!.start, size, random)
+  marks.push(...drawings)
   if (words[star]?.underlined) {
     const { start, takes } = times[star]!
     marks.push(underlineMark(placed[star]!, start + takes, random))
   }
   // Or it lands with a bang, at once instead of stroke by stroke.
-  if (star >= 0 && !words[star]!.underlined && !taken.length && random() < 0.5) {
+  if (star >= 0 && !words[star]!.underlined && !drawings.length && random() < 0.5) {
     const word = placed[star]!
     const { start } = times[star]!
     marks[star] = wordMark(word, start, LAND_SECONDS)
@@ -584,38 +599,83 @@ export function marksOf(
   return marks.map((mark) => inTime(mark, writtenBy(after))).sort((a, b) => a.start - b.start)
 }
 
-// The pen, and the brush after it, already under way when the pen is done.
+const TITLE_WORD = { every: 0.25, takes: 0.4 }
+// The pen, begun as the title's last word is finished, and the brush after
+// it, already under way when the pen is done.
 const LOGO_MARKS = [
-  { start: 0, takes: 1.6, kind: Kind.Pen },
-  { start: 1.1, takes: 1.3, kind: Kind.Brush },
+  { start: 0, takes: 1.3, kind: Kind.Pen },
+  { start: 0.8, takes: 1, kind: Kind.Brush },
 ]
-const LOGO_DONE = 2.1
+// Of a short intro, for drawing it all: the rest is for looking at it.
+const SHARE_DRAWN = 0.5
 
-/** The artist's logo with the song's title under it: where the logo goes, and
- * the marks, its own two first. */
+/** The song's title with the artist's logo under it, a little askew like a
+ * signature: where the logo goes, its two marks, and those of the title. */
 export function logoSheet(
   context: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
-  { text }: Line,
+  { text, after = Infinity }: Line,
   logo: { width: number; height: number },
   { width, height }: { width: number; height: number },
   random: () => number,
 ) {
-  const words = titleWords(text, '', random).slice(0, MOST_WORDS)
-  const placed = place(context, words, { width: width * 0.62, height: height * 0.4 }, random)
+  const words = titleWords(text, '', random).slice(0, MOST_WORDS - LOGO_MARKS.length)
+  const placed = place(context, words, { width, height: height * 0.8 }, random)
   const highest = Math.min(...placed.map(({ y, up }) => y - up))
   const lowest = Math.max(...placed.map(({ y, down }) => y + down))
-  const scale = Math.min((width * 0.7) / logo.width, (height * 0.42) / logo.height)
-  const size = { width: logo.width * scale, height: logo.height * scale }
-  const gap = height * 0.06
-  const top = (height - size.height - gap - (lowest - highest)) / 2
-  const marks = placed.map((word, i) =>
-    wordMark(
-      { ...word, x: word.x + width * 0.19, y: word.y - highest + top + size.height + gap },
-      LOGO_DONE + i * 0.22,
-      0.2,
-    ),
+
+  const upright = height > width
+  const scale = Math.min(
+    (width * (upright ? 0.62 : 0.42)) / logo.width,
+    (height * 0.27) / logo.height,
   )
-  return { spot: { x: (width - size.width) / 2, y: top, ...size }, marks }
+  const turn = (random() < 0.5 ? -1 : 1) * (0.05 + random() * 0.05)
+  const wide = logo.width * scale
+  const high = logo.height * scale
+  // What it takes up, turned as it is.
+  const across = wide * Math.cos(turn) + high * Math.abs(Math.sin(turn))
+  const tall = high * Math.cos(turn) + wide * Math.abs(Math.sin(turn))
+  const gap = height * 0.045
+  const top = (height - (lowest - highest) - gap - tall) / 2
+  const spread = placed.map((word) => ({ ...word, y: word.y - highest + top }))
+  const middle = {
+    x: width / 2 + (random() - 0.5) * width * 0.16,
+    y: top + lowest - highest + gap + tall / 2,
+  }
+  const logoArea = {
+    x: middle.x - across / 2,
+    y: middle.y + tall / 2,
+    width: across,
+    up: tall,
+    down: 0,
+    size: 0,
+  }
+
+  const startOf = (word: number) => word * TITLE_WORD.every
+  const marks = [
+    ...spread.map((word, i) => wordMark(word, startOf(i), TITLE_WORD.takes)),
+    ...drawingsBeside(
+      words.map((word) => drawingFor(word.text)),
+      spread,
+      [...spread, logoArea],
+      startOf,
+      { width, height },
+      random,
+    ),
+  ].sort((a, b) => a.start - b.start)
+  const written = startOf(words.length - 1) + TITLE_WORD.takes
+  const drawn = LOGO_MARKS.map((mark) => ({ ...mark, start: mark.start + written }))
+  const natural = Math.max(...[...marks, ...drawn].map(({ start, takes }) => start + takes))
+  const pace = Math.min(1, (after * SHARE_DRAWN) / natural)
+  const paced = <T extends { start: number; takes: number }>(mark: T): T => ({
+    ...mark,
+    start: mark.start * pace,
+    takes: mark.takes * pace,
+  })
+  return {
+    spot: { ...middle, width: wide, height: high, turn },
+    drawn: drawn.map(paced),
+    marks: marks.map(paced),
+  }
 }
 
 /** A line being lettered. A whole one takes several frames' time, so it is
@@ -654,7 +714,7 @@ export class Lettering {
     const { logo } = this.line
     const withLogo = logo ? logoSheet(context, this.line, logo, this.size, random) : null
     const marks = withLogo?.marks ?? marksOf(context, this.line, this.size, random)
-    const before = withLogo ? LOGO_MARKS : []
+    const before = withLogo?.drawn ?? []
     for (const [i, { start, takes, kind }] of [...before, ...marks].entries()) {
       this.marks.set([start, takes, kind, random()], i * 4)
     }
@@ -676,13 +736,17 @@ export class Lettering {
       yield
     }
     if (logo && withLogo) {
-      const { x, y, width: wide, height: high } = withLogo.spot
+      const { x, y, width: wide, height: high, turn } = withLogo.spot
+      context.save()
+      context.translate(x, y)
+      context.rotate(turn)
       // Not smoothed, which would make up marks between two.
       context.imageSmoothingEnabled = false
-      context.drawImage(logo.whose, x, y, wide, high)
+      context.drawImage(logo.whose, -wide / 2, -high / 2, wide, high)
       context.imageSmoothingEnabled = true
       context.globalCompositeOperation = 'lighter'
-      context.drawImage(logo.ink, x, y, wide, high)
+      context.drawImage(logo.ink, -wide / 2, -high / 2, wide, high)
+      context.restore()
       yield
     }
     context.globalCompositeOperation = 'lighter'

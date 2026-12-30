@@ -2,7 +2,7 @@
 // lettering itself is covered by lyricPicture.browser.test.ts.
 import { describe, expect, it } from 'vitest'
 import { drawingFor, songDrawings } from '../lyricDrawings'
-import { Kind, roomBeside, weighed, place, burstRound, marksOf } from '../lyricLettering'
+import { Kind, roomBeside, weighed, place, burstRound, marksOf, logoSheet } from '../lyricLettering'
 import { writtenBy } from '../lyricWords'
 
 describe('drawingFor', () => {
@@ -142,6 +142,26 @@ describe('marksOf', () => {
         expect(start + takes).toBeLessThanOrEqual(writtenBy(after) + 1e-6)
       }
     }
+  })
+})
+
+describe('logoSheet', () => {
+  it('draws faster where the singing starts soon', () => {
+    const sheet = { width: 1920, height: 1200 }
+    const done = (after?: number) => {
+      const line = { text: 'Nothing', after }
+      const { drawn, marks } = logoSheet(
+        context,
+        line,
+        { width: 637, height: 298 },
+        sheet,
+        () => 0.5,
+      )
+      return Math.max(...[...drawn, ...marks].map(({ start, takes }) => start + takes))
+    }
+    expect(done(4)).toBeLessThanOrEqual(2.4)
+    expect(done(4)).toBeLessThan(done())
+    expect(done(20)).toBe(done())
   })
 })
 

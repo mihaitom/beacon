@@ -50,6 +50,8 @@ export interface LyricNow {
   /** For the last picture of a song (lyricTitle.ts): seconds until it is
    * over. It stays until then. */
   ends?: number
+  /** For the title: seconds from its start until the singing takes over. */
+  room?: number
   /** For the title at the start of a song: there is time to draw the artist's
    * logo with it. */
   opens?: boolean

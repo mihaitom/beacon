@@ -321,7 +321,7 @@ export class LyricPicture {
             by: line.by,
             logo: line.logo,
             look: line.look,
-            after: line.next?.after,
+            after: line.next?.after ?? line.room,
             beats: line.beats?.(line.next?.after ?? 6),
           },
           shape,

@@ -264,7 +264,7 @@ export function moveLyricsIntoPicture(
 // An intro shorter than this is no time to read the title in.
 const LEAST_INTRO = 4
 // Nor to see the artist's logo drawn, with this much left of it.
-const LEAST_FOR_LOGO = 6
+const LEAST_FOR_LOGO = 3
 // A last line without an end of its own is taken to be over after this long.
 const LAST_LINE_SECONDS = 6
 
@@ -295,8 +295,9 @@ export function milkdropTitle(
     const sung = first ? first.time + lyrics.offset : Infinity
     if (sung < LEAST_INTRO || heard >= sung) return null
     const title = titleLine(song, heard, api.milkdropBeatsBetween, song.duration)
-    const starts = heard - (title?.into ?? 0)
-    return title && { ...title, opens: title.opens && sung - starts >= LEAST_FOR_LOGO }
+    if (!title) return null
+    const room = sung - heard + (title.into ?? 0)
+    return { ...title, room, opens: title.opens && room >= LEAST_FOR_LOGO }
   }
   return (
     closingLine(song, heard, song.duration, 0, api.milkdropBeatsBetween) ??

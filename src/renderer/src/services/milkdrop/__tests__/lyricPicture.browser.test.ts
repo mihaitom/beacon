@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { butterchurn } from '@/services/milkdrop/butterchurn'
 import { loadPresetFile } from '@/services/milkdrop/presets'
 import { LineLayer, showLines } from '../lineLayer'
+import { Kind, logoSheet } from '../lyricLettering'
 import { LyricPicture, lyricShape, showLyric } from '../lyricPicture'
 
 const WIDTH = 256
@@ -21,6 +22,27 @@ function shaderErrors(sources: Record<'warp' | 'comp', { frag: string }>): strin
       : [gl.getShaderInfoLog(shader) || 'did not compile']
   })
 }
+
+// Only a browser can measure the drawings' lines.
+describe('logoSheet', () => {
+  it('has the drawing for a word of the title beside logo and title', () => {
+    const context = document.createElement('canvas').getContext('2d')!
+    const logo = { width: 637, height: 298 }
+    for (const sheet of [lyricShape('lettering', 1600, 900), lyricShape('lettering', 900, 1600)]) {
+      const { marks, drawn } = logoSheet(
+        context,
+        { text: 'Heartbreaker', after: 4 },
+        logo,
+        sheet,
+        () => 0.5,
+      )
+      expect(marks.map(({ kind }) => kind)).toContain(Kind.Scribble)
+      for (const { start, takes } of [...drawn, ...marks]) {
+        expect(start + takes).toBeLessThanOrEqual(2 + 1e-6)
+      }
+    }
+  })
+})
 
 describe('LyricPicture', () => {
   it('starts a line falling from where it stood', () => {

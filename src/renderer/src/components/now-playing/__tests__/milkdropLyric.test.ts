@@ -106,17 +106,17 @@ describe('milkdropTitle', () => {
     expect(title(1)).toBeNull()
   })
 
-  it('leaves the logo to an intro long enough to draw it in', () => {
-    const opens = () =>
+  it('has the logo in a short intro too, but not in the last seconds of it', () => {
+    const intro = (beat: number) =>
       milkdropTitle({
         currentSong: named,
         showLyrics: false,
-        localPosition: 1,
-        milkdropBeatsBetween: () => [],
-      })?.opens
-    expect(opens()).toBe(false)
-    useLyricsStore().lines = [{ time: 9, text: 'la' }]
-    expect(opens()).toBe(true)
+        localPosition: 2.8,
+        milkdropBeatsBetween: () => [beat],
+      })
+    useLyricsStore().lines = [{ time: 4.2, text: 'la' }]
+    expect(intro(0.2)).toMatchObject({ opens: true, room: 4 })
+    expect(intro(2.5)?.opens).toBe(false)
   })
 
   it('comes back throughout a song without lyrics to show', () => {
