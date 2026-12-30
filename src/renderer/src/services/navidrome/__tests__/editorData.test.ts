@@ -88,6 +88,15 @@ describe('suggestionsFor', () => {
     ])
   })
 
+  it('suggests every genre of a song, two spellings as one', () => {
+    const more = [...songs, makeSong('5', { genre: 'jazz', genres: ['jazz', 'Bebop'] })]
+    expect(suggestionsFor('genre', more, [])).toEqual([
+      { value: 'Jazz', count: 3 },
+      { value: 'Bebop', count: 1 },
+      { value: 'Rock', count: 1 },
+    ])
+  })
+
   it('takes album artists from the artist list, which is where the server keeps them', () => {
     const artists = [{ name: 'Miles Davis' }, { name: 'Various Artists' }] as Artist[]
 

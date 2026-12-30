@@ -5,6 +5,7 @@
  * value missing here may well exist on the server.
  */
 
+import { SpellingCounter, genresOf } from '@/services/library/songGenres'
 import type { Artist, Song } from '@/types/library'
 
 export interface Suggestion {
@@ -23,13 +24,26 @@ function songValue(song: Song, field: string): string | null {
       return song.artist
     case 'album':
       return song.album
-    case 'genre':
-      return song.genre
     case 'filetype':
       return song.format
     default:
       return null
   }
+}
+
+function valueCounts(songs: readonly Song[], field: string): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const song of songs) {
+    const value = songValue(song, field)?.trim()
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
+  return counts
+}
+
+function genreCounts(songs: readonly Song[]): Map<string, number> {
+  const counter = new SpellingCounter()
+  for (const song of songs) genresOf(song).forEach((name) => counter.add(name))
+  return new Map(counter.totals().map(({ name, count }) => [name, count]))
 }
 
 // Counting walks the whole catalogue, and every text row asks; the answer
@@ -45,11 +59,7 @@ function counted(songs: readonly Song[], field: string): Suggestion[] {
   const known = byField.get(field)
   if (known) return known
 
-  const counts = new Map<string, number>()
-  for (const song of songs) {
-    const value = songValue(song, field)?.trim()
-    if (value) counts.set(value, (counts.get(value) ?? 0) + 1)
-  }
+  const counts = field === 'genre' ? genreCounts(songs) : valueCounts(songs, field)
   const result = [...counts]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, MAX_SUGGESTIONS)

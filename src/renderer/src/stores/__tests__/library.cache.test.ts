@@ -341,13 +341,31 @@ describe('library caching', () => {
       // cache predates the sort name the A-Z bar files them by.)
       const library = useLibraryStore()
       seedLegacyBlob('songs', [makeSong('cached')], 0)
-      const search3 = vi.fn().mockResolvedValue({ songs: [], totalRecordCount: null })
+      let answer!: (page: unknown) => void
+      const search3 = vi.fn(() => new Promise((resolve) => (answer = resolve)))
       stubClient({ search3 })
 
       await library.fetchAllSongs()
+      expect(library.allSongs.map((s) => s.id)).toEqual(['cached'])
+
+      // However young it is: its songs lack what this version reads (every
+      // genre), so it is refreshed behind what is shown.
+      await vi.waitFor(() => expect(search3).toHaveBeenCalled())
+      answer({ songs: [makeSong('fresh')], totalRecordCount: null })
+      await flushPromises()
+      expect(library.allSongs.map((s) => s.id)).toEqual(['fresh'])
+    })
+
+    it('leaves a fresh song cache of this version alone', async () => {
+      const library = useLibraryStore()
+      seedCache('songs', [makeSong('cached')], 5 * 60 * 1000)
+      const search3 = vi.fn()
+      stubClient({ search3 })
+
+      await library.fetchAllSongs()
+      await flushPromises()
 
       expect(library.allSongs.map((s) => s.id)).toEqual(['cached'])
-      // Still fresh, so nothing was re-fetched behind it either.
       expect(search3).not.toHaveBeenCalled()
     })
 

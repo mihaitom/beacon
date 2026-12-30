@@ -23,6 +23,7 @@ import {
   songColumnAvailable,
   type SongColumnKey,
 } from '@/services/library/songColumns'
+import { genresOf } from '@/services/library/songGenres'
 import type { ServerTypes } from '@/services/library/songColumns'
 import type { Song } from '@/types/library'
 
@@ -243,7 +244,11 @@ function columnField(
 }
 
 export const FILTER_FIELDS: SongFilterFieldDef[] = [
-  columnField('genre', { field: 'genre', optionOf: (song) => song.genre || UNKNOWN_OPTION }),
+  columnField('genre', {
+    field: 'genre',
+    optionOf: (song) => song.genre || UNKNOWN_OPTION,
+    genresOf,
+  }),
   columnField('year', { field: 'year', optionOf: (song) => decadeOption(song.year) }),
   columnField('rating', {
     field: 'rating',

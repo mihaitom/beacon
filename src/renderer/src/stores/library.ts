@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { i18n } from '@/i18n'
 import { useLibraryFoldersStore } from './libraryFolders'
 import { useLinkedServersStore } from './linkedServers'
+import { SpellingCounter, genreKey, genresOf } from '@/services/library/songGenres'
 import type { Album, Artist, Genre, Playlist, Song } from '@/types/library'
 import { artistNameKey, splitCredit, type CreditPart } from '@/services/artistCredits'
 import {
@@ -277,21 +278,21 @@ export const useLibraryStore = defineStore('library', {
      * anyway. See fetchGenres(), which just makes sure allSongs is
      * populated first. */
     genres(): Genre[] {
-      const byName = new Map<string, { albumIds: Set<string>; songCount: number }>()
+      const counter = new SpellingCounter()
+      const albumIds = new Map<string, Set<string>>()
       for (const song of this.visibleSongs) {
-        if (!song.genre) continue
-        let entry = byName.get(song.genre)
-        if (!entry) {
-          entry = { albumIds: new Set(), songCount: 0 }
-          byName.set(song.genre, entry)
+        for (const name of genresOf(song)) {
+          counter.add(name)
+          const key = genreKey(name)
+          const albums = albumIds.get(key)
+          if (albums) albums.add(song.albumId)
+          else albumIds.set(key, new Set([song.albumId]))
         }
-        entry.albumIds.add(song.albumId)
-        entry.songCount++
       }
-      return Array.from(byName.entries()).map(([name, { albumIds, songCount }]) => ({
+      return counter.totals().map(({ key, name, count }) => ({
         name,
-        albumCount: albumIds.size,
-        songCount,
+        albumCount: albumIds.get(key)!.size,
+        songCount: count,
       }))
     },
   },

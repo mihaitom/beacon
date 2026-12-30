@@ -77,12 +77,18 @@ const FIELD_TTL_MS: Partial<Record<LibraryCacheField, number>> = {
  * invalidated, and only once — a record with no schema was written before
  * this existed. Artists and albums went to 2 together, both gaining the sort
  * name the A-Z jump bar files by; albums to 3 for `created`, which the album
- * list's "recently added" order sorts by. */
+ * list's "recently added" order sorts by. Songs to 2 for `genres`. */
 const CACHE_SCHEMA: Partial<Record<LibraryCacheField, number>> = {
   artists: 2,
   albums: 3,
+  songs: 2,
 }
 const BASE_CACHE_SCHEMA = 1
+
+/** Fields whose older shape still reads: shown at once and refreshed behind
+ * it, instead of being thrown away. A whole song catalogue takes long to
+ * fetch on Jellyfin, and without `genres` a song still has its first one. */
+const OLD_SHAPE_READS = new Set<LibraryCacheField>(['songs'])
 
 function cacheSchema(field: LibraryCacheField): number {
   return CACHE_SCHEMA[field] ?? BASE_CACHE_SCHEMA
@@ -116,9 +122,11 @@ export async function readCacheField<K extends LibraryCacheField>(
   await migrateLegacyCache()
   const record = await readLibraryField<LibraryCacheTypes[K]>(fieldKey(field, server))
   // Written by an older Beacon, before the items carried the fields this
-  // version reads — see CACHE_SCHEMA. Treated as no cache at all, so the
-  // caller refetches it.
-  if (record && (record.schema ?? BASE_CACHE_SCHEMA) < cacheSchema(field)) return null
+  // version reads — see CACHE_SCHEMA. Treated as no cache at all, or as a
+  // stale one, so the caller refetches it.
+  if (record && (record.schema ?? BASE_CACHE_SCHEMA) < cacheSchema(field)) {
+    return OLD_SHAPE_READS.has(field) ? { ...record, fetchedAt: 0 } : null
+  }
   return record
 }
 

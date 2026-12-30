@@ -23,6 +23,7 @@ import { pickRediscoverSongs } from '@/services/library/rediscover'
 import { sameItems } from '@/services/library/sameItems'
 import { serverOf } from '@/services/serverIds'
 import { mapLimited } from '@/services/mapLimited'
+import { genreKey, genresOf } from '@/services/library/songGenres'
 import type { Album, Artist, Song } from '@/types/library'
 import type { LibraryContext } from './context'
 
@@ -344,7 +345,10 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
    * it (or the proxy in front of it) falls over with a 502. */
   async fetchSongsByGenre(genre: string): Promise<Song[]> {
     await this.fetchAllSongs()
-    return this.visibleSongs.filter((song) => song.genre === genre)
+    const wanted = genreKey(genre)
+    return this.visibleSongs.filter((song) =>
+      genresOf(song).some((name) => genreKey(name) === wanted),
+    )
   },
 
   /** The complete song catalog — used by SongsView so filtering/sorting

@@ -128,6 +128,14 @@ def _cover_art_id(item: dict) -> str:
     return artwork_id(item["Id"], (item.get("ImageTags") or {}).get("Primary"))
 
 
+def _genre_names(item: dict) -> list[str]:
+    """Every genre, one name each. A tag written as one "Trance;Dance;Pop"
+    string reaches Jellyfin unsplit on some libraries, which would make one
+    giant genre."""
+    genres = item.get("Genres") or []
+    return [name.strip() for genre in genres for name in genre.split(";") if name.strip()]
+
+
 def _map_song(item: dict) -> dict:
     artists = item.get("Artists") or []
     media_sources = item.get("MediaSources") or []
@@ -150,9 +158,10 @@ def _map_song(item: dict) -> dict:
         song["discNumber"] = item["ParentIndexNumber"]
     if item.get("ProductionYear") is not None:
         song["year"] = item["ProductionYear"]
-    genres = item.get("Genres") or []
+    genres = _genre_names(item)
     if genres:
         song["genre"] = genres[0]
+    set_field(song, "genres", [{"name": genre} for genre in genres])
     album_id = item.get("AlbumId")
     if album_id:
         song["albumId"] = album_id
@@ -216,7 +225,6 @@ def _map_song_detail(item: dict) -> dict:
     # mapping above.
     set_field(song, "channelCount", audio.get("Channels"))
     set_field(song, "sortName", item.get("SortName"))
-    set_field(song, "genres", [{"name": genre} for genre in (item.get("Genres") or [])])
     set_field(
         song,
         "artists",
@@ -263,17 +271,14 @@ def _map_album(item: dict) -> dict:
         album["artistId"] = artist_items[0]["Id"]
     if item.get("ProductionYear") is not None:
         album["year"] = item["ProductionYear"]
-    genres = item.get("Genres") or []
+    genres = _genre_names(item)
     if genres:
         album["genre"] = genres[0]
     # OpenSubsonic's album extras, for the album page's header. Jellyfin
     # keeps a record label among an album's Studios (rarely filled), and
     # the MusicBrainz release as the MusicBrainzAlbum provider id - the
     # same thing Navidrome sends as musicBrainzId.
-    # A tag written as one "Trance;Dance;Pop" string reaches Jellyfin
-    # unsplit on some libraries, which would make one giant genre.
-    split = [g.strip() for genre in genres for g in genre.split(";") if g.strip()]
-    set_field(album, "genres", [{"name": g} for g in split])
+    set_field(album, "genres", [{"name": genre} for genre in genres])
     set_field(
         album,
         "recordLabels",

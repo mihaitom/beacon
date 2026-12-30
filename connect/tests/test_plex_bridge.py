@@ -228,6 +228,16 @@ def test_map_album_carries_the_album_page_extras():
     assert album["musicBrainzId"] == "23022-abc"
 
 
+def test_map_song_carries_every_genre_in_lists_too():
+    """The Genres page is built from the song list alone: with only the
+    first genre there, the others were missing from it (#138)."""
+    song = plex_bridge._map_song(
+        {"ratingKey": "1", "Genre": [{"tag": "Electronic"}, {"tag": "Psytrance"}]}
+    )
+    assert song["genre"] == "Electronic"
+    assert song["genres"] == [{"name": "Electronic"}, {"name": "Psytrance"}]
+
+
 def test_map_album_omits_the_extras_it_does_not_have():
     album = plex_bridge._map_album(
         {"ratingKey": "2001", "title": "A", "Guid": [{"id": "plex://x"}]}
@@ -1690,7 +1700,6 @@ def test_map_song_detail_omits_what_the_server_did_not_report():
         "played",
         "sortName",
         "musicBrainzId",
-        "genres",
         "moods",
         "albumArtists",
     ):

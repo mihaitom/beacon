@@ -160,6 +160,27 @@ describe('filterOptions', () => {
     ])
   })
 
+  it('counts a song under each of its genres, two spellings as one', () => {
+    const songs = [
+      makeSong('a', { genre: 'Electronic', genres: ['Electronic', 'Psytrance'] }),
+      makeSong('b', { genre: 'Rock' }),
+      makeSong('c', { genre: 'Rock' }),
+      makeSong('d', { genre: 'rock', genres: ['rock', 'Rock'] }),
+    ]
+    expect(filterOptions(songs, field('genre'))).toEqual([
+      { option: 'Rock', count: 3 },
+      { option: 'Electronic', count: 1 },
+      { option: 'Psytrance', count: 1 },
+    ])
+    expect(ids(filterSongs(songs, { genre: ['Psytrance'] }))).toEqual(['a'])
+    expect(ids(filterSongs(songs, { genre: ['Rock'] }))).toEqual(['b', 'c', 'd'])
+  })
+
+  it('finds the songs without a genre', () => {
+    const songs = [makeSong('a', { genre: 'Pop' }), makeSong('b', { genre: null, genres: [] })]
+    expect(ids(filterSongs(songs, { genre: ['?'] }))).toEqual(['b'])
+  })
+
   it('keeps the whole star scale, even where no song has a rating', () => {
     const options = filterOptions([makeSong('a', { rating: 0 })], field('rating'))
 

@@ -62,6 +62,12 @@ describe('text rules', () => {
     expect(ids({ all: [rule] }, catalogue)).toEqual(expected)
   })
 
+  it('looks at every genre of a song, not only the first', () => {
+    const trance = makeSong('psy', { genre: 'Electronic', genres: ['Electronic', 'Psytrance'] })
+    expect(ids({ all: [{ is: { genre: 'psytrance' } }] }, [trance])).toEqual(['psy'])
+    expect(ids({ all: [{ isNot: { genre: 'psytrance' } }] }, [trance])).toEqual([])
+  })
+
   it('finds each performer of a shared credit, as Navidrome does', () => {
     expect(ids({ all: [{ is: { artist: 'David Bowie' } }] }, catalogue)).toEqual(['duet'])
   })

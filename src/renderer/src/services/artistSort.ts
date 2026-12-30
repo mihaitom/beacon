@@ -18,6 +18,7 @@ import {
   type FilterFieldDef,
   type Ranges,
 } from '@/services/library/libraryFilter'
+import { genresOf } from '@/services/library/songGenres'
 import type { ArtistStats, ArtistStatsOf } from '@/services/library/artistStats'
 import type { Artist } from '@/types/library'
 
@@ -221,6 +222,7 @@ export function artistFilterFields(statsOf: ArtistStatsOf = noStats): FilterFiel
       field: 'genre',
       labelKey: 'library.genre',
       optionOf: (artist) => OPTION_OF.genre(statsOf(artist)),
+      genresOf: (artist) => genresOf({ genre: statsOf(artist)?.genre ?? null }),
     },
     {
       field: 'year',

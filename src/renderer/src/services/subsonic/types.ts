@@ -21,6 +21,8 @@ export interface RawSong {
   discNumber?: number
   year?: number
   genre?: string
+  /** OpenSubsonic: every genre, where `genre` is only the first. */
+  genres?: { name: string }[]
   coverArt?: string
   starred?: string
   userRating?: number
@@ -78,7 +80,6 @@ export interface RawSongDetail extends RawSong {
    * B") where the `artists` list below splits them apart. */
   displayArtist?: string
   displayAlbumArtist?: string
-  genres?: { name: string }[]
   artists?: { id?: string; name: string }[]
   albumArtists?: { id?: string; name: string }[]
 }

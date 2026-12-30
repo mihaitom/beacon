@@ -3,10 +3,11 @@
 
 import { ratingSectionLabel } from '@/services/ratingSort'
 import { formatSampleRate } from '@/services/library/songFormat'
+import { SpellingCounter, genreKey } from '@/services/library/songGenres'
 
 /** Every field any list filters by. Each one files an item under exactly
- * one of its options, so a menu can count them in one pass, and picking
- * several options of one field means any of them. */
+ * one of its options, except the genre, of which an item can have several.
+ * Picking several options of one field means any of them. */
 export type FilterField =
   | 'genre'
   | 'year'
@@ -33,6 +34,10 @@ export interface FilterFieldDef<T> {
   field: FilterField
   labelKey: string
   optionOf: (item: T, now: number) => string
+  /** The genre field's: all of an item's, `optionOf` being the first. None
+   * is the unknown option. Compared regardless of case, and listed under
+   * the most common spelling. */
+  genresOf?: (item: T) => string[]
   /** The options in menu order. Left out for the fields whose options are
    * whatever the library holds, which list biggest first. */
   order?: string[]
@@ -89,6 +94,34 @@ export function activeFilterCount(filters: LibraryFilters): number {
   return Object.values(filters).filter((options) => options?.length).length
 }
 
+function genreOptions(genres: string[]): string[] {
+  return genres.length ? genres : [UNKNOWN_OPTION]
+}
+
+function matcher<T>(def: FilterFieldDef<T>, options: string[], now: number): (item: T) => boolean {
+  const { genresOf } = def
+  if (genresOf) {
+    const picked = new Set(options.map(genreKey))
+    return (item) => genreOptions(genresOf(item)).some((name) => picked.has(genreKey(name)))
+  }
+  const picked = new Set(options)
+  return (item) => picked.has(def.optionOf(item, now))
+}
+
+function countOptions<T>(items: T[], def: FilterFieldDef<T>, now: number): Map<string, number> {
+  if (def.genresOf) {
+    const counter = new SpellingCounter()
+    for (const item of items) genreOptions(def.genresOf(item)).forEach((name) => counter.add(name))
+    return new Map(counter.totals().map(({ name, count }) => [name, count]))
+  }
+  const counts = new Map<string, number>()
+  for (const item of items) {
+    const option = def.optionOf(item, now)
+    counts.set(option, (counts.get(option) ?? 0) + 1)
+  }
+  return counts
+}
+
 export function filterItems<T>(
   items: T[],
   fields: FilterFieldDef<T>[],
@@ -97,11 +130,9 @@ export function filterItems<T>(
 ): T[] {
   const active = fields
     .filter((def) => filters[def.field]?.length)
-    .map((def) => [def, new Set(filters[def.field])] as const)
+    .map((def) => matcher(def, filters[def.field]!, now))
   if (!active.length) return items
-  return items.filter((item) =>
-    active.every(([def, picked]) => picked.has(def.optionOf(item, now))),
-  )
+  return items.filter((item) => active.every((matches) => matches(item)))
 }
 
 /** A field's options with how many items each holds, in menu order. An
@@ -112,11 +143,7 @@ export function filterOptions<T>(
   def: FilterFieldDef<T>,
   now = Date.now(),
 ): { option: string; count: number }[] {
-  const counts = new Map<string, number>()
-  for (const item of items) {
-    const option = def.optionOf(item, now)
-    counts.set(option, (counts.get(option) ?? 0) + 1)
-  }
+  const counts = countOptions(items, def, now)
   if (def.order) {
     return def.order
       .filter((option) => option !== UNKNOWN_OPTION || counts.has(option))

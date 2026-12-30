@@ -11,11 +11,12 @@
  * are counted apart instead of being guessed in or out.
  *
  * Where a Song is thinner than Navidrome's own data, the comparison mirrors
- * Navidrome's SQL (`persistence/criteria_sql.go`) on what there is: `genre`
- * is a song's first genre, and the artist is read from its credit string.
+ * Navidrome's SQL (`persistence/criteria_sql.go`) on what there is: the
+ * artist is read from its credit string.
  */
 
 import { creditedNames } from '@/services/artistCredits'
+import { genresOf } from '@/services/library/songGenres'
 import type { Album, Artist, Song } from '@/types/library'
 import { fieldDef, type RuleNode, type SmartRules, type TopNode } from './smartRules'
 
@@ -60,7 +61,7 @@ function textValues(song: Song, field: string): string[] | undefined {
     case 'album':
       return lower([song.album])
     case 'genre':
-      return lower([song.genre])
+      return lower(genresOf(song))
     case 'filetype':
       return lower([song.format])
     default:

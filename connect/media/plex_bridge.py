@@ -247,6 +247,7 @@ def _map_song(item: dict) -> dict:
     genres = _tags(item, "Genre")
     if genres:
         song["genre"] = genres[0]
+    set_field(song, "genres", [{"name": genre} for genre in genres])
     if item.get("parentRatingKey"):
         song["albumId"] = str(item["parentRatingKey"])
     if item.get("grandparentRatingKey"):
@@ -314,7 +315,6 @@ def _map_song_detail(item: dict) -> dict:
     set_field(song, "channelCount", media0.get("audioChannels") or audio.get("channels"))
     set_field(song, "sortName", item.get("titleSort"))
     set_field(song, "musicBrainzId", _musicbrainz_id(item))
-    set_field(song, "genres", [{"name": genre} for genre in _tags(item, "Genre")])
     set_field(song, "moods", _tags(item, "Mood"))
     # originalTitle is where Plex keeps a track's own artist when it differs
     # from the album's — a compilation's individual performers, say.

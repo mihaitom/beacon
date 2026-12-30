@@ -1,5 +1,6 @@
 /** The album covers a genre tile shows (see GenresView.vue). */
 
+import { genreKey, genresOf } from '@/services/library/songGenres'
 import type { Album } from '@/types/library'
 
 /** A stable, well-spread order: the same genre shows the same covers on
@@ -14,11 +15,6 @@ function scatter(id: string): number {
   return hash >>> 0
 }
 
-function genresOf(album: Album): string[] {
-  if (album.genres?.length) return album.genres
-  return album.genre ? [album.genre] : []
-}
-
 /** Up to `count` cover art ids per genre, keyed by the genre's name in
  * lower case. One pass over the library for every genre at once - the page
  * shows twenty tiles over a catalogue that can run to tens of thousands of
@@ -31,7 +27,7 @@ export function coversByGenre(albums: Album[], count: number): Map<string, strin
     if (!album.coverArtId) continue
     const rank = scatter(album.id)
     for (const genre of genresOf(album)) {
-      const key = genre.toLowerCase()
+      const key = genreKey(genre)
       const list = candidates.get(key) ?? []
       list.push({ id: album.coverArtId, rank })
       candidates.set(key, list)

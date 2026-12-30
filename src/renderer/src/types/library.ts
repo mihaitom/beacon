@@ -12,6 +12,9 @@ export interface Song {
   discNumber: number | null
   year: number | null
   genre: string | null
+  /** Every genre, where `genre` above is only the first. Read both through
+   * genresOf() (services/library/songGenres.ts). */
+  genres?: string[]
   coverArtId: string | null
   starred: boolean
   /** User's own 1–5 star rating, 0 when unrated — distinct from `starred`

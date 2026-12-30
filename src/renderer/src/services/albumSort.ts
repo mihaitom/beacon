@@ -17,6 +17,7 @@ import {
   type FilterFieldDef,
   type Ranges,
 } from '@/services/library/libraryFilter'
+import { genresOf } from '@/services/library/songGenres'
 import type { Album } from '@/types/library'
 
 export type AlbumSortKey =
@@ -199,7 +200,12 @@ export function sectionsFor(sortedAlbums: Album[], sort: AlbumSort): string[] {
 }
 
 export const ALBUM_FILTER_FIELDS: FilterFieldDef<Album>[] = [
-  { field: 'genre', labelKey: 'library.genre', optionOf: (album) => album.genre || UNKNOWN_OPTION },
+  {
+    field: 'genre',
+    labelKey: 'library.genre',
+    optionOf: (album) => album.genre || UNKNOWN_OPTION,
+    genresOf,
+  },
   { field: 'year', labelKey: 'library.year', optionOf: (album) => decadeOption(album.year) },
   {
     field: 'releaseType',
