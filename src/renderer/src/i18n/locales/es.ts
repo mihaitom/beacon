@@ -3892,6 +3892,9 @@ export default {
         heard: 'Suena como «{song}»',
         compare: 'Comparar',
         see: 'Ver la canción | Ver {n} canciones',
+        versions: 'Otra versión | {n} otras versiones',
+        versionsAbout:
+          'Estas canciones tienen las mismas etiquetas que otro archivo, pero suenan distinto. No se conoce ninguna versión más adecuada, así que sus etiquetas y archivos se quedan como están.',
       },
       tags: {
         name: 'Completar etiquetas',

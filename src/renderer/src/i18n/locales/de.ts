@@ -3900,6 +3900,9 @@ export default {
         heard: 'Klingt wie „{song}“',
         compare: 'Vergleichen',
         see: 'Song ansehen | {n} Songs ansehen',
+        versions: 'Eine andere Fassung | {n} andere Fassungen',
+        versionsAbout:
+          'Diese Songs haben dieselben Tags wie eine andere Datei, klingen aber anders. Zu ihnen ist keine passendere Fassung bekannt, deshalb bleiben Tags und Dateien, wie sie sind.',
       },
       tags: {
         name: 'Tags ergänzen',

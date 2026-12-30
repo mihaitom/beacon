@@ -504,26 +504,28 @@ func (s *Store) ArtistsNamed(ctx context.Context, words []string, limit int, dou
 
 // TidySoundCount counts songs by whether they sound like what their tags say,
 // and unheard those without a verdict on what they are now. Songs AcoustID does
-// not know, or is not sure of, are in none of them. Fresh are of open and
+// not know, or is not sure of, are in none of them. Versions are those left out
+// as nothing better is known for them (otherVersion). Fresh are of open and
 // unheard ones, on the albums answered.
-func (s *Store) TidySoundCount(ctx context.Context, since int64) (n TidyCount, unheard int, albums []string, err error) {
+func (s *Store) TidySoundCount(ctx context.Context, since int64) (n TidyCount, unheard, versions int, albums []string, err error) {
 	const toHear = `c.song_id IS NULL OR c.again OR NOT ` + judged
 	if _, err = s.db.ExecContext(ctx, `INSERT INTO tidy_item (step, item_id)
 		SELECT 'sound', s.id FROM sound_check c JOIN song s ON s.id = c.song_id
-		WHERE s.missing = 0 AND `+soundsOther+` ON CONFLICT DO NOTHING`); err != nil {
+		WHERE s.missing = 0 AND `+needsSomebody+` ON CONFLICT DO NOTHING`); err != nil {
 		return
 	}
 	err = s.db.QueryRowContext(ctx, `SELECT
 		count(*) FILTER (WHERE t.item_id IS NOT NULL AND NOT `+saidRight+` AND NOT `+soundsOther+` AND `+judged+`),
-		count(*) FILTER (WHERE t.item_id IS NULL AND c.verdict = 'same' AND `+judged+` AND NOT `+saidRight+`),
-		count(*) FILTER (WHERE `+soundsOther+`),
+		count(*) FILTER (WHERE t.item_id IS NULL AND c.verdict = 'same' AND `+judged+` AND NOT `+saidRight+` AND NOT `+otherVersion+`),
+		count(*) FILTER (WHERE `+needsSomebody+`),
 		count(*) FILTER (WHERE `+saidRight+`),
-		count(*) FILTER (WHERE `+toHear+`)
+		count(*) FILTER (WHERE `+toHear+`),
+		count(*) FILTER (WHERE `+otherVersion+`)
 		FROM song s LEFT JOIN sound_check c ON c.song_id = s.id
 			LEFT JOIN tidy_item t ON t.step = 'sound' AND t.item_id = s.id
-		WHERE s.missing = 0`).Scan(&n.Right, &n.Fine, &n.Open, &n.Left, &unheard)
+		WHERE s.missing = 0`).Scan(&n.Right, &n.Fine, &n.Open, &n.Left, &unheard, &versions)
 	if err == nil {
-		n.Fresh, albums, err = s.freshSongs(ctx, since, toHear+` OR `+soundsOther)
+		n.Fresh, albums, err = s.freshSongs(ctx, since, toHear+` OR `+needsSomebody)
 	}
 	return
 }
@@ -562,6 +564,8 @@ func (s *Store) TidyDuplicatesCount(ctx context.Context, since int64) (n TidyCou
 // TogetherAgain take it back with.
 type LeftItem struct {
 	ID, Name, Artist, CoverArt string
+	// AlbumID is that of a song.
+	AlbumID string
 }
 
 // LeftAlbums are the albums left as they are.
@@ -570,7 +574,7 @@ func (s *Store) LeftAlbums(ctx context.Context) ([]LeftItem, error) {
 	out := []LeftItem{}
 	for _, a := range all {
 		if a.Left {
-			out = append(out, LeftItem{a.ID, a.Name, a.Artist, a.CoverArt})
+			out = append(out, LeftItem{ID: a.ID, Name: a.Name, Artist: a.Artist, CoverArt: a.CoverArt})
 		}
 	}
 	return out, err
@@ -603,7 +607,7 @@ func (s *Store) leftSongs(ctx context.Context, which string, args ...any) ([]Lef
 		if err := rows.Scan(&item.ID, &item.Name, &item.Artist, &album, &version); err != nil {
 			return nil, err
 		}
-		item.CoverArt = albumCoverID(album, version)
+		item.CoverArt, item.AlbumID = albumCoverID(album, version), album
 		out = append(out, item)
 	}
 	return out, rows.Err()
@@ -612,6 +616,12 @@ func (s *Store) leftSongs(ctx context.Context, which string, args ...any) ([]Lef
 // LeftSounds are the songs whose tags somebody said are right.
 func (s *Store) LeftSounds(ctx context.Context) ([]LeftItem, error) {
 	return s.leftSongs(ctx, saidRight)
+}
+
+// OtherVersions are the songs with another file's tags that nothing better is
+// known for.
+func (s *Store) OtherVersions(ctx context.Context) ([]LeftItem, error) {
+	return s.leftSongs(ctx, otherVersion)
 }
 
 // LeftDuplicates are the songs kept apart, one for all that are apart from

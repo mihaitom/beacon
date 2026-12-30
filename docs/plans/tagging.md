@@ -699,9 +699,28 @@ be renamed, as another one had their place, and that were no duplicates either.
 - Sorting an artist's songs leaves all of them where they are until it is decided,
   doubtful ones too, and with them the right file: which one that is nobody knows,
   and the wrong one would take its place on the album.
+- Somebody is only asked where there is something to decide (2026-12-30): the
+  file is off its track's length, and a recording under its sound is as long as
+  it (1.5 s) on a release that is no sampler or DJ mix. Of 378 songs listed
+  before, that left 70: the others had nothing to be chosen but "leave as is".
+  They are counted and listed apart ("other versions"), and all that keeps them
+  from being taken for the recording they name still holds.
 - What cannot be read is tried again after an hour and holds up no other pair.
 - The other file never counts as "already there", as it would be suggested for
   the trash.
+
+Not built: suggesting another edition for several songs of an album together,
+as the 15 of an anniversary edition tagged as the original. Tried on 1,576 songs
+with sure tags, on half a second and without samplers:
+
+- From four songs of an album on, the release group was always the right one, the
+  edition mostly not. 1 % of the songs got a wrong recording, and none did where
+  the right one was taken out. Two or three are too few: of songs named as a
+  version up to 14 % were wrong.
+- A single song by its length and a version's name is not enough to choose
+  beforehand: remixes of one release are often equally long.
+- 5.1, surround, 360 Reality Audio, Atmos, a cappella, instrumental, karaoke and
+  demo versions are never to be chosen beforehand.
 
 ### All of them at once
 

@@ -37,6 +37,11 @@ _MAX_OPTIONS = 12
 # Of the recordings filed under a sound, those of one song that make the rest
 # not worth showing.
 _ALONE_SHARE = 0.9
+# Seconds a file may be off the version it is to be taken for.
+_SAME_VERSION = 1.5
+# Releases that cut a song their own way: a version only on these is no better
+# name for a file.
+_CUTS_SONGS = {"Compilation", "DJ-mix"}
 # Seconds between two cuts of a song, less than between two editions.
 _SAME_CUT = 3
 _LIMIT = {"limit": "100"}
@@ -337,6 +342,37 @@ async def lengths(songs: Mapping[str, tuple[str, str]]) -> dict[str, float]:
             if length := its.get(track) or known.get("length"):
                 out[id] = length / 1000
     return out
+
+
+async def versions(songs: Mapping[str, tuple[File, Sound]]) -> list[str]:
+    """Which files are likely another version of the song than their tags name:
+    one filed under their sound, as long as they are, and on a release of its
+    own."""
+    others = {id: _without_tagged(file, sound).songs for id, (file, sound) in songs.items()}
+    ids = {id: [r for s in heard if (r := mb_ask.mbid(s["id"]))] for id, heard in others.items()}
+    found = await _recordings(mb_release.once([r for some in ids.values() for r in some]))
+    return [
+        id
+        for id, (file, _) in songs.items()
+        if any(_is_version(file, found[r]) for r in ids[id] if r in found)
+    ]
+
+
+def _is_version(file: File, recording: dict) -> bool:
+    by = mb_release.printed(mb_release.credit_of(recording))
+    if not song_names.is_by(file.artist, by):
+        return False
+    for release, track in _tracks(recording):
+        option = _option(recording, release, track)
+        if (
+            option["length"]
+            and abs(option["length"] - file.duration) <= _SAME_VERSION
+            and not option["various"]
+            and _CUTS_SONGS.isdisjoint(option["types"])
+            and song_names.same_song(file.title, option["title"])
+        ):
+            return True
+    return False
 
 
 def _without_tagged(file: File, sound: Sound) -> Sound:

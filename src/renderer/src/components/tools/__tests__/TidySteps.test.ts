@@ -24,6 +24,7 @@ import {
   getTidySteps,
   leaveTidy,
   listTidyLeft,
+  listTidyVersions,
   setTidyThrough,
   skipTidyStep,
   type TidySteps as Steps,
@@ -44,6 +45,7 @@ vi.mock('@/services/connect/tidySteps', async (importActual) => ({
   getTidySteps: vi.fn(),
   leaveTidy: vi.fn(),
   listTidyLeft: vi.fn(),
+  listTidyVersions: vi.fn(),
   setTidyThrough: vi.fn(),
   skipTidyStep: vi.fn(),
 }))
@@ -315,6 +317,20 @@ it('plays what is named from its cover, and what was left as it is', async () =>
   await show(tidySteps({ tags: { open: 1, finds: [album] } }))
   await hear('Album')
   expect(albumSongs).toHaveBeenLastCalledWith(['al'])
+})
+
+it('shows the songs it does not ask about, with a way to their tags', async () => {
+  await show(tidySteps({ sound: { open: 1, versions: 2, finds: [] } }))
+  const words = t('tools.steps.sound.versions', { n: '2' }, 2)
+  const item = { id: 'v', name: 'Mix', artist: 'Band', coverArt: '', albumId: 'al' }
+  vi.mocked(listTidyVersions).mockResolvedValue([item])
+  expect(wrapper.text()).not.toContain(t('tools.steps.sound.versionsAbout'))
+  await click(words)
+  expect(wrapper.text()).toContain(t('tools.steps.sound.versionsAbout'))
+  expect(wrapper.text()).toContain('Mix')
+  expect(button(s('tags.byHand'))!.attributes('href')).toBe('/albums/al')
+  await click(words)
+  expect(wrapper.text()).not.toContain('Mix')
 })
 
 it('leads to all artists there is something to sort for, and to an open result', async () => {

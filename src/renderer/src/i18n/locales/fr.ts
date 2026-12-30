@@ -3909,6 +3909,9 @@ export default {
         heard: 'Ressemble à « {song} »',
         compare: 'Comparer',
         see: 'Voir le morceau | Voir {n} morceaux',
+        versions: 'Une autre version | {n} autres versions',
+        versionsAbout:
+          'Ces morceaux ont les mêmes tags qu’un autre fichier, mais un son différent. Aucune version plus adaptée n’est connue : leurs tags et leurs fichiers restent donc tels quels.',
       },
       tags: {
         name: 'Compléter les tags',

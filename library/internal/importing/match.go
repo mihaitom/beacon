@@ -207,11 +207,25 @@ type TaggedTrack struct {
 	Track     string `json:"track"`
 }
 
+// RivalSong is a song with the tags of another file too, and what it was heard
+// as.
+type RivalSong struct {
+	ID        string  `json:"id"`
+	Title     string  `json:"title"`
+	Artist    string  `json:"artist"`
+	Recording string  `json:"recording"`
+	Duration  float64 `json:"duration"`
+	Sound     Sound   `json:"sound"`
+}
+
 // Lengths tells how long the tracks are, in seconds, by the songs' ids:
 // without those MusicBrainz has no length of. It takes MaxSounds songs at
 // once.
 type Lengths interface {
 	Lengths(ctx context.Context, songs []TaggedTrack) (map[string]float64, error)
+	// Versions answers which of the songs are likely another version than
+	// their tags name, one on a release of its own. As many at once.
+	Versions(ctx context.Context, songs []RivalSong) ([]string, error)
 }
 
 // Matcher asks MusicBrainz and the cover archives.
@@ -595,7 +609,9 @@ const (
 	ListenPath  = "/library-import/listen"
 	JudgePath   = "/library-import/judge"
 	LengthsPath = "/library-import/lengths"
-	CoverPath   = "/library-import/cover"
+	// VersionsPath names songs likely to be another version.
+	VersionsPath = "/library-import/versions"
+	CoverPath    = "/library-import/cover"
 	// HasCoverPath only says whether there is one.
 	HasCoverPath = "/library-import/has-cover"
 )
@@ -663,6 +679,14 @@ func (c *Connect) Lengths(ctx context.Context, songs []TaggedTrack) (map[string]
 	}
 	err := c.Ask(ctx, LengthsPath, map[string]any{"songs": songs}, &answer)
 	return answer.Lengths, err
+}
+
+func (c *Connect) Versions(ctx context.Context, songs []RivalSong) ([]string, error) {
+	var answer struct {
+		Songs []string `json:"songs"`
+	}
+	err := c.Ask(ctx, VersionsPath, map[string]any{"songs": songs}, &answer)
+	return answer.Songs, err
 }
 
 func (c *Connect) Cover(ctx context.Context, id, releaseGroup, artist, album string) ([]byte, error) {

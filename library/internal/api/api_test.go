@@ -382,6 +382,7 @@ func TestEveryRouteSaysWhoMayCallIt(t *testing.T) {
 		"POST /tagging/steps/leave":      {adminOnly, fixed("/tagging/steps/leave", `{"step": "sound", "id": "none", "leave": true}`)},
 		"GET /tagging/steps/artists":     {adminOnly, fixed("/tagging/steps/artists", "")},
 		"GET /tagging/steps/{step}/left": {adminOnly, fixed("/tagging/steps/tags/left", "")},
+		"GET /tagging/steps/versions":    {adminOnly, fixed("/tagging/steps/versions", "")},
 		"GET /tagging/changes":           {adminOnly, fixed("/tagging/changes", "")},
 		"GET /tagging/changes/{id}": {adminOnly, func(e *env) (string, string) {
 			return "/tagging/changes/" + e.savedTags("seen "+store.NewID()), ""

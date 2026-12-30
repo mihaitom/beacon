@@ -4,6 +4,7 @@
   POST /library-import/listen   what AcoustID knows songs of the library as
   POST /library-import/judge    whether songs heard before are what their tags say
   POST /library-import/lengths  how long the tracks are that songs' tags name
+  POST /library-import/versions  which songs are likely another version than tagged
   POST /library-import/cover    a release's cover, as the picture itself
   POST /library-import/has-cover  whether there is one where the release has none
 
@@ -91,6 +92,14 @@ class TaggedTrack(BaseModel):
     id: SongId
     recording: Text = ""
     track: Text = ""
+
+
+class RivalSong(KnownSong):
+    duration: float = Field(default=0, ge=0, allow_inf_nan=False)
+
+
+class VersionsRequest(BaseModel):
+    songs: list[RivalSong] = Field(min_length=1, max_length=_MAX_SOUNDS)
 
 
 class LengthsRequest(BaseModel):
@@ -195,6 +204,27 @@ async def lengths(req: LengthsRequest, x_library_token: str | None = Header(defa
     }
     try:
         return {"lengths": await song_match.lengths(asked)}
+    except mb_ask.Unavailable as e:
+        raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
+
+
+@router.post("/versions")
+async def versions(
+    req: VersionsRequest, x_library_token: str | None = Header(default=None)
+) -> dict:
+    check_library_token(x_library_token)
+    sounds = _sounds({song.id: song.sound for song in req.songs})
+    songs = {
+        s.id: (
+            song_sound.File(
+                s.id, s.title, s.artist, duration=s.duration, mb_recording=mb_ask.mbid(s.recording)
+            ),
+            sounds[s.id],
+        )
+        for s in req.songs
+    }
+    try:
+        return {"songs": await song_match.versions(songs)}
     except mb_ask.Unavailable as e:
         raise HTTPException(status_code=503, detail="musicbrainz_unreachable") from e
 

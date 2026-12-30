@@ -45,8 +45,10 @@ type TidyStep struct {
 // TidySongs is the step for songs that sound like another one.
 type TidySongs struct {
 	TidyStep
-	Unheard int         `json:"unheard"`
-	Finds   []OtherSong `json:"finds"`
+	Unheard int `json:"unheard"`
+	// Versions have the tags of another file too, with nothing better known.
+	Versions int         `json:"versions"`
+	Finds    []OtherSong `json:"finds"`
 }
 
 // TidyAlbums is the step for incomplete tags.
@@ -154,7 +156,7 @@ func (s *Server) tidySteps(r *http.Request, _ *caller) (any, error) {
 	if err := s.store.SettleSounds(ctx); err != nil {
 		return nil, err
 	}
-	heard, unheard, onAlbums, err := s.store.TidySoundCount(ctx, through)
+	heard, unheard, versions, onAlbums, err := s.store.TidySoundCount(ctx, through)
 	pending[store.TidySound] = onAlbums
 	if err != nil {
 		return nil, err
@@ -163,7 +165,7 @@ func (s *Server) tidySteps(r *http.Request, _ *caller) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	sound := TidySongs{tidyStep(heard), unheard, []OtherSong{}}
+	sound := TidySongs{tidyStep(heard), unheard, versions, []OtherSong{}}
 	for _, song := range others {
 		sound.Finds = append(sound.Finds, OtherSong(song))
 	}
@@ -443,6 +445,22 @@ type TidyLeft struct {
 	Name     string `json:"name"`
 	Artist   string `json:"artist"`
 	CoverArt string `json:"coverArt"`
+	// AlbumID is that of a song.
+	AlbumID string `json:"albumId"`
+}
+
+// tidyVersions lists TidySongs.Versions.
+func (s *Server) tidyVersions(r *http.Request, _ *caller) (any, error) {
+	items, err := s.store.OtherVersions(r.Context())
+	return map[string]any{"songs": tidyLeftOf(items)}, err
+}
+
+func tidyLeftOf(items []store.LeftItem) []TidyLeft {
+	out := []TidyLeft{}
+	for _, item := range items {
+		out = append(out, TidyLeft(item))
+	}
+	return out
 }
 
 func (s *Server) tidyLeft(r *http.Request, _ *caller) (any, error) {
@@ -456,9 +474,5 @@ func (s *Server) tidyLeft(r *http.Request, _ *caller) (any, error) {
 		return nil, &Error{Status: http.StatusNotFound, Key: KeyNotFound}
 	}
 	items, err := list(r.Context())
-	left := []TidyLeft{}
-	for _, item := range items {
-		left = append(left, TidyLeft(item))
-	}
-	return map[string]any{"left": left}, err
+	return map[string]any{"left": tidyLeftOf(items)}, err
 }

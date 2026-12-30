@@ -1,6 +1,6 @@
 # Not released yet: what is still to be tried live
 
-**Status:** as of 2026-12-26. Only what has not been released yet: built and
+**Status:** as of 2026-12-30. Only what has not been released yet: built and
 covered by the test suites, not yet run on a real library or server. Remove a
 line once it was tried. What is out already is in daily use and does not belong
 here.
@@ -11,7 +11,6 @@ here.
 - **Importing** ([plan](../plans/tagging.md)): the pages against the real
   service with the library on an SMB share, and in the image with `PUID` set.
 - **The list of tasks** ([plan](../plans/task-list.md)): a measuring, an import
-  and a save at once, then a restart of the server in the middle.
-- **AcoustID** with a real account's key.
+  and a save at once.
 - **Tags & files in five steps** ([plan](../plans/tagging-steps.md)): somebody
   who does not know Beacon, watched while using it.

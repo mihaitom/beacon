@@ -54,6 +54,9 @@ const judged = `(c.title = s.title AND c.artist = s.artist AND c.artists = s.art
 // file, and nobody has said that they are right.
 const soundsOther = `((c.verdict = 'other' AND NOT c.accepted AND ` + judged + `) OR ` + hasRival + `)`
 
+// needsSomebody: of those, the ones there is something to decide about.
+const needsSomebody = `(` + soundsOther + ` AND NOT ` + otherVersion + `)`
+
 // SongsToHear are the songs without a verdict on what they are now, those of
 // a folder together.
 func (s *Store) SongsToHear(ctx context.Context) ([]SoundSong, error) {
@@ -253,7 +256,7 @@ func (s *Store) SetSoundCheckRunning(ctx context.Context, on bool) error {
 type SoundCounts struct {
 	Songs   int
 	Checked int
-	// Other are those not accepted.
+	// Other are those there is something to decide about.
 	Other      int
 	Unknown    int
 	Unreadable int
@@ -264,7 +267,7 @@ func (s *Store) SoundCounts(ctx context.Context) (SoundCounts, error) {
 	var n SoundCounts
 	err := s.db.QueryRowContext(ctx, `SELECT count(*),
 		count(*) FILTER (WHERE `+judged+` AND NOT c.again),
-		count(*) FILTER (WHERE `+soundsOther+`),
+		count(*) FILTER (WHERE `+needsSomebody+`),
 		count(*) FILTER (WHERE `+judged+` AND c.verdict = 'unknown'),
 		count(*) FILTER (WHERE `+judged+` AND c.verdict = 'unreadable')
 		FROM song s LEFT JOIN sound_check c ON c.song_id = s.id WHERE s.missing = 0`).
@@ -288,7 +291,7 @@ type OtherSong struct {
 	Rival       *SoundRival // nil for one that sounds like another song
 }
 
-// OtherSongs lists those not accepted, the songs of an album together, up to
+// OtherSongs lists those there is something to decide about, the songs of an album together, up to
 // limit.
 func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.album_id, s.album, s.path, s.duration,
@@ -297,7 +300,7 @@ func (s *Store) OtherSongs(ctx context.Context, limit int) ([]OtherSong, error) 
 			'sure', json(iif(c.rival_sure AND o.id = c.rival_owner, 'true', 'false')), 'alike', json(iif(r.likeness >= 0.2, 'true', 'false')))
 			`+rivalOf+` ORDER BY o.id = c.rival_owner DESC, r.likeness >= 0.2, o.path LIMIT 1) ELSE '' END
 		FROM sound_check c JOIN song s ON s.id = c.song_id LEFT JOIN album al ON al.id = s.album_id
-		WHERE s.missing = 0 AND `+soundsOther+`
+		WHERE s.missing = 0 AND `+needsSomebody+`
 		ORDER BY s.album_artist COLLATE NOCASE, s.album COLLATE NOCASE, s.album_id, s.disc, s.track, s.path LIMIT ?`, limit)
 	if err != nil {
 		return nil, err

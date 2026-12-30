@@ -121,7 +121,7 @@
     <p v-if="failure" class="text-body-small text-error" role="alert">{{ failure }}</p>
 
     <div
-      v-if="actions.length || skippable || view.skipped || numbers.left"
+      v-if="actions.length || skippable || view.skipped || numbers.left || versions"
       class="tidy-step__buttons"
     >
       <v-btn
@@ -164,6 +164,16 @@
       >
         {{ $t('tools.steps.left', { n: $n(numbers.left) }) }}
       </v-btn>
+      <v-btn
+        v-if="versions"
+        variant="text"
+        rounded="pill"
+        :aria-expanded="!!otherVersions"
+        :append-icon="otherVersions ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+        @click="toggleVersions"
+      >
+        {{ $t('tools.steps.sound.versions', { n: $n(versions) }, versions) }}
+      </v-btn>
     </div>
     <template v-if="left?.length">
       <p v-if="key === 'duplicates'" class="text-body-small text-medium-emphasis">
@@ -192,6 +202,33 @@
         </tidy-find>
       </div>
     </template>
+    <template v-if="otherVersions?.length">
+      <p class="text-body-small text-medium-emphasis">
+        {{ $t('tools.steps.sound.versionsAbout') }}
+      </p>
+      <div class="beacon-panel beacon-panel--flush tidy-step__left">
+        <tidy-find
+          v-for="item in otherVersions"
+          :key="item.id"
+          :name="item.name || $t('tagging.unnamed')"
+          :artist="item.artist"
+          :cover-art="item.coverArt"
+          :hears="item.id"
+          :load="hearLeft(item)"
+        >
+          <v-btn
+            v-if="item.albumId"
+            variant="tonal"
+            rounded="pill"
+            size="small"
+            :aria-label="`${$t('tools.steps.tags.byHand')}: ${item.name}`"
+            :to="{ name: 'tag-album', params: { id: item.albumId } }"
+          >
+            {{ $t('tools.steps.tags.byHand') }}
+          </v-btn>
+        </tidy-find>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -212,6 +249,7 @@ import {
   findTidyArtists,
   leaveTidy,
   listTidyLeft,
+  listTidyVersions,
   skipTidyStep,
   type TidyArtist,
   type TidyLeft,
@@ -289,6 +327,7 @@ export default {
       busy: '',
       failure: '',
       left: null as TidyLeft[] | null,
+      otherVersions: null as TidyLeft[] | null,
       groups: [] as DuplicateGroup[],
       /** Which reading of them is the last. */
       reading: 0,
@@ -305,6 +344,9 @@ export default {
     },
     numbers(): TidyNumbers {
       return this.steps[this.key]
+    },
+    versions(): number {
+      return this.key === 'sound' ? (this.steps.sound.versions ?? 0) : 0
     },
     bulk(): BulkRun | null {
       return useTagBulkStore().run as BulkRun | null
@@ -484,6 +526,9 @@ export default {
     'numbers.left'() {
       if (this.left) void this.readLeft()
     },
+    versions() {
+      if (this.otherVersions) void this.readVersions()
+    },
   },
   beforeUnmount() {
     clearTimeout(this.timer)
@@ -618,6 +663,17 @@ export default {
     async readLeft(): Promise<void> {
       try {
         this.left = await listTidyLeft(this.key)
+      } catch (error) {
+        this.failure = describeTagError(error, this.$t)
+      }
+    },
+    async toggleVersions(): Promise<void> {
+      if (this.otherVersions) this.otherVersions = null
+      else await this.readVersions()
+    },
+    async readVersions(): Promise<void> {
+      try {
+        this.otherVersions = await listTidyVersions()
       } catch (error) {
         this.failure = describeTagError(error, this.$t)
       }

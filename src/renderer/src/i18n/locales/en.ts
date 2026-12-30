@@ -3832,6 +3832,9 @@ export default {
         heard: 'Sounds like “{song}”',
         compare: 'Compare',
         see: 'Look at the song | Look at {n} songs',
+        versions: 'One other version | {n} other versions',
+        versionsAbout:
+          'These songs have the same tags as another file but sound different. No version that fits them better is known, so their tags and files stay as they are.',
       },
       tags: {
         name: 'Complete tags',

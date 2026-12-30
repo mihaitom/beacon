@@ -97,6 +97,29 @@ func rivals(t *testing.T, durations map[string]float64) *env {
 
 type lengthOf float64
 
+// Versions has another version for every one.
+func (l lengthOf) Versions(_ context.Context, songs []importing.RivalSong) ([]string, error) {
+	var out []string
+	for _, s := range songs {
+		out = append(out, s.ID)
+	}
+	return out, nil
+}
+
+// noVersion has one for those named alone.
+type noVersion struct {
+	lengthOf
+	but   []string
+	asked *[]importing.RivalSong
+}
+
+func (n noVersion) Versions(_ context.Context, songs []importing.RivalSong) ([]string, error) {
+	if n.asked != nil {
+		*n.asked = append(*n.asked, songs...)
+	}
+	return n.but, nil
+}
+
 func (l lengthOf) Lengths(_ context.Context, songs []importing.TaggedTrack) (map[string]float64, error) {
 	if l == 0 {
 		return nil, errors.New("MusicBrainz is away")
@@ -194,7 +217,7 @@ func TestAFileWithTheTagsOfAnotherOneIsListed(t *testing.T) {
 		}
 		return out
 	}
-	if n, _, _, err := e.store.TidySoundCount(t.Context(), 0); err != nil || n.Left != 1 || n.Open != 1 || n.Right+n.Fine != 0 {
+	if n, _, _, _, err := e.store.TidySoundCount(t.Context(), 0); err != nil || n.Left != 1 || n.Open != 1 || n.Right+n.Fine != 0 {
 		t.Errorf("counted %+v %v", n, err)
 	}
 	if got := left(); !slices.Equal(got, []string{"Mix"}) {
@@ -385,4 +408,99 @@ func TestRivalsAreLookedForAgainAfterAFailure(t *testing.T) {
 	if got := e.listed(); len(got) != 1 {
 		t.Errorf("in the end: %v", got)
 	}
+}
+
+func (e *env) sounds() (n store.TidyCount, versions int, listed []string) {
+	e.Helper()
+	n, _, versions, _, err := e.store.TidySoundCount(e.Context(), 0)
+	if err != nil {
+		e.Fatal(err)
+	}
+	songs, err := e.store.OtherVersions(e.Context())
+	if err != nil {
+		e.Fatal(err)
+	}
+	for _, s := range songs {
+		listed = append(listed, s.ID)
+	}
+	slices.Sort(listed)
+	return n, versions, listed
+}
+
+func TestNobodyIsAskedWhereNothingBetterIsKnown(t *testing.T) {
+	e := rivals(t, map[string]float64{"Real": 100, "Mix": 140, "Edit": 80})
+	var asked []importing.RivalSong
+	e.job.lengths = noVersion{lengthOf(100), []string{"Edit"}, &asked}
+	e.job.findRivals(t.Context())
+	if got := e.listed(); !slices.Equal(got, []string{"Edit for Real sure=true alike=false"}) {
+		t.Error(got)
+	}
+	if n, versions, listed := e.sounds(); n != (store.TidyCount{Open: 1, Fine: 1}) || versions != 1 || !slices.Equal(listed, []string{"Mix"}) {
+		t.Errorf("counted %+v, versions %d: %v", n, versions, listed)
+	}
+	if st, _ := e.job.Status(t.Context()); st.Other != 1 {
+		t.Errorf("%d counted", st.Other)
+	}
+	// The right one is not asked about, the others with all it takes.
+	if len(asked) != 2 {
+		t.Fatalf("asked about %+v", asked)
+	}
+	for _, s := range asked {
+		if s.ID == "Real" || s.Title != s.ID || s.Artist == "" || s.Recording != "rec" || s.Duration == 0 || !strings.Contains(string(s.Sound.Songs), "mix") {
+			t.Errorf("asked with %+v", s)
+		}
+	}
+	// It is still no file of what its tags name.
+	if sounds, err := e.store.SoundsAsTagged(t.Context(), []string{"Real", "Mix"}); err != nil || len(sounds) != 1 || sounds["Real"].ID == "" {
+		t.Errorf("as tagged: %v %v", sounds, err)
+	}
+	heard := []store.HeardAs{{ID: "Edit", AcoustID: "Edit", Recordings: []string{"rec"}, Duration: 140}}
+	if there, err := e.store.HeardThere(t.Context(), heard); err != nil || len(there) != 0 {
+		t.Errorf("there: %v %v", there, err)
+	}
+	// One is known by now.
+	e.job.settled, e.job.lengths = false, noVersion{lengthOf: 100, but: []string{"Mix"}}
+	e.job.findRivals(t.Context())
+	if got := e.listed(); !slices.Equal(got, []string{"Mix for Real sure=true alike=false"}) {
+		t.Error(got)
+	}
+	if _, _, listed := e.sounds(); !slices.Equal(listed, []string{"Edit"}) {
+		t.Errorf("no longer asked about: %v", listed)
+	}
+}
+
+func TestNobodyIsAskedAboutSongsAsLongAsTheirTrack(t *testing.T) {
+	e := rivals(t, map[string]float64{"One": 100, "Other": 102})
+	e.job.findRivals(t.Context())
+	if got := e.listed(); len(got) != 0 {
+		t.Error(got)
+	}
+	if n, versions, listed := e.sounds(); n != (store.TidyCount{}) || versions != 2 || len(listed) != 2 {
+		t.Errorf("counted %+v, versions %d: %v", n, versions, listed)
+	}
+	// One of them being right, whose the other's are is a question again.
+	if err := e.store.AcceptSound(t.Context(), []string{"One"}, true); err != nil {
+		t.Fatal(err)
+	}
+	e.job.findRivals(t.Context())
+	if got := e.listed(); !slices.Equal(got, []string{"Other for One sure=true alike=false"}) {
+		t.Error(got)
+	}
+}
+
+func TestAllAreAskedAboutUntilMusicBrainzAnswers(t *testing.T) {
+	e := rivals(t, map[string]float64{"Real": 100, "Mix": 140})
+	e.job.findRivals(t.Context())
+	e.job.settled, e.job.lengths = false, awayFor{100}
+	e.job.findRivals(t.Context())
+	if got := e.listed(); len(got) != 1 || e.job.settled {
+		t.Errorf("%v, settled %v", got, e.job.settled)
+	}
+}
+
+// awayFor knows the lengths only.
+type awayFor struct{ lengthOf }
+
+func (awayFor) Versions(context.Context, []importing.RivalSong) ([]string, error) {
+	return nil, errors.New("MusicBrainz is away")
 }

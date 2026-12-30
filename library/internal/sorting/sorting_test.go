@@ -1010,7 +1010,7 @@ func TestASongMovedIsNotAskedAboutAgainByItsSound(t *testing.T) {
 		t.Run(verdict, func(t *testing.T) {
 			e := hits(t)
 			count := func() store.TidyCount {
-				n, _, _, err := e.store.TidySoundCount(e.ctx, 0)
+				n, _, _, _, err := e.store.TidySoundCount(e.ctx, 0)
 				e.ok(err)
 				return n
 			}
@@ -1049,7 +1049,7 @@ func TestASongJudgedBeforeItsMoveIsNotedIsLeftToo(t *testing.T) {
 	e := hits(t)
 	e.heard("Crazy", "Patsy", store.SoundOther, false)
 	e.ok(e.store.KeepTagsHeard(e.ctx, []string{e.ids()["Crazy"]}))
-	n, _, _, err := e.store.TidySoundCount(e.ctx, 0)
+	n, _, _, _, err := e.store.TidySoundCount(e.ctx, 0)
 	e.ok(err)
 	if n.Open != 0 || n.Left != 1 {
 		t.Fatalf("%+v", n)

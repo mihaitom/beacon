@@ -476,3 +476,36 @@ async def test_the_length_of_what_the_tags_name(musicbrainz):
     musicbrainz[1]["recording"] = {"recordings": [known]}
     asked = {"on it": (uid(1), uid(101)), "elsewhere": (uid(1), ""), "gone": (uid(2), "")}
     assert await song_match.lengths(asked) == {"on it": 200, "elsewhere": 210}
+
+
+@pytest.mark.parametrize(
+    ("known", "better"),
+    [
+        (recording(2, on(2, seconds=241), title="Harbour (Ann remix)"), True),
+        (recording(2, on(2, seconds=241, kind="Single")), True),
+        (recording(2, on(2, seconds=242)), False),
+        (recording(2, on(2, seconds=240, more=["Compilation"])), False),
+        (recording(2, on(2, seconds=240, more=["DJ-mix"])), False),
+        (recording(2, on(2, seconds=240, more=["Compilation"]), on(3, seconds=240)), True),
+        (recording(2, on(2, seconds=240), artist="Somebody Else"), False),
+        (recording(2), False),
+    ],
+)
+async def test_a_version_is_worth_asking_about_if_the_file_may_be_it(musicbrainz, known, better):
+    for release in known["releases"]:
+        release["media"][0]["track"][0]["title"] = known["title"]
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1, seconds=240)), known]}
+    tagged = file("a", title="Harbour", artist="The Piers", seconds=240, mb_recording=uid(1))
+    heard = sound((1, "Harbour", "The Piers"), (2, known["title"], "The Piers"))
+    assert await song_match.versions({"a": (tagged, heard)}) == (["a"] if better else [])
+
+
+async def test_a_version_named_as_another_song_or_on_a_sampler_is_none(musicbrainz):
+    various = {"artist-credit": credit(("Various Artists", "", VARIOUS_ARTISTS))}
+    other = recording(3, on(3, seconds=240), title="Lighthouse")
+    other["releases"][0]["media"][0]["track"][0]["title"] = "Lighthouse"
+    found = [recording(2, on(2, seconds=240, **various)), other]
+    musicbrainz[1]["recording"] = {"recordings": found}
+    tagged = file("a", title="Harbour", artist="The Piers", seconds=240, mb_recording=uid(1))
+    heard = sound((2, "Harbour", "The Piers"), (3, "Lighthouse", "The Piers"))
+    assert await song_match.versions({"a": (tagged, heard)}) == []

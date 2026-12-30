@@ -44,7 +44,9 @@ export interface TidySteps {
   fresh: number
   freshTagged: number
   skipped: TidyStepKey[]
-  sound: TidyNumbers & { unheard: number; finds: OtherSong[] }
+  /** `versions` have the tags of another file too, with nothing better known
+   * for them; a library from before they were told apart has none. */
+  sound: TidyNumbers & { unheard: number; versions?: number; finds: OtherSong[] }
   tags: TidyNumbers & { finds: AlbumGap[] }
   artists: TidyNumbers & { finds: TidyArtist[] }
   duplicates: TidyNumbers & { searched: boolean }
@@ -67,6 +69,8 @@ export interface TidyLeft {
   name: string
   artist: string
   coverArt: string
+  /** That of a song. */
+  albumId?: string
 }
 
 const PATH = '/own-library/tagging/steps'
@@ -98,6 +102,11 @@ export function leaveTidy(step: TidyStepKey, id: string, leave: boolean): Promis
 
 export async function listTidyLeft(step: TidyStepKey): Promise<TidyLeft[]> {
   return (await fetchConnect<{ left: TidyLeft[] }>(`${PATH}/${step}/left`)).left
+}
+
+/** The songs in `sound.versions`. */
+export async function listTidyVersions(): Promise<TidyLeft[]> {
+  return (await fetchConnect<{ songs: TidyLeft[] }>(`${PATH}/versions`)).songs
 }
 
 /** Any artist by name, the most scattered first. */

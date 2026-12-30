@@ -50,7 +50,9 @@ def sent(files):
     ]
 
 
-@pytest.mark.parametrize("path", ["match", "listen", "judge", "lengths", "cover", "has-cover"])
+@pytest.mark.parametrize(
+    "path", ["match", "listen", "judge", "lengths", "versions", "cover", "has-cover"]
+)
 def test_only_for_the_library(client, library, path):
     body = {"files": [{"id": "s1"}], "songs": [{"id": "s1"}], "release": RELEASE}
     assert client.post(f"/library-import/{path}", json=body).status_code == 401
@@ -809,4 +811,25 @@ def test_the_library_learns_how_long_a_track_is(client, library, monkeypatch):
 
     monkeypatch.setattr(song_match, "lengths", away)
     answer = client.post("/library-import/lengths", json={"songs": songs}, headers=HEADERS)
+    assert answer.status_code == 503
+
+
+def test_the_library_learns_which_songs_may_be_another_version(client, library, monkeypatch):
+    async def versions(songs):
+        tagged, sound = songs["s1"]
+        assert (tagged.title, tagged.artist, tagged.duration) == ("Song", "Band", 240)
+        assert (tagged.mb_recording, [s["id"] for s in sound.songs]) == (RELEASE, [BARE])
+        return ["s1"]
+
+    monkeypatch.setattr(song_match, "versions", versions)
+    tags = {"id": "s1", "title": "Song", "artist": "Band", "recording": RELEASE, "duration": 240}
+    songs = [tags | {"sound": {"id": BARE, "sure": True, "songs": [{"id": BARE, "title": "x"}]}}]
+    answer = client.post("/library-import/versions", json={"songs": songs}, headers=HEADERS)
+    assert answer.json() == {"songs": ["s1"]}
+
+    async def away(songs):
+        raise mb_ask.Unavailable("away")
+
+    monkeypatch.setattr(song_match, "versions", away)
+    answer = client.post("/library-import/versions", json={"songs": songs}, headers=HEADERS)
     assert answer.status_code == 503

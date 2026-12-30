@@ -168,6 +168,9 @@ func (j *Job) settleRivals(ctx context.Context) error {
 	for _, group := range groups {
 		found = append(found, whoseTags(group, lengths)...)
 	}
+	if err := j.askWhereBetter(ctx, groups, found); err != nil {
+		return err
+	}
 	if err := j.store.SaveRivals(ctx, found); err != nil {
 		return err
 	}
@@ -175,9 +178,55 @@ func (j *Job) settleRivals(ctx context.Context) error {
 	return nil
 }
 
+// askWhereBetter leaves those to somebody that may be another version than
+// their tags name. For the rest there would be nothing to choose: the title is
+// right, and which version it is nobody knows.
+func (j *Job) askWhereBetter(ctx context.Context, groups [][]store.Rival, found []store.RivalFound) error {
+	if j.lengths == nil {
+		return nil
+	}
+	songs := map[string]store.Rival{}
+	for _, group := range groups {
+		for _, song := range group {
+			songs[song.ID] = song
+		}
+	}
+	var ids []string
+	for i := range found {
+		if found[i].Asks {
+			ids = append(ids, found[i].ID)
+		}
+	}
+	better := map[string]bool{}
+	for some := range slices.Chunk(ids, importing.MaxSounds) {
+		sounds, err := j.store.Sounds(ctx, some)
+		if err != nil {
+			return err
+		}
+		var asked []importing.RivalSong
+		for _, id := range some {
+			song, sound := songs[id], sounds[id]
+			asked = append(asked, importing.RivalSong{ID: id, Title: song.Title, Artist: song.Artist, Recording: song.Recording,
+				Duration: song.Duration, Sound: importing.Sound{ID: sound.ID, Sure: sound.Sure, Songs: sound.Songs}})
+		}
+		told, err := j.lengths.Versions(ctx, asked)
+		if err != nil {
+			return err
+		}
+		for _, id := range told {
+			better[id] = true
+		}
+	}
+	for i := range found {
+		found[i].Asks = better[found[i].ID]
+	}
+	return nil
+}
+
 // whoseTags answers which songs of a recording have the tags of another one.
 // It is the file as long as its track that has its own, or the one somebody
-// said so of. Where neither tells, all of them are listed as doubtful.
+// said so of. Where neither tells, all of them are listed as doubtful, but
+// nobody is asked about one as long as its track.
 func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFound {
 	off := func(song store.Rival) float64 {
 		if length := lengths[song.ID]; length > 0 && song.Duration > 0 {
@@ -211,7 +260,7 @@ func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFou
 		if right[song.ID] {
 			continue
 		}
-		found := store.RivalFound{ID: song.ID, Recording: song.Recording}
+		found := store.RivalFound{ID: song.ID, Recording: song.Recording, Asks: off(song) > fits}
 		owners := slices.DeleteFunc(slices.Clone(song.Pairs), func(p store.RivalPair) bool { return !right[p.Other] })
 		if len(owners) > 0 {
 			// Several only where somebody said so of them.
@@ -225,6 +274,7 @@ func whoseTags(group []store.Rival, lengths map[string]float64) []store.RivalFou
 				return cmp.Or(cmp.Compare(off(byID[a.Other]), off(byID[b.Other])), cmp.Compare(a.Other, b.Other))
 			})
 			found.Owner, found.Sure = owner.Other, owner.Differ()
+			found.Asks = true
 		}
 		out = append(out, found)
 	}
