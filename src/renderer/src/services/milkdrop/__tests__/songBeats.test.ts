@@ -220,6 +220,48 @@ describe('the Fractal Zoom on the analysed beat', () => {
   })
 })
 
+describe('the Fractal Zoom where the drums break in', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    showBeat(null)
+  })
+
+  /** How far it zooms in over a hush's seconds. */
+  function hush(step: () => Vars, from: number, until: number): number {
+    const before = step().D!
+    let a = step()
+    for (let left = from; left > until; left -= 1 / 60) {
+      showBeat({ index: 1, strength: 0, hush: { since: 20 - left, left } })
+      a = step()
+    }
+    return a.D! - before
+  }
+
+  it('drains and slows, draws back, and shoots into the deep with the first hit', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const step = run(fractalZoom.preset)
+    step().D = 9
+    hush(step, 12, 6)
+    expect(step().q10).toBeLessThan(-0.5)
+    const crawl = hush(step, 6, 4)
+    expect(crawl).toBeGreaterThan(0)
+    expect(hush(step, 4, 0)).toBeLessThan(-0.4)
+    const from = step().D!
+    showBeat({ index: 1, strength: 0, entry: 1 })
+    expect(step().q10).toBeGreaterThan(0.8)
+    for (let i = 0; i < 119; i++) step()
+    expect(step().D! - from).toBeGreaterThan(crawl + 1.5)
+  })
+
+  it('does not draw back to before the fractal began', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const step = run(fractalZoom.preset)
+    step().D = 0.6
+    hush(step, 4, 0)
+    expect(step().D).toBeGreaterThan(0.4)
+  })
+})
+
 describe('Cover Stage where the drums break in', () => {
   afterEach(() => showBeat(null))
 
