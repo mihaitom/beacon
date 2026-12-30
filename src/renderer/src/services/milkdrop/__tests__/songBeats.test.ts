@@ -65,6 +65,24 @@ describe('SongBeats', () => {
     expect(counted).toEqual([undefined, 1, 2, 3, 4, undefined])
   })
 
+  it('says how far into the hush before them it is', async () => {
+    const song = { ...analysis([1, 2, 30, 31], null), drum_entries: [[30, 30.4, 30.8, 31.2]] }
+    const hushAt = async (reply: SongAnalysisReply, position: number) => {
+      getSongAnalysis.mockResolvedValue(reply)
+      const beats = new SongBeats()
+      beats.follow('a')
+      await settle()
+      return beats.at(0, position, false)!.hush
+    }
+    const known = { ...song, drum_hushes: [10] }
+    expect(await hushAt(known, 9)).toBeUndefined()
+    expect(await hushAt(known, 26)).toEqual({ since: 16, left: 4 })
+    expect(await hushAt(known, 30.1)).toBeUndefined()
+    // From a connect that does not say when it began.
+    expect(await hushAt(song, 17)).toBeUndefined()
+    expect(await hushAt(song, 26)).toEqual({ since: 8, left: 4 })
+  })
+
   it('lists each beat between two positions once, past the last one analysed too', async () => {
     getSongAnalysis.mockResolvedValue(analysis([1, 1.5, 2.1], null))
     const beats = new SongBeats()
@@ -219,6 +237,54 @@ describe('Ink & Paper where nobody sings', () => {
     }
     expect(sheets.size).toBeGreaterThan(2)
     expect(papers).toEqual(new Set([0, 1]))
+  })
+})
+
+describe('Ink & Paper in a breakdown', () => {
+  afterEach(() => showBeat(null))
+  const wait = (step: () => Vars, frames: number) => {
+    let a = step()
+    for (let i = 1; i < frames; i++) a = step()
+    return a
+  }
+  const painted = () => {
+    const step = run(inkAndPaper.preset)
+    for (const index of [1, 2, 3]) {
+      showBeat({ index, strength: 1 })
+      wait(step, 30)
+    }
+    return step
+  }
+
+  it('dries up, whatever soft beats there are, and starts anew with the drums', () => {
+    const step = painted()
+    expect(step()).toMatchObject({ q6: 3, q13: 0, q14: 1 })
+    for (let i = 0; i < 10; i++) {
+      showBeat({ index: 4 + i, strength: 0.6, hush: { since: i / 2, left: 20 - i / 2 } })
+      wait(step, 30)
+    }
+    expect(step()).toMatchObject({ q6: 3, q13: 1, q14: 0, q16: 0 })
+    showBeat({ index: 14, strength: 0, entry: 1 })
+    expect(step()).toMatchObject({ q6: 0, q13: 0, q14: 1 })
+  })
+
+  it('throws a splash on every beat of the last seconds, all gone with the first hit', () => {
+    const step = painted()
+    const splashes = [5, 4.5, 3.9, 3.4, 2.9].map((left, i) => {
+      showBeat({ index: 10 + i, strength: 0, hush: { since: 20 - left, left } })
+      return wait(step, 30).q16
+    })
+    expect(splashes).toEqual([0, 0, 1, 2, 3])
+    showBeat({ index: 14, strength: 0, entry: 1 })
+    expect(step()).toMatchObject({ q15: 0, q16: 0 })
+  })
+
+  it('dries up without an analysis too, and paints on with the next beat', () => {
+    const step = painted()
+    const { q8: sheet } = step()
+    expect(wait(step, 360).q14).toBe(0)
+    showBeat({ index: 4, strength: 1 })
+    expect(step()).toMatchObject({ q6: 1, q8: sheet! + 1, q14: 1 })
   })
 })
 

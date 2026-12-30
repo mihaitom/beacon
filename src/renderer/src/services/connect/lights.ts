@@ -153,6 +153,8 @@ export interface SongAnalysis {
   /** The hits the drums come in with after a long hush, an even number of
    * them each time. Missing from an older connect. */
   drum_entries?: number[][]
+  /** When the hush before each of them began; missing likewise. */
+  drum_hushes?: number[]
 }
 
 /** "pending" while connect is still decoding the song - ask again. */

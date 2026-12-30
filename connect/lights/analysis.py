@@ -124,6 +124,8 @@ class SongLights:
     # The hits the drums come in with after a long hush, seconds
     # (drum_entries).
     entries: tuple[tuple[float, ...], ...] = ()
+    # When the hush before each of them began.
+    hushes: tuple[float, ...] = ()
 
     def rest_at(self, t: float) -> tuple[float, float]:
         """(lull, swell) at `t`."""
@@ -257,20 +259,25 @@ def swell_curve(full: np.ndarray, lull: np.ndarray) -> np.ndarray:
     return swell
 
 
+def _strong_hits(punch: np.ndarray) -> list[tuple[float, float]]:
+    """When the drums hit hard and how hard, against the song's hardest."""
+    hardest = float(np.percentile(punch, 99.5)) if len(punch) else 0.0
+    if hardest <= 0:
+        return []
+    width = int(_HIT_WIDTH_SECONDS * _FPS)
+    return [
+        (i / _FPS + _ENVELOPE_OFFSET, punch[i] / hardest)
+        for i in np.flatnonzero(punch >= _ENTRY_STRONG * hardest)
+        if punch[i] == punch[max(0, i - width) : i + width + 1].max()
+    ]
+
+
 def drum_entries(punch: np.ndarray) -> tuple[tuple[float, ...], ...]:
     """Where the drums break into a song that had none for a while, as the
     times of their first hits. Those are often played as a fill, so they are
     taken as heard and not from the beat grid. Always an even number of them: what
     turns over on each is back as it was after the last."""
-    hardest = float(np.percentile(punch, 99.5)) if len(punch) else 0.0
-    if hardest <= 0:
-        return ()
-    width = int(_HIT_WIDTH_SECONDS * _FPS)
-    hits = [
-        (i / _FPS + _ENVELOPE_OFFSET, punch[i] / hardest)
-        for i in np.flatnonzero(punch >= _ENTRY_STRONG * hardest)
-        if punch[i] == punch[max(0, i - width) : i + width + 1].max()
-    ]
+    hits = _strong_hits(punch)
     entries = []
     before = 0.0
     for n, (start, strength) in enumerate(hits):
@@ -289,14 +296,23 @@ def drum_entries(punch: np.ndarray) -> tuple[tuple[float, ...], ...]:
     return tuple(entries)
 
 
+def hushes_before(entries: tuple[tuple[float, ...], ...], punch: np.ndarray) -> tuple[float, ...]:
+    """When the hush before each of `entries` began: at the last strong hit,
+    or with the song."""
+    hits = [t for t, _ in _strong_hits(punch)]
+    return tuple(max((float(t) for t in hits if t < entry[0]), default=0.0) for entry in entries)
+
+
 def analyse_samples_for_lights(samples: np.ndarray) -> SongLights:
     full, kick = onset_envelopes(samples)
     duration = len(samples) / ANALYSIS_RATE
     beats = hits = lull = swell = None
     entries: tuple[tuple[float, ...], ...] = ()
+    hushes: tuple[float, ...] = ()
     if len(full):
         punch = punch_envelope(samples, len(full))
         entries = drum_entries(punch)
+        hushes = hushes_before(entries, punch)
         beats = find_beats(samples, full, kick, punch)
         if beats:
             hits = beat_hits(punch, snap_envelope(samples, len(full)), beats)
@@ -310,6 +326,7 @@ def analyse_samples_for_lights(samples: np.ndarray) -> SongLights:
         lull=lull,
         swell=swell,
         entries=entries,
+        hushes=hushes,
     )
 
 

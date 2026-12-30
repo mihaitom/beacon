@@ -420,6 +420,16 @@ def test_the_drums_coming_in_after_a_hush_are_found_hit_by_hit():
     assert entry == pytest.approx((40.0, 40.45, 40.95, 41.3), abs=0.01)
 
 
+def test_the_hush_before_an_entry_begins_with_the_last_strong_hit():
+    fill = {40.0: 1.0, 40.45: 1.0, 40.95: 1.0, 41.3: 1.0}
+    # A soft one within it does not end it.
+    punch = _punch({20.0: 1.0, 30.0: 0.3, **fill})
+    hushes = analysis.hushes_before(analysis.drum_entries(punch), punch)
+    assert hushes == pytest.approx((20.0,), abs=0.01)
+    punch = _punch(fill)
+    assert analysis.hushes_before(analysis.drum_entries(punch), punch) == (0.0,)
+
+
 def test_a_beat_that_simply_goes_on_after_a_breakdown_counts():
     # Dave McCullen's Bitch at 2:27: its first kick is not one of the hardest.
     beat = {40.0: 0.69, 40.42: 1.0, 40.76: 0.8, 41.34: 0.8, 41.8: 1.0, 42.2: 0.7}

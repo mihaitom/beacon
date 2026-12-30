@@ -21,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - With Crossfade on, songs you change yourself can fade in or be mixed in on the beat too, also in the middle of a song. You choose which under Settings > Playback. A countdown on the artwork shows when the new song is due, and a click on it starts the song at once, on the phone and in the Remote Control too
 - The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
 - Milkdrop can show the lyrics inside the picture, in every visual; the lyrics button switches between off, in the picture and beside it
-- New Milkdrop preset Ink & Paper, with handwritten lyrics, now and then a key word in colour, brush strokes on the beat, and the artist's logo drawn by hand at the start and end of a song
+- New Milkdrop preset Ink & Paper, with handwritten lyrics, now and then a key word in colour, brush strokes on the beat, a page that empties in a breakdown and fills with paint before the drums return, and the artist's logo drawn by hand at the start and end of a song
 - Own library: smart playlists written in other apps or taken over from Navidrome can use 13 more fields, such as the release date
 - Tools > Duplicates also finds copies with other names and marks damaged WAV and AIFF files
 - Tools > Trash can also put back duplicates you sorted out

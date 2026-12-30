@@ -14,12 +14,16 @@ const ANALYSIS_POLL_MS = 1000
 const STEP_BACK_SECONDS = 0.25
 // How long the last hit of the drums coming in still counts as one.
 const ENTRY_RINGS_SECONDS = 0.3
+// What connect asks of a hush at least, for one too old to say when it began.
+const LEAST_HUSH_SECONDS = 12
 
 interface Followed {
   songId: string
   song: PreviewSong | null
   heardFrom: number
   entries: number[][]
+  /** When the hush before each entry began. */
+  hushes: number[]
 }
 
 export class SongBeats {
@@ -34,7 +38,7 @@ export class SongBeats {
     clearTimeout(this.timer)
     this.clock = playbackClock()
     this.position = -Infinity
-    this.followed = songId ? { songId, song: null, heardFrom: 1, entries: [] } : null
+    this.followed = songId ? { songId, song: null, heardFrom: 1, entries: [], hushes: [] } : null
     if (songId) void this.load(songId)
   }
 
@@ -56,13 +60,21 @@ export class SongBeats {
     const hit = followed.song.hit(beat[0])
     const heardBeat = { index: beat[0], strength: hit >= followed.heardFrom ? hit : 0 }
     const entry = this.entryHits(followed.entries)
-    return entry ? { ...heardBeat, entry } : heardBeat
+    if (entry) return { ...heardBeat, entry }
+    const hush = this.hush(followed)
+    return hush ? { ...heardBeat, hush } : heardBeat
   }
 
   private entryHits(entries: number[][]): number {
     const at = this.position
     const entry = entries.find((hits) => at >= hits[0]! && at < hits.at(-1)! + ENTRY_RINGS_SECONDS)
     return entry?.filter((hit) => hit <= at).length ?? 0
+  }
+
+  private hush({ entries, hushes }: Followed): BeatNow['hush'] {
+    const at = this.position
+    const i = entries.findIndex((hits, n) => at >= hushes[n]! && at < hits[0]!)
+    return i < 0 ? undefined : { since: at - hushes[i]!, left: entries[i]![0]! - at }
   }
 
   /** When the beats between two positions of the song fall. */
@@ -92,6 +104,8 @@ export class SongBeats {
       followed.song = reply.beats ? analysedSong(reply) : null
       followed.heardFrom = reply.heard_from
       followed.entries = reply.drum_entries ?? []
+      followed.hushes =
+        reply.drum_hushes ?? followed.entries.map((hits) => hits[0]! - LEAST_HUSH_SECONDS)
     } else if (reply?.status === 'pending') {
       this.timer = setTimeout(() => void this.load(songId), ANALYSIS_POLL_MS)
     }
