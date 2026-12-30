@@ -420,6 +420,11 @@ def test_the_drums_coming_in_after_a_hush_are_found_hit_by_hit():
     assert entry == pytest.approx((40.0, 40.45, 40.95, 41.3), abs=0.01)
 
 
+def test_a_breakdown_of_a_few_bars_is_hush_enough():
+    fill = {40.0: 1.0, 40.5: 1.0, 41.0: 1.0, 41.5: 1.0}
+    assert len(analysis.drum_entries(_punch({27.0: 1.0, **fill}))) == 1
+
+
 @pytest.mark.parametrize(
     "hits",
     [

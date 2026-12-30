@@ -89,8 +89,10 @@ _SWELL_DECAY_SECONDS = 0.5
 
 # The drums coming in: after this long without a strong one, at least
 # _ENTRY_HITS full hits within _ENTRY_SECONDS. Strengths are against the
-# song's hardest hits. Rare on purpose: 6 of 70 songs taken at random have one.
-_ENTRY_HUSH_SECONDS = 20.0
+# song's hardest hits. Rare on purpose, but 20 s missed most breakdowns: of 34
+# dance songs 5 had an entry at 20 s, 13 at 12 s and 15 at 10 s, of 34 taken at
+# random 4, 7 and 8.
+_ENTRY_HUSH_SECONDS = 12.0
 _ENTRY_SECONDS = 2.4
 _ENTRY_HITS = 4
 _ENTRY_FULL = 0.9
