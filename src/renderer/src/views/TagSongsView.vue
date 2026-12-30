@@ -825,6 +825,14 @@ export default {
       }
       if (this.unread.length && !this.left) await this.recognise()
     },
+    /** The next to look up. An album is not cut in two where it fits into one
+     * part: several of its songs tell together which edition they are from. */
+    nextUnread(): string[] {
+      const album = (at: number) => this.heard[this.unread[at] ?? '']?.albumId
+      let end = Math.min(AT_ONCE, this.unread.length)
+      if (album(end)) while (end && album(end - 1) === album(end)) end -= 1
+      return this.unread.slice(0, end || AT_ONCE)
+    },
     /** All of them part by part, each shown once it is known what it is.
      * After a failure it goes on where it was, and also when the page is
      * left: whoever comes back finds what was looked up meanwhile. */
@@ -834,7 +842,7 @@ export default {
           await this.openNext()
           continue
         }
-        const next = this.unread.slice(0, AT_ONCE)
+        const next = this.nextUnread()
         const rivals = Object.fromEntries(
           next.flatMap((id) => {
             const rival = this.heard[id]?.rival
@@ -858,7 +866,7 @@ export default {
           if (kept.named) this.named[id] = [kept.named]
         }
         this.files.push(...some.map(({ file }) => file))
-        this.unread = this.unread.slice(AT_ONCE)
+        this.unread = this.unread.slice(next.length)
       }
     },
     /** Without AcoustID each song can still be searched for by its name. */

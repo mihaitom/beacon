@@ -555,8 +555,12 @@ describe('TagSongsView', () => {
         .find((chip) => chip.text().includes(t(`tagging.single.groups.${key}`)))!
         .trigger('click')
     const rows = () => wrapper.findAllComponents(SongAssignRow).map((r) => r.props('file').id)
-    const openAll = async (ids: string[], kept: Record<string, unknown> = {}) => {
-      const songs = ids.map((id) => ({ id, choice: kept[id] }) as OtherSong)
+    const openAll = async (
+      ids: string[],
+      kept: Record<string, unknown> = {},
+      albumOf: (id: string) => string = () => '',
+    ) => {
+      const songs = ids.map((id) => ({ id, choice: kept[id], albumId: albumOf(id) }) as OtherSong)
       vi.mocked(listOtherSongs).mockResolvedValue(songs)
       vi.mocked(readTags).mockImplementation(async ({ songs }) => songs!.map((id) => fileOf(id)))
       vi.mocked(listenToSongs).mockImplementation(async (songs) =>
@@ -1028,6 +1032,23 @@ describe('TagSongsView', () => {
       const [files, , beside] = vi.mocked(findSongs).mock.lastCall!
       expect(files.map(({ id }) => id)).toEqual(ids.slice(50))
       expect(beside).toEqual(ids)
+    })
+
+    it('looks the songs of an album up together, unless there are too many', async () => {
+      vi.mocked(findSongs).mockResolvedValue({ songs: {} })
+      const parts = async (...albums: number[]) => {
+        vi.mocked(findSongs).mockClear()
+        forgetLookUps()
+        const ids = albums.flatMap((n, album) =>
+          Array.from({ length: n }, (_, i) => `${album}-${i}`),
+        )
+        await openAll(ids, {}, (id) => id.split('-')[0]!)
+        wrapper.unmount()
+        return vi.mocked(findSongs).mock.calls.map(([files]) => files.length)
+      }
+      expect(await parts(45, 10, 5)).toEqual([45, 15])
+      expect(await parts(50, 3)).toEqual([50, 3])
+      expect(await parts(60)).toEqual([50, 10])
     })
 
     describe('left while they are looked up', () => {

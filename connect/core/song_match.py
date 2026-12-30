@@ -8,7 +8,8 @@ chosen for it, as for any album (tag_match.compared).
 """
 
 import asyncio
-from collections import Counter
+import re
+from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace
 from typing import NamedTuple
@@ -42,6 +43,17 @@ _SAME_VERSION = 1.5
 # Releases that cut a song their own way: a version only on these is no better
 # name for a file.
 _CUTS_SONGS = {"Compilation", "DJ-mix"}
+# So many songs of an album that are exactly as long as those of another
+# edition are from it. With 1,576 well tagged songs the album was always right
+# from four on, and two or three were too few (docs/plans/tagging.md).
+_EDITION_FROM = 4
+_EXACTLY = 0.5
+# Versions as long as the song itself, or that hardly anybody has: never taken
+# unasked.
+_NEVER_UNASKED = re.compile(
+    r"\b(?:a ?cap+ella|instrumental|karaoke|demo|atmos|surround|quad|binaural|5[. ]1|360)\b",
+    re.IGNORECASE,
+)
 # Seconds between two cuts of a song, less than between two editions.
 _SAME_CUT = 3
 _LIMIT = {"limit": "100"}
@@ -354,25 +366,26 @@ async def versions(songs: Mapping[str, tuple[File, Sound]]) -> list[str]:
     return [
         id
         for id, (file, _) in songs.items()
-        if any(_is_version(file, found[r]) for r in ids[id] if r in found)
+        if any(_versions_of(file, found[r], _SAME_VERSION) for r in ids[id] if r in found)
     ]
 
 
-def _is_version(file: File, recording: dict) -> bool:
+def _versions_of(file: File, recording: dict, within: float) -> list[dict]:
+    """The tracks of a recording a file may be, by its song, its artist and its
+    length, on releases of the artist's own."""
     by = mb_release.printed(mb_release.credit_of(recording))
     if not song_names.is_by(file.artist, by):
-        return False
-    for release, track in _tracks(recording):
-        option = _option(recording, release, track)
-        if (
-            option["length"]
-            and abs(option["length"] - file.duration) <= _SAME_VERSION
-            and not option["various"]
-            and _CUTS_SONGS.isdisjoint(option["types"])
-            and song_names.same_song(file.title, option["title"])
-        ):
-            return True
-    return False
+        return []
+    options = [_option(recording, release, track) for release, track in _tracks(recording)]
+    return [
+        option
+        for option in options
+        if option["length"]
+        and _apart(option, file) <= within
+        and not option["various"]
+        and _CUTS_SONGS.isdisjoint(option["types"])
+        and song_names.same_song(file.title, option["title"])
+    ]
 
 
 def _without_tagged(file: File, sound: Sound) -> Sound:
@@ -407,14 +420,15 @@ async def heard(
     is on, whether there is no doubt which song it is (`one`), and whether the
     first album can be taken unseen too (`clear`). `rivals` are the files whose
     tags another one has too that sounds different, and whether they are surely
-    that one's: then it is none of what they name."""
+    that one's: then it is none of what they name. Several of an album may be
+    from another edition of it, which then comes first (_other_editions)."""
     rivals = rivals or {}
     sounds = sounds | {
         f.id: _without_tagged(f, sounds[f.id]) for f in files if rivals.get(f.id) and f.id in sounds
     }
     # A version not asked about may be as long as the file too.
     maybe = {
-        id: _songs_of(sound, None if rivals.get(id) else _MAX_HEARD) for id, sound in sounds.items()
+        id: _songs_of(sound, None if id in rivals else _MAX_HEARD) for id, sound in sounds.items()
     }
     wanted = mb_release.once([id for songs in maybe.values() for *_, ids in songs for id in ids])
     found = await _recordings(wanted)
@@ -425,6 +439,7 @@ async def heard(
     shared = _shared(known, {file.id: file.duration for file in files})
     there = await _editions_there(list(found.values()), library)
     elsewhere = await _elsewhere(files, sounds, library)
+    editions = await _other_editions(files, known, rivals, there, library)
     out = {}
     for file in files:
         songs, first, versions = [], False, []
@@ -444,13 +459,101 @@ async def heard(
                 one = (
                     first
                     and rivals[file.id]
+                    and not _NEVER_UNASKED.search(songs[0]["options"][0]["title"])
                     and _is_plain_version(file, songs[0]["options"][0], versions)
                 )
             clear = one and songs[0]["fits"]
+            if edition := editions.get(file.id):
+                songs, one, clear = _with_edition(songs, edition, file), True, True
             out[file.id] = {"clear": clear, "one": one, "songs": songs}
             if file.id in elsewhere:
                 out[file.id]["elsewhere"] = elsewhere[file.id]
     return out
+
+
+async def _other_editions(
+    files: list[File],
+    known: dict[str, list[dict]],
+    rivals: Mapping[str, bool],
+    there: Mapping[str, int],
+    library: Shelves | None,
+) -> dict[str, dict]:
+    """The track each file likely is of another edition of its album: one song
+    may be as long as another version by chance, several of them are not."""
+    albums = defaultdict(list)
+    for file in files:
+        if file.id in rivals and file.album:
+            album = song_names.title_key(file.album)[0]
+            albums[album, song_names.title_key(file.albumartist)[0]].append(file)
+    out = {}
+    for some in albums.values():
+        if len(some) < _EDITION_FROM:
+            continue
+        # By release, then by file: its track, the nearest one.
+        editions: dict[str, dict[str, dict]] = defaultdict(dict)
+        for file in some:
+            for option in _exact_tracks(file, known[file.id]):
+                nearest = editions[option["release"]].setdefault(file.id, option)
+                if _apart(option, file) < _apart(nearest, file):
+                    editions[option["release"]][file.id] = option
+        # Two files of one track are no two songs of it.
+        songs = {id: len({o["track"] for o in its.values()}) for id, its in editions.items()}
+        if max(songs.values(), default=0) < _EDITION_FROM:
+            continue
+        best = min(
+            songs,
+            key=lambda id: (
+                -songs[id],
+                id not in there,
+                next(iter(editions[id].values()))["date"] or "9",
+                id,
+            ),
+        )
+        taken = Counter(option["track"] for option in editions[best].values())
+        ids = [id for id, option in editions[best].items() if taken[option["track"]] == 1]
+        shown = await _with_shelves([editions[best][id] for id in ids], there, library)
+        for id, option in zip(ids, shown, strict=True):
+            if not (option.get("there") or {}).get("double"):
+                out[id] = option
+    return out
+
+
+def _apart(option: dict, file: File) -> float:
+    return abs(option["length"] - file.duration)
+
+
+def _exact_tracks(file: File, recordings: list[dict]) -> list[dict]:
+    tagged = mb_ask.mbid(file.mb_recording)
+    return [
+        option
+        for recording in recordings
+        if recording["id"] != tagged
+        and not _NEVER_UNASKED.search(recording.get("disambiguation") or "")
+        for option in _versions_of(file, recording, _EXACTLY)
+        if not _NEVER_UNASKED.search(option["title"])
+    ]
+
+
+def _with_edition(songs: list[dict], option: dict, file: File) -> list[dict]:
+    """The songs with this track as the first option of the first one."""
+    at = next(
+        (
+            n
+            for n, s in enumerate(songs)
+            if song_names.same_song(file.title, s["options"][0]["title"])
+        ),
+        0,
+    )
+    song = songs[at]
+    shown = {key: value for key, value in option.items() if key != "by"}
+    others = [
+        o
+        for o in song["options"]
+        if o["track"] != option["track"]
+        and (o["album"], _song_key(o)) != (option["album"], _song_key(option))
+    ]
+    first = song | {"fits": True, "options": [shown, *others][:_MAX_OPTIONS]}
+    return [first, *songs[:at], *songs[at + 1 :]]
 
 
 async def _elsewhere(

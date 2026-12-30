@@ -4,6 +4,7 @@ found by its sound or its name."""
 # ruff: noqa: F811 - the shared fixture is named as a parameter
 
 import os
+from dataclasses import replace
 
 import pytest
 
@@ -509,3 +510,93 @@ async def test_a_version_named_as_another_song_or_on_a_sampler_is_none(musicbrai
     tagged = file("a", title="Harbour", artist="The Piers", seconds=240, mb_recording=uid(1))
     heard = sound((2, "Harbour", "The Piers"), (3, "Lighthouse", "The Piers"))
     assert await song_match.versions({"a": (tagged, heard)}) == []
+
+
+def anniversary(count, seconds=lambda n: 200 + n, title="Song {n} (anniversary)", **edition):
+    """Files of an album whose tags other files have too, each as long as its
+    track of the anniversary edition: what musicbrainz, and heard(), take."""
+    found, files, sounds = [], [], {}
+    for n in range(1, count + 1):
+        name, other = f"Song {n}", title.format(n=n)
+        release = on(90, title="Album (anniversary)", seconds=200 + n, **edition)
+        release["media"][0]["track"] = [
+            {"id": uid(300 + n), "title": other, "length": (200 + n) * 1000}
+        ]
+        found += [recording(n, on(80), title=name), recording(20 + n, release, title=other)]
+        files.append(
+            file(
+                f"f{n}",
+                title=name,
+                artist="The Piers",
+                album="Album",
+                albumartist="The Piers",
+                seconds=seconds(n),
+                mb_recording=uid(n),
+            )
+        )
+        sounds[f"f{n}"] = sound((n, name, "The Piers"), (20 + n, other, "The Piers"))
+    return {"recordings": found}, files, sounds
+
+
+async def chosen(musicbrainz, album, library=None, sure=False):
+    """The files whose track of the anniversary edition is chosen unasked."""
+    musicbrainz[1]["recording"], files, sounds = album
+    rivals = {f.id: sure for f in files}
+    answer = await song_match.heard(files, sounds, Preferences(), library, rivals)
+    return [
+        id
+        for id, found in answer.items()
+        if found["clear"] and found["songs"][0]["options"][0]["release"] == uid(90)
+    ]
+
+
+async def test_songs_exactly_as_long_as_another_editions_are_from_it(musicbrainz):
+    assert await chosen(musicbrainz, anniversary(4)) == ["f1", "f2", "f3", "f4"]
+
+
+@pytest.mark.parametrize(
+    "album",
+    [
+        anniversary(3),
+        anniversary(4, seconds=lambda n: 200 + n + (n == 1) * 0.6),
+        anniversary(4, more=["Compilation"]),
+        anniversary(4, title="Song {n} (instrumental)"),
+        anniversary(4, title="Another {n}"),
+    ],
+    ids=["too few", "one is longer", "a sampler", "a version hardly anybody has", "other songs"],
+)
+async def test_nothing_is_chosen_unasked_where_an_edition_is_less_sure(musicbrainz, album):
+    assert await chosen(musicbrainz, album) == []
+
+
+async def test_two_files_of_one_track_are_no_two_songs_of_an_edition(musicbrainz):
+    known, files, sounds = anniversary(4)
+    copy = replace(files[0], id="copy")
+    copied = sounds | {"copy": sounds["f1"]}
+    assert await chosen(musicbrainz, (known, [*files, copy], copied)) == ["f2", "f3", "f4"]
+    assert await chosen(musicbrainz, (known, [*files[:3], copy], copied)) == []
+
+
+async def test_files_of_other_albums_say_nothing_about_an_edition(musicbrainz):
+    known, files, sounds = anniversary(4)
+    files[0] = replace(files[0], album="Another")
+    assert await chosen(musicbrainz, (known, files, sounds)) == []
+
+
+@pytest.mark.parametrize(("version", "clear"), [("remix", ["f1"]), ("a cappella", [])])
+async def test_a_version_hardly_anybody_has_is_never_chosen_unasked(musicbrainz, version, clear):
+    album = anniversary(1, title="Song {n} (" + version + ")")
+    assert await chosen(musicbrainz, album, sure=True) == clear
+
+
+async def test_a_track_the_library_has_is_not_chosen_again(musicbrainz):
+    there = {"path": "1.flac", "disc": 1, "track": 1, "releaseTrack": uid(301)}
+    library = shelves(r90=[there])
+    assert await chosen(musicbrainz, anniversary(4), library) == ["f2", "f3", "f4"]
+
+
+async def test_files_nobody_else_has_the_tags_of_keep_their_album(musicbrainz):
+    musicbrainz[1]["recording"], files, sounds = anniversary(4)
+    found = await song_match.heard(files, sounds, Preferences(), rivals={})
+    # The others are too far off its length to come first there.
+    assert [found[id]["songs"][0]["options"][0]["release"] for id in ("f1", "f2")] == [uid(80)] * 2

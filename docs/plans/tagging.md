@@ -709,16 +709,19 @@ be renamed, as another one had their place, and that were no duplicates either.
 - The other file never counts as "already there", as it would be suggested for
   the trash.
 
-Not built: suggesting another edition for several songs of an album together,
-as the 15 of an anniversary edition tagged as the original. Tried on 1,576 songs
-with sure tags, on half a second and without samplers:
+Several songs of an album may be from another edition of it, as those of a DJ
+mix tagged as the album. From four that are exactly as long as its tracks, that
+edition comes first and is chosen beforehand (`song_match._other_editions`,
+2026-12-30); nothing is written before somebody confirms it. Tried on 1,576
+songs with sure tags, on half a second and without samplers:
 
 - From four songs of an album on, the release group was always the right one, the
   edition mostly not. 1 % of the songs got a wrong recording, and none did where
   the right one was taken out. Two or three are too few: of songs named as a
   version up to 14 % were wrong.
-- A single song by its length and a version's name is not enough to choose
-  beforehand: remixes of one release are often equally long.
+- A single song by its length and a version's name is less sure, as remixes of one
+  release are often equally long. It is only chosen beforehand as before: where
+  no other version is as long.
 - 5.1, surround, 360 Reality Audio, Atmos, a cappella, instrumental, karaoke and
   demo versions are never to be chosen beforehand.
 
