@@ -65,6 +65,7 @@ vi.mock('@/services/download', () => ({ saveBlob: vi.fn() }))
 vi.mock('@/services/connect/ownLibrary', async (importActual) => ({
   ...(await importActual<typeof import('@/services/connect/ownLibrary')>()),
   getOwnLibrarySettings: vi.fn().mockResolvedValue({}),
+  listLibraries: vi.fn().mockResolvedValue([]),
 }))
 vi.mock('@/services/connect/soundCheck', () => ({
   acceptSound: vi.fn(),

@@ -1,6 +1,7 @@
-import { getOwnLibrarySettings } from '@/services/connect/ownLibrary'
+import { getOwnLibrarySettings, listLibraries } from '@/services/connect/ownLibrary'
 import { storeCountry } from '@/services/connect/previews'
 import {
+  getAcoustId,
   getTagChangeFiles,
   listTagChanges,
   type TagChangedFile,
@@ -53,6 +54,13 @@ async function lastChanges(
   return read
 }
 
+/** How files are named in the libraries these are in. */
+async function pathPatterns(files: readonly TagFile[]): Promise<string[]> {
+  const theirs = new Set(files.map(({ libraryId }) => libraryId))
+  const libraries = (await listLibraries()).filter(({ id }) => theirs.has(id))
+  return [...new Set(libraries.map(({ pattern }) => pattern ?? ''))]
+}
+
 /** The report as the text of its file. What cannot be read is named in it
  * instead: without the history it still says most. */
 export async function tagReport({ history, ...parts }: TagReportParts): Promise<string> {
@@ -63,8 +71,10 @@ export async function tagReport({ history, ...parts }: TagReportParts): Promise<
       notRead.push(what)
       return undefined
     })
-  const [settings, changes] = await Promise.all([
+  const [settings, patterns, acoustid, changes] = await Promise.all([
     orNothing('settings', getOwnLibrarySettings()),
+    orNothing('path patterns', pathPatterns(parts.files)),
+    orNothing('state of AcoustID', getAcoustId()),
     history ? orNothing('history', lastChanges(history, parts.files)) : undefined,
   ])
   const report = {
@@ -74,6 +84,9 @@ export async function tagReport({ history, ...parts }: TagReportParts): Promise<
     settings: {
       tagPreferences: settings?.tagPreferences,
       librariesApart: settings?.librariesApart,
+      pathPatterns: patterns,
+      // Never more of it: a link to approve a key may be in there.
+      acoustid: acoustid?.state,
       storeCountry: storeCountry(),
     },
     history: changes,

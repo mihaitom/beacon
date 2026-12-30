@@ -38,7 +38,7 @@ If the right one was there and Beacon chose another, that is ours. The log does 
 - **For an album:** open "Edit tags" and choose the bug icon at the top right.
 - **For a song:** under Tools > Tags & files, in "Recognize songs", open the menu below what is offered for the song and choose "Report a problem".
 
-Beacon shows you the file first. It holds the tags, lengths and paths of the files, what MusicBrainz and AcoustID answered at that moment, what was chosen, and the latest changes to these files. Names of accounts and libraries, addresses and the music itself are not in it. Save it and attach it to your report, and say which album or song would have been right.
+Beacon shows you the file first. It holds the tags, lengths and paths of the files, what MusicBrainz and AcoustID answered at that moment, what was chosen, your settings for tags and files, and the latest changes to these files. Names of accounts and libraries, addresses and the music itself are not in it. Save it and attach it to your report, and say which album or song would have been right.
 
 Do it before you correct anything, if you can: afterwards the answers may be different ones. Never send the library's database, as it also holds accounts and plays.
 

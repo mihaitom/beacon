@@ -621,7 +621,7 @@ export default {
       theirs:
         'Das ist für Fälle, in denen Beacon falsch gewählt hat, obwohl das Richtige da war. Die Daten selbst kommen von MusicBrainz und AcoustID, darauf hat Beacon keinen Einfluss: Was dort falsch ist oder fehlt, muss dort korrigiert werden.',
       intro:
-        'In dieser Datei steht alles, was Beacon dazu weiß: Tags, Längen und Pfade der Dateien, die Antworten von MusicBrainz und AcoustID, was gewählt wurde und die letzten Änderungen. Konten, Adressen und die Musik selbst sind nicht enthalten. Sieh sie dir an, bevor du sie teilst.',
+        'In dieser Datei steht alles, was Beacon dazu weiß: Tags, Längen und Pfade der Dateien, die Antworten von MusicBrainz und AcoustID, was gewählt wurde, deine Einstellungen zu Tags und Dateien und die letzten Änderungen. Konten, Adressen und die Musik selbst sind nicht enthalten. Sieh sie dir an, bevor du sie teilst.',
       how: 'Speichere sie und hänge sie an deine Meldung an, mit einem Satz dazu, was richtig gewesen wäre.',
       form: 'Formular auf GitHub öffnen',
       save: 'Datei speichern',

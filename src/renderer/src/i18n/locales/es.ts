@@ -619,7 +619,7 @@ export default {
       theirs:
         'Es para los casos en que Beacon eligió mal aunque lo correcto estaba disponible. Los datos vienen de MusicBrainz y AcoustID, y Beacon no influye en ellos: lo que allí esté mal o falte debe corregirse allí.',
       intro:
-        'Este archivo contiene todo lo que Beacon sabe al respecto: las etiquetas, duraciones y rutas de los archivos, lo que respondieron MusicBrainz y AcoustID, lo que se eligió y los últimos cambios. No incluye cuentas, direcciones ni la música. Revísalo antes de compartirlo.',
+        'Este archivo contiene todo lo que Beacon sabe al respecto: las etiquetas, duraciones y rutas de los archivos, lo que respondieron MusicBrainz y AcoustID, lo que se eligió, tus ajustes de etiquetas y archivos y los últimos cambios. No incluye cuentas, direcciones ni la música. Revísalo antes de compartirlo.',
       how: 'Guárdalo y adjúntalo a tu informe, con una frase sobre lo que habría sido correcto.',
       form: 'Abrir el formulario en GitHub',
       save: 'Guardar archivo',

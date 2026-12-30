@@ -53,8 +53,7 @@ export default {
     },
     save(): void {
       const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
-      // Not .json: not everything an issue is written in takes that.
-      saveBlob(new Blob([this.text], { type: 'text/plain' }), `beacon-tags-${stamp}.txt`)
+      saveBlob(new Blob([this.text], { type: 'application/json' }), `beacon-tags-${stamp}.json`)
     },
   },
 }

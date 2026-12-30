@@ -1,11 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { getOwnLibrarySettings } from '@/services/connect/ownLibrary'
-import { getTagChangeFiles, listTagChanges, type TagFile } from '@/services/connect/tagging'
+import { getOwnLibrarySettings, listLibraries } from '@/services/connect/ownLibrary'
+import {
+  getAcoustId,
+  getTagChangeFiles,
+  listTagChanges,
+  type TagFile,
+} from '@/services/connect/tagging'
 import { tagReport } from '../tagReport'
 
-vi.mock('@/services/connect/ownLibrary', () => ({ getOwnLibrarySettings: vi.fn() }))
+vi.mock('@/services/connect/ownLibrary', () => ({
+  getOwnLibrarySettings: vi.fn(),
+  listLibraries: vi.fn(),
+}))
 vi.mock('@/services/connect/tagging', () => ({
+  getAcoustId: vi.fn(),
   listTagChanges: vi.fn(),
   getTagChangeFiles: vi.fn(),
 }))
@@ -14,6 +23,7 @@ const file = {
   id: 'a',
   path: 'Now/a.flac',
   library: 'Private name',
+  libraryId: 1,
   revision: 'rev',
   duration: 200,
   fields: { title: ['One'] },
@@ -29,6 +39,15 @@ const changes = (...ids: string[]) =>
 beforeEach(() => {
   setActivePinia(createPinia())
   changes()
+  vi.mocked(getAcoustId)
+    .mockReset()
+    .mockResolvedValue({ state: 'pending', url: 'https://acoustid.org/secret' } as never)
+  vi.mocked(listLibraries)
+    .mockReset()
+    .mockResolvedValue([
+      { id: 1, name: 'Private name', pattern: '{albumartist}/{album}' },
+      { id: 2, name: 'Other', pattern: '{title}' },
+    ] as never)
   vi.mocked(getTagChangeFiles).mockReset().mockResolvedValue([])
   vi.mocked(getOwnLibrarySettings)
     .mockReset()
@@ -52,8 +71,13 @@ describe('tagReport', () => {
     expect(report).toMatchObject({
       files: [{ path: 'Now/a.flac', duration: 200, fields: { title: ['One'] } }],
       found: { clear: true },
-      settings: { tagPreferences: { countries: ['DE'] } },
+      settings: {
+        tagPreferences: { countries: ['DE'] },
+        pathPatterns: ['{albumartist}/{album}'],
+        acoustid: 'pending',
+      },
     })
+    expect(JSON.stringify(report)).not.toContain('secret')
     expect(report.notRead).toBeUndefined()
   })
 
