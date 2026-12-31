@@ -2066,6 +2066,74 @@ def test_apply_position_offset_calibrates_correctly_with_start_position(
     assert -2.0 < default_session.state.clock.position_offset < 2.0
 
 
+class TestWholeSecondPositions:
+    """A Sonos or DLNA device tells its position in whole seconds, cut off.
+    Taken at its word, the lyrics ran up to a second behind the sound."""
+
+    LAG = 1.37
+
+    @pytest.fixture
+    def speaker(self, default_session, monkeypatch):
+        """Playing LAG seconds behind a clock that only sleep() moves on."""
+        now = [1000.0]
+
+        async def sleep(seconds):
+            now[0] += seconds
+
+        monkeypatch.setattr("time.time", lambda: now[0])
+        monkeypatch.setattr("asyncio.sleep", sleep)
+        st = default_session.state
+        st.is_streaming = True
+        st.clock.start(0.0)
+        speaker = SonosDelivery("Küche")
+        st.active_delivery = speaker
+
+        async def get_position():
+            return int(max(0.0, now[0] - 1000.0 - self.LAG))
+
+        monkeypatch.setattr(speaker, "get_position", get_position)
+        monkeypatch.setattr(speaker, "current_uri", AsyncMock(return_value=None))
+        monkeypatch.setattr(speaker, "has_stopped", AsyncMock(return_value=False))
+        monkeypatch.setattr(speaker, "describe_transport", AsyncMock(return_value=None))
+        return speaker
+
+    def test_measures_to_a_fraction_of_a_second(self, default_session, speaker):
+        clock = default_session.state.clock
+        asyncio.run(apply_position_offset(default_session, speaker, clock.play_generation))
+        assert clock.position_offset == pytest.approx(-self.LAG, abs=0.05)
+
+    def test_resync_leaves_an_exact_clock_alone(self, default_session, speaker):
+        clock = default_session.state.clock
+        clock.set_fixed_offset(-self.LAG - 0.05)
+
+        async def check_all_over_a_second():
+            await asyncio.sleep(5)
+            for _ in range(20):
+                await resync_position_once(default_session, speaker, clock.play_generation)
+                await asyncio.sleep(0.05)
+
+        asyncio.run(check_all_over_a_second())
+        assert clock.position_offset == -self.LAG - 0.05
+        # Nor when the reading is a little old by the time it is here.
+        clock.set_fixed_offset(-self.LAG + 0.05)
+        asyncio.run(check_all_over_a_second())
+        assert clock.position_offset == -self.LAG + 0.05
+
+    def test_a_pause_while_measuring_ends_it(self, default_session, speaker, monkeypatch):
+        clock = default_session.state.clock
+        told = speaker.get_position
+
+        async def paused_after_a_while():
+            position = await told()
+            if position >= 1:
+                clock.is_paused = True
+            return position
+
+        monkeypatch.setattr(speaker, "get_position", paused_after_a_while)
+        asyncio.run(apply_position_offset(default_session, speaker, clock.play_generation))
+        assert clock.position_offset != pytest.approx(-self.LAG, abs=0.05)
+
+
 class TestStandsAsideForTheRadioTracker:
     """core/radio_position.py's tracker polls a station's device on its own
     schedule and calibrates the clock from those readings — so for that one

@@ -231,7 +231,61 @@ async def apply_position_offset(session: SessionState, target, generation: int) 
             f"{offset:.2f}s (device {device_pos:.2f}s vs. wall {wall_elapsed:.2f}s)"
         )
         await session.event_bus.broadcast(build_status_dict(session))
+        if candidate.POSITION_STEP:
+            await _calibrate_on_a_step(session, candidate, generation)
         return
+
+
+# Asked this often in a row, a speaker is caught turning to its next second:
+# five seconds or so, which leaves it time to start.
+_STEP_READINGS = 60
+_STEP_READING_PAUSE = 0.05
+# Two readings further apart than this say too little about when it turned.
+_STEP_MAX_GAP = 0.5
+
+
+async def _calibrate_on_a_step(session: SessionState, candidate, generation: int) -> None:
+    """Calibrate once more, at the moment the device's position moves on.
+
+    "0:03" is anything up to 3.99s. Taken as 3.0 it put the display, and the
+    lyrics with it, up to a second behind the sound, by another amount after
+    every start, seek and pause - and below POSITION_RESYNC_THRESHOLD, so it
+    stayed for the whole song. Just as it turns to 0:04 it is exact."""
+    st = session.state
+    last: tuple[float, float] | None = None
+    for _ in range(_STEP_READINGS):
+        await asyncio.sleep(_STEP_READING_PAUSE)
+        asked = time.time()
+        try:
+            device_pos = await candidate.get_position()
+        except Exception as e:
+            logger.debug(f"[lyrics-sync] {candidate.target}: position read failed: {e}")
+            device_pos = None
+        answered = time.time()
+        if (
+            st.clock.play_generation != generation
+            or not st.is_streaming
+            or st.clock.is_paused
+            or not is_still_targeted(st.active_delivery, candidate)
+        ):
+            return
+        if device_pos is None:
+            last = None
+            continue
+        if (
+            last is not None
+            and device_pos - last[0] == candidate.POSITION_STEP
+            and answered - last[1] <= _STEP_MAX_GAP
+        ):
+            turned = (last[1] + answered) / 2
+            offset = st.clock.calibrate(device_pos + answered - turned)
+            logger.debug(
+                f"[lyrics-sync] {candidate.target}: position_offset={offset:.2f}s, "
+                f"measured as it turned to {device_pos:.0f}s"
+            )
+            await session.event_bus.broadcast(build_status_dict(session))
+            return
+        last = (device_pos, asked)
 
 
 # How often to re-check the device's own reported position against our
@@ -454,6 +508,9 @@ async def resync_position_once(session: SessionState, candidate, generation: int
         )
         return
 
+    # Cut off to a whole second, it is on average half of one further on.
+    # Without this, the cut alone could look like a change worth following.
+    device_pos += candidate.POSITION_STEP / 2
     delta = device_pos - wall_elapsed
     # How far *this* measurement would move position_offset from what's
     # already applied — see POSITION_RESYNC_THRESHOLD's own comment for why

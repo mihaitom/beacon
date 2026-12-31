@@ -177,6 +177,7 @@ class SonosDelivery(BaseDelivery):
     """Controls a Sonos speaker via SoCo."""
 
     SUPPORTS_POSITION: bool = True
+    POSITION_STEP = 1.0
     # Confirmed the hard way (see docs/investigations/casting/copy-tier-ignores-device-limits.md):
     # a 24-bit/96kHz FLAC
     # sent as-is reported ERROR_UNSUPPORTED_FREQ over UPnP eventing and

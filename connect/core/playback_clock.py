@@ -38,9 +38,9 @@ _OFFSET_SLEW_SECONDS = 2.0
 # actually did. On this LAN, that jitter isn't network RTT (negligible for
 # a local SSDP+UPnP round trip) — it's SonosDelivery.get_position()'s own
 # H:M:S-string position, which only ever carries whole-second resolution.
-# That alone puts a ~1s floor under how tight this can usefully go: nothing
-# on our side can measure a real device more precisely than the device
-# itself reports it. Small enough to catch a "skip 10s" tap, large enough
+# That alone puts a ~1s floor under how tight a single reading can usefully
+# go; only watching it turn to the next second is more precise, which
+# core/cast_position.py does once at the start of a stream. Small enough to catch a "skip 10s" tap, large enough
 # that this quantization alone never crosses it on a stable stream.
 #
 # Deliberately NOT compared against the raw device/wall-clock delta on its

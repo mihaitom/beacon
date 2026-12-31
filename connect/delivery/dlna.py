@@ -259,6 +259,7 @@ class DlnaDelivery(BaseDelivery):
     """Controls a DLNA/UPnP MediaRenderer device via async-upnp-client."""
 
     SUPPORTS_POSITION: bool = True
+    POSITION_STEP = 1.0
     # "Varies per renderer" is the honest answer (see
     # docs/investigations/casting/copy-tier-ignores-device-limits.md) — DLNA covers
     # everything from budget soundbars to full AV receivers, with no
