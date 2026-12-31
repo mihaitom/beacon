@@ -49,7 +49,12 @@ describe('lyrics store - word times', () => {
   it('are fetched once for a sheet kept without them, which stays the pick it was', async () => {
     const lyrics = await play(kept)
     expect(lyrics.lines[0]!.words).toHaveLength(2)
-    expect(await readLyrics('a')).toMatchObject({ remoteId: 'ISRC1', picked: true })
+    expect(await readLyrics('a')).toMatchObject({
+      remoteId: 'ISRC1',
+      picked: true,
+      // Still due for the look at the file's own lyrics.
+      cachedAt: 5,
+    })
     reloadLyricsCacheForAccount()
     await lyrics.ensureLoaded(song)
     await flushPromises()

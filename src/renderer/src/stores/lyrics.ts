@@ -179,15 +179,21 @@ async function readCacheEntry(songId: string): Promise<CacheEntry | null> {
 
 /** `startedAt` is the generation the work behind this entry began in (see
  * `generation`); an entry from a previous one is dropped rather than
- * stored. Callers that have nothing asynchronous behind them can leave it
+ * stored. `cachedAt` for one that is no news about where the lyrics are, and
+ * leaves the file's re-check due when it was. Callers that have nothing asynchronous behind them can leave it
  * at the current one. */
-function writeCacheEntry(songId: string, entry: CacheEntry, startedAt = generation): void {
+function writeCacheEntry(
+  songId: string,
+  entry: CacheEntry,
+  startedAt = generation,
+  cachedAt = Date.now(),
+): void {
   if (startedAt !== generation) return
   // Stamped here rather than at each call site, so no path can store a
   // provider hit without one — an entry with no timestamp counts as
   // overdue for its file re-check (see shouldRecheckFile()), which would
   // otherwise fire on every single play.
-  const stamped: CacheEntry = 'negative' in entry ? entry : { ...entry, cachedAt: Date.now() }
+  const stamped: CacheEntry = 'negative' in entry ? entry : { ...entry, cachedAt }
   sessionCache.set(songId, stamped)
   writeLyrics(storeKey(songId), stamped)
 }
@@ -465,7 +471,7 @@ export const useLyricsStore = defineStore('lyrics', {
       const { source, remoteId: id, picked = false, cachedAt } = entry
       const timed = await fetchSheet({ source, id, picked })
       if (!timed || startedAt !== generation || sessionCache.get(song.id) !== entry) return
-      writeCacheEntry(song.id, { ...timed, pickUnsent: entry.pickUnsent, cachedAt }, startedAt)
+      writeCacheEntry(song.id, { ...timed, pickUnsent: entry.pickUnsent }, startedAt, cachedAt)
       if (this.songId === song.id) this.show(timed)
     },
 

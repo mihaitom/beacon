@@ -1280,6 +1280,14 @@ def test_has_word_timing_needs_two_timed_words_in_a_line(sheet, expected):
     assert has_word_timing(sheet) is expected
 
 
+def test_has_word_timing_is_quick_with_an_endless_line():
+    # From outside, and read on the event loop: seconds here held up a cast.
+    sheet = "[00:01.00]<00:01.00>" + "a " * 100_000
+    started = time.perf_counter()
+    assert not has_word_timing(sheet)
+    assert time.perf_counter() - started < 1
+
+
 def test_without_word_timing_leaves_an_ordinary_sheet_exactly_as_it_is():
     sheet = " I <3 you \r\n[00:01.00] padded "
     assert without_word_timing(sheet) == sheet
@@ -1362,6 +1370,13 @@ class TestWordTiming:
         providers["hits"][LyricSource.LRCRED][0].update(worse)
         assert self._auto(client, words=True)["source"] == "lrclib.net"
         providers["fetch"].assert_not_awaited()
+
+    def test_word_times_are_looked_for_again_after_an_outage(self, client, providers):
+        search = providers["search"][LyricSource.LRCRED]
+        search.side_effect = OSError("down")
+        assert self._auto(client, words=True)["source"] == "lrclib.net"
+        search.side_effect = None
+        assert self._auto(client, words=True)["source"] == "lrc.red"
 
     def test_two_wrong_lengths_are_not_equally_good(self, client, providers):
         for found in providers["hits"].values():

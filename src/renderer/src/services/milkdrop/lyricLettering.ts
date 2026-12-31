@@ -8,7 +8,7 @@ import { drawingFor, type Strokes } from './lyricDrawings'
 import { appFace } from './lyricLayer'
 import type { LineLook } from './lyricLooks'
 import type { SungFrom } from '@/services/lyrics/parseLrc'
-import { lettersOnly, sungTimes, wordTimes, wordsOf, writtenBy } from './lyricWords'
+import { lettersOnly, sungBy, sungTimes, wordTimes, wordsOf, writtenBy } from './lyricWords'
 
 /** A line of lyrics lettered by hand, for a preset that writes it word by
  * word (Ink & Paper, see lyricPicture.ts): every word in a pen, a size and
@@ -565,7 +565,7 @@ function inTime(mark: Mark, end: number): Mark {
 
 export function marksOf(
   context: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
-  { text, after = 6, beats, sung, title, by, look }: Line,
+  { text, sung, after = Math.max(6, sungBy(sung)), beats, title, by, look }: Line,
   size: { width: number; height: number },
   random: () => number,
 ): Mark[] {

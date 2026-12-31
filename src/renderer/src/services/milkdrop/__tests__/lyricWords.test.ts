@@ -66,6 +66,15 @@ describe('sungTimes', () => {
     expect(starts('oh no yes', sung)).toEqual([1, 1.5, 2])
   })
 
+  it('leaves it to the guess when the last time stands for several words', () => {
+    expect(sungTimes('oh no yes', ['oh', 'no', 'yes'], [{ from: 0, time: 0 }])).toBeNull()
+    const sung = [
+      { from: 0, time: 0 },
+      { from: 3, time: 0.5 },
+    ]
+    expect(sungTimes('oh no yes', ['oh', 'no', 'yes'], sung)).toBeNull()
+  })
+
   it('has a word written before the next one, and does not know other words', () => {
     const sung = [
       { from: 0, time: 0 },

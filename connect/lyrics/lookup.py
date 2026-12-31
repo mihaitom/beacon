@@ -420,6 +420,7 @@ async def _do_auto(params: dict, wanted: list[LyricSource]) -> tuple[dict[str, A
     # song, so it is deliberately not remembered — same reasoning as
     # stores/lyrics.ts's own "deliberately not cached" for a failed request.
     reachable = True
+    words_unknown = False
     for source in wanted:
         try:
             found = await SEARCH_FETCHERS[source](params)
@@ -427,6 +428,7 @@ async def _do_auto(params: dict, wanted: list[LyricSource]) -> tuple[dict[str, A
             logger.warning(f"[auto] {source}: {e}")
             found = None
             reachable = False
+            words_unknown = words_unknown or source in WORD_TIMING_SOURCES
         if found:
             all_results.extend(found)
 
@@ -492,15 +494,17 @@ async def _do_auto(params: dict, wanted: list[LyricSource]) -> tuple[dict[str, A
             f"[auto] name={name!r} artist={artist!r} -> found via {source} "
             f"(match={(1 - candidate['score']) * 100:.0f}%)"
         )
-        # Found — worth keeping whatever else went wrong along the way: a
-        # provider that failed cannot make this answer any less correct.
         rival = None
-        if not has_word_timing(lyrics):
+        timed = has_word_timing(lyrics)
+        if not timed:
             rival = _word_timed_rival(ranked, candidate, params)
         return {
             "best": _match(candidate, lyrics),
             "rival": _match(rival, rival.get("_lyrics")) if rival else None,
-        }, True
+            # Found - worth keeping whatever else went wrong along the way: a
+            # provider that failed cannot make this answer any less correct.
+            # Only whether there are word times is still open then.
+        }, timed or not words_unknown
 
     logger.info(f"[auto] name={name!r} artist={artist!r} -> no candidate had usable lyrics")
     return None, reachable

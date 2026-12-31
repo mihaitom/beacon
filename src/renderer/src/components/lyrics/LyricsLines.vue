@@ -167,6 +167,10 @@ export default {
     position() {
       this.followWords()
     },
+    // For the clock, which has to know of a pause.
+    playing() {
+      this.followWords()
+    },
     followsWords: {
       immediate: true,
       handler(follows: boolean) {

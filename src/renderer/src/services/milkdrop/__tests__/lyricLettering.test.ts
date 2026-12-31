@@ -127,6 +127,16 @@ describe('marksOf', () => {
 
   const sheet = { width: 1920, height: 1200 }
 
+  it('does not hurry a long line that nothing follows', () => {
+    const sung = [
+      { from: 0, time: 0 },
+      { from: 3, time: 7 },
+      { from: 6, time: 8.5 },
+    ]
+    const marks = marksOf(context, { text: 'oh no yes', sung }, sheet, () => 0.9)
+    expect(marks.slice(0, 3).map(({ start }) => start)).toEqual([0, 7, 8.5])
+  })
+
   it('colours the chosen word and leaves out an underline or a burst', () => {
     // Low rolls would underline a word, or let it burst, in any other line.
     const kinds = (coloured: number | null) =>

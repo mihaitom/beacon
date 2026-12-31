@@ -60,14 +60,20 @@ export const writtenBy = (after: number) => after - Math.min(STANDS_SECONDS, aft
 // At most this long is a word written.
 const naturally = (word: string) => 0.1 + 0.035 * word.length
 
+/** Seconds until all of a line has been sung and stood for a moment, by its
+ * last word's time. */
+export const sungBy = (sung: SungFrom[] = []) => (sung.at(-1)?.time ?? -Infinity) + 1.5
+
 /** The same where the lyrics tell it. Null if these are not the words of
- * `text`. */
+ * `text`, or the last time stands for several of them: nothing says how far
+ * they reach. */
 export function sungTimes(text: string, words: string[], sung: SungFrom[]): WordTime[] | null {
   const starts: number[] = []
   let read = 0
-  for (const word of words) {
+  const last = sung.at(-1)!
+  for (const [i, word] of words.entries()) {
     const at = text.indexOf(word, read)
-    if (at < 0) return null
+    if (at < 0 || (at >= last.from && i < words.length - 1)) return null
     read = at + word.length
     const next = sung.findIndex(({ from }) => from > at)
     const mark = sung[(next < 0 ? sung.length : next) - 1]

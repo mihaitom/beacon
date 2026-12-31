@@ -121,13 +121,13 @@ def artist_matches(expected: str | None, actual: str | None) -> bool:
 # <00:58.55>", the last mark being the end of the line.
 _WORD_MARK = r"<\d{1,3}:\d{2}(?:\.\d{1,3})?>"
 _WORD_TIMESTAMP = re.compile(_WORD_MARK)
-_TWO_TIMED_WORDS = re.compile(rf"(?:{_WORD_MARK}[^<\n]*[^<\s][^<\n]*){{2}}")
+_TIMED_WORD = re.compile(rf"{_WORD_MARK}\s*[^<\s]")
 
 
 def has_word_timing(sheet: str | None) -> bool:
     """Whether a sheet times single words. One mark for a whole line says
     no more than the line's own timestamp."""
-    return bool(sheet and _TWO_TIMED_WORDS.search(sheet))
+    return any(len(_TIMED_WORD.findall(line)) > 1 for line in (sheet or "").splitlines())
 
 
 def without_word_timing(sheet: str) -> str:

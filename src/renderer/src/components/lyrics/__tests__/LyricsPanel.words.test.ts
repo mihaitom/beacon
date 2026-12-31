@@ -64,6 +64,17 @@ describe('LyricsPanel word by word', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('does not count a pause as singing', async () => {
+    const playback = usePlaybackStore()
+    playback.localPosition = 11.2
+    await vi.advanceTimersByTimeAsync(50)
+    playback.isPlaying = false
+    await vi.advanceTimersByTimeAsync(10_000)
+    playback.isPlaying = true
+    await vi.advanceTimersByTimeAsync(100)
+    expect(ahead()).toBe(1)
+  })
+
   it('follows a seek while paused, and the timing the listener corrected', async () => {
     const playback = usePlaybackStore()
     playback.isPlaying = false

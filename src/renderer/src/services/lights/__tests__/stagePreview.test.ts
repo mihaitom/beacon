@@ -139,7 +139,18 @@ describe('playbackClock', () => {
 
   it('does not run away when the reports stop coming', () => {
     const clock = playbackClock()
-    clock(1000, 10, true)
+    for (let now = 1000; now < 9000; now += 100) clock(now, 10, true)
     expect(clock(9000, 10, true)).toBe(11)
+  })
+
+  it('goes on after a pause from where it stood, told of it or not', () => {
+    for (const told of [true, false]) {
+      const clock = playbackClock()
+      clock(1000, 10, true)
+      expect(clock(1100, 10, true)).toBeCloseTo(10.1)
+      if (told) for (const now of [1100, 5000, 9000]) clock(now, 10, false)
+      expect(clock(9000, 10, true)).toBeCloseTo(10.1)
+      expect(clock(9050, 10, true)).toBeCloseTo(10.15)
+    }
   })
 })

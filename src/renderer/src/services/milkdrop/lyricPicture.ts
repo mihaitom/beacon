@@ -2,6 +2,7 @@ import type { MilkdropPreset, MilkdropVisualizer } from 'butterchurn'
 import { MAX_HOLD_MS, fitRows, type Face, type LyricNow } from './lyricLayer'
 import { haloOf } from './lyricHalo'
 import { Lettering, MOST_MARKS, pensReady } from './lyricLettering'
+import { sungBy } from './lyricWords'
 import { findPlace, type Area, type BusyMap, type Standing } from './lyricPlace'
 import { FALL_SECONDS, drawFall, lettersOf, standing, type FallingLetter } from './lyricFall'
 import {
@@ -224,7 +225,9 @@ export class LyricPicture {
     const key = line?.text ? line.key : null
     // Lettering keeps to the song: a line sought back into is written again.
     const into = shape.lettered && line?.into !== undefined ? line.into * 1000 : null
-    if (key !== this.spent || (into !== null && into < MAX_HOLD_MS)) this.spent = null
+    // Not taken away while it is still being written.
+    const hold = into === null ? MAX_HOLD_MS : Math.max(MAX_HOLD_MS, sungBy(line?.words) * 1000)
+    if (key !== this.spent || (into !== null && into < hold)) this.spent = null
     if (this.current && into !== null && key === this.current.key) this.current.since = now - into
     let changed = shape !== this.shape
     if (changed) {
@@ -234,7 +237,7 @@ export class LyricPicture {
     this.shape = shape
     const over =
       this.current !== null &&
-      ((now - this.current.since >= MAX_HOLD_MS && line?.ends === undefined) ||
+      ((now - this.current.since >= hold && line?.ends === undefined) ||
         (shape.ahead > 0 && line !== null && makesWay(line, shape.ahead)))
     if (this.current && (key !== this.current.key || over)) {
       if (key === this.current.key) this.spent = key

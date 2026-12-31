@@ -71,6 +71,23 @@ describe('LyricPicture', () => {
     expect(sung(26_200, 1).here).toBeCloseTo(1)
   })
 
+  it('keeps a lettered line for as long as it is sung', () => {
+    const words = [
+      { from: 0, time: 0 },
+      { from: 2, time: 12 },
+    ]
+    const sung = (into: number) =>
+      picture.step(
+        visualizer,
+        { ...line('a'), into, words },
+        into * 1000,
+        lyricShape('lettering', 1600, 900),
+      )
+    sung(0)
+    expect(sung(12.5).here).toBeCloseTo(12.5)
+    expect(sung(14).here).toBe(-1)
+  })
+
   it('keeps the last picture of a song until the song is over', () => {
     const closing = (ms: number, ends: number) =>
       picture.step(visualizer, { ...line('a'), ends }, ms, lyricShape(undefined, 1600, 900))

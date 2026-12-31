@@ -169,13 +169,19 @@ export function previewTime(now = performance.now()): number {
 // The app's position moves every 200-250 ms; past a second without one,
 // playback has stalled rather than moved on.
 const MAX_EXTRAPOLATION_SECONDS = 1
+// Not asked for longer than this, whoever asks has been standing still.
+const UNWATCHED_MS = 250
 
 /** A clock on the playing song's position that runs on smoothly between
  * the steps the app reports it in. */
 export function playbackClock(): (now: number, position: number, playing: boolean) => number {
   let anchor = { position: NaN, at: 0 }
+  let last = { at: 0, playing: false }
   return (now, position, playing) => {
     if (position !== anchor.position) anchor = { position, at: now }
+    // Goes on from where it stood: a pause is not time played.
+    else if (!last.playing || now - last.at > UNWATCHED_MS) anchor.at += now - last.at
+    last = { at: now, playing }
     if (!playing) return position
     return position + Math.min((now - anchor.at) / 1000, MAX_EXTRAPOLATION_SECONDS)
   }
