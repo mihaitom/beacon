@@ -1,5 +1,6 @@
 import type { LyricNow } from './lyricLayer'
 import type { LogoDrawing } from './lyricLogo'
+import type { LyricLine } from '@/services/lyrics/parseLrc'
 
 // How often a song nobody sings along to says what it is, and for how long.
 const EVERY_SECONDS = 45
@@ -59,16 +60,45 @@ export function closingLine(
   }
 }
 
-/** The song's title as a line to letter, at its start and now and then after
- * that; null in between. */
+/** Whether a song has words at all: some files only say that they have none. */
+export function hasWords(lines: readonly Pick<LyricLine, 'text'>[]): boolean {
+  return lines.some(({ text }) => text && !/^\W*instrumental\W*$/i.test(text))
+}
+
+// Asked every frame while the picture is up; a longer break was none.
+const STILL_WATCHING_MS = 1000
+
+/** From which position on a song has the picture: where it took over from the
+ * last one, which after a transition is well into it. */
+export class SongEntry {
+  private song: string | null = null
+  private from = 0
+  private asked = -Infinity
+
+  at(song: string, position: number, now: number): number {
+    if (song !== this.song) {
+      // Nobody saw a song begin that was playing before the picture came up.
+      this.from = now - this.asked < STILL_WATCHING_MS ? position : 0
+      this.song = song
+    }
+    this.asked = now
+    // The position can lag behind a change of song, and be sought back.
+    this.from = Math.min(this.from, position)
+    return this.from
+  }
+}
+
+/** The song's title as a line to letter, once it has the picture (`from`, see
+ * SongEntry) and, if it `repeats`, now and then after that; null in between. */
 export function titleLine(
   song: { id: string; title: string; artist: string },
   position: number,
   beatsBetween: (from: number, to: number) => number[] = () => [],
-  duration = 0,
+  { duration = 0, from = 0, repeats = true } = {},
 ): LyricNow | null {
-  const round = Math.floor(position / EVERY_SECONDS)
-  const due = round * EVERY_SECONDS
+  const round = Math.floor((position - from) / EVERY_SECONDS)
+  if (round > 0 && !repeats) return null
+  const due = from + round * EVERY_SECONDS
   const closing = closingAt(duration, 0)
   if (closing !== null && due > closing - NO_TITLE_BEFORE) return null
   if (position < due || position > due + FOR_A_BEAT + SHOWN_SECONDS) return null

@@ -20,7 +20,7 @@ import { chorusLines } from '@/services/milkdrop/lyricChorus'
 import { songLooks } from '@/services/milkdrop/lyricLooks'
 import type { LyricNow } from '@/services/milkdrop/lyricLayer'
 import type { LyricLine } from '@/services/lyrics/parseLrc'
-import { closingLine, titleLine } from '@/services/milkdrop/lyricTitle'
+import { closingLine, hasWords, SongEntry, titleLine } from '@/services/milkdrop/lyricTitle'
 import { lyricsHintSeen, rememberLyricsHint } from '@/services/milkdrop/lyricsHint'
 import { playbackClock } from '@/services/lights/stagePreview'
 import { activeLineIndex } from '@/services/lyrics/activeLine'
@@ -78,7 +78,8 @@ export interface HostNowPlayingApi {
   milkdropPreset: string | null
   milkdropMode: 'local' | 'cast'
   milkdropCoverArtId: string | null
-  milkdropLogo: string | null
+  milkdropLogo: string | null | undefined
+  milkdropNextLogo: string | null
   milkdropWaveform: () => Uint8Array | null
   milkdropBeat: () => BeatNow | null
   milkdropBeatsBetween: (from: number, to: number) => number[]
@@ -275,33 +276,36 @@ function sungUntil(lines: readonly LyricLine[]): number {
   return lines[last + 1]?.time ?? lines[last]!.time + LAST_LINE_SECONDS
 }
 
-/** The song's title for Milkdrop: throughout a song without lyrics to show,
- * in the intro of one with them, and as the last picture of either. */
+/** The song's title for Milkdrop: once the song has the picture (`from`), as
+ * its last picture, and in between only for one without any lyrics. */
 export function milkdropTitle(
   api: Pick<
     HostNowPlayingApi,
     'currentSong' | 'showLyrics' | 'localPosition' | 'milkdropBeatsBetween'
   >,
   heard = api.localPosition,
+  from = 0,
 ): LyricNow | null {
   const song = api.currentSong
   if (!song || api.showLyrics) return null
   const lyrics = useLyricsStore()
-  if (useMilkdropStore().settings.lyrics && lyrics.synced && lyrics.songId === song.id) {
+  const repeats = lyrics.songId !== song.id || !hasWords(lyrics.lines)
+  const when = { duration: song.duration, from, repeats }
+  if (useMilkdropStore().settings.lyrics && lyrics.synced && !repeats) {
     const first = lyrics.lines.find((line) => line.text)
     const over = sungUntil(lyrics.lines) + lyrics.offset
     const closing = closingLine(song, heard, song.duration, over, api.milkdropBeatsBetween)
     if (closing) return closing
     const sung = first ? first.time + lyrics.offset : Infinity
-    if (sung < LEAST_INTRO || heard >= sung) return null
-    const title = titleLine(song, heard, api.milkdropBeatsBetween, song.duration)
+    if (sung - from < LEAST_INTRO || heard >= sung) return null
+    const title = titleLine(song, heard, api.milkdropBeatsBetween, when)
     if (!title) return null
     const room = sung - heard + (title.into ?? 0)
     return { ...title, room, opens: title.opens && room >= LEAST_FOR_LOGO }
   }
   return (
     closingLine(song, heard, song.duration, 0, api.milkdropBeatsBetween) ??
-    titleLine(song, heard, api.milkdropBeatsBetween, song.duration)
+    titleLine(song, heard, api.milkdropBeatsBetween, when)
   )
 }
 
@@ -326,6 +330,7 @@ function hostRadio(api: HostNowPlayingApi): NowPlayingRadio | null {
  * reactive without the view having to copy anything. */
 export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
   const lyricClock = playbackClock()
+  const entry = new SongEntry()
   const lyricsHinted = ref(false)
   return reactive({
     song: computed(() => toNowPlayingSong(api.currentSong)),
@@ -365,14 +370,18 @@ export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
       mode: computed(() => api.milkdropMode),
       cover: computed(() => milkdropCover(api.milkdropCoverArtId)),
       logo: computed(() => api.milkdropLogo),
+      nextLogo: computed(() => api.milkdropNextLogo),
       waveform: () => api.milkdropWaveform(),
       analyser: () => getAudioEngine().getAnalyser(),
       beat: () => api.milkdropBeat(),
       lyric: () =>
         milkdropLyric(api, lyricClock(performance.now(), api.localPosition, api.isPlaying)),
       hintAtLyrics: () => hintAtLyrics(api),
-      title: () =>
-        milkdropTitle(api, lyricClock(performance.now(), api.localPosition, api.isPlaying)),
+      title: () => {
+        const now = performance.now()
+        const heard = lyricClock(now, api.localPosition, api.isPlaying)
+        return milkdropTitle(api, heard, entry.at(api.currentSong?.id ?? '', heard, now))
+      },
     }),
     appearance: computed(() => {
       const appearance = useAppearanceStore()

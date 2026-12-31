@@ -1173,6 +1173,39 @@ describe('NowPlayingView artist background', () => {
     expect(backgroundOf(wrapper)).toBe('https://assets.fanart.tv/bg.jpg')
   })
 
+  it('tells a logo still being looked up from none, and knows the next one ahead', async () => {
+    const art = (logo: string | null) => ({ banner: null, background: null, backgrounds: [], logo })
+    let answer: (found: ReturnType<typeof art>) => void = () => {}
+    vi.mocked(getArtistArt).mockImplementation((artist) =>
+      artist === 'Artist A'
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve(art(artist === 'Artist B' ? 'b.png' : null)),
+    )
+    const { wrapper } = await mountView()
+    const view = wrapper.vm as unknown as {
+      milkdropLogo: string | null | undefined
+      milkdropNextLogo: string | null
+    }
+    const playback = usePlaybackStore()
+    playback.setQueue(
+      ['A', 'B', 'C'].map((name) => makeSong(name, { artist: `Artist ${name}` })),
+      0,
+    )
+    await flushPromises()
+    expect(view.milkdropLogo).toBeUndefined()
+    expect(view.milkdropNextLogo).toBe('b.png')
+    answer(art('a.png'))
+    await flushPromises()
+    expect(view.milkdropLogo).toBe('a.png')
+
+    playback.currentIndex = 1
+    await wrapper.vm.$nextTick()
+    expect(view.milkdropLogo).toBe('b.png')
+    playback.currentIndex = 2
+    await flushPromises()
+    expect(view.milkdropLogo).toBeNull()
+  })
+
   it('tells the room lights which picture is in the foreground', async () => {
     const { wrapper } = await mountWithBackground()
     expect(reportForegroundPicture).toHaveBeenLastCalledWith('a', 'https://assets.fanart.tv/bg.jpg')

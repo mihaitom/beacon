@@ -231,7 +231,8 @@ export default {
       // Every background Fanart.tv has for the current artist, the shown
       // one among them - what the toolbar's cycle button steps through.
       artistBackgrounds: [] as string[],
-      artistLogo: null as string | null,
+      // Undefined while it is being looked up.
+      artistLogo: null as string | null | undefined,
       // The artist background's own dominant colour, extracted for the
       // visualizer bars only - see visualizerColor.
       artistColor: null as string | null,
@@ -545,8 +546,11 @@ export default {
       if (!this.milkdropActive || this.playbackStore.radioStation) return null
       return this.currentSong?.id ?? null
     },
-    milkdropLogo(): string | null {
+    milkdropLogo(): string | null | undefined {
       return this.artistLogo
+    },
+    milkdropNextLogo(): string | null {
+      return Object.values(this.preloadedArt)[0]?.logo ?? null
     },
     milkdropCoverArtId(): string | null {
       return this.currentSong?.coverArtId ?? null
@@ -1024,11 +1028,14 @@ export default {
       if (!sameArtist) {
         this.artistBackground = null
         this.artistBackgrounds = []
-        this.artistLogo = null
+        this.artistLogo = undefined
         this.artistColor = null
         this.backgroundArtist = ''
       }
-      if (!useFanartStore().enabled || !artist) return
+      if (!useFanartStore().enabled || !artist) {
+        this.artistLogo = null
+        return
+      }
       let art: Awaited<ReturnType<typeof getArtistArt>> = null
       try {
         art = await getArtistArt(artist)

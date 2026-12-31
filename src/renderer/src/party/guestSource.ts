@@ -22,7 +22,7 @@ import { canShowMilkdrop, visualizerFeed, type VisualizerFeed } from '@/services
 import type { MilkdropCover } from '@/services/milkdrop/textures'
 import { decodeWaveform } from '@/services/milkdrop/waveform'
 import type { GuestRadio, GuestSong } from './api'
-import { closingLine, titleLine } from '@/services/milkdrop/lyricTitle'
+import { closingLine, hasWords, SongEntry, titleLine } from '@/services/milkdrop/lyricTitle'
 import { BACKDROP_URL, LISTEN_VISUALIZER_URL, VISUALIZER_URL } from './api'
 import { usePartyGuestStore } from './store'
 import type {
@@ -234,6 +234,7 @@ export function useGuestNowPlayingSource(
   })
 
   const lyrics = computed(() => store.currentLyrics)
+  const entry = new SongEntry()
   // While listening along the bars come from the stream itself, so they
   // exist during the host's local playback too.
   const visualizerAvailable = computed(() =>
@@ -491,14 +492,24 @@ export function useGuestNowPlayingSource(
       cover: computed(() => guestMilkdropCover(song.value?.coverUrl ?? null)),
       // The page has no way to Fanart.tv; the title is lettered instead.
       logo: null,
+      nextLogo: null,
       waveform: milkdropWaveform,
       beat: () => null,
       lyric: () => null,
       hintAtLyrics: () => false,
-      title: () =>
-        song.value &&
-        (closingLine(song.value, store.position, duration.value) ??
-          titleLine(song.value, store.position, undefined, duration.value)),
+      title: () => {
+        if (!song.value) return null
+        const from = entry.at(song.value.id, store.position, performance.now())
+        const repeats = !hasWords(lyrics.value?.lines ?? [])
+        return (
+          closingLine(song.value, store.position, duration.value) ??
+          titleLine(song.value, store.position, undefined, {
+            duration: duration.value,
+            from,
+            repeats,
+          })
+        )
+      },
       analyser: null,
     }),
     // Always Beacon: the listener's own theme on this same origin is not

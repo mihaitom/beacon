@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { titleWords } from '../lyricLettering'
-import { bareTitle, closingLine, titleLine, wordsToLetter } from '../lyricTitle'
+import {
+  bareTitle,
+  closingLine,
+  hasWords,
+  SongEntry,
+  titleLine,
+  wordsToLetter,
+} from '../lyricTitle'
 
 const song = { id: 's1', title: 'Cross Me', artist: 'Ed Sheeran' }
 
@@ -30,6 +37,42 @@ describe('titleLine', () => {
     const line = titleLine(song, 2, beats)
     expect(line?.into).toBe(0.5)
     expect(line?.beats?.(3)).toEqual([0, 0.5, 1])
+  })
+})
+
+describe('a song that takes over in a transition', () => {
+  it('has its first title from there on, with time for the logo', () => {
+    expect(titleLine(song, 12, undefined, { from: 12 })).toMatchObject({ into: 0, opens: true })
+    expect(titleLine(song, 20, undefined, { from: 12 })).toBeNull()
+    expect(titleLine(song, 58, undefined, { from: 12 })?.opens).toBe(false)
+    const beats = (from: number, to: number) => [12.5, 13].filter((b) => b >= from && b <= to)
+    expect(titleLine(song, 13, beats, { from: 12 })?.into).toBe(0.5)
+  })
+
+  it('is told from one that was playing before anybody looked', () => {
+    const entry = new SongEntry()
+    expect(entry.at('a', 90, 0)).toBe(0)
+    expect(entry.at('a', 90.1, 100)).toBe(0)
+    expect(entry.at('b', 8, 200)).toBe(8)
+    expect(entry.at('b', 30, 300)).toBe(8)
+    expect(entry.at('c', 90, 60_000)).toBe(0)
+  })
+
+  it('counts from the right place where the position is late, or sought back', () => {
+    const entry = new SongEntry()
+    entry.at('a', 180, 0)
+    expect(entry.at('b', 180, 16)).toBe(180)
+    expect(entry.at('b', 2, 32)).toBe(2)
+    expect(entry.at('b', 50, 48)).toBe(2)
+    expect(entry.at('b', 0, 64)).toBe(0)
+  })
+})
+
+describe('hasWords', () => {
+  it('takes a sheet that only says there are none for none', () => {
+    expect(hasWords([])).toBe(false)
+    expect(hasWords([{ text: '' }, { text: '[Instrumental]' }])).toBe(false)
+    expect(hasWords([{ text: 'An instrumental part of me' }])).toBe(true)
   })
 })
 

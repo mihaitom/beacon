@@ -230,7 +230,7 @@ export function drawnLogo(picture: ImageBitmap): LogoDrawing | null {
 
 const TIMEOUT_MS = 15_000
 
-export async function loadLogo(url: string, signal: AbortSignal): Promise<LogoDrawing | null> {
+async function loadLogo(url: string, signal: AbortSignal): Promise<LogoDrawing | null> {
   const response = await fetch(url, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
   })
@@ -240,5 +240,52 @@ export async function loadLogo(url: string, signal: AbortSignal): Promise<LogoDr
     return drawnLogo(picture)
   } finally {
     picture.close()
+  }
+}
+
+interface HeldLogo {
+  load: AbortController
+  /** Undefined while it is on its way. */
+  drawing: LogoDrawing | null | undefined
+  failed: boolean
+}
+
+/** The logos needed now and next, as drawings: the first title of a song has
+ * no time to wait for one. */
+export class LogoShelf {
+  private readonly held = new Map<string, HeldLogo>()
+
+  constructor(private readonly load = loadLogo) {}
+
+  /** Fetches those not here yet, and lets go of all others. */
+  keep(urls: (string | null | undefined)[]): void {
+    const wanted = new Set(urls.filter((url) => typeof url === 'string'))
+    for (const [url, logo] of this.held) {
+      if (wanted.has(url)) continue
+      logo.load.abort()
+      this.held.delete(url)
+    }
+    for (const url of wanted) {
+      const logo = this.held.get(url)
+      if (!logo || logo.failed) void this.fetch(url)
+    }
+  }
+
+  /** Null for one that cannot be drawn, undefined while it is on its way. */
+  get(url: string): LogoDrawing | null | undefined {
+    return this.held.get(url)?.drawing
+  }
+
+  private async fetch(url: string): Promise<void> {
+    const logo: HeldLogo = { load: new AbortController(), drawing: undefined, failed: false }
+    this.held.set(url, logo)
+    try {
+      logo.drawing = await this.load(url, logo.load.signal)
+    } catch (error) {
+      if (logo.load.signal.aborted) return
+      logo.drawing = null
+      logo.failed = true
+      console.error('[milkdrop] Could not load the logo:', error)
+    }
   }
 }

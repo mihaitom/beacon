@@ -266,6 +266,19 @@ describe('guest Now Playing source', () => {
       expect(built.source.visualizer.active).toBe(false)
     })
 
+    it('has the title of a song that came in through a transition', () => {
+      const store = usePartyGuestStore()
+      const position = vi.spyOn(store, 'position', 'get')
+      store.applySnapshot(snapshot({ casting: true, current_song: SONG }))
+      const built = useGuestNowPlayingSource()
+      dispose = built.dispose
+      position.mockReturnValue(30)
+      expect(built.source.milkdrop.title()).toBeNull()
+      store.applySnapshot(snapshot({ casting: true, current_song: { ...SONG, id: 'other' } }))
+      expect(built.source.milkdrop.title()).toMatchObject({ into: 0, opens: true })
+      position.mockRestore()
+    })
+
     it('stays away for a guest who asked for less motion', () => {
       vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
       usePartyGuestStore().applySnapshot(snapshot({ casting: true, current_song: SONG }))

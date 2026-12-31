@@ -30,6 +30,7 @@
           :preset="source.milkdrop.preset"
           :cover="source.milkdrop.cover"
           :logo="source.milkdrop.logo"
+          :next-logo="source.milkdrop.nextLogo"
           :accent="borrowedAccent"
           :waveform="source.milkdrop.mode === 'cast' ? source.milkdrop.waveform : null"
           :analyser="source.milkdrop.analyser"

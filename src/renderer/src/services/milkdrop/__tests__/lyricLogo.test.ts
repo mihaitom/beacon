@@ -1,6 +1,6 @@
 // What of a logo is ink, and in which order it is drawn.
-import { describe, expect, it } from 'vitest'
-import { logoInk, logoStrokes } from '../lyricLogo'
+import { describe, expect, it, vi } from 'vitest'
+import { LogoShelf, logoInk, logoStrokes, type LogoDrawing } from '../lyricLogo'
 
 const WIDTH = 60
 const HEIGHT = 20
@@ -57,5 +57,40 @@ describe('logoStrokes', () => {
     expect(along[spot(5, 3)]).toBeLessThan(along[spot(35, 3)]!)
     expect(along[spot(12, 10)]).toBeLessThan(along[spot(45, 10)]!)
     expect(Math.max(...along)).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('LogoShelf', () => {
+  const drawing = (width: number) => ({ width }) as LogoDrawing
+
+  it('has the next logo ready by the time its song comes', async () => {
+    const load = vi.fn(async (url: string) => drawing(url.length))
+    const shelf = new LogoShelf(load)
+    shelf.keep(['a', 'bb'])
+    expect(shelf.get('bb')).toBeUndefined()
+    await vi.waitFor(() => expect(shelf.get('bb')).toEqual(drawing(2)))
+    shelf.keep(['bb', null])
+    expect(shelf.get('bb')).toEqual(drawing(2))
+    expect(shelf.get('a')).toBeUndefined()
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('calls off one no longer needed, and tries a failed one again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const signals: AbortSignal[] = []
+    const load = vi.fn(async (_url: string, signal: AbortSignal): Promise<LogoDrawing | null> => {
+      signals.push(signal)
+      throw new Error('gone')
+    })
+    const shelf = new LogoShelf(load)
+    shelf.keep(['a'])
+    await vi.waitFor(() => expect(shelf.get('a')).toBeNull())
+    load.mockResolvedValueOnce(drawing(1))
+    shelf.keep(['a'])
+    await vi.waitFor(() => expect(shelf.get('a')).toEqual(drawing(1)))
+    shelf.keep(['b'])
+    shelf.keep([])
+    expect(signals.at(-1)!.aborted).toBe(true)
+    vi.restoreAllMocks()
   })
 })

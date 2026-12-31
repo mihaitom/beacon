@@ -119,13 +119,35 @@ describe('milkdropTitle', () => {
     expect(intro(2.5)?.opens).toBe(false)
   })
 
-  it('comes back throughout a song without lyrics to show', () => {
+  it('comes back only throughout a song that has no lyrics', () => {
     useMilkdropStore().set({ lyrics: false })
-    expect(title(46)).toBe('Cross Me')
+    expect(title(2)).toBe('Cross Me')
+    expect(title(46)).toBeNull()
     useMilkdropStore().set({ lyrics: true })
     useLyricsStore().synced = false
+    expect(title(46)).toBeNull()
+    useLyricsStore().lines = [{ time: 0, text: '(Instrumental)' }]
+    expect(title(46)).toBe('Cross Me')
+    useLyricsStore().lines = []
     expect(title(46)).toBe('Cross Me')
     expect(title(46, true)).toBeNull()
+  })
+
+  it('needs an intro left to read it in after a transition', () => {
+    const after = (from: number) =>
+      milkdropTitle(
+        {
+          currentSong: named,
+          showLyrics: false,
+          localPosition: from,
+          milkdropBeatsBetween: () => [],
+        },
+        from,
+        from,
+      )
+    useLyricsStore().lines = [{ time: 14, text: 'la' }]
+    expect(after(8)).toMatchObject({ into: 0, room: 6, opens: true })
+    expect(after(11)).toBeNull()
   })
 
   describe('at the end of the song', () => {
@@ -153,10 +175,10 @@ describe('milkdropTitle', () => {
     })
 
     it('leaves out the title shortly before, and closes no short song', () => {
-      useMilkdropStore().set({ lyrics: false })
+      useLyricsStore().lines = []
       expect(last(181)).toBeNull()
+      expect(last(136)).toMatchObject({ text: 'Cross Me' })
       expect(last(136)?.ends).toBeUndefined()
-      expect(title(46)).toBe('Cross Me')
     })
   })
 })
