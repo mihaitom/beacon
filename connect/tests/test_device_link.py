@@ -55,6 +55,7 @@ from media import JellyfinClient, PlexClient, SubsonicClient
 from media.base import Track
 from media.login_errors import SubsonicError
 from routes import device_link, playback, player_desktop, player_server
+from routes.lyrics_sheets import SheetsPatch
 
 # Before the autouse fixture in conftest.py stands in for it.
 real_run = server_link.run
@@ -1424,6 +1425,30 @@ def test_the_first_sheet_found_stands_until_one_is_picked(client, signed_in):
     assert put_sheet(client, OTHER) == PICKED
     assert put_sheet(client, {**PICKED, "id": "4"})["id"] == "4"
     assert lyrics_sheets.load(BOB) == {}
+
+
+def test_a_found_sheet_replaces_only_the_one_it_names(client, signed_in):
+    instead = {**OTHER, "instead_of": {"source": FOUND["source"], "id": FOUND["id"]}}
+    put_sheet(client, FOUND)
+    assert put_sheet(client, instead) == OTHER
+    assert put_sheet(client, FOUND) == OTHER
+    assert put_sheet(client, {**instead, "id": "9"}) == OTHER
+    put_sheet(client, {**FOUND, "picked": True})
+    assert put_sheet(client, instead) == {**FOUND, "picked": True}
+
+
+def test_the_server_hears_which_sheet_gave_way(client, public, signed_in, paired):
+    instead = {**OTHER, "instead_of": {"source": FOUND["source"], "id": FOUND["id"]}}
+    paired.sheets = {"s1": FOUND}
+    assert get_sheet(client) == FOUND
+    put_sheet(client, instead)
+    server_link.send_once()
+    sent = paired.sent("PATCH", "/lyrics-sheets")
+    assert sent == [{"sheets": {"s1": instead}}]
+    # What a server makes of just that.
+    lyrics_sheets.save(BOB, {"s1": FOUND})
+    lyrics_sheets.save(BOB, SheetsPatch(**sent[0]).rows())
+    assert lyrics_sheets.sheet_of(BOB, "s1") == OTHER
 
 
 def test_a_sheet_of_a_source_no_longer_asked_gives_way(client, signed_in):

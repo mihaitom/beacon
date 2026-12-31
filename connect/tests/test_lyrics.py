@@ -1404,6 +1404,65 @@ class TestWordTiming:
         assert self._auto(client, words=True)["source"] == "lrclib.net"
         providers["fetch"].assert_awaited_once()
 
+    @pytest.mark.parametrize("down", ["search", "fetch"])
+    def test_an_outage_is_told_from_there_being_no_word_times(self, client, providers, down):
+        mock = providers[down]
+        mock = mock[LyricSource.LRCRED] if down == "search" else mock
+        mock.side_effect = OSError("down")
+        assert self._auto(client, words=True)["wordsUnknown"] is True
+        mock.side_effect = None
+        providers["hits"][LyricSource.LRCRED].clear()
+        reset_cache()
+        assert self._auto(client, words=True)["wordsUnknown"] is False
+
+    @staticmethod
+    def _instead(client, theirs, **params):
+        song = {"name": "Song", "artist": "Artist", "duration": 200, "source": "NetEase", "id": "7"}
+        fetch = AsyncMock(**theirs) if isinstance(theirs, dict) else AsyncMock(return_value=theirs)
+        with patch.dict(GET_FETCHERS, {LyricSource.NETEASE: fetch}):
+            return client.get(
+                "/lyrics/words-instead",
+                params={**song, "sources": "lrclib.net,lrc.red", **params},
+            )
+
+    @pytest.mark.parametrize("best", [True, False])
+    def test_a_sheet_somebody_has_gives_way_to_one_with_words(self, client, providers, best):
+        """Whether or not that is today's best match anyway."""
+        if best:
+            providers["hits"][LyricSource.LRCLIB].clear()
+        found = self._instead(client, _LINES_ONLY).json()
+        assert (found["source"], found["lyrics"]) == ("lrc.red", _TIMED)
+
+    @pytest.mark.parametrize(
+        "theirs",
+        [
+            pytest.param(_LINES_ONLY.replace("[00:", "[01:"), id="another version"),
+            pytest.param("Just the words", id="without times"),
+            pytest.param(None, id="gone"),
+        ],
+    )
+    def test_a_sheet_somebody_has_is_the_one_compared(self, client, providers, theirs):
+        assert self._instead(client, theirs).json() is None
+
+    @pytest.mark.parametrize("best", [True, False])
+    def test_a_length_not_known_to_fit_replaces_nothing(self, client, providers, best):
+        for found in providers["hits"].values():
+            found[0]["duration"] = None
+        if best:
+            providers["hits"][LyricSource.LRCLIB].clear()
+        assert self._instead(client, _LINES_ONLY).json() is None
+
+    @pytest.mark.parametrize("down", ["search", "fetch", "theirs"])
+    def test_an_outage_leaves_open_whether_a_sheet_gives_way(self, client, providers, down):
+        theirs = _LINES_ONLY
+        if down == "theirs":
+            theirs = {"side_effect": OSError("down")}
+        elif down == "fetch":
+            providers["fetch"].side_effect = OSError("down")
+        else:
+            providers["search"][LyricSource.LRCRED].side_effect = OSError("down")
+        assert self._instead(client, theirs).status_code == 503
+
     def test_a_sheet_that_came_with_the_search_is_not_fetched(self, client, providers):
         providers["hits"][LyricSource.LRCRED][0]["_lyrics"] = _TIMED
         assert self._auto(client, words=True)["lyrics"] == _TIMED

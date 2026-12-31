@@ -6,14 +6,16 @@ song: the same song was then in time on one device and seconds off on the
 other. The timing corrections (core/lyrics_offsets.py) are per song as well
 and only fit the sheet they were made for.
 
-The first sheet found stands, and one picked by hand replaces any other.
+The first sheet found stands, and one picked by hand replaces any other. One
+found by itself only replaces the very sheet it names in `instead_of`: how a
+sheet with word times comes in for the one a song had.
 Only the source and its id are kept, not the words.
 
 Lives in the play-history database for the sake of its `accounts`.
 """
 
 import sqlite3
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from core import play_history
 from core.play_history import Account
@@ -26,10 +28,17 @@ MAX_PER_ACCOUNT = 100_000
 _ACCOUNT = "server_type = ? AND server_url = ? AND username = ?"
 
 
+class SheetRef(TypedDict):
+    source: str
+    id: str
+
+
 class Sheet(TypedDict):
     source: str
     id: str
     picked: bool
+    # Only on the way in, never kept.
+    instead_of: NotRequired[SheetRef]
 
 
 def _sheet(row: sqlite3.Row) -> Sheet:
@@ -58,6 +67,11 @@ def sheet_of(account: Account, song_id: str) -> Sheet | None:
 
 def _stands(current: Sheet, new: Sheet) -> bool:
     if new["picked"]:
+        return False
+    if not current["picked"] and new.get("instead_of") == {
+        "source": current["source"],
+        "id": current["id"],
+    }:
         return False
     # A source Beacon no longer asks cannot give its sheet to anybody.
     return current["source"] in {source.value for source in ACTIVE_SOURCES}

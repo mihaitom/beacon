@@ -620,6 +620,8 @@ export interface AutoLyricsResult {
   lyrics: string
   name: string
   source: string
+  /** Whether a sheet with word times could not be looked for just now. */
+  wordsUnknown?: boolean
 }
 
 /** How one song blends into the next in a mix (connect's

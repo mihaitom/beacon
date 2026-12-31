@@ -44,6 +44,18 @@ export async function autoLyrics(
   return fetchConnect<AutoLyricsResult | null>(`/lyrics/auto?${params.toString()}`)
 }
 
+/** A sheet with word times that can take the place of `current`, the one the
+ * song has shown so far (/lyrics/words-instead). Null when there is none;
+ * throws when that could not be found out. */
+export async function wordTimedInstead(
+  query: LyricsQuery,
+  current: { source: string; id: string },
+  sources: string[],
+): Promise<AutoLyricsResult | null> {
+  const params = buildParams(query, { ...current, sources: sources.join(',') })
+  return fetchConnect<AutoLyricsResult | null>(`/lyrics/words-instead?${params.toString()}`)
+}
+
 /** Per-source candidate lists (/lyrics/search) — what the "pick a different
  * match" picker shows (LyricsCandidateList.vue). Metadata only: title,
  * artist, duration and whether the sheet is timed. The sheet itself comes

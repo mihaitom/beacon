@@ -5,9 +5,12 @@
 
 import { fetchConnect } from '@/services/connect/http'
 
-export interface AccountSheet {
+export interface SheetRef {
   source: string
   id: string
+}
+
+export interface AccountSheet extends SheetRef {
   /** Chosen by hand, which nothing found by itself replaces. */
   picked: boolean
 }
@@ -25,15 +28,17 @@ export async function fetchAccountSheet(songId: string): Promise<AccountSheet | 
 }
 
 /** Answers with the sheet that stands from now on: one found by itself
- * gives way to what another device reported first. */
+ * gives way to what another device reported first, unless that is the very
+ * one it comes `insteadOf`. */
 export async function reportSheet(
   songId: string,
   sheet: AccountSheet,
+  insteadOf?: SheetRef,
 ): Promise<AccountSheet | null | undefined> {
   try {
     const answer = await fetchConnect<{ sheet: AccountSheet | null }>('/lyrics-sheets', {
       method: 'PUT',
-      body: { song_id: songId, ...sheet },
+      body: { song_id: songId, ...sheet, ...(insteadOf && { instead_of: insteadOf }) },
     })
     return answer.sheet
   } catch (error) {

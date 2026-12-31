@@ -16,20 +16,27 @@ router = APIRouter(prefix="/lyrics-sheets", dependencies=[Depends(require_token)
 SongIdQuery = Annotated[str, Query(min_length=1, max_length=200)]
 
 
-class SheetRow(BaseModel):
+class SheetRef(BaseModel):
     source: str = Field(min_length=1, max_length=50)
     id: str = Field(min_length=1, max_length=500)
+
+
+class SheetRow(SheetRef):
     picked: bool = False
+    instead_of: SheetRef | None = None
+
+    def sheet(self) -> lyrics_sheets.Sheet:
+        sheet: lyrics_sheets.Sheet = {"source": self.source, "id": self.id, "picked": self.picked}
+        if self.instead_of:
+            sheet["instead_of"] = {"source": self.instead_of.source, "id": self.instead_of.id}
+        return sheet
 
 
 class SheetsPatch(BaseModel):
     sheets: dict[SongId, SheetRow] = Field(max_length=100)
 
     def rows(self) -> dict[str, lyrics_sheets.Sheet]:
-        return {
-            song: {"source": row.source, "id": row.id, "picked": row.picked}
-            for song, row in self.sheets.items()
-        }
+        return {song: row.sheet() for song, row in self.sheets.items()}
 
 
 class SheetReport(SheetRow):
@@ -59,13 +66,9 @@ def put_sheet(
     account = session_account(session)
     if account is None:
         return {"sheet": None}
-    sheet: lyrics_sheets.Sheet = {
-        "source": report.source,
-        "id": report.id,
-        "picked": report.picked,
-    }
+    sheet = report.sheet()
     lyrics_sheets.save(account, {report.song_id: sheet})
     standing = lyrics_sheets.sheet_of(account, report.song_id)
-    if standing == sheet:
+    if standing == {"source": report.source, "id": report.id, "picked": report.picked}:
         server_link.note_lyrics_sheets(account, {report.song_id: sheet})
     return {"sheet": standing}

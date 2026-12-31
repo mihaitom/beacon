@@ -4,6 +4,7 @@ import {
   autoLyrics,
   getLyricsByRemoteId,
   searchLyrics,
+  wordTimedInstead,
   type LyricsQuery,
 } from '@/services/connect/lyrics'
 import type { LyricSearchResult } from '@/services/connect/types'
@@ -23,7 +24,12 @@ import {
   writeLyrics,
   writeManyLyrics,
 } from '@/services/lyrics/lyricsStore'
-import { fetchAccountSheet, reportSheet, type AccountSheet } from '@/services/lyrics/lyricsSheets'
+import {
+  fetchAccountSheet,
+  reportSheet,
+  type AccountSheet,
+  type SheetRef,
+} from '@/services/lyrics/lyricsSheets'
 import { isExternalSong } from '@/services/playback/preview'
 import type { Song } from '@/types/library'
 
@@ -91,9 +97,12 @@ interface CachedPositive {
   /** A pick the account has not heard of yet, so its older sheet must not
    * take it back. */
   pickUnsent?: boolean
-  /** Asked for with word times. Absent on entries from before there were
-   * any, see lacksWordTimes(). */
-  withWords?: boolean
+  /** Whether word times have been looked for, see lacksWordTimes(). Absent
+   * on entries from before there were any. */
+  wordTimesSettled?: boolean
+  /** The sheet this one came in for because of its word times. The account
+   * may not have heard of that yet. */
+  insteadOf?: SheetRef
 }
 
 interface CachedNegative {
@@ -180,8 +189,8 @@ async function readCacheEntry(songId: string): Promise<CacheEntry | null> {
 /** `startedAt` is the generation the work behind this entry began in (see
  * `generation`); an entry from a previous one is dropped rather than
  * stored. `cachedAt` for one that is no news about where the lyrics are, and
- * leaves the file's re-check due when it was. Callers that have nothing asynchronous behind them can leave it
- * at the current one. */
+ * leaves the file's re-check due when it was. Callers that have nothing
+ * asynchronous behind them can leave it at the current one. */
 function writeCacheEntry(
   songId: string,
   entry: CacheEntry,
@@ -256,10 +265,14 @@ export function shouldRecheckFile(entry: CachedPositive, now = Date.now()): bool
   return now - (entry.cachedAt ?? 0) > PROVIDER_RECHECK_MS
 }
 
-/** Whether a cached sheet may have word times by now: kept from before they
- * were asked for, from the one source that has them. */
+// The one provider that times words.
+const WORD_TIMES_SOURCE = 'lrc.red'
+
+const isSheet = (a: SheetRef, b: SheetRef) => a.source === b.source && a.id === b.id
+
+/** Whether it is still open if this song can have word times. */
 function lacksWordTimes(entry: CachedPositive): boolean {
-  return entry.source === 'lrc.red' && entry.synced && !entry.withWords
+  return entry.synced && !!entry.remoteId && !entry.wordTimesSettled
 }
 
 /** Called from SettingsView.vue's "clear caches" action. Only the fetched-
@@ -355,11 +368,44 @@ async function fetchSheet(sheet: AccountSheet): Promise<CachedPositive | null> {
       source: sheet.source,
       remoteId: sheet.id,
       picked: sheet.picked,
-      withWords: true,
+      wordTimesSettled: sheet.source === WORD_TIMES_SOURCE,
     }
   } catch (error) {
     console.error('[lyrics] Failed to fetch the account’s sheet:', error)
     return null
+  }
+}
+
+/** A sheet with word times for a song that has had another one so far, null
+ * where there is none, undefined where it is not to be replaced or that could
+ * not be found out. */
+async function findWordTimes(
+  song: Song,
+  current: CachedPositive,
+): Promise<CachedPositive | null | undefined> {
+  const enabled = useLyricsProvidersStore().enabled
+  const mayAsk = (name: string) => enabled.some((source) => source === name)
+  if (current.picked || !mayAsk(current.source) || !mayAsk(WORD_TIMES_SOURCE)) return undefined
+  // Made by hand, and only right for the sheet it was made for.
+  if (readStoredOffset(song.id) !== 0) return undefined
+  const insteadOf = { source: current.source, id: current.remoteId! }
+  try {
+    const found = await wordTimedInstead(await lyricsQuery(song, enabled), insteadOf, enabled)
+    if (readStoredOffset(song.id) !== 0) return undefined
+    const parsed = found && parseLyrics(found.lyrics)
+    if (!parsed?.lines.some((line) => line.words)) return null
+    return {
+      synced: parsed.synced,
+      lines: parsed.lines,
+      credits: parsed.credits,
+      source: found!.source,
+      remoteId: found!.id,
+      wordTimesSettled: true,
+      insteadOf,
+    }
+  } catch (error) {
+    console.error('[lyrics] Failed to look for word times:', error)
+    return undefined
   }
 }
 
@@ -428,12 +474,14 @@ export const useLyricsStore = defineStore('lyrics', {
       const entry = sessionCache.get(song.id)
       const own = entry && !('negative' in entry) ? entry : null
       let sheet = own?.pickUnsent ? null : await fetchAccountSheet(song.id)
-      if (sheet === null && own?.remoteId) {
-        sheet = await reportSheet(song.id, {
-          source: own.source,
-          id: own.remoteId,
-          picked: own.picked ?? false,
-        })
+      const replaced = own?.insteadOf
+      const outdated = !!sheet && !sheet.picked && !!replaced && isSheet(sheet, replaced)
+      if ((sheet === null || outdated) && own?.remoteId) {
+        sheet = await reportSheet(
+          song.id,
+          { source: own.source, id: own.remoteId, picked: own.picked ?? false },
+          replaced,
+        )
       }
       // Changed while the account was being asked, by a pick say: that is
       // the newer word.
@@ -462,17 +510,28 @@ export const useLyricsStore = defineStore('lyrics', {
       await this.fetchWordTimes(song)
     },
 
-    /** Fetches the sheet on screen once more, for the word times it was
-     * kept without. */
+    /** Gives lyrics kept without word times theirs: the same sheet once
+     * more where its source has them, else one that fits it as well. Asked
+     * until there is an answer, and then never again for this song. */
     async fetchWordTimes(song: Song): Promise<void> {
       const startedAt = generation
       const entry = sessionCache.get(song.id)
-      if (!entry || 'negative' in entry || !entry.remoteId || !lacksWordTimes(entry)) return
-      const { source, remoteId: id, picked = false, cachedAt } = entry
-      const timed = await fetchSheet({ source, id, picked })
-      if (!timed || startedAt !== generation || sessionCache.get(song.id) !== entry) return
-      writeCacheEntry(song.id, { ...timed, pickUnsent: entry.pickUnsent }, startedAt, cachedAt)
+      if (!entry || 'negative' in entry || !lacksWordTimes(entry)) return
+      const { source, remoteId, picked = false, pickUnsent, cachedAt } = entry
+      const same = source === WORD_TIMES_SOURCE
+      const timed = same
+        ? await fetchSheet({ source, id: remoteId!, picked })
+        : await findWordTimes(song, entry)
+      if (startedAt !== generation || sessionCache.get(song.id) !== entry) return
+      if (!timed) {
+        if (timed === null && !same) {
+          writeCacheEntry(song.id, { ...entry, wordTimesSettled: true }, startedAt, cachedAt)
+        }
+        return
+      }
+      writeCacheEntry(song.id, { ...timed, pickUnsent }, startedAt, cachedAt)
       if (this.songId === song.id) this.show(timed)
+      if (!same) await this.followAccountSheet(song)
     },
 
     async ensureLoaded(song: Song): Promise<void> {
@@ -559,7 +618,7 @@ export const useLyricsStore = defineStore('lyrics', {
                 credits: parsed.credits,
                 source: result.source,
                 remoteId: result.id,
-                withWords: true,
+                wordTimesSettled: !result.wordsUnknown,
               }
             }
           }
@@ -568,7 +627,9 @@ export const useLyricsStore = defineStore('lyrics', {
           writeCacheEntry(song.id, positive ?? { negative: true, cachedAt: Date.now() }, startedAt)
         }
         // Found here first, or by another device in the meantime.
-        if (positive && !sheet && startedAt === generation) void this.followAccountSheet(song)
+        if (positive && startedAt === generation) {
+          void (sheet ? this.fetchWordTimes(song) : this.followAccountSheet(song))
+        }
         // A newer song may have started while this was in flight — don't
         // let a slower, stale response overwrite what's actually playing now.
         if (this.songId !== song.id) return
@@ -668,7 +729,7 @@ export const useLyricsStore = defineStore('lyrics', {
               remoteId: id,
               picked: true,
               pickUnsent: true,
-              withWords: true,
+              wordTimesSettled: true,
             }
           : null
         writeCacheEntry(song.id, positive ?? { negative: true, cachedAt: Date.now() }, startedAt)

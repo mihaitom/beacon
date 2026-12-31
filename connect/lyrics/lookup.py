@@ -406,9 +406,9 @@ def _match(candidate: dict[str, Any], lyrics: str | None) -> dict[str, Any]:
 
 
 async def _do_auto(params: dict, wanted: list[LyricSource]) -> tuple[dict[str, Any] | None, bool]:
-    """{"best": the match, "rival": see _word_timed_rival()}, or None. Both
-    in one answer, so that asking with and without word timing searches the
-    providers only once."""
+    """{"best": the match, "rival": see _word_timed_rival(), ...}, or None.
+    All in one answer, so that asking with and without word timing searches
+    the providers only once."""
     name, artist, album = params["name"], params["artist"], params["album"]
     logger.info(
         f"[auto] name={name!r} artist={artist!r} album={album!r} sources={_fmt_sources(wanted)}"
@@ -498,9 +498,13 @@ async def _do_auto(params: dict, wanted: list[LyricSource]) -> tuple[dict[str, A
         timed = has_word_timing(lyrics)
         if not timed:
             rival = _word_timed_rival(ranked, candidate, params)
+        with_words = candidate if timed else rival
         return {
             "best": _match(candidate, lyrics),
             "rival": _match(rival, rival.get("_lyrics")) if rival else None,
+            "length_fits": with_words is not None
+            and duration_rank(params["duration"], with_words.get("duration")) == 0,
+            "words_unknown": words_unknown and not timed,
             # Found - worth keeping whatever else went wrong along the way: a
             # provider that failed cannot make this answer any less correct.
             # Only whether there are word times is still open then.
@@ -518,7 +522,7 @@ async def search(params: dict, wanted: list[LyricSource]) -> Any:
 async def auto(params: dict, wanted: list[LyricSource], words: bool = False) -> Any:
     """The best match's lyrics, None for none, or UNAVAILABLE. With `words`
     a sheet that times every word is preferred among equally good ones, and
-    keeps its marks."""
+    keeps its marks; "wordsUnknown" says that one could not be looked for."""
     found = await _lookup(_key("auto", params, wanted), lambda: _do_auto(params, wanted))
     if found is UNAVAILABLE or not found:
         return found
@@ -557,9 +561,11 @@ def _timed_alike(best: str, rival: str) -> bool:
 async def _with_words(found: dict[str, Any]) -> dict[str, Any]:
     rival = found["rival"]
     if rival is None:
-        return found["best"]
-    sheet = rival["lyrics"] or await by_remote_id(rival["source"], rival["id"], words=True)
-    if sheet is UNAVAILABLE or not has_word_timing(sheet) or not has_sung_lines(sheet):
+        return {**found["best"], "wordsUnknown": found["words_unknown"]}
+    sheet = await _sheet_of(rival)
+    if sheet is UNAVAILABLE:
+        return {**found["best"], "wordsUnknown": True}
+    if not has_word_timing(sheet) or not has_sung_lines(sheet):
         return found["best"]
     if not _timed_alike(found["best"]["lyrics"], sheet):
         logger.info(
@@ -568,6 +574,34 @@ async def _with_words(found: dict[str, Any]) -> dict[str, Any]:
         return found["best"]
     logger.info(f"[auto] {rival['name']!r} from {rival['source']} instead: times every word")
     return {**rival, "lyrics": sheet}
+
+
+async def words_instead(params: dict, wanted: list[LyricSource], source: str, id: str) -> Any:
+    """A sheet that times every word and can take the place of the one a
+    listener already has: None where there is none, UNAVAILABLE where that
+    could not be found out. Stricter than auto(), as theirs has been fine so
+    far: the length has to be known to fit, and the lines are compared with
+    their sheet, not with today's best match."""
+    found = await _lookup(_key("auto", params, wanted), lambda: _do_auto(params, wanted))
+    if found is UNAVAILABLE:
+        return UNAVAILABLE
+    if not found or not found["length_fits"]:
+        return UNAVAILABLE if found and found["words_unknown"] else None
+    match = found["rival"] or found["best"]
+    sheet, theirs = await asyncio.gather(_sheet_of(match), by_remote_id(source, id))
+    if sheet is UNAVAILABLE or theirs is UNAVAILABLE:
+        return UNAVAILABLE
+    if not has_word_timing(sheet) or not has_sung_lines(sheet):
+        return None
+    if not theirs or not parse_lyrics(theirs)[0] or not _timed_alike(theirs, sheet):
+        logger.info(f"[words] {match['name']!r}: does not fit the sheet from {source}, not taken")
+        return None
+    logger.info(f"[words] {match['name']!r}: from {match['source']} instead of {source}")
+    return {**match, "lyrics": sheet}
+
+
+async def _sheet_of(match: dict[str, Any]) -> Any:
+    return match["lyrics"] or await by_remote_id(match["source"], match["id"], words=True)
 
 
 async def by_remote_id(source: str, id: str, words: bool = False) -> Any:

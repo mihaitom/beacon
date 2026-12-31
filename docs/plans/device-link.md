@@ -117,7 +117,10 @@ Which sheet a song shows (source and id, `core/lyrics_sheets.py`), since two
 devices looking it up by themselves can end at differently timed ones (#121),
 and a correction only fits the sheet it was made for. The first one found
 stands, one picked by hand replaces any other. Lyrics in the file itself come
-before a found sheet, not before a picked one.
+before a found sheet, not before a picked one. A sheet with word times that
+came in for a found one is reported with `instead_of`, and only replaces the
+very sheet named there. A server from before that keeps its own; the desktop
+stays with the new one and reports it again.
 
 Asked per song (`GET /device-link/lyrics-sheets?song_id=`), not as a whole:
 there is one for nearly every song ever played. What the desktop has and the

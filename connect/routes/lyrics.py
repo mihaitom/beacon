@@ -59,6 +59,23 @@ async def auto(
     return _answer(await lookup.auto(params, lookup.parse_sources(sources), words))
 
 
+@router.get("/words-instead")
+async def words_instead(
+    source: str,
+    id: str,
+    name: str | None = None,
+    artist: str | None = None,
+    album: str | None = None,
+    duration: float | None = None,
+    sources: str | None = None,
+    isrc: list[str] | None = Query(None),
+) -> dict[str, Any] | None:
+    """A sheet with the timing of single words for a song that so far shows
+    the one named by `source` and `id`, if it fits that one."""
+    params = {"album": album, "artist": artist, "duration": duration, "name": name, "isrc": isrc}
+    return _answer(await lookup.words_instead(params, lookup.parse_sources(sources), source, id))
+
+
 @router.get("/by-remote-id")
 async def by_remote_id(source: str, id: str, words: bool = False) -> str | None:
     return _answer(await lookup.by_remote_id(source, id, words))
