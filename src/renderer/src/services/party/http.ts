@@ -1,3 +1,4 @@
+import type { LyricLine } from '@/services/lyrics/parseLrc'
 import { fetchConnect } from '../connect/http'
 
 export interface PartyGuest {
@@ -80,7 +81,7 @@ export interface PartyLyrics {
   song_id: string
   synced: boolean
   offset: number
-  lines: { time: number; text: string }[]
+  lines: LyricLine[]
 }
 
 /** The playing song's lyrics as this window has them, for guests. */

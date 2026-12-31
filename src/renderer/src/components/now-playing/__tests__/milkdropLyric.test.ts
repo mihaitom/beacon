@@ -53,6 +53,16 @@ describe('milkdropLyric', () => {
     expect(at(22)?.next).toBeUndefined()
   })
 
+  it('counts the word times from the start of their line', () => {
+    const { lines } = useLyricsStore()
+    lines[0]!.words = [{ from: 0, time: 10.5 }]
+    lines[1]!.words = [{ from: 0, time: 21 }]
+    expect(at(12)).toMatchObject({
+      words: [{ from: 0, time: 0.5 }],
+      next: { words: [{ from: 0, time: 1 }] },
+    })
+  })
+
   it('follows the timing the listener corrected', () => {
     useLyricsStore().offset = 5
     expect(at(12)?.text).toBe('')

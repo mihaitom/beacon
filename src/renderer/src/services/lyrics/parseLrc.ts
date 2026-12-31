@@ -1,8 +1,19 @@
 import type { StructuredLyrics } from '@/services/subsonic/types'
 
+/** When the singing gets to a place in a line's text: a word, or a syllable
+ * of one. */
+export interface SungFrom {
+  /** The index in the text. */
+  from: number
+  /** Seconds, on the song's clock like the line's own. */
+  time: number
+}
+
 export interface LyricLine {
   time: number
   text: string
+  /** In order; only where the source times its words. */
+  words?: SungFrom[]
 }
 
 export interface ParsedLyrics {
@@ -30,6 +41,18 @@ export interface ParsedLyrics {
 // that writes them unpadded, is still a valid timestamp.
 const LEADING_TAG = /^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?(?:-\d+)?\]/
 
+// lrc.red's word times: `<00:08.90>it's <00:09.24>me <00:10.34>`, the last
+// one being where the line ends.
+const WORD_TAG = /<(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?>/g
+
+function seconds(minutes: string, whole: string, fraction?: string): number {
+  // LRC's fraction is centiseconds (2 digits) by convention, though some
+  // sources emit 3 (milliseconds) — pad/truncate to milliseconds either
+  // way before dividing, rather than assuming a fixed digit count.
+  const millis = fraction ? Number(fraction.padEnd(3, '0').slice(0, 3)) : 0
+  return Number(minutes) * 60 + Number(whole) + millis / 1000
+}
+
 /** Spaces a line must not break at: no-break, figure and narrow no-break.
  * NetEase separates the words of some sheets with nothing else (401 of them
  * against 30 plain spaces in one, measured 2026-10-10), and a line made of
@@ -53,16 +76,58 @@ function parseLine(line: string): LyricLine[] {
   const times: number[] = []
   let match: RegExpExecArray | null
   while ((match = LEADING_TAG.exec(rest))) {
-    const [, minutes, seconds, fraction] = match
-    // LRC's fraction is centiseconds (2 digits) by convention, though some
-    // sources emit 3 (milliseconds) — pad/truncate to milliseconds either
-    // way before dividing, rather than assuming a fixed digit count.
-    const millis = fraction ? Number(fraction.padEnd(3, '0').slice(0, 3)) : 0
-    times.push(Number(minutes) * 60 + Number(seconds) + millis / 1000)
+    times.push(seconds(match[1]!, match[2]!, match[3]))
     rest = rest.slice(match[0].length)
   }
-  const text = lyricText(rest)
-  return times.map((time) => ({ time, text }))
+  const { text, words } = wordTimed(rest)
+  if (!words.length) return times.map((time) => ({ time, text }))
+  // Told for the first of several times a line is sung at.
+  return times.map((time) => ({
+    time,
+    text,
+    words: words.map((word) => ({ ...word, time: word.time - times[0]! + time })),
+  }))
+}
+
+function wordTimed(tagged: string): { text: string; words: SungFrom[] } {
+  let plain = ''
+  let read = 0
+  const marks: SungFrom[] = []
+  for (const match of tagged.matchAll(WORD_TAG)) {
+    plain += tagged.slice(read, match.index)
+    read = match.index + match[0].length
+    marks.push({ from: plain.length, time: seconds(match[1]!, match[2]!, match[3]) })
+  }
+  plain += tagged.slice(read)
+  const text = lyricText(plain)
+  const cut = plain.length - plain.trimStart().length
+  const words: SungFrom[] = []
+  for (const { from, time } of marks) {
+    let start = Math.max(0, from - cut)
+    while (text[start] === ' ') start++
+    if (start >= text.length) continue
+    if (words.at(-1)?.from === start) words.pop()
+    words.push({ from: start, time })
+  }
+  return { text, words }
+}
+
+// Rounding, and singers who overlap, are no reason to give up on a line.
+const WORDS_OUTSIDE_SECONDS = 0.5
+
+/** Without the word times that cannot be right: those running backwards or
+ * out of their line. The line's own time still holds. */
+function withSoundWords(lines: LyricLine[]): LyricLine[] {
+  return lines.map((line, i) => {
+    if (!line.words) return line
+    const ends = lines[i + 1]?.time ?? Infinity
+    const sound = line.words.every(
+      ({ time }, k) =>
+        time >= (line.words![k - 1]?.time ?? line.time - WORDS_OUTSIDE_SECONDS) &&
+        time <= ends + WORDS_OUTSIDE_SECONDS,
+    )
+    return sound ? line : { time: line.time, text: line.text }
+  })
 }
 
 /** Parses the raw string /lyrics/auto returns — LRC-formatted
@@ -76,7 +141,8 @@ export function parseLyrics(raw: string): ParsedLyrics {
   const synced = rawLines.flatMap(parseLine)
 
   if (synced.length > 0) {
-    return { synced: true, ...splitOffCredits(synced.sort((a, b) => a.time - b.time)) }
+    const lines = withSoundWords(synced.sort((a, b) => a.time - b.time))
+    return { synced: true, ...splitOffCredits(lines) }
   }
 
   const plain = rawLines.map(lyricText).filter((line) => line.length > 0)

@@ -51,11 +51,14 @@ async def auto(
     duration: float | None = None,
     sources: str | None = None,
     isrc: list[str] | None = Query(None),
+    words: bool = False,
 ) -> dict[str, Any] | None:
+    """`words` asks for the timing of single words ("<00:58.34>the"), which an
+    app that does not know it would show as text."""
     params = {"album": album, "artist": artist, "duration": duration, "name": name, "isrc": isrc}
-    return _answer(await lookup.auto(params, lookup.parse_sources(sources)))
+    return _answer(await lookup.auto(params, lookup.parse_sources(sources), words))
 
 
 @router.get("/by-remote-id")
-async def by_remote_id(source: str, id: str) -> str | None:
-    return _answer(await lookup.by_remote_id(source, id))
+async def by_remote_id(source: str, id: str, words: bool = False) -> str | None:
+    return _answer(await lookup.by_remote_id(source, id, words))

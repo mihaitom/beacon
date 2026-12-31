@@ -130,10 +130,12 @@ export default {
     // is a different thing to tell the user than "confirmed plain text".
     syncIcon(candidate: LyricSearchResult): string {
       if (candidate.isSync == null) return 'mdi-help-circle-outline'
+      if (candidate.hasWords) return 'mdi-microphone-variant'
       return candidate.isSync ? 'mdi-timer-sync-outline' : 'mdi-text-long'
     },
     syncLabel(candidate: LyricSearchResult): string {
       if (candidate.isSync == null) return this.$t('lyrics.syncUnknown')
+      if (candidate.hasWords) return this.$t('lyrics.wordSynced')
       return candidate.isSync ? this.$t('lyrics.synced') : this.$t('lyrics.unsynced')
     },
     isCurrentCandidate(source: string, candidate: LyricSearchResult): boolean {

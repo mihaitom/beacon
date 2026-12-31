@@ -1,4 +1,5 @@
 import type { LogoDrawing } from './lyricLogo'
+import type { SungFrom } from '@/services/lyrics/parseLrc'
 import type { LineLook } from './lyricLooks'
 import type { MilkdropVisualizer } from 'butterchurn'
 import type { BeatNow } from './beatSignal'
@@ -33,7 +34,11 @@ export interface LyricNow {
     after: number
     lasts?: number
     look?: LineLook
+    words?: SungFrom[]
   }
+  /** When its words are sung, in seconds from its start; absent where only
+   * the line has a time. */
+  words?: SungFrom[]
   /** What sets it apart when lettered (lyricLooks.ts). */
   look?: LineLook
   /** Seconds since it began. */

@@ -1443,6 +1443,7 @@ export default {
     pickMatch: 'Matches',
     noCandidates: 'No other matches found.',
     synced: 'Synced',
+    wordSynced: 'Timed word by word',
     unsynced: 'Unsynced',
     syncUnknown: 'Sync unknown',
     currentMatch: 'Currently used',

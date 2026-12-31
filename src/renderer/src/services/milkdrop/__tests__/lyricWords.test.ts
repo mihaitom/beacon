@@ -1,6 +1,6 @@
 // The guess at when each word of a line is sung.
 import { describe, expect, it } from 'vitest'
-import { wordTimes, wordsOf, writtenBy } from '../lyricWords'
+import { sungTimes, wordTimes, wordsOf, writtenBy } from '../lyricWords'
 
 const LINE = 'Just know if you cross her, then you cross me'.split(' ')
 
@@ -42,5 +42,36 @@ describe('wordTimes', () => {
     const guess = wordTimes(['oh', 'no'], 9)[1]!.start
     expect(wordTimes(['oh', 'no'], 9, [0, guess + 0.06, 5])[1]!.start).toBeCloseTo(guess + 0.06)
     expect(wordTimes(['oh', 'no'], 9, [guess + 0.4])[1]!.start).toBeCloseTo(guess)
+  })
+})
+
+describe('sungTimes', () => {
+  const starts = (text: string, sung: { from: number; time: number }[], words = wordsOf(text)) =>
+    sungTimes(text, words, sung)?.map(({ start }) => start)
+
+  it('takes each word from the lyrics, also one told by its syllables', () => {
+    const sung = [
+      { from: 0, time: 0.2 },
+      { from: 3, time: 0.5 },
+      { from: 7, time: 3 },
+    ]
+    expect(starts('wonder wall', sung)).toEqual([0.2, 3])
+  })
+
+  it('shares out one time that stands for several words', () => {
+    const sung = [
+      { from: 0, time: 1 },
+      { from: 6, time: 2 },
+    ]
+    expect(starts('oh no yes', sung)).toEqual([1, 1.5, 2])
+  })
+
+  it('has a word written before the next one, and does not know other words', () => {
+    const sung = [
+      { from: 0, time: 0 },
+      { from: 14, time: 0.2 },
+    ]
+    expect(sungTimes('understanding me', ['understanding', 'me'], sung)![0]!.takes).toBe(0.2)
+    expect(sungTimes('oh no', ['oh', 'yes'], sung)).toBeNull()
   })
 })

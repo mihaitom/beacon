@@ -19,7 +19,7 @@ import type { BeatNow } from '@/services/milkdrop/beatSignal'
 import { chorusLines } from '@/services/milkdrop/lyricChorus'
 import { songLooks } from '@/services/milkdrop/lyricLooks'
 import type { LyricNow } from '@/services/milkdrop/lyricLayer'
-import type { LyricLine } from '@/services/lyrics/parseLrc'
+import type { LyricLine, SungFrom } from '@/services/lyrics/parseLrc'
 import { closingLine, hasWords, SongEntry, titleLine } from '@/services/milkdrop/lyricTitle'
 import { lyricsHintSeen, rememberLyricsHint } from '@/services/milkdrop/lyricsHint'
 import { playbackClock } from '@/services/lights/stagePreview'
@@ -171,6 +171,11 @@ export function lyricsSourceUrl(): string | null {
   return lyricsPageUrl(lyrics.source, lyrics.remoteId)
 }
 
+/** A line's word times, counted from its own start. */
+function wordsFromStart(line: LyricLine): SungFrom[] | undefined {
+  return line.words?.map(({ from, time }) => ({ from, time: time - line.time }))
+}
+
 const BEFORE_SINGING: LyricLine = { time: 0, text: '' }
 
 /** The line for Milkdrop to draw: none while the lyrics panel shows them
@@ -200,6 +205,7 @@ export function milkdropLyric(
     chorus: chorusLines(lyrics.lines).has(index),
     title: api.currentSong.title,
     look: looks[index],
+    words: wordsFromStart(line),
     beats: (seconds) =>
       api.milkdropBeatsBetween(starts, starts + seconds).map((beat) => beat - starts),
   }
@@ -213,6 +219,7 @@ export function milkdropLyric(
       after: next.time - line.time,
       lasts: then && then.time - next.time,
       look: looks[index + 1],
+      words: wordsFromStart(next),
     }
   }
   return now
@@ -339,6 +346,7 @@ export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
     song: computed(() => toNowPlayingSong(api.currentSong)),
     radio: computed(() => hostRadio(api)),
     position: computed(() => api.localPosition),
+    playing: computed(() => api.isPlaying),
     glowColor: computed(() => api.glowColor),
     ambientStyle: computed(() => api.ambientStyle),
     backdrop: reactive({

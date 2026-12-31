@@ -23,6 +23,7 @@
       :lines="source.lyrics.lines"
       :synced="source.lyrics.synced"
       :position="source.position - source.lyrics.offset"
+      :playing="source.playing"
       :status="source.lyrics.status"
       :variant="variant"
       :calibrating="calibrating"

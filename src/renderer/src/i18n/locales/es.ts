@@ -1465,6 +1465,7 @@ export default {
     pickMatch: 'Coincidencias',
     noCandidates: 'No se encontraron más coincidencias.',
     synced: 'Sincronizada',
+    wordSynced: 'Sincronizada palabra por palabra',
     unsynced: 'No sincronizada',
     syncUnknown: 'Sincronización desconocida',
     currentMatch: 'En uso actualmente',

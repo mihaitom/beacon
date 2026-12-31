@@ -265,3 +265,39 @@ describe('spaces a line cannot wrap at', () => {
     expect(parsed.lines[0]!.text).toBe('Work it in place')
   })
 })
+
+describe('word times', () => {
+  const line = (raw: string) => parseLyrics(raw).lines[0]!
+
+  it('keeps them apart from the text, each by where its word begins', () => {
+    const { text, words } = line(
+      "[00:06.05]<00:06.05>Hello, <00:08.90>it's <00:09.24>me <00:10.34>",
+    )
+    expect(text).toBe("Hello, it's me")
+    expect(words).toEqual([
+      { from: 0, time: 6.05 },
+      { from: 7, time: 8.9 },
+      { from: 12, time: 9.24 },
+    ])
+  })
+
+  it('takes syllables, a tag before the space and text without any', () => {
+    expect(line('[00:01.00] <00:01.00>won<00:01.40>der<00:02.00> wall').words).toEqual([
+      { from: 0, time: 1 },
+      { from: 3, time: 1.4 },
+      { from: 7, time: 2 },
+    ])
+    expect(line('[00:01.00]no times')).toEqual({ time: 1, text: 'no times' })
+  })
+
+  it('moves them along where a line is sung again', () => {
+    const { lines } = parseLyrics('[00:10.00][00:40.00]<00:10.00>oh <00:10.50>no')
+    expect(lines[1]!.words!.map(({ time }) => time)).toEqual([40, 40.5])
+  })
+
+  it('drops those that cannot be right, but not the line', () => {
+    const backwards = '[00:01.00]<00:03.00>a <00:02.00>b'
+    const beyond = '[00:01.00]<00:01.00>a <00:09.00>b\n[00:04.00]c'
+    for (const raw of [backwards, beyond]) expect(line(raw)).toEqual({ time: 1, text: 'a b' })
+  })
+})

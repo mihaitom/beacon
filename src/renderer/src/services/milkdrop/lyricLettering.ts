@@ -7,7 +7,8 @@ import '@fontsource/nothing-you-could-do/latin-400.css'
 import { drawingFor, type Strokes } from './lyricDrawings'
 import { appFace } from './lyricLayer'
 import type { LineLook } from './lyricLooks'
-import { lettersOnly, wordTimes, wordsOf, writtenBy } from './lyricWords'
+import type { SungFrom } from '@/services/lyrics/parseLrc'
+import { lettersOnly, sungTimes, wordTimes, wordsOf, writtenBy } from './lyricWords'
 
 /** A line of lyrics lettered by hand, for a preset that writes it word by
  * word (Ink & Paper, see lyricPicture.ts): every word in a pen, a size and
@@ -502,6 +503,8 @@ export interface Line {
   after?: number
   /** The beats in it, in seconds from its start. */
   beats?: number[]
+  /** When its words are sung, in seconds from its start, if that is known. */
+  sung?: SungFrom[]
   /** The song's title. */
   title?: string
   /** For the title itself: the artist, small beneath it. */
@@ -562,18 +565,17 @@ function inTime(mark: Mark, end: number): Mark {
 
 export function marksOf(
   context: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>,
-  { text, after = 6, beats, title, by, look }: Line,
+  { text, after = 6, beats, sung, title, by, look }: Line,
   size: { width: number; height: number },
   random: () => number,
 ): Mark[] {
   const words = (
     by === undefined ? weighed(wordsOf(text), title, random) : titleWords(text, by, random)
   ).slice(0, MOST_WORDS)
-  const times = wordTimes(
-    words.map((word) => word.text),
-    after,
-    beats,
-  )
+  const written = words.map((word) => word.text)
+  const times =
+    (sung?.length && by === undefined && sungTimes(text, written, sung)) ||
+    wordTimes(written, after, beats)
   const wanted = words.map(({ text }) => {
     const drawing = drawingFor(text)
     return drawing && look?.drawings.has(drawing) !== false ? drawing : null

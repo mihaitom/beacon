@@ -2783,6 +2783,14 @@ button.album-artist {
   opacity: 1;
 }
 
+/* A line with word times lights up as it is sung. */
+.np-lyric__word {
+  transition: opacity 0.12s linear;
+}
+.np-lyric--active .np-lyric__word:not(.np-lyric__word--sung) {
+  opacity: 0.45;
+}
+
 .np-lyrics__plain {
   white-space: pre-wrap;
   text-align: center;

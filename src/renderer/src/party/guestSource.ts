@@ -445,6 +445,7 @@ export function useGuestNowPlayingSource(
     song,
     radio,
     position: computed(() => store.position),
+    playing,
     glowColor,
     ambientStyle,
     backdrop: reactive({

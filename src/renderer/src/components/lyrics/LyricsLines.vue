@@ -43,16 +43,27 @@
       :title="lineTitle"
       @click="interactive && $emit('line-click', line)"
     >
-      {{ line.text || '♪' }}
+      <template v-if="index === activeIndex && activeWords">
+        <span
+          v-for="(word, k) in activeWords"
+          :key="k"
+          class="lyrics-panel__word"
+          :class="{ 'lyrics-panel__word--ahead': k >= sung }"
+          >{{ word.text }}</span
+        >
+      </template>
+      <template v-else>{{ line.text || '♪' }}</template>
     </div>
     <div class="lyrics-panel__pad" />
   </div>
 </template>
 
 <script lang="ts">
-import type { PropType } from 'vue'
+import { markRaw, type PropType } from 'vue'
 import { activeLineIndex } from '@/services/lyrics/activeLine'
 import type { LyricLine } from '@/services/lyrics/parseLrc'
+import { sungWords, wordsOfLine, type TimedText } from '@/services/lyrics/sungWords'
+import { playbackClock } from '@/services/lights/stagePreview'
 
 /** The lines themselves: the status message, the plain text, or the synced
  * list following playback. No store of its own - LyricsPanel feeds it the
@@ -74,6 +85,12 @@ export default {
     position: {
       type: Number,
       default: 0,
+    },
+    /** Whether the position is moving: words are followed between its
+     * steps. */
+    playing: {
+      type: Boolean,
+      default: false,
     },
     /** Shown instead of the lines when there are none to show. */
     status: {
@@ -110,6 +127,9 @@ export default {
       // First placement after a song's lyrics (re)load jumps instantly
       // instead of animating up from wherever the scroll happened to be.
       skipNextScrollAnimation: true,
+      /** How many of the active line's words have been sung. */
+      sung: 0,
+      rt: markRaw({ clock: playbackClock(), frame: 0 }),
     }
   },
   computed: {
@@ -126,8 +146,34 @@ export default {
     activeIndex(): number {
       return this.synced ? activeLineIndex(this.lines, this.position) : -1
     },
+    /** The active line in the pieces it is timed in; null where only the
+     * line has a time. */
+    activeWords(): TimedText[] | null {
+      const line = this.lines[this.activeIndex]
+      return line ? wordsOfLine(line) : null
+    },
+    followsWords(): boolean {
+      return this.playing && this.activeWords !== null
+    },
   },
   watch: {
+    activeWords: {
+      immediate: true,
+      handler() {
+        this.sung = 0
+        this.followWords()
+      },
+    },
+    position() {
+      this.followWords()
+    },
+    followsWords: {
+      immediate: true,
+      handler(follows: boolean) {
+        cancelAnimationFrame(this.rt.frame)
+        if (follows) this.rt.frame = requestAnimationFrame(this.tick)
+      },
+    },
     // A new song's lyrics replacing the old ones — reset scroll to the top
     // immediately (this component instance persists across song changes,
     // its scroll position doesn't reset on its own) and let the next
@@ -167,7 +213,18 @@ export default {
       this.jumpToActive()
     },
   },
+  beforeUnmount() {
+    cancelAnimationFrame(this.rt.frame)
+  },
   methods: {
+    tick() {
+      this.rt.frame = requestAnimationFrame(this.tick)
+      this.followWords()
+    },
+    followWords() {
+      const heard = this.rt.clock(performance.now(), this.position, this.playing)
+      if (this.activeWords) this.sung = sungWords(this.activeWords, heard, this.sung)
+    },
     /** Scrolls once the new lines are actually in the DOM *and* laid out.
      * nextTick alone isn't enough: it fires when Vue has patched the DOM,
      * which is before the browser has given those elements a height, and
@@ -337,6 +394,14 @@ export default {
   text-shadow: 0 0 24px rgba(var(--v-theme-primary), 0.45);
 }
 
+.lyrics-panel__word {
+  transition: opacity 0.12s linear;
+}
+
+.lyrics-panel__word--ahead {
+  opacity: 0.45;
+}
+
 .lyrics-panel__line--plain {
   white-space: pre-line;
   color: rgba(var(--v-theme-on-surface), 0.55);
@@ -435,7 +500,8 @@ export default {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lyrics-panel__line {
+  .lyrics-panel__line,
+  .lyrics-panel__word {
     transition: none;
   }
 

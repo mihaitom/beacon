@@ -21,12 +21,28 @@ const VOLUME_SETTLE_MS = 2500;
 // phone asks again after this rather than sitting on its first answer.
 const LYRICS_RETRY_MS = 1200;
 const LYRICS_MAX_RETRIES = 15;
+// How far the lyrics run on by themselves without news of the position:
+// past this, playback has stalled rather than moved on.
+const LYRICS_RUN_ON_SECONDS = 2;
+// A new snapshot can be a little behind that. A sung word stays lit then.
+const LYRICS_JITTER_SECONDS = 0.5;
 
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return '0:00';
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** A line in a span per timed piece, or null where it has no word times. */
+function wordSpans({ text, words }) {
+  if (!words?.length) return null;
+  return words.map(({ from }, i) => {
+    const span = document.createElement('span');
+    span.className = 'np-lyric__word';
+    span.textContent = text.slice(i ? from : 0, words[i + 1]?.from);
+    return span;
+  });
 }
 
 // The live readout is the one time in this UI that runs past an hour - a
@@ -291,6 +307,12 @@ export function renderNowPlaying(root) {
   let lyricsActiveIndex = -1;
   let lyricElements = [];
   let lyricsRetryTimer = null;
+  // The spans of each line that has word times, null for the others.
+  let lyricWords = [];
+  let lyricWordsSung = 0;
+  let lyricWordsAt = 0;
+  let lyricFrame = null;
+  let lyricAnchor = { snapshot: null, at: 0 };
 
   /** The artist photo once it arrives, the blurred cover until then (or
    * where the artist has none) - the app's own two backdrops. */
@@ -344,6 +366,7 @@ export function renderNowPlaying(root) {
     setArtworkVisible();
     lyricsBtn.classList.toggle('active', lyricsOpen);
     if (!lyricsOpen) {
+      cancelAnimationFrame(lyricFrame);
       lyricsPaused = false;
       lyricsResume.classList.add('hidden');
       return;
@@ -367,6 +390,7 @@ export function renderNowPlaying(root) {
     lyricsPaused = false;
     lyricsActiveIndex = -1;
     lyricElements = [];
+    lyricWords = [];
     lyricsScroll.innerHTML = '';
     lyricsCredits.textContent = '';
     lyricsScroll.scrollTop = 0;
@@ -407,6 +431,7 @@ export function renderNowPlaying(root) {
   function renderLyrics() {
     lyricsScroll.innerHTML = '';
     lyricElements = [];
+    lyricWords = [];
     if (!lyricsOpen) return;
     lyricsCredits.textContent = '';
 
@@ -443,7 +468,10 @@ export function renderNowPlaying(root) {
       lines.forEach((line) => {
         const element = document.createElement('div');
         element.className = 'np-lyric';
-        element.textContent = line.text || '♪';
+        const words = line.text ? wordSpans(line) : null;
+        if (words) element.append(...words);
+        else element.textContent = line.text || '♪';
+        lyricWords.push(words);
         element.addEventListener('click', () => {
           lyricsPaused = false;
           lyricsResume.classList.add('hidden');
@@ -479,15 +507,72 @@ export function renderNowPlaying(root) {
   }
 
   function updateLyricsPosition(snapshot, force = false) {
+    anchorLyrics(snapshot);
     if (!lyricsOpen || !lyricsState?.synced || !lyricElements.length) return;
     const index = activeLyricIndex(snapshot.position || 0, lyricsState.offset ?? 0);
-    if (!force && index === lyricsActiveIndex) return;
+    if (!force && index === lyricsActiveIndex) {
+      followWords();
+      return;
+    }
     lyricsActiveIndex = index;
+    startWords();
     lyricElements.forEach((element, at) => {
       element.classList.toggle('np-lyric--active', at === index);
       element.classList.toggle('np-lyric--past', at < index);
     });
     if (!lyricsPaused) scrollToActiveLyric();
+  }
+
+  /** Notes when a snapshot came, for lyricPosition(). */
+  function anchorLyrics(snapshot) {
+    const before = lyricAnchor.snapshot;
+    if (before === snapshot) return;
+    const stalled = snapshot.playing && before?.playing && before.position === snapshot.position;
+    lyricAnchor = { snapshot, at: stalled ? lyricAnchor.at : performance.now() };
+  }
+
+  /** The position as it runs on between two snapshots. */
+  function lyricPosition() {
+    const { position, playing } = state.snapshot;
+    const passed = playing ? (performance.now() - lyricAnchor.at) / 1000 : 0;
+    return (position || 0) + Math.min(passed, LYRICS_RUN_ON_SECONDS) - (lyricsState.offset ?? 0);
+  }
+
+  /** Lights the active line's words up to where the song is, from none. */
+  function startWords() {
+    lyricWordsSung = 0;
+    lyricWordsAt = 0;
+    for (const word of lyricWords[lyricsActiveIndex] ?? []) {
+      word.classList.remove('np-lyric__word--sung');
+    }
+    followWords();
+  }
+
+  /** The same from one frame to the next, for as long as there are words of
+   * the line to come. */
+  function followWords() {
+    cancelAnimationFrame(lyricFrame);
+    lyricFrame = null;
+    const spans = lyricsOpen && lyricWords[lyricsActiveIndex];
+    if (!spans) return;
+    const at = lyricPosition();
+    const { words } = lyricsState.lines[lyricsActiveIndex];
+    let sung = 0;
+    while (sung < words.length && words[sung].time <= at) sung += 1;
+    if (sung < lyricWordsSung && lyricWordsAt - at < LYRICS_JITTER_SECONDS) return keepFollowing();
+    lyricWordsAt = at;
+    if (sung !== lyricWordsSung) {
+      const [from, to] = [Math.min(sung, lyricWordsSung), Math.max(sung, lyricWordsSung)];
+      for (let i = from; i < to; i++) {
+        spans[i].classList.toggle('np-lyric__word--sung', i < sung);
+      }
+      lyricWordsSung = sung;
+    }
+    if (sung < words.length) keepFollowing();
+  }
+
+  function keepFollowing() {
+    if (state.snapshot.playing) lyricFrame = requestAnimationFrame(followWords);
   }
 
   function onSongChanged(songId, isRadio) {
@@ -783,6 +868,7 @@ export function renderNowPlaying(root) {
     currentSongId = null;
     lyricsForSongId = null;
     clearTimeout(lyricsRetryTimer);
+    cancelAnimationFrame(lyricFrame);
     clearTimeout(backdropRetryTimer);
     clearInterval(lightsTimer);
     toolbar.remove();

@@ -1480,6 +1480,7 @@ export default {
     pickMatch: 'Treffer',
     noCandidates: 'Keine weiteren Treffer gefunden.',
     synced: 'Synchronisiert',
+    wordSynced: 'Wort für Wort synchronisiert',
     unsynced: 'Unsynchronisiert',
     syncUnknown: 'Sync unbekannt',
     currentMatch: 'Aktuell verwendet',

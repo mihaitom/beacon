@@ -379,14 +379,11 @@ def _hit(isrc: str, title: str, artist: str = "Radiohead", duration: float = 318
     return {"isrc": isrc, "title": title, "artist": artist, "duration": duration}
 
 
-async def test_lrcred_get_lyrics_drops_the_per_word_timing():
-    # Nothing in Beacon highlights single words, and both parsers would
-    # show "<00:58.34>the" as text.
+async def test_lrcred_get_lyrics_keeps_the_per_word_timing():
     client = _lrcred_client({"/s/GBSTK0700004.lrc": httpx.Response(200, text=_WEIRD_FISHES)})
     with patch.object(lrcred, "_client", client):
         sheet = await lrcred.get_lyrics_by_song_id("GBSTK0700004")
-    assert "[00:58.00]In the deepest ocean" in sheet.splitlines()
-    assert "<" not in sheet
+    assert sheet == _WEIRD_FISHES.strip()
 
 
 async def test_lrcred_get_lyrics_returns_none_for_an_unknown_isrc():

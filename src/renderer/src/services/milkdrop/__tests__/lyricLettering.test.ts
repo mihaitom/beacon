@@ -115,6 +115,16 @@ const context = {
 }
 
 describe('marksOf', () => {
+  it('writes each word when the lyrics say it is sung, whatever the beat', () => {
+    const sung = [
+      { from: 0, time: 0.4 },
+      { from: 3, time: 2.2 },
+    ]
+    const line = { text: 'oh no', after: 6, beats: [0, 0.5, 1], sung }
+    const marks = marksOf(context, line, { width: 1920, height: 1200 }, () => 0.9)
+    expect(marks.slice(0, 2).map(({ start }) => start)).toEqual([0.4, 2.2])
+  })
+
   const sheet = { width: 1920, height: 1200 }
 
   it('colours the chosen word and leaves out an underline or a burst', () => {

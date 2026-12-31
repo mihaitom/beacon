@@ -924,6 +924,56 @@ def test_guests_cannot_push_lyrics(client, guest_client):
     assert resp.status_code == 401
 
 
+def _words_kept(words, text="Hello, it's me"):
+    party.set_lyrics("a", True, 0, [{"time": 6, "text": text, "words": words}])
+    [line] = party.lyrics["lines"]
+    assert line["text"] == text[:500]
+    return line.get("words")
+
+
+def test_word_times_reach_the_guests(client, guest_client):
+    token = _start(client)
+    _update(_snapshot(["a"]))
+    _join(guest_client, token)
+    words = [{"from": 0, "time": 6.05}, {"from": 7, "time": 9}]
+    lines = [{"time": 6, "text": "Hello, you", "words": words}, {"time": 10, "text": "No"}]
+    client.post("/party-host/lyrics", json={"song_id": "a", "synced": True, "lines": lines})
+    assert guest_client.get("/party/api/lyrics").json()["lines"] == lines
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"from": 14, "time": 9},
+        {"from": 3, "time": 9},
+        {"from": -1, "time": 9},
+        {"from": "7", "time": 9},
+        {"from": True, "time": 9},
+        {"from": 7, "time": "9"},
+        {"from": 7, "time": None},
+        {"from": 7, "time": float("nan")},
+        {"from": 7, "time": float("inf")},
+        {"from": 7, "time": 10**400},
+        {"from": 7, "time": -1},
+        "word",
+    ],
+)
+def test_one_bad_word_time_drops_them_but_not_the_line(client, bad):
+    assert _words_kept([{"from": 3, "time": 6}, bad]) is None
+
+
+def test_word_times_are_bounded(client):
+    many = [{"from": i, "time": 6} for i in range(201)]
+    assert len(_words_kept(many[:200], "x" * 300)) == 200
+    assert _words_kept(many, "x" * 300) is None
+    # Beyond where the text is cut off.
+    assert _words_kept([{"from": 499, "time": 6}], "x" * 600)
+    assert _words_kept([{"from": 500, "time": 6}], "x" * 600) is None
+    assert _words_kept("no list") is None
+    # Counted as the host's JavaScript does.
+    assert _words_kept([{"from": 3, "time": 6}], "\U0001f3b5 a")
+
+
 def test_lyrics_are_bounded(client):
     _start(client)
     party.set_lyrics("a", True, 0, [{"time": i, "text": "x" * 5000} for i in range(5000)])

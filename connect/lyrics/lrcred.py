@@ -31,15 +31,7 @@ MAX_SEARCH_RESULTS = 10
 # Shared client so repeated requests reuse the same TCP/TLS connection.
 _client = httpx.AsyncClient(timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
 
-# Per-word timing ("[00:58.00]<00:58.00>In <00:58.34>the"). Nothing here
-# highlights single words, and the parsers on both sides would show the
-# tags as text.
-_WORD_TIMESTAMP = re.compile(r"<\d{1,3}:\d{2}(?:\.\d{1,3})?>")
 _HEADER_TAG = re.compile(r"^\[(ti|ar|length):([^\]]*)\]\s*$", re.MULTILINE)
-
-
-def _without_word_timing(sheet: str) -> str:
-    return "\n".join(_WORD_TIMESTAMP.sub("", line).rstrip() for line in sheet.splitlines())
 
 
 def _length_seconds(value: str | None) -> float | None:
@@ -55,7 +47,8 @@ def _length_seconds(value: str | None) -> float | None:
 
 async def get_lyrics_by_song_id(song_id: str) -> str | None:
     """None means lrc.red has no sheet under this ISRC. A failed request
-    raises, so it is not mistaken for that (see lookup.py)."""
+    raises, so it is not mistaken for that (see lookup.py). Many sheets time
+    every word; lookup.py takes that out for whoever did not ask for it."""
     try:
         r = await _client.get(f"{BASE_URL}/s/{quote(song_id, safe='')}.lrc")
         if r.status_code == 404:
@@ -64,7 +57,7 @@ async def get_lyrics_by_song_id(song_id: str) -> str | None:
     except httpx.HTTPError as e:
         logger.warning(f"[lrcred] lyrics request failed: {type(e).__name__}: {e}")
         raise
-    return _without_word_timing(r.text).strip() or None
+    return "\n".join(line.rstrip() for line in r.text.splitlines()).strip() or None
 
 
 async def _by_isrc(isrc: str) -> dict[str, Any] | None:

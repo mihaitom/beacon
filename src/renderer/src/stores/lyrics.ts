@@ -91,6 +91,9 @@ interface CachedPositive {
   /** A pick the account has not heard of yet, so its older sheet must not
    * take it back. */
   pickUnsent?: boolean
+  /** Asked for with word times. Absent on entries from before there were
+   * any, see lacksWordTimes(). */
+  withWords?: boolean
 }
 
 interface CachedNegative {
@@ -247,6 +250,12 @@ export function shouldRecheckFile(entry: CachedPositive, now = Date.now()): bool
   return now - (entry.cachedAt ?? 0) > PROVIDER_RECHECK_MS
 }
 
+/** Whether a cached sheet may have word times by now: kept from before they
+ * were asked for, from the one source that has them. */
+function lacksWordTimes(entry: CachedPositive): boolean {
+  return entry.source === 'lrc.red' && entry.synced && !entry.withWords
+}
+
 /** Called from SettingsView.vue's "clear caches" action. Only the fetched-
  * lyrics cache — deliberately leaves OFFSETS_KEY (per-song sync-offset
  * corrections, see services/lyrics/lyricsOffsets.ts) alone, since that's the user's
@@ -340,6 +349,7 @@ async function fetchSheet(sheet: AccountSheet): Promise<CachedPositive | null> {
       source: sheet.source,
       remoteId: sheet.id,
       picked: sheet.picked,
+      withWords: true,
     }
   } catch (error) {
     console.error('[lyrics] Failed to fetch the account’s sheet:', error)
@@ -441,9 +451,22 @@ export const useLyricsStore = defineStore('lyrics', {
     async refreshCached(song: Song): Promise<void> {
       await this.followAccountSheet(song)
       const entry = sessionCache.get(song.id)
-      if (entry && !('negative' in entry) && shouldRecheckFile(entry)) {
-        await this.recheckFileLyrics(song, entry)
-      }
+      if (!entry || 'negative' in entry) return
+      if (shouldRecheckFile(entry)) await this.recheckFileLyrics(song, entry)
+      await this.fetchWordTimes(song)
+    },
+
+    /** Fetches the sheet on screen once more, for the word times it was
+     * kept without. */
+    async fetchWordTimes(song: Song): Promise<void> {
+      const startedAt = generation
+      const entry = sessionCache.get(song.id)
+      if (!entry || 'negative' in entry || !entry.remoteId || !lacksWordTimes(entry)) return
+      const { source, remoteId: id, picked = false, cachedAt } = entry
+      const timed = await fetchSheet({ source, id, picked })
+      if (!timed || startedAt !== generation || sessionCache.get(song.id) !== entry) return
+      writeCacheEntry(song.id, { ...timed, pickUnsent: entry.pickUnsent, cachedAt }, startedAt)
+      if (this.songId === song.id) this.show(timed)
     },
 
     async ensureLoaded(song: Song): Promise<void> {
@@ -530,6 +553,7 @@ export const useLyricsStore = defineStore('lyrics', {
                 credits: parsed.credits,
                 source: result.source,
                 remoteId: result.id,
+                withWords: true,
               }
             }
           }
@@ -638,6 +662,7 @@ export const useLyricsStore = defineStore('lyrics', {
               remoteId: id,
               picked: true,
               pickUnsent: true,
+              withWords: true,
             }
           : null
         writeCacheEntry(song.id, positive ?? { negative: true, cachedAt: Date.now() }, startedAt)

@@ -29,6 +29,7 @@ export function lyricsSourceFixture(): NowPlayingSource {
       credits: computed(() => lyrics.credits),
     }),
     position: computed(() => playback.localPosition),
+    playing: computed(() => playback.isPlaying),
     // The host-only leaves a real host source would carry (see
     // hostSource.ts); the picker tests reach for this one.
     cover: markRaw({ template: '<div />' }),

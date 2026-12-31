@@ -322,6 +322,7 @@ export class LyricPicture {
             by: line.by,
             logo: line.logo,
             look: line.look,
+            sung: line.words,
             after: line.next?.after ?? line.room,
             beats: line.beats?.(line.next?.after ?? 6),
           },
@@ -338,11 +339,14 @@ export class LyricPicture {
   private letterAhead({ next, title, beats }: LyricNow, shape: Shape): void {
     if (!next) return
     if (!this.nextLettering || !sameLettering(this.nextLettering.lettering.line, next)) {
-      const { text, after, lasts, look } = next
+      const { text, after, lasts, look, words } = next
       const heard = beats?.(after + (lasts ?? 6)).flatMap((beat) =>
         beat >= after ? [beat - after] : [],
       )
-      const lettering = new Lettering({ text, title, after: lasts, beats: heard, look }, shape)
+      const lettering = new Lettering(
+        { text, title, after: lasts, beats: heard, look, sung: words },
+        shape,
+      )
       this.nextLettering = { lettering, done: false, bitmap: null }
       return
     }

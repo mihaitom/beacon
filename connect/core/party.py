@@ -72,6 +72,8 @@ LYRICS_MAX_LINES = 2000
 # the host may hand over.
 MAX_BACKDROPS = 30
 LYRICS_MAX_LINE_LENGTH = 500
+# Syllables are timed as well, so more than a line has words.
+LYRICS_MAX_LINE_WORDS = 200
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -86,6 +88,29 @@ def clean_name(raw: str) -> str | None:
     name = "".join(ch for ch in name if unicodedata.category(ch) != "Cf")
     name = " ".join(name.split())[:NAME_MAX_LENGTH].strip()
     return name or None
+
+
+def _timed_words(line: dict, text: str) -> dict:
+    """{"words": ...} of a host's line, checked, for its cut `text`; empty
+    where there are none or one cannot be right - the line has a time of its
+    own to fall back on."""
+    words = line.get("words")
+    if not isinstance(words, list) or not 0 < len(words) <= LYRICS_MAX_LINE_WORDS:
+        return {}
+    # The host counts as JavaScript does, where an emoji is two.
+    length = len(text.encode("utf-16-le", "surrogatepass")) // 2
+    kept = []
+    before = -1
+    for word in words:
+        start, at = (word.get("from"), word.get("time")) if isinstance(word, dict) else (None, None)
+        if type(start) is not int or type(at) not in (int, float):
+            return {}
+        # Also false for NaN.
+        if not before < start < length or not 0 <= at < 1e6:
+            return {}
+        before = start
+        kept.append({"from": start, "time": float(at)})
+    return {"words": kept}
 
 
 @dataclass
@@ -917,11 +942,9 @@ class PartyState:
             "synced": synced,
             "offset": offset,
             "lines": [
-                {
-                    "time": float(line.get("time") or 0),
-                    "text": str(line.get("text") or "")[:LYRICS_MAX_LINE_LENGTH],
-                }
+                {"time": float(line.get("time") or 0), "text": text, **_timed_words(line, text)}
                 for line in lines[:LYRICS_MAX_LINES]
+                for text in [str(line.get("text") or "")[:LYRICS_MAX_LINE_LENGTH]]
             ],
         }
 

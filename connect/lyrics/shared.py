@@ -54,7 +54,7 @@ def _without_featuring(value: str | None) -> str | None:
 DURATION_TOLERANCE_S = 5
 
 
-def _duration_rank(expected: float | None, actual: float | None) -> int:
+def duration_rank(expected: float | None, actual: float | None) -> int:
     """0 = length matches, 1 = nothing to compare, 2 = clearly a different
     recording.
 
@@ -117,6 +117,26 @@ def artist_matches(expected: str | None, actual: str | None) -> bool:
     return _distance(left, right) <= ARTIST_TOLERANCE
 
 
+# Per-word timing, as lrc.red sends it: "[00:58.00]<00:58.00>In <00:58.34>the
+# <00:58.55>", the last mark being the end of the line.
+_WORD_MARK = r"<\d{1,3}:\d{2}(?:\.\d{1,3})?>"
+_WORD_TIMESTAMP = re.compile(_WORD_MARK)
+_TWO_TIMED_WORDS = re.compile(rf"(?:{_WORD_MARK}[^<\n]*[^<\s][^<\n]*){{2}}")
+
+
+def has_word_timing(sheet: str | None) -> bool:
+    """Whether a sheet times single words. One mark for a whole line says
+    no more than the line's own timestamp."""
+    return bool(sheet and _TWO_TIMED_WORDS.search(sheet))
+
+
+def without_word_timing(sheet: str) -> str:
+    """The sheet for whoever would show the marks as text."""
+    if not _WORD_TIMESTAMP.search(sheet):
+        return sheet
+    return "\n".join(_WORD_TIMESTAMP.sub("", line).rstrip() for line in sheet.splitlines()).strip()
+
+
 # A leading LRC timestamp, with capture groups for parsing (parse_lyrics
 # below). The same shape as _TIMESTAMP above, which has no groups.
 _TIMESTAMP_TAG = re.compile(r"^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?(?:-\d+)?\]")
@@ -141,7 +161,9 @@ def parse_lyrics(text: str) -> tuple[bool, list[dict]]:
     line may carry several timestamps (a repeated chorus), untimed sheets
     come back as one line per row with time 0, and credit lines are left
     out. Used by party mode's lyrics fallback (core/party.py), so guests
-    read the same lines the host's own parser would have produced."""
+    read the same lines the host's own parser would have produced. The
+    timing of single words is left out."""
+    text = without_word_timing(text)
     synced: list[dict] = []
     for raw in text.splitlines():
         rest = raw
@@ -180,7 +202,7 @@ def has_sung_lines(text: str) -> bool:
     music" line for instrumentals. Showing those as if they were the song
     is worse than admitting there are no lyrics, so /auto passes over such
     a result and /search leaves it out of the picker."""
-    for raw in text.splitlines():
+    for raw in without_word_timing(text).splitlines():
         line = raw.strip()
         while True:
             stripped = _TIMESTAMP.sub("", line, count=1).strip()
@@ -239,7 +261,7 @@ def order_search_results(
 
     scored.sort(
         key=lambda r: (
-            _duration_rank(duration, r.get("duration")),
+            duration_rank(duration, r.get("duration")),
             0 if r.get("isSync") else 1,
             0 if r.get("_exact") else 1,
             r["score"],

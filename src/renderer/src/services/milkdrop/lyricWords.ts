@@ -1,6 +1,8 @@
+import type { SungFrom } from '@/services/lyrics/parseLrc'
+
 /** When each word of a line is sung, for a preset that writes them one by
- * one (lyricLettering.ts). Lyrics come with a time for the line only, so
- * this is a guess: the words share the line out by their syllables, at no
+ * one (lyricLettering.ts). Most lyrics come with a time for the line only
+ * (for the others see sungTimes), so this is a guess: the words share the line out by their syllables, at no
  * less than a normal singing pace, and start on a beat that is close by. */
 
 export interface WordTime {
@@ -55,6 +57,32 @@ const STANDS_SECONDS = 0.25
 /** When all of a line has to be on the paper, `after` seconds before the next. */
 export const writtenBy = (after: number) => after - Math.min(STANDS_SECONDS, after / 4)
 
+// At most this long is a word written.
+const naturally = (word: string) => 0.1 + 0.035 * word.length
+
+/** The same where the lyrics tell it. Null if these are not the words of
+ * `text`. */
+export function sungTimes(text: string, words: string[], sung: SungFrom[]): WordTime[] | null {
+  const starts: number[] = []
+  let read = 0
+  for (const word of words) {
+    const at = text.indexOf(word, read)
+    if (at < 0) return null
+    read = at + word.length
+    const next = sung.findIndex(({ from }) => from > at)
+    const mark = sung[(next < 0 ? sung.length : next) - 1]
+    const then = next < 0 ? undefined : sung[next]
+    // Where one time stands for several words, they share it by length.
+    const share = mark && then ? (at - mark.from) / (then.from - mark.from) : 0
+    const start = mark ? mark.time + share * ((then?.time ?? 0) - mark.time) : sung[0]!.time
+    starts.push(Math.max(0, start))
+  }
+  return starts.map((start, i) => ({
+    start,
+    takes: Math.max(0.05, Math.min(naturally(words[i]!), (starts[i + 1] ?? Infinity) - start)),
+  }))
+}
+
 /** `after`: seconds until the next line. `beats`: when they fall in this
  * one, in seconds from its start. */
 export function wordTimes(words: string[], after: number, beats: number[] = []): WordTime[] {
@@ -82,7 +110,7 @@ export function wordTimes(words: string[], after: number, beats: number[] = []):
   }
   const times = starts.map((start, i) => {
     const until = starts[i + 1] ?? start + loads[i]! * pace
-    const natural = 0.1 + 0.035 * words[i]!.length
+    const natural = naturally(words[i]!)
     return { start, takes: Math.max(0.05, Math.min(natural, (until - start) * 0.95)) }
   })
   // The beats can have moved the last words past the end of a fast line.

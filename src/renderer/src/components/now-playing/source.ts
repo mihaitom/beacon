@@ -210,6 +210,8 @@ export interface NowPlayingSource {
   radio: NowPlayingRadio | null
   /** Seconds, kept current. */
   position: number
+  /** Whether the position is moving. */
+  playing: boolean
   /** The halo behind the artwork, a CSS background. */
   glowColor: string
   ambientStyle: Record<string, string>

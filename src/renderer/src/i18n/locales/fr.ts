@@ -1464,6 +1464,7 @@ export default {
     pickMatch: 'Correspondances',
     noCandidates: 'Aucune autre correspondance trouvée.',
     synced: 'Synchronisées',
+    wordSynced: 'Synchronisées mot par mot',
     unsynced: 'Non synchronisées',
     syncUnknown: 'Synchronisation inconnue',
     currentMatch: 'Actuellement utilisée',

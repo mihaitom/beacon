@@ -600,6 +600,8 @@ export interface LyricSearchResult {
   artist: string
   id: string
   isSync: boolean | null
+  /** Timed word by word. Absent from an older connect. */
+  hasWords?: boolean
   name: string
   source: string
   score: number
