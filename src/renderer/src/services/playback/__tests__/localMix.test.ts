@@ -3,6 +3,7 @@ import { getAudioEngine } from '@/services/audioEngine'
 import * as client from '@/services/connect/localMix'
 import { ConnectApiError } from '@/services/connect/http'
 import { prefersHls } from '@/services/streamQuality'
+import type { MixTransition } from '@/services/connect/types'
 import { makeSong } from '@/stores/__tests__/fixtures'
 import { getLocalMix, LocalMixPlayer, upcomingSongs } from '../localMix'
 
@@ -265,6 +266,24 @@ describe('LocalMixPlayer', () => {
     expect(mix.nextLocked).toBe(true)
     mix.stop()
     expect(mix.nextLocked).toBe(false)
+  })
+
+  it('says which changes have been heard already', async () => {
+    engine()
+    const change = { song_id: 'a', next_song_id: 'b' } as MixTransition
+    const transitions = [
+      { ...change, at: 20 },
+      { ...change, at: null },
+    ]
+    vi.mocked(client.startLocalMix).mockResolvedValue({ ...state(), transitions })
+    const mix = new LocalMixPlayer()
+    await mix.start(startOptions())
+    mix.heard(19)
+    expect(mix.transitions.some((t) => t.passed)).toBe(false)
+    mix.heard(20)
+    expect(mix.transitions.map((t) => t.passed)).toEqual([true, false])
+    expect(mix.transitions).toBe(mix.transitions)
+    mix.stop()
   })
 
   it('starts a preview and hands it to the element like a mix', async () => {

@@ -239,7 +239,11 @@ async def test_the_transition_is_told_before_it_begins_and_after_it_was_rendered
             break
     assert told_ahead
     # Rendering is past it; a listener a lead behind is not.
-    assert [t["song_id"] for t in rig.engine.transitions()] == ["a"]
+    [told] = rig.engine.transitions()
+    assert told["song_id"] == "a"
+    assert told["at"] == rig.engine.timeline.next_change(0).stream_time
+    for heard, passed in ((told["at"] - 0.1, False), (told["at"], True)):
+        assert [t["passed"] for t in rig.engine.transitions(heard)] == [passed]
     rig.engine.stop()
 
 

@@ -387,6 +387,8 @@ def _describe_transition(out_item: MixItem, in_item: MixItem, plan: TransitionPl
         "next_song_id": in_item.song_id,
         "next_queue_index": in_item.queue_index,
         "end": round(plan.in_start + plan.overlap, 3),
+        # Stream time the change is heard at, once it is rendered.
+        "at": None,
     }
 
 
@@ -733,11 +735,13 @@ class MixEngine:
             return at + self._fade_now / 2
         return at + _USUAL_BEATMIX_WAIT_SECONDS
 
-    def transitions(self) -> list[dict]:
+    def transitions(self, stream_time: float | None = None) -> list[dict]:
         """The transitions a listener may still have ahead: the last ones
         carried out and the one planned next, each out of `song_id`. For a
         client to show the change coming before the song's own end, which
-        a crossfade never reaches."""
+        a crossfade never reaches. With the listener's `stream_time`, each
+        says whether it is `passed`: a song that comes round again has the
+        change out of its last time in here too."""
         planned = []
         if (
             self._plan is not None
@@ -746,7 +750,10 @@ class MixEngine:
             and not self.next_committed
         ):
             planned = [_describe_transition(self._plan_out, self._plan_in, self._plan)]
-        return [*self._committed, *planned]
+        told = [*self._committed, *planned]
+        if stream_time is None:
+            return told
+        return [{**t, "passed": t["at"] is not None and t["at"] <= stream_time} for t in told]
 
     # ── Control ──────────────────────────────────────────────────────────
 
@@ -1279,6 +1286,7 @@ class MixEngine:
                 payload=item,
                 starts=True,
             )
+            self._committed[-1]["at"] = frame / SAMPLE_RATE
             self._song_marked(frame)
             logger.debug(f"[mix] {self.epoch} → {item.song_id} at {frame / SAMPLE_RATE:.2f}s")
             self._changed()

@@ -653,4 +653,9 @@ export interface MixTransition {
   next_song_id: string
   next_queue_index: number | null
   end: number
+  /** Stream time of the change, once it is rendered. */
+  at?: number | null
+  /** The change has been heard. In a local mix told by the tab, see
+   * LocalMixPlayer.transitions. */
+  passed?: boolean
 }

@@ -376,6 +376,16 @@ def test_the_position_is_mapped_through_the_timeline(default_session):
     assert compute_position(default_session) == pytest.approx(54.0, abs=0.2)
 
 
+def test_the_status_says_which_changes_the_listener_has_heard(default_session):
+    st = default_session.state
+    mix = MixEngine(MixItem("1", 0), 0.0, AsyncMock(), AsyncMock())
+    mix._committed.append({"song_id": "1", "at": 10.0})
+    st.mix, st.is_streaming, st.current_track = mix, True, TRACKS["1"]
+    for elapsed, passed in ((4.0, False), (12.0, True)):
+        st.clock.start(elapsed)
+        assert build_status_dict(default_session)["transitions"][0]["passed"] is passed
+
+
 def test_the_status_says_when_the_next_song_is_settled(default_session):
     st = default_session.state
     assert build_status_dict(default_session)["next_locked"] is False

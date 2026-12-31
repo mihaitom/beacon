@@ -1599,6 +1599,15 @@ describe('NowPlayingView next up', () => {
     expect(panelKeys(wrapper)).toEqual(['b'])
   })
 
+  it('does not announce the change out of the last time the song played', async () => {
+    const { wrapper, playback } = await mountWithQueue([first(), second()])
+    playback.duration = 100
+    playback.mixTransitions = [transition({ start: 22, change: 24, passed: true })]
+    playback.localPosition = 29
+    await flushPromises()
+    expect(panelKeys(wrapper)).toEqual(['a'])
+  })
+
   it("goes by the end again when the mix's transition is another song's", async () => {
     const { wrapper, playback } = await mountWithQueue([first(), second()])
     playback.duration = 100

@@ -212,13 +212,14 @@ export const usePlaybackStore = defineStore('playback', {
       }
     },
     /** How the current song blends into the next, once the mix has
-     * planned it - a crossfade's change comes before the song's own end. */
+     * planned it - a crossfade's change comes before the song's own end. Not
+     * how it did the last time it played, which is listed as well. */
     upcomingTransition(state): MixTransition | null {
       const song = state.fadingOut?.song ?? state.queue[state.currentIndex]
       if (!song || state.radioStation || state.preview) return null
       let found: MixTransition | null = null
       for (const transition of state.mixTransitions) {
-        if (transition.song_id === song.id) found = transition
+        if (transition.song_id === song.id && !transition.passed) found = transition
       }
       return found
     },

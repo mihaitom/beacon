@@ -234,6 +234,11 @@ export class LocalMixPlayer {
   /** How the songs around the one last heard blend into the next - see
    * MixTransition. */
   get transitions(): MixTransition[] {
+    const passed = ({ at }: MixTransition) => at != null && at <= this.heardTime
+    // Read on every tick: only a new list where something has changed.
+    if (this.upcoming.some((t) => !!t.passed !== passed(t))) {
+      this.upcoming = this.upcoming.map((t) => ({ ...t, passed: passed(t) }))
+    }
     return this.upcoming
   }
 
