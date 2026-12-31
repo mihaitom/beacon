@@ -12,7 +12,6 @@ describe('drawingFor', () => {
     for (const word of ['LOVE,', 'Liebe', 'l’amour', "love's", 'corazón', 'cœur', '"cuore"']) {
       expect(drawingFor(word), word).toBe(heart)
     }
-    expect(drawingFor("l'été")).toBe(drawingFor('sunshine'))
   })
 
   it('draws nothing for a word that only contains one', () => {
@@ -29,6 +28,9 @@ describe('drawingFor', () => {
       'hat',
       'fast',
       'rap',
+      // "been" and "your name is" far more often than summer and flames.
+      'été',
+      'llamas',
     ]) {
       expect(drawingFor(word), word).toBeNull()
     }

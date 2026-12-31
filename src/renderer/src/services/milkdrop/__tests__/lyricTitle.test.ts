@@ -83,7 +83,8 @@ describe('wordsToLetter', () => {
     const logo = {} as never
     const title = titleLine(song, 46)
     expect(wordsToLetter(sung, title, logo)).toBe(sung)
-    expect(wordsToLetter({ key: 'b', text: '' }, title, logo)).toBe(title)
+    const rest = { key: 'b', text: '' }
+    expect(wordsToLetter(rest, title, logo)).toEqual({ ...title, sung: rest })
     expect(wordsToLetter(sung, closingLine(song, 195, 200), logo)).toMatchObject({
       text: 'Cross Me',
       logo,

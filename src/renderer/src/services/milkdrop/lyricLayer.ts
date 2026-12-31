@@ -57,6 +57,9 @@ export interface LyricNow {
   opens?: boolean
   /** The artist's logo, to go with either. */
   logo?: LogoDrawing | null
+  /** For the title: what the singing is at meanwhile, to prepare its next
+   * line. */
+  sung?: LyricNow | null
 }
 
 // How fast a line arrives: most of the way there after twice this.
@@ -454,7 +457,8 @@ export class LyricLayer {
   private beatAt = 0
   private beatStrength = 0
 
-  /** After each frame Butterchurn has drawn, onto it. */
+  /** After each frame Butterchurn has drawn, onto it. `now` must stand still
+   * while the picture does. */
   draw(
     visualizer: MilkdropVisualizer,
     line: LyricNow | null,

@@ -139,6 +139,9 @@ interface Runtime {
   nextStepAt: number
   /** When the last step was drawn. */
   lastStepAt: number | null
+  /** For how long it has drawn, in milliseconds: the lyrics' clock, which a
+   * pause must stop. */
+  drawnFor: number
   /** The cover being fetched, so a song change can call it off. */
   coverLoad: AbortController | null
   /** The artists' logos as drawings, for this song and the next. */
@@ -278,6 +281,7 @@ export default {
         gaveUp: false,
         nextStepAt: 0,
         lastStepAt: null,
+        drawnFor: 0,
         coverLoad: null,
         logos: new LogoShelf(),
         coverFade: new PictureFade(COVER_SIZE, PICTURE_FADE_MS),
@@ -489,6 +493,7 @@ export default {
       if (!this.playing && this.ready) return
       const elapsedTime = stepSeconds(now, this.rt.lastStepAt)
       this.rt.lastStepAt = now
+      this.rt.drawnFor += elapsedTime * 1000
       this.rt.renderScale?.begin()
       const waveform = this.waveform ? (this.waveform() ?? SILENCE) : null
       const beat = this.rt.beats.at(
@@ -506,7 +511,7 @@ export default {
           ? this.rt.lyricPicture.step(
               this.rt.visualizer,
               lyric,
-              now,
+              this.rt.drawnFor,
               lyricShape(this.rt.lyricsAs, canvas.width, canvas.height),
               {
                 aspect: canvas.width / canvas.height,
@@ -531,7 +536,12 @@ export default {
         this.rt.visualizer.render({ elapsedTime })
       }
       if (lyric && canvas && this.rt.lyricsAs === 'halo') this.rt.watch.look(canvas, now)
-      this.rt.lyrics.draw(this.rt.visualizer, this.rt.drawsLyrics ? null : lyric, now, beat)
+      this.rt.lyrics.draw(
+        this.rt.visualizer,
+        this.rt.drawsLyrics ? null : lyric,
+        this.rt.drawnFor,
+        beat,
+      )
       if (this.rt.renderScale?.end(now) != null) this.resize()
       if (this.rt.renderScale?.overloaded) this.giveUp()
       if (this.rt.framesDrawn < STARTED_FRAMES && ++this.rt.framesDrawn === STARTED_FRAMES) {

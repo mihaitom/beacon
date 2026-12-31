@@ -47,8 +47,7 @@ const DRAWINGS: Record<string, Drawing> = {
       'M50 30 C64 29 72 40 70 52 C68 66 56 72 46 69 C32 66 27 54 31 43 C34 34 42 30 51 30',
       'M50 20 L50 5 M71 29 L82 17 M80 50 L96 50 M71 71 L83 83 M50 80 L50 95 M29 71 L17 83 M20 50 L4 50 M29 29 L18 18',
     ],
-    words:
-      'sun sunshine sunlight summer sonne sonnenschein sommer sol verano soleil ete sole estate',
+    words: 'sun sunshine sunlight summer sonne sonnenschein sommer sol verano soleil sole estate',
   },
   rain: {
     strokes: [
@@ -64,7 +63,7 @@ const DRAWINGS: Record<string, Drawing> = {
       'M50 92 C36 84 42 70 52 60 C54 70 66 74 58 90',
     ],
     words:
-      'fire fires flame flames burn burning burned hot heat heiss hitze feuer flamme flammen brennt brennen fuego llamas feu flammes fuoco fiamme',
+      'fire fires flame flames burn burning burned hot heat heiss hitze feuer flamme flammen brennt brennen fuego feu flammes fuoco fiamme',
   },
   phone: {
     strokes: [

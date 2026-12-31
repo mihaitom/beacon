@@ -60,7 +60,11 @@ let loaded = false
 
 /** Whether the pens are there yet; asks for them if not. */
 export function pensReady(): boolean {
-  loading ??= Promise.all(PENS.map(({ family }) => document.fonts?.load(`100px ${family}`)))
+  loading ??= Promise.all([
+    ...PENS.map(({ family }) => document.fonts?.load(`100px ${family}`)),
+    // Its further letters are a file of their own.
+    document.fonts?.load(`100px ${GRACE.family}`, 'ł'),
+  ])
     .catch((error) => console.error('[milkdrop] Could not load the lettering fonts:', error))
     .finally(() => (loaded = true))
   return loaded
@@ -156,7 +160,8 @@ export function place(
       coloured,
       text: loud ? text.toLocaleUpperCase() : text,
       size: pen.size * SIZES[weight],
-      family: `${pen.family}, ${app.family}`,
+      // The only pen that has letters like ł or ő.
+      family: `${pen.family}, ${GRACE.family}, ${app.family}`,
       turn: (random() - 0.5) * 0.13,
       lift: (random() - 0.5) * 0.22,
     }

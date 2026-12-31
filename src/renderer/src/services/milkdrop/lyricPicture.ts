@@ -212,7 +212,8 @@ export class LyricPicture {
   private place: Standing | null = null
   private placeBefore: Standing | null = null
 
-  /** Before each frame, as the preset reads it while drawing. */
+  /** Before each frame, as the preset reads it while drawing. `now` must
+   * stand still while the picture does. */
   step(
     visualizer: MilkdropVisualizer,
     line: LyricNow | null,
@@ -221,7 +222,10 @@ export class LyricPicture {
     scene: LyricScene = OPEN_SCENE,
   ): LyricTiming {
     const key = line?.text ? line.key : null
-    if (key !== this.spent) this.spent = null
+    // Lettering keeps to the song: a line sought back into is written again.
+    const into = shape.lettered && line?.into !== undefined ? line.into * 1000 : null
+    if (key !== this.spent || (into !== null && into < MAX_HOLD_MS)) this.spent = null
+    if (this.current && into !== null && key === this.current.key) this.current.since = now - into
     let changed = shape !== this.shape
     if (changed) {
       this.falls = []
@@ -242,10 +246,7 @@ export class LyricPicture {
       changed = true
     }
     if (!this.current && key !== null && key !== this.spent) {
-      // A word is late if the line is: counted from when it began, which can
-      // be a while ago after a seek.
-      const since = shape.lettered ? now - (line!.into ?? 0) * 1000 : now
-      this.current = { key, text: line!.text, since }
+      this.current = { key, text: line!.text, since: now - (into ?? 0) }
       this.chorus = line!.chorus === true
       this.titled = line!.by !== undefined
       if (shape.written) this.written = { ...this.written, line: this.write(line!, shape) }
@@ -262,7 +263,7 @@ export class LyricPicture {
       if (pens !== this.pens) this.nextLettering = null
       if (line && this.current && (changed || pens !== this.pens))
         this.letter(visualizer, line, shape)
-      else if (line?.next) this.letterAhead(line, shape)
+      else if (line) this.letterAhead(line.sung ?? line, shape)
       this.pens = pens
     } else if (shape.written) {
       if (!changed && line?.next) prepareStrokes(line.next.text)

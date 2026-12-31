@@ -171,6 +171,8 @@ export function lyricsSourceUrl(): string | null {
   return lyricsPageUrl(lyrics.source, lyrics.remoteId)
 }
 
+const BEFORE_SINGING: LyricLine = { time: 0, text: '' }
+
 /** The line for Milkdrop to draw: none while the lyrics panel shows them
  * already, or without timestamps. */
 export function milkdropLyric(
@@ -186,7 +188,8 @@ export function milkdropLyric(
   if (!lyrics.synced || !api.currentSong || lyrics.songId !== api.currentSong.id) return null
   const position = heard - lyrics.offset
   const index = activeLineIndex(lyrics.lines, position)
-  const line = lyrics.lines[index]
+  // Before the first line there is nothing sung, but that one to prepare.
+  const line = lyrics.lines[index] ?? (index < 0 && lyrics.lines.length ? BEFORE_SINGING : null)
   if (!line) return null
   const starts = line.time + lyrics.offset
   const looks = songLooks(lyrics.lines, api.currentSong.title)

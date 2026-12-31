@@ -130,7 +130,8 @@ export function wordsToLetter(
 ): LyricNow | null {
   if (title?.ends !== undefined) return { ...title, logo }
   if (lyric?.text) return lyric
-  if (!title?.opens) return title ?? lyric
+  if (!title) return lyric
+  if (!title.opens) return { ...title, sung: lyric }
   if (logo === undefined && (title.into ?? 0) < FOR_THE_LOGO) return lyric
-  return { ...title, logo }
+  return { ...title, logo, sung: lyric }
 }

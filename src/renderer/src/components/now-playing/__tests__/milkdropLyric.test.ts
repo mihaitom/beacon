@@ -31,7 +31,7 @@ describe('milkdropLyric', () => {
   })
 
   it('gives the line being sung, and tells a repeated one apart', () => {
-    expect(at(5)).toBeNull()
+    expect(at(5)).toMatchObject({ text: '', next: { text: 'la', in: 5, after: 10 } })
     expect(at(12)?.text).toBe('la')
     expect(at(22)?.key).not.toBe(at(12)?.key)
   })
@@ -55,7 +55,7 @@ describe('milkdropLyric', () => {
 
   it('follows the timing the listener corrected', () => {
     useLyricsStore().offset = 5
-    expect(at(12)).toBeNull()
+    expect(at(12)?.text).toBe('')
     expect(at(16)?.text).toBe('la')
   })
 

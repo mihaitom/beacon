@@ -58,6 +58,19 @@ describe('LyricPicture', () => {
     expect(at(12_000, 'b').here).toBe(0)
   })
 
+  it('keeps lettering to the song, through a pause and a seek', () => {
+    const sung = (ms: number, into: number) =>
+      picture.step(visualizer, { ...line('a'), into }, ms, lyricShape('lettering', 1600, 900))
+    expect(sung(0, 2).here).toBe(2)
+    expect(sung(15_000, 2.1).here).toBeCloseTo(2.1)
+    expect(sung(16_000, 6).here).toBeCloseTo(6)
+    expect(sung(16_100, 0.5).here).toBeCloseTo(0.5)
+    // Held long enough it goes, until sought back into.
+    expect(sung(26_000, 10.4).here).toBe(-1)
+    expect(sung(26_100, 10.5).here).toBe(-1)
+    expect(sung(26_200, 1).here).toBeCloseTo(1)
+  })
+
   it('keeps the last picture of a song until the song is over', () => {
     const closing = (ms: number, ends: number) =>
       picture.step(visualizer, { ...line('a'), ends }, ms, lyricShape(undefined, 1600, 900))
