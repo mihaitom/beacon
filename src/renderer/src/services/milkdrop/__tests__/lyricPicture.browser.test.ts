@@ -88,17 +88,20 @@ describe('LyricPicture', () => {
   })
 
   // Where the words stand, as shares of the picture: left, top, width, height.
+  // Then the milliseconds from frame to frame: they are drawn on the CPU, up to
+  // a third of a second each on GitHub's machines in the two heaviest, which
+  // come out the same in half as many. The others do not.
   it.each([
-    ['beacon-cover-glow', [0, 0.65, 1, 0.16]],
-    ['beacon-cover-stage', [0.52, 0.2, 0.48, 0.55]],
-    ['beacon-milky-way', [0.1, 0.12, 0.8, 0.24]],
-    ['beacon-strange-attractors', [0.1, 0.6, 0.8, 0.25]],
-    ['beacon-ink-and-paper', [0.05, 0.1, 0.9, 0.7]],
+    ['beacon-cover-glow', [0, 0.65, 1, 0.16], 50],
+    ['beacon-cover-stage', [0.52, 0.2, 0.48, 0.55], 100],
+    ['beacon-milky-way', [0.1, 0.12, 0.8, 0.24], 100],
+    ['beacon-strange-attractors', [0.1, 0.6, 0.8, 0.25], 50],
+    ['beacon-ink-and-paper', [0.05, 0.1, 0.9, 0.7], 50],
     // Wherever there is room.
-    ['beacon-fractal-zoom', [0, 0, 1, 1]],
+    ['beacon-fractal-zoom', [0, 0, 1, 1], 50],
   ] as const)(
     'puts the words on screen in %s',
-    async (slug, [left, top, wide, high]) => {
+    async (slug, [left, top, wide, high], stepMs) => {
       // The same star system in Milky Way each time.
       vi.spyOn(Math, 'random').mockReturnValue(0.5)
       const canvas = document.createElement('canvas')
@@ -122,12 +125,12 @@ describe('LyricPicture', () => {
       showLines((buffer, at) => lines.upload(visualizer, buffer, at))
       const picture = new LyricPicture()
       let now = 0
-      /** Bright pixels where the words stand, after `frames` more. */
-      const bright = (line: { key: string; text: string } | null, frames: number) => {
-        for (let i = 0; i < frames; i++) {
-          now += 50
+      /** Bright pixels where the words stand, `ms` later. */
+      const bright = (line: { key: string; text: string } | null, ms: number) => {
+        for (const end = now + ms; now < end;) {
+          now += stepMs
           showLyric(picture.step(visualizer, line, now, shape))
-          visualizer.render({ elapsedTime: 0.05 })
+          visualizer.render({ elapsedTime: stepMs / 1000 })
         }
         const copy = document.createElement('canvas')
         copy.width = WIDTH
@@ -146,11 +149,11 @@ describe('LyricPicture', () => {
       }
       const line = { key: 'a', text: 'Hello from the other side' }
       // The cover makes room first.
-      bright(line, 60)
-      const sung = bright(line, 20)
-      const over = bright(null, 40)
+      bright(line, 3000)
+      const sung = bright(line, 1000)
+      const over = bright(null, 2000)
       expect(sung).toBeGreaterThan(over + 100)
     },
-    30_000,
+    60_000,
   )
 })
