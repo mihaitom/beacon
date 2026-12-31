@@ -172,6 +172,9 @@ export const runtime = {
   fadesInAt: 0,
   // When a song was last picked that fades in, to tell a double click by.
   pickedAt: 0,
+  // The song heard when one was last picked by hand, until that one starts:
+  // picking the same one again starts it over, without a transition.
+  pickedOver: null as string | null,
   // What was heard when a fade was given up for a new start - put back if
   // connect takes that for a double click and fades after all.
   fadeCut: null as { song: Song; position: number; counted: string | null } | null,

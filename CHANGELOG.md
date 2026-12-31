@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Better files can replace the ones you have, and favourites, playlists and plays stay
 - See what your library is working on from an icon in the top bar, and pause or stop it there (administrators only)
 - Music on your speakers keeps playing while your media server restarts. That includes a Beacon server the desktop app plays from, but not music cast in the browser from that server itself
-- With Crossfade on, songs you change yourself can fade in or be mixed in on the beat too, also in the middle of a song. You choose which under Settings > Playback. A countdown on the artwork shows when the new song is due, and a click on it starts the song at once, on the phone and in the Remote Control too
+- With Crossfade on, songs you change yourself can fade in or be mixed in on the beat too, also in the middle of a song. You choose which under Settings > Playback. A countdown on the artwork shows when the new song is due, and a click on it starts the song at once, on the phone and in the Remote Control too. Starting the same song over always happens at once
 - The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
 - Milkdrop can show the lyrics inside the picture, in every visual; the lyrics button switches between off, in the picture and beside it
 - New Milkdrop preset Ink & Paper, with handwritten lyrics, now and then a key word in colour, brush strokes on the beat, a page that empties in a breakdown and fills with paint before the drums return, and the artist's logo drawn by hand at the start and end of a song

@@ -30,6 +30,8 @@ Yes. With Crossfade chosen under Settings, Playback, Transitions, choose what ha
 
 Until then everything stays with the song you hear, lyrics and visualizer included, and a countdown on the artwork in the player bar shows when the new one is due. Click the countdown to start it at once. Picking yet another song meanwhile also changes at once.
 
+Starting the song you are hearing over, with Previous or by picking it again, happens at once too, without a transition.
+
 ## Why does my speaker's own app show the wrong song with gapless or crossfade on?
 
 With transitions on, Beacon sends a speaker one continuous stream for the whole queue and changes songs inside it, so there is no gap and the songs can blend. The speaker is only told about the stream once, when it starts, so its own app (the Sonos app, Google Home, an AirPlay display) keeps showing the song the stream started with. Beacon itself always shows the right one. Sending the stream as a radio station would let the title change, but a speaker reports no playing position for a station, and Beacon needs that to keep lyrics and the seek bar in time.

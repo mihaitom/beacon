@@ -1135,6 +1135,23 @@ def test_picking_another_song_meanwhile_cuts_to_it(client, default_session, fadi
     assert build_status_dict(default_session)["starts_in"] is None
 
 
+def test_the_song_heard_starts_over_at_once(client, default_session, fading):
+    mix = default_session.state.mix
+    default_session.state.last_dispatch_at -= 5  # no double click
+    assert not _pick(client, 0).json()["fading"]
+    fading.assert_awaited_once()
+    st = default_session.state
+    assert mix.stopped and st.mix.first.song_id == "1" and st.mix.start_position == 0
+
+
+async def test_a_skip_from_inside_connect_to_the_song_heard_starts_it_over(
+    client, default_session, fading
+):
+    assert await mix_cast.skip_to(default_session, 0)
+    fading.assert_awaited_once()
+    assert default_session.state.mix.picked is None
+
+
 def test_a_double_click_is_no_wish_to_cut(client, default_session, fading):
     st = default_session.state
     starts = st.song_starts

@@ -385,12 +385,15 @@ def fade_to(session: SessionState, item: MixItem) -> bool:
     """Has a song picked by hand fade in within the running stream, which is
     heard a lead later (MixEngine.fade_to()). Until then the old song stays
     the current one - follow() moves on when the ear does - and only the
-    queue stands at the picked one. False when it has to be a new run.
+    queue stands at the picked one. False when it has to be a new run, as
+    for the song heard: picking that is starting it over.
 
     Must be called holding session.play_lock, the queue already set."""
     st = session.state
     seconds = st.transitions.skip_seconds if st.transitions is not None else None
     if seconds is None or st.mix is None:
+        return False
+    if st.current_track is not None and st.current_track.id == item.song_id:
         return False
     if st.mix.settings != planner_settings(st.transitions):
         return False  # a run keeps the settings it started with

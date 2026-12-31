@@ -266,6 +266,9 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       startPosition = 0
     }
     const song = this.queuedSong
+    const startsOver = song !== null && song.id === runtime.pickedOver
+    runtime.pickedOver = null
+    if (startsOver) this.fadingOut = null
     if (!song || this.radioStation) {
       this.fadingOut = null
       return false
@@ -384,7 +387,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       // connect, and a caller pausing right after (switchToIndex()'s
       // preservePause) has to find it already loaded.
       const seconds = useTransitionsStore().skipSeconds
-      if (seconds !== null) getAudioEngine().crossfadeNext(seconds)
+      if (seconds !== null && !startsOver) getAudioEngine().crossfadeNext(seconds)
       await this.startLocalMix(song, startPosition, true)
     } else {
       // A song without ReplayGain starts at its own level, not the
@@ -414,11 +417,13 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
    * that one is to fade in within the same stream: it is heard a while after
    * it was picked, and lyrics, visualizer and artwork belong to what is
    * heard. Called before the queue moves; startCurrent() finds out whether
-   * it works. A second pick meanwhile is somebody who will not wait. */
+   * it works, and that it is not the same song started over. A second pick
+   * meanwhile is somebody who will not wait. */
   holdForFade(): void {
     const song = this.currentSong
     const waiting = this.fadingOut !== null
     giveUpFade.call(this)
+    runtime.pickedOver = song?.id ?? null
     if (waiting || !song || !this.isPlaying || this.preview || this.radioStation) return
     const transitions = useTransitionsStore()
     if (transitions.skipSeconds === null) return

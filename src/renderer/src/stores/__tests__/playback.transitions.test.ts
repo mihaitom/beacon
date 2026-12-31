@@ -503,6 +503,20 @@ describe('a song picked by hand', () => {
     )
   })
 
+  it('cuts to the start where it is the song playing already', async () => {
+    const playback = await playingQueue()
+    useTransitionsStore().set({ mode: 'crossfade', crossfadeSeconds: 4, onSkip: 'crossfade' })
+    mix.start.mockClear()
+    engine.crossfadeNext.mockClear()
+    playback.localPosition = 90
+    await playback.playPrevious()
+    expect(mix.start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ position: 0 }))
+    expect(engine.crossfadeNext).not.toHaveBeenCalled()
+    // Only that once: the next song fades in again.
+    await playback.playNext()
+    expect(engine.crossfadeNext).toHaveBeenCalledOnce()
+  })
+
   it('cuts in otherwise, and a seek always does', async () => {
     const playback = await playingQueue()
     await playback.playNext()
@@ -560,6 +574,33 @@ describe('a song picked by hand that fades in within the stream', () => {
     expect(playback.fadingOut).toBeNull()
     expect(playback.currentSong?.id).toBe('c')
     expect(playback.localPosition).toBe(2)
+  })
+
+  it.each([
+    ['previous', (playback: ReturnType<typeof usePlaybackStore>) => playback.playPrevious()],
+    ['the queue', (playback: ReturnType<typeof usePlaybackStore>) => playback.playAtIndex(0)],
+    ['an album', (playback: ReturnType<typeof usePlaybackStore>) => playback.playSongList(songs)],
+  ])('starts the song heard over at once, from %s', async (_from, startOver) => {
+    const playback = await onAPhone()
+    await startOver(playback)
+    expect(mix.fadeTo).not.toHaveBeenCalled()
+    expect(mix.start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ position: 0 }))
+    expect(playback.fadingOut).toBeNull()
+    expect(playback.localPosition).toBe(0)
+  })
+
+  it('starts the song heard over on a speaker too, without waiting for connect', async () => {
+    const playback = await onAPhone()
+    const play = onASpeaker()
+    let answer: (response: PlayResponse) => void = () => {}
+    play.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const restarting = playback.playPrevious()
+    expect(playback.fadingOut).toBeNull()
+    expect(playback.localPosition).toBe(0)
+    answer({ status: 'playing', fading: false })
+    await restarting
+    expect(playback.currentSong?.id).toBe('a')
+    play.mockRestore()
   })
 
   it('does the same for WebKit, graph or not', async () => {

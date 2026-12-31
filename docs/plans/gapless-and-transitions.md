@@ -187,6 +187,9 @@ a crossfade are marked 23 ms late, by the splitter's delay.
   before the picked one. Whoever tells others both the song and its place in the
   queue uses `heard_index()` / `heardIndex`. Ruled out: a new dispatch with
   volume ramps, which leaves a gap and can strand the volume.
+  The exception is the song heard itself: picking it again, or Previous in
+  the middle of it, starts it over at once, as a seek to 0:00 does. A
+  countdown to the song already playing looked like a click that did nothing.
 - Anything else by hand starts a new run: seek, skip, party skip, resume, and
   resuming after an interruption. The speaker holds 15 s of the old run, so
   a change inside it would be heard that late. A pause freezes the mix.
