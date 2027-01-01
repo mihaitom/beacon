@@ -2977,6 +2977,28 @@ def test_pruning_forgets_keys_with_nothing_left_in_their_window(monkeypatch):
     assert list(limiter._hits) == ["recent"]
 
 
+def test_the_rate_limiter_remembers_only_what_it_counted(monkeypatch):
+    import core.party as party_module
+
+    now = [1000.0]
+    monkeypatch.setattr(party_module.time, "monotonic", lambda: now[0])
+    limiter = party_module.RateLimiter()
+    assert not limiter.exceeded("asked", 1, 60)
+    assert not limiter._hits
+    long = "k" * 100_000
+    assert limiter.hit(long, 1, 60) and limiter.exceeded(long, 1, 60)
+    assert not limiter.exceeded(long + "x", 1, 60)
+    assert max(map(len, limiter._hits)) < 1000
+    limiter.hit("longer window", 1, 600)
+    now[0] += 61
+    limiter.exceeded("asked", 1, 60)
+    assert limiter.exceeded("longer window", 1, 600)
+    # Nothing has to be counted for the rest to go.
+    now[0] += 600
+    limiter.exceeded("asked", 1, 60)
+    assert not limiter._hits
+
+
 def test_artwork_and_song_memory_stay_bounded(monkeypatch):
     import core.party as party_module
 

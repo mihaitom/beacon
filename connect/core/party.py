@@ -150,41 +150,69 @@ class RateLimiter:
     from worker threads, where a check and a count apart would let a
     burst past the limit."""
 
+    # Names in a key can be a stranger's; longer ones are kept as a digest.
+    _MAX_KEY = 200
+
     def __init__(self):
         self._hits: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
+        self._longest_window = 0.0
+        self._swept_at = time.monotonic()
+
+    def _short(self, key: str) -> str:
+        if len(key) <= self._MAX_KEY:
+            return key
+        return hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()
 
     def _window(self, key: str, window: float) -> deque[float]:
-        hits = self._hits.setdefault(key, deque())
+        """The key's hits still in the window, not stored if it is new."""
+        hits = self._hits.get(key)
+        if hits is None:
+            return deque()
         cutoff = time.monotonic() - window
         while hits and hits[0] <= cutoff:
             hits.popleft()
         return hits
 
+    def _sweep(self, window: float) -> None:
+        for key in list(self._hits):
+            if not self._window(key, window):
+                del self._hits[key]
+
+    def _sweep_now_and_then(self, window: float) -> None:
+        self._longest_window = max(self._longest_window, window)
+        if time.monotonic() - self._swept_at >= self._longest_window:
+            self._swept_at = time.monotonic()
+            self._sweep(self._longest_window)
+
     def exceeded(self, key: str, limit: int, window: float) -> bool:
         with self._lock:
-            return len(self._window(key, window)) >= limit
+            self._sweep_now_and_then(window)
+            return len(self._window(self._short(key), window)) >= limit
 
     def hit(self, key: str, limit: int, window: float) -> bool:
         """Counts one hit; False if the key was already at its limit."""
         with self._lock:
+            self._sweep_now_and_then(window)
+            key = self._short(key)
             hits = self._window(key, window)
             if len(hits) >= limit:
                 return False
             hits.append(time.monotonic())
+            self._hits[key] = hits
             return True
 
     def take_back(self, key: str) -> None:
         """Uncounts the latest hit: one counted before it was known whether
         it should be."""
         with self._lock:
-            hits = self._hits.get(key)
+            hits = self._hits.get(self._short(key))
             if hits:
                 hits.pop()
 
     def forget(self, key: str) -> None:
         with self._lock:
-            self._hits.pop(key, None)
+            self._hits.pop(self._short(key), None)
 
     def clear(self) -> None:
         with self._lock:
@@ -192,9 +220,7 @@ class RateLimiter:
 
     def prune(self, window: float) -> None:
         with self._lock:
-            for key in list(self._hits):
-                if not self._window(key, window):
-                    del self._hits[key]
+            self._sweep(window)
 
 
 class PartyState:

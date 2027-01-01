@@ -70,6 +70,7 @@ async def _with_access_key(
 ) -> dict:
     """Jellyfin has accepted the login, so the access is kept for it here:
     /config only gets the token and could not seal it with the password."""
+    login_tries.issued("jellyfin", req.url, result["token"])
     if access and not key and username:
         key = await asyncio.to_thread(
             login_access.store, "jellyfin", req.url, username, password, access

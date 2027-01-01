@@ -23,6 +23,7 @@ import logging
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from core import login_tries
 from core.auth import require_token
 from media.login_errors import login_failed
 from media.plex import (
@@ -93,4 +94,6 @@ async def plex_resources(req: PlexResourcesRequest):
     except Exception as e:
         logger.warning(f"[plex-resources] failed: {e}")
         raise login_failed(e) from e
+    for server in servers:
+        login_tries.issued("plex", server["url"], server["token"])
     return {"servers": servers}

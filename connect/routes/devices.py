@@ -459,6 +459,10 @@ async def configure(req: ConfigRequest, client: str = Depends(login_tries.client
             server_type, normalize_server_url(server_url), login_name, req.credential
         )
     )
+    if reached:
+        await asyncio.to_thread(
+            login_tries.keep, server_type, req.url, req.credential, session.session_id
+        )
     if account and account.username:
         linked_to = (server_type_name(media), account.server_id or req.url, account.username)
         await asyncio.to_thread(linked_servers.attach, media, linked_to, session.media)

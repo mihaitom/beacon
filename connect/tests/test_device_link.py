@@ -277,6 +277,19 @@ def test_repeated_wrong_keys_are_slowed_down(public):
     assert public.get("/device-link/info", headers=auth(key_for())).status_code == 429
 
 
+def test_a_key_of_a_server_no_longer_allowed_shuts_out_no_other(public, monkeypatch):
+    removed = key_for()
+    other = key_for(Account("subsonic", "other-id", "bob"))
+    monkeypatch.setattr(
+        device_link.allowed_servers, "is_allowed", lambda kind, url: url != ALICE.server_url
+    )
+    for _ in range(device_link._KEY_FAILURES_PER_IP[0] + 1):
+        refused = public.get("/device-link/info", headers=auth(removed))
+        assert refused.status_code == 401
+        assert refused.json() == {"detail": server_link.INVALID_KEY_DETAIL}
+    assert public.get("/device-link/info", headers=auth(other)).status_code == 200
+
+
 def test_listens_land_on_the_keys_account_only(public):
     with patch("time.time", return_value=NOW):
         response = public.post(

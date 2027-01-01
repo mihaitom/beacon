@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from core import linked_servers
+from core import linked_servers, login_tries
 from core.auth import require_token
 from core.linked_servers import LinkedServer, LinkRefused
 from core.session import SessionState, require_authenticated_session
@@ -104,7 +104,9 @@ async def get_linked(
 
 @router.post("", response_model=None)
 async def post_linked(
-    req: LinkRequest, session: SessionState = Depends(require_authenticated_session)
+    req: LinkRequest,
+    session: SessionState = Depends(require_authenticated_session),
+    client: str = Depends(login_tries.client_address),
 ):
     server = LinkedServer(
         key="",
@@ -120,7 +122,7 @@ async def post_linked(
     unused = replace(server, software="beacon") if req.fresh_sign_in else None
     try:
         linked = await linked_servers.link(
-            session, server, req.replaces, req.password, req.plex_account_token
+            session, server, req.replaces, req.password, req.plex_account_token, asked_by=client
         )
         unused = None
     except LinkRefused as e:

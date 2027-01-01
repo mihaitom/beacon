@@ -22,7 +22,14 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from core import accounts, cast_permissions, media_gate, media_login, server_link
+from core import (
+    accounts,
+    cast_permissions,
+    login_tries,
+    media_gate,
+    media_login,
+    server_link,
+)
 from core.accounts import normalize_server_url
 from core.session import SessionState, registry
 from media import (
@@ -404,14 +411,23 @@ async def _is_main(main, server: LinkedServer, identity: str) -> bool:
         return normalize_server_url(main.base_url) == normalize_server_url(server.url)
 
 
-async def _exchange_password(server: LinkedServer, password: str) -> None:
+async def _exchange_password(server: LinkedServer, password: str, client: str) -> None:
     """Jellyfin's password for a token. Through the server's own gate like
     everything after it, so the password stays with that one address."""
     address = media_gate.address_for(server.url, media_gate.linked_access(server.access))
     try:
-        login = await asyncio.to_thread(authenticate_by_name, address, server.username, password)
+        login = await asyncio.to_thread(
+            login_tries.guarded,
+            lambda: authenticate_by_name(address, server.username, password),
+            client,
+            "jellyfin",
+            server.url,
+            server.username,
+            password,
+        )
     except Exception as e:
         raise login_failed(e) from e
+    login_tries.issued("jellyfin", server.url, login["token"])
     server.credential, server.user_id = login["token"], login["user_id"]
 
 
@@ -478,9 +494,11 @@ async def quick_connect_login(
     try:
         if not await asyncio.to_thread(check_quick_connect_authenticated, address, secret):
             return None
-        return await asyncio.to_thread(authenticate_with_quick_connect, address, secret)
+        login = await asyncio.to_thread(authenticate_with_quick_connect, address, secret)
     except Exception as e:
         raise login_failed(e) from e
+    login_tries.issued("jellyfin", server.url, login["token"])
+    return login
 
 
 async def _remember_plex_account(server: LinkedServer, server_id: str, account_token: str) -> None:
@@ -508,20 +526,32 @@ async def link(
     replaces: str = "",
     password: str = "",
     plex_account_token: str = "",
+    *,
+    asked_by: str,
 ) -> LinkedServer:
     """Checks the login and keeps the server for the session's account.
     `replaces` is the key of one signed in to again, or of one the paired
     server offers, which it keeps: its address may be another one here, and
     the key is in the history by then.
     `password` is for Jellyfin, which gives out a token for it, and
-    `plex_account_token` for Plex, which is not kept either."""
+    `plex_account_token` for Plex, which is not kept either. `asked_by`
+    is the address of who asks, for the limit on wrong passwords."""
     account = _confirmed(session)
     await _prepare(account, server, replaces)
 
     if password and server.server_type == "jellyfin":
-        await _exchange_password(server, password)
+        await _exchange_password(server, password, asked_by)
     client = build(server)
-    await asyncio.to_thread(client.ping)
+    await asyncio.to_thread(
+        login_tries.guarded,
+        client.ping,
+        asked_by,
+        server.server_type,
+        server.url,
+        # Not server.username, which the request may say anything in.
+        login_tries.subsonic_user(server.credential) if server.server_type == "subsonic" else "",
+        server.credential,
+    )
     try:
         identity = await _identity(client)
     except Exception as e:
