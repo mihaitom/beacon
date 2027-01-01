@@ -56,12 +56,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Security improvements for sign-ins, the Docker version and the desktop app. Other websites can no longer show Beacon inside their own pages, and the own library no longer reads a lyrics file that links to somewhere outside the music folder
 - Lyrics services and Fanart.tv you switched off are no longer asked for party guests, for apps of your own or for crossfades either
-- Own library: nothing gets lost or comes back by surprise
+- Own library
   - A song is no longer lost when the connection to the music folder breaks while measured values are written into it and another file takes its name before Beacon can finish
   - "Remove all" under missing songs and deleting an album only take the songs you were shown
   - Favourites, ratings and plays stay when two albums become one or an artist's tags are corrected
   - Deleting a song leaves its lyrics file there if another file of the same name, such as a FLAC beside the MP3, still needs it
   - A deleted song no longer comes back after a restart
+  - Surround songs play in apps that ask for AAC or Opus, or only for a lower bit rate
+  - Covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
+  - After too many wrong passwords, signing in or connecting another Beacon now says to wait a few minutes instead of calling the right password wrong
+  - A paused measuring no longer holds up scans or the next measuring
+  - Songs added from another server can be edited by other programs too
+  - Duplicates Beacon moved aside are no longer listed as missing files
 - Every device on your account now shows the same lyrics for a song, with the same timing correction, and a match you pick by hand stays (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - Lyrics and the seek bar no longer run seconds off the music on an iPhone or iPad after jumping within a FLAC song or taking playback back from a speaker (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - Lyrics, the seek bar and the visualizer no longer run up to a second behind the music on Sonos and DLNA speakers, by a different amount after every start, jump and pause
@@ -79,13 +85,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - With Gapless or Crossfade on, a song added with "Play next" or wished for by a guest is no longer skipped when Beacon has just passed over a song whose media server is off
   - A song taken out of the queue that had also played before no longer comes back when shuffle is switched off
   - Switching shuffle on from Home Assistant or another app no longer drops a song that is in the queue twice, and keeps the next song next with Gapless or Crossfade on
-- Own library: more fixes
-  - Surround songs play in apps that ask for AAC or Opus, or only for a lower bit rate
-  - Covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
-  - After too many wrong passwords, signing in or connecting another Beacon now says to wait a few minutes instead of calling the right password wrong
-  - A paused measuring no longer holds up scans or the next measuring
-  - Songs added from another server can be edited by other programs too
-  - Duplicates Beacon moved aside are no longer listed as missing files
 - The page of an artist with very many albums opens quickly and shows the most played songs
 - Milkdrop keeps starting with the visual you chose. After the computer was shut down with Beacon open, random ones could replace it until you picked it again
 - Milkdrop visuals no longer race for a few seconds after you come back to Beacon from another window or tab
