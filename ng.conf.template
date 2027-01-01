@@ -16,6 +16,11 @@ map $http_x_forwarded_proto $party_forwarded_proto {
 server {
   listen ${WEB_PORT};
   listen [::]:${WEB_PORT};
+
+  # A playlist is changed with every song's id in the address (Subsonic's
+  # createPlaylist): nginx's own 8 KB end at about 250 songs. 64 KB is what
+  # connect can hand on.
+  large_client_header_buffers 4 64k;
   sendfile on;
   default_type application/octet-stream;
 
