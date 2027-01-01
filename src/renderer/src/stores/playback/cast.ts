@@ -22,6 +22,7 @@ import { diffCastQueue } from '@/services/playback/queueReconcile'
 import { resolveRadioStation } from '@/services/playback/radioStation'
 import { getLocalMix } from '@/services/playback/localMix'
 import {
+  cancelPendingStart,
   localSongChangeGuard,
   localRadioChangeGuard,
   playHereRequest,
@@ -71,6 +72,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
    * Nothing more is needed to join — the same tick carries the play state
    * and position, and reconcileFromStatus() the queue and station. */
   yieldToCastPlayback(): void {
+    cancelPendingStart()
     this.preview = null
     this.fadingOut = null
     getAudioEngine().stop()
@@ -378,6 +380,11 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
     // this, picking a cast target while paused silently resumed playback
     // the user had deliberately paused.
     const wasPlaying = this.isPlaying
+    const setup = { paused: false }
+    runtime.pendingCast = setup
+    // A song still on its way here stays silent: the speakers take over.
+    if (runtime.pendingStart) runtime.pendingStart.paused = true
+    if (getLocalMix().starting) getLocalMix().pause()
     if (this.radioStation) {
       // Radio dispatches even when paused, unlike the track branch below
       // — see connectPlayback.play()'s `paused` option for why, and for
@@ -397,7 +404,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
         // check/docstring) — nothing actually changed here, so isPlaying
         // stays whatever it already was instead of guessing.
         if (response.status === 'superseded') return
-        if (wasPlaying) {
+        if (wasPlaying && !setup.paused) {
           this.isPlaying = true
         } else {
           await connectPlayback.pause()
@@ -423,6 +430,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
       } = this.castQueuePayload
       const play = async (f: boolean) => {
         if (this.isPlaying) getAudioEngine().pause() // local pauses, connect takes over
+        const loadOnly = !wasPlaying || setup.paused
         const response = await connectPlayback.play(song.id, {
           targets,
           startPosition,
@@ -445,7 +453,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
           // be a dispatch followed by connectPlayback.pause() below,
           // which the speaker plays an audible moment of — see that
           // option's own comment.
-          paused: !wasPlaying,
+          paused: loadOnly,
         })
         // See the radio branch's identical check above.
         if (response.status === 'superseded') return
@@ -454,7 +462,9 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
           this.localPosition = startPosition
           runtime.scrobbledSongId = null
         }
-        this.isPlaying = wasPlaying
+        // Paused here while the speakers were still being asked.
+        if (!loadOnly && setup.paused) await connectPlayback.pause()
+        this.isPlaying = wasPlaying && !setup.paused
       }
       if (force) await play(true)
       else await connect.withTakeoverHandling(play)

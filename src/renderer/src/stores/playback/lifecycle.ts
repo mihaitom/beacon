@@ -26,8 +26,10 @@ import { markQueueRestored } from '@/services/playback/serverQueueSync'
 import {
   announceNowPlaying,
   autoplayExhaustedSeedIds,
+  cancelPendingStart,
   localRadioChangeGuard,
   localSongChangeGuard,
+  pausePendingStart,
   playHereRequest,
   positionTracker,
   resolveSongs,
@@ -195,6 +197,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     engine.onPlaying = () => reassertActionHandlers()
     engine.onExternalPause = () => {
       if (this.isCasting) return
+      pausePendingStart()
       if (this.radioStation) this.pauseLocalRadio()
       else getLocalMix().pause()
       this.isPlaying = false
@@ -459,6 +462,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
    * on the speakers, stops. False if the speakers did not take it, with
    * the queue put back. */
   async adoptServerQueue(songs: Song[], index: number, position: number): Promise<boolean> {
+    cancelPendingStart()
     if (this.isCasting && this.isPlaying) {
       // connect only loads a paused song, it does not silence the speakers.
       // Before the queue changes here: the status this pause brings still
@@ -595,6 +599,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
    * cast target alone, since a physical speaker doesn't care which
    * account is signed into this window. */
   resetForLogout(): void {
+    cancelPendingStart()
     // Before the session goes: connect would otherwise keep rendering
     // this tab's mix for nobody, under the old account.
     getLocalMix().stop()

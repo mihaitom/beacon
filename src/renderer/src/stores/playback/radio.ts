@@ -21,6 +21,9 @@ import { radioBrowserIdFor } from '@/services/radioBrowserLinks'
 import {
   notifyNothingInLibraries,
   notifyPlexPassRequired,
+  beginPendingStart,
+  cancelPendingStart,
+  endPendingStart,
   localRadioChangeGuard,
   positionTracker,
   songsInScope,
@@ -196,12 +199,16 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
     // from casting goes straight to the audio engine, so neither
     // double-counts). Silent for a station Beacon has no Radio Browser
     // id for, which is most of them.
-    this.preview = null
-    this.fadingOut = null
+    runtime.pendingStation = station
     const browserId = radioBrowserIdFor(station.streamUrl)
     if (browserId) registerRadioBrowserClick(browserId)
 
     const streamUrl = await resolveRadioStreamUrl(station.streamUrl)
+    // Paused, stopped or replaced meanwhile.
+    if (runtime.pendingStation !== station) return
+    cancelPendingStart()
+    this.preview = null
+    this.fadingOut = null
     // The queue is deliberately left untouched: a station interrupts
     // whatever was lined up rather than throwing it away, so it's still
     // there to pick back up afterwards by clicking a row in it (see
@@ -231,6 +238,7 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
     // anchor until the first real radio status tick corrects it.
     positionTracker.reset()
     if (connect.isActive) {
+      const start = beginPendingStart(null)
       localRadioChangeGuard.begin(streamUrl)
       try {
         await connectPlayback.playUrl(streamUrl, station.name, {
@@ -238,8 +246,11 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
           castDirectly: useRadioSettingsStore().castDirectly,
           deviceFormats: useDeviceFormatsStore().castPayload,
         })
+        if (runtime.pendingStart !== start) return
+        this.isPlaying = !start.paused
       } finally {
         localRadioChangeGuard.end(streamUrl)
+        endPendingStart(start)
       }
     } else {
       // Which also starts the now-playing watch, in the one mode that
@@ -250,6 +261,7 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
       // a local player can be as well, since the repeat would then be a
       // second connection to the station rather than a no-op.
       this.startLocalRadio(streamUrl)
+      this.isPlaying = true
     }
     // Both branches: neither has told the backend anything it has
     // finished acting on yet (the cast dispatch above has returned, but
@@ -257,7 +269,6 @@ export const radioActions: RadioActions & ThisType<PlaybackContext> = {
     // stream), and this is what gets the station's log on screen without
     // waiting out an 8s interval on top of that.
     useRadioMetadataStore().startCatchup()
-    this.isPlaying = true
   },
 
   /** Drops whatever radio state is set, if any — the station itself, its

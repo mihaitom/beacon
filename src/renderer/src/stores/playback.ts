@@ -186,21 +186,32 @@ export const usePlaybackStore = defineStore('playback', {
      * next in the queue. */
     lockedIndexes(state): number[] {
       if (!state.mixNextLocked || state.repeatMode === 'one' || state.radioStation) return []
-      const next = state.currentIndex + 1
+      const { queue, currentIndex } = state
+      if (currentIndex < 0) return []
       if (state.mixLockedSongIds === null) {
-        return next > 0 && next < state.queue.length ? [next] : []
+        if (currentIndex + 1 < queue.length) return [currentIndex + 1]
+        return state.repeatMode === 'all' && queue.length > 1 ? [0] : []
       }
+      // In play order, which goes on at the start of a repeating queue.
+      const ahead = [...queue.keys()].slice(currentIndex + 1)
+      ahead.push(...[...queue.keys()].slice(0, currentIndex))
       const places: number[] = []
       for (const id of state.mixLockedSongIds) {
-        const from = (places.at(-1) ?? state.currentIndex) + 1
-        const place = state.queue.findIndex((song, index) => index >= from && song.id === id)
-        if (place >= 0) places.push(place)
+        const step = ahead.findIndex((place) => queue[place]!.id === id)
+        if (step < 0) continue
+        places.push(ahead[step]!)
+        ahead.splice(0, step + 1)
       }
       return places
     },
     /** The last of lockedIndexes, or -1: what is added goes in after it. */
     lockedNextIndex(): number {
       return this.lockedIndexes.at(-1) ?? -1
+    },
+    /** Where "play next" puts a song. In front of the current one where the
+     * locked songs are those a repeating queue starts over with. */
+    playNextIndex(): number {
+      return (this.lockedIndexes.at(-1) ?? this.currentIndex) + 1
     },
     /** Whether sorting the queue by BPM (sortQueueByBpm) is worth offering:
      * only with DJ mixes on, where neighbouring tempos decide whether two
@@ -221,9 +232,11 @@ export const usePlaybackStore = defineStore('playback', {
         if (from === this.currentIndex || this.lockedIndexes.includes(from)) return null
         let to: number
         if (where === 'end') {
+          // The end would be in front of a locked song at the start.
+          if (this.playNextIndex <= this.currentIndex) return null
           to = last
         } else {
-          const insertBefore = Math.max(this.currentIndex, this.lockedNextIndex) + 1
+          const insertBefore = this.playNextIndex
           to = insertBefore > from ? insertBefore - 1 : insertBefore
         }
         return to === from ? null : to

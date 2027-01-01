@@ -10,6 +10,7 @@ import * as connectPlayback from '@/services/connect/playback'
 import { getAudioEngine } from '@/services/audioEngine'
 import { getLocalMix, STALE_PAUSE_MS } from '@/services/playback/localMix'
 import * as streamQuality from '@/services/streamQuality'
+import * as audiomuse from '@/services/connect/audiomuse'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import type { MixTransition, PlayResponse } from '@/services/connect/types'
 import { makeSong, makeStatus } from './fixtures'
@@ -377,6 +378,105 @@ describe('playback with transitions', () => {
           playback.replaceQueueAfterCurrent([makeSong('x'), makeSong('c'), makeSong('y')])
           expect(ids(playback)).toEqual(['a', 'b', 'c', 'x', 'y'])
         })
+      })
+
+      describe('and that one is where the queue starts over', () => {
+        async function wrapped() {
+          const playback = await locked()
+          playback.repeatMode = 'all'
+          playback.currentIndex = 4
+          playback.mixLockedSongIds = ['a']
+          return playback
+        }
+
+        it('locks it', async () => {
+          const playback = await wrapped()
+          expect(playback.lockedIndexes).toEqual([0])
+          expect(playback.mixInReady('beatmix', 0)).toBe(false) // gapless
+          useTransitionsStore().set({ mode: 'crossfade' })
+          expect(playback.mixInReady('beatmix', 0)).toBe(true)
+          playback.mixLockedSongIds = ['a', 'b']
+          expect(playback.lockedIndexes).toEqual([0, 1])
+          playback.mixLockedSongIds = null
+          expect(playback.lockedIndexes).toEqual([0])
+          // The mix goes on into it, whatever is set meanwhile.
+          playback.mixLockedSongIds = ['a']
+          playback.repeatMode = 'off'
+          expect(playback.lockedIndexes).toEqual([0])
+        })
+
+        it('it is neither removed nor cleared', async () => {
+          const playback = await wrapped()
+          playback.removeFromQueue(0)
+          expect(ids(playback)).toEqual(['a', 'b', 'c', 'd', 'e'])
+          playback.clearQueue()
+          expect(ids(playback)).toEqual(['e', 'a'])
+        })
+
+        it('"play next" goes in after it', async () => {
+          const playback = await wrapped()
+          playback.queueNext([makeSong('x'), makeSong('y')])
+          expect(ids(playback)).toEqual(['a', 'x', 'y', 'b', 'c', 'd', 'e'])
+          expect(playback.originalQueue.map((song) => song.id)).toEqual(ids(playback))
+          expect(playback.currentSong?.id).toBe('e')
+          expect(playback.moveInQueue(5, 'next')).toBe(true)
+          expect(ids(playback)).toEqual(['a', 'd', 'x', 'y', 'b', 'c', 'e'])
+          expect(playback.queueMoveTarget(1, 'next')).toBeNull()
+        })
+
+        it('shuffling keeps it next', async () => {
+          const playback = await wrapped()
+          const random = vi.spyOn(Math, 'random').mockReturnValue(0)
+          playback.toggleShuffle()
+          random.mockRestore()
+          expect(ids(playback).slice(0, 2)).toEqual(['e', 'a'])
+          expect(playback.currentSong?.id).toBe('e')
+        })
+
+        it('nothing is moved in front of it', async () => {
+          const playback = await wrapped()
+          playback.reorderQueue(0, 2)
+          playback.reorderQueue(2, 0)
+          playback.reorderQueue(2, 4)
+          playback.reorderQueue(4, 2)
+          expect(playback.queueMoveTarget(1, 'end')).toBeNull()
+          expect(ids(playback)).toEqual(['a', 'b', 'c', 'd', 'e'])
+          // Right behind the song playing it is next as well.
+          playback.reorderQueue(4, 0)
+          expect(ids(playback)).toEqual(['e', 'a', 'b', 'c', 'd'])
+          expect(playback.lockedIndexes).toEqual([1])
+          playback.reorderQueue(4, 2)
+          expect(ids(playback)).toEqual(['e', 'a', 'd', 'b', 'c'])
+        })
+      })
+
+      it('a song queued more than once is taken up where the mix has it', async () => {
+        const { onTimeUpdate } = initEngineCallbacks(usePlaybackStore())
+        const playback = usePlaybackStore()
+        playback.setQueue(
+          ['x', 'b', 'a', 'b', 'c'].map((id) => makeSong(id, { duration: 200 })),
+          2,
+        )
+        await playback.startCurrent()
+        mix.heard.mockReturnValue({ songId: 'a', queueIndex: 2, position: 190, startedAt: 0 })
+        mix.nextLocked = true
+        Object.assign(mix, { lockedSongIds: ['b'] })
+        onTimeUpdate(190)
+        playback.removeFromQueue(0)
+        // The mix rendered it before the row in front of it went.
+        mix.heard.mockReturnValue({ songId: 'b', queueIndex: 3, position: 1, startedAt: 200 })
+        onTimeUpdate(201)
+        expect(playback.currentIndex).toBe(2)
+      })
+
+      it('the same with nothing said about the next song', async () => {
+        const playback = usePlaybackStore()
+        playback.setQueue(
+          ['b', 'a', 'b', 'c'].map((id) => makeSong(id, { duration: 200 })),
+          1,
+        )
+        playback.localMixSongBegan('b', 3)
+        expect(playback.currentIndex).toBe(2)
       })
 
       it('shuffling after a reload does not queue it twice', async () => {
@@ -1013,5 +1113,58 @@ describe('a song mixed in by hand within the stream', () => {
     expect(playback.currentSong).toMatchObject({ id: 'a', title: 'A' })
     await flushPromises()
     expect(playback.currentSong?.artistId).toBe('ar')
+  })
+
+  it('a picked song that played before is taken up where it was picked', async () => {
+    const playback = await onAPhone()
+    playback.setQueue(
+      ['x', 'b', 'a', 'c'].map((id) => makeSong(id, { duration: 200 })),
+      2,
+    )
+    await playback.mixIn([makeSong('b')], 'crossfade')
+    playback.removeFromQueue(0)
+    playback.localMixSongBegan('b', 3)
+    expect(playback.currentIndex).toBe(2)
+  })
+
+  it('a path leads from the picked song, which it follows', async () => {
+    const path = vi.spyOn(audiomuse, 'sonicPath').mockResolvedValue([makeSong('p'), makeSong('z')])
+    const playback = await onAPhone()
+    await playback.mixIn(1, 'crossfade')
+    await playback.queuePathTo(makeSong('z'))
+    expect(path).toHaveBeenCalledWith('b', 'z')
+    expect(playback.queue.map((song) => song.id)).toEqual(['a', 'b', 'p', 'z', 'c'])
+    path.mockRestore()
+  })
+
+  it('a pick another client was ahead of leaves the play of the song heard counted', async () => {
+    const playback = await onAPhone()
+    const play = onASpeaker()
+    play.mockResolvedValueOnce({ status: 'superseded' })
+    playback.duration = 200
+    playback.localPosition = 150
+    playback.checkScrobbleThreshold()
+    await playback.mixIn(1, 'crossfade')
+    expect(playback.fadingOut).toBeNull()
+    expect(playback.currentSong?.id).toBe('a')
+    expect(playback.localPosition).toBe(150)
+    playback.checkScrobbleThreshold()
+    expect(scrobble.mock.calls.filter(([, played]) => played)).toEqual([['a', true]])
+    play.mockRestore()
+  })
+
+  it('a second tap does not queue a song twice where it starts at once, either', async () => {
+    useTransitionsStore().set({ mode: 'crossfade' })
+    const playback = await playingQueue()
+    mix.start.mockImplementationOnce(async () => {
+      mix.starting = true
+      await flushPromises()
+      mix.starting = false
+      return true
+    })
+    const first = playback.mixIn([makeSong('x')], 'crossfade')
+    await playback.mixIn([makeSong('x')], 'crossfade')
+    await first
+    expect(playback.queue.map((song) => song.id)).toEqual(['a', 'x', 'b', 'c'])
   })
 })

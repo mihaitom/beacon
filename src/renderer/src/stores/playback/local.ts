@@ -1,12 +1,12 @@
 /** This device's own player: a song on its own, or a mix of several. */
-import { keptIfSame } from '@/services/playback/queueOps'
+import { keptIfSame, songsBetween } from '@/services/playback/queueOps'
 import { getAudioEngine } from '@/services/audioEngine'
 import { mixQuality, plan, prefersHls } from '@/services/streamQuality'
 import { useLibraryStore } from '../library'
 import { useTransitionsStore, type MixInKind } from '../transitions'
 import type { Song } from '@/types/library'
 import { getLocalMix, upcomingSongs } from '@/services/playback/localMix'
-import { announceNowPlaying, runtime } from './shared'
+import { announceNowPlaying, cancelPendingStart, runtime } from './shared'
 import type { PlaybackContext } from './context'
 
 // Stream time at which the song this device's mix is playing began - see
@@ -48,6 +48,7 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
    * state. Positioned from this.localPosition, this session's own live
    * value, rather than resumeLocalPlayback()'s stored snapshot. */
   prepareLocalPlayback(autoplay = false): void {
+    cancelPendingStart()
     // Casting is over; there is nothing left to resume on a device.
     this.castInterrupted = false
     this.isPlaying = false
@@ -186,8 +187,10 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
       if (started) mixSongStartedAt = null
     } catch (error) {
       console.error('[playback] Could not start the mix, playing the song on its own:', error)
+      // stop() forgets a pause pressed while connect was being asked.
+      const play = autoplay && !getLocalMix().paused
       getLocalMix().stop()
-      this.startLocalSongDirectly(song, position, autoplay)
+      this.startLocalSongDirectly(song, position, play)
     }
   },
 
@@ -258,10 +261,15 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
   },
 
   localMixSongBegan(songId: string, queueIndex: number): void {
-    const index =
-      this.queue[queueIndex]?.id === songId
-        ? queueIndex
-        : this.queue.findIndex((song) => song.id === songId)
+    let index = queueIndex
+    if (this.queue[index]?.id !== songId) {
+      // Rendered before an edit moved it: the next one in play order, as the
+      // song may be queued more than once. A picked song is already current.
+      const from = this.fadingOut ? this.currentIndex - 1 : this.currentIndex
+      const ahead = (place: number) => songsBetween(from, place, this.queue.length)
+      const places = [...this.queue.keys()].filter((place) => this.queue[place]!.id === songId)
+      index = places.sort((a, b) => ahead(a) - ahead(b))[0] ?? -1
+    }
     if (index < 0) return
     this.fadingOut = null
     this.currentIndex = index

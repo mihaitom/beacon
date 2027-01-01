@@ -668,7 +668,7 @@ describe('remoteControl store', () => {
     it('sends the song waiting to fade in beside the one heard, once it is known when', async () => {
       const store = await enableStore()
       const playback = usePlaybackStore()
-      playback.setQueue([makeSong('b', { title: 'Picked' })], 0)
+      playback.setQueue([makeSong('a'), makeSong('b', { title: 'Picked' })], 1)
       const pushed = async () => {
         vi.mocked(remoteHttp.pushRemoteState).mockClear()
         store.reportDeviceVolume(0)
@@ -682,6 +682,8 @@ describe('remoteControl store', () => {
       expect(await pushed()).toMatchObject({
         current_song: { id: 'a' },
         fading_in: { title: 'Picked', starts_in: 11.2 },
+        queue_index: 0,
+        queue_position: 1,
       })
     })
 

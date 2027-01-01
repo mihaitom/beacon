@@ -111,8 +111,9 @@ export default {
       type: Boolean,
       default: false,
     },
-    /** Whether isCurrent is also what's actually audible — false while a
-     * radio station plays over the queue. Only the speaker icon turns on
+    /** Whether this is what's actually audible — not isCurrent's row while a
+     * radio station plays over the queue, or while the picked song waits to
+     * fade in over another. Only the speaker icon turns on
      * this; the highlight and the un-removable current row follow
      * isCurrent either way. */
     audible: {

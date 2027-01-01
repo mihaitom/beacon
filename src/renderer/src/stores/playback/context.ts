@@ -30,6 +30,7 @@ export interface PlaybackGetters {
   readonly heardIndex: number
   readonly lockedIndexes: number[]
   readonly lockedNextIndex: number
+  readonly playNextIndex: number
   readonly canSortByBpm: boolean
   readonly queueMoveTarget: (from: number, where: QueueMoveTarget) => number | null
   readonly upcomingTransition: MixTransition | null

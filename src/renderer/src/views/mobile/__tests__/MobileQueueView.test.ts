@@ -58,6 +58,13 @@ describe('MobileQueueView', () => {
     expect(wrapper.findAll('.mdi-volume-high')).toHaveLength(1)
   })
 
+  it('has it on the song heard while the picked one waits to fade in', () => {
+    const playback = usePlaybackStore()
+    playback.fadingOut = { song: playback.queue[0]!, startsIn: 20 }
+    const rows = mountView().findAllComponents(MobileQueueRow)
+    expect(rows.map((row) => row.find('.mdi-volume-high').exists())).toEqual([true, false])
+  })
+
   it('says it is empty only when it is, whatever repeats', async () => {
     const wrapper = mountView()
     const playback = usePlaybackStore()

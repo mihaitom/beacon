@@ -69,7 +69,10 @@ export function renderQueue(root) {
   list.append(topSpacer, bottomSpacer);
 
   let localQueue = [];
+  // Where the queue stands, and the song heard - another one while the
+  // picked song waits to fade in.
   let currentIndex = -1;
+  let heardIndex = -1;
   // The songs the mix has settled on after the current one, in order.
   let lockedIndexes = [];
   // dragFrom is the song being moved, overIndex/overHalf which side of
@@ -106,7 +109,7 @@ export function renderQueue(root) {
 
   function buildRow(song, index) {
     const row = document.createElement('div');
-    row.className = 'row' + (index === currentIndex ? ' playing' : '');
+    row.className = 'row' + (index === heardIndex ? ' playing' : '');
     applyDragClasses(row, index);
     row.dataset.index = String(index);
 
@@ -162,7 +165,7 @@ export function renderQueue(root) {
     const key = `${start}-${end}|${localQueue
       .slice(start, end)
       .map((t) => t.id)
-      .join(',')}|${currentIndex}|${lockedIndexes}`;
+      .join(',')}|${currentIndex}|${heardIndex}|${lockedIndexes}`;
     if (key === lastWindowKey) return;
     lastWindowKey = key;
 
@@ -200,12 +203,14 @@ export function renderQueue(root) {
     if (dragFrom !== null) return;
     const isCurrent = index === currentIndex;
     const fixed = isCurrent || lockedIndexes.includes(index);
+    // The songs a repeating queue starts over with: its end is in front of them.
+    const lockedAtStart = (lockedIndexes.at(-1) ?? currentIndex) < currentIndex;
     openActionSheet(
       [
         {
           label: t('action.play'),
           icon: 'mdi-play',
-          disabled: isCurrent,
+          disabled: index === heardIndex,
           onSelect: () => sendCommand('queue-jump', { index }),
         },
         ...mixInActions({ index }),
@@ -218,7 +223,7 @@ export function renderQueue(root) {
         {
           label: t('action.moveToEnd'),
           icon: 'mdi-arrow-collapse-down',
-          disabled: fixed || index === localQueue.length - 1,
+          disabled: fixed || lockedAtStart || index === localQueue.length - 1,
           onSelect: () => sendCommand('queue-move', { index, where: 'end' }),
         },
         {
@@ -347,9 +352,14 @@ export function renderQueue(root) {
       // normal render(s) path.
       localQueue = [...localQueue];
       localQueue.splice(to, 0, ...localQueue.splice(from, 1));
-      if (currentIndex === from) currentIndex = to;
-      else if (from < currentIndex && to >= currentIndex) currentIndex -= 1;
-      else if (from > currentIndex && to <= currentIndex) currentIndex += 1;
+      const moved = (index) => {
+        if (index === from) return to;
+        if (from < index && to >= index) return index - 1;
+        if (from > index && to <= index) return index + 1;
+        return index;
+      };
+      currentIndex = moved(currentIndex);
+      heardIndex = moved(heardIndex);
     }
     lastWindowKey = null;
     renderWindow();
@@ -366,7 +376,9 @@ export function renderQueue(root) {
   function render(s) {
     if (dragFrom !== null) return; // don't fight an in-progress drag
     localQueue = s.snapshot.queue || [];
-    currentIndex = s.snapshot.queue_index;
+    heardIndex = s.snapshot.queue_index;
+    // An older app only says the one.
+    currentIndex = s.snapshot.queue_position ?? heardIndex;
     lockedIndexes = s.snapshot.queue_locked_indexes ?? [];
     renderToolbar(s.snapshot);
     renderWindow();

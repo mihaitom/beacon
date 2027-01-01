@@ -70,6 +70,13 @@ describe('QueueRow', () => {
     expect(wrapper.get('.mdi-close').element.closest('button')!.hasAttribute('disabled')).toBe(true)
   })
 
+  it('has the speaker icon on the song heard while the picked one waits to fade in', () => {
+    const playback = usePlaybackStore()
+    playback.fadingOut = { song: playback.queue[0]!, startsIn: 20 }
+    expect(mountRow(0).find('.mdi-volume-high').exists()).toBe(true)
+    expect(mountRow(1).find('.mdi-volume-high').exists()).toBe(false)
+  })
+
   it('opens the artist page from the artist, without playing the song', async () => {
     const playback = usePlaybackStore()
     const playAt = vi.spyOn(playback, 'playAtIndex').mockResolvedValue()

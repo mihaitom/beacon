@@ -7,7 +7,7 @@ import type { Song } from '@/types/library'
 import { sameIds } from '@/services/playback/queueOps'
 import { getLocalMix, mixSong } from '@/services/playback/localMix'
 import { isExternalSong, pickPreviewSongs } from '@/services/playback/preview'
-import { resolveSongs } from './shared'
+import { cancelPendingStart, resolveSongs } from './shared'
 import type { PlaybackContext } from './context'
 
 // Preview requests to connect still on their way - see adoptCastPreview(),
@@ -63,6 +63,7 @@ export const previewActions: PreviewActions & ThisType<PlaybackContext> = {
   async playPreviewAt(index: number): Promise<void> {
     const preview = this.preview
     if (!preview) return
+    cancelPendingStart()
     preview.index = index
     this.duration = this.currentSong?.duration ?? 0
     this.localPosition = 0

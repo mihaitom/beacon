@@ -12,6 +12,12 @@ export function keptIfSame(current: string[] | null, next: string[] | null): str
   return current && next && sameIds(current, next) ? current : next
 }
 
+/** How many songs play between the ones at `from` and `index` in a queue of
+ * `length`, going round at its end. `from` itself comes last. */
+export function songsBetween(from: number, index: number, length: number): number {
+  return (index - from - 1 + length) % length
+}
+
 /** Clones any song in `songs` that's already the same object reference as
  * something in `existingQueue` (or repeated within `songs` itself), so
  * addToQueue()/queueNext() never push the literal same Song object into

@@ -1,11 +1,12 @@
 /** Module-level state and helpers the playback store's action groups share. */
 import { useLibraryStore } from '../library'
 import type { StatusSong } from '@/services/connect/types'
-import type { Song } from '@/types/library'
+import type { RadioStation, Song } from '@/types/library'
 import { emitter } from '@/emitter'
 import { i18n } from '@/i18n'
 import { createPositionTracker } from '@/services/playback/positionTracker'
 import { createKeyedGuard } from '@/services/playback/keyedGuard'
+import { createSequenceGuard } from '@/services/playback/sequenceGuard'
 
 // Store actions, not components — no this.$emitter/this.$t here, hence
 // going straight to the underlying singletons those are thin wrappers
@@ -58,6 +59,15 @@ export const autoplayExhaustedSeedIds = new Set<string>()
 // read as "a queue it doesn't recognize" and blow away the whole queue down
 // to that one stale song. See reconcileFromStatus()'s early return (cast.ts).
 export const localSongChangeGuard = createKeyedGuard<string>()
+
+// Guards switchToIndex()'s catch block against rolling currentIndex back
+// once it's no longer the *latest* switch attempt. Without this, a
+// slow-to-fail older call (e.g. the first of two rapid Next clicks) can
+// resolve its catch after a second, successful switchToIndex() has already
+// moved currentIndex on, stomping it back to the wrong song. Module-level
+// for the same reason as lifecycle.ts's endedEdge — this needs to survive across
+// calls, not live in per-invocation local state.
+export const switchToIndexGuard = createSequenceGuard()
 
 // Radio's own counterpart, keyed by stream URL. Same race, same shape: the
 // station is switched here first and /play-url told about it afterwards, so
@@ -172,4 +182,44 @@ export const runtime = {
   fadesInAt: 0,
   // The song picked here that the media server is told of once it is heard.
   pickToAnnounce: null as string | null,
+  // The start still waiting for connect, if any. Only the one in here may
+  // still change what plays; pressing pause meanwhile marks it.
+  pendingStart: null as PendingStart | null,
+  // The station whose address is still being looked up.
+  pendingStation: null as RadioStation | null,
+  // The cast being set up, for a pause pressed before the speakers are this
+  // client's to pause.
+  pendingCast: null as { paused: boolean } | null,
+}
+
+export interface PendingStart {
+  /** Null for a station. */
+  songId: string | null
+  paused: boolean
+}
+
+export function beginPendingStart(songId: string | null, paused = false): PendingStart {
+  runtime.pendingStation = null
+  return (runtime.pendingStart = { songId, paused })
+}
+
+export function endPendingStart(start: PendingStart): void {
+  if (runtime.pendingStart === start) runtime.pendingStart = null
+}
+
+/** For whatever takes the place of a start still on its way: without this it
+ * would begin to play once its answer arrives. The queue stays where the
+ * start had moved it. */
+export function cancelPendingStart(): void {
+  runtime.pendingStart = null
+  runtime.pendingStation = null
+  switchToIndexGuard.begin()
+}
+
+/** Pause pressed while something is on its way: a song arrives paused, a
+ * station - which cannot be loaded without playing - not at all. */
+export function pausePendingStart(): void {
+  if (runtime.pendingStart) runtime.pendingStart.paused = true
+  if (runtime.pendingCast) runtime.pendingCast.paused = true
+  runtime.pendingStation = null
 }

@@ -16,6 +16,7 @@ import {
   keptBehind,
   originalPlace,
   shuffledExcept,
+  songsBetween,
 } from '@/services/playback/queueOps'
 import type { RepeatMode } from '@/services/playback/types'
 import { notifyPlexPassRequired, autoplayExhaustedSeedIds, songsInScope } from './shared'
@@ -375,7 +376,8 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
    * one. What was queued before carries on after them. Throws when
    * AudioMuse cannot answer; there is no media-server way to do this. */
   async queuePathTo(song: Song): Promise<void> {
-    const current = this.currentSong
+    // The queue's, as the songs go in behind that one.
+    const current = this.radioStation ? null : this.queuedSong
     if (!current) throw new Error('Nothing is playing to start a path from')
     const songs = await sonicPath(current.id, song.id)
     if (!songs.length) throw new Error('AudioMuse found no path to this song')
@@ -391,7 +393,7 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
       this.addToQueue(songs) // peeks on its own, see its own comment
       return
     }
-    this.insertAt(this.currentIndex + 1, songs)
+    this.insertAt(this.playNextIndex, songs)
   },
 
   /** Inserts `songs` at queue position `index` (after the current song at
@@ -400,11 +402,9 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
    * Returns what actually went in - dedupeForQueue() may hand back
    * copies. */
   insertAt(index: number, songs: Song[]): Song[] {
-    const at = Math.min(
-      Math.max(index, this.currentIndex + 1, this.lockedNextIndex + 1, 0),
-      this.queue.length,
-    )
+    const at = Math.min(Math.max(index, this.playNextIndex), this.queue.length)
     const toInsert = insertSongs(this.queue, this.originalQueue, at, songs)
+    if (at <= this.currentIndex) this.currentIndex += toInsert.length
     this.syncCastQueue()
     useDrawersStore().peekQueueDrawer(toInsert)
     return toInsert
@@ -432,8 +432,11 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
     const locked = this.lockedIndexes
     if (locked.length) {
       const last = this.lockedNextIndex
-      const ahead = order.slice(current + 1, order.indexOf(last) + 1)
-      if (ahead.some((place) => place < this.currentIndex || place > last)) return
+      const between = (place: number) => songsBetween(this.currentIndex, place, order.length)
+      // In play order, which goes on at the start of a repeating queue.
+      const playOrder = [...order.slice(current + 1), ...order.slice(0, current)]
+      const ahead = playOrder.slice(0, playOrder.indexOf(last) + 1)
+      if (ahead.some((place) => between(place) > between(last))) return
       const kept = ahead.filter((place) => locked.includes(place))
       if (kept.join() !== locked.join()) return
     }
