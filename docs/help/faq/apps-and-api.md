@@ -7,7 +7,7 @@ order: 4
 
 ## Can I build my own app on top of Beacon?
 
-Yes. A key gives an app of your own access to one account: its listening history, its statistics, what is playing right now and the lyrics of that song, and, if you allow it, playback itself and the library to pick from. It works the same on Navidrome, Jellyfin and Plex.
+Yes. A key gives an app of your own access to one account: its listening history, its statistics, what is playing right now and the lyrics of that song, and, if you allow it, playback itself and the library to pick from. It works the same on Navidrome, Jellyfin, Plex and [Beacon's own library](../guides/own-library.md).
 
 A key never reaches another account and never changes a setting. What it may do beyond reading is up to you when you make it.
 
@@ -37,7 +37,7 @@ Open Settings > Connections > Apps and devices, in a browser on the server or in
 | Steer playback                     | `/player`, `/player/events`, `/player/commands`, `/player/devices`, `/player/cover` |
 | Browse the library and start music | `/library/...` and the `play_*` and `queue_*` commands, only together with control  |
 
-A key with the library right carries the login of whoever made it, sealed with the key itself: Beacon cannot read it without the key, and nobody can read it from the key alone. Signing out of Beacon does not end it; revoking the key does. When the media server stops accepting that login, for example after a password change, the library answers 409 `media_login_rejected`: make a new key.
+A key with the library right carries the login of whoever made it, sealed with the key itself: Beacon cannot read it without the key, and nobody can read it from the key alone. Signing out of Beacon does not end it; revoking the key does. When the media server stops accepting that login, for example after a password change, the library answers 409 `media_login_rejected`: make a new key. On Beacon's own library the key gets a password of its own, so changing the account password does not affect it.
 
 ## How does an app call it?
 
@@ -206,7 +206,7 @@ curl -H "X-Beacon-Device-Key: <key>" -H "Content-Type: application/json" \
 
 `previous` starts the song again when it is more than five seconds in. A speaker somebody else plays on stays theirs, on the desktop app as on a server: picking it answers 409 `device_in_use`, no takeover. With a desktop app connected to a server, that includes a speaker the other one plays on. `GET /player/devices` lists the speakers with `type`, `name`, `in_use_by` (somebody else playing on it) and `needs_pairing`; `?rescan=true` searches the network again, which takes a few seconds. `GET /player/cover` is the cover of the song in the player, or the station's logo.
 
-**On a server**, the player is the account's music on speakers, chosen like `/now-playing` chooses. Commands without something cast answer 409 `nothing_playing`. A `play_*` command plays on the speakers already playing, and with nothing cast it needs `devices` to start on, otherwise 409 `no_speaker`. Music started from an app plays in the account's own session, so a browser signed in with that account shows it. Where the server's casting permissions keep the account from casting, `devices` lists no speakers and commands answer 403 `cast_forbidden` - from outside the home network too, judged by the address the app calls from (see [Casting](casting.md#can-i-keep-people-from-casting-from-outside-the-home-network)). If casting is left to administrators, give the key **Browse the library and start music**: the server learns whether the account is an administrator only through the login that right brings along. Shuffle, repeat and autoplay reach a browser open on that cast; repeat at the end of the queue is carried out only by a browser that is open.
+**On a server**, the player is the account's music on speakers, chosen like `/now-playing` chooses. Commands without something cast answer 409 `nothing_playing`. A `play_*` command plays on the speakers already playing, and with nothing cast it needs `devices` to start on, otherwise 409 `no_speaker`. Music started from an app plays in the account's own session, so a browser signed in with that account shows it. Where the server's casting permissions keep the account from casting, `devices` lists no speakers and commands answer 403 `cast_forbidden` - from outside the home network too, judged by the address the app calls from (see [Casting](casting.md#can-i-keep-people-from-casting-from-outside-the-home-network)). If casting is left to administrators, give the key **Browse the library and start music**: the server learns whether the account is an administrator only through the login that right brings along. Shuffle, repeat and autoplay reach a browser open on that cast. The server repeats by itself, with no browser open.
 
 **On the desktop app**, commands go to its window, which acts on them as if clicked there.
 
@@ -223,7 +223,7 @@ With the library right, an app can look up what to play, through Beacon and with
 | `GET /library/playlists/{id}`           | `playlist` and its `songs`                                                           |
 | `GET /library/radio-stations`           | `items`: stations with `home_page_url`                                               |
 | `GET /library/radio-stations/{id}/logo` | The station's logo, at least `size` pixels when it has one that large                |
-| `GET /library/cover/{cover_art_id}`     | A cover, at `size` pixels                                                            |
+| `GET /library/cover/{cover_art_id}`     | A cover                                                                              |
 
 If the account has [several media servers](../guides/several-servers.md), songs, albums and playlists come from all of them; radio stations are the main server's. An id from an added server starts with `srv:`. Pass ids on as they are, and do not split them at a colon. A server that does not answer is left out of a list, and what is asked for by its id then answers 502, or 404 once the server has been removed. `play_song_radio` on a server plays songs from the media server the song is on; the desktop app mixes in the others, like its own Song Radio.
 
@@ -254,7 +254,7 @@ Not within `v1`: existing fields keep their meaning, and new ones may appear, so
 
 ## Why does it not stream music?
 
-Music is better fetched straight from your media server. Navidrome, Jellyfin and Plex all have their own interface for that, and going through Beacon would only add a stop on the way.
+Music is better fetched straight from your media server. Navidrome, Jellyfin and Plex all have their own interface for that, and going through Beacon would only add a stop on the way. Beacon's own library is a media server too: apps reach it over the Subsonic API, with an app password instead of a key from here (see [Other apps](../guides/own-library.md#other-apps)).
 
 The other way round works: an app of yours can hand songs to Beacon to play, as an [external source](external-sources.md). That needs no key from here; if the app wants a token, it is one you choose in the app.
 

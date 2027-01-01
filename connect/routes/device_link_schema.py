@@ -292,7 +292,7 @@ class Lyrics(BaseModel):
 
 _DESCRIPTION = f"""Access to one Beacon account, for apps of your own.
 
-A key is made in Beacon's Settings > Account > Apps and devices and is sent as
+A key is made in Beacon's Settings > Connections > Apps and devices and is sent as
 the `{KEY_HEADER}` header. Never put it in source code.
 
 Any origin may call this from a browser. Limits per key: 120 requests a minute,
