@@ -74,8 +74,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - When a speaker stops by itself because the stream ran dry, Beacon now notices and offers to resume where it stopped, instead of showing the song as still playing
 - A song with several genres now shows up under each of them on the Genres page, in the genre filters and in the smart playlist editor, where only the first one counted. Spellings such as "Rock" and "rock" are one genre (reported by [@strangerinusall](https://github.com/strangerinusall), [#138](https://github.com/mihaitom/beacon/issues/138))
 - Synced lyrics are preferred more reliably: some songs got lyrics without times although another service had synced ones. Songs you have played before get them the next time you play them
-- A lyrics timing correction no longer carries over when you pick a different match
+- Lyrics
+  - Skipping through songs quickly no longer leaves the lyrics of another song on the screen
+  - A timing correction only applies to the lyrics it was made for, and no longer carries over to a different match
+  - Lyrics files with word times light up word by word instead of showing the times as text
+  - Songs are no longer remembered as having no lyrics when NetEase turned the request away or, with Crossfade on, a song could only be found by its recording code
+  - Picking a match that turns out to be empty no longer removes the lyrics you had, and an open list of matches searches again when the song changes
+  - The Remote Control follows when you pick another match or correct the timing during a song, and no longer puts the last song's lyrics on the computer's screen
+  - Party guests no longer stay without lyrics for a whole song
+- Pausing, stopping, or starting a station or a preview while a song is still loading now takes effect, instead of the song starting to play anyway
+- Casting
+  - Changes to the queue, shuffle or repeat just as music starts on a speaker are no longer lost, and no longer bring back the previous queue
+  - With Gapless or Crossfade on, a song the speaker refuses is shown as paused instead of playing in silence, and Play tries again
+  - Repeat and Autoplay also work when you switch them on in the last seconds of the last song
 - Party mode
+  - A skip vote no longer skips two songs at times, or interrupts a preview on a speaker, and a wish made just as casting stops is no longer lost
   - With Gapless or Crossfade on, a song a guest wished for late in the current one is no longer skipped on speakers. Without them, guests of an online party no longer hear the start of another song before such a wish
   - New wishes no longer end up far back in the queue after the host shuffled it, and a song that is no longer in the library can't be wished for
   - Withdrawing a wish no longer removes a song the host had queued already. It goes back to where it was
@@ -85,6 +98,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - With Gapless or Crossfade on, a song added with "Play next" or wished for by a guest is no longer skipped when Beacon has just passed over a song whose media server is off
   - A song taken out of the queue that had also played before no longer comes back when shuffle is switched off
   - Switching shuffle on from Home Assistant or another app no longer drops a song that is in the queue twice, and keeps the next song next with Gapless or Crossfade on
+  - With Gapless or Crossfade on, the queue no longer jumps to the wrong copy of a song that is in it twice. With repeat all as well, it no longer shows something other than what plays after the last song
 - The page of an artist with very many albums opens quickly and shows the most played songs
 - Milkdrop keeps starting with the visual you chose. After the computer was shut down with Beacon open, random ones could replace it until you picked it again
 - Milkdrop visuals no longer race for a few seconds after you come back to Beacon from another window or tab
