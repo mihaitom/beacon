@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 
 import aiohttp
 from yarl import URL
@@ -83,6 +83,19 @@ def snapshot_of(player: dict, now: float | None = None) -> dict:
     }
 
 
+async def _lines(content: aiohttp.StreamReader) -> AsyncIterator[bytes]:
+    """The stream line by line. aiohttp's own way gives up on a long line, and
+    an event holds the whole queue."""
+    rest = bytearray()
+    async for chunk in content.iter_any():
+        rest += chunk
+        if b"\n" in chunk:
+            *lines, tail = rest.split(b"\n")
+            rest = bytearray(tail)
+            for line in lines:
+                yield bytes(line)
+
+
 class BeaconV1Client:
     def __init__(self, session: aiohttp.ClientSession, url: str, key: str):
         self._session = session
@@ -119,8 +132,8 @@ class BeaconV1Client:
                 if resp.status != 200:
                     raise BeaconError(f"{path}: HTTP {resp.status}")
                 return await resp.json()
-        except aiohttp.ClientError as e:
-            raise BeaconError(str(e)) from e
+        except (aiohttp.ClientError, TimeoutError) as e:
+            raise BeaconError(str(e) or "No answer") from e
 
     async def me(self) -> dict:
         """Who the key belongs to and what it may do."""
@@ -198,8 +211,8 @@ class BeaconV1Client:
                         self._speakers = []
                     return
                 detail = await resp.text()
-        except aiohttp.ClientError as e:
-            raise BeaconError(str(e)) from e
+        except (aiohttp.ClientError, TimeoutError) as e:
+            raise BeaconError(str(e) or "No answer") from e
         if command["type"] == "devices" and resp.status == 409 and "nothing_playing" in detail:
             # A server has nothing to move yet: the speakers are where the
             # next song starts.
@@ -239,7 +252,7 @@ class BeaconV1Client:
                 if resp.status != 200:
                     return None, None
                 return await resp.read(), resp.headers.get("Content-Type")
-        except aiohttp.ClientError:
+        except (aiohttp.ClientError, TimeoutError):
             return None, None
 
     async def listen(
@@ -261,7 +274,7 @@ class BeaconV1Client:
                 ) as resp:
                     if resp.status != 200:
                         raise BeaconError(f"HTTP {resp.status}")
-                    async for raw in resp.content:
+                    async for raw in _lines(resp.content):
                         line = raw.decode("utf-8", "replace").strip()
                         if not line.startswith("data:"):
                             continue
