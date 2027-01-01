@@ -35,6 +35,7 @@ class FakeRelay:
         self.url = url
         self.device_content_type = "audio/mpeg"
         self.connected = connected
+        self.refused_status = None
         self._chunks = list(chunks)
         self.unsubscribed = None
         self.burst_requested = None
@@ -350,3 +351,15 @@ _ANDROID_CHROME = (
 )
 def test_client_kind(user_agent, expected):
     assert _client_kind(user_agent) == expected
+
+
+def test_a_station_that_refused_a_while_ago_gets_a_fresh_relay(client, default_session):
+    dead, fresh = FakeRelay(chunks=()), FakeRelay()
+    dead.refused_status = 403
+    dead.refusal_has_expired = lambda: True
+    default_session.radio_relay = dead
+    with patch.object(
+        type(default_session), "start_radio_relay", new=AsyncMock(return_value=fresh)
+    ):
+        r = client.get(f"/stream/radio-local?url={STATION}")
+    assert r.content == b"relayed-audio"

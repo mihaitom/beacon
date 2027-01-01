@@ -25,6 +25,7 @@ import asyncio
 import logging
 import os
 import re
+import time
 from collections.abc import Callable
 
 import httpx
@@ -172,6 +173,33 @@ _RECONNECT_DELAY_SECONDS = 5.0
 # and this watch runs for as long as the radio plays - potentially hours.
 _MAX_RECONNECT_DELAY_SECONDS = 60.0
 
+# How long a connection has to have delivered audio before the failures
+# ahead of it are history. Without this only a *clean* end forgot them, so a
+# station dropping once an hour ended up at the longest delay every time. Not
+# at the first byte: a server that accepts and drops at once is still failing.
+STEADY_SECONDS = 30.0
+
+
+def parse_metaint(value: str | None) -> int:
+    """The `icy-metaint` header, or 0 (no metadata) for one that is missing
+    or unusable: the audio plays either way, only without titles."""
+    try:
+        return int(value or "0")
+    except ValueError:
+        return 0
+
+
+def _decode_title(raw: bytes) -> str:
+    """ICY names no encoding: most stations send UTF-8, older ones whatever
+    their playout system runs on. Text in a single-byte encoding with an
+    umlaut is practically never valid UTF-8, so trying that first is safe."""
+    for encoding in ("utf-8", "cp1252"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("latin-1")  # takes any byte, unlike cp1252
+
 
 class IcyDemuxer:
     """Incremental ICY demultiplexer: feed it raw response chunks
@@ -212,7 +240,7 @@ class IcyDemuxer:
                     # cleaning before the callback also keeps the bookkeeping
                     # out of what IcyMuxer re-injects towards a device, which
                     # reads the very title this sets.
-                    title = clean_stream_title(match.group(1).decode("utf-8", errors="replace"))
+                    title = clean_stream_title(_decode_title(match.group(1)))
                     if title:
                         self._on_title_change(title)
             del self._buf[: self._metaint + 1 + length]
@@ -432,11 +460,10 @@ class IcyMuxer:
         # The ICY length byte counts 16-byte units, so a block tops out at
         # 255*16 = 4080 bytes and anything longer has to be truncated rather
         # than encoded. Not merely theoretical: IcyDemuxer accepts blocks up
-        # to that same 4080-byte ceiling and decodes their titles with
-        # errors="replace", which turns each invalid source byte into U+FFFD
-        # — three bytes again on the way back out here. A station sending a
-        # near-maximum title with any invalid UTF-8 in it therefore lands
-        # above 255 units, and bytes([units]) raises ValueError from inside
+        # to that same 4080-byte ceiling, and a title that arrives in a
+        # single-byte encoding takes two or three bytes per umlaut on the way
+        # back out here. A station sending a near-maximum title like that
+        # therefore lands above 255 units, and bytes([units]) raises ValueError from inside
         # routes/stream.py's response generator, killing that device's audio
         # mid-stream over a metadata block.
         units = min(255, -(-len(payload) // 16))  # ceil(len / 16), no float involved
@@ -448,11 +475,13 @@ async def _watch_once(
     url: str,
     on_title_change: Callable[[str], None],
     on_stream_info: Callable[[int | None, str | None], None] | None = None,
+    on_steady: Callable[[], None] | None = None,
 ) -> bool:
     """One connection attempt. Returns False when the station never even
     declared `icy-metaint` (nothing to retry - it isn't going to start
     mid-stream), True when metadata was seen but the connection then ended
-    or dropped (worth reconnecting)."""
+    or dropped (worth reconnecting). `on_steady` is called once it has
+    delivered for STEADY_SECONDS."""
     async with _client.stream("GET", url, headers={"Icy-MetaData": "1"}) as resp:
         resp.raise_for_status()
         # Reported before the metaint check below, deliberately: `icy-br`
@@ -465,13 +494,21 @@ async def _watch_once(
                 parse_bitrate(resp.headers.get("icy-br")),
                 parse_codec(resp.headers.get("content-type")),
             )
-        metaint = int(resp.headers.get("icy-metaint") or "0")
+        metaint = parse_metaint(resp.headers.get("icy-metaint"))
         if metaint <= 0:
             return False
 
         demuxer = IcyDemuxer(metaint, on_title_change)
+        first_audio_at: float | None = None
         async for chunk in resp.aiter_bytes():
             demuxer.feed(chunk)  # audio bytes discarded — this watch only wants titles
+            if on_steady is None:
+                continue
+            now = time.monotonic()
+            first_audio_at = first_audio_at or now
+            if now - first_audio_at >= STEADY_SECONDS:
+                on_steady()
+                on_steady = None
     return True
 
 
@@ -498,17 +535,24 @@ async def watch(
     with no ICY support."""
     failures = 0
     last_failure: str | None = None
+
+    def forget_failures() -> None:
+        nonlocal failures, last_failure
+        failures, last_failure = 0, None
+
     while True:
         try:
-            worth_retrying = await _watch_once(url, on_title_change, on_stream_info)
-            failures = 0
-            last_failure = None
+            worth_retrying = await _watch_once(
+                url, on_title_change, on_stream_info, forget_failures
+            )
+            forget_failures()
         except httpx.HTTPError as e:
             # First line only: httpx's own HTTPStatusError message is three
             # lines long (the status, the redirect target, a docs link), and
             # this is a routine background retry, not something anyone needs
             # a paragraph about.
-            failure = f"{type(e).__name__}: {str(e).splitlines()[0]}"
+            # Some httpx errors carry no message at all.
+            failure = f"{type(e).__name__}: {''.join(str(e).splitlines()[:1])}"
             # A run of identical failures is one piece of information, not
             # one per attempt - a station that is down stays down, and this
             # keeps retrying for the whole time the radio plays. Only the

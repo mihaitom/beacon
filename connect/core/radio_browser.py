@@ -222,11 +222,11 @@ async def _search_one(name: str, limit: int, countrycode: str, order: str) -> li
         try:
             r = await _client.get(f"https://{host}/json/stations/search", params=params)
             r.raise_for_status()
-        except httpx.HTTPError as e:
+            data = r.json()
+        except (httpx.HTTPError, ValueError) as e:
             logger.info(f"[radio-browser] {host} search failed: {type(e).__name__}: {e}")
             continue
 
-        data = r.json()
         if not isinstance(data, list):
             continue
         return [s for s in (_to_station(raw) for raw in data) if s["url"]]
@@ -286,10 +286,10 @@ async def _get_stations(path: str, params: dict[str, str]) -> list[dict] | None:
         try:
             r = await _client.get(f"https://{host}{path}", params=params)
             r.raise_for_status()
-        except httpx.HTTPError as e:
+            data = r.json()
+        except (httpx.HTTPError, ValueError) as e:
             logger.info(f"[radio-browser] {host}{path} failed: {type(e).__name__}: {e}")
             continue
-        data = r.json()
         if isinstance(data, list):
             return [_to_station(raw) for raw in data if isinstance(raw, dict)]
     if servers:
@@ -375,11 +375,11 @@ async def list_countries() -> list[dict] | None:
         try:
             r = await _client.get(f"https://{host}/json/countries")
             r.raise_for_status()
-        except httpx.HTTPError as e:
+            data = r.json()
+        except (httpx.HTTPError, ValueError) as e:
             logger.info(f"[radio-browser] {host} /json/countries failed: {type(e).__name__}: {e}")
             continue
 
-        data = r.json()
         if not isinstance(data, list):
             continue
         entries = _dedupe_picklist(

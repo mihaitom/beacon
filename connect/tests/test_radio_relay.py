@@ -680,6 +680,19 @@ class TestStationRefusal:
         assert relay.refused_status == 403
         assert relay.connected is False
 
+    async def test_the_refusal_stands_for_a_moment_and_then_expires(self):
+        relay, _, _ = _relay_with_fake_ffmpeg()
+        assert relay.refusal_has_expired() is False
+
+        with patch.object(relay_mod._client, "stream", self._refusing_stream(403, [])):
+            await relay.start()
+            await asyncio.wait_for(relay._fetch_task, 1)
+            await relay.stop()
+
+        assert relay.refusal_has_expired() is False
+        with patch.object(relay_mod, "_REFUSAL_HOLD_SECONDS", 0.0):
+            assert relay.refusal_has_expired() is True
+
     async def test_does_not_keep_reconnecting_into_a_refusal(self):
         relay, _, _ = _relay_with_fake_ffmpeg()
         attempts: list[str] = []
@@ -1355,3 +1368,45 @@ class TestOrphanedRelay:
             await asyncio.sleep(0.05)
 
         assert finished == ["after stop"]
+
+
+class TestReconnectDelay:
+    async def _delays(self, steady_after: float) -> list[float]:
+        """The delays of a station that delivers and then drops, again and
+        again. _run() alone, so that no other task sleeps in between."""
+        relay, _, _ = _relay_with_fake_ffmpeg()
+        delays: list[float] = []
+        real_sleep = asyncio.sleep
+
+        async def record(delay):
+            if delay:
+                delays.append(delay)
+                relay._stopped = len(delays) == 4
+            await real_sleep(0)
+
+        @asynccontextmanager
+        async def dropping(method, url, headers=None):
+            async def aiter_bytes():
+                yield b"audio"
+                yield b"audio"
+                raise httpx.ReadError("dropped")
+
+            # Not a number: a station's nonsense must not stop the audio.
+            resp = MagicMock(headers={"icy-metaint": "none"}, status_code=200)
+            resp.aiter_bytes = aiter_bytes
+            yield resp
+
+        with (
+            patch.object(relay_mod._client, "stream", dropping),
+            patch.object(relay_mod, "STEADY_SECONDS", steady_after),
+            patch.object(relay_mod.asyncio, "sleep", record),
+        ):
+            await relay._run()
+        assert relay.connected
+        return delays
+
+    async def test_drops_far_apart_do_not_add_up(self):
+        assert await self._delays(steady_after=0.0) == [5, 5, 5, 5]
+
+    async def test_a_station_that_drops_at_once_is_asked_less_and_less_often(self):
+        assert await self._delays(steady_after=30.0) == [5, 10, 20, 40]

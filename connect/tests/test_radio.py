@@ -2682,3 +2682,10 @@ def test_a_failing_eviction_leaves_the_cache_working(monkeypatch):
     with patch.object(radio_mod.os, "listdir", refuse):
         radio_mod._disk_store(("https://b.example/", "", 48), icon)  # no exception
     assert len(os.listdir(radio_mod._DISK_DIR)) == 2
+
+
+def test_favicon_batch_survives_a_station_with_a_malformed_homepage(client):
+    r = client.post(
+        "/radio-favicon/batch", json={"stations": [{"key": "s1", "url": "http://[broken"}]}
+    )
+    assert r.status_code == 200

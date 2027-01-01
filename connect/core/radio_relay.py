@@ -79,7 +79,13 @@ from lyrics.shared import USER_AGENT
 
 from .audio_fanout import AudioFanout
 from .ffmpeg import FFMPEG_BIN
-from .icy_metadata import IcyDemuxer, parse_bitrate, parse_codec
+from .icy_metadata import (
+    STEADY_SECONDS,
+    IcyDemuxer,
+    parse_bitrate,
+    parse_codec,
+    parse_metaint,
+)
 from .stream_format import is_station_refusal, usable_content_type
 from .streamer import _READRATE_ARGS, REASON_QUALITY_LIMIT, REASON_RELAY_FORMAT_LIMIT
 
@@ -118,6 +124,12 @@ _MAX_RECONNECT_DELAY_SECONDS = 60.0
 # what a listener is willing to wait through and well outside anything a
 # working station produces.
 _STALL_TIMEOUT_SECONDS = 10.0
+
+# How long after a refusal a new request for the same station is still
+# answered with it. A listener pressing play again should get a fresh
+# attempt, but the app's own retries look the same from here and must not
+# hammer a station that has just said no.
+_REFUSAL_HOLD_SECONDS = 10.0
 
 # How long the station, or ffmpeg behind it, may go quiet before it is worth
 # a log line. Far below _STALL_TIMEOUT_SECONDS on purpose: a gap that short
@@ -514,13 +526,28 @@ class RadioRelay:
         # routes/playback.py reports it to the listener instead of letting
         # a speaker fail on the same 403 a moment later.
         self.refused_status: int | None = None
+        # When _run() ended for good because of it (time.monotonic()).
+        self._gave_up_at: float | None = None
+        # Failed connections in a row, which is what the reconnect delay
+        # grows by.
+        self._failures = 0
         self._stopped = False
+
+    def refusal_has_expired(self) -> bool:
+        """Whether this relay gave up on a station that refused it, long
+        enough ago for a new one to ask again. It never will by itself."""
+        return (
+            self._gave_up_at is not None
+            and time.monotonic() - self._gave_up_at >= _REFUSAL_HOLD_SECONDS
+        )
 
     async def start(self) -> None:
         """Returns once the first connection attempt has resolved — check
         `connected` for whether it actually produced anything. Bounded by
         _START_TIMEOUT_SECONDS; see that constant for why waiting here
         can't be open-ended."""
+        if self._stopped:  # before it even got here, see start_radio_relay()
+            return
         self._fetch_task = asyncio.create_task(self._run())
         self._orphan_task = asyncio.create_task(self._watch_for_orphan())
         try:
@@ -536,6 +563,7 @@ class RadioRelay:
         not for a retry (see _run()'s own reconnect loop, which never
         calls this)."""
         self._stopped = True
+        self._started.set()  # whoever still waits in start() is done waiting
         if self._fetch_task:
             self._fetch_task.cancel()
         if self._audio_fanout_task:
@@ -659,11 +687,10 @@ class RadioRelay:
             return
 
     async def _run(self) -> None:
-        failures = 0
         while not self._stopped:
             try:
                 await self._run_once()
-                failures = 0
+                self._failures = 0
                 if not self._stopped:
                     # The station closed the connection rather than failing
                     # on it. Logged because the reconnect below is otherwise
@@ -675,7 +702,7 @@ class RadioRelay:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                failures += 1
+                self._failures += 1
                 logger.info(f"[radio-relay] {self.url} dropped: {e}")
             finally:
                 # Unblocks start() even if this very first attempt failed —
@@ -695,13 +722,14 @@ class RadioRelay:
             # listener) still reconnects, since something clearly worked a
             # moment ago.
             if self.refused_status is not None and not self._output_decided:
+                self._gave_up_at = time.monotonic()
                 return
             delay = (
                 min(
-                    _RECONNECT_DELAY_SECONDS * 2 ** min(failures - 1, 10),
+                    _RECONNECT_DELAY_SECONDS * 2 ** min(self._failures - 1, 10),
                     _MAX_RECONNECT_DELAY_SECONDS,
                 )
-                if failures
+                if self._failures
                 else _RECONNECT_DELAY_SECONDS
             )
             await asyncio.sleep(delay)
@@ -770,7 +798,7 @@ class RadioRelay:
                     self.preferred_format,
                 )
                 self._output_decided = True
-            metaint = int(resp.headers.get("icy-metaint") or "0")
+            metaint = parse_metaint(resp.headers.get("icy-metaint"))
             demuxer = IcyDemuxer(metaint, self._on_title_change) if metaint > 0 else None
 
             proc = await self._start_ffmpeg()
@@ -788,6 +816,7 @@ class RadioRelay:
                 # real time takes.
                 chunks = resp.aiter_bytes()
                 first = True
+                first_audio_at = 0.0
                 while True:
                     # Only the wait for the station itself, not the drain()
                     # below: data that arrived while this was held up by
@@ -810,6 +839,10 @@ class RadioRelay:
                         logger.info(
                             f"[radio-relay] {self.url}: station sent nothing for {waited:.1f}s"
                         )
+                    if first:
+                        first_audio_at = time.monotonic()
+                    elif time.monotonic() - first_audio_at >= STEADY_SECONDS:
+                        self._failures = 0
                     first = False
                     audio = demuxer.feed(chunk) if demuxer is not None else chunk
                     if not audio:

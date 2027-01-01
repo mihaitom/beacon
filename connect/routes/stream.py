@@ -584,8 +584,8 @@ async def local_radio_stream(
     code its own reconnect logic (audioEngine.ts) correctly refuses to
     retry.
     """
-    relay = session.radio_relay
-    if relay is None or relay.url != url:
+    relay = session.reusable_radio_relay(url)
+    if relay is None:
         relay = await session.start_radio_relay(
             url,
             # A guess, and only ever that: the relay reads what the station

@@ -32,6 +32,7 @@ from core.radio_position import RadioPositionTracker
 from core.radio_relay import relay_format_for_target
 from core.replay_gain import ReplayGainMode
 from core.session import (
+    RadioStartSupersededError,
     SessionState,
     build_status_dict,
     check_claims,
@@ -1104,14 +1105,20 @@ async def play_url(
         # if nothing ends up playing.
         previous_radio_info = st.radio_info
 
-        (
-            relayed,
-            dispatch_url,
-            content_type,
-            dispatch_content_type,
-            refusal,
-            relay_format,
-        ) = await _connect_station(session, req, target, url)
+        try:
+            (
+                relayed,
+                dispatch_url,
+                content_type,
+                dispatch_content_type,
+                refusal,
+                relay_format,
+            ) = await _connect_station(session, req, target, url)
+        except RadioStartSupersededError:
+            # Another station was started or stopped while this one connected.
+            st.radio_info = _no_longer_relayed(previous_radio_info)
+            await release_claims(target, session)
+            return {"status": "superseded"}
 
         if refusal is not None:
             # It will answer the device the same way, and re-encoding can't
@@ -1323,7 +1330,11 @@ async def resume_playback(session: SessionState = Depends(require_authenticated_
         if st.active_delivery:
             # Before current_reconnect_args(), which reads what the relay
             # announced.
-            await _restart_radio_relay(session)
+            try:
+                await _restart_radio_relay(session)
+            except RadioStartSupersededError:
+                st.clock.pause(paused_at)
+                raise
             # Force a fresh /stream connection so FFmpeg applies the seek offset
             # (radio reconnects to its own URL instead — see current_reconnect_args).
             # Captured once, not called again below for

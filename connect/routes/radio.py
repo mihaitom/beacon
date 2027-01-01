@@ -730,7 +730,10 @@ def _homepage_is_usable(url: str) -> bool:
     playback.py) — this backend has LAN access (that's its whole job), so
     fetching an arbitrary caller-supplied URL server-side is treated with
     the same care there as here, not a new/different trust level."""
-    return url.lower().startswith(("http://", "https://")) and bool(urlparse(url).netloc)
+    try:
+        return url.lower().startswith(("http://", "https://")) and bool(urlparse(url).netloc)
+    except ValueError:  # an address urlparse can't make sense of, like "http://[foo"
+        return False
 
 
 async def _resolve_favicon(url: str, hint: str, min_size: int) -> _Fetched | None:
@@ -1350,9 +1353,11 @@ async def stop_radio_metadata(
     station, and the client calls this on its way through every radio stop
     including the ones where casting continues (see leaveRadio() in
     stores/playback.ts), so stopping it unconditionally would cut a speaker
-    off mid-song."""
+    off mid-song. Nor one still connecting for a device: /play-url sets
+    radio_info only once the station has answered, and this call may belong
+    to the local station the cast replaces."""
     session.stop_radio_metadata_watch()
-    if session.state.radio_info is None:
+    if session.state.radio_info is None and not session.cast_station_starting:
         await session.stop_radio_relay()
     return {"status": "ok"}
 

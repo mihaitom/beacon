@@ -833,6 +833,7 @@ def test_reusing_a_running_relay_stops_a_metadata_watch_too():
 
     class RunningRelay:
         url = "http://station/a"
+        refused_status = None
 
     async def run():
         session = SessionState("s")

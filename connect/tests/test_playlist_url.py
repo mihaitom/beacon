@@ -1,9 +1,12 @@
 """Tests for core/playlist_url.py — turning a radio "stream" URL that is
 really a playlist file into the audio URL inside it."""
 
+import asyncio
+
 import httpx
 import pytest
 
+from core import playlist_url
 from core.playlist_url import resolve_stream_url
 
 STREAM = "http://dispatcher.rndfnk.com/br/br24/live/mp3/mid"
@@ -112,3 +115,75 @@ class TestFailureLeavesTheCallerWhereItWas:
         async with _client(handler) as client:
             resolved = await resolve_stream_url("http://example.test/station.m3u", client)
         assert resolved == STREAM
+
+
+class TestXmlPlaylists:
+    async def test_takes_the_station_out_of_an_xspf_not_its_namespace_or_homepage(self):
+        body = (
+            '<?xml version="1.0"?>\n<playlist version="1" xmlns="http://xspf.org/ns/0/">\n'
+            "<info>http://station.test/</info>\n<trackList><track>\n"
+            "<location>http://station.test/live?a=1&amp;b=2</location>\n"
+            "</track></trackList></playlist>"
+        )
+        async with _client(_serving(body)) as client:
+            resolved = await resolve_stream_url("http://example.test/station.xspf", client)
+        assert resolved == "http://station.test/live?a=1&b=2"
+
+    async def test_an_xspf_without_a_station_is_not_its_namespace(self):
+        url = "http://example.test/station.xspf"
+        body = '<playlist version="1" xmlns="http://xspf.org/ns/0/"></playlist>'
+        async with _client(_serving(body)) as client:
+            assert await resolve_stream_url(url, client) == url
+
+    async def test_an_m3u_address_is_taken_as_it_is_written(self):
+        async with _client(_serving("http://station.test/live?a=1&amp;b=2\n")) as client:
+            resolved = await resolve_stream_url("http://example.test/station.m3u", client)
+        assert resolved == "http://station.test/live?a=1&amp;b=2"
+
+
+class TestALiveStreamUnderAPlaylistName:
+    """Never ends, and /play-url holds play_lock while this reads it."""
+
+    def _endless(self, content_type: str, chunk: bytes, sent: list[int]):
+        async def body():
+            while True:
+                sent.append(len(chunk))
+                assert sum(sent) < 1_000_000, "reads on without end"
+                yield chunk
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=body(), headers={"content-type": content_type})
+
+        return handler
+
+    async def test_audio_is_the_station_itself(self):
+        url = "http://example.test/station.m3u"
+        sent: list[int] = []
+        async with _client(self._endless("audio/mpeg", b"\xff" * 1000, sent)) as client:
+            assert await resolve_stream_url(url, client) == url
+        assert sent == []
+
+    async def test_a_playlist_type_under_audio_is_still_read(self):
+        async with _client(_serving(STREAM, content_type="audio/x-mpegurl")) as client:
+            resolved = await resolve_stream_url("http://example.test/station.m3u", client)
+        assert resolved == STREAM
+
+    async def test_stops_reading_at_the_limit(self):
+        url = "http://example.test/station.m3u"
+        sent: list[int] = []
+        handler = self._endless("application/octet-stream", b"\xff" * 10_000, sent)
+        async with _client(handler) as client:
+            assert await resolve_stream_url(url, client) == url
+        assert sum(sent) <= 70_000
+
+    async def test_gives_up_on_one_that_only_trickles(self, monkeypatch):
+        monkeypatch.setattr(playlist_url, "_TIMEOUT", 0.01)
+
+        async def silent():
+            yield b"#"
+            await asyncio.Event().wait()
+
+        url = "http://example.test/station.m3u"
+        async with _client(lambda request: httpx.Response(200, content=silent())) as client:
+            async with asyncio.timeout(2):
+                assert await resolve_stream_url(url, client) == url

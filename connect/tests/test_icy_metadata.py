@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from unittest.mock import MagicMock, patch
 
 import httpx
+import pytest
 
 import core.icy_metadata as icy_mod
 
@@ -557,3 +558,81 @@ class TestWatchFailureHandling:
     async def test_backs_off_instead_of_reconnecting_every_five_seconds_forever(self):
         delays = await self._run_until(httpx.ConnectError("nope"), 6)
         assert delays == [5.0, 10.0, 20.0, 40.0, 60.0, 60.0]
+
+
+class _Done(Exception):
+    """Ends a watch() from inside its own wait."""
+
+
+async def _delays_of_a_dropping_watch(steady_after: float, error=None) -> list[float]:
+    """The reconnect delays of a station that delivers and then drops."""
+    delays: list[float] = []
+
+    async def record(delay):
+        delays.append(delay)
+        if len(delays) == 4:
+            raise _Done
+
+    resp = MagicMock()
+    resp.headers = {"icy-metaint": "8"}
+
+    async def aiter_bytes():
+        yield b"a"
+        yield b"a"
+        raise error or httpx.ReadError("dropped")
+
+    resp.aiter_bytes = aiter_bytes
+
+    @asynccontextmanager
+    async def stream(method, url, headers=None):
+        yield resp
+
+    with (
+        patch.object(icy_mod._client, "stream", stream),
+        patch.object(icy_mod, "STEADY_SECONDS", steady_after),
+        patch.object(icy_mod.asyncio, "sleep", record),
+        pytest.raises(_Done),
+    ):
+        await icy_mod.watch("http://station", lambda title: None)
+    return delays
+
+
+async def test_drops_far_apart_do_not_add_up_to_a_longer_delay():
+    assert await _delays_of_a_dropping_watch(steady_after=0.0) == [5, 5, 5, 5]
+
+
+async def test_a_station_that_drops_at_once_is_asked_less_and_less_often():
+    assert await _delays_of_a_dropping_watch(steady_after=30.0) == [5, 10, 20, 40]
+
+
+async def test_an_error_without_a_message_does_not_end_the_watch():
+    assert len(await _delays_of_a_dropping_watch(30.0, httpx.ReadTimeout(""))) == 4
+
+
+def test_an_unusable_metaint_means_no_metadata():
+    assert icy_mod.parse_metaint("16000") == 16000
+    assert [icy_mod.parse_metaint(v) for v in (None, "", "none", "16000,16000")] == [0] * 4
+
+
+async def test_a_watch_survives_an_unusable_metaint():
+    with patch.object(icy_mod._client, "stream", _mock_stream({"icy-metaint": "none"}, [b"a"])):
+        assert await icy_mod._watch_once("http://station", lambda title: None) is False
+
+
+@pytest.mark.parametrize(
+    ("raw", "title"),
+    [
+        ("Die Ärzte - Schrei nach Liebe".encode(), "Die Ärzte - Schrei nach Liebe"),
+        ("Die Ärzte - Schrei nach Liebe".encode("latin-1"), "Die Ärzte - Schrei nach Liebe"),
+        ("Guns N’ Roses".encode("cp1252"), "Guns N’ Roses"),
+        (b"\xc4rzte \x81", "Ärzte \x81"),  # not even valid cp1252
+    ],
+)
+def test_reads_titles_in_the_encodings_stations_use(raw, title):
+    text = b"StreamTitle='" + raw + b"';"
+    units = -(-len(text) // 16)
+    titles: list[str] = []
+    icy_mod.IcyDemuxer(1, titles.append).feed(
+        b"a" + bytes([units]) + text.ljust(units * 16, b"\x00")
+    )
+    assert titles == [title]

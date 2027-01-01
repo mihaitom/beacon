@@ -573,3 +573,23 @@ class TestStationLookups:
         with patch.object(radio_browser, "_client") as client:
             client.get = AsyncMock(side_effect=httpx.ConnectError("down"))
             assert await radio_browser.stations_by_url("http://example.com/stream") is None
+
+
+@pytest.mark.parametrize(
+    ("ask", "answer"),
+    [
+        (lambda: radio_browser.search_stations("x"), [_raw_station()]),
+        (lambda: radio_browser.stations_by_uuid(["abc-123"]), [_raw_station()]),
+        (radio_browser.list_countries, [{"name": "G", "iso_3166_1": "DE", "stationcount": 1}]),
+    ],
+)
+async def test_a_mirror_answering_with_a_web_page_is_passed_over(ask, answer):
+    request = httpx.Request("GET", "https://mirror")
+    page = httpx.Response(200, text="<html>Maintenance</html>", request=request)
+    good = httpx.Response(200, json=answer, request=request)
+    with (
+        patch.object(radio_browser, "_discover_servers", AsyncMock(return_value=["a", "b"])),
+        patch.object(radio_browser._client, "get", AsyncMock(side_effect=[page, good])) as get,
+    ):
+        assert await ask()
+    assert get.await_count == 2

@@ -76,6 +76,25 @@ _RADIO_HISTORY_STATIONS = 20
 _RADIO_HISTORY_REPEAT_WINDOW = 30 * 60.0
 
 
+@dataclass
+class _RelayStart:
+    """A relay still waiting for its station's first answer, and how many
+    requests are waiting with it."""
+
+    relay: RadioRelay
+    task: asyncio.Task
+    waiters: int = 0
+
+
+class RadioStartSupersededError(HTTPException):
+    """A newer start or stop arrived while this station was connecting. An
+    HTTP error of its own, so a route that does not expect it answers with a
+    conflict rather than going on with a relay that is already stopped."""
+
+    def __init__(self) -> None:
+        super().__init__(status_code=409, detail="Another station was started or stopped meanwhile")
+
+
 class SessionState:
     def __init__(self, session_id: str):
         # Names the session inside connect (core/session_keys.py). Not what a
@@ -195,6 +214,10 @@ class SessionState:
         # reports its own title changes (via the same _set_radio_title
         # callback) instead of a second, independent ICY watch.
         self.radio_relay: RadioRelay | None = None
+        # The one still connecting, until it becomes the one above. Whoever
+        # starts or stops a station replaces it here, which is how the
+        # request waiting for it learns that it has been overtaken.
+        self._radio_relay_start: _RelayStart | None = None
         # Polls a Chromecast/DLNA target's own reported position while
         # radio is casting to it — see core/radio_position.py's module
         # docstring for why only those two protocols, and why one tracker
@@ -562,6 +585,62 @@ class SessionState:
         await self.event_bus.broadcast(build_status_dict(self, orphaned=True))
         return True
 
+    def reusable_radio_relay(self, url: str) -> RadioRelay | None:
+        """The running relay, if it can serve a new request for `url`. One
+        that gave up on a refusal can't, except right after: the app's own
+        retries ask here too, and must not become a knock on the station each."""
+        relay = self.radio_relay
+        if relay is None or relay.url != url:
+            return None
+        if relay.refused_status is not None and relay.refusal_has_expired():
+            return None
+        return relay
+
+    @property
+    def cast_station_starting(self) -> bool:
+        """Whether a station is connecting for a speaker: /play-url holds
+        play_lock throughout, a local player's request never takes it."""
+        return self._radio_relay_start is not None and self.play_lock.locked()
+
+    def _new_radio_relay(
+        self,
+        url: str,
+        content_type: str,
+        max_bitrate_kbps: int | None,
+        preferred_format: str | None,
+    ) -> RadioRelay:
+        """A relay whose reports count only for as long as it is the
+        session's own, connecting or running."""
+
+        def is_current() -> bool:
+            start = self._radio_relay_start
+            return relay is self.radio_relay or (start is not None and relay is start.relay)
+
+        def on_title(title: str) -> None:
+            if is_current():
+                self._set_radio_title(title)
+
+        def on_stream_info(bitrate: int | None, codec: str | None) -> None:
+            if is_current():
+                self._set_radio_stream_info(bitrate, codec)
+
+        async def on_orphaned() -> bool:
+            if is_current():
+                return await self._radio_relay_orphaned()
+            await relay.stop()
+            return True
+
+        relay = RadioRelay(
+            url,
+            content_type,
+            on_title,
+            on_stream_info,
+            on_orphaned,
+            max_bitrate_kbps=max_bitrate_kbps,
+            preferred_format=preferred_format,
+        )
+        return relay
+
     async def start_radio_relay(
         self,
         url: str,
@@ -577,21 +656,38 @@ class SessionState:
         quality setting (see routes/playback.py's PlayUrlRequest). A relay already running for
         this station keeps whatever it was started with: re-deciding it
         would mean tearing the station down and reconnecting mid-listen,
-        and the setting takes effect on the next station either way."""
-        if self.radio_relay is not None and self.radio_relay.url == url:
+        and the setting takes effect on the next station either way.
+
+        Not under play_lock: /play-url calls this holding it, and a local
+        player must not wait for a cast. Instead the newest start or stop
+        wins, and a start overtaken by one raises RadioStartSupersededError."""
+        running = self.reusable_radio_relay(url)
+        if running is not None:
             self.stop_radio_metadata_watch()
-            return self.radio_relay
-        await self.stop_radio_relay()
-        relay = RadioRelay(
-            url,
-            content_type,
-            self._set_radio_title,
-            self._set_radio_stream_info,
-            self._radio_relay_orphaned,
-            max_bitrate_kbps=max_bitrate_kbps,
-            preferred_format=preferred_format,
-        )
-        await relay.start()
+            return running
+        start = self._radio_relay_start
+        if start is None or start.relay.url != url:
+            await self.stop_radio_relay()
+            relay = self._new_radio_relay(url, content_type, max_bitrate_kbps, preferred_format)
+            start = _RelayStart(relay, asyncio.create_task(relay.start()))
+            self._radio_relay_start = start
+        relay = start.relay
+        start.waiters += 1
+        try:
+            # Shielded: one request going away must not fail the others
+            # waiting for the same station.
+            await asyncio.shield(start.task)
+        except BaseException:
+            if start.waiters == 1 and self._radio_relay_start is start:
+                await self.stop_radio_relay()
+            raise
+        finally:
+            start.waiters -= 1
+        if self.radio_relay is relay:
+            return relay  # another request waiting for it was first
+        if self._radio_relay_start is not start:
+            raise RadioStartSupersededError
+        self._radio_relay_start = None
         self.radio_relay = relay
         self.last_radio_redispatch = 0.0
         # The relay reads the titles itself, so a watch left over from direct
@@ -627,6 +723,9 @@ class SessionState:
         self.radio_icy_pending_injection = None
         self.radio_icy_last_injected = None
         self.radio_icy_measured_lag = None
+        if self._radio_relay_start is not None:
+            start, self._radio_relay_start = self._radio_relay_start, None
+            await start.relay.stop()
         if self.radio_relay is not None:
             relay, self.radio_relay = self.radio_relay, None
             self.last_radio_redispatch = 0.0
