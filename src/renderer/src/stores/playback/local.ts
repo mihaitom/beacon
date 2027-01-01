@@ -1,4 +1,5 @@
 /** This device's own player: a song on its own, or a mix of several. */
+import { keptIfSame } from '@/services/playback/queueOps'
 import { getAudioEngine } from '@/services/audioEngine'
 import { mixQuality, plan, prefersHls } from '@/services/streamQuality'
 import { useLibraryStore } from '../library'
@@ -242,7 +243,7 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
     }
     // What is settled while one fades in is that song, not the one after it.
     this.mixNextLocked = !this.fadingOut && getLocalMix().nextLocked
-    this.mixLockedSongIds = getLocalMix().lockedSongIds ?? null
+    this.mixLockedSongIds = keptIfSame(this.mixLockedSongIds, getLocalMix().lockedSongIds ?? null)
     this.mixTransitions = getLocalMix().transitions
   },
 

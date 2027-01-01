@@ -6,6 +6,12 @@ export function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i])
 }
 
+/** `next`, or `current` itself where both hold the same ids: a new array is a
+ * change to Vue, and everything built on it is worked out again. */
+export function keptIfSame(current: string[] | null, next: string[] | null): string[] | null {
+  return current && next && sameIds(current, next) ? current : next
+}
+
 /** Clones any song in `songs` that's already the same object reference as
  * something in `existingQueue` (or repeated within `songs` itself), so
  * addToQueue()/queueNext() never push the literal same Song object into

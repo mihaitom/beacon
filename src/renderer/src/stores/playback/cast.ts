@@ -1,4 +1,5 @@
 /** Casting: handing over to the speakers, and following what connect reports. */
+import { keptIfSame } from '@/services/playback/queueOps'
 import {
   levelForJoiningSpeaker,
   resetGroupAnchor,
@@ -182,7 +183,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
     if (this.shuffle !== status.shuffle) this.shuffle = status.shuffle
     if (this.repeatMode !== status.repeat_mode) this.repeatMode = status.repeat_mode
     this.mixNextLocked = status.next_locked
-    this.mixLockedSongIds = status.locked_song_ids ?? null
+    this.mixLockedSongIds = keptIfSame(this.mixLockedSongIds, status.locked_song_ids ?? null)
     this.mixTransitions = status.transitions ?? []
     // Same treatment, and for a sharper reason: the backend tops the
     // queue up on its own from this flag (see routes/stream.py's

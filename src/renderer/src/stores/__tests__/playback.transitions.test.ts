@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { watch } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { useLibraryStore } from '../library'
@@ -218,6 +219,27 @@ describe('playback with transitions', () => {
         Object.assign(mix, { lockedSongIds: ['c'] })
         onTimeUpdate(191)
         expect(playback.lockedNextIndex).toBe(2)
+        Object.assign(mix, { lockedSongIds: null })
+      })
+
+      it('is no change to what shows the queue while it stays the same', async () => {
+        const { onTimeUpdate } = initEngineCallbacks(usePlaybackStore())
+        const playback = await locked()
+        const shown = vi.fn()
+        const stop = watch(() => playback.lockedIndexes, shown, { flush: 'sync' })
+        // A list of its own each time, as the mix hands them out.
+        for (const ids of [['b'], ['b'], ['b']]) {
+          Object.assign(mix, { lockedSongIds: ids })
+          onTimeUpdate(191)
+        }
+        const status = { queue: ids(playback), current_song_index: 0, next_locked: true }
+        await playback.adoptCastQueue(makeStatus({ ...status, locked_song_ids: ['b'] }))
+        // Once, from not knowing which song it was.
+        expect(shown).toHaveBeenCalledTimes(1)
+        Object.assign(mix, { lockedSongIds: ['b', 'c'] })
+        onTimeUpdate(192)
+        expect(shown).toHaveBeenCalledTimes(2)
+        stop()
         Object.assign(mix, { lockedSongIds: null })
       })
 
