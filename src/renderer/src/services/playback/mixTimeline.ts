@@ -80,10 +80,13 @@ export function nextSongAt(timeline: readonly MixTimelineEntry[], t: number): nu
   return null
 }
 
-/** The last song the timeline holds after the one heard at `t`, or null. */
-export function lastSongAfter(timeline: readonly MixTimelineEntry[], t: number): string | null {
-  if (!songFollows(timeline, t)) return null
-  return timeline.filter((entry) => entry.song_id !== null).at(-1)!.song_id
+/** The songs the timeline holds after the one heard at `t`, in order. */
+export function songsAfter(timeline: readonly MixTimelineEntry[], t: number): string[] {
+  const ids: string[] = []
+  for (let at = nextSongAt(timeline, t); at !== null; at = nextSongAt(timeline, at)) {
+    ids.push(heardAt(timeline, at)!.songId)
+  }
+  return ids
 }
 
 /** Whether the timeline already holds another song after the one heard at

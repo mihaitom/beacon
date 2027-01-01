@@ -215,10 +215,10 @@ describe('playback with transitions', () => {
       it('takes over which song that is, too', async () => {
         const { onTimeUpdate } = initEngineCallbacks(usePlaybackStore())
         const playback = await locked()
-        Object.assign(mix, { lockedSongId: 'c' })
+        Object.assign(mix, { lockedSongIds: ['c'] })
         onTimeUpdate(191)
         expect(playback.lockedNextIndex).toBe(2)
-        Object.assign(mix, { lockedSongId: null })
+        Object.assign(mix, { lockedSongIds: null })
       })
 
       it('"play next" goes in after it', async () => {
@@ -300,7 +300,7 @@ describe('playback with transitions', () => {
 
       it('keeps clear of it where a song in between was passed over', async () => {
         const playback = await locked()
-        playback.mixLockedSongId = 'c'
+        playback.mixLockedSongIds = ['c']
         expect(playback.lockedNextIndex).toBe(2)
         playback.queueNext([makeSong('x')])
         playback.reorderQueue(4, 1)
@@ -314,6 +314,59 @@ describe('playback with transitions', () => {
         expect(ids(playback)).toEqual(['a', 'c', 'x', 'd', 'e', 'b'])
       })
 
+      describe('and, with that one very short, on the song after it', () => {
+        async function bothLocked() {
+          const playback = await locked()
+          playback.mixLockedSongIds = ['b', 'c']
+          expect(playback.lockedIndexes).toEqual([1, 2])
+          return playback
+        }
+
+        it('neither can be removed, moved or separated', async () => {
+          const playback = await bothLocked()
+          playback.removeFromQueue(1)
+          playback.removeFromQueue(2)
+          playback.reorderQueue(1, 2)
+          playback.reorderQueue(1, 4)
+          playback.reorderQueue(4, 2)
+          expect(playback.queueMoveTarget(1, 'end')).toBeNull()
+          expect(ids(playback)).toEqual(['a', 'b', 'c', 'd', 'e'])
+          playback.reorderQueue(4, 3)
+          expect(ids(playback)).toEqual(['a', 'b', 'c', 'e', 'd'])
+        })
+
+        it('clearing the queue keeps both', async () => {
+          const playback = await bothLocked()
+          playback.clearQueue()
+          expect(ids(playback)).toEqual(['a', 'b', 'c'])
+          expect(playback.originalQueue).toHaveLength(3)
+        })
+
+        it('shuffling keeps both next, in their order', async () => {
+          const playback = await bothLocked()
+          const random = vi.spyOn(Math, 'random').mockReturnValue(0)
+          playback.toggleShuffle()
+          random.mockRestore()
+          expect(ids(playback).slice(0, 3)).toEqual(['a', 'b', 'c'])
+          expect([...ids(playback)].sort()).toEqual(['a', 'b', 'c', 'd', 'e'])
+        })
+
+        it('so does replacing what comes next', async () => {
+          const playback = await bothLocked()
+          playback.replaceQueueAfterCurrent([makeSong('x'), makeSong('c'), makeSong('y')])
+          expect(ids(playback)).toEqual(['a', 'b', 'c', 'x', 'y'])
+        })
+      })
+
+      it('shuffling after a reload does not queue it twice', async () => {
+        const playback = await locked()
+        // Read back from storage, the two orders share no objects.
+        playback.originalQueue = five.map((song) => ({ ...song }))
+        playback.toggleShuffle()
+        expect(ids(playback).slice(0, 2)).toEqual(['a', 'b'])
+        expect(ids(playback)).toHaveLength(5)
+      })
+
       it("while casting, it comes from connect's status", async () => {
         const playback = usePlaybackStore()
         playback.setQueue(five, 0)
@@ -321,7 +374,7 @@ describe('playback with transitions', () => {
         await playback.adoptCastQueue(makeStatus({ ...status, next_locked: true }))
         expect(playback.lockedNextIndex).toBe(1)
         await playback.adoptCastQueue(
-          makeStatus({ ...status, next_locked: true, locked_song_id: 'c' }),
+          makeStatus({ ...status, next_locked: true, locked_song_ids: ['c'] }),
         )
         expect(playback.lockedNextIndex).toBe(2)
         await playback.adoptCastQueue(makeStatus({ ...status, next_locked: false }))

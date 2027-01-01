@@ -13,7 +13,7 @@ import { createLock } from '@/services/playback/lock'
 import {
   dedupeForQueue,
   insertSongs,
-  keptAfter,
+  keptBehind,
   originalPlace,
   shuffledExcept,
 } from '@/services/playback/queueOps'
@@ -264,17 +264,17 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
   },
 
   /** Swaps everything around the current song for `songs`, without
-   * touching what is playing. A locked next song stays next (see
-   * lockedNextIndex), the way clearQueue() keeps it. */
+   * touching what is playing. Locked songs stay next (see
+   * lockedIndexes), the way clearQueue() keeps it. */
   replaceQueueAfterCurrent(songs: Song[]): void {
     const current = this.queue[this.currentIndex]
     if (!current) return
     const party = usePartyStore()
     const wishes = party.waitingWishes()
     this.homeMix = null
-    const lockedNext = this.queue[this.lockedNextIndex]
-    const head = lockedNext ? [current, lockedNext] : [current]
-    const rest = songs.filter((t) => t.id !== lockedNext?.id)
+    const locked = this.lockedIndexes.map((index) => this.queue[index]!)
+    const head = [current, ...locked]
+    const rest = songs.filter((t) => !locked.some((song) => song.id === t.id))
     autoplayExhaustedSeedIds.clear()
     this.originalQueue = [...head, ...rest]
     this.queue = [...head, ...(this.shuffle ? shuffledExcept(rest, null) : rest)]
@@ -292,19 +292,19 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
     // docstring). Reading null there would reshuffle the queue and leave
     // currentIndex pointing at whatever landed in that slot.
     const current = this.queuedSong
-    const lockedNext = this.queue[this.lockedNextIndex]
+    const locked = this.lockedIndexes.map((index) => this.queue[index]!)
     this.queue = this.shuffle
       ? shuffledExcept(this.originalQueue, current)
       : [...this.originalQueue]
     if (current) {
       this.currentIndex = this.queue.findIndex((t) => t.id === current.id)
     }
-    if (lockedNext) {
-      // keptAfter() can move the current song too (a locked one that sat
-      // before it), so its index is looked up again.
-      const playing = this.queue[this.currentIndex]
-      this.queue = keptAfter(this.queue, this.currentIndex, lockedNext)
-      if (playing) this.currentIndex = this.queue.indexOf(playing)
+    const playing = this.queue[this.currentIndex]
+    if (playing && locked.length) {
+      // This can move the current song too (a locked one that sat before
+      // it), so its index is looked up again.
+      this.queue = keptBehind(this.queue, playing, locked)
+      this.currentIndex = this.queue.indexOf(playing)
     }
     this.syncCastQueue()
   },
@@ -412,7 +412,7 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
 
   removeFromQueue(index: number): void {
     if (index === this.currentIndex) return // can't remove what's playing
-    if (index === this.lockedNextIndex) return
+    if (this.lockedIndexes.includes(index)) return
     const originalIndex = originalPlace(this.queue, this.originalQueue, index)
     if (originalIndex >= 0) this.originalQueue.splice(originalIndex, 1)
     this.queue.splice(index, 1)
@@ -420,21 +420,24 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
     this.syncCastQueue()
   },
 
-  /** Refused when it would move a locked next song (see lockedNextIndex)
-   * further from the current one, or in front of it. */
+  /** Refused when it would put a song in front of a locked one (see
+   * lockedIndexes), or change the order those play in. */
   reorderQueue(from: number, to: number): void {
-    const lockedNext = this.queue[this.lockedNextIndex]
-    const distance = this.lockedNextIndex - this.currentIndex
-    const queue = [...this.queue]
-    const [moved] = queue.splice(from, 1)
-    if (!moved) return
-    queue.splice(to, 0, moved)
-    let current = this.currentIndex
-    if (from === current) current = to
-    else if (from < current && to >= current) current -= 1
-    else if (from > current && to <= current) current += 1
-    if (lockedNext && !queue.slice(current + 1, current + 1 + distance).includes(lockedNext)) return
-    this.queue = queue
+    // Worked out on the places songs have now: the same one may be in twice.
+    const order = [...this.queue.keys()]
+    const [moved] = order.splice(from, 1)
+    if (moved === undefined) return
+    order.splice(to, 0, moved)
+    const current = order.indexOf(this.currentIndex)
+    const locked = this.lockedIndexes
+    if (locked.length) {
+      const last = this.lockedNextIndex
+      const ahead = order.slice(current + 1, order.indexOf(last) + 1)
+      if (ahead.some((place) => place < this.currentIndex || place > last)) return
+      const kept = ahead.filter((place) => locked.includes(place))
+      if (kept.join() !== locked.join()) return
+    }
+    this.queue = order.map((place) => this.queue[place]!)
     this.currentIndex = current
     this.syncCastQueue()
   },
@@ -452,8 +455,8 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
 
   /** Sorts the whole queue by its tagged BPM, slowest first, so
    * neighbouring songs are close enough in tempo to be beatmixed. Songs without a BPM tag keep their order at the end.
-   * The current song keeps playing wherever it lands, and a locked next
-   * song stays glued behind it (see lockedNextIndex). Like
+   * The current song keeps playing wherever it lands, and locked
+   * songs stay glued behind it (see lockedIndexes). Like
    * reorderQueue(), it leaves originalQueue alone.
    *
    * Not while shuffle is on: the order would read as shuffled while being
@@ -462,11 +465,11 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
   sortQueueByBpm(): void {
     if (this.shuffle) return
     const playing = this.queue[this.currentIndex]
-    const lockedNext = this.queue[this.lockedNextIndex]
+    const locked = this.lockedIndexes.map((index) => this.queue[index]!)
     const tagged = this.queue.filter((song) => song.bpm)
     const untagged = this.queue.filter((song) => !song.bpm)
     let queue = [...tagged.sort((a, b) => a.bpm! - b.bpm!), ...untagged]
-    if (playing && lockedNext) queue = keptAfter(queue, queue.indexOf(playing), lockedNext)
+    if (playing) queue = keptBehind(queue, playing, locked)
     this.queue = queue
     if (playing) this.currentIndex = queue.indexOf(playing)
     this.syncCastQueue()
@@ -494,8 +497,7 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
       this.syncCastQueue()
       return
     }
-    const lockedNext = this.queue[this.lockedNextIndex]
-    this.originalQueue = lockedNext ? [current, lockedNext] : [current]
+    this.originalQueue = [current, ...this.lockedIndexes.map((index) => this.queue[index]!)]
     this.queue = [...this.originalQueue]
     this.currentIndex = 0
     this.syncCastQueue()

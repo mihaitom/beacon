@@ -74,7 +74,7 @@ export const usePlaybackStore = defineStore('playback', {
       localPosition: 0,
       bufferedPosition: 0,
       mixNextLocked: false,
-      mixLockedSongId: null,
+      mixLockedSongIds: null,
       mixTransitions: [],
       preview: null,
       duration: 0,
@@ -174,22 +174,32 @@ export const usePlaybackStore = defineStore('playback', {
       const before = ids.slice(0, state.currentIndex).lastIndexOf(id)
       return before >= 0 ? before : ids.indexOf(id)
     },
-    /** The queue position the mix has settled on as the next song (see
-     * mixNextLocked), or -1. Mostly right after the current one; further on
-     * where the mix passed over a song whose server is away. Every queue
-     * edit keeps new songs out of the way between the two: connect no longer takes a change there, and a
-     * queue showing something else next would be wrong the moment the
-     * transition is heard. Not under repeat-one, where the mix plays the
-     * current song again whatever comes next in the queue. */
-    lockedNextIndex(state): number {
-      if (!state.mixNextLocked || state.repeatMode === 'one' || state.radioStation) return -1
-      if (state.mixLockedSongId !== null) {
-        return state.queue.findIndex(
-          (song, index) => index > state.currentIndex && song.id === state.mixLockedSongId,
-        )
-      }
+    /** The queue positions of the songs the mix has settled on after the
+     * current one (see mixNextLocked), in the order they play. Mostly one,
+     * right behind it; further on where the mix passed over a song whose
+     * server is away, and more than one where a very short song is rendered
+     * whole. connect no longer takes a change to them, so every queue edit
+     * keeps them where they are, and other songs from getting in between:
+     * the queue would be wrong the moment the transition is heard. Not under
+     * repeat-one, where the mix plays the current song again whatever comes
+     * next in the queue. */
+    lockedIndexes(state): number[] {
+      if (!state.mixNextLocked || state.repeatMode === 'one' || state.radioStation) return []
       const next = state.currentIndex + 1
-      return next > 0 && next < state.queue.length ? next : -1
+      if (state.mixLockedSongIds === null) {
+        return next > 0 && next < state.queue.length ? [next] : []
+      }
+      const places: number[] = []
+      for (const id of state.mixLockedSongIds) {
+        const from = (places.at(-1) ?? state.currentIndex) + 1
+        const place = state.queue.findIndex((song, index) => index >= from && song.id === id)
+        if (place >= 0) places.push(place)
+      }
+      return places
+    },
+    /** The last of lockedIndexes, or -1: what is added goes in after it. */
+    lockedNextIndex(): number {
+      return this.lockedIndexes.at(-1) ?? -1
     },
     /** Whether sorting the queue by BPM (sortQueueByBpm) is worth offering:
      * only with DJ mixes on, where neighbouring tempos decide whether two
@@ -207,7 +217,7 @@ export const usePlaybackStore = defineStore('playback', {
       return (from, where) => {
         const last = this.queue.length - 1
         if (from < 0 || from > last) return null
-        if (from === this.currentIndex || from === this.lockedNextIndex) return null
+        if (from === this.currentIndex || this.lockedIndexes.includes(from)) return null
         let to: number
         if (where === 'end') {
           to = last

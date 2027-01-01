@@ -72,7 +72,7 @@ describe('party wishes', () => {
   it('lands behind it where the mix passed over a song on the way', () => {
     const { playback, party } = setup(['now', 'away', 'host1', 'host2'])
     playback.mixNextLocked = true
-    playback.mixLockedSongId = 'host1'
+    playback.mixLockedSongIds = ['host1']
     party.wish(makeSong('w1'), 'anna', 'Anna', 3)
     expect(ids(playback)).toEqual(['now', 'away', 'host1', 'w1', 'host2'])
   })

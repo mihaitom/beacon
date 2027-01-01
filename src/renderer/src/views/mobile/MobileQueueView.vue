@@ -47,7 +47,7 @@
             :repeating-one="playbackStore.repeatMode === 'one'"
             :drag-over-position="dragIndex !== index ? dragOverPosition(index) : null"
             :dragging="dragIndex === index"
-            :locked-next="index === playbackStore.lockedNextIndex"
+            :locked-next="playbackStore.lockedIndexes.includes(index)"
             @play="onRowPlay(index)"
             @remove="playbackStore.removeFromQueue(index)"
             @drag-start="onDragStart(index, $event)"

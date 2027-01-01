@@ -1077,11 +1077,11 @@ def settled_items(session: SessionState) -> list:
     return st.mix.settled(clock_position(session))
 
 
-def _locked_song_id(session: SessionState) -> str | None:
-    """The last song next_locked() holds for, which need not be the very next
-    in the queue."""
+def _locked_song_ids(session: SessionState) -> list[str]:
+    """The songs next_locked() holds for, which need not be the very next in
+    the queue."""
     settled = settled_items(session)[1:] if next_locked(session) else []
-    return settled[-1].song_id if settled else None
+    return [item.song_id for item in settled]
 
 
 def build_status_dict(
@@ -1167,7 +1167,7 @@ def build_status_dict(
         # until its clock caught up - Autoplay switching itself back off.
         "play_seq": session.play_seq,
         "next_locked": next_locked(session),
-        "locked_song_id": _locked_song_id(session),
+        "locked_song_ids": _locked_song_ids(session),
         # With transitions on: when the next song blends in, for clients to
         # show it coming (see MixEngine.transitions()).
         "transitions": st.mix.transitions(clock_position(session))

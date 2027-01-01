@@ -268,7 +268,7 @@ describe('LocalMixPlayer', () => {
     expect(mix.nextLocked).toBe(false)
   })
 
-  it('names the last song that is settled', async () => {
+  it('names the songs that are settled', async () => {
     vi.useFakeTimers()
     engine()
     const begun = state()
@@ -284,13 +284,13 @@ describe('LocalMixPlayer', () => {
     const mix = new LocalMixPlayer()
     await mix.start(startOptions())
     mix.heard(10)
-    expect(mix.lockedSongId).toBeNull()
+    expect(mix.lockedSongIds).toEqual([])
     await vi.advanceTimersByTimeAsync(2000)
-    expect(mix.lockedSongId).toBe('c')
+    expect(mix.lockedSongIds).toEqual(['c'])
     await vi.advanceTimersByTimeAsync(4000)
-    expect(mix.lockedSongId).toBe('c')
+    expect(mix.lockedSongIds).toEqual(['c'])
     mix.heard(31)
-    expect(mix.lockedSongId).toBeNull()
+    expect(mix.lockedSongIds).toEqual([])
     mix.stop()
   })
 

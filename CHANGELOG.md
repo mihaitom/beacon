@@ -62,6 +62,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Party mode: a skip vote no longer starts the music while the host has paused it, and skipping is only offered where there is a next song. When a guest leaves, the votes are counted again
 - Party mode: new wishes no longer end up far back in the queue after the host shuffled it, and a song that is no longer in the library can't be wished for
 - A song taken out of the queue that had also played before no longer comes back when shuffle is switched off
+- Switching shuffle on from Home Assistant or another app no longer drops a song that is in the queue twice, and keeps the next song next with Gapless or Crossfade on
 - Party mode: smaller fixes, such as the right song for online guests when one song repeats, and no withdraw button once a wish is about to play
 - When a speaker stops by itself because the stream ran dry, Beacon now notices and offers to resume where it stopped, instead of showing the song as still playing
 - Own library: after too many wrong passwords, signing in or connecting another Beacon now says to wait a few minutes instead of calling the right password wrong

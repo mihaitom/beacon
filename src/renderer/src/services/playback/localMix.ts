@@ -37,8 +37,8 @@ import {
   heardAt,
   loadedThrough,
   nextSongAt,
-  lastSongAfter,
   songFollows,
+  songsAfter,
   type MixHeard,
   type MixTimelineEntry,
 } from './mixTimeline'
@@ -233,11 +233,13 @@ export class LocalMixPlayer {
     return this.active && (this.nextCommitted || songFollows(this.timeline, this.heardTime))
   }
 
-  /** The last song nextLocked holds for - not always the queue's next: one
-   * whose server is away is passed over, a very short one rendered whole. */
-  get lockedSongId(): string | null {
-    if (!this.nextLocked) return null
-    return this.committedSongId ?? lastSongAfter(this.timeline, this.heardTime)
+  /** The songs nextLocked holds for, in the order they play - not always the
+   * queue's next one: one whose server is away is passed over, and a very
+   * short one is rendered whole, so the song after it is settled too. */
+  get lockedSongIds(): string[] {
+    if (!this.nextLocked) return []
+    const rendered = songsAfter(this.timeline, this.heardTime)
+    return this.committedSongId === null ? rendered : [...rendered, this.committedSongId]
   }
 
   /** How the songs around the one last heard blend into the next - see

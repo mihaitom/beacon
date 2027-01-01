@@ -27,6 +27,7 @@ export interface PlaybackGetters {
   readonly queuedSong: Song | null
   readonly queuedPosition: number
   readonly heardIndex: number
+  readonly lockedIndexes: number[]
   readonly lockedNextIndex: number
   readonly canSortByBpm: boolean
   readonly queueMoveTarget: (from: number, where: QueueMoveTarget) => number | null

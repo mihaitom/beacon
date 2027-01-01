@@ -70,8 +70,8 @@ export function renderQueue(root) {
 
   let localQueue = [];
   let currentIndex = -1;
-  // The song the mix has settled on as the next one, or -1.
-  let lockedIndex = -1;
+  // The songs the mix has settled on after the current one, in order.
+  let lockedIndexes = [];
   // dragFrom is the song being moved, overIndex/overHalf which side of
   // which row it would land on; dragY is where the finger last was, since
   // a finger held still at the edge keeps scrolling without moving.
@@ -119,7 +119,7 @@ export function renderQueue(root) {
     main.addEventListener('click', () => fireCommand('queue-jump', { index }));
     // On the whole row, the way a right click works anywhere on it.
     onLongPress(row, () => openQueueActions(song, index), {
-      enabled: () => index !== lockedIndex,
+      enabled: () => !lockedIndexes.includes(index),
       onLift: (lifted) => row.classList.toggle('lifted', lifted),
       onDrag: (event) => startDrag(event, index),
     });
@@ -129,13 +129,13 @@ export function renderQueue(root) {
     const removeBtn = document.createElement('button');
     removeBtn.className = 'row-action';
     removeBtn.innerHTML = '<i class="mdi mdi-close"></i>';
-    removeBtn.disabled = index === currentIndex || index === lockedIndex;
+    removeBtn.disabled = index === currentIndex || lockedIndexes.includes(index);
     removeBtn.addEventListener('click', (event) => {
       event.stopPropagation();
       fireCommand('queue-remove', { index });
     });
     row.appendChild(removeBtn);
-    if (index === lockedIndex) {
+    if (lockedIndexes.includes(index)) {
       const lock = document.createElement('i');
       lock.className = 'mdi mdi-lock-outline queue-lock';
       lock.title = t('queue.nextLocked');
@@ -162,7 +162,7 @@ export function renderQueue(root) {
     const key = `${start}-${end}|${localQueue
       .slice(start, end)
       .map((t) => t.id)
-      .join(',')}|${currentIndex}|${lockedIndex}`;
+      .join(',')}|${currentIndex}|${lockedIndexes}`;
     if (key === lastWindowKey) return;
     lastWindowKey = key;
 
@@ -199,7 +199,7 @@ export function renderQueue(root) {
   function openQueueActions(song, index) {
     if (dragFrom !== null) return;
     const isCurrent = index === currentIndex;
-    const fixed = isCurrent || index === lockedIndex;
+    const fixed = isCurrent || lockedIndexes.includes(index);
     openActionSheet(
       [
         {
@@ -209,9 +209,9 @@ export function renderQueue(root) {
           onSelect: () => sendCommand('queue-jump', { index }),
         },
         {
-          label: t(lockedIndex >= 0 ? 'queue.moveAfterNext' : 'action.playNext'),
+          label: t(lockedIndexes.length ? 'queue.moveAfterNext' : 'action.playNext'),
           icon: 'mdi-skip-next-outline',
-          disabled: fixed || index === Math.max(currentIndex, lockedIndex) + 1,
+          disabled: fixed || index === (lockedIndexes.at(-1) ?? currentIndex) + 1,
           onSelect: () => sendCommand('queue-move', { index, where: 'next' }),
         },
         {
@@ -228,7 +228,7 @@ export function renderQueue(root) {
         },
         ...currentSongActions(song),
       ],
-      { title: song.title, note: index === lockedIndex ? t('queue.nextLocked') : null },
+      { title: song.title, note: lockedIndexes.includes(index) ? t('queue.nextLocked') : null },
     );
   }
 
@@ -366,7 +366,7 @@ export function renderQueue(root) {
     if (dragFrom !== null) return; // don't fight an in-progress drag
     localQueue = s.snapshot.queue || [];
     currentIndex = s.snapshot.queue_index;
-    lockedIndex = s.snapshot.queue_locked_index ?? -1;
+    lockedIndexes = s.snapshot.queue_locked_indexes ?? [];
     renderToolbar(s.snapshot);
     renderWindow();
   }

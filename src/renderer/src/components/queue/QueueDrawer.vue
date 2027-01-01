@@ -268,7 +268,7 @@
        - has (see docs/styleguide.md), with SongRow.vue's entries where they
        - mean the same here. -->
       <tile-context-menu ref="menu">
-        <v-list-subheader v-if="menuIndex === playbackStore.lockedNextIndex">
+        <v-list-subheader v-if="playbackStore.lockedIndexes.includes(menuIndex)">
           {{ $t('queue.nextLocked') }}
         </v-list-subheader>
         <!-- Moving rather than adding: the song is in the queue already.
@@ -293,7 +293,8 @@
         </v-list-item>
         <v-list-item
           :disabled="
-            menuIndex === playbackStore.currentIndex || menuIndex === playbackStore.lockedNextIndex
+            menuIndex === playbackStore.currentIndex ||
+            playbackStore.lockedIndexes.includes(menuIndex)
           "
           @click="menuRemove"
         >

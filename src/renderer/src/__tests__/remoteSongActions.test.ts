@@ -31,7 +31,7 @@ const SNAPSHOT = {
   radio: null,
   queue: [song('a'), song('b'), song('c'), song('d')],
   queue_index: 0,
-  queue_locked_index: -1,
+  queue_locked_indexes: [],
   repeat: 'off',
   casting: [],
   audiomuse: true,
@@ -123,7 +123,7 @@ describe('the queue', () => {
   const rows = () => [...document.querySelectorAll<HTMLElement>('.row')]
 
   it('keeps the current and the locked song in place', () => {
-    setSnapshot({ ...SNAPSHOT, queue_locked_index: 1 })
+    setSnapshot({ ...SNAPSHOT, queue_locked_indexes: [1] })
     open(renderQueue)
     const fixed = rows().map((row) => row.querySelector<HTMLButtonElement>('.row-action')!.disabled)
     expect(fixed).toEqual([true, true, false, false])
@@ -131,6 +131,13 @@ describe('the queue', () => {
     rows()[2]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     expect(button('Play after the next song').disabled).toBe(true)
     expect(button('Move to end').disabled).toBe(false)
+  })
+
+  it('keeps both in place where a very short song is next', () => {
+    setSnapshot({ ...SNAPSHOT, queue_locked_indexes: [1, 2] })
+    open(renderQueue)
+    const fixed = rows().map((row) => row.querySelector<HTMLButtonElement>('.row-action')!.disabled)
+    expect(fixed).toEqual([true, true, true, false])
   })
 
   it('can be cleared once there is more than the current song', () => {

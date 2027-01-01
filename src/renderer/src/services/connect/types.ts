@@ -465,9 +465,10 @@ export interface ConnectStatus {
   /** With transitions on: the song after the current one is settled in the
    * mix - see stores/playback.ts's lockedNextIndex. */
   next_locked: boolean
-  /** The last song that holds for: one whose server is away is passed over.
-   * Absent from an older connect. */
-  locked_song_id?: string | null
+  /** The songs that holds for, in the order they play: one whose server is
+   * away is passed over, and with a very short one the song after it is
+   * settled too. Absent from an older connect. */
+  locked_song_ids?: string[]
   /** With transitions on: how the songs heard now blend into the next - see
    * stores/playback.ts's upcomingTransition. */
   transitions: MixTransition[]

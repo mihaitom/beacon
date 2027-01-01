@@ -246,7 +246,7 @@ export default {
       return this.queueIndex === this.playbackStore.currentIndex
     },
     isLockedNext(): boolean {
-      return this.queueIndex === this.playbackStore.lockedNextIndex
+      return this.playbackStore.lockedIndexes.includes(this.queueIndex)
     },
   },
   watch: {

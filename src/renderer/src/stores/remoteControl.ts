@@ -338,6 +338,8 @@ export const useRemoteControlStore = defineStore('remoteControl', {
           // The song the mix has settled on as the next one, -1 without:
           // it can be neither moved nor removed.
           queue_locked_index: playback.lockedNextIndex,
+          // All of them: a very short next song leaves two.
+          queue_locked_indexes: playback.lockedIndexes,
           // The queue's save and load buttons, null where the media server
           // keeps no queue.
           server_queue: useAuthStore().capabilities.serverQueue

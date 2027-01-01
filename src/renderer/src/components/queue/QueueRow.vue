@@ -143,7 +143,7 @@ export default {
       return this.index === this.playbackStore.currentIndex
     },
     lockedNext() {
-      return this.index === this.playbackStore.lockedNextIndex
+      return this.playbackStore.lockedIndexes.includes(this.index)
     },
     /** isCurrent says where the queue stands; this says whether that is
      * also what's coming out of the speakers. The two only differ while a

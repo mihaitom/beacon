@@ -1801,7 +1801,7 @@ def test_a_wish_goes_behind_a_settled_song_further_on(running_mix):
     (anna,) = _guests(token, ["Anna"])
     assert _wish(anna, "a1").status_code == 200
     assert _queue(session) == ["now", "h1", "h2", "a1"]
-    assert build_status_dict(session)["locked_song_id"] == "h2"
+    assert build_status_dict(session)["locked_song_ids"] == ["h2"]
 
 
 def test_a_wish_goes_behind_every_song_rendered_already(running_mix):
@@ -1814,6 +1814,7 @@ def test_a_wish_goes_behind_every_song_rendered_already(running_mix):
     (anna,) = _guests(token, ["Anna"])
     _wish(anna, "a1")
     assert _queue(session) == ["now", "h1", "h2", "a1", "h3"]
+    assert build_status_dict(session)["locked_song_ids"] == ["h1", "h2"]
 
 
 def test_a_wish_goes_by_the_song_heard_not_by_the_queue_index(running_mix):

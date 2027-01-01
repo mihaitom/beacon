@@ -59,14 +59,20 @@ export function originalPlace(queue: Song[], originalQueue: Song[], index: numbe
   return places.at(-1) ?? -1
 }
 
-/** `queue` with `song` moved to right after `index` - a locked next song
- * kept in place across a reshuffle (see the playback store's lockedNextIndex). */
-export function keptAfter(queue: Song[], index: number, song: Song): Song[] {
+/** `queue` with `songs` moved to right after `playing`, in their order -
+ * locked ones kept in place across a reshuffle (see the playback store's
+ * lockedIndexes). After a reload the two orders hold different objects for
+ * the same song, so one not found as such is found by its id. */
+export function keptBehind(queue: Song[], playing: Song, songs: Song[]): Song[] {
   const rest = [...queue]
-  const at = rest.indexOf(song)
-  if (at >= 0) rest.splice(at, 1)
-  const after = at >= 0 && at <= index ? index - 1 : index
-  rest.splice(after + 1, 0, song)
+  const placed = [playing]
+  for (const song of songs) {
+    let at = rest.indexOf(song)
+    if (at < 0) at = rest.findIndex((t) => t.id === song.id && !placed.includes(t))
+    const entry = at < 0 ? song : rest.splice(at, 1)[0]!
+    rest.splice(rest.indexOf(placed.at(-1)!) + 1, 0, entry)
+    placed.push(entry)
+  }
   return rest
 }
 

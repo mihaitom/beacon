@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dedupeForQueue, keptAfter, sameIds, shuffledExcept } from '../queueOps'
+import { dedupeForQueue, keptBehind, sameIds, shuffledExcept } from '../queueOps'
 import { makeSong } from '@/stores/__tests__/fixtures'
 
 describe('dedupeForQueue', () => {
@@ -67,20 +67,24 @@ describe('shuffledExcept', () => {
   })
 })
 
-describe('keptAfter', () => {
+describe('keptBehind', () => {
   const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((id) => makeSong(id))
 
   it('moves a song from before the current one to right after it', () => {
-    expect(keptAfter([a!, b!, c!, d!], 2, a!)).toEqual([b, c, a, d])
+    expect(keptBehind([a!, b!, c!, d!], c!, [a!])).toEqual([b, c, a, d])
   })
 
   it('moves a song from further back to right after the current one', () => {
-    expect(keptAfter([a!, b!, c!, d!], 0, d!)).toEqual([a, d, b, c])
+    expect(keptBehind([a!, b!, c!, d!], a!, [d!])).toEqual([a, d, b, c])
+  })
+
+  it('keeps several in their order', () => {
+    expect(keptBehind([a!, b!, c!, d!], b!, [d!, a!])).toEqual([b, d, a, c])
   })
 
   it('inserts a song that was not queued at all', () => {
     const e = makeSong('e')
-    expect(keptAfter([a!, b!, c!, d!], 2, e)).toEqual([a, b, c, e, d])
+    expect(keptBehind([a!, b!, c!, d!], c!, [e])).toEqual([a, b, c, e, d])
   })
 })
 

@@ -501,10 +501,9 @@ def heard_index(session: SessionState) -> int | None:
     return locate(st.queue, MixItem(st.current_track.id, max(st.queue_index - 1, 0)))
 
 
-def settled_range(session: SessionState) -> tuple[int, int]:
-    """The queue positions of the song heard and of the last one that can no
-    longer change; the same one while nothing after it is settled. Asked of
-    the mix: queue_index moves on only once follow() wakes up, and the next
+def settled_places(session: SessionState) -> tuple[int, list[int]]:
+    """The queue positions of the song heard and of those after it that can no
+    longer change. Asked of the mix: queue_index moves on only once follow() wakes up, and the next
     song is not always one further (see MixEngine.settled())."""
     st = session.state
 
@@ -512,20 +511,28 @@ def settled_range(session: SessionState) -> tuple[int, int]:
         places = range(start, len(st.queue))
         return next((p for p in places if st.queue[p] == item.song_id), None)
 
-    playing = last = st.queue_index
+    playing, settled = st.queue_index, []
     items = settled_items(session)
     if not items:
-        return playing, last
+        return playing, settled
     start = st.queue_index
     if (heard := find(items[0], start)) is not None:
-        playing = last = heard
+        playing = heard
         start = heard + 1
     for before, item in pairwise(items):
         # Under repeat-one it is the same one again. One not found ahead is
         # where the queue starts over.
         if item is not before and (place := find(item, start)) is not None:
-            last, start = place, place + 1
-    return playing, last
+            settled.append(place)
+            start = place + 1
+    return playing, settled
+
+
+def settled_range(session: SessionState) -> tuple[int, int]:
+    """The queue positions of the song heard and of the last one settled; the
+    same one while nothing after it is."""
+    playing, settled = settled_places(session)
+    return playing, max([playing, *settled])
 
 
 def queue_changed(session: SessionState) -> None:

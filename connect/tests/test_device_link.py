@@ -3486,19 +3486,44 @@ def test_a_queue_change_from_an_app_beats_what_a_window_sent(
 
 
 def test_shuffle_keeps_the_song_playing_where_the_listener_is():
-    queue, index = player_server.shuffled(
-        ["a", "b", "c", "d"], ["a", "b", "c", "d"], 2, True, False
-    )
+    queue, index = player_server.shuffled(["a", "b", "c", "d"], ["a", "b", "c", "d"], 2, True, [])
     assert queue[index] == "c"
     assert sorted(queue) == ["a", "b", "c", "d"]
-    back, at = player_server.shuffled(queue, ["a", "b", "c", "d"], index, False, False)
+    back, at = player_server.shuffled(queue, ["a", "b", "c", "d"], index, False, [])
     assert (back, at) == (["a", "b", "c", "d"], 2)
 
 
-def test_shuffle_keeps_a_song_the_mix_has_lined_up_next():
+@pytest.mark.parametrize("settled", [[2], [3], [2, 3]])
+def test_shuffle_keeps_the_songs_the_mix_has_lined_up_next(settled):
+    lined_up = ["abcdef"[i] for i in settled]
     for _ in range(20):
-        queue, index = player_server.shuffled(list("abcdef"), list("abcdef"), 1, True, True)
-        assert queue[index : index + 2] == ["b", "c"]
+        queue, index = player_server.shuffled(list("abcdef"), list("abcdef"), 1, True, settled)
+        assert queue[index : index + 1 + len(settled)] == ["b", *lined_up]
+        assert sorted(queue) == list("abcdef")
+
+
+def test_switching_shuffle_off_keeps_them_next_too():
+    back = player_server.shuffled(list("cabdef"), list("abcdef"), 0, False, [1, 2])
+    assert back == (list("cabdef"), 0)
+    back = player_server.shuffled(list("cebdaf"), list("abcdef"), 0, False, [1])
+    assert back == (list("abcedf"), 2)
+
+
+def test_shuffling_keeps_a_song_queued_twice():
+    queue, index = player_server.shuffled(list("abab"), list("abab"), 0, True, [])
+    assert (queue[index], sorted(queue)) == ("a", list("aabb"))
+
+
+def test_shuffle_asks_the_mix_what_it_has_lined_up(public, as_server, default_session, handlers):
+    """Not simply the next in the queue: s2's server is away."""
+    queued_cast(default_session)
+    st = default_session.state
+    st.queue = st.original_queue = [f"s{i}" for i in range(9)]
+    lined_up = [SimpleNamespace(song_id="s1"), SimpleNamespace(song_id="s3")]
+    st.mix = SimpleNamespace(picked=None, settled=lambda _: lined_up)
+    send(public, control_key(), type="shuffle", on=True)
+    sent = handlers.queue.await_args.args[0]
+    assert sent.song_ids[sent.queue_index :][:2] == ["s1", "s3"]
 
 
 def test_starting_needs_the_library_right(public, as_server, handlers):

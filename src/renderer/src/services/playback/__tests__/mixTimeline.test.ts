@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   heardAt,
-  lastSongAfter,
   loadedThrough,
   songFollows,
+  songsAfter,
   type MixTimelineEntry,
 } from '../mixTimeline'
 
@@ -107,15 +107,15 @@ describe('songFollows', () => {
   })
 })
 
-describe('lastSongAfter', () => {
+describe('songsAfter', () => {
   const timeline = [entry(0, 'a', 0), entry(100, 'b', 1), entry(104, 'c', 2)]
 
-  it('is the furthest song rendered', () => {
-    expect(lastSongAfter(timeline, 90)).toBe('c')
-    expect(lastSongAfter([...timeline, entry(300, null, null)], 90)).toBe('c')
+  it('lists every song rendered ahead', () => {
+    expect(songsAfter(timeline, 90)).toEqual(['b', 'c'])
+    expect(songsAfter([...timeline, entry(300, null, null)], 102)).toEqual(['c'])
   })
 
-  it('is nothing once that one is heard', () => {
-    expect(lastSongAfter(timeline, 110)).toBeNull()
+  it('is empty once the last one is heard', () => {
+    expect(songsAfter(timeline, 110)).toEqual([])
   })
 })

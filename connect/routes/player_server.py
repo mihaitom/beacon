@@ -239,26 +239,32 @@ async def _edit_queue(session: SessionState, **changes) -> None:
     await playback.update_queue(request, session)
 
 
-def shuffled(queue: list[str], original: list[str], index: int, on: bool, keep_next: bool):
+def shuffled(queue: list[str], original: list[str], index: int, on: bool, settled: list[int]):
     """The queue and index after shuffle is switched, as the window does it
     (stores/playback.ts's toggleShuffle): the song playing stays where the
-    listener is, and with a mix the song it has already lined up stays next."""
+    listener is, followed by the ones at `settled`, which a mix has already
+    lined up."""
     if not queue:
         return queue, index
     current = queue[index]
-    locked = queue[index + 1] if keep_next and index + 1 < len(queue) else None
+    locked = [queue[i] for i in settled]
     base = original or queue
     if on:
-        rest = [song_id for song_id in base if song_id != current]
+        rest = list(base)
+        if current in rest:
+            rest.remove(current)  # once: a song may be queued twice
         random.shuffle(rest)
         result, at = [current, *rest], 0
     else:
         result = list(base)
         at = result.index(current) if current in result else 0
-    if locked is not None and locked in result:
-        result.remove(locked)
-        at = result.index(current)
-        result.insert(at + 1, locked)
+    for song_id in locked:
+        if song_id in result[at + 1 :]:
+            result.pop(result.index(song_id, at + 1))
+        elif song_id in result[:at]:
+            result.remove(song_id)
+            at -= 1
+    result[at + 1 : at + 1] = locked
     return result, at
 
 
@@ -307,9 +313,8 @@ async def command(owner: KeyOwner, cmd, library=None) -> None:
     elif kind == "shuffle":
         on = needs(cmd, "on")
         if on != st.shuffle:
-            queue, index = shuffled(
-                st.queue, st.original_queue, st.queue_index, on, keep_next=st.mix is not None
-            )
+            playing, settled = mix_cast.settled_places(session)
+            queue, index = shuffled(st.queue, st.original_queue, playing, on, settled)
             await _edit_queue(session, song_ids=queue, queue_index=index, shuffle=on)
     elif kind == "repeat":
         # connect repeats by itself at the end of a song (advance_or_end()).
