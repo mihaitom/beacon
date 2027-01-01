@@ -38,6 +38,10 @@ export default defineConfig({
         // them grew to 19 GB, with it to 10.
         pool: 'vmForks',
         vmMemoryLimit: '600MB',
+        // A file's first mount of a whole page takes 1.4 s alone and has gone
+        // past the default 5 s in the pre-push hook, with pytest and go beside
+        // it. This is only to stop a test that hangs.
+        testTimeout: 20_000,
         include: ['src/renderer/src/**/__tests__/**/*.test.ts', 'scripts/__tests__/*.test.ts'],
         // *.browser.test.ts (see vitest.browser.config.ts) needs a real
         // browser — CSS layout jsdom doesn't compute (container queries,
