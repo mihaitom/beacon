@@ -11,82 +11,86 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Edit tags in Beacon's own library**, by hand or from MusicBrainz, for one song or thousands of albums. Every change can be undone for 30 days
   - Tools > Tags & files leads you through a whole collection step by step
   - Finds songs that are not what their tags say, by their sound, also where two different recordings have the same tags
-  - Uses Deezer and the iTunes Store for new releases MusicBrainz does not have yet
   - Moves scattered songs to the albums they belong on and joins albums that are there in several editions, for one artist or hundreds at once
   - Renames files to match their tags
-- **Import new albums into Beacon's own library.** Beacon tags and names what arrives in a folder mounted at `/import`, and adds it once you confirm
-  - Better files can replace the ones you have, and favourites, playlists and plays stay
-- See what your library is working on from an icon in the top bar, and pause or stop it there (administrators only)
+  - Uses Deezer and the iTunes Store for new releases MusicBrainz does not have yet
+- **Import new albums into Beacon's own library.** Beacon tags and names what arrives in a folder mounted at `/import`, and adds it once you confirm. Better files can replace the ones you have, and favourites, playlists and plays stay
+- **Lyrics light up word by word as they are sung**, also on the phone, in the Remote Control and for party guests
+  - Works for songs lrc.red, NetEase, Lastwave or lrclib.net has word times for. When you pick a different match, a microphone marks those
+  - Where a second voice sings in the background, both lines light up
+  - Songs you have played before get them the next time you play them, unless you picked the lyrics or corrected their timing yourself
+  - Lastwave is a new source. If you have chosen your lyrics sources yourself, switch it on in the settings
 - Music on your speakers keeps playing while your media server restarts. That includes a Beacon server the desktop app plays from, but not music cast in the browser from that server itself
 - With Crossfade on, a song's menu can mix it in over the one playing: crossfaded, or on the beat, which takes longer to be heard. With several songs selected, the others follow it. The player counts down to the new song and can start it at once, on the phone and in the Remote Control too
-- The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
-- Synced lyrics light up word by word as they are sung, for songs lrc.red, NetEase, Lastwave or lrclib.net has the word times of. Songs you have played before get them the next time you play them, unless you picked the lyrics or corrected their timing yourself. Also on the phone, in the Remote Control and for party guests. When you pick a different match, a microphone marks the ones with word times. Where a second voice sings in the background, both lines light up
-- Lastwave as another source for lyrics. If you have chosen your lyrics sources yourself, switch it on in the settings
+- Milkdrop can show the lyrics inside the picture, in every visual. The lyrics button switches between off, in the picture and beside it
+- New Milkdrop visual Ink & Paper: the lyrics are written by hand as they are sung, with brush strokes on the beat and the artist's logo drawn at the start and end of a song
 - Own library: other apps, such as Amperfy, get the lyrics Beacon finds online too, with the match you picked and your timing correction
-- Milkdrop can show the lyrics inside the picture, in every visual; the lyrics button switches between off, in the picture and beside it
-- New Milkdrop preset Ink & Paper, with handwritten lyrics written word by word as they are sung, now and then a key word in colour, brush strokes on the beat, a page that empties in a breakdown and fills with paint before the drums return, and the artist's logo drawn by hand at the start and end of a song
+- The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
+- See what your library is working on from an icon in the top bar, and pause or stop it there (administrators only)
+- Tools > Duplicates also finds copies with other names and marks damaged WAV and AIFF files. Tools > Trash can put back duplicates you sorted out
 - Own library: smart playlists written in other apps or taken over from Navidrome can use 13 more fields, such as the release date
-- Tools > Duplicates also finds copies with other names and marks damaged WAV and AIFF files
-- Tools > Trash can also put back duplicates you sorted out
 
 ### Changed
 
 - **You decide which media servers people can sign in with** (Docker, administrators only). The ones you already use are on the list. If somebody tries another one, you see it under Settings > General and can allow it. More in the [FAQ](docs/help/faq/signing-in.md)
   - Plex: some accounts have to sign in once more
-- The room lights can be controlled by whoever may cast, and by nobody else (Docker)
-- After ten wrong passwords in five minutes, Beacon takes no new sign-in from that address or for that account for a few minutes (Docker). Devices already signed in are not affected
-- API keys, the AudioMuse-AI settings and the log level are for administrators only (Docker). A new address for AudioMuse-AI or an external source needs its token entered again
-- Picking other lyrics is easier: the matches are sorted by how they are timed and how well they fit, with the sources beside each other. The lyrics tools are out of the way while you read: under a mouse they appear when you point at the lyrics, on a phone or tablet with a small button
+- More is protected in the Docker version
+  - API keys, the AudioMuse-AI settings and the log level are for administrators only. A new address for AudioMuse-AI or an external source needs its token entered again
+  - After ten wrong passwords in five minutes, Beacon takes no new sign-in from that address or for that account for a few minutes. Devices already signed in are not affected
+  - The room lights can be controlled by whoever may cast, and by nobody else
 - The Remote Control can do nearly everything the phone view can, such as editing playlists, managing the queue and starting Discovery Radio
+- On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
+- Picking other lyrics is easier: the matches are sorted by how they are timed and how well they fit, with the sources beside each other
+- The lyrics tools are out of the way while you read: under a mouse they appear when you point at the lyrics, on a phone or tablet with a small button
 - Party mode: guests' wishes stay when the host starts another album or playlist, and play right after its first song
 - The queue saved on the server can also be loaded while casting. It waits paused on the speakers until you press play
-- On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - On Jellyfin and Plex, every account has its own radio stations. Everyone starts with the list there is now, and changes no longer affect the others
 - Own library: with several libraries, the same song in two of them no longer counts as a duplicate. To compare across libraries again, turn off "Keep libraries apart" in the settings, below the list of libraries
 - Own library: smart playlists sorted by artist or album ignore a leading "The" and keep albums in track order. Existing ones change their order, and one with a limit may hold other songs
-- All tools share the same layout, and some have clearer names
-- Settings show more clearly what applies to this device, to all accounts or is synced
-- Lyrics that come with the song are labelled "From the media server" instead of "From file", as some servers fetch them from the internet themselves
-- The Milkdrop visual Milky Way looks better
-- Milky Way, Strange Attractors, Cover Stage, Fractal Zoom and Cover Glow build up to the moment the drums come back after a breakdown
+- Milkdrop: Milky Way looks better, and Milky Way, Strange Attractors, Cover Stage, Fractal Zoom and Cover Glow build up to the moment the drums come back after a breakdown
 - Demanding Milkdrop visuals such as Fractal Zoom are sharp much sooner after opening, where they used to start blurry
+- Settings show more clearly what applies to this device, to all accounts or is synced. All tools share the same layout, and some have clearer names
+- Lyrics that come with the song are labelled "From the media server" instead of "From file", as some servers fetch them from the internet themselves
 
 ### Fixed
 
-- Security improvements for sign-ins, the Docker version and the desktop app. Other websites can no longer show Beacon inside their own pages
-- Security, own library: a lyrics file that links to somewhere outside the music folder is no longer read
+- Security improvements for sign-ins, the Docker version and the desktop app. Other websites can no longer show Beacon inside their own pages, and the own library no longer reads a lyrics file that links to somewhere outside the music folder
 - Lyrics services and Fanart.tv you switched off are no longer asked for party guests, for apps of your own or for crossfades either
+- Own library: nothing gets lost or comes back by surprise
+  - A song is no longer lost when the connection to the music folder breaks while measured values are written into it and another file takes its name before Beacon can finish
+  - "Remove all" under missing songs and deleting an album only take the songs you were shown
+  - Favourites, ratings and plays stay when two albums become one or an artist's tags are corrected
+  - Deleting a song leaves its lyrics file there if another file of the same name, such as a FLAC beside the MP3, still needs it
+  - A deleted song no longer comes back after a restart
 - Every device on your account now shows the same lyrics for a song, with the same timing correction, and a match you pick by hand stays (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
-- Synced lyrics are preferred more reliably: some songs got lyrics without times although another service had synced ones. Songs you have played before get them the next time you play them
-- A lyrics timing correction no longer carries over when you pick a different match
 - Lyrics and the seek bar no longer run seconds off the music on an iPhone or iPad after jumping within a FLAC song or taking playback back from a speaker (reported by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - Lyrics, the seek bar and the visualizer no longer run up to a second behind the music on Sonos and DLNA speakers, by a different amount after every start, jump and pause
-- A song with several genres now shows up under each of them on the Genres page, in the genre filters and in the smart playlist editor, where only the first one counted. Spellings such as "Rock" and "rock" are one genre (reported by [@strangerinusall](https://github.com/strangerinusall), [#138](https://github.com/mihaitom/beacon/issues/138))
-- Party mode: with Gapless or Crossfade on, a song a guest wished for late in the current one is no longer skipped on speakers. Without them, guests of an online party no longer hear the start of another song before such a wish
-- With Gapless or Crossfade on, a song added with "Play next" or wished for by a guest is no longer skipped when Beacon has just passed over a song whose media server is off
-- Party mode: withdrawing a wish no longer removes a song the host had queued already. It goes back to where it was
-- Party mode: a skip vote no longer starts the music while the host has paused it, and skipping is only offered where there is a next song. When a guest leaves, the votes are counted again
-- Party mode: new wishes no longer end up far back in the queue after the host shuffled it, and a song that is no longer in the library can't be wished for
-- A song taken out of the queue that had also played before no longer comes back when shuffle is switched off
-- Switching shuffle on from Home Assistant or another app no longer drops a song that is in the queue twice, and keeps the next song next with Gapless or Crossfade on
-- Party mode: smaller fixes, such as the right song for online guests when one song repeats, and no withdraw button once a wish is about to play
 - When a speaker stops by itself because the stream ran dry, Beacon now notices and offers to resume where it stopped, instead of showing the song as still playing
-- Own library: after too many wrong passwords, signing in or connecting another Beacon now says to wait a few minutes instead of calling the right password wrong
-- Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected
-- Own library: "Remove all" under missing songs and deleting an album only take the songs you were shown
-- Own library: a song is no longer lost when the connection to the music folder breaks while measured values are written into it and another file takes its name before Beacon can finish
-- Own library: a deleted song no longer comes back after a restart
-- Own library: deleting a song leaves its lyrics file there if another file of the same name, such as a FLAC beside the MP3, still needs it
-- Own library: a paused measuring no longer holds up scans or the next measuring
-- Own library: covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
-- Own library: surround songs play in apps that ask for AAC or Opus, or only for a lower bit rate
-- Own library: songs added from another server can be edited by other programs too
-- Own library: duplicates Beacon moved aside are no longer listed as missing files
-- Now Playing with the artwork hidden: the next song slides into place smoothly, without its cover flickering
-- On an iPhone or iPad, tapping a button several times in a row no longer zooms the page in, also in the Remote Control
-- Milkdrop visuals no longer race for a few seconds after you come back to Beacon from another window or tab
-- Milkdrop keeps starting with the visual you chose. It could be replaced by random ones from then on after the computer was shut down with Beacon open
+- A song with several genres now shows up under each of them on the Genres page, in the genre filters and in the smart playlist editor, where only the first one counted. Spellings such as "Rock" and "rock" are one genre (reported by [@strangerinusall](https://github.com/strangerinusall), [#138](https://github.com/mihaitom/beacon/issues/138))
+- Synced lyrics are preferred more reliably: some songs got lyrics without times although another service had synced ones. Songs you have played before get them the next time you play them
+- A lyrics timing correction no longer carries over when you pick a different match
+- Party mode
+  - With Gapless or Crossfade on, a song a guest wished for late in the current one is no longer skipped on speakers. Without them, guests of an online party no longer hear the start of another song before such a wish
+  - New wishes no longer end up far back in the queue after the host shuffled it, and a song that is no longer in the library can't be wished for
+  - Withdrawing a wish no longer removes a song the host had queued already. It goes back to where it was
+  - A skip vote no longer starts the music while the host has paused it, and skipping is only offered where there is a next song. When a guest leaves, the votes are counted again
+  - Smaller fixes, such as the right song for online guests when one song repeats, and no withdraw button once a wish is about to play
+- Queue
+  - With Gapless or Crossfade on, a song added with "Play next" or wished for by a guest is no longer skipped when Beacon has just passed over a song whose media server is off
+  - A song taken out of the queue that had also played before no longer comes back when shuffle is switched off
+  - Switching shuffle on from Home Assistant or another app no longer drops a song that is in the queue twice, and keeps the next song next with Gapless or Crossfade on
+- Own library: more fixes
+  - Surround songs play in apps that ask for AAC or Opus, or only for a lower bit rate
+  - Covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
+  - After too many wrong passwords, signing in or connecting another Beacon now says to wait a few minutes instead of calling the right password wrong
+  - A paused measuring no longer holds up scans or the next measuring
+  - Songs added from another server can be edited by other programs too
+  - Duplicates Beacon moved aside are no longer listed as missing files
 - The page of an artist with very many albums opens quickly and shows the most played songs
+- Milkdrop keeps starting with the visual you chose. After the computer was shut down with Beacon open, random ones could replace it until you picked it again
+- Milkdrop visuals no longer race for a few seconds after you come back to Beacon from another window or tab
+- On an iPhone or iPad, tapping a button several times in a row no longer zooms the page in, also in the Remote Control
+- Now Playing with the artwork hidden: the next song slides into place smoothly, without its cover flickering
 - Smaller display fixes in the phone's queue, the info dialog, the scan settings and Milky Way
 
 ## [2.1.0] - 2026-12-22
