@@ -354,7 +354,7 @@ def test_milestones_saved_after_an_import_bring_the_streak_back():
 
 
 def test_an_import_replaces_the_previous_one():
-    play_history.replace_imported(ALICE, "lastfm", [imported(1), imported(2)])
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(1), imported(2)])
     play_history.replace_imported(ALICE, "listenbrainz", [imported(3)])
     assert play_history.summary(ALICE, now=NOW)["timestamps"] == [3]
 
@@ -376,9 +376,29 @@ def test_a_failed_import_write_leaves_the_previous_year():
 
 def test_an_import_leaves_beacons_own_plays_alone():
     play_history.record(ALICE, listen(), now=NOW)
-    play_history.replace_imported(ALICE, "lastfm", [imported(1)])
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(1)])
     play_history.replace_imported(ALICE, "listenbrainz", [imported(2)])
     assert play_history.summary(ALICE, now=NOW)["timestamps"] == [2, NOW]
+
+
+@pytest.mark.parametrize("since", [None, 500])
+def test_no_import_takes_away_what_cannot_be_fetched_again(since):
+    play_history.replace_imported(ALICE, "lastfm", [imported(1000), imported(5000)])
+    kept = play_history.replace_imported(
+        # The first is the same play, noted a little later by the other service.
+        ALICE,
+        "listenbrainz",
+        [imported(1030), imported(9000)],
+        since,
+    )
+    assert kept == 1
+    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [1000, 5000, 9000]
+
+
+def test_an_import_that_found_nothing_replaces_nothing():
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(1)])
+    assert play_history.replace_imported(ALICE, "listenbrainz", []) == 0
+    assert play_history.summary(ALICE, now=NOW)["timestamps"] == [1]
 
 
 def test_import_state_starts_at_none():
@@ -871,7 +891,7 @@ def _wait_for_import(client) -> dict:
 
 
 def test_an_uploaded_export_replaces_the_whole_imported_history(client, signed_in, tmp_path):
-    play_history.replace_imported(ALICE, "lastfm", [imported(3)])
+    play_history.replace_imported(ALICE, "listenbrainz", [imported(3)])
     (tmp_path / "upload").mkdir()
     path = write_export(tmp_path / "upload" / "e.zip", {"2015/3": [export_line(7), export_line(8)]})
     body = Path(path).read_bytes()
