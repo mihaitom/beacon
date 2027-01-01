@@ -1569,34 +1569,39 @@ async def update_queue(
     doesn't just blindly apply: two clients racing to top up autoplay at
     once."""
     async with session.play_lock:
-        if _is_stale_seq(session, req.seq):
-            logger.info(f"[queue] Ignoring superseded request (seq={req.seq} < {session.play_seq})")
-            return {"status": "superseded"}
-        if req.seq:
-            session.play_seq = req.seq
+        return await apply_queue(req, session)
 
-        st = session.state
-        if st.queue:
-            if req.autoplay_topup and _is_duplicate_queue_topup(st, st.queue, req.song_ids):
-                logger.info("[queue] Ignoring duplicate autoplay top-up (a second client raced it)")
-                return {"status": "duplicate"}
-            queue_index = req.queue_index if 0 <= req.queue_index < len(req.song_ids) else 0
-            st.queue = req.song_ids
-            st.queue_index = queue_index
-            st.original_queue = req.original_queue
-            st.shuffle = req.shuffle
-            st.repeat_mode = req.repeat_mode
-            st.autoplay_enabled = req.autoplay_enabled
-            st.autoplay_batch_size = req.autoplay_batch_size
-            if req.song_hints:
-                st.song_hints.update({k: v.model_dump() for k, v in req.song_hints.items()})
-            if req.replay_gain_mode is not None:
-                st.replay_gain_mode = req.replay_gain_mode
-            if req.replay_gain_preamp is not None:
-                st.replay_gain_preamp = req.replay_gain_preamp
-            mix_cast.queue_changed(session)
-            await session.event_bus.broadcast(build_status_dict(session))
-        return {"status": "ok"}
+
+async def apply_queue(req: QueueRequest, session: SessionState) -> dict:
+    """Must be called holding session.play_lock."""
+    if _is_stale_seq(session, req.seq):
+        logger.info(f"[queue] Ignoring superseded request (seq={req.seq} < {session.play_seq})")
+        return {"status": "superseded"}
+    if req.seq:
+        session.play_seq = req.seq
+
+    st = session.state
+    if st.queue:
+        if req.autoplay_topup and _is_duplicate_queue_topup(st, st.queue, req.song_ids):
+            logger.info("[queue] Ignoring duplicate autoplay top-up (a second client raced it)")
+            return {"status": "duplicate"}
+        queue_index = req.queue_index if 0 <= req.queue_index < len(req.song_ids) else 0
+        st.queue = req.song_ids
+        st.queue_index = queue_index
+        st.original_queue = req.original_queue
+        st.shuffle = req.shuffle
+        st.repeat_mode = req.repeat_mode
+        st.autoplay_enabled = req.autoplay_enabled
+        st.autoplay_batch_size = req.autoplay_batch_size
+        if req.song_hints:
+            st.song_hints.update({k: v.model_dump() for k, v in req.song_hints.items()})
+        if req.replay_gain_mode is not None:
+            st.replay_gain_mode = req.replay_gain_mode
+        if req.replay_gain_preamp is not None:
+            st.replay_gain_preamp = req.replay_gain_preamp
+        mix_cast.queue_changed(session)
+        await session.event_bus.broadcast(build_status_dict(session))
+    return {"status": "ok"}
 
 
 def sanitize_curves(curves: dict[str, list[Any]]) -> dict[str, list[dict[str, float]]]:

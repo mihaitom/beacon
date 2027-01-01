@@ -21,7 +21,7 @@ from core import mix_cast, queue_advance
 from core.cast_position import finish_orphaned_track, resync_position_once
 from core.mix_engine import MixEngine, MixItem
 from core.mix_timeline import SAMPLE_RATE
-from core.queue_jump import advance_now
+from core.queue_jump import advance_now, jump_to
 from core.session import build_status_dict, compute_position
 from core.stream_disconnect import resume_after_interruption
 from core.streamer import FALLBACK_FORMAT, REASON_TRANSITIONS, OutputFormat, resolve_mix_format
@@ -1335,3 +1335,70 @@ async def test_the_session_moves_on_when_the_picked_song_is_heard(default_sessio
     assert st.current_track.id == "2" and compute_position(default_session) >= 2.0
     assert build_status_dict(default_session)["starts_in"] is None
     default_session.stop_mix()
+
+
+# ── A speaker that refuses a new run ───────────────────────────────────────
+
+
+@pytest.mark.parametrize("ask", ["skip", "seek", "resume"])
+def test_a_refused_run_is_left_paused_where_it_would_have_started(
+    client, default_session, media, ask
+):
+    """Not "playing" in silence with nothing to move it on, or to press."""
+    with patch.object(ChromecastDelivery, "play", new=AsyncMock()):
+        _play(client)
+    with (
+        patch.object(ChromecastDelivery, "pause", new=AsyncMock()),
+        patch.object(ChromecastDelivery, "play", new=AsyncMock(side_effect=OSError("gone"))),
+    ):
+        if ask == "skip":
+            assert not client.portal.call(advance_now, default_session)
+        elif ask == "seek":
+            assert client.post("/seek", json={"position": 60}).json()["error"]
+        else:
+            client.post("/seek", json={"position": 60})
+            assert client.post("/resume").json()["error"]
+    song, position = ("2", 0) if ask == "skip" else ("1", 60)
+    status = build_status_dict(default_session)
+    assert status["paused"] and status["current_song"]["id"] == song
+    assert status["elapsed"] == pytest.approx(position)
+    with patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play:
+        assert client.post("/resume").json() == {"paused": False}
+    play.assert_awaited_once()
+    st = default_session.state
+    assert (st.mix.first.song_id, st.mix.start_position) == (song, position)
+
+
+@pytest.mark.parametrize("mode", ["all", "one"])
+async def test_repeat_switched_on_after_the_end_was_rendered(default_session, media, mode):
+    st = default_session.state
+    st.queue, st.queue_index, st.repeat_mode = ["1", "2"], 1, mode
+    st.active_delivery, st.current_track = ChromecastDelivery("TV"), TRACKS["2"]
+    with patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play:
+        ended = MixEngine(MixItem("2", 1), 0.0, AsyncMock(), AsyncMock())
+        st.mix = ended
+        assert await mix_cast._play_on(default_session, ended)
+    play.assert_awaited_once()
+    assert st.is_streaming and st.current_track.id == ("1" if mode == "all" else "2")
+
+
+async def test_a_refused_song_after_the_end_does_not_end_the_queue(default_session, media):
+    st = default_session.state
+    st.queue, st.queue_index = ["1", "2"], 0
+    st.active_delivery, st.current_track = ChromecastDelivery("TV"), TRACKS["1"]
+    ended = MixEngine(MixItem("1", 0), 0.0, AsyncMock(), AsyncMock())
+    st.mix = ended
+    with patch.object(ChromecastDelivery, "play", new=AsyncMock(side_effect=OSError("gone"))):
+        assert await mix_cast._play_on(default_session, ended)
+    assert st.clock.is_paused and not st.track_ended and st.current_track.id == "2"
+
+
+async def test_a_skip_leaves_a_preview_alone(default_session, media):
+    st = default_session.state
+    st.queue, st.current_track, st.is_streaming = ["1", "2"], TRACKS["1"], True
+    st.active_delivery, st.preview = ChromecastDelivery("TV"), object()
+    with patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play:
+        assert not await advance_now(default_session)
+        assert not await jump_to(default_session, 1, "App queue jump")
+    play.assert_not_awaited()
+    st.preview = None

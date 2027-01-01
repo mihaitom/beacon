@@ -12,6 +12,7 @@ import logging
 import random
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from types import SimpleNamespace
 
 from fastapi import HTTPException, Response
@@ -222,21 +223,29 @@ def _failed(answer) -> None:
         raise HTTPException(status_code=502, detail=str(answer["error"]))
 
 
-async def _edit_queue(session: SessionState, **changes) -> None:
-    """Through /queue, so a mix hears about it and a window adopts it."""
-    st = session.state
-    request = playback.QueueRequest(
-        song_ids=changes.get("song_ids", st.queue),
-        queue_index=changes.get("queue_index", st.queue_index),
-        original_queue=changes.get("original_queue", st.original_queue),
-        shuffle=changes.get("shuffle", st.shuffle),
-        repeat_mode=changes.get("repeat_mode", st.repeat_mode),
-        autoplay_enabled=changes.get("autoplay_enabled", st.autoplay_enabled),
-        autoplay_batch_size=st.autoplay_batch_size,
-        # Ahead of anything a window sent before: see queue_jump.jump_to().
-        seq=max(session.play_seq + 1, int(time.time() * 1000)),
-    )
-    await playback.update_queue(request, session)
+async def _edit_queue(session: SessionState, changes: Callable[[], dict]) -> None:
+    """As /queue does it, so a mix hears about it and a window adopts it.
+    `changes` is asked once the lock is held: a song being started may bring
+    another queue, which this would put the old one back over."""
+    async with session.play_lock:
+        st = session.state
+        if st.active_delivery is None or st.current_track is None:
+            raise HTTPException(status_code=409, detail="nothing_playing")
+        changed = changes()
+        if not changed:
+            return
+        request = playback.QueueRequest(
+            song_ids=changed.get("song_ids", st.queue),
+            queue_index=changed.get("queue_index", st.queue_index),
+            original_queue=changed.get("original_queue", st.original_queue),
+            shuffle=changed.get("shuffle", st.shuffle),
+            repeat_mode=changed.get("repeat_mode", st.repeat_mode),
+            autoplay_enabled=changed.get("autoplay_enabled", st.autoplay_enabled),
+            autoplay_batch_size=st.autoplay_batch_size,
+            # Ahead of anything a window sent before: see queue_jump.jump_to().
+            seq=_seq(session),
+        )
+        await playback.apply_queue(request, session)
 
 
 def shuffled(queue: list[str], original: list[str], index: int, on: bool, settled: list[int]):
@@ -266,6 +275,16 @@ def shuffled(queue: list[str], original: list[str], index: int, on: bool, settle
             at -= 1
     result[at + 1 : at + 1] = locked
     return result, at
+
+
+def _shuffle_changes(session: SessionState, on: bool) -> dict:
+    """For _edit_queue()."""
+    st = session.state
+    if on == st.shuffle:
+        return {}
+    playing, settled = mix_cast.settled_places(session)
+    queue, index = shuffled(st.queue, st.original_queue, playing, on, settled)
+    return {"song_ids": queue, "queue_index": index, "shuffle": on}
 
 
 async def command(owner: KeyOwner, cmd, library=None) -> None:
@@ -312,15 +331,14 @@ async def command(owner: KeyOwner, cmd, library=None) -> None:
             record_volume(session, device_type, name, level, None)
     elif kind == "shuffle":
         on = needs(cmd, "on")
-        if on != st.shuffle:
-            playing, settled = mix_cast.settled_places(session)
-            queue, index = shuffled(st.queue, st.original_queue, playing, on, settled)
-            await _edit_queue(session, song_ids=queue, queue_index=index, shuffle=on)
+        await _edit_queue(session, lambda: _shuffle_changes(session, on))
     elif kind == "repeat":
         # connect repeats by itself at the end of a song (advance_or_end()).
-        await _edit_queue(session, repeat_mode=needs(cmd, "mode"))
+        mode = needs(cmd, "mode")
+        await _edit_queue(session, lambda: {"repeat_mode": mode})
     elif kind == "autoplay":
-        await _edit_queue(session, autoplay_enabled=needs(cmd, "on"))
+        on = needs(cmd, "on")
+        await _edit_queue(session, lambda: {"autoplay_enabled": on})
 
 
 async def _song_ids(library, cmd) -> tuple[list[str], int]:
@@ -474,9 +492,9 @@ async def _play_station(session: SessionState, station: dict, targets: list[dict
     _refused(await playback.play_url(request, session))
 
 
-def _queued(session: SessionState, song_id: str, next_up: bool) -> tuple[list[str], list[str]]:
-    """The queue with `song_id` added, next or at the end. Next comes after a
-    song a mix has already lined up, as in the window."""
+def _queued(session: SessionState, song_id: str, next_up: bool) -> dict:
+    """For _edit_queue(): the queue with `song_id` added, next or at the end.
+    Next comes after a song a mix has already lined up, as in the window."""
     st = session.state
     queue = list(st.queue)
     at = len(queue)
@@ -485,7 +503,7 @@ def _queued(session: SessionState, song_id: str, next_up: bool) -> tuple[list[st
         at = max(at, mix_cast.settled_range(session)[1] + 1)
     queue.insert(min(at, len(queue)), song_id)
     original = [*st.original_queue, song_id] if st.original_queue else []
-    return queue, original
+    return {"song_ids": queue, "original_queue": original}
 
 
 async def _start(owner: KeyOwner, cmd, library) -> None:
@@ -501,8 +519,7 @@ async def _start(owner: KeyOwner, cmd, library) -> None:
         song_id = needs(cmd, "song_id")
         if cast is None or cast.state.current_track is None:
             raise HTTPException(status_code=409, detail="nothing_playing")
-        queue, original = _queued(cast, song_id, kind == "queue_next")
-        await _edit_queue(cast, song_ids=queue, original_queue=original)
+        await _edit_queue(cast, lambda: _queued(cast, song_id, kind == "queue_next"))
         return
 
     if cast is not None:

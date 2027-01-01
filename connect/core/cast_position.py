@@ -278,6 +278,7 @@ async def _calibrate_on_a_step(session: SessionState, candidate, generation: int
             and answered - last[1] <= _STEP_MAX_GAP
         ):
             turned = (last[1] + answered) / 2
+            follow_the_connection_played(st, candidate, generation)
             offset = st.clock.calibrate(device_pos + answered - turned)
             logger.debug(
                 f"[lyrics-sync] {candidate.target}: position_offset={offset:.2f}s, "

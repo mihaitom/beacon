@@ -3365,7 +3365,7 @@ def handlers(monkeypatch):
     monkeypatch.setattr(playback, "pause_session", calls.pause)
     monkeypatch.setattr(playback, "resume_playback", calls.resume)
     monkeypatch.setattr(playback, "seek_playback", calls.seek)
-    monkeypatch.setattr(playback, "update_queue", calls.queue)
+    monkeypatch.setattr(playback, "apply_queue", calls.queue)
     monkeypatch.setattr(playback, "play_tracks", calls.play)
     monkeypatch.setattr(playback, "play_url", calls.play_url)
     monkeypatch.setattr(queue_jump, "jump_to", calls.jump)
@@ -3504,6 +3504,47 @@ def test_a_queue_change_from_an_app_beats_what_a_window_sent(
     assert request.repeat_mode == "all"
     assert request.seq > default_session.play_seq
     assert request.song_ids == ["s0", "s1", "s2"]
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ({"type": "repeat", "mode": "all"}, ["n0", "n1", "n2"]),
+        ({"type": "queue_next", "song_id": "new"}, ["n0", "n1", "new", "n2"]),
+        ({"type": "queue_add", "song_id": "new"}, ["n0", "n1", "n2", "new"]),
+    ],
+)
+async def test_a_queue_change_waits_for_the_song_being_started(default_session, command, expected):
+    """/play holds the lock while it looks the song up: the edit is of the
+    queue it leaves behind, not of the one there when the app asked."""
+    session = queued_cast(default_session)
+    owner = SimpleNamespace(account=ALICE, scopes=("control", "library"))
+    cmd = SimpleNamespace(**command)
+    with patch.object(player_server.now_playing, "audible_cast", return_value=session):
+        async with session.play_lock:
+            edit = asyncio.create_task(player_server.command(owner, cmd))
+            await asyncio.sleep(0.01)
+            session.state.queue = ["n0", "n1", "n2"]
+            session.state.original_queue = ["n0", "n1", "n2"]
+            session.state.current_track.id = "n1"
+        await edit
+    assert session.state.queue == expected
+    assert session.state.queue_index == 1
+
+
+async def test_a_queue_change_finds_the_cast_stopped_meanwhile(default_session):
+    session = queued_cast(default_session)
+    owner = SimpleNamespace(account=ALICE, scopes=("control", "library"))
+    cmd = SimpleNamespace(type="queue_add", song_id="new")
+    with patch.object(player_server.now_playing, "audible_cast", return_value=session):
+        async with session.play_lock:
+            edit = asyncio.create_task(player_server.command(owner, cmd))
+            await asyncio.sleep(0.01)
+            session.state.queue, session.state.current_track = [], None
+            session.state.active_delivery = None
+        with pytest.raises(HTTPException) as refused:
+            await edit
+    assert refused.value.detail == "nothing_playing"
 
 
 def test_shuffle_keeps_the_song_playing_where_the_listener_is():

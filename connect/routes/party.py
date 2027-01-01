@@ -594,15 +594,19 @@ async def get_album(album_id: str, guest: Guest = Depends(require_guest)):
     }
 
 
-async def _on_cast(edit) -> None:
+async def _on_cast(edit) -> bool:
     """A wish or withdrawal applied to the host's cast queue by connect
-    itself (core/party_queue.py), told to the guests straight away."""
+    itself (core/party_queue.py), told to the guests straight away. False if
+    the cast has ended meanwhile, and it is one for the host's window."""
     try:
         await edit
+    except party_queue.CastOver:
+        return False
     except party_queue.Refusal as e:
         raise HTTPException(status_code=_REFUSALS[e.code], detail=e.code) from e
     party.rebuild()
     await party.broadcast()
+    return True
 
 
 async def _relay_guest_command(command_type: str, payload: dict) -> None:
@@ -637,17 +641,11 @@ async def wish(req: WishRequest, guest: Guest = Depends(require_guest)):
             # Told apart from an unknown song in no way: what the other
             # libraries hold is none of a guest's business.
             raise HTTPException(status_code=_REFUSALS["not-found"], detail="not-found")
-        await _on_cast(
-            party_queue.wish(
-                party,
-                session,
-                song_id,
-                guest.guest_id,
-                guest.name,
-                secrets.token_urlsafe(12),
-            )
+        wished = party_queue.wish(
+            party, session, song_id, guest.guest_id, guest.name, secrets.token_urlsafe(12)
         )
-        return {"success": True}
+        if await _on_cast(wished):
+            return {"success": True}
     song_id = _check_id(req.song_id)
     if not party_library.server_released(song_id, party.settings.library_folders):
         raise HTTPException(status_code=_REFUSALS["not-found"], detail="not-found")
@@ -669,8 +667,9 @@ async def withdraw(request_id: str, guest: Guest = Depends(require_guest)):
     _limit(f"withdraw:{guest.guest_id}", WITHDRAWALS)
     session = party.host_cast()
     if session is not None:
-        await _on_cast(party_queue.withdraw(party, session, _check_id(request_id), guest.guest_id))
-        return {"success": True}
+        withdrawn = party_queue.withdraw(party, session, _check_id(request_id), guest.guest_id)
+        if await _on_cast(withdrawn):
+            return {"success": True}
     await _relay_guest_command(
         "party-withdraw", {"requestId": _check_id(request_id), "guestId": guest.guest_id}
     )
@@ -682,7 +681,9 @@ async def _skip() -> bool:
     asleep. False when there was nothing to skip to."""
     session = party.host_cast()
     if session is not None:
-        return await advance_now(session)
+        # Guests vote on the song they are shown, which is the last one until
+        # the speaker has taken the next.
+        return await advance_now(session, party.current_song_id)
     await relay_command("next", {})
     return True
 

@@ -2102,6 +2102,36 @@ class TestWholeSecondPositions:
         asyncio.run(apply_position_offset(default_session, speaker, clock.play_generation))
         assert clock.position_offset == pytest.approx(-self.LAG, abs=0.05)
 
+    def test_a_connection_it_only_probes_does_not_move_the_clock(
+        self, default_session, speaker, monkeypatch
+    ):
+        """A Sonos opens a second one at the start of a stream and never plays
+        it, but routes/stream.py takes each new one for a reconnect."""
+        st = default_session.state
+        generation = st.clock.play_generation
+        speaker.stream_peer = "speaker"
+        played = StreamConnection(generation=generation, peer="speaker")
+        st.open_streams = [played]
+        told = speaker.get_position
+
+        async def probing_meanwhile():
+            if len(st.open_streams) == 1 and time.time() > 1001.0:
+                st.open_streams.append(
+                    StreamConnection(
+                        generation=generation,
+                        start=1.0,
+                        peer="speaker",
+                        last_handoff=played.last_handoff - 1,
+                    )
+                )
+                st.clock.restream_from(1.0)
+            return await told()
+
+        monkeypatch.setattr(speaker, "get_position", probing_meanwhile)
+        asyncio.run(apply_position_offset(default_session, speaker, generation))
+        assert len(st.open_streams) == 2
+        assert st.clock.position_offset == pytest.approx(-self.LAG, abs=0.05)
+
     def test_resync_leaves_an_exact_clock_alone(self, default_session, speaker):
         clock = default_session.state.clock
         clock.set_fixed_offset(-self.LAG - 0.05)

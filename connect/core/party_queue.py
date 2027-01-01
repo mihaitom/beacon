@@ -27,6 +27,17 @@ class Refusal(Exception):
         self.code = code
 
 
+class CastOver(Exception):
+    """The cast ended while this waited for it: the host's window keeps the
+    wishes again."""
+
+
+def _check_still_cast(party, session) -> None:
+    """Must be called holding session.play_lock."""
+    if party.host_cast() is not session:
+        raise CastOver
+
+
 @dataclass
 class CastRequest:
     id: str
@@ -186,9 +197,14 @@ def carry_over(session, waiting: list[CastRequest]) -> None:
     st = session.state
     if not waiting or not st.queue:
         return
+    # The same queue up to and with the wish: the host has picked a song
+    # behind it, and it has gone by.
+    before = party.cast_queue_seen or []
+    passed = {r.id for r in waiting if st.queue[: r.position + 1] == before[: r.position + 1]}
     sync_requests(party, st)
-    kept = {r.id for r in party.cast_requests}
-    missing = [r for r in waiting if r.id not in kept and r.song_id not in st.queue]
+    done = passed | {r.id for r in party.cast_requests}
+    ahead = st.queue[st.queue_index :]
+    missing = [r for r in waiting if r.id not in done and r.song_id not in ahead]
     # Not the lists the request came with.
     st.queue, st.original_queue = list(st.queue), list(st.original_queue)
     for index, request in enumerate(missing, st.queue_index + 1):
@@ -206,6 +222,7 @@ def carry_over(session, waiting: list[CastRequest]) -> None:
 
 async def wish(party, session, song_id: str, guest_id: str, guest_name: str, request_id: str):
     async with session.play_lock:
+        _check_still_cast(party, session)
         st = session.state
         party.own_cast_requests(session)
         sync_requests(party, st)
@@ -262,6 +279,7 @@ async def wish(party, session, song_id: str, guest_id: str, guest_name: str, req
 
 async def withdraw(party, session, request_id: str, guest_id: str) -> None:
     async with session.play_lock:
+        _check_still_cast(party, session)
         st = session.state
         party.own_cast_requests(session)
         sync_requests(party, st)

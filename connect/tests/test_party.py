@@ -24,7 +24,9 @@ import routes.party as party_routes
 import routes.playback as playback_routes
 from core import account_settings, party_queue, queue_jump
 from core import fanart as fanart_module
-from core.party import Settings, clean_name, party
+from core.mix_engine import MixItem
+from core.mix_timeline import Timeline
+from core.party import Guest, Settings, clean_name, party
 from core.remote import KEEPALIVE_TIMEOUT, remote
 from core.session import build_status_dict
 from delivery.base import BaseDelivery
@@ -1679,6 +1681,15 @@ def test_wishes_stay_when_the_host_starts_another_queue(casting_party):
     assert _queue(session) == ["n1", "n2", "a1", "n3"]
 
 
+def test_a_wish_the_new_queue_starts_behind_is_still_to_come(casting_party):
+    token, session = casting_party
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "a1")
+    _start_queue(session, ["a1", "n1", "n2"], index=1)
+    assert _queue(session) == ["a1", "n1", "a1", "n2"]
+    assert [(r.song_id, r.position) for r in party.cast_requests] == [("a1", 2)]
+
+
 def test_a_queue_that_holds_the_wishes_is_taken_as_it_is(casting_party):
     """What the host's window sends, which has carried them over itself."""
     token, session = casting_party
@@ -1974,6 +1985,31 @@ def test_wishes_taken_before_the_cast_carry_over(client, default_session):
     assert [(r.id, r.position, r.guest_name) for r in party.cast_requests] == [("r1", 1, "Anna")]
 
 
+async def _stopped_while(session, edit):
+    """`edit` under way as the host stops the cast."""
+    async with session.play_lock:
+        task = asyncio.create_task(edit)
+        await asyncio.sleep(0.01)
+        st = session.state
+        st.active_delivery, st.current_track, st.queue, st.queue_index = None, None, [], 0
+    return await task
+
+
+async def test_a_wish_as_the_cast_ends_goes_to_the_hosts_window(casting_party, monkeypatch):
+    _, session = casting_party
+    relayed = AsyncMock()
+    monkeypatch.setattr(party_routes, "relay_command", relayed)
+    guest = Guest("g1", "Anna", "")
+    await _stopped_while(session, party_routes.wish(party_routes.WishRequest(song_id="a1"), guest))
+    assert relayed.await_args.args[0] == "party-wish"
+    assert relayed.await_args.args[1]["songId"] == "a1"
+    assert session.state.queue == [] and party.cast_requests == []
+    # And one taken back.
+    _cast(session, ["now", "h1"])
+    await _stopped_while(session, party_routes.withdraw("r1", guest))
+    assert relayed.await_args.args[0] == "party-withdraw"
+
+
 def test_the_window_gets_the_wishes_back_when_the_cast_ends(casting_party):
     token, session = casting_party
     (anna,) = _guests(token, ["Anna"])
@@ -1990,15 +2026,79 @@ def test_a_skip_vote_skips_the_cast_itself(casting_party, monkeypatch):
     party.settings.skip_ratio = 0.5
     skipped = []
 
-    async def fake_advance(s):
-        skipped.append(s)
+    async def fake_advance(s, song_id):
+        skipped.append((s, song_id))
         return True
 
     monkeypatch.setattr(party_routes, "advance_now", fake_advance)
     (anna,) = _guests(token, ["Anna"])
     _connect(anna)
     assert anna.post("/party/api/skip").status_code == 200
-    assert skipped == [session]
+    assert skipped == [(session, "now")]
+
+
+@pytest.mark.parametrize("also_asked", ["a vote", "the host's next"])
+async def test_a_vote_does_not_skip_the_song_after_the_one_it_was_for(
+    default_session, monkeypatch, also_asked
+):
+    """The guests' page shows the old song until the speaker has answered."""
+    from core import queue_advance
+
+    party.enable(1)
+    _update(_snapshot(["a", "b", "c"], session_id=default_session.session_id))
+    _cast(default_session, ["a", "b", "c"])
+    guests = [Guest("g1", "Anna", ""), Guest("g2", "Ben", "")]
+    for guest in guests:
+        party.sessions[guest.guest_id] = guest
+        party.streams[guest.guest_id] = 1
+    assert party.skip_needed() == 1
+
+    async def resolve(session, track_id, context):
+        return Track(id=track_id, title=track_id, artist="Artist", duration=200)
+
+    async def dispatch(session, target, track):
+        session.state.current_track = track
+        await asyncio.sleep(0.05)
+        return True
+
+    monkeypatch.setattr(queue_advance, "resolve_track", resolve)
+    monkeypatch.setattr(queue_advance, "dispatch_queued_track", dispatch)
+    first = (
+        party_routes.vote_skip(guests[0])
+        if also_asked == "a vote"
+        else queue_jump.jump_to(default_session, 1, "Next")
+    )
+    task = asyncio.create_task(first)
+    await asyncio.sleep(0.02)
+    await party_routes.vote_skip(guests[1])
+    await task
+    assert default_session.state.current_track.id == "b"
+
+
+def test_there_is_no_skipping_a_preview(casting_party):
+    token, session = casting_party
+    (anna,) = _guests(token, ["Anna"])
+    _connect(anna)
+    assert party.can_skip()
+    session.state.preview = SimpleNamespace(describe=dict, index=0)
+    assert anna.get("/party/api/state").json()["skip"]["enabled"] is False
+    assert anna.post("/party/api/skip").status_code == 409
+
+
+@pytest.mark.parametrize("index", [0, 2])
+def test_guests_see_what_follows_a_song_waiting_to_fade_in(casting_party, index):
+    """Up from there, wherever the song still heard is in the queue."""
+    _, session = casting_party
+    st = session.state
+    st.current_track = Track(id=st.queue[index], title="", artist="", duration=200)
+    st.queue_index = 1
+    picked = MixItem("h1", 1)
+    st.mix = SimpleNamespace(
+        picked=picked, settled=lambda _: [picked], timeline=Timeline(), stop=lambda: None
+    )
+    party.rebuild()
+    assert [song["id"] for song in party.snapshot["upcoming"]] == ["h1", "h2"]
+    assert party.snapshot["has_next"]
 
 
 async def test_advance_now_moves_the_cast_on(default_session, monkeypatch):

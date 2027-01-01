@@ -303,19 +303,22 @@ async def follow(session: SessionState, mix: MixEngine) -> None:
 
 
 async def _play_on(session: SessionState, mix: MixEngine) -> bool:
-    """A song queued after the mix had rendered its end, a lead before that
-    is heard: played by a new run. False when there is none.
+    """What the queue goes on with by now, the mix having rendered its end a
+    lead before that is heard: a song queued since, or repeat or Autoplay
+    switched on. Played by a new run. False when there is nothing.
 
     Must be called holding session.play_lock."""
     st = session.state
     if mix.gave_up or st.current_track is None:
         return False
-    last = MixItem(st.current_track.id, st.queue_index)
-    here = locate(st.queue, last)
-    if here is None or here + 1 >= len(st.queue):
+    last = mix_item(session, st.current_track, st.queue_index, st.current_track_gain)
+    if locate(st.queue, last) is None:
         return False
     item = await next_item(session, last)
-    return item is not None and await restart(session, item, 0.0) is None
+    if item is None:
+        return False
+    await restart(session, item, 0.0)
+    return True
 
 
 def heard_item(session: SessionState, stream_time: float) -> tuple[MixItem, float] | None:
@@ -345,7 +348,8 @@ def resume_item(session: SessionState) -> tuple[MixItem, float] | None:
 async def restart(session: SessionState, item: MixItem, position: float) -> dict | None:
     """A new mix from `item` at `position`, dispatched to the session's
     devices - what a seek, a skip or a resume is with transitions on.
-    Returns an error body if the device refused, None when it plays.
+    Returns an error body if the device refused, None when it plays. Refused,
+    the session is paused there, for /resume to try again.
 
     Must be called holding session.play_lock."""
     st = session.state
@@ -373,12 +377,25 @@ async def restart(session: SessionState, item: MixItem, position: float) -> dict
             await target.play(*dispatch_args(session, track, fmt))
         except Exception as e:
             logger.exception("[mix] Delivery error")
-            return delivery_error_response(e, target)
+            error = delivery_error_response(e, target)
+            mix.stop()
+            _load_paused(session, item, position)
+            await session.event_bus.broadcast(build_status_dict(session, delivery_error=error))
+            return error
         start_position_sync(session, target)
     asyncio.create_task(follow(session, mix))
     logger.info(f"[mix] ▶ {item.name} from {position:.1f}s")
     await session.event_bus.broadcast(build_status_dict(session))
     return None
+
+
+def _load_paused(session: SessionState, item: MixItem, position: float) -> None:
+    """A run for the next /resume to start. A mix's clock counts stream time,
+    frozen at the run's start."""
+    st = session.state
+    st.mix = new_mix(session, item, position)
+    st.clock.start(0.0)
+    st.clock.pause(0.0)
 
 
 def can_fade(session: SessionState, target: BaseDelivery | DeliveryManager | None) -> bool:
@@ -465,12 +482,10 @@ async def seek(session: SessionState, position: float) -> dict:
     position = max(0.0, min(position, item.duration or position))
     if st.clock.is_paused:
         # Paused stays paused: the new run starts with the next /resume.
-        mix = new_mix(session, item, position)
-        old, st.mix = st.mix, mix
+        old = st.mix
+        _load_paused(session, item, position)
         if old is not None:
             old.stop()
-        st.clock.start(0.0)
-        st.clock.pause(0.0)
         await session.event_bus.broadcast(build_status_dict(session))
         return {"position": position}
     error = await restart(session, item, position)
@@ -646,10 +661,7 @@ async def end_preview(session: SessionState, silence: bool) -> None:
     position = running.resume_position
     if track is not None and running.resume_mixed:
         item = mix_item(session, track, st.queue_index, running.resume_gain)
-        st.mix = new_mix(session, item, position)
-        # A mix's clock counts stream time, frozen at the run's start.
-        st.clock.start(0.0)
-        st.clock.pause(0.0)
+        _load_paused(session, item, position)
         asyncio.create_task(follow(session, st.mix))
     else:
         st.mix = None

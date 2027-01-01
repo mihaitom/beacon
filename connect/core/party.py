@@ -484,6 +484,7 @@ class PartyState:
             "duration": float(raw.get("duration") or 0),
             "casting": bool(raw.get("casting")),
             "radio": raw.get("radio") if isinstance(raw.get("radio"), dict) else None,
+            "waiting": None,
             "settled": raw.get("queue_locked_index", -1),
             "goes_on": raw.get("repeat") == "all" or bool(raw.get("autoplay")),
         }
@@ -519,6 +520,9 @@ class PartyState:
             "duration": float(track.duration or 0),
             "casting": True,
             "radio": None,
+            # A song mixed in by hand that is not heard yet: what comes next,
+            # wherever the one heard is in the queue.
+            "waiting": st.queue_index if st.mix is not None and st.mix.picked is not None else None,
             "settled": settled_index(session),
             "goes_on": st.repeat_mode == "all" or (st.autoplay_enabled and st.repeat_mode == "off"),
         }
@@ -741,13 +745,15 @@ class PartyState:
         requests = self._requests(session, raw)
         if session is not None:
             self._cast_seen = {**playback, "requests": requests, "at": time.time()}
+        start = index + 1 if isinstance(index, int) and index >= 0 else 0
+        if playback["waiting"] is not None:
+            start = playback["waiting"]
         self._pending = {}
         for position, request in requests.items():
-            if int(position) > (index if isinstance(index, int) else -1):
+            if int(position) >= start:
                 guest_id = request.get("guest_id")
                 self._pending[guest_id] = self._pending.get(guest_id, 0) + 1
         upcoming = []
-        start = index + 1 if isinstance(index, int) and index >= 0 else 0
         for position in range(start, min(start + UPCOMING_LIMIT, len(queue))):
             entry = self.guest_song(queue[position])
             if entry is None:
@@ -848,7 +854,11 @@ class PartyState:
 
     def can_skip(self) -> bool:
         # A station has no "next" a vote could move on to, nor has the last
-        # song. Paused, a skip would start the music again.
+        # song, nor the host's preview. Paused, a skip would start the music
+        # again.
+        session = self.host_cast()
+        if session is not None and session.state.preview is not None:
+            return False
         return (
             self.skip_needed() > 0
             and self.current_song_id is not None
