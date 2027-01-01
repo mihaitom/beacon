@@ -5,6 +5,7 @@ import asyncio
 import io
 import json
 import os
+import ssl
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -105,7 +106,7 @@ def test_radio_favicon_404s_when_neither_url_nor_hint_is_given(client):
 
 
 def test_radio_favicon_404s_when_url_is_missing_and_the_hint_is_broken(client):
-    with patch.object(radio_mod._client, "get", AsyncMock(side_effect=httpx.ConnectError("x"))):
+    with patch.object(radio_mod, "_download", AsyncMock(side_effect=httpx.ConnectError("x"))):
         r = client.get("/radio-favicon", params={"hint": "https://cdn.example/dead.png"})
     assert r.status_code == 404
 
@@ -122,7 +123,7 @@ def test_radio_favicon_uses_the_hint_with_no_homepage_at_all(client):
     mock_stream = MagicMock(side_effect=AssertionError("should not scrape a homepage"))
     with (
         patch.object(radio_mod._client, "stream", mock_stream),
-        patch.object(radio_mod._client, "get", AsyncMock(return_value=hint_response)),
+        patch.object(radio_mod, "_download", AsyncMock(return_value=hint_response)),
     ):
         r = client.get("/radio-favicon", params={"hint": "https://cdn.example/icon.png"})
     assert r.status_code == 200
@@ -135,7 +136,7 @@ def test_radio_favicon_uses_the_hint_without_scraping_the_homepage(client):
     mock_stream = MagicMock(side_effect=AssertionError("should not scrape the homepage"))
     with (
         patch.object(radio_mod._client, "stream", mock_stream),
-        patch.object(radio_mod._client, "get", AsyncMock(return_value=hint_response)),
+        patch.object(radio_mod, "_download", AsyncMock(return_value=hint_response)),
     ):
         r = client.get(
             "/radio-favicon",
@@ -151,7 +152,7 @@ def test_radio_favicon_falls_back_to_the_homepage_when_the_hint_is_broken(client
     mock_get = AsyncMock(side_effect=[httpx.ConnectError("dead hint"), good_response])
     with (
         patch.object(radio_mod._client, "stream", side_effect=httpx.ConnectError("x")),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get(
             "/radio-favicon",
@@ -165,7 +166,7 @@ def test_radio_favicon_ignores_a_non_http_hint(client):
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", side_effect=httpx.ConnectError("x")),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get(
             "/radio-favicon",
@@ -225,7 +226,7 @@ def test_discover_candidates_stops_reading_past_the_html_byte_cap(client):
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", stream),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
 
@@ -273,7 +274,7 @@ def test_discover_candidates_reads_to_the_end_of_head_and_stops_there(client):
     mock_get = AsyncMock(return_value=_fake_get_response(content_type="image/png"))
     with (
         patch.object(radio_mod._client, "stream", stream),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com/", "min_size": "48"})
 
@@ -297,7 +298,7 @@ def test_discover_candidates_resolves_hrefs_against_the_redirected_url(client):
 
     with (
         patch.object(radio_mod._client, "stream", stream),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com/", "min_size": "48"})
 
@@ -322,7 +323,7 @@ def test_radio_favicon_skips_an_unreachable_candidate_and_tries_the_next(client)
 
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
 
@@ -334,7 +335,7 @@ def test_radio_favicon_skips_an_unreachable_candidate_and_tries_the_next(client)
 def test_radio_favicon_falls_back_to_favicon_ico_when_homepage_unreachable(client):
     with (
         patch.object(radio_mod._client, "stream", side_effect=httpx.ConnectError("x")),
-        patch.object(radio_mod._client, "get", AsyncMock(return_value=_fake_get_response())),
+        patch.object(radio_mod, "_download", AsyncMock(return_value=_fake_get_response())),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -345,7 +346,7 @@ def test_radio_favicon_falls_back_to_favicon_ico_when_no_link_tags(client):
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -358,7 +359,7 @@ def test_radio_favicon_skips_html_parsing_for_non_html_content_type(client):
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(b"", content_type="image/png")),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -373,7 +374,7 @@ def test_radio_favicon_prefers_declared_icon_over_favicon_ico(client):
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -385,7 +386,7 @@ def test_radio_favicon_resolves_relative_href_against_homepage_url(client):
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         client.get("/radio-favicon", params={"url": "https://example.com/station/"})
     mock_get.assert_awaited_once_with("https://example.com/station/icons/favicon.png")
@@ -402,7 +403,7 @@ def test_radio_favicon_picks_smallest_candidate_meeting_min_size(client):
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 128})
     # 180x180 is the smallest of the three that still meets min_size=128 —
@@ -420,7 +421,7 @@ def test_radio_favicon_falls_back_to_largest_when_nothing_meets_min_size(client)
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 512})
     # 16px is skipped outright (it declares less than the 32px already in
@@ -458,7 +459,7 @@ def test_radio_favicon_scrapes_the_homepage_when_the_hint_is_too_small(client):
     mock_get = AsyncMock(side_effect=lambda url: responses[url])
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get(
             "/radio-favicon",
@@ -491,7 +492,7 @@ def test_radio_favicon_keeps_the_hint_when_the_homepage_has_nothing_larger(clien
     mock_get = AsyncMock(side_effect=lambda url: responses[url])
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get(
             "/radio-favicon",
@@ -528,7 +529,7 @@ def test_radio_favicon_measures_past_an_overstated_declaration(client):
     mock_get = AsyncMock(side_effect=lambda url: responses[url])
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 96})
     assert r.status_code == 200
@@ -554,7 +555,7 @@ def test_radio_favicon_still_tries_favicon_ico_after_a_smaller_declared_icon(cli
     mock_get = AsyncMock(side_effect=lambda url: responses[url])
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 96})
     assert r.status_code == 200
@@ -576,7 +577,7 @@ def test_radio_favicon_stops_fetching_once_nothing_declared_can_beat_what_it_has
     )
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 512})
     assert r.status_code == 200
@@ -603,7 +604,7 @@ def test_radio_favicon_gives_up_after_the_fetch_budget(client):
     )
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 512})
     assert r.status_code == 200
@@ -618,7 +619,7 @@ def test_radio_favicon_treats_svg_as_meeting_any_size(client):
     mock_stream = MagicMock(side_effect=AssertionError("should not scrape the homepage"))
     with (
         patch.object(radio_mod._client, "stream", mock_stream),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get(
             "/radio-favicon",
@@ -663,7 +664,7 @@ def test_radio_favicon_does_not_let_a_mask_icon_svg_win_on_scalability_alone(cli
     mock_get = AsyncMock(side_effect=lambda url: responses[url])
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 512})
     assert r.status_code == 200
@@ -681,7 +682,7 @@ def test_radio_favicon_default_min_size_still_costs_one_fetch(client):
     mock_stream = MagicMock(side_effect=AssertionError("should not scrape the homepage"))
     with (
         patch.object(radio_mod._client, "stream", mock_stream),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get(
             "/radio-favicon",
@@ -729,7 +730,7 @@ def test_manifest_icons_are_found_when_the_page_declares_only_small_ones(client)
 
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(_manifest_page())),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com/", "min_size": "512"})
 
@@ -757,7 +758,7 @@ def test_manifest_icon_srcs_resolve_against_the_manifest_not_the_page(client):
 
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com/", "min_size": "512"})
 
@@ -786,7 +787,7 @@ def test_manifest_maskable_only_icons_are_left_alone(client):
 
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(_manifest_page())),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com/", "min_size": "512"})
 
@@ -812,7 +813,7 @@ def test_a_broken_manifest_leaves_the_lookup_where_it_was(client):
 
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(_manifest_page())),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com/", "min_size": "512"})
 
@@ -833,7 +834,7 @@ def test_an_oversized_manifest_is_not_read_at_all(client):
 
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(_manifest_page())),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         client.get("/radio-favicon", params={"url": "https://example.com/", "min_size": "512"})
 
@@ -848,7 +849,7 @@ def test_a_page_without_a_manifest_costs_no_extra_request(client):
 
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         client.get("/radio-favicon", params={"url": "https://example.com/", "min_size": "512"})
 
@@ -918,7 +919,7 @@ def test_an_undeclared_svg_still_wins_over_a_manifests_512px_raster(client):
 
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com/", "min_size": "512"})
 
@@ -959,7 +960,7 @@ def test_radio_favicon_skips_an_href_that_cannot_be_resolved(client):
     good = _fake_get_response(content=_sized_png(128), content_type="image/png")
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", AsyncMock(return_value=good)),
+        patch.object(radio_mod, "_download", AsyncMock(return_value=good)),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 96})
     assert r.status_code == 200
@@ -981,7 +982,7 @@ def test_radio_favicon_skips_a_candidate_httpx_refuses_to_request(client):
 
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", AsyncMock(side_effect=_get)),
+        patch.object(radio_mod, "_download", AsyncMock(side_effect=_get)),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 96})
     assert r.status_code == 200
@@ -1005,7 +1006,7 @@ def test_radio_favicon_falls_through_to_next_candidate_on_404(client):
     mock_get = AsyncMock(side_effect=responses)
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -1019,7 +1020,7 @@ def test_radio_favicon_returns_404_when_every_candidate_fails(client):
     mock_get = AsyncMock(return_value=_fake_get_response(status_code=404))
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 404
@@ -1032,7 +1033,7 @@ def test_radio_favicon_returns_404_for_non_image_content_type(client):
     fake = _fake_get_response(content_type="text/html")
     with (
         patch.object(radio_mod._client, "stream", side_effect=httpx.ConnectError("x")),
-        patch.object(radio_mod._client, "get", AsyncMock(return_value=fake)),
+        patch.object(radio_mod, "_download", AsyncMock(return_value=fake)),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 404
@@ -1042,7 +1043,7 @@ def test_radio_favicon_returns_404_for_oversized_response(client):
     fake = _fake_get_response(content=b"x" * (radio_mod._MAX_BYTES + 1))
     with (
         patch.object(radio_mod._client, "stream", side_effect=httpx.ConnectError("x")),
-        patch.object(radio_mod._client, "get", AsyncMock(return_value=fake)),
+        patch.object(radio_mod, "_download", AsyncMock(return_value=fake)),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 404
@@ -1065,7 +1066,7 @@ def test_radio_favicon_decodes_percent_encoded_data_uri_svg(client):
     mock_get = AsyncMock()  # must never be called — nothing to fetch
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -1087,7 +1088,7 @@ def test_radio_favicon_decodes_base64_data_uri_png(client):
     mock_get = AsyncMock()
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -1102,7 +1103,7 @@ def test_radio_favicon_falls_through_to_favicon_ico_on_malformed_data_uri(client
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -1117,7 +1118,7 @@ def test_radio_favicon_skips_a_decoded_data_uri_with_a_non_image_content_type(cl
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -1142,7 +1143,7 @@ def test_radio_favicon_returns_image_bytes_and_cache_header_on_success(client):
     fake = _fake_get_response(content=b"\x00\x01icon", content_type="image/x-icon")
     with (
         patch.object(radio_mod._client, "stream", side_effect=httpx.ConnectError("x")),
-        patch.object(radio_mod._client, "get", AsyncMock(return_value=fake)),
+        patch.object(radio_mod, "_download", AsyncMock(return_value=fake)),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -1161,7 +1162,7 @@ def test_radio_favicon_reuses_cached_candidates_across_different_min_size(client
     mock_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", stream_spy),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 16})
         client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 512})
@@ -1196,7 +1197,7 @@ def _resolve_once(client, content=b"real-icon-bytes"):
     mock_get = AsyncMock(return_value=_fake_get_response(content=content, content_type="image/png"))
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(_ICON_HTML)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         return client.get(
             "/radio-favicon", params={"url": "https://example.com/", "min_size": "48"}
@@ -1220,7 +1221,7 @@ def test_resolved_icon_is_restored_after_a_restart_without_refetching(client):
     )
     with (
         patch.object(radio_mod._client, "stream", cold_stream),
-        patch.object(radio_mod._client, "get", cold_get),
+        patch.object(radio_mod, "_download", cold_get),
     ):
         second = client.get(
             "/radio-favicon", params={"url": "https://example.com/", "min_size": "48"}
@@ -1243,7 +1244,7 @@ def test_a_stored_svg_is_re_judged_for_transparency_on_restart(client):
     mock_get = AsyncMock(return_value=_fake_get_response(content=svg, content_type="image/svg+xml"))
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         assert (
             client.get("/radio-favicon", params={"url": "https://example.com/"}).status_code == 200
@@ -1260,7 +1261,7 @@ def test_a_stored_svg_is_re_judged_for_transparency_on_restart(client):
 
     with (
         patch.object(radio_mod._client, "stream", MagicMock(side_effect=AssertionError)),
-        patch.object(radio_mod._client, "get", AsyncMock(side_effect=AssertionError)),
+        patch.object(radio_mod, "_download", AsyncMock(side_effect=AssertionError)),
     ):
         again = client.get("/radio-favicon", params={"url": "https://example.com/"})
 
@@ -1274,7 +1275,7 @@ def test_a_station_with_no_icon_is_remembered_across_a_restart(client):
     that out, every launch, for as long as it stays in the list."""
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(b"<html><head></head></html>")),
-        patch.object(radio_mod._client, "get", AsyncMock(return_value=_fake_get_response(404))),
+        patch.object(radio_mod, "_download", AsyncMock(return_value=_fake_get_response(404))),
     ):
         assert (
             client.get("/radio-favicon", params={"url": "https://example.com/"}).status_code == 404
@@ -1285,7 +1286,7 @@ def test_a_station_with_no_icon_is_remembered_across_a_restart(client):
     cold_get = AsyncMock(return_value=_fake_get_response())
     with (
         patch.object(radio_mod._client, "stream", MagicMock(side_effect=AssertionError)),
-        patch.object(radio_mod._client, "get", cold_get),
+        patch.object(radio_mod, "_download", cold_get),
     ):
         again = client.get("/radio-favicon", params={"url": "https://example.com/"})
 
@@ -1327,7 +1328,7 @@ def test_an_unreadable_disk_entry_costs_only_its_own_station(client):
     )
     with (
         patch.object(radio_mod._client, "stream", MagicMock(side_effect=AssertionError)),
-        patch.object(radio_mod._client, "get", cold_get),
+        patch.object(radio_mod, "_download", cold_get),
     ):
         second = client.get(
             "/radio-favicon", params={"url": "https://example.com/", "min_size": "48"}
@@ -1411,7 +1412,7 @@ def test_transparency_header_is_true_for_a_resolved_svg(client):
 
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", mock_get),
+        patch.object(radio_mod, "_download", mock_get),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com/"})
 
@@ -1427,7 +1428,7 @@ def test_radio_favicon_reports_transparency_header_true(client):
     fake = _fake_get_response(content=png, content_type="image/png")
     with (
         patch.object(radio_mod._client, "stream", side_effect=httpx.ConnectError("x")),
-        patch.object(radio_mod._client, "get", AsyncMock(return_value=fake)),
+        patch.object(radio_mod, "_download", AsyncMock(return_value=fake)),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -1439,7 +1440,7 @@ def test_radio_favicon_reports_transparency_header_false(client):
     fake = _fake_get_response(content=png, content_type="image/png")
     with (
         patch.object(radio_mod._client, "stream", side_effect=httpx.ConnectError("x")),
-        patch.object(radio_mod._client, "get", AsyncMock(return_value=fake)),
+        patch.object(radio_mod, "_download", AsyncMock(return_value=fake)),
     ):
         r = client.get("/radio-favicon", params={"url": "https://example.com"})
     assert r.status_code == 200
@@ -2254,7 +2255,7 @@ def test_radio_favicon_varies_on_origin_even_without_one(client):
     serve to the app's own fetch(), failing it as a CORS error with no
     request ever going out — for as long as the entry lives."""
     icon = _fake_get_response(content=_sized_png(64), content_type="image/png")
-    with patch.object(radio_mod._client, "get", AsyncMock(return_value=icon)):
+    with patch.object(radio_mod, "_download", AsyncMock(return_value=icon)):
         r = client.get("/radio-favicon", params={"hint": "https://cdn.example/icon.png"})
 
     assert r.status_code == 200
@@ -2271,7 +2272,8 @@ def test_radio_favicon_varies_on_origin_even_without_one(client):
 
 
 def test_radio_favicon_404_is_cacheable_and_varies_on_origin(client):
-    with patch.object(radio_mod._client, "get", AsyncMock(side_effect=httpx.ConnectError("x"))):
+    gone = AsyncMock(return_value=_fake_get_response(status_code=404))
+    with patch.object(radio_mod, "_download", gone):
         r = client.get("/radio-favicon", params={"hint": "https://cdn.example/dead.png"})
     assert r.status_code == 404
     assert r.headers["cache-control"] == radio_mod._NEGATIVE_CACHE_CONTROL
@@ -2297,7 +2299,7 @@ def test_radio_favicon_misses_expire_sooner_than_hits():
 def test_radio_favicon_resolves_a_station_once_across_requests(client):
     icon = _fake_get_response(content=_sized_png(64), content_type="image/png")
     mock_get = AsyncMock(return_value=icon)
-    with patch.object(radio_mod._client, "get", mock_get):
+    with patch.object(radio_mod, "_download", mock_get):
         first = client.get("/radio-favicon", params={"hint": "https://cdn.example/icon.png"})
         second = client.get("/radio-favicon", params={"hint": "https://cdn.example/icon.png"})
     assert first.content == second.content
@@ -2308,11 +2310,98 @@ def test_radio_favicon_resolves_a_station_once_across_requests(client):
 
 def test_radio_favicon_caches_a_miss_so_it_is_not_re_resolved(client):
     mock_get = AsyncMock(side_effect=httpx.ConnectError("x"))
-    with patch.object(radio_mod._client, "get", mock_get):
+    with patch.object(radio_mod, "_download", mock_get):
         first = client.get("/radio-favicon", params={"hint": "https://cdn.example/dead.png"})
         second = client.get("/radio-favicon", params={"hint": "https://cdn.example/dead.png"})
     assert first.status_code == second.status_code == 404
     assert mock_get.call_count == 1
+
+
+def _look_up(client, homepage, icon):
+    """One request with the station's homepage and icon answering as given."""
+    with (
+        patch.object(radio_mod._client, "stream", side_effect=homepage),
+        patch.object(radio_mod, "_download", AsyncMock(side_effect=icon)),
+    ):
+        return client.get("/radio-favicon", params={"url": "https://example.com/"})
+
+
+def _seconds_kept() -> float:
+    [(expires, value)] = radio_mod._result_cache.values()
+    assert value is None
+    return expires - time.monotonic()
+
+
+def test_radio_favicon_offline_is_not_remembered_as_having_no_icon(client):
+    offline = httpx.ConnectError("Temporary failure in name resolution")
+    r = _look_up(client, offline, offline)
+    assert r.status_code == 404
+    assert r.headers["cache-control"] == radio_mod._UNREACHABLE_CACHE_CONTROL
+    assert 0 < _seconds_kept() <= radio_mod._UNREACHABLE_TTL
+    assert not Path(radio_mod._DISK_DIR).exists()
+
+    # Both caches have run out: the homepage is read again as well.
+    later = time.monotonic() + radio_mod._UNREACHABLE_TTL + 1
+    icon = _fake_get_response(content=b"found", content_type="image/png")
+    with patch.object(radio_mod.time, "monotonic", return_value=later):
+        homepage = MagicMock(side_effect=_mock_stream(_ICON_HTML))
+        r = _look_up(client, homepage, [icon])
+    assert r.content == b"found"
+    homepage.assert_called_once()
+
+
+_refused_certificate = httpx.ConnectError("certificate verify failed")
+_refused_certificate.__cause__ = ssl.SSLCertVerificationError()
+
+
+@pytest.mark.parametrize(
+    "homepage, icon",
+    [
+        (httpx.ConnectError("x"), [_fake_get_response(status_code=404)]),
+        (httpx.ReadTimeout("x"), httpx.ConnectError("x")),
+        (_refused_certificate, _refused_certificate),
+    ],
+)
+def test_radio_favicon_keeps_a_miss_for_long_once_any_host_answered(client, homepage, icon):
+    r = _look_up(client, homepage, icon)
+    assert r.headers["cache-control"] == radio_mod._NEGATIVE_CACHE_CONTROL
+    assert _seconds_kept() > radio_mod._UNREACHABLE_TTL
+    assert len(os.listdir(radio_mod._DISK_DIR)) == 1
+
+
+def _serving(monkeypatch, body):
+    def answer(request):
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=body())
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    monkeypatch.setattr(radio_mod, "_client", client)
+
+
+async def test_an_endless_icon_is_not_read_past_the_limit(monkeypatch):
+    sent = 0
+
+    async def endless():
+        nonlocal sent
+        while sent < 10 * radio_mod._MAX_BYTES:
+            sent += 65536
+            yield b"x" * 65536
+
+    _serving(monkeypatch, endless)
+    icon = radio_mod._Candidate(url="http://station.example/icon.png", size=0)
+    assert await radio_mod._try_candidate(icon) is None
+    assert sent <= radio_mod._MAX_BYTES + 65536
+
+
+async def test_an_icon_that_trickles_in_is_given_up_on(monkeypatch):
+    async def stalled():
+        yield b"x"
+        await asyncio.Event().wait()
+
+    _serving(monkeypatch, stalled)
+    monkeypatch.setattr(radio_mod, "_DOWNLOAD_SECONDS", 0.01)
+    icon = radio_mod._Candidate(url="http://station.example/icon.png", size=0)
+    async with asyncio.timeout(5):
+        assert await radio_mod._try_candidate(icon) is None
 
 
 def test_radio_favicon_keeps_sizes_of_one_station_apart(client):
@@ -2323,7 +2412,7 @@ def test_radio_favicon_keeps_sizes_of_one_station_apart(client):
     large = _fake_get_response(content=_sized_png(512), content_type="image/png")
     with (
         patch.object(radio_mod._client, "stream", _mock_stream(html)),
-        patch.object(radio_mod._client, "get", AsyncMock(side_effect=[small, large])),
+        patch.object(radio_mod, "_download", AsyncMock(side_effect=[small, large])),
     ):
         first = client.get("/radio-favicon", params={"url": "https://example.com", "min_size": 16})
         second = client.get(
@@ -2384,7 +2473,7 @@ async def test_a_failed_lookup_is_not_cached_as_a_missing_icon():
 
 def test_favicon_batch_returns_the_icon_and_its_transparency(client):
     icon = _fake_get_response(content=_png_bytes("RGBA", 0.5), content_type="image/png")
-    with patch.object(radio_mod._client, "get", AsyncMock(return_value=icon)):
+    with patch.object(radio_mod, "_download", AsyncMock(return_value=icon)):
         r = client.post(
             "/radio-favicon/batch",
             json={"stations": [{"key": "s1", "hint": "https://cdn.example/icon.png"}]},
@@ -2405,7 +2494,7 @@ def test_favicon_batch_returns_null_for_a_station_with_nothing_to_go_on(client):
 
 
 def test_favicon_batch_returns_null_for_a_station_whose_icon_cannot_be_found(client):
-    with patch.object(radio_mod._client, "get", AsyncMock(side_effect=httpx.ConnectError("x"))):
+    with patch.object(radio_mod, "_download", AsyncMock(side_effect=httpx.ConnectError("x"))):
         r = client.post(
             "/radio-favicon/batch",
             json={"stations": [{"key": "s1", "hint": "https://cdn.example/dead.png"}]},
@@ -2417,7 +2506,7 @@ def test_favicon_batch_ignores_a_non_http_homepage_but_still_uses_the_hint(clien
     """Same http(s)-only restriction as the single-icon route, but a bad
     homepage must not throw away a perfectly good hint alongside it."""
     icon = _fake_get_response(content=_sized_png(64), content_type="image/png")
-    with patch.object(radio_mod._client, "get", AsyncMock(return_value=icon)):
+    with patch.object(radio_mod, "_download", AsyncMock(return_value=icon)):
         r = client.post(
             "/radio-favicon/batch",
             json={
@@ -2432,7 +2521,7 @@ def test_favicon_batch_ignores_a_non_http_homepage_but_still_uses_the_hint(clien
 def test_favicon_batch_answers_a_repeated_key_once(client):
     icon = _fake_get_response(content=_sized_png(64), content_type="image/png")
     mock_get = AsyncMock(return_value=icon)
-    with patch.object(radio_mod._client, "get", mock_get):
+    with patch.object(radio_mod, "_download", mock_get):
         r = client.post(
             "/radio-favicon/batch",
             json={
@@ -2639,7 +2728,7 @@ def test_pruning_skips_what_is_not_a_session_directory_or_cannot_be_removed(monk
     ],
 )
 async def test_odd_manifest_entries_are_skipped_one_by_one(manifest):
-    with patch.object(radio_mod._client, "get", AsyncMock(return_value=_json_response(manifest))):
+    with patch.object(radio_mod, "_download", AsyncMock(return_value=_json_response(manifest))):
         found = await radio_mod._manifest_candidates("https://example.com/site.webmanifest")
     urls = [c.url for c in found]
     assert urls == ([] if manifest["icons"] == "not a list" else ["https://example.com/ok.png"])

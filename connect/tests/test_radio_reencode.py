@@ -650,6 +650,28 @@ class TestTransportProblemTriggersTheRetry:
             self._report_problem(client)
         assert play.await_count == 2
 
+    @pytest.mark.parametrize("relayed", [True, False])
+    def test_a_paused_station_does_not_start_by_itself(self, client, claimed, relayed):
+        claimed.state.radio_info = {**claimed.state.radio_info, "relayed": relayed}
+        claimed.state.clock.start(0.0)
+        claimed.state.clock.pause(5.0)
+        with patch.object(SonosDelivery, "play", new=AsyncMock()) as play:
+            self._report_problem(client)
+        play.assert_not_awaited()
+
+    async def test_a_report_waiting_out_a_station_switch_leaves_the_new_one_alone(self, claimed):
+        with patch.object(SonosDelivery, "play", new=AsyncMock()) as play:
+            async with claimed.play_lock:
+                report = asyncio.create_task(
+                    upnp._handle_transport_problem("Arbeitszimmer", "ERROR_ACCESS_DENIED")
+                )
+                async with asyncio.timeout(5):
+                    while not claimed.play_lock._waiters and not play.await_count:
+                        await asyncio.sleep(0)
+                claimed.state.radio_info = {"title": "Other", "url": "http://other/"}
+            await report
+        play.assert_not_awaited()
+
     def test_leaves_a_queued_track_to_the_stream_connection_watcher(self, client, claimed):
         """A track's own GET /stream closing is what routes/stream.py
         already watches; a second recovery path would fight it."""

@@ -9,6 +9,7 @@ with plain async methods, so this stays about as small as chromecast.py.
 
 import asyncio
 import logging
+import time
 import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
 
@@ -32,6 +33,11 @@ logger = logging.getLogger("delivery")
 # than from a fresh /discover call.
 _location_cache: dict[str, str] = {}
 _device_cache: dict = {}
+# name -> when a scan last did not find it. Position and volume are asked for
+# every few seconds, and a renderer that is switched off must not have the
+# network searched each time.
+_scan_missed_at: dict[str, float] = {}
+_POLL_SCAN_PAUSE = 60.0
 # name -> the audio types the renderer lists in its own GetProtocolInfo
 # (see codecs_from_sink()). Kept apart from _device_cache, which is evicted
 # on every failed command: what a renderer can decode does not change with
@@ -299,31 +305,45 @@ class DlnaDelivery(BaseDelivery):
             # play() meets the same failure and reports it properly.
             logger.debug(f"[DLNA:{self.target}] not reachable to ask what it plays: {e}")
 
-    async def _get_device(self):
+    async def _get_device(self, polling: bool = False):
         cached = _device_cache.get(self.target.lower())
         if cached is not None:
             self._apply_sink_types()
             return cached
 
+        device = None
         location = _location_cache.get(self.target.lower())
-        if not location:
+        if location:
+            try:
+                device = await _create_dmr_device(location)
+                await device.async_update()
+            except Exception as e:
+                # A renderer that got a new address is found by a scan only.
+                logger.info(f"[DLNA:{self.target}] not at {location} any more, scanning: {e}")
+                _location_cache.pop(self.target.lower(), None)
+                device = location = None
+        if device is None:
             # No cached location (e.g. delivery built directly from a
             # (type, name) pair — see core/state.py's resolve_target()) — do
             # a fresh scan to resolve one. Imported locally: discover_dlna
             # lives in manager.py, which itself imports from this module.
             from .manager import discover_dlna
 
+            missed_at = _scan_missed_at.get(self.target.lower())
+            if polling and missed_at and time.monotonic() - missed_at < _POLL_SCAN_PAUSE:
+                raise DeviceNotFoundError(f"DLNA device '{self.target}' not found")
             for d in await discover_dlna():
                 if d["name"].lower() == self.target.lower():
                     location = d["location"]
                     break
-        if not location:
-            raise DeviceNotFoundError(f"DLNA device '{self.target}' not found")
-
-        device = await _create_dmr_device(location)
-        await device.async_update()
+            if not location:
+                _scan_missed_at[self.target.lower()] = time.monotonic()
+                raise DeviceNotFoundError(f"DLNA device '{self.target}' not found")
+            device = await _create_dmr_device(location)
+            await device.async_update()
         self._learn_sink_types(device)
         _device_cache[self.target.lower()] = device
+        _scan_missed_at.pop(self.target.lower(), None)
         return device
 
     def _learn_sink_types(self, device) -> None:
@@ -348,9 +368,9 @@ class DlnaDelivery(BaseDelivery):
             _sink_types.get(self.target.lower(), frozenset()), type(self).PLAYABLE_CODECS
         )
 
-    async def _get_device_or_evict(self):
+    async def _get_device_or_evict(self, polling: bool = False):
         try:
-            return await self._get_device()
+            return await self._get_device(polling)
         except Exception:
             _device_cache.pop(self.target.lower(), None)
             raise
@@ -488,7 +508,7 @@ class DlnaDelivery(BaseDelivery):
     async def _poll_device(self):
         """A device refreshed for a reading, under the short timeout. Raises
         TimeoutError past it — every caller already treats that as no answer."""
-        device = await self._get_device_or_evict()
+        device = await self._get_device_or_evict(polling=True)
         await asyncio.wait_for(device.async_update(do_ping=False), _POLL_TIMEOUT)
         self._note_transport(device)
         return device
@@ -517,7 +537,7 @@ class DlnaDelivery(BaseDelivery):
         return float(position) if position is not None else None
 
     async def has_stopped(self) -> bool:
-        device = await self._get_device_or_evict()
+        device = await self._get_device_or_evict(polling=True)
         state = await asyncio.wait_for(self._transport_state(device), _POLL_TIMEOUT)
         return state in _NOTHING_TO_STOP
 

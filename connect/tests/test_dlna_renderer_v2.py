@@ -16,6 +16,7 @@ import delivery.dlna as _dlna_mod
 from core.state import playable_codecs
 from core.streamer import resolve_mix_format
 from delivery.dlna import DlnaDelivery
+from delivery.errors import DeviceNotFoundError
 from delivery.manager import discover_dlna
 
 _HOST = "http://10.0.0.7:16500"
@@ -121,10 +122,12 @@ def renderer():
     fake = _FakeRenderer()
     _dlna_mod._device_cache.clear()
     _dlna_mod._location_cache.clear()
+    _dlna_mod._scan_missed_at.clear()
     with patch("async_upnp_client.aiohttp.AiohttpRequester", return_value=fake):
         yield fake
     _dlna_mod._device_cache.clear()
     _dlna_mod._location_cache.clear()
+    _dlna_mod._scan_missed_at.clear()
 
 
 def test_discovery_lists_a_version_2_renderer(renderer):
@@ -149,6 +152,37 @@ def test_play_reaches_the_avtransport_2_service(renderer):
     [call] = renderer.soap_calls
     assert call.url == f"{_HOST}/Control/AVTransport"
     assert "AVTransport:2#Play" in call.headers["SOAPAction"]
+
+
+def test_a_renderer_with_a_new_address_is_found_again(renderer):
+    _dlna_mod._location_cache[_NAME.lower()] = f"{_HOST}/moved.xml"
+    found = [{"name": _NAME, "location": _LOCATION}]
+
+    with patch("delivery.manager.discover_dlna", new=AsyncMock(return_value=found)) as scan:
+        asyncio.run(DlnaDelivery(_NAME).resume())
+
+    scan.assert_awaited_once()
+    assert len(renderer.soap_calls) == 1
+
+
+def test_polling_a_renderer_that_is_off_searches_the_network_once(renderer):
+    _dlna_mod._location_cache[_NAME.lower()] = f"{_HOST}/moved.xml"
+
+    async def ask(method, *args):
+        with pytest.raises(DeviceNotFoundError):
+            await getattr(DlnaDelivery(_NAME), method)(*args)
+
+    async def scenario(scan):
+        for _ in range(3):
+            await ask("get_volume")
+            await ask("has_stopped")
+        scan.assert_awaited_once()
+        # Somebody pressing a button is worth a search.
+        await ask("resume")
+        assert scan.await_count == 2
+
+    with patch("delivery.manager.discover_dlna", new=AsyncMock(return_value=[])) as scan:
+        asyncio.run(scenario(scan))
 
 
 def test_volume_events_subscribe_on_the_renderingcontrol_2_service(renderer):
@@ -219,12 +253,14 @@ def listing_renderer():
     fake = _ListingRenderer()
     _dlna_mod._device_cache.clear()
     _dlna_mod._location_cache.clear()
+    _dlna_mod._scan_missed_at.clear()
     _dlna_mod._sink_types.clear()
     _dlna_mod._location_cache[_NAME.lower()] = _LOCATION
     with patch("async_upnp_client.aiohttp.AiohttpRequester", return_value=fake):
         yield fake
     _dlna_mod._device_cache.clear()
     _dlna_mod._location_cache.clear()
+    _dlna_mod._scan_missed_at.clear()
     _dlna_mod._sink_types.clear()
 
 
@@ -249,6 +285,7 @@ def test_a_renderer_listing_adts_keeps_the_aac_mix():
     finally:
         _dlna_mod._device_cache.clear()
         _dlna_mod._location_cache.clear()
+        _dlna_mod._scan_missed_at.clear()
         _dlna_mod._sink_types.clear()
 
 

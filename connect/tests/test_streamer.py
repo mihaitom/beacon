@@ -169,6 +169,35 @@ def test_probe_source_returns_none_on_timeout():
     assert result is None
 
 
+@pytest.mark.parametrize("how", ["timeout", "cancelled"])
+async def test_an_abandoned_probe_leaves_no_ffmpeg_running(how, monkeypatch, tmp_path):
+    ffmpeg = tmp_path / "ffmpeg"
+    ffmpeg.write_text("#!/bin/sh\nexec sleep 60\n")
+    ffmpeg.chmod(0o755)
+    monkeypatch.setattr("core.streamer.FFMPEG_BIN", str(ffmpeg))
+    if how == "timeout":
+        monkeypatch.setattr("core.streamer._PROBE_TIMEOUT", 0.01)
+    started = asyncio.get_running_loop().create_future()
+    spawn = asyncio.create_subprocess_exec
+
+    async def spawned(*args, **kwargs):
+        proc = await spawn(*args, **kwargs)
+        started.set_result(proc)
+        return proc
+
+    monkeypatch.setattr("asyncio.create_subprocess_exec", spawned)
+    probe = asyncio.create_task(_probe_source("http://nav/stream"))
+    proc = await started
+    try:
+        if how == "cancelled":
+            probe.cancel()
+        await asyncio.wait([probe])
+        assert proc.returncode is not None
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+
+
 # ── probed duration ──────────────────────────────────────────────────────────
 # The music server only ever reports whole seconds (media/base.py's
 # Track.duration is an int), so the end of a track is scheduled off this

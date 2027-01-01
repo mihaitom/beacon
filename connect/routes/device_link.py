@@ -14,6 +14,7 @@ to the desktop app and change with it.
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -172,11 +173,16 @@ async def _require_key(
             detail="Too many attempts - try again later",
             headers={"Retry-After": str(int(_KEY_FAILURES_PER_IP[1]))},
         )
+    # One dead key an app keeps retrying is one failure, and not looked up
+    # again: counting every try shut out all other apps behind the address.
+    presented = hashlib.sha256((x_beacon_device_key or "").encode()).hexdigest()
+    dead_key = f"dead-key:{ip}:{presented}"
     owner = None
-    if x_beacon_device_key:
+    if x_beacon_device_key and not limiter.exceeded(dead_key, 1, _KEY_FAILURES_PER_IP[1]):
         owner = await asyncio.to_thread(device_keys.resolve, x_beacon_device_key)
     if owner is None:
-        limiter.hit(failures, *_KEY_FAILURES_PER_IP)
+        if limiter.hit(dead_key, 1, _KEY_FAILURES_PER_IP[1]):
+            limiter.hit(failures, *_KEY_FAILURES_PER_IP)
         limiter.prune(_KEY_FAILURES_PER_IP[1])
         raise HTTPException(status_code=401, detail=INVALID_KEY_DETAIL)
     # A key goes with the server its account is on. Not counted: it is no

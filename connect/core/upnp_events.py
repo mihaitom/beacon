@@ -37,9 +37,10 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from .device_reports import note_problem, note_state
+from .device_volume import clear_pushes_volume
 from .local_address import PORT, for_device, get_local_ip
 
 logger = logging.getLogger("connect.upnp")
@@ -122,6 +123,7 @@ class Subscription:
     label: str
     service: str
     event_url: str
+    callback_url: str
     sid: str
     renew_at: float = field(default=0.0)
 
@@ -165,6 +167,7 @@ async def subscribe(
         label=label,
         service=service,
         event_url=event_url,
+        callback_url=callback_url,
         sid=sid,
         renew_at=time.monotonic() + _SUBSCRIPTION_SECONDS - _RENEW_MARGIN_SECONDS,
     )
@@ -174,9 +177,9 @@ async def subscribe(
 
 
 async def renew(sub: Subscription) -> bool:
-    """Extend an existing lease. On failure the subscription is dropped so
-    the next ensure_subscribed() opens a fresh one — a device that rebooted
-    has forgotten the SID and would reject every future renewal."""
+    """Extend an existing lease. On failure one fresh subscription is tried:
+    a device that rebooted has forgotten the SID and would reject every
+    future renewal. Refused that too, it is asked for its volume again."""
     try:
         await asyncio.to_thread(
             _request,
@@ -185,7 +188,17 @@ async def renew(sub: Subscription) -> bool:
         )
     except (urllib.error.URLError, OSError, ValueError) as e:
         logger.debug(f"[upnp] Renewal failed for {sub.label} ({sub.service}): {e}")
-        _subscriptions.pop((sub.label, sub.service), None)
+        key = (sub.label, sub.service)
+        if _subscriptions.get(key) is not sub:
+            return False  # a dispatch has already subscribed anew
+        del _subscriptions[key]
+        if await subscribe(sub.label, sub.service, sub.event_url, sub.callback_url):
+            return True
+        # Unless a dispatch got through while this was being refused.
+        if sub.service == "renderingcontrol" and key not in _subscriptions:
+            path = urlsplit(sub.callback_url).path
+            device_type = path.removeprefix(f"{CALLBACK_PREFIX}/").split("/")[0]
+            clear_pushes_volume(device_type, sub.label)
         return False
     sub.renew_at = time.monotonic() + _SUBSCRIPTION_SECONDS - _RENEW_MARGIN_SECONDS
     return True

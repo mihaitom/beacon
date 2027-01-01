@@ -11,6 +11,7 @@ import asyncio
 import logging
 import random
 import time
+import weakref
 from collections import OrderedDict
 from collections.abc import Callable
 from types import SimpleNamespace
@@ -83,6 +84,9 @@ _SONG_RADIO_LENGTH = 100
 # does, and asked again after this long so a revoked admin role ends.
 _ADMIN_TTL_SECONDS = 300
 _admin_checked: dict[str, tuple[float, bool]] = {}
+# The media login a key gave a session. A browser signing in there replaces it,
+# and brings the role /config found.
+_set_up_by_key: weakref.WeakKeyDictionary[SessionState, object] = weakref.WeakKeyDictionary()
 
 
 def _remember(server: str, song: dict) -> None:
@@ -404,11 +408,15 @@ def forget_key(key_id: str) -> None:
 
 
 async def _is_admin(owner: KeyOwner, library) -> bool:
+    return await _admin_role(owner, library) is True
+
+
+async def _admin_role(owner: KeyOwner, library) -> bool | None:
     """Whether the media server calls the key's account an admin, which is
-    what lets it cast where the cast permissions allow only admins. Without
-    a login to ask with, or when the server does not answer: not an admin."""
+    what lets it cast where the cast permissions allow only admins. None
+    without a login to ask with, or when the server does not answer."""
     if library is None:
-        return False
+        return None
     checked = _admin_checked.get(owner.key_id)
     if checked is not None and time.monotonic() - checked[0] < _ADMIN_TTL_SECONDS:
         return checked[1]
@@ -416,7 +424,7 @@ async def _is_admin(owner: KeyOwner, library) -> bool:
         account = await resolve_account(media_login.at_login_address(library), owner.account[2])
     except Exception as e:
         logger.warning(f"[player] Could not ask the media server about the key's account: {e}")
-        return False
+        return None
     is_admin = account.is_admin
     if is_admin and auth.HOSTED and isinstance(library, PlexClient):
         # Not what the server at the login's address says, see routes/devices.py.
@@ -451,11 +459,24 @@ async def _key_session(owner: KeyOwner, library) -> SessionState:
         session.account_server_url = server_url
         session.account_username = username
         session.settings_identity = owner.settings_identity
-        session.account_is_admin = await _is_admin(owner, library)
+        session.account_is_admin = False
         session.display_name = username
         session.authenticated = True
+        _set_up_by_key[session] = library
+    await _refresh_role(session, owner, library)
     session.touch()
     return session
+
+
+async def _refresh_role(session: SessionState, owner: KeyOwner, library) -> None:
+    """Asked with every command, as nobody signs in again on such a session.
+    Without an answer the last one stands."""
+    if session.media is None or _set_up_by_key.get(session) is not session.media:
+        return
+    media = session.media
+    role = await _admin_role(owner, library)
+    if role is not None and session.media is media:
+        session.account_is_admin = role
 
 
 def _seq(session: SessionState) -> int:
@@ -509,6 +530,8 @@ def _queued(session: SessionState, song_id: str, next_up: bool) -> dict:
 async def _start(owner: KeyOwner, cmd, library) -> None:
     """Library commands, and `devices`: what can start a cast from here."""
     cast = now_playing.audible_cast(owner.account)
+    if cast is not None:
+        await _refresh_role(cast, owner, library)
     kind = cmd.type
     if kind == "devices":
         if cast is None:

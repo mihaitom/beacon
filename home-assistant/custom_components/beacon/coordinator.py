@@ -5,9 +5,10 @@ import logging
 import time
 from collections.abc import Callable
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 
-from .api import BeaconError
+from .api import BeaconAuthError, BeaconError
 from .api_v1 import BeaconV1Client
 
 _LOGGER = logging.getLogger(__name__)
@@ -23,8 +24,11 @@ ALBUMS_LIMIT = 100_000
 
 
 class BeaconCoordinator:
-    def __init__(self, hass: HomeAssistant, client: BeaconV1Client) -> None:
+    def __init__(
+        self, hass: HomeAssistant, client: BeaconV1Client, entry: ConfigEntry | None = None
+    ) -> None:
         self.hass = hass
+        self.entry = entry
         self.client = client
         self.snapshot: dict = {}
         self.devices: list[dict] = []
@@ -42,14 +46,19 @@ class BeaconCoordinator:
         return self
 
     def start(self) -> None:
-        self._tasks.append(
-            self.hass.async_create_background_task(
-                self.client.listen(self._on_state, self._on_available), "beacon_events"
-            )
-        )
+        self._tasks.append(self.hass.async_create_background_task(self._listen(), "beacon_events"))
         self._tasks.append(
             self.hass.async_create_background_task(self._poll_devices(), "beacon_devices")
         )
+
+    async def _listen(self) -> None:
+        try:
+            await self.client.listen(self._on_state, self._on_available)
+        except BeaconAuthError:
+            # Entering a new key reloads the entry, which listens again.
+            _LOGGER.warning("Beacon no longer accepts the key; a new one is needed")
+            if self.entry:
+                self.entry.async_start_reauth(self.hass)
 
     def stop(self) -> None:
         for task in self._tasks:

@@ -269,14 +269,20 @@ def test_a_key_alone_is_enough(public):
 
 def test_repeated_wrong_keys_are_slowed_down(public):
     limit = device_link._KEY_FAILURES_PER_IP[0]
-    for _ in range(limit):
-        assert public.get("/device-link/info", headers=auth("x.y")).status_code == 401
+    for i in range(limit):
+        assert public.get("/device-link/info", headers=auth(f"x.{i}")).status_code == 401
     refused = public.get("/device-link/info", headers=auth("x.y"))
     assert refused.status_code == 429
     assert int(refused.headers["retry-after"]) > 0
     # A correct key is refused too while locked: checking it would be the
     # lookup the limit is there to prevent.
     assert public.get("/device-link/info", headers=auth(key_for())).status_code == 429
+
+
+def test_one_dead_key_retried_forever_shuts_out_no_other(public):
+    for _ in range(device_link._KEY_FAILURES_PER_IP[0] + 1):
+        assert public.get("/device-link/info", headers=auth("revoked.key")).status_code == 401
+    assert public.get("/device-link/info", headers=auth(key_for())).status_code == 200
 
 
 def test_a_key_of_a_server_no_longer_allowed_shuts_out_no_other(public, monkeypatch):
@@ -3967,6 +3973,26 @@ def test_a_cast_started_from_a_key_carries_the_admin_role(
         devices=[{"type": "sonos", "name": "Den"}],
     )
     assert handlers.play.await_args.args[1].account_is_admin is admin
+
+
+def test_a_keys_session_follows_the_admin_role(public, as_server, handlers, media_server):
+    key = library_key()
+    key_id = key.partition(".")[0]
+
+    def role_after(answer):
+        media_server.answers["getUser.view"] = answer
+        if key_id in player_server._admin_checked:
+            _, admin = player_server._admin_checked[key_id]
+            expired = time.monotonic() - player_server._ADMIN_TTL_SECONDS
+            player_server._admin_checked[key_id] = (expired, admin)
+        den = [{"type": "sonos", "name": "Den"}]
+        send(public, key, type="play_song", song_id="s1", devices=den)
+        return handlers.play.await_args.args[1].account_is_admin
+
+    assert role_after(OSError("away")) is False
+    assert role_after(admin_answer(True)) is True
+    assert role_after(OSError("away")) is True
+    assert role_after(admin_answer(False)) is False
 
 
 def test_the_admin_role_is_asked_again_after_a_while(public, as_server, media_server):

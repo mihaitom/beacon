@@ -51,9 +51,11 @@ import io
 import json
 import logging
 import os
+import ssl
 import time
 import weakref
 from collections import OrderedDict
+from contextvars import ContextVar
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import unquote_to_bytes, urljoin, urlparse
@@ -88,6 +90,79 @@ _client = httpx.AsyncClient(follow_redirects=True, timeout=5.0)
 # serving its full homepage HTML instead of an actual image) this reads
 # into memory.
 _MAX_BYTES = 512 * 1024
+
+# For one icon or manifest as a whole: the client's own timeout starts over
+# with every chunk, which a host sending a byte at a time never runs into.
+_DOWNLOAD_SECONDS = 15.0
+
+
+@dataclass
+class _Downloaded:
+    status_code: int
+    headers: httpx.Headers
+    content: bytes
+
+
+async def _download(url: str) -> _Downloaded:
+    """A GET that stops reading once the answer is over _MAX_BYTES, which
+    leaves `content` too long for any caller to accept."""
+    content = bytearray()
+    try:
+        async with (
+            asyncio.timeout(_DOWNLOAD_SECONDS),
+            _client.stream("GET", url) as resp,
+        ):
+            if resp.status_code == 200:
+                async for chunk in resp.aiter_bytes():
+                    content += chunk
+                    if len(content) > _MAX_BYTES:
+                        break
+            return _Downloaded(resp.status_code, resp.headers, bytes(content))
+    except TimeoutError as e:
+        raise httpx.ReadTimeout("took too long") from e
+
+
+def _never_reached(error: Exception | None) -> bool:
+    if not isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout)):
+        return False
+    # httpx files a refused certificate under ConnectError too, and there the
+    # host did answer.
+    cause: BaseException | None = error
+    while cause is not None:
+        if isinstance(cause, ssl.SSLError):
+            return False
+        cause = cause.__cause__ or cause.__context__
+    return True
+
+
+@dataclass
+class _Reach:
+    """Whether any host answered during one lookup. Without one, finding no
+    icon says something about this machine's network, not the station."""
+
+    answered: bool = False
+    refused: bool = False
+
+    def note(self, error: Exception | None) -> None:
+        if _never_reached(error):
+            self.refused = True
+        else:
+            self.answered = True
+
+    @property
+    def nobody(self) -> bool:
+        return self.refused and not self.answered
+
+
+# Set per lookup, each of which is a task of its own (see _resolution()).
+_reach: ContextVar[_Reach] = ContextVar("favicon_reach")
+
+
+def _note_reach(error: Exception | None = None) -> None:
+    reach = _reach.get(None)
+    if reach is not None:
+        reach.note(error)
+
 
 # How many icons a single request may actually download while looking for
 # one that meets min_size. Only reached when candidate after candidate
@@ -131,6 +206,8 @@ _CACHE_CONTROL = "public, max-age=604800"
 # raised and every previously cached hit turned into a miss at once. See
 # docs/investigations/radio/station-logos-get-the-household-banned.md.
 _NEGATIVE_CACHE_CONTROL = "public, max-age=21600"
+# As long as this backend keeps a lookup that reached nobody (_UNREACHABLE_TTL).
+_UNREACHABLE_CACHE_CONTROL = "public, max-age=300"
 
 # rel values that plausibly point at a usable icon. Deliberately broad
 # (mask-icon is normally a monochrome SVG meant for Safari's pinned-tab
@@ -264,7 +341,7 @@ async def _manifest_candidates(manifest_url: str) -> list[_Candidate]:
     Never raises. A manifest that is missing, malformed, enormous or not
     JSON at all leaves the lookup exactly where it was."""
     try:
-        resp = await _client.get(manifest_url)
+        resp = await _download(manifest_url)
         if resp.status_code != 200 or len(resp.content) > _MAX_MANIFEST_BYTES:
             return []
         icons = json.loads(resp.content).get("icons")
@@ -319,7 +396,7 @@ _candidate_cache: dict[str, tuple[float, list[_Candidate]]] = {}
 
 async def _discover_candidates(homepage_url: str) -> list[_Candidate]:
     cached = _candidate_cache.get(homepage_url)
-    if cached and time.monotonic() - cached[0] < _CANDIDATE_CACHE_TTL:
+    if cached and time.monotonic() < cached[0]:
         return cached[1]
 
     # What the icon hrefs below are actually relative to: the URL the
@@ -337,9 +414,11 @@ async def _discover_candidates(homepage_url: str) -> list[_Candidate]:
     # manifest is fetched once the page's own response is done with, and
     # `parser` only exists inside that block.
     manifest_href: str | None = None
+    kept_for = _CANDIDATE_CACHE_TTL
 
     try:
         async with _client.stream("GET", homepage_url) as resp:
+            _note_reach()
             base_url = str(resp.url)
             if resp.headers.get("content-type", "").split(";")[0].strip() in (
                 "text/html",
@@ -410,6 +489,9 @@ async def _discover_candidates(homepage_url: str) -> list[_Candidate]:
                 manifest_href = parser.manifest_href
     except httpx.HTTPError as e:
         logger.info(f"[radio-favicon] {homepage_url} unreachable: {type(e).__name__}: {e}")
+        _note_reach(e)
+        if _never_reached(e):
+            kept_for = _UNREACHABLE_TTL
 
     # Outside the stream above, so the page's connection is already back in
     # the pool while this one runs, and skipped entirely for the common case
@@ -432,7 +514,7 @@ async def _discover_candidates(homepage_url: str) -> list[_Candidate]:
     root = f"{parsed.scheme}://{parsed.netloc}"
     candidates.append(_Candidate(url=f"{root}/favicon.ico", size=1, is_declared_size=False))
 
-    _candidate_cache[homepage_url] = (time.monotonic(), candidates)
+    _candidate_cache[homepage_url] = (time.monotonic() + kept_for, candidates)
     return candidates
 
 
@@ -624,10 +706,12 @@ def _favicon_response(fetched: _Fetched) -> Response:
     )
 
 
-def _no_favicon_response(status_code: int) -> Response:
+def _no_favicon_response(status_code: int, cache_control: str | None = None) -> Response:
     """A lookup that found nothing (404) or was asked something malformed
     (400). Cacheable on purpose — see _NEGATIVE_CACHE_CONTROL."""
-    return Response(status_code=status_code, headers=_cache_headers(_NEGATIVE_CACHE_CONTROL))
+    return Response(
+        status_code=status_code, headers=_cache_headers(cache_control or _NEGATIVE_CACHE_CONTROL)
+    )
 
 
 # Above this, a request is for a logo rather than for a row's icon, and a
@@ -694,13 +778,15 @@ async def _try_candidate(candidate: _Candidate) -> _Fetched | None:
         return _Fetched(content, content_type, pixels or candidate.size)
 
     try:
-        resp = await _client.get(candidate.url)
+        resp = await _download(candidate.url)
     # InvalidURL is deliberately not an httpx.HTTPError, so it needs naming
     # separately — a candidate URL httpx refuses to even build a request
     # from is just another dead candidate, not a reason to fail the lookup.
     except (httpx.HTTPError, httpx.InvalidURL) as e:
         logger.info(f"[radio-favicon] {candidate.url} unreachable: {type(e).__name__}: {e}")
+        _note_reach(e)
         return None
+    _note_reach()
 
     content_type = resp.headers.get("content-type", "")
     if (
@@ -818,6 +904,9 @@ async def _resolve_favicon(url: str, hint: str, min_size: int) -> _Fetched | Non
 # and not again on the next visit.
 _RESULT_CACHE_TTL = 604800.0
 _RESULT_NEGATIVE_TTL = 21600.0
+# For a lookup that reached nobody at all, as when this machine is offline at
+# its start. Nothing was asked of any station, so asking again soon is no risk.
+_UNREACHABLE_TTL = 300.0
 
 # Icons are small (_MAX_BYTES caps one at 512 KB) but a large library of
 # stations at several sizes each is not, so the cache is bounded by what it
@@ -1064,6 +1153,8 @@ def _disk_store(key: _ResultKey, fetched: _Fetched | None) -> None:
 
 async def _resolve_and_store(key: _ResultKey) -> _Fetched | None:
     url, hint, min_size = key
+    reach = _Reach()
+    _reach.set(reach)
     try:
         async with _slots():
             fetched = await _resolve_favicon(url, hint, min_size)
@@ -1075,6 +1166,9 @@ async def _resolve_and_store(key: _ResultKey) -> _Fetched | None:
         return None
     finally:
         _inflight.pop(key, None)
+    if fetched is None and reach.nobody:
+        _cache_put(key, None, time.monotonic() + _UNREACHABLE_TTL)
+        return None
     _cache_put(key, fetched)
     _disk_store(key, fetched)
     return fetched
@@ -1117,9 +1211,12 @@ async def radio_favicon(
     if url and not _homepage_is_usable(url):
         return _no_favicon_response(400)
 
-    fetched = await _resolve_cached((url, hint, min_size))
+    key = (url, hint, min_size)
+    fetched = await _resolve_cached(key)
     if fetched is None:
-        return _no_favicon_response(404)
+        entry = _result_cache.get(key)
+        soon = entry is not None and entry[0] - time.monotonic() <= _UNREACHABLE_TTL
+        return _no_favicon_response(404, _UNREACHABLE_CACHE_CONTROL if soon else None)
     return _favicon_response(fetched)
 
 

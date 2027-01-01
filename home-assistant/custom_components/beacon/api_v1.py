@@ -261,6 +261,7 @@ class BeaconV1Client:
         on_available: Callable[[bool], None],
     ) -> None:
         """Follows /player/events until cancelled, reconnecting on its own.
+        Raises BeaconAuthError for a key Beacon refuses: retrying one is no use.
         A desktop app whose window is closed, or signed in as somebody else,
         is unavailable as when it is not running."""
         while True:
@@ -287,6 +288,9 @@ class BeaconV1Client:
                         on_available(bool(player.get("available")))
                         on_state(snapshot_of(player))
             except asyncio.CancelledError:
+                raise
+            except BeaconAuthError:
+                on_available(False)
                 raise
             except (BeaconError, aiohttp.ClientError, TimeoutError) as e:
                 _LOGGER.debug("Event stream from %s ended: %s", self.url, e)

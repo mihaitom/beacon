@@ -1098,6 +1098,23 @@ def test_local_playback_paused_or_gone_quiet_does_not(sessions, monkeypatch):
     assert c.current_source() is None
 
 
+def test_two_computers_playing_do_not_take_turns(sessions):
+    _paired()
+    c = LightController()
+
+    def followed_after(session_id, playing=True):
+        c.report_local(session_id, f"song-{session_id}", 30.0, playing)
+        return c.current_source().session_id
+
+    assert followed_after("desk") == "desk"
+    assert followed_after("laptop") == "desk"
+    assert followed_after("phone") == "desk"
+    assert followed_after("laptop") == "desk"
+    # Of the two left the phone started last, whoever reported last.
+    assert followed_after("desk", playing=False) == "phone"
+    assert followed_after("laptop") == "phone"
+
+
 def test_local_position_moves_on_between_reports(sessions):
     _paired()
     c = LightController()

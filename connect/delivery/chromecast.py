@@ -215,7 +215,8 @@ def _register_media_report_listener(cast, target: str) -> None:
 
 
 def _get_cached_chromecast(target: str):
-    """Return a connected, cached Chromecast or None if not cached / stale."""
+    """Return a connected, cached Chromecast or None if not cached / stale.
+    Called from a worker thread only: letting go of a stale one may block."""
     cast = _chromecast_cache.get(target.lower())
     if cast is None:
         return None
@@ -232,6 +233,12 @@ def _get_cached_chromecast(target: str):
     # Nothing is pushing for it any more, so whoever is showing its volume
     # goes back to asking — see core/device_volume.py.
     clear_pushes_volume("chromecast", target)
+    try:
+        # Its own thread would otherwise go on reconnecting for good. Not
+        # waited for, which pychromecast answers with a TimeoutError.
+        cast.disconnect(timeout=0)
+    except Exception as e:
+        logger.debug(f"[Chromecast:{target}] letting go of the old connection: {e!r}")
     return None
 
 

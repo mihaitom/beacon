@@ -1582,6 +1582,16 @@ def test_chromecast_cache_evicts_disconnected_device():
     assert "tv" not in _chromecast_mod._chromecast_cache
 
 
+def test_chromecast_cache_ends_the_connection_it_drops():
+    cast = MagicMock()
+    cast.socket_client.is_connected = False
+    # What pychromecast does when the thread has not ended within the 0 s.
+    cast.disconnect.side_effect = TimeoutError("join", 0)
+    _chromecast_mod._chromecast_cache["tv"] = cast
+    assert _chromecast_mod._get_cached_chromecast("TV") is None
+    cast.disconnect.assert_called_once_with(timeout=0)
+
+
 def test_chromecast_cache_evicts_on_socket_exception():
     cast = MagicMock()
     type(cast.socket_client).is_connected = property(

@@ -81,6 +81,7 @@ class LocalReport:
     position: float
     playing: bool
     at: float
+    started: float = 0.0  # when this unbroken run of playing began
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,7 @@ class LightController:
         # one nobody else holds can be collected half-way.
         self._jobs: set[asyncio.Task] = set()
         self._local: dict[str, LocalReport] = {}
+        self._followed_local: str | None = None
         self._analysis = AnalysisCache()
         self._song_meta: dict[str, tuple[str, str | None]] = {}  # id -> (stream url, cover url)
         self._song_meta_pending: set[str] = set()
@@ -191,8 +193,16 @@ class LightController:
     # ── inputs ─────────────────────────────────────────────────────────
 
     def report_local(self, session_id: str, song_id: str, position: float, playing: bool) -> None:
+        now = time.monotonic()
+        before = self._local.get(session_id)
+        still = before is not None and before.playing and now - before.at <= LOCAL_REPORT_TTL
         self._local[session_id] = LocalReport(
-            session_id, song_id, max(0.0, position), playing, time.monotonic()
+            session_id,
+            song_id,
+            max(0.0, position),
+            playing,
+            now,
+            started=before.started if still else now,
         )
         self.notify()
 
@@ -267,10 +277,17 @@ class LightController:
         return best[1] if best else None
 
     def _local_source(self, now: float) -> Source | None:
-        fresh = [r for r in self._local.values() if r.playing and now - r.at <= LOCAL_REPORT_TTL]
+        fresh = {
+            r.session_id: r
+            for r in self._local.values()
+            if r.playing and now - r.at <= LOCAL_REPORT_TTL
+        }
         if not fresh:
             return None
-        r = max(fresh, key=lambda r: r.at)
+        # Two computers report in turns: following the newest report would
+        # switch the lights between their songs every second or two.
+        r = fresh.get(self._followed_local) or max(fresh.values(), key=lambda r: r.started)
+        self._followed_local = r.session_id
         return Source(r.session_id, r.song_id, r.position + (now - r.at))
 
     def current_source(self) -> Source | None:

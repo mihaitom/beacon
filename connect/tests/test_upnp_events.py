@@ -1,12 +1,13 @@
 """Tests for core/upnp_events.py and routes/upnp.py — letting a cast device
 report its own transport state instead of only ever being polled."""
 
+import asyncio
 import html
 import logging
 import time
 import urllib.error
 from typing import ClassVar
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import urlsplit
 
 import httptools
@@ -344,6 +345,42 @@ async def test_a_failed_renewal_drops_the_subscription():
     with patch.object(upnp_events, "_request", side_effect=OSError("gone")):
         assert await upnp_events.renew(sub) is False
     assert upnp_events.active_labels() == []
+
+
+async def _pushing_renderer():
+    from core.device_volume import mark_pushes_volume
+
+    callback = upnp_events.callback_url_for("Beamer", "renderingcontrol", "dlna")
+    with patch.object(upnp_events, "_request", return_value=_headers("uuid:1")):
+        sub = await upnp_events.subscribe("Beamer", "renderingcontrol", "http://d/evt", callback)
+    mark_pushes_volume("dlna", "Beamer")
+    return sub
+
+
+async def test_a_device_that_no_longer_reports_its_volume_is_asked_again():
+    from core.device_volume import pushes_volume
+
+    sub = await _pushing_renderer()
+    with patch.object(upnp_events, "_request", side_effect=OSError("gone")):
+        await upnp_events.renew(sub)
+    assert not pushes_volume("dlna", "Beamer")
+
+
+async def test_a_device_that_forgot_the_subscription_gets_a_new_one():
+    from core.device_volume import clear_pushes_volume, pushes_volume
+
+    sub = await _pushing_renderer()
+
+    def _rebooted(url, headers):
+        if "SID" in headers:
+            raise OSError("412")
+        return _headers("uuid:2")
+
+    with patch.object(upnp_events, "_request", side_effect=_rebooted):
+        assert await upnp_events.renew(sub) is True
+    assert upnp_events._subscriptions[("Beamer", "renderingcontrol")].sid == "uuid:2"
+    assert pushes_volume("dlna", "Beamer")
+    clear_pushes_volume("dlna", "Beamer")
 
 
 async def test_forget_drops_a_subscription_without_calling_the_device():
@@ -889,3 +926,23 @@ async def test_notify_leaves_an_unclaimed_sonos_repeat_unrecorded(client, defaul
     )
 
     assert default_session.state.device_repeat == {}
+
+
+def test_a_device_reporting_a_problem_is_answered_before_the_recovery():
+    """A dispatch holding the play lock may be waiting for this very device."""
+    import routes.upnp as upnp_routes
+
+    request = MagicMock(body=AsyncMock(return_value=b""))
+
+    async def scenario():
+        with (
+            patch.object(upnp_routes, "handle_event", return_value={"x": "y"}),
+            patch.object(upnp_routes, "problem_in", return_value="ERROR_LOST_CONNECTION"),
+            patch.object(upnp_routes, "_handle_transport_problem", new=AsyncMock()) as recover,
+        ):
+            response = await upnp_routes.upnp_event("sonos", "avtransport", "Room A", request)
+            recover.assert_not_awaited()
+            await response.background()
+            recover.assert_awaited_once_with("Room A", "ERROR_LOST_CONNECTION")
+
+    asyncio.run(scenario())

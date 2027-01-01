@@ -1,6 +1,7 @@
 """core/streamer.py — FFmpeg Audio Stream Engine"""
 
 import asyncio
+import contextlib
 import logging
 import math
 import re
@@ -852,6 +853,7 @@ async def _probe_source(url: str) -> SourceInfo | None:
     art included — a number that looks like the audio bitrate, isn't, and
     silently broke pacing for every track with a large embedded cover.
     """
+    proc = None
     try:
         proc = await asyncio.create_subprocess_exec(
             FFMPEG_BIN,
@@ -866,6 +868,12 @@ async def _probe_source(url: str) -> SourceInfo | None:
     except Exception as e:
         logger.warning(f"[ffmpeg] format probe failed for {url[:80]}: {e}")
         return None
+    finally:
+        # Neither a timeout nor a cancellation ends ffmpeg by itself.
+        if proc is not None and proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            await proc.wait()
 
     match = _AUDIO_STREAM_RE.search(stderr)
     if not match:

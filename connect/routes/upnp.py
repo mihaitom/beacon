@@ -20,6 +20,7 @@ import logging
 import time
 
 from fastapi import APIRouter, Request, Response
+from starlette.background import BackgroundTask
 
 from core.claims import claims
 from core.device_volume import device_key, record_pushed_volume
@@ -254,29 +255,40 @@ async def _handle_transport_problem(label: str, problem: str) -> None:
     if session is None:
         return
     st = session.state
-    if not st.radio_info or st.active_delivery is None:
+    info = st.radio_info
+    if not info or st.active_delivery is None:
         return
-    if st.radio_info.get("relayed"):
-        await _redispatch_relayed_station(session, label, problem)
-        return
-    if st.radio_info.get("proxied"):
-        return
+    # Under the lock every dispatch takes: without it a report could start a
+    # station the listener has paused, or overwrite the one picked since.
+    async with session.play_lock:
+        if (
+            st.radio_info is not info
+            or st.active_delivery is None
+            or not st.is_streaming
+            or st.clock.is_paused
+        ):
+            return
+        if info.get("relayed"):
+            await _redispatch_relayed_station(session, label, problem)
+            return
+        if info.get("proxied"):
+            return
 
-    logger.info(f"[upnp] {label} refused the station ({problem}) — re-encoding it")
-    if not await retry_radio_via_proxy(session, st.active_delivery):
-        # Nothing left to try. Tell the client rather than leaving a silent
-        # speaker and a UI that still says "playing" — this is the one
-        # path where the failure never reached a request's own response.
-        await session.event_bus.broadcast(
-            build_status_dict(
-                session, delivery_error=transport_error_response(problem, st.active_delivery)
+        logger.info(f"[upnp] {label} refused the station ({problem}) — re-encoding it")
+        if not await retry_radio_via_proxy(session, st.active_delivery):
+            # Nothing left to try. Tell the client rather than leaving a silent
+            # speaker and a UI that still says "playing" — this is the one
+            # path where the failure never reached a request's own response.
+            await session.event_bus.broadcast(
+                build_status_dict(
+                    session, delivery_error=transport_error_response(problem, st.active_delivery)
+                )
             )
-        )
 
 
 async def _redispatch_relayed_station(session: SessionState, label: str, problem: str) -> None:
     """A relayed station's own recovery: point the device back at the same
-    relay endpoint it already had.
+    relay endpoint it already had. Must be called holding session.play_lock.
 
     That is not the no-op it looks like. The relay outlives any one device
     connection (see core/radio_relay.py) and keeps reconnecting to the
@@ -354,6 +366,15 @@ async def _redispatch_relayed_station(session: SessionState, label: str, problem
     await session.event_bus.broadcast(build_status_dict(session))
 
 
+async def _recover_from(label: str, problem: str) -> None:
+    """Runs once the device has its answer: a dispatch may hold the play lock
+    while it waits for this very device."""
+    try:
+        await _handle_transport_problem(label, problem)
+    except Exception:
+        logger.exception(f"[upnp] Recovering {label} from {problem} failed")
+
+
 # {label:path}: the path arrives decoded, so a name with a slash in it is
 # two path segments by the time it is routed.
 @router.api_route(CALLBACK_PREFIX + "/{device_type}/{service}/{label:path}", methods=["NOTIFY"])
@@ -371,6 +392,7 @@ async def upnp_event(device_type: str, service: str, label: str, request: Reques
         )
         return Response(status_code=200)
     body = raw.decode("utf-8", errors="replace")
+    background = None
     try:
         if service == "renderingcontrol":
             await _handle_rendering_control_event(device_type, label, body)
@@ -378,11 +400,11 @@ async def upnp_event(device_type: str, service: str, label: str, request: Reques
             properties = handle_event(label, body)
             problem = problem_in(properties) if properties else None
             if problem:
-                await _handle_transport_problem(label, problem)
+                background = BackgroundTask(_recover_from, label, problem)
             if device_type == "sonos" and "CurrentPlayMode" in properties:
                 await _handle_play_mode(label, properties["CurrentPlayMode"])
             await _handle_stream_title_echo(label, body)
     except Exception:
         # Never let a parse failure reach the device as a 5xx — see above.
         logger.exception(f"[upnp] Failed to handle a {service} event from {label}")
-    return Response(status_code=200)
+    return Response(status_code=200, background=background)
