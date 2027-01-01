@@ -46,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Own library: smart playlists sorted by artist or album ignore a leading "The" and keep albums in track order. Existing ones change their order, and one with a limit may hold other songs
 - All tools share the same layout, and some have clearer names
 - Settings show more clearly what applies to this device, to all accounts or is synced
+- Lyrics that come with the song are labelled "From the media server" instead of "From file", as some servers fetch them from the internet themselves
 - The Milkdrop visual Milky Way looks better
 - Milky Way, Strange Attractors, Cover Stage, Fractal Zoom and Cover Glow build up to the moment the drums come back after a breakdown
 - Demanding Milkdrop visuals such as Fractal Zoom are sharp much sooner after opening, where they used to start blurry

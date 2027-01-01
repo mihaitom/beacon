@@ -1473,7 +1473,7 @@ export default {
     calibrateHint: 'Haz clic en la línea que se está cantando ahora mismo',
     calibrateHere: 'Calibrar con esta línea',
     source: 'Fuente: {source}',
-    sourceFile: 'Del archivo',
+    sourceFile: 'Del servidor multimedia',
     pickMatch: 'Coincidencias',
     noCandidates: 'No se encontraron más coincidencias.',
     syncUnknown: 'Sincronización desconocida',

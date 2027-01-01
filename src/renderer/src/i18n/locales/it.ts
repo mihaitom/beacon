@@ -1469,7 +1469,7 @@ export default {
     calibrateHint: 'Fai clic sulla riga che si sta cantando in questo momento',
     calibrateHere: 'Calibra su questa riga',
     source: 'Fonte: {source}',
-    sourceFile: 'Dal file',
+    sourceFile: 'Dal server multimediale',
     pickMatch: 'Corrispondenze',
     noCandidates: "Nessun'altra corrispondenza trovata.",
     syncUnknown: 'Sincronizzazione sconosciuta',

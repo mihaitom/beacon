@@ -1472,7 +1472,7 @@ export default {
     calibrateHint: "Cliquez sur la ligne en train d'être chantée",
     calibrateHere: 'Calibrer sur cette ligne',
     source: 'Source : {source}',
-    sourceFile: 'Depuis le fichier',
+    sourceFile: 'Depuis le serveur multimédia',
     pickMatch: 'Correspondances',
     noCandidates: 'Aucune autre correspondance trouvée.',
     syncUnknown: 'Synchronisation inconnue',

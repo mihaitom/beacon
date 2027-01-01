@@ -1451,7 +1451,7 @@ export default {
     calibrateHint: "Click the line that's being sung right now",
     calibrateHere: 'Calibrate to this line',
     source: 'Source: {source}',
-    sourceFile: 'From file',
+    sourceFile: 'From the media server',
     pickMatch: 'Matches',
     noCandidates: 'No other matches found.',
     syncUnknown: 'Sync unknown',

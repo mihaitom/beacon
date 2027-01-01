@@ -1488,7 +1488,7 @@ export default {
     calibrateHint: 'Klicke die Zeile, die gerade gesungen wird',
     calibrateHere: 'Hierher kalibrieren',
     source: 'Quelle: {source}',
-    sourceFile: 'Aus der Datei',
+    sourceFile: 'Vom Musikserver',
     pickMatch: 'Treffer',
     noCandidates: 'Keine weiteren Treffer gefunden.',
     syncUnknown: 'Sync unbekannt',
