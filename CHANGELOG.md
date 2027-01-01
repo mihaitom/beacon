@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - New Milkdrop visual Ink & Paper: the lyrics are written by hand as they are sung, with brush strokes on the beat and the artist's logo drawn at the start and end of a song
 - Own library: other apps, such as Amperfy, get the lyrics Beacon finds online too, with the match you picked and your timing correction
 - The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
+- Home Assistant: the dashboard shows the cover large and the next songs with theirs, and Shuffle and Repeat show whether they are on. Both are there for automations too (update the integration)
 - See what your library is working on from an icon in the top bar, and pause or stop it there (administrators only)
 - Tools > Duplicates also finds copies with other names and marks damaged WAV and AIFF files. Tools > Trash can put back duplicates you sorted out
 - Own library: smart playlists written in other apps or taken over from Navidrome can use 13 more fields, such as the release date
@@ -92,7 +93,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Statistics: importing from ListenBrainz no longer removes plays that came from Last.fm, and opening Beacon while music plays on a speaker no longer counts a song nobody heard
 - Playlists with more than about 200 songs can be sorted and changed in the Docker version
 - Jellyfin and Plex: albums on Jellyfin show their number of songs everywhere, songs on compilations show their own artist on Plex, and new albums are there right after a scan
-- Home Assistant no longer freezes on an old song when the queue is very long, and asks for a new key when its own was removed (update the integration too)
+- Home Assistant no longer freezes on an old song when the queue is very long, asks for a new key when its own was removed, and its dashboard can switch Shuffle off again (update the integration too)
 - Lyrics services and Fanart.tv you switched off are no longer asked for party guests, other apps or crossfades either
 - The page of an artist with very many albums opens quickly and shows the most played songs
 - Room lights no longer jump between two songs when two computers play

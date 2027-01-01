@@ -11,6 +11,8 @@ from .entity import BeaconEntity
 
 # Enough for a dashboard; a long queue would bloat the state machine.
 MAX_LISTED = 50
+# As many as the dashboard shows with their covers.
+MAX_WITH_COVER = 10
 
 
 async def async_setup_entry(
@@ -32,6 +34,8 @@ class BeaconQueueSensor(BeaconEntity, SensorEntity):
     _attr_native_unit_of_measurement = "songs"
 
     _key = "queue"
+    # Long, and of no use in the history.
+    _unrecorded_attributes = frozenset({"up_next", "songs"})
 
     def __init__(self, source, entry: ConfigEntry) -> None:
         super().__init__(source, entry, "sensor")
@@ -45,9 +49,18 @@ class BeaconQueueSensor(BeaconEntity, SensorEntity):
         queue = self.coordinator.snapshot.get("queue") or []
         index = self.coordinator.snapshot.get("queue_index") or 0
         upcoming = queue[index + 1 : index + 1 + MAX_LISTED]
+        player = self._source.player
         return {
             "position": index + 1 if queue else 0,
             "up_next": [f"{s.get('title', '?')} – {s.get('artist', '')}" for s in upcoming],
+            "songs": [
+                {
+                    "title": s.get("title", "?"),
+                    "artist": s.get("artist", ""),
+                    "cover": player.song_cover(s) if player else None,
+                }
+                for s in upcoming[:MAX_WITH_COVER]
+            ],
         }
 
 

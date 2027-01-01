@@ -26,8 +26,7 @@ from .entity import BeaconEntity
 
 _LOGGER = logging.getLogger(__name__)
 
-# Beacon's own cycle order for the "repeat" command.
-_REPEAT_ORDER = ["off", "all", "one"]
+_REPEAT_MODES = ("off", "all", "one")
 
 
 def album_letter(name: str) -> str:
@@ -90,6 +89,8 @@ class BeaconPlayer(BeaconEntity, MediaPlayerEntity):
         self._position_at = dt_util.utcnow()
         self._last_snapshot: dict | None = None
         self._stations: list[dict] = []
+        # For the queue sensor, whose covers go through this player.
+        source.player = self
 
     @property
     def _snapshot(self) -> dict:
@@ -177,7 +178,7 @@ class BeaconPlayer(BeaconEntity, MediaPlayerEntity):
     @property
     def repeat(self) -> RepeatMode | None:
         mode = self._snapshot.get("repeat")
-        return RepeatMode(mode) if mode in _REPEAT_ORDER else None
+        return RepeatMode(mode) if mode in _REPEAT_MODES else None
 
     @property
     def source_list(self) -> list[str]:
@@ -215,18 +216,11 @@ class BeaconPlayer(BeaconEntity, MediaPlayerEntity):
         await self._send("volume", {"volume": volume})
 
     async def async_set_shuffle(self, shuffle: bool) -> None:
-        # Beacon only toggles.
-        if bool(self._snapshot.get("shuffle")) != shuffle:
-            await self._send("shuffle")
+        # Always sent: the state known here may be behind Beacon's.
+        await self._send("shuffle", {"on": shuffle})
 
     async def async_set_repeat(self, repeat: RepeatMode) -> None:
-        # Beacon only cycles off -> all -> one, so step to the wanted mode.
-        current = self._snapshot.get("repeat", "off")
-        if current not in _REPEAT_ORDER:
-            current = "off"
-        steps = (_REPEAT_ORDER.index(repeat.value) - _REPEAT_ORDER.index(current)) % 3
-        for _ in range(steps):
-            await self._send("repeat")
+        await self._send("repeat", {"mode": repeat.value})
 
     async def async_select_source(self, source: str) -> None:
         try:
@@ -302,6 +296,12 @@ class BeaconPlayer(BeaconEntity, MediaPlayerEntity):
         if not cover_id:
             return None
         return self.get_browse_image_url(content_type, content_id, cover_id)
+
+    def song_cover(self, song: dict) -> str | None:
+        """A song's cover for a dashboard, or None without the library right."""
+        if not self.hass or not self._snapshot.get("library"):
+            return None
+        return self._thumb(MediaType.TRACK, f"song:{song.get('id', '')}", song.get("cover_art_id"))
 
     async def async_get_browse_image(
         self,

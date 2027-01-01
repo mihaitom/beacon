@@ -49,6 +49,7 @@ class BeaconHub:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self.entry: ConfigEntry | None = None
+        self.player = None  # this source's media player entity
         self._instances: dict[str, tuple[ConfigEntry, BeaconCoordinator]] = {}
         self._unsubs: dict[str, Callable[[], None]] = {}
         self._listeners: list[Callable[[], None]] = []

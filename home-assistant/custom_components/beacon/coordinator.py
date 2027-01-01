@@ -31,6 +31,7 @@ class BeaconCoordinator:
         self.entry = entry
         self.client = client
         self.snapshot: dict = {}
+        self.player = None  # this source's media player entity
         self.devices: list[dict] = []
         self.available = False
         self._listeners: list[Callable[[], None]] = []

@@ -19,6 +19,7 @@ PLATFORMS = [
     Platform.SELECT,
     Platform.SWITCH,
     Platform.BUTTON,
+    Platform.IMAGE,
     Platform.SENSOR,
 ]
 ACTIVE_UNIQUE_ID = "active"

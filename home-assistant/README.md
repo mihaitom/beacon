@@ -5,7 +5,7 @@ pick the speakers, start playlists and radio stations, and use all of it in
 automations. It works with the desktop app and with a Beacon server. This folder holds a Home Assistant integration
 and a ready-made dashboard for it.
 
-Tested with Home Assistant 2026.9. The interface underneath is Beacon's app
+Tested with Home Assistant 2026.12. The interface underneath is Beacon's app
 API, described in [docs/help/faq/apps-and-api.md](../docs/help/faq/apps-and-api.md),
 for anyone who wants to build something of their own.
 
@@ -31,6 +31,9 @@ in use (see [More than one computer](#more-than-one-computer)):
 | `media_player.beacon`             | What is playing, with cover, position and volume. Play, pause, skip, seek, shuffle, repeat, volume. The library in the media browser.                            |
 | `select.beacon_speaker`           | Where Beacon plays: `This computer` (desktop app only) or one speaker.                                                                                           |
 | `switch.beacon_autoplay`          | Autoplay: keeps playing similar songs when the queue runs out.                                                                                                   |
+| `switch.beacon_shuffle`           | Shuffle.                                                                                                                                                         |
+| `select.beacon_repeat`            | What repeats: `Off`, `Queue` or `Song`.                                                                                                                          |
+| `image.beacon_cover`              | The cover of what is playing, as a picture.                                                                                                                      |
 | `sensor.beacon_now_playing`       | "Artist – Title" as plain text, so the history and logbook list the songs.                                                                                       |
 | `sensor.beacon_queue`             | How many songs are queued; the next ones are in its `up_next` attribute.                                                                                         |
 | `sensor.beacon_party`             | Party mode: how many guests have joined as the state, with whether one is running, how many listen along online and the online bitrate as attributes. Read-only. |

@@ -1,5 +1,5 @@
 """One switch per speaker (cast to it, alongside whatever else is playing),
-and Autoplay."""
+Shuffle and Autoplay."""
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
@@ -18,7 +18,12 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     source = entry.runtime_data
-    async_add_entities([BeaconAutoplaySwitch(source, entry)])
+    async_add_entities(
+        [
+            BeaconFlagSwitch(source, entry, "shuffle", "Shuffle", "mdi:shuffle-variant"),
+            BeaconFlagSwitch(source, entry, "autoplay", "Autoplay", "mdi:playlist-plus"),
+        ]
+    )
     # Speakers belong to one computer, so only its own device gets a switch
     # for each; the active Beacon has select.beacon_speaker instead.
     if is_active(entry):
@@ -98,29 +103,28 @@ class BeaconSpeakerSwitch(BeaconEntity, SwitchEntity):
             await self._apply([t for t in self._current() if t != (self._type, self._name)])
 
 
-class BeaconAutoplaySwitch(BeaconEntity, SwitchEntity):
-    _attr_name = "Autoplay"
-    _attr_icon = "mdi:playlist-plus"
+class BeaconFlagSwitch(BeaconEntity, SwitchEntity):
+    """Something that is on or off in Beacon itself."""
 
-    _key = "autoplay"
-
-    def __init__(self, source, entry: ConfigEntry) -> None:
+    def __init__(self, source, entry: ConfigEntry, key: str, name: str, icon: str) -> None:
+        self._key = key
         super().__init__(source, entry, "switch")
+        self._attr_name = name
+        self._attr_icon = icon
 
     @property
     def is_on(self) -> bool:
-        return bool(self.coordinator.snapshot.get("autoplay"))
+        return bool(self.coordinator.snapshot.get(self._key))
 
-    async def _toggle_to(self, on: bool) -> None:
-        # Beacon only toggles.
-        if self.is_on != on:
-            try:
-                await self.coordinator.client.command("autoplay")
-            except BeaconError as e:
-                raise HomeAssistantError(f"Beacon: {e}") from e
+    async def _set(self, on: bool) -> None:
+        # Always sent: the state known here may be behind Beacon's.
+        try:
+            await self.coordinator.client.command(self._key, {"on": on})
+        except BeaconError as e:
+            raise HomeAssistantError(f"Beacon: {e}") from e
 
     async def async_turn_on(self, **kwargs) -> None:
-        await self._toggle_to(True)
+        await self._set(True)
 
     async def async_turn_off(self, **kwargs) -> None:
-        await self._toggle_to(False)
+        await self._set(False)

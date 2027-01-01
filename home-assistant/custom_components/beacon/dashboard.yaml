@@ -48,17 +48,7 @@ views:
     sections:
       # ── Now playing ─────────────────────────────────────────────────────
       - type: grid
-        column_span: 2
         cards:
-          - type: heading
-            heading: Now playing
-            icon: mdi:music
-            badges:
-              - type: entity
-                entity: switch.beacon_autoplay
-                show_state: true
-                show_icon: true
-                color: amber
           - type: markdown
             visibility:
               - condition: state
@@ -68,11 +58,32 @@ views:
               ### Beacon is closed
 
               The player comes back on its own as soon as the app runs again.
-          - type: media-control
-            entity: media_player.beacon
-            theme: default
+          - type: picture-entity
+            entity: image.beacon_cover
+            show_name: false
+            show_state: false
+            aspect_ratio: '1'
+            tap_action:
+              action: more-info
+              entity: media_player.beacon
+            visibility:
+              - condition: state
+                entity: image.beacon_cover
+                state_not: unavailable
             grid_options:
               columns: full
+          # Home Assistant's own player, for the progress bar.
+          - type: media-control
+            entity: media_player.beacon
+            grid_options:
+              columns: full
+
+      # ── Controls ────────────────────────────────────────────────────────
+      - type: grid
+        cards:
+          - type: heading
+            heading: Controls
+            icon: mdi:tune-variant
           - type: tile
             entity: media_player.beacon
             name: Volume
@@ -84,37 +95,54 @@ views:
               - type: media-player-volume-slider
             grid_options:
               columns: full
-          - type: markdown
-            text_only: true
-            content: >-
-              {% set p = 'media_player.beacon' %}
-              {% set casting = state_attr(p, 'casting_to') or [] %}
-              {% if states(p) in ['playing', 'paused'] %}
-              {% if casting %}<ha-icon icon="mdi:cast-audio"></ha-icon>
-              Playing on **{{ casting | join(' + ') }}**
-              {% else %}<ha-icon icon="mdi:laptop"></ha-icon>
-              Playing on **this computer**{% endif %}
-              {% endif %}
-          # Only while a party is running: the sensor is unknown otherwise.
+          # Lit while on; a tap switches.
           - type: tile
-            entity: sensor.beacon_party
-            name: Party
-            icon: mdi:party-popper
+            entity: switch.beacon_shuffle
+            name: Shuffle
             color: amber
             vertical: false
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.beacon_autoplay
+            name: Autoplay
+            color: amber
+            vertical: false
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: select.beacon_repeat
+            name: Repeat
+            color: amber
+            vertical: false
+            hide_state: true
+            features_position: inline
+            features:
+              - type: select-options
             grid_options:
               columns: full
-            visibility:
-              - condition: numeric_state
-                entity: sensor.beacon_party
-                above: -1
-
-      # ── Speakers ────────────────────────────────────────────────────────
-      - type: grid
-        cards:
           - type: heading
             heading: Speakers
             icon: mdi:speaker-wireless
+            badges:
+              - type: entity
+                entity: button.beacon_scan_for_speakers
+                icon: mdi:magnify
+                show_state: false
+                show_icon: true
+                tap_action:
+                  action: perform-action
+                  perform_action: button.press
+                  target:
+                    entity_id: button.beacon_scan_for_speakers
           - type: tile
             entity: select.beacon_speaker
             name: Play on
@@ -151,129 +179,34 @@ views:
           #   icon: mdi:speaker-wireless
           #   color: amber
           #   vertical: false
-          - type: tile
-            entity: button.beacon_scan_for_speakers
-            name: Scan for speakers
-            icon: mdi:magnify
-            vertical: false
-            hide_state: true
-            tap_action:
-              action: perform-action
-              perform_action: button.press
-              target:
-                entity_id: button.beacon_scan_for_speakers
-            grid_options:
-              columns: full
 
-      # ── Controls ────────────────────────────────────────────────────────
+      # ── Up next and library ─────────────────────────────────────────────
       - type: grid
         cards:
           - type: heading
-            heading: Controls
-            icon: mdi:tune-variant
-          - type: button
-            icon: mdi:skip-previous
-            name: Previous
-            show_name: false
-            grid_options:
-              columns: 4
-              rows: 1
-            tap_action:
-              action: perform-action
-              perform_action: media_player.media_previous_track
-              target:
-                entity_id: media_player.beacon
-          - type: button
-            icon: mdi:play-pause
-            name: Play/pause
-            show_name: false
-            grid_options:
-              columns: 4
-              rows: 1
-            tap_action:
-              action: perform-action
-              perform_action: media_player.media_play_pause
-              target:
-                entity_id: media_player.beacon
-          - type: button
-            icon: mdi:skip-next
-            name: Next
-            show_name: false
-            grid_options:
-              columns: 4
-              rows: 1
-            tap_action:
-              action: perform-action
-              perform_action: media_player.media_next_track
-              target:
-                entity_id: media_player.beacon
-          - type: button
-            icon: mdi:shuffle-variant
-            name: Shuffle
-            grid_options:
-              columns: 3
-              rows: 2
-            tap_action:
-              action: perform-action
-              perform_action: media_player.shuffle_set
-              data:
-                shuffle: true
-              target:
-                entity_id: media_player.beacon
-          - type: button
-            icon: mdi:shuffle-disabled
-            name: In order
-            grid_options:
-              columns: 3
-              rows: 2
-            tap_action:
-              action: perform-action
-              perform_action: media_player.shuffle_set
-              data:
-                shuffle: false
-              target:
-                entity_id: media_player.beacon
-          - type: button
-            icon: mdi:repeat
-            name: Repeat
-            grid_options:
-              columns: 3
-              rows: 2
-            tap_action:
-              action: perform-action
-              perform_action: media_player.repeat_set
-              data:
-                repeat: all
-              target:
-                entity_id: media_player.beacon
-          - type: button
-            icon: mdi:repeat-off
-            name: Repeat off
-            grid_options:
-              columns: 3
-              rows: 2
-            tap_action:
-              action: perform-action
-              perform_action: media_player.repeat_set
-              data:
-                repeat: 'off'
-              target:
-                entity_id: media_player.beacon
-          - type: tile
-            entity: switch.beacon_autoplay
-            name: Autoplay - keeps going with similar songs
-            icon: mdi:playlist-plus
-            color: amber
-            vertical: false
+            heading: Up next
+            icon: mdi:playlist-music
+          # Covers need a key with the right to browse the library.
+          - type: markdown
+            content: |
+              {%- set q = 'sensor.beacon_queue' %}
+              {%- set songs = state_attr(q, 'songs') or [] %}
+              {%- set total = state_attr(q, 'up_next') or [] %}
+              {%- if songs %}
+              <table>
+              {%- for song in songs[:8] %}
+              <tr><td>{% if song.cover %}<img src="{{ song.cover | e }}" width="44" height="44">{% else %}<ha-icon icon="mdi:music-note"></ha-icon>{% endif %}</td><td><b>{{ song.title | e }}</b><br>{{ song.artist | e }}</td></tr>
+              {%- endfor %}
+              </table>
+              {%- if total | length > 8 %}
+
+              *… and {{ total | length - 8 }}{{ '+' if total | length >= 50 else '' }} more*
+              {%- endif %}
+              {%- else %}
+              *Nothing queued after this song.*
+              {%- endif %}
             grid_options:
               columns: full
-
-      # ── Library ─────────────────────────────────────────────────────────
-      - type: grid
-        cards:
-          - type: heading
-            heading: Library
-            icon: mdi:bookshelf
           - type: tile
             entity: media_player.beacon
             name: Browse playlists, albums and radio
@@ -286,6 +219,19 @@ views:
               navigation_path: /media-browser/media_player.beacon
             grid_options:
               columns: full
+          # Only while a party is running: the sensor is unknown otherwise.
+          - type: tile
+            entity: sensor.beacon_party
+            name: Party
+            icon: mdi:party-popper
+            color: amber
+            vertical: false
+            grid_options:
+              columns: full
+            visibility:
+              - condition: numeric_state
+                entity: sensor.beacon_party
+                above: -1
           # Favourites start a playlist or station with one tap, by its name
           # as Beacon shows it ("radio:Station name" for a station).
           # - type: button
@@ -300,31 +246,9 @@ views:
           #       media_content_id: playlist:YOUR PLAYLIST NAME
           #       media_content_type: playlist
 
-      # ── Up next ─────────────────────────────────────────────────────────
-      - type: grid
-        cards:
-          - type: heading
-            heading: Up next
-            icon: mdi:playlist-music
-          # "|" keeps the line breaks; ">" would fold the list into one line.
-          - type: markdown
-            content: |
-              {%- set q = 'sensor.beacon_queue' %}
-              {%- set upcoming = state_attr(q, 'up_next') or [] %}
-              {%- if upcoming %}
-              {%- for song in upcoming[:8] %}
-              {{ loop.index }}. {{ song }}
-              {%- endfor %}
-              {%- if upcoming | length > 8 %}
-
-              *… and {{ upcoming | length - 8 }} more*
-              {%- endif %}
-              {%- else %}
-              *Nothing queued after this song.*
-              {%- endif %}
-
       # ── History ─────────────────────────────────────────────────────────
       - type: grid
+        column_span: 3
         cards:
           - type: heading
             heading: History
@@ -334,6 +258,8 @@ views:
           - type: history-graph
             title: Last 24 hours
             hours_to_show: 24
+            grid_options:
+              columns: 18
             entities:
               - entity: sensor.beacon_now_playing
                 name: Song
@@ -342,6 +268,8 @@ views:
           - type: logbook
             title: Recently played
             hours_to_show: 24
+            grid_options:
+              columns: 18
             target:
               entity_id: sensor.beacon_now_playing
 

@@ -1,5 +1,5 @@
-"""Where Beacon plays: this computer or one speaker. The switches cover
-casting to several at once."""
+"""Where Beacon plays: this computer or one speaker (the switches cover
+casting to several at once). And what it repeats."""
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
@@ -11,12 +11,17 @@ from .api import BeaconError
 from .entity import BeaconEntity, is_active
 from .hub import AUTOMATIC, BeaconHub
 
+_REPEAT_LABELS = {"off": "Off", "all": "Queue", "one": "Song"}
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     source = entry.runtime_data
-    entities: list[SelectEntity] = [BeaconSpeakerSelect(source, entry)]
+    entities: list[SelectEntity] = [
+        BeaconSpeakerSelect(source, entry),
+        BeaconRepeatSelect(source, entry),
+    ]
     if is_active(entry):
         entities.append(BeaconInstanceSelect(source, entry))
     async_add_entities(entities)
@@ -45,6 +50,28 @@ class BeaconSpeakerSelect(BeaconEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         try:
             await self.coordinator.select_source(option)
+        except BeaconError as e:
+            raise HomeAssistantError(f"Beacon: {e}") from e
+
+
+class BeaconRepeatSelect(BeaconEntity, SelectEntity):
+    _attr_name = "Repeat"
+    _attr_icon = "mdi:repeat"
+
+    _key = "repeat"
+
+    def __init__(self, source, entry: ConfigEntry) -> None:
+        super().__init__(source, entry, "select")
+        self._attr_options = list(_REPEAT_LABELS.values())
+
+    @property
+    def current_option(self) -> str | None:
+        return _REPEAT_LABELS.get(self.coordinator.snapshot.get("repeat"))
+
+    async def async_select_option(self, option: str) -> None:
+        mode = next(mode for mode, label in _REPEAT_LABELS.items() if label == option)
+        try:
+            await self.coordinator.client.command("repeat", {"mode": mode})
         except BeaconError as e:
             raise HomeAssistantError(f"Beacon: {e}") from e
 
