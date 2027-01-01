@@ -318,6 +318,8 @@ export default {
     'source.lyrics.songKey'() {
       this.closeTools()
       this.source.clearLyricsCandidates()
+      // One left open shows the new song's.
+      this.onPickerToggle(this.mobilePickerOpen || this.desktopPickerOpen)
     },
     // Freeze autoscroll for the duration of calibration — the list
     // creeping along while the user is trying to click a specific line

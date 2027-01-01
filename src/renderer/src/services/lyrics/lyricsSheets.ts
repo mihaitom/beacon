@@ -23,10 +23,12 @@ export async function fetchAccountSheet(songId: string): Promise<AccountSheet | 
   const takeOffset = accountOffsetTaker(songId)
   try {
     const params = new URLSearchParams({ song_id: songId })
-    const answer = await fetchConnect<{ sheet: AccountSheet | null; offset?: number | null }>(
-      `/lyrics-sheets?${params}`,
-    )
-    takeOffset(answer.offset)
+    const answer = await fetchConnect<{
+      sheet: AccountSheet | null
+      offset?: number | null
+      offset_sheet?: SheetRef | null
+    }>(`/lyrics-sheets?${params}`)
+    takeOffset(answer.offset, answer.offset_sheet)
     return answer.sheet
   } catch (error) {
     console.error('[lyrics] Failed to ask for the account’s sheet:', error)

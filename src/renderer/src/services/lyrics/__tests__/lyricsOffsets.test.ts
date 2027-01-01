@@ -21,6 +21,12 @@ const put = () =>
     .mock.calls.filter(([, options]) => options?.method === 'PUT')
     .map(([, options]) => (options!.body as { offsets: Record<string, number> }).offsets)
 
+const sentSheets = () =>
+  vi
+    .mocked(fetchConnect)
+    .mock.calls.filter(([, options]) => options?.method === 'PUT')
+    .map(([, options]) => (options!.body as { sheets: object }).sheets)
+
 function serverHas(offsets: Record<string, number>) {
   vi.mocked(fetchConnect).mockImplementation(async (_path, options) =>
     options?.method === 'PUT' ? {} : ({ offsets } as never),
@@ -99,6 +105,37 @@ describe('lyrics corrections', () => {
     serverHas({ s1: 0 })
     await pullLyricsOffsets()
     expect(readStoredOffset('s1')).toBe(0)
+  })
+
+  it('knows which lyrics a correction was made for, and that it may not know', async () => {
+    const sheet = { source: 'NetEase', id: '1' }
+    const file = { source: 'file', id: '' }
+    vi.mocked(fetchConnect).mockResolvedValue({
+      offsets: { s1: 1, s2: 2 },
+      sheets: { s1: sheet },
+    } as never)
+    await pullLyricsOffsets()
+    expect([readStoredOffset('s1', sheet), readStoredOffset('s1', file)]).toEqual([1, 0])
+    expect([readStoredOffset('s2', sheet), readStoredOffset('s2', file)]).toEqual([2, 2])
+
+    // Neither answer of an older connect takes that away.
+    serverHas({ s1: 1 })
+    await pullLyricsOffsets()
+    accountOffsetTaker('s1')(1, null)
+    expect(readStoredOffset('s1', file)).toBe(0)
+    accountOffsetTaker('s1')(3, null)
+    expect(readStoredOffset('s1', file)).toBe(3)
+  })
+
+  it('tells the account which lyrics a correction was made for', async () => {
+    vi.useFakeTimers()
+    const sheet = { source: 'NetEase', id: '1' }
+    writeStoredOffset('mine', 2, sheet)
+    await pullLyricsOffsets()
+    pushOffset('s1', 1, sheet)
+    pushOffset('s2', 1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sentSheets()).toEqual([{ mine: sheet }, { s1: sheet }])
   })
 
   it('sends up what only this device knows', async () => {

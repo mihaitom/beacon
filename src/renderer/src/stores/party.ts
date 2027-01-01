@@ -163,6 +163,9 @@ let unsubscribeCast: (() => void) | null = null
 // What the guests were last sent, so lyrics go out once per change rather
 // than with every snapshot.
 let sentLyricsKey: string | null = null
+// The last of them connect has: guests ask only once per key, so one that is
+// still on its way would leave them without.
+let arrivedLyrics: { songId: string; key: string } | null = null
 let lyricsSongId: string | null = null
 let artistBackdrops: { artist: string; urls: string[] } | null = null
 
@@ -351,6 +354,8 @@ export const usePartyStore = defineStore('party', {
       if (!status.enabled) this.stopped()
       // Another window took the party over (see takeOver()).
       else if (this.hostedHere && status.host_tab !== tabId()) this.stopped()
+      // Again, in case they did not get through.
+      else if (unsubscribeLyrics) this.shareLyrics()
     },
 
     async enable(): Promise<void> {
@@ -492,17 +497,27 @@ export const usePartyStore = defineStore('party', {
       if (!key || key === sentLyricsKey) return
       const lyrics = useLyricsStore()
       sentLyricsKey = key
+      const songId = lyrics.songId!
       void pushPartyLyrics({
-        song_id: lyrics.songId!,
+        song_id: songId,
         synced: lyrics.synced,
         offset: lyrics.offset,
         lines: lyrics.lines.map(({ time, text, words, ends }) => ({ time, text, words, ends })),
       })
-        // Only now, so a guest told about new lyrics finds them there.
-        .then(() => useRemoteControlStore().refreshSnapshot())
-        .catch(() => {
-          sentLyricsKey = null
+        .then(() => {
+          if (sentLyricsKey !== key) return
+          arrivedLyrics = { songId, key }
+          useRemoteControlStore().refreshSnapshot()
         })
+        .catch(() => {
+          if (sentLyricsKey === key) sentLyricsKey = null
+        })
+    },
+
+    /** The key guests are told, once the lyrics behind it are there to ask for. */
+    sharedLyricsKey(): string | null {
+      const song = usePlaybackStore().currentSong
+      return arrivedLyrics && arrivedLyrics.songId === song?.id ? arrivedLyrics.key : null
     },
 
     /** Changes whenever the lyrics guests should see do; null while there
@@ -548,6 +563,7 @@ export const usePartyStore = defineStore('party', {
       unsubscribeCast = null
       this.castRequests = null
       sentLyricsKey = null
+      arrivedLyrics = null
       lyricsSongId = null
       artistBackdrops = null
       useRemoteControlStore().stopRelayUnlessNeeded()

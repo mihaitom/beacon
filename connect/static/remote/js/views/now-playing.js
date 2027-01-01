@@ -307,6 +307,9 @@ export function renderNowPlaying(root) {
   let lyricsActiveIndex = -1;
   let lyricElements = [];
   let lyricsRetryTimer = null;
+  // The app's key for its lyrics as last seen: it changes with another match
+  // or a corrected timing. An older app sends none.
+  let lyricsKeySeen = null;
   // The spans of each line that has word times, null for the others.
   let lyricWords = [];
   // Every line being sung, and how many of its words have been.
@@ -377,6 +380,7 @@ export function renderNowPlaying(root) {
     if (!songId) return;
     if (!lyricsState && !lyricsLoading) loadLyrics(songId);
     else {
+      refreshLyrics(state.snapshot);
       renderLyrics();
       updateLyricsPosition(state.snapshot, true);
     }
@@ -389,6 +393,7 @@ export function renderNowPlaying(root) {
     lyricsState = null;
     lyricsLoading = false;
     lyricsRetries = 0;
+    lyricsKeySeen = null;
     lyricsPaused = false;
     lyricsActiveIndex = -1;
     lyricElements = [];
@@ -398,6 +403,29 @@ export function renderNowPlaying(root) {
     lyricsCredits.textContent = '';
     lyricsScroll.scrollTop = 0;
     lyricsResume.classList.add('hidden');
+  }
+
+  /** Asks again where the app shows other lyrics for the song by now. What is
+   * here stays until the answer comes. */
+  function refreshLyrics(snapshot) {
+    const key = snapshot.lyrics_key;
+    if (!lyricsOpen || !key || key === lyricsKeySeen) return;
+    if (!lyricsState || lyricsState.loading) return;
+    // A snapshot is behind the answer at times: each key counts once.
+    lyricsKeySeen = key;
+    const songId = lyricsForSongId;
+    if (key === lyricsState.key || snapshot.current_song?.id !== songId) return;
+    fetchLyrics(songId)
+      .then((answer) => {
+        if (lyricsForSongId !== songId || key !== lyricsKeySeen || !answer?.lines?.length) return;
+        lyricsState = answer;
+        const scrolledTo = lyricsScroll.scrollTop;
+        renderLyrics();
+        if (lyricsPaused) lyricsScroll.scrollTop = scrolledTo;
+      })
+      .catch(() => {
+        // The lyrics already here are better than none.
+      });
   }
 
   function loadLyrics(songId) {
@@ -823,6 +851,7 @@ export function renderNowPlaying(root) {
       }
       durationLabel.textContent = formatTime(snapshot.duration || 0);
     }
+    refreshLyrics(snapshot);
     updateLyricsPosition(snapshot);
     // The value this snapshot would put on the slider — read before the
     // hold below, so a snapshot that already agrees with what was sent

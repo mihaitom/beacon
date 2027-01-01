@@ -1181,7 +1181,11 @@ export async function resolveRemoteQuery(
       // Started, not awaited: a provider lookup takes longer than the
       // phone's query budget, so this answers "still loading" and the
       // phone asks again shortly (see routes/remote.py's QUERY_TIMEOUT).
-      if (lyrics.songId !== song.id && !lyrics.loading) void lyrics.ensureLoaded(song)
+      // Only for the song playing: a phone a moment behind would put the last
+      // one's lyrics on this screen.
+      if (song.id === playback.currentSong?.id && lyrics.songId !== song.id && !lyrics.loading) {
+        void lyrics.ensureLoaded(song)
+      }
       const ready = lyrics.songId === song.id
       return {
         song_id: song.id,
@@ -1192,6 +1196,7 @@ export async function resolveRemoteQuery(
         offset: ready ? lyrics.offset : 0,
         loading: ready ? lyrics.loading : true,
         error: ready && lyrics.error,
+        key: ready ? usePartyStore().lyricsKey() : null,
       }
     }
     case 'equalizer-request': {

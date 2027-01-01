@@ -78,6 +78,19 @@ describe('LyricsPanel match picker', () => {
     expect(lyrics.candidatesSongId).toBe('a')
   })
 
+  it.each([true, false])('searches again when left open over a song change', async (mobile) => {
+    const wrapper = mountPanel(mobile)
+    await wrapper.get('.lyrics-panel__pick-btn').trigger('click')
+    const lyrics = useLyricsStore()
+    vi.mocked(lyrics.loadCandidates).mockClear()
+    usePlaybackStore().setQueue([makeSong('b')], 0)
+    lyrics.songId = 'b'
+    await wrapper.vm.$nextTick()
+    expect(lyrics.loadCandidates).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'b' }),
+    )
+  })
+
   it('opens the sheet already loading its candidates', async () => {
     // v-bottom-sheet emits update:model-value only for changes it makes
     // itself, so opening from out here has to kick the search off by hand

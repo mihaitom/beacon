@@ -4,8 +4,11 @@
 
 import { accountScopedKey, getAccountKey } from '@/services/accountKey'
 import { fetchConnect } from '@/services/connect/http'
+import type { SheetRef } from './lyricsSheets'
 
 const OFFSETS_KEY = 'beacon.lyricsOffsets'
+// Beside the corrections rather than in them, which older versions read too.
+const SHEETS_KEY = 'beacon.lyricsOffsetSheets'
 
 // A nudge button gets pressed several times in a row.
 const PUSH_DEBOUNCE_MS = 1_000
@@ -17,44 +20,114 @@ const UPLOAD_BATCH = 500
 
 type Offsets = Record<string, number>
 
-const unsent = new Map<string, number>()
+interface StoredSheet extends SheetRef {
+  /** The account has not heard of the pick of this sheet yet, and would turn
+   * the correction away: it is only sent once it has. */
+  waiting?: boolean
+}
+
+type Sheets = Record<string, StoredSheet>
+
+/** What is stored: the corrections, and the sheet each was made for as far as
+ * that is known. */
+interface Stored {
+  offsets: Offsets
+  sheets: Sheets
+}
+
+interface Correction {
+  seconds: number
+  sheet: StoredSheet | null
+}
+
+const unsent = new Map<string, Correction>()
 /** Whose changes those are: the session a request goes out with may be
  * somebody else's by then. */
 let unsentFor: string | null = null
 /** On their way to the account, which may still answer without them. */
-let sending: Offsets[] = []
+let sending: [string, Correction][][] = []
+let sent: Promise<unknown> = Promise.resolve()
 let pushTimer: ReturnType<typeof setTimeout> | undefined
 
-function readAll(): Offsets {
+export const isSheet = (a: SheetRef, b: SheetRef) => a.source === b.source && a.id === b.id
+
+function read<T>(key: string): Record<string, T> {
   try {
-    return JSON.parse(localStorage.getItem(accountScopedKey(OFFSETS_KEY)) ?? '{}') as Offsets
+    return JSON.parse(localStorage.getItem(accountScopedKey(key)) ?? '{}') as Record<string, T>
   } catch {
     return {}
   }
 }
 
-function writeAll(offsets: Offsets): void {
+function readAll(): Stored {
+  return { offsets: read<number>(OFFSETS_KEY), sheets: read<StoredSheet>(SHEETS_KEY) }
+}
+
+function writeAll({ offsets, sheets }: Stored): void {
   try {
     localStorage.setItem(accountScopedKey(OFFSETS_KEY), JSON.stringify(offsets))
+    localStorage.setItem(accountScopedKey(SHEETS_KEY), JSON.stringify(sheets))
   } catch {
     // Losing a saved offset on write failure (e.g. storage full/disabled)
     // isn't worth surfacing — the in-memory value for this session still works.
   }
 }
 
-export function readStoredOffset(songId: string): number {
-  return readAll()[songId] ?? 0
+function put({ offsets, sheets }: Stored, songId: string, { seconds, sheet }: Correction): void {
+  if (seconds === 0) delete offsets[songId]
+  else offsets[songId] = seconds
+  if (!sheet || (seconds === 0 && !sheet.waiting)) delete sheets[songId]
+  else sheets[songId] = sheet
 }
 
-export function writeStoredOffset(songId: string, offset: number): void {
+/** The correction as `sheet` is to be shown with: none if it was made for
+ * another one. Without `sheet`, whatever there is. */
+export function readStoredOffset(songId: string, sheet?: SheetRef | null): number {
+  const { offsets, sheets } = readAll()
+  const madeFor = sheets[songId]
+  if (sheet && madeFor && !isSheet(madeFor, sheet)) return 0
+  return offsets[songId] ?? 0
+}
+
+export function writeStoredOffset(
+  songId: string,
+  seconds: number,
+  sheet: StoredSheet | null = null,
+): void {
   const all = readAll()
-  if (offset === 0) delete all[songId]
-  else all[songId] = offset
+  put(all, songId, { seconds, sheet })
   writeAll(all)
 }
 
-function send(offsets: Offsets): Promise<unknown> {
-  return fetchConnect('/lyrics-offsets', { method: 'PUT', body: { offsets } })
+/** Ends the wait of the song's correction, now that the account has a pick:
+ * sent if that is the sheet it was made for. */
+export function releaseStoredOffset(songId: string, picked: SheetRef | null): void {
+  const { offsets, sheets } = readAll()
+  const madeFor = sheets[songId]
+  if (!madeFor?.waiting) return
+  const sheet = { source: madeFor.source, id: madeFor.id }
+  const seconds = offsets[songId] ?? 0
+  writeStoredOffset(songId, seconds, sheet)
+  if (picked && isSheet(sheet, picked)) pushOffset(songId, seconds, sheet)
+}
+
+/** Notes that the song's correction was made for `sheet`, where that is not
+ * known yet. Answers with the correction if this was news. */
+export function bindStoredOffset(songId: string, sheet: SheetRef): number | null {
+  const { offsets, sheets } = readAll()
+  const seconds = offsets[songId]
+  if (!seconds || sheets[songId]) return null
+  writeStoredOffset(songId, seconds, sheet)
+  return seconds
+}
+
+function send(corrections: [string, Correction][]): Promise<unknown> {
+  const all: Stored = { offsets: {}, sheets: {} }
+  for (const [songId, { seconds, sheet }] of corrections) {
+    all.offsets[songId] = seconds
+    if (sheet) all.sheets[songId] = sheet
+  }
+  return fetchConnect('/lyrics-offsets', { method: 'PUT', body: all })
 }
 
 function flush(): void {
@@ -64,45 +137,72 @@ function flush(): void {
     unsent.clear()
     return
   }
-  const offsets = Object.fromEntries(unsent)
+  const batch = [...unsent]
   unsent.clear()
-  sending.push(offsets)
-  send(offsets)
+  sending.push(batch)
+  const arrives = send(batch)
     .catch((error) => {
       console.error('[lyrics] Failed to save a correction to the account:', error)
       if (getAccountKey() !== account) return
-      for (const [songId, seconds] of Object.entries(offsets)) {
-        if (!unsent.has(songId)) unsent.set(songId, seconds)
+      for (const [songId, correction] of batch) {
+        if (!unsent.has(songId)) unsent.set(songId, correction)
       }
       pushTimer ??= setTimeout(flush, RETRY_MS)
     })
     .finally(() => {
-      sending = sending.filter((batch) => batch !== offsets)
+      sending = sending.filter((other) => other !== batch)
     })
+  sent = Promise.all([sent, arrives])
+}
+
+/** Sends what is waiting for more nudges, and resolves once the account has
+ * answered, whatever it said. */
+export async function sendOffsetsNow(): Promise<void> {
+  clearTimeout(pushTimer)
+  if (unsent.size) flush()
+  await sent
 }
 
 /** Zero goes too: it is how another device hears a correction was undone. */
-export function pushOffset(songId: string, offset: number): void {
+export function pushOffset(songId: string, seconds: number, sheet: SheetRef | null = null): void {
   const account = getAccountKey()
   if (account !== unsentFor) {
     unsent.clear()
     unsentFor = account
   }
-  unsent.set(songId, offset)
+  unsent.set(songId, { seconds, sheet })
   clearTimeout(pushTimer)
   pushTimer = setTimeout(flush, PUSH_DEBOUNCE_MS)
+}
+
+/** What the account says, in the terms of what is stored here: one that does
+ * not know the sheet takes away none that is known. */
+function fromAccount(
+  { offsets, sheets }: Stored,
+  songId: string,
+  seconds: number,
+  sheet?: SheetRef | null,
+): Correction {
+  const known = offsets[songId] === seconds ? sheets[songId] : undefined
+  return { seconds, sheet: sheet ?? known ?? null }
 }
 
 /** Called before the account is asked about one song; takes over what it
  * answers, unless the song was corrected here in the meantime. Null is an
  * account that knows of no correction, which takes none away. */
-export function accountOffsetTaker(songId: string): (seconds?: number | null) => void {
+export function accountOffsetTaker(
+  songId: string,
+): (seconds?: number | null, sheet?: SheetRef | null) => void {
   const account = getAccountKey()
   const before = readStoredOffset(songId)
-  const newerHere = unsent.has(songId) || sending.some((batch) => songId in batch)
-  return (seconds) => {
+  const newerHere =
+    unsent.has(songId) || sending.some((batch) => batch.some(([song]) => song === songId))
+  return (seconds, sheet) => {
     if (seconds == null || newerHere || getAccountKey() !== account) return
-    if (readStoredOffset(songId) === before) writeStoredOffset(songId, seconds)
+    const all = readAll()
+    if ((all.offsets[songId] ?? 0) !== before || all.sheets[songId]?.waiting) return
+    put(all, songId, fromAccount(all, songId, seconds, sheet))
+    writeAll(all)
   }
 }
 
@@ -111,21 +211,27 @@ export function accountOffsetTaker(songId: string): (seconds?: number | null) =>
  * corrections from before this existed get there. */
 export async function pullLyricsOffsets(): Promise<void> {
   const account = getAccountKey()
-  const { offsets: remote } = await fetchConnect<{ offsets: Offsets }>('/lyrics-offsets')
+  const { offsets: remote, sheets = {} } = await fetchConnect<{
+    offsets: Offsets
+    sheets?: Sheets
+  }>('/lyrics-offsets')
   if (getAccountKey() !== account) return
 
-  const local = readAll()
-  const merged = { ...local }
+  const all = readAll()
+  const onlyHere = Object.entries(all.offsets)
+    .filter(([songId]) => !(songId in remote) && !all.sheets[songId]?.waiting)
+    .map(([songId, seconds]): [string, Correction] => [
+      songId,
+      { seconds, sheet: all.sheets[songId] ?? null },
+    ])
   for (const [songId, seconds] of Object.entries(remote)) {
-    if (unsent.has(songId)) continue
-    if (seconds === 0) delete merged[songId]
-    else merged[songId] = seconds
+    if (unsent.has(songId) || all.sheets[songId]?.waiting) continue
+    put(all, songId, fromAccount(all, songId, seconds, sheets[songId]))
   }
-  writeAll(merged)
+  writeAll(all)
 
-  const onlyHere = Object.entries(local).filter(([songId]) => !(songId in remote))
   for (let start = 0; start < onlyHere.length; start += UPLOAD_BATCH) {
-    await send(Object.fromEntries(onlyHere.slice(start, start + UPLOAD_BATCH)))
+    await send(onlyHere.slice(start, start + UPLOAD_BATCH))
   }
 }
 
@@ -134,5 +240,6 @@ export function resetLyricsOffsetsForTests(): void {
   pushTimer = undefined
   unsent.clear()
   sending = []
+  sent = Promise.resolve()
   unsentFor = null
 }

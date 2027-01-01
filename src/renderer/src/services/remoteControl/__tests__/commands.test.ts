@@ -1670,6 +1670,23 @@ describe('resolveRemoteQuery', () => {
       expect((result as { lines: object[] }).lines[0]).not.toHaveProperty('backing')
     })
 
+    it("leaves this screen's lyrics alone when a phone asks for the last song's", async () => {
+      useLibraryStore().allSongs = [makeSong('a'), makeSong('b')]
+      usePlaybackStore().setQueue([makeSong('b')], 0)
+      const lyrics = useLyricsStore()
+      lyrics.$patch({ songId: 'b', loading: false })
+      const load = vi.spyOn(lyrics, 'ensureLoaded').mockResolvedValue()
+
+      expect(await resolveRemoteQuery('lyrics-request', { songId: 'a' })).toMatchObject({
+        loading: true,
+      })
+      expect(load).not.toHaveBeenCalled()
+
+      lyrics.songId = 'a'
+      await resolveRemoteQuery('lyrics-request', { songId: 'b' })
+      expect(load).toHaveBeenCalledOnce()
+    })
+
     it('answers "still loading" instead of the previous song\u2019s lines', async () => {
       const library = useLibraryStore()
       library.allSongs = [makeSong('b')]

@@ -120,6 +120,26 @@ describe('lyrics store — held candidates', () => {
     expect(lyrics.candidatesSongId).toBeNull()
   })
 
+  it('searches for the next song without waiting for the last one', async () => {
+    const lyrics = useLyricsStore()
+    lyrics.songId = 'a'
+    let answer: (found: Record<string, LyricSearchResult[]>) => void = () => {}
+    vi.mocked(connectLyrics.searchLyrics).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)),
+    )
+    const last = lyrics.loadCandidates(makeSong('a'))
+    await vi.waitFor(() => expect(connectLyrics.searchLyrics).toHaveBeenCalled())
+    lyrics.songId = 'b'
+    vi.mocked(connectLyrics.searchLyrics).mockResolvedValue({ lrclib: [result('2')] })
+
+    await lyrics.loadCandidates(makeSong('b'))
+    answer({ lrclib: [result('1')] })
+    await last
+
+    expect(lyrics.candidates).toEqual({ lrclib: [result('2')] })
+    expect(lyrics.candidatesLoading).toBe(false)
+  })
+
   it('retries after a failed search instead of holding on to the failure', async () => {
     const lyrics = useLyricsStore()
     lyrics.songId = 'a'

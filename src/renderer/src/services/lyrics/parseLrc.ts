@@ -95,10 +95,21 @@ function lyricText(value: string): string {
   return withoutCyrillicTwins(value.replace(NON_BREAKING_SPACE, ' ')).trim()
 }
 
-/** Lines parsed before the above existed, as the lyrics cache still holds
- * them, brought up to how they are parsed now. */
+/** Lines parsed before the above existed, or before word times in a file were
+ * read, as the lyrics cache still holds them, brought up to how they are
+ * parsed now. */
 export function withCleanText(lines: LyricLine[]): LyricLine[] {
-  return lines.map((line) => ({ ...line, text: lyricText(line.text) }))
+  return withSoundWords(
+    lines.map((line) =>
+      line.words ? { ...line, text: lyricText(line.text) } : timedLine(line.time, line.text),
+    ),
+  )
+}
+
+/** One line and its text as a source has it, its words' times included. */
+function timedLine(time: number, tagged: string): LyricLine {
+  const { text, words, ends } = wordTimed(tagged)
+  return words.length ? { time, text, words, ends } : { time, text }
 }
 
 function parseLine(line: string): LyricLine[] {
@@ -259,8 +270,8 @@ function splitOffCredits(lines: LyricLine[]): { lines: LyricLine[]; credits: str
  *
  * replaceAll over a regex on purpose — a literal NUL inside a regex is
  * exactly what no-control-regex exists to flag. */
-function cleanLyricText(value: string): string {
-  return lyricText(value.replaceAll('\u0000', ''))
+function withoutNul(value: string): string {
+  return value.replaceAll('\u0000', '')
 }
 
 /** Converts OpenSubsonic's getLyricsBySongId.view shape (already split
@@ -271,7 +282,7 @@ export function fromStructuredLyrics(lyrics: StructuredLyrics): ParsedLyrics {
   if (lyrics.synced) {
     const lines = lyrics.line
       .filter((line): line is { start: number; value: string } => line.start != null)
-      .map((line) => ({ time: line.start / 1000, text: cleanLyricText(line.value) }))
+      .map((line) => timedLine(line.start / 1000, withoutNul(line.value)))
     // Nothing but blanks is not a lyric sheet — answering with those would
     // stop the caller from falling back to a third-party lookup (see
     // stores/lyrics.ts) and leave an empty panel instead.
@@ -280,10 +291,11 @@ export function fromStructuredLyrics(lyrics: StructuredLyrics): ParsedLyrics {
     }
     // Lyrics copied into a file's tags carry whatever the source put at the
     // top, credits included.
-    return { synced: true, ...splitOffCredits(lines.sort((a, b) => a.time - b.time)) }
+    const sorted = withSoundWords(lines.sort((a, b) => a.time - b.time))
+    return { synced: true, ...splitOffCredits(sorted) }
   }
   const lines = lyrics.line
-    .map((line) => cleanLyricText(line.value))
+    .map((line) => lyricText(withoutNul(line.value)))
     .filter((value) => value.length > 0)
     .map((text) => ({ time: 0, text }))
   return { synced: false, ...splitOffCredits(lines) }

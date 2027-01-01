@@ -6,12 +6,20 @@ import { flushPromises } from '@vue/test-utils'
 import { makeSong } from './fixtures'
 import * as connectLyrics from '@/services/connect/lyrics'
 import { fetchConnect } from '@/services/connect/http'
-import { readStoredOffset, writeStoredOffset } from '@/services/lyrics/lyricsOffsets'
+import {
+  accountOffsetTaker,
+  readStoredOffset,
+  sendOffsetsNow,
+  resetLyricsOffsetsForTests,
+  writeStoredOffset,
+} from '@/services/lyrics/lyricsOffsets'
+import { readLyrics } from '@/services/lyrics/lyricsStore'
+import { emitter } from '@/emitter'
 import { FILE_SOURCE, clearLyricsCache, useLyricsStore } from '../lyrics'
 import { useAuthStore } from '../auth'
 import { useLibraryStore } from '../library'
 import { useLyricsProvidersStore } from '../lyricsProviders'
-import type { AccountSheet } from '@/services/lyrics/lyricsSheets'
+import type { AccountSheet, SheetRef } from '@/services/lyrics/lyricsSheets'
 
 vi.mock('@/services/connect/http', () => ({ fetchConnect: vi.fn() }))
 vi.mock('@/services/connect/lyrics', () => ({
@@ -25,8 +33,16 @@ const sheetText = (id: string) => `[00:01.00]sheet ${id}`
 
 let account: AccountSheet | null
 let accountOffset: number | null
+let accountOffsetSheet: SheetRef | null
 let reports: AccountSheet[]
 let connectDown: boolean
+interface SentOffsets {
+  offsets: Record<string, number>
+  sheets: Record<string, SheetRef>
+}
+/** Each with the sheet the account had at the time: connect turns away one
+ * made for another than the picked. */
+let sentOffsets: [string | null, number | undefined, SheetRef | undefined][]
 
 function found(id: string): void {
   vi.mocked(connectLyrics.autoLyrics).mockResolvedValue({
@@ -46,6 +62,9 @@ function fileHas(text: string | null): void {
   } as unknown as ReturnType<ReturnType<typeof useLibraryStore>['client']>)
 }
 
+const cachedEntry = async () =>
+  (await readLyrics<Parameters<ReturnType<typeof useLyricsStore>['recheckFileLyrics']>[1]>('a'))!
+
 async function play() {
   const lyrics = useLyricsStore()
   await lyrics.ensureLoaded(song)
@@ -57,27 +76,35 @@ describe("lyrics store — the account's sheet", () => {
   beforeEach(async () => {
     setActivePinia(createPinia())
     localStorage.clear()
+    resetLyricsOffsetsForTests()
     await clearLyricsCache()
     useAuthStore().serverType = 'subsonic'
     account = null
     accountOffset = null
+    accountOffsetSheet = null
     reports = []
+    sentOffsets = []
     connectDown = false
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(connectLyrics.autoLyrics).mockReset()
     vi.mocked(connectLyrics.getLyricsByRemoteId).mockReset()
     vi.mocked(connectLyrics.getLyricsByRemoteId).mockImplementation(async (_s, id) => sheetText(id))
     vi.mocked(fetchConnect).mockImplementation((async (
-      _path: string,
+      path: string,
       options?: { method?: string; body?: AccountSheet },
     ) => {
       if (connectDown) throw new Error('down')
+      if (path === '/lyrics-offsets') {
+        const { offsets, sheets } = options!.body as unknown as SentOffsets
+        sentOffsets.push([account?.id ?? null, offsets.a, sheets.a])
+        return {}
+      }
       if (options?.method === 'PUT') {
         const { source, id, picked } = options.body!
         reports.push({ source, id, picked })
         if (!account || picked) account = { source, id, picked }
       }
-      return { sheet: account, offset: accountOffset }
+      return { sheet: account, offset: accountOffset, offset_sheet: accountOffsetSheet }
     }) as never)
     fileHas(null)
   })
@@ -138,7 +165,7 @@ describe("lyrics store — the account's sheet", () => {
     await lyrics.selectCandidate(song, 'NetEase', 'mine')
     expect(lyrics.offset).toBe(1.5)
     await lyrics.selectCandidate(song, 'lrclib.net', 'better')
-    expect([lyrics.offset, readStoredOffset('a')]).toEqual([0, 0])
+    expect(lyrics.offset).toBe(0)
     await lyrics.selectCandidate(song, 'NetEase', 'mine')
     expect([lyrics.offset, readStoredOffset('a')]).toEqual([1.5, 1.5])
   })
@@ -150,6 +177,120 @@ describe("lyrics store — the account's sheet", () => {
     vi.mocked(connectLyrics.getLyricsByRemoteId).mockRejectedValue(new Error('down'))
     await lyrics.selectCandidate(song, 'lrclib.net', 'better')
     expect(readStoredOffset('a')).toBe(1.5)
+  })
+
+  it('does not show a correction with other lyrics than it was made for', async () => {
+    fileHas('from the file')
+    account = { source: 'lrclib.net', id: 'theirs', picked: false }
+    accountOffset = 2
+    accountOffsetSheet = { source: 'lrclib.net', id: 'theirs' }
+    const lyrics = await play()
+    expect([lyrics.source, lyrics.offset]).toEqual([FILE_SOURCE, 0])
+    expect(readStoredOffset('a')).toBe(2)
+  })
+
+  it('does not show the correction of a sheet that could not be had', async () => {
+    fileHas('from the file')
+    account = { source: 'lrclib.net', id: 'theirs', picked: true }
+    accountOffset = 2
+    vi.mocked(connectLyrics.getLyricsByRemoteId).mockRejectedValue(new Error('down'))
+    const lyrics = await play()
+    expect([lyrics.source, lyrics.offset]).toEqual([FILE_SOURCE, 0])
+    vi.mocked(connectLyrics.getLyricsByRemoteId).mockResolvedValue(sheetText('theirs'))
+    await play()
+    expect([lyrics.source, lyrics.offset]).toEqual(['lrclib.net', 2])
+  })
+
+  it('keeps a correction for its sheet once the file has lyrics of its own', async () => {
+    found('mine')
+    const lyrics = await play()
+    writeStoredOffset('a', 2)
+    lyrics.refreshOffset()
+    expect(lyrics.offset).toBe(2)
+    fileHas('from the file')
+    await lyrics.recheckFileLyrics(song, await cachedEntry())
+    expect([lyrics.source, lyrics.offset]).toEqual([FILE_SOURCE, 0])
+    expect(readStoredOffset('a', { source: 'NetEase', id: 'mine' })).toBe(2)
+  })
+
+  it('saves a correction with the lyrics it was made on', async () => {
+    fileHas('from the file')
+    const lyrics = await play()
+    lyrics.setOffset(0.5)
+    expect(readStoredOffset('a', { source: FILE_SOURCE, id: '' })).toBe(0.5)
+    expect(readStoredOffset('a', { source: 'NetEase', id: 'mine' })).toBe(0)
+  })
+
+  it.each([
+    ['is gone', null],
+    ['names only who wrote the song', '[00:00.00]Written by Somebody'],
+  ])('leaves everything as it is when the picked sheet %s', async (_, sheet) => {
+    found('mine')
+    const lyrics = await play()
+    reports = []
+    const said = vi.fn()
+    emitter.on('toast', said)
+    vi.mocked(connectLyrics.getLyricsByRemoteId).mockResolvedValue(sheet)
+    await lyrics.selectCandidate(song, 'lrclib.net', 'better')
+    await flushPromises()
+    emitter.off('toast', said)
+    expect(lyrics.lines[0]?.text).toBe('sheet mine')
+    expect([lyrics.error, lyrics.loading]).toEqual([false, false])
+    expect(await cachedEntry()).toMatchObject({ remoteId: 'mine' })
+    expect(reports).toEqual([])
+    expect(said).toHaveBeenCalledOnce()
+  })
+
+  it('sends corrections while the account still takes them, before and after a pick', async () => {
+    found('mine')
+    const lyrics = await play()
+    lyrics.setOffset(1.5)
+    await lyrics.selectCandidate(song, 'lrclib.net', 'better')
+    lyrics.setOffset(0.5)
+    await flushPromises()
+    await sendOffsetsNow()
+    expect(sentOffsets).toEqual([
+      ['mine', 1.5, { source: 'NetEase', id: 'mine' }],
+      ['better', 0.5, { source: 'lrclib.net', id: 'better' }],
+    ])
+  })
+
+  it.each([0.5, 0])('holds a correction (%s) back until its pick got through', async (seconds) => {
+    found('mine')
+    const lyrics = await play()
+    await sendOffsetsNow()
+    connectDown = true
+    await lyrics.selectCandidate(song, 'lrclib.net', 'better')
+    await flushPromises()
+    lyrics.setOffset(0.3)
+    lyrics.setOffset(seconds)
+    connectDown = false
+    await sendOffsetsNow()
+    expect(sentOffsets).toEqual([])
+    // Nor does the account's older word take it away.
+    accountOffsetTaker('a')(9, { source: 'NetEase', id: 'mine' })
+    expect(lyrics.offset).toBe(seconds)
+
+    await play()
+    await sendOffsetsNow()
+    expect(sentOffsets).toEqual([['better', seconds, { source: 'lrclib.net', id: 'better' }]])
+    accountOffsetTaker('a')(9, { source: 'lrclib.net', id: 'better' })
+    expect(readStoredOffset('a')).toBe(9)
+  })
+
+  it('does not let a look at the file take back a pick made meanwhile', async () => {
+    found('mine')
+    const lyrics = await play()
+    let answer: (lyrics: never[]) => void = () => {}
+    vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
+      getLyricsBySongId: () => new Promise((resolve) => (answer = resolve)),
+      getSongDetails: async () => ({}),
+    } as unknown as ReturnType<ReturnType<typeof useLibraryStore>['client']>)
+    const looking = lyrics.recheckFileLyrics(song, await cachedEntry())
+    await lyrics.selectCandidate(song, 'lrclib.net', 'better')
+    answer([])
+    await looking
+    expect(await cachedEntry()).toMatchObject({ remoteId: 'better', picked: true })
   })
 
   it('does not lose a pick made while connect was away', async () => {

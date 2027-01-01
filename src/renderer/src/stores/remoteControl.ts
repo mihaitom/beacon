@@ -38,6 +38,7 @@ import { knownDeviceVolume, recordDeviceVolume, volumeScope } from '@/services/v
 import type { ConnectDeviceRef } from '@/services/connect/types'
 import { useAuthStore } from './auth'
 import { useAutoplayStore } from './autoplay'
+import { useLyricsStore } from './lyrics'
 import { tabId as partyTabId, usePartyStore } from './party'
 import { castTargetLabel, sourceLine } from '@/services/connect/streamInfoLabels'
 
@@ -372,7 +373,9 @@ export const useRemoteControlStore = defineStore('remoteControl', {
           // What party guests see behind and beside the song (core/party.py).
           party_backdrop: usePartyStore().backdropSource(),
           party_backdrops: usePartyStore().backdropSources(),
-          party_lyrics_key: usePartyStore().lyricsKey(),
+          party_lyrics_key: usePartyStore().sharedLyricsKey(),
+          // Tells the phone to ask for the lyrics again.
+          lyrics_key: usePartyStore().lyricsKey(),
           // The ReplayGain this window plays the song with, so guests
           // listening along hear it at the same level.
           party_gain: playback.replayGainMultiplier,
@@ -457,12 +460,15 @@ export const useRemoteControlStore = defineStore('remoteControl', {
       const unsubFromRadioMeta = useRadioMetadataStore().$subscribe(schedulePush, {
         detached: true,
       })
+      // Another match or a corrected timing, in a pause as well.
+      const unsubFromLyrics = useLyricsStore().$subscribe(schedulePush, { detached: true })
       const unsubFromAudioMuse = useAudioMuseStore().$subscribe(schedulePush, { detached: true })
       // What the server holds is known outside any store.
       const unwatchServerQueue = watch(serverQueueLoadState, schedulePush)
       unsubscribePlayback = () => {
         unsubFromPlayback()
         unsubFromAudioMuse()
+        unsubFromLyrics()
         unwatchServerQueue()
         unsubFromConnect()
         unsubFromAutoplay()

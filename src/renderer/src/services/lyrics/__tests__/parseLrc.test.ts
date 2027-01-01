@@ -4,6 +4,25 @@ import { fromStructuredLyrics, parseLyrics, withCleanText } from '../parseLrc'
 const NUL = '\u0000'
 
 describe('fromStructuredLyrics', () => {
+  it('reads the word times a file has, also from lines kept with them as text', () => {
+    const value = '<00:10.00>Hello <00:10.50>there<00:11.00>' + NUL
+    const line = {
+      time: 10,
+      text: 'Hello there',
+      words: [
+        { from: 0, time: 10 },
+        { from: 6, time: 10.5 },
+      ],
+      ends: 11,
+    }
+    // The second time the line is sung at: these are not its words' times.
+    const again = { start: 40000, value }
+    const file = { lang: 'xxx', synced: true, line: [{ start: 10000, value }, again] }
+    expect(fromStructuredLyrics(file).lines).toEqual([line, { time: 40, text: 'Hello there' }])
+    expect(withCleanText([{ time: 10, text: value.replace(NUL, '') }])).toEqual([line])
+    expect(withCleanText([line])).toEqual([line])
+  })
+
   it('keeps timed lines in order, in seconds', () => {
     const parsed = fromStructuredLyrics({
       lang: 'xxx',

@@ -11,6 +11,7 @@ import { RemoteAgentEventSource } from '@/services/remoteControl/agent'
 import { makeSong, makeStatus } from './fixtures'
 import { useRadioMetadataStore } from '../radioMetadata'
 import { usePartyStore } from '../party'
+import { useLyricsStore } from '../lyrics'
 import { useAppearanceStore } from '../appearance'
 
 vi.mock('@/services/remoteControl/http', async (importOriginal) => {
@@ -290,6 +291,25 @@ describe('remoteControl store', () => {
       await vi.advanceTimersByTimeAsync(300)
 
       expect(remoteHttp.pushRemoteState).toHaveBeenCalledTimes(1)
+    })
+
+    it('tells the phone of a corrected lyrics timing, in a pause as well', async () => {
+      vi.useFakeTimers()
+      await keyMade(useRemoteControlStore())
+      usePlaybackStore().setQueue([makeSong('a')], 0)
+      const lyrics = useLyricsStore()
+      lyrics.$patch({ songId: 'a', lines: [{ time: 1, text: 'oh no' }] })
+      await vi.advanceTimersByTimeAsync(300)
+      const sent = () =>
+        vi.mocked(remoteHttp.pushRemoteState).mock.lastCall![0] as Record<string, unknown>
+      const before = sent()
+      expect(before.lyrics_key).toEqual(expect.any(String))
+      // Guests are only told once connect has them.
+      expect(before.party_lyrics_key).toBeNull()
+
+      lyrics.offset = 1
+      await vi.advanceTimersByTimeAsync(300)
+      expect(sent().lyrics_key).not.toBe(before.lyrics_key)
     })
 
     it('sends the phone the new colours when the theme changes here', async () => {

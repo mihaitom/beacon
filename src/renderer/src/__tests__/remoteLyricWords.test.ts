@@ -126,6 +126,40 @@ describe("the Remote Control's lyrics", () => {
     expect(sung()).toBe('la (oh)')
   })
 
+  it('are asked for again when the app shows others for the song', async () => {
+    const asked = () =>
+      vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith('/remote/lyrics')).length
+    const answer = (key: string, text: string) =>
+      vi.mocked(fetch).mockImplementation(
+        async () =>
+          ({
+            ok: true,
+            status: 200,
+            json: async () => ({ song_id: 's1', synced: true, key, lines: [{ time: 1, text }] }),
+          }) as Response,
+      )
+    at(5)
+    expect(asked()).toBe(1)
+    answer('k2', 'another match')
+    setSnapshot({ lyrics_key: 'k1' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(lines().map((line) => line.textContent)).toEqual(['another match'])
+    setSnapshot({ lyrics_key: 'k1' })
+    setSnapshot({ lyrics_key: 'k2' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(asked()).toBe(2)
+
+    const button = document.querySelector<HTMLButtonElement>('#np-tool-lyrics')!
+    button.click()
+    answer('k3', 'a third')
+    setSnapshot({ lyrics_key: 'k3' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(asked()).toBe(2)
+    button.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(lines().map((line) => line.textContent)).toEqual(['a third'])
+  })
+
   it('ask for frames only while there are words to come', () => {
     const frames = vi.spyOn(globalThis, 'requestAnimationFrame')
     const asked = (ms: number) => {
