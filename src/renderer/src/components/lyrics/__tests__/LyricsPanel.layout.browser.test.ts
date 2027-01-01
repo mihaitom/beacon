@@ -139,6 +139,24 @@ describe('LyricsPanel edge mask', () => {
     }
   })
 
+  it('has its tools within the panel with the artwork hidden too', async () => {
+    // Over the whole stage they were out of reach: the way there left the
+    // panel, and with it they went.
+    await page.viewport(1690, 1000)
+    await mountPanel(true)
+    document.querySelector('.now-playing__content')!.classList.add('now-playing__content--corner')
+
+    const panel = document.querySelector('.lyrics-panel')!
+    const tools = document.querySelector('.lyrics-panel__toolbar')!
+    await expect
+      .poll(() => {
+        const outer = panel.getBoundingClientRect()
+        const inner = tools.getBoundingClientRect()
+        return inner.left >= outer.left - SUBPIXEL && inner.right <= outer.right + SUBPIXEL
+      })
+      .toBe(true)
+  })
+
   it('centers a short unsynced set instead of parking it at the top', async () => {
     await page.viewport(1200, 800)
     await mountPanel(false, 3)

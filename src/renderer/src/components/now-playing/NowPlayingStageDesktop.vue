@@ -405,7 +405,8 @@ export default {
 }
 
 .now-playing__content--corner .now-playing__lyrics {
-  position: static;
+  /* Not static: the lyrics tools float over this box. */
+  position: relative;
   inset: auto;
   /* Fixed, unlike the wide side-by-side layout above: here the corner panels
    * absorb the give (they shrink and ellipsise), so the reading panel keeps
