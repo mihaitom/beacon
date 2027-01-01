@@ -791,6 +791,16 @@ describe('a song mixed in by hand within the stream', () => {
     expect(playback.currentSong?.id).toBe('b')
   })
 
+  it("next is there for the queue's last song waiting, too", async () => {
+    const playback = await onAPhone()
+    await playback.mixIn(2, 'crossfade')
+    expect(playback.hasNext).toBe(true)
+    await playback.playNext()
+    expect(playback.currentSong?.id).toBe('c')
+    expect(playback.fadingOut).toBeNull()
+    expect(playback.hasNext).toBe(false)
+  })
+
   it('another song picked meanwhile starts at once', async () => {
     const playback = await onAPhone()
     await playback.mixIn(1, 'crossfade')

@@ -211,7 +211,7 @@
         <template #prepend><v-icon icon="mdi-skip-next-outline" size="small" /></template>
         <v-list-item-title>{{ $t('library.playNext') }}</v-list-item-title>
       </v-list-item>
-      <mix-in-items @mix-in="$emit('mix-in', song, index, $event)" />
+      <mix-in-submenu @mix-in="$emit('mix-in', song, index, $event)" />
       <v-list-item @click="$emit('add-to-queue', song, index)">
         <template #prepend><v-icon icon="mdi-playlist-plus" size="small" /></template>
         <v-list-item-title>{{ $t('common.addToQueue') }}</v-list-item-title>
@@ -308,7 +308,7 @@ import GoToArtistItems from './GoToArtistItems.vue'
 import TileContextMenu from './TileContextMenu.vue'
 import ContextMenuSection from './ContextMenuSection.vue'
 import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
-import MixInItems from './MixInItems.vue'
+import MixInSubmenu from './MixInSubmenu.vue'
 import RatingItem from './RatingItem.vue'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { serverOf } from '@/services/serverIds'
@@ -333,7 +333,7 @@ export default {
     TileContextMenu,
     ContextMenuSection,
     AddToPlaylistSubmenu,
-    MixInItems,
+    MixInSubmenu,
     RatingItem,
   },
   props: {

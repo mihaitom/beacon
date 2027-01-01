@@ -166,9 +166,9 @@ a crossfade are marked 23 ms late, by the splitter's delay.
   `compute_position()` maps it through the timeline. Calibration, resync and
   reconnects work unchanged in those units; resync's two guards against a
   song's own end are skipped, and so is the orphaned-track backstop.
-- A song can be mixed in by hand, from its menu (`mixIn()`, `MixInItems.vue`;
-  `skip_seconds` on that one `/play`). Every other change by hand cuts: as a
-  setting for all of them it was forgotten, and a Next that took 20 or 60 s to
+- A song can be mixed in by hand, from its menu (`mixIn()`,
+  `MixInSubmenu.vue`, flat on a phone; `skip_seconds` on that one `/play`).
+  Every other change by hand cuts: as a setting for all of them it was forgotten, and a Next that took 20 or 60 s to
   be heard looked broken. Several songs go in as a block, the first mixed in.
   Not offered while one is on its way or the next song is settled, where the
   run would refuse and the pick cut in. Not in the API for apps or Home

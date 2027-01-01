@@ -15,6 +15,7 @@ export default {
   "action.playNext": "Riproduci successivo",
   "action.mixIn.crossfade": "Dissolvenza adesso",
   "action.mixIn.beatmix": "Mixa a tempo",
+  "action.mixIn.beatmixNote": "Solo con un tempo simile, altrimenti dissolvenza",
   "action.mixIn.wait.now": "Si sente quasi subito",
   "action.mixIn.wait.lead": "Si sente dopo 15-20 secondi",
   "action.mixIn.wait.beatmix": "Ci vogliono circa 30-60 secondi",

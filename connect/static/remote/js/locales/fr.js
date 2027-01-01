@@ -15,6 +15,7 @@ export default {
   "action.playNext": "Lire ensuite",
   "action.mixIn.crossfade": "Fondu enchaîné maintenant",
   "action.mixIn.beatmix": "Mixer en rythme",
+  "action.mixIn.beatmixNote": "Seulement à un tempo proche, sinon fondu enchaîné",
   "action.mixIn.wait.now": "Audible presque aussitôt",
   "action.mixIn.wait.lead": "Audible dans 15 à 20 secondes",
   "action.mixIn.wait.beatmix": "Prend environ 30 à 60 secondes",

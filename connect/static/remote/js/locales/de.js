@@ -15,6 +15,7 @@ export default {
   "action.playNext": "Als nächstes abspielen",
   "action.mixIn.crossfade": "Jetzt überblenden",
   "action.mixIn.beatmix": "Im Takt hineinmischen",
+  "action.mixIn.beatmixNote": "Nur bei ähnlichem Tempo, sonst wird übergeblendet",
   "action.mixIn.wait.now": "Fast sofort zu hören",
   "action.mixIn.wait.lead": "In 15 bis 20 Sekunden zu hören",
   "action.mixIn.wait.beatmix": "Dauert etwa 30 bis 60 Sekunden",

@@ -15,6 +15,7 @@ export default {
   "action.playNext": "Play next",
   "action.mixIn.crossfade": "Crossfade to it now",
   "action.mixIn.beatmix": "Mix in on the beat",
+  "action.mixIn.beatmixNote": "Only at a similar tempo, otherwise it crossfades",
   "action.mixIn.wait.now": "Heard almost at once",
   "action.mixIn.wait.lead": "Heard in 15 to 20 seconds",
   "action.mixIn.wait.beatmix": "Takes about 30 to 60 seconds",

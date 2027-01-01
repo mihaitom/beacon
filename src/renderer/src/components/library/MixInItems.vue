@@ -1,7 +1,8 @@
 <template>
   <!-- The two ways to mix a song in by hand, for the playback section of a
    - song's menu, each with how long it takes to be heard. Only there while
-   - something plays with Crossfade on. -->
+   - something plays with Crossfade on. A right-click menu has them one level
+   - down, in MixInSubmenu.vue. -->
   <template v-if="playbackStore.mixInAvailable">
     <v-list-item
       v-for="kind in kinds"
@@ -11,8 +12,11 @@
     >
       <template #prepend><v-icon :icon="icons[kind]" :size="iconSize" /></template>
       <v-list-item-title>{{ $t(`player.mixIn.${kind}`) }}</v-list-item-title>
-      <v-list-item-subtitle>{{
+      <v-list-item-subtitle class="mix-in__note">{{
         $t(`player.mixIn.wait.${playbackStore.mixInWait(kind)}`)
+      }}</v-list-item-subtitle>
+      <v-list-item-subtitle v-if="kind === 'beatmix'" class="mix-in__note">{{
+        $t('player.mixIn.beatmixNote')
       }}</v-list-item-subtitle>
     </v-list-item>
   </template>
@@ -39,3 +43,11 @@ export default {
   },
 }
 </script>
+
+<style scoped>
+/* Vuetify cuts a subtitle off after one line. */
+.mix-in__note {
+  -webkit-line-clamp: unset;
+  white-space: normal;
+}
+</style>

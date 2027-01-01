@@ -1358,8 +1358,10 @@ export default {
     fadesIn: '“{title}” in {seconds} s',
     fadesInSoon: '“{title}” is on its way',
     mixIn: {
+      menu: 'Mix in',
       crossfade: 'Crossfade to it now',
       beatmix: 'Mix in on the beat',
+      beatmixNote: 'Only at a similar tempo, otherwise it crossfades',
       wait: {
         now: 'Heard almost at once',
         lead: 'Heard in 15 to 20 seconds',

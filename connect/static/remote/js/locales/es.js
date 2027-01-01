@@ -15,6 +15,7 @@ export default {
   "action.playNext": "Reproducir a continuación",
   "action.mixIn.crossfade": "Fundir ahora",
   "action.mixIn.beatmix": "Mezclar siguiendo el ritmo",
+  "action.mixIn.beatmixNote": "Solo con un tempo parecido; si no, se funde",
   "action.mixIn.wait.now": "Se oye casi al momento",
   "action.mixIn.wait.lead": "Se oye en 15 a 20 segundos",
   "action.mixIn.wait.beatmix": "Tarda entre 30 y 60 segundos",

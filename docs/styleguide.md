@@ -511,12 +511,12 @@ inside a panel wears, so it brings its own hairline and there is no
 `<v-divider />` beside it: titling a section costs the menu no height it was
 not already spending on a separator.
 
-| Section    | What belongs in it                              | Entries today                                                                |
-| ---------- | ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| Playback   | What comes out of the speakers, and when        | Play / Play all, Play next, Add to queue, Preview, Song Radio / Artist Radio |
-| Library    | What is still true tomorrow                     | Add to playlist, Rename, Delete, Add to library, Download, Copy path         |
-| Navigation | Somewhere else in the app                       | Go to album, Go to artist                                                    |
-| Dialogs    | Opens something over the page instead of acting | Show image, Info                                                             |
+| Section    | What belongs in it                              | Entries today                                                                        |
+| ---------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Playback   | What comes out of the speakers, and when        | Play / Play all, Play next, Mix in, Add to queue, Preview, Song Radio / Artist Radio |
+| Library    | What is still true tomorrow                     | Add to playlist, Rename, Delete, Add to library, Download, Copy path                 |
+| Navigation | Somewhere else in the app                       | Go to album, Go to artist                                                            |
+| Dialogs    | Opens something over the page instead of acting | Show image, Info                                                                     |
 
 Within Playback the order is when it plays: now, next, at the end - and then
 the Radio entry, which is the one that conjures a queue rather than adding to

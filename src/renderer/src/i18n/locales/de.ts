@@ -1397,8 +1397,10 @@ export default {
     fadesIn: '„{title}“ in {seconds} s',
     fadesInSoon: '„{title}“ kommt gleich',
     mixIn: {
+      menu: 'Hineinmischen',
       crossfade: 'Jetzt überblenden',
       beatmix: 'Im Takt hineinmischen',
+      beatmixNote: 'Nur bei ähnlichem Tempo, sonst wird übergeblendet',
       wait: {
         now: 'Fast sofort zu hören',
         lead: 'In 15 bis 20 Sekunden zu hören',

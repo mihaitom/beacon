@@ -616,7 +616,8 @@ def _fade_in(
         and sanitize_device_formats(req.device_formats) != st.device_formats
     ):
         return False  # may need another encode than the one running
-    key = f"play:{target}:{track.id}:mix"
+    # Not the key of an ordinary start: that one, right after, is "start it now".
+    key = f"play:{target}:{track.id}:fade"
     if st.mix.picked is not None and st.mix.picked.song_id == track.id:
         # A double click is no wish to cut to it; a later one is.
         return _dispatched_just_now(st, key)

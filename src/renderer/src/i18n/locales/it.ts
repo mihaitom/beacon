@@ -1374,8 +1374,10 @@ export default {
     fadesIn: '“{title}” tra {seconds} s',
     fadesInSoon: '“{title}” sta per arrivare',
     mixIn: {
+      menu: 'Mixa',
       crossfade: 'Dissolvenza adesso',
       beatmix: 'Mixa a tempo',
+      beatmixNote: 'Solo con un tempo simile, altrimenti dissolvenza',
       wait: {
         now: 'Si sente quasi subito',
         lead: 'Si sente dopo 15-20 secondi',

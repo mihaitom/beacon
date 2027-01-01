@@ -171,7 +171,10 @@ export function mixInActions(target) {
   };
   return (kinds ?? []).map((way) => ({
     label: t(`action.mixIn.${way.kind}`),
-    note: t(`action.mixIn.wait.${way.wait}`),
+    note: [
+      t(`action.mixIn.wait.${way.wait}`),
+      ...(way.kind === 'beatmix' ? [t('action.mixIn.beatmixNote')] : []),
+    ].join('. '),
     icon: way.kind === 'beatmix' ? 'mdi-metronome' : 'mdi-vector-intersection',
     disabled: !ready(way) || (inQueue && target.index === state.snapshot.queue_index),
     onSelect: () => sendCommand('mix-in', { ...target, kind: way.kind }),

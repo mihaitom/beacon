@@ -1379,8 +1379,10 @@ export default {
     fadesIn: '«{title}» en {seconds} s',
     fadesInSoon: '«{title}» viene enseguida',
     mixIn: {
+      menu: 'Mezclar',
       crossfade: 'Fundir ahora',
       beatmix: 'Mezclar siguiendo el ritmo',
+      beatmixNote: 'Solo con un tempo parecido; si no, se funde',
       wait: {
         now: 'Se oye casi al momento',
         lead: 'Se oye en 15 a 20 segundos',

@@ -1245,6 +1245,15 @@ def test_a_seek_while_waiting_leaves_the_outgoing_song_alone(client, default_ses
     assert default_session.state.mix.picked.song_id == "3"
 
 
+def test_a_picked_song_can_be_started_right_after_the_pick(client, default_session, fading):
+    _pick(client)
+    answer = _play(client, queue_index=2, transitions={**FADING, "skip_seconds": None})
+    assert not answer.json()["fading"]
+    fading.assert_awaited_once()
+    mix = default_session.state.mix
+    assert mix.picked is None and mix.first.song_id == "3"
+
+
 async def test_a_skip_from_inside_connect_cuts_after_a_song_was_mixed_in(
     client, default_session, fading
 ):

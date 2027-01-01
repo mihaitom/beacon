@@ -288,6 +288,7 @@ export const usePlaybackStore = defineStore('playback', {
     },
     hasNext(state): boolean {
       if (state.preview) return true // the next excerpt, or the end of it
+      if (state.fadingOut) return true // the song waiting, which Next starts
       if (state.repeatMode !== 'off') return state.queue.length > 0
       return state.currentIndex < state.queue.length - 1
     },
