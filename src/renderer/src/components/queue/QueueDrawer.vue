@@ -341,6 +341,7 @@
             v-if="menuSong"
             :credit="menuSong.artist"
             :artist-id="menuSong.artistId"
+            :credits="menuSong.credits"
           />
         </template>
 

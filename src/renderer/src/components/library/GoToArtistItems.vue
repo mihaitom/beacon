@@ -15,6 +15,7 @@
 import type { PropType } from 'vue'
 import { useLibraryStore } from '@/stores/library'
 import type { CreditPart } from '@/services/artistCredits'
+import type { SongCredit } from '@/types/library'
 
 /** A context menu's "Go to artist", for every artist ArtistCredit links. */
 export default {
@@ -22,11 +23,13 @@ export default {
   props: {
     credit: { type: String, required: true },
     artistId: { type: String as PropType<string | null>, default: null },
+    /** The song's own credits, which tell artists of one name apart. */
+    credits: { type: Array as PropType<readonly SongCredit[]>, default: undefined },
   },
   computed: {
     targets(): CreditPart[] {
       return useLibraryStore()
-        .artistCredit(this.credit, this.artistId)
+        .artistCredit(this.credit, this.artistId, this.credits)
         .filter((part) => part.id)
     },
   },

@@ -228,7 +228,7 @@ export default {
     artistTargets(): CreditPart[] {
       if (!this.song) return []
       return useLibraryStore()
-        .artistCredit(this.song.artist, this.song.artistId)
+        .artistCredit(this.song.artist, this.song.artistId, this.song.credits)
         .filter((part) => part.id)
     },
     playlistChoices(): PlaylistChoice[] {

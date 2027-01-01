@@ -1799,6 +1799,7 @@ describe('resolveRemoteQuery', () => {
       expect(result.items[0]).toEqual({
         id: 'a',
         name: 'The Tide',
+        disambiguation: null,
         album_count: 2,
         cover_art_url: expect.stringContaining('/remote/cover-art?id=ar-a'),
         cover_art_id: 'ar-a',

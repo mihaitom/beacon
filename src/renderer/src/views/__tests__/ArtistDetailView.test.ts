@@ -15,6 +15,7 @@ import {
   getArtistLinksByMbid,
   type ArtistBio,
 } from '@/services/connect/recommendations'
+import { getDeezerArtistLink } from '@/services/connect/deezer'
 import { getArtistArt, rememberBackground } from '@/services/connect/fanart'
 import { useFanartStore } from '@/stores/fanart'
 import { useAuthStore } from '@/stores/auth'
@@ -27,6 +28,11 @@ vi.mock('@/services/connect/recommendations', () => ({
   getArtistLinks: vi.fn().mockResolvedValue({}),
   getArtistLinksByMbid: vi.fn().mockResolvedValue({}),
   getArtistBio: vi.fn().mockResolvedValue(null),
+}))
+
+vi.mock('@/services/connect/deezer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/connect/deezer')>()),
+  getDeezerArtistLink: vi.fn().mockResolvedValue('https://www.deezer.com/artist/2'),
 }))
 
 vi.mock('@/services/connect/fanart', async (importOriginal) => ({
@@ -60,6 +66,7 @@ interface ArtistVm {
     banner: string | null
   } | null
   readonly canCycleBackground: boolean
+  externalLinkUrls: Record<string, string>
   cycleBackground(): Promise<void>
   readonly artistLogo: string | null
   readonly backdropIsPhoto: boolean
@@ -467,11 +474,13 @@ describe('ArtistDetailView Fanart.tv images', () => {
 
   it('asks by id about an artist who shares the name', async () => {
     const artist = { ...makeArtist([album('x', 2000)]), musicBrainzId: 'mb-dj' }
-    await mountArtist({ ...artist, disambiguation: 'hardhouse DJ' })
+    const { vm } = await mountArtist({ ...artist, disambiguation: 'hardhouse DJ' })
 
     expect(getArtistArt).toHaveBeenCalledWith('Artist One', 'mb-dj')
     expect(getArtistBio).toHaveBeenCalledWith('Artist One', expect.any(String), 'mb-dj')
     expect(getArtistLinksByMbid).toHaveBeenCalledWith(['mb-dj'])
+    expect(getDeezerArtistLink).toHaveBeenCalledWith('Artist One', ['Album x'])
+    expect(vm.externalLinkUrls.deezer).toBe('https://www.deezer.com/artist/2')
   })
 
   it('uses the artist background and clear logo when Fanart.tv has them', async () => {

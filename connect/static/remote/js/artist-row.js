@@ -26,7 +26,8 @@ export function renderArtistRow(artist, { detail } = {}) {
   subtitle.className = 'row-subtitle';
   const count = artist.album_count ?? 0;
   const albums = t(count === 1 ? 'artist.albumCount1' : 'artist.albumCountN', { count: n(count) });
-  fillSplitLine(subtitle, albums, detail);
+  // Which one, for an artist who shares the name.
+  fillSplitLine(subtitle, [artist.disambiguation, albums].filter(Boolean).join(' · '), detail);
   main.appendChild(subtitle);
 
   row.appendChild(main);

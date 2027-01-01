@@ -22,6 +22,7 @@
 import type { PropType } from 'vue'
 import { useLibraryStore } from '@/stores/library'
 import type { CreditPart } from '@/services/artistCredits'
+import type { SongCredit } from '@/types/library'
 
 /** A song's artist line, one link per performer and a middle dot between
  * them - see splitCredit() for how "feat." and "&" are told from a name. */
@@ -31,13 +32,15 @@ export default {
     credit: { type: String, required: true },
     /** The server's artistId, the link while the credit stays one piece. */
     artistId: { type: String as PropType<string | null>, default: null },
+    /** The song's own credits, which tell artists of one name apart. */
+    credits: { type: Array as PropType<readonly SongCredit[]>, default: undefined },
     linked: { type: Boolean, default: true },
     /** Link into the phone shell's artist pages. */
     mobile: { type: Boolean, default: false },
   },
   computed: {
     parts(): CreditPart[] {
-      return useLibraryStore().artistCredit(this.credit, this.artistId)
+      return useLibraryStore().artistCredit(this.credit, this.artistId, this.credits)
     },
   },
 }

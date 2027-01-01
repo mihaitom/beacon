@@ -21,6 +21,7 @@
         <artist-credit
           :credit="song.artist"
           :artist-id="song.artistId"
+          :credits="song.credits"
           class="song-card-artist text-body-small text-medium-emphasis"
         />
       </div>
@@ -68,6 +69,7 @@
       <artist-credit
         :credit="song.artist"
         :artist-id="song.artistId"
+        :credits="song.credits"
         class="song-card-artist text-body-small text-medium-emphasis"
       />
     </template>

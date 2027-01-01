@@ -227,11 +227,22 @@ def telling_titles(titles: Iterable[str], artist: str) -> set[str]:
     return bare_titles(titles) - {plain(artist)}
 
 
+# What find_by_titles() found: the artist page and its previews ask the same,
+# and an answer costs up to eleven requests.
+_FOUND_MAX = 512
+_found: dict[tuple[str, frozenset[str]], int | None] = {}
+
+
 async def find_by_titles(name: str, titles: Iterable[str]) -> int | None:
     """The artist of a name several share who has most of `titles` on Deezer,
     None when nobody has one. The library's own lookup for pictures decides
     the same way (library/internal/similar/sources.go)."""
     ours = telling_titles(titles, name)
+    if not ours:
+        return None
+    asked = (plain(name), frozenset(ours))
+    if asked in _found:
+        return _found[asked]
     hits = (await _get("/search/artist", q=name, limit=50)).get("data") or []
     named = [a for a in hits if plain(a.get("name") or "") == plain(name)]
     named.sort(key=lambda a: a.get("nb_fan") or 0, reverse=True)
@@ -244,7 +255,16 @@ async def find_by_titles(name: str, titles: Iterable[str]) -> int | None:
         shared = len(ours & bare_titles(theirs))
         if shared > most:
             found, most = artist["id"], shared
+    if len(_found) >= _FOUND_MAX:
+        _found.pop(next(iter(_found)))
+    _found[asked] = found
     return found
+
+
+async def artist_link(name: str, titles: Iterable[str]) -> str | None:
+    """The page of the artist find_by_titles() finds."""
+    artist_id = await find_by_titles(name, titles)
+    return f"https://www.deezer.com/artist/{artist_id}" if artist_id else None
 
 
 async def get_artist_top(artist: str, limit: int, titles: Iterable[str] = ()) -> list[dict]:

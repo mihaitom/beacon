@@ -4,7 +4,7 @@ import { useLibraryFoldersStore } from './libraryFolders'
 import { useLinkedServersStore } from './linkedServers'
 import { followSongFields, pickRaw, rawList } from '@/services/library/rawPass'
 import { SpellingCounter, genreKey, genresOf } from '@/services/library/songGenres'
-import type { Album, Artist, Genre, Playlist, Song } from '@/types/library'
+import type { Album, Artist, Genre, Playlist, Song, SongCredit } from '@/types/library'
 import {
   artistNameKey,
   creditedNames,
@@ -255,22 +255,30 @@ export const useLibraryStore = defineStore('library', {
       return servers
     },
     /** A song's artist line split into its performers - splitCredit()
-     * against the loaded artist list. */
-    artistCredit(): (credit: string, artistId?: string | null) => CreditPart[] {
-      return (credit, artistId = null) => {
+     * against the loaded artist list. `credits` are the song's own. */
+    artistCredit(): (
+      credit: string,
+      artistId?: string | null,
+      credits?: readonly SongCredit[],
+    ) => CreditPart[] {
+      return (credit, artistId = null, credits = []) => {
         const ids = this.artistIdsByServer.get(serverOf(artistId)) ?? new Map<string, string>()
         // Of several artists of one name, the one the server means.
-        const meant =
-          artistId &&
-          creditedNames(credit).find((name) =>
-            this.namesakes.get(name)?.some((person) => person.ids.has(artistId)),
-          )
-        if (!meant) return splitCredit(credit, ids, artistId)
+        const meant = new Map<string, string>()
+        for (const name of creditedNames(credit)) {
+          const people = this.namesakes.get(name)
+          const id = [
+            credits.find((entry) => artistNameKey(entry.name) === name)?.id,
+            artistId,
+          ].find((id) => id && people?.some((person) => person.ids.has(id)))
+          if (id) meant.set(name, id)
+        }
+        if (!meant.size) return splitCredit(credit, ids, artistId)
         return splitCredit(
           credit,
           {
-            has: (name) => name === meant || ids.has(name),
-            get: (name) => (name === meant ? artistId : ids.get(name)),
+            has: (name) => meant.has(name) || ids.has(name),
+            get: (name) => meant.get(name) ?? ids.get(name),
           },
           artistId,
         )

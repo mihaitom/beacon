@@ -50,6 +50,18 @@ export async function getDeezerTracks(query: DeezerQuery): Promise<DeezerTrack[]
   return data.tracks
 }
 
+/** The Deezer page of an artist who shares the name with others, found by
+ * `titles` of their own. */
+export async function getDeezerArtistLink(
+  name: string,
+  titles: readonly string[],
+): Promise<string | null> {
+  const params = new URLSearchParams({ name })
+  for (const title of titles) params.append('title', title)
+  const data = await fetchConnect<{ link: string | null }>(`/deezer/artist-link?${params}`)
+  return data.link
+}
+
 /** Whether Deezer answers (connect asks it now and then), and whether anyone
  * has previews. */
 export async function getDeezerStatus(): Promise<{ available: boolean; previews: boolean }> {

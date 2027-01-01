@@ -1,5 +1,5 @@
-"""routes/deezer.py — GET /deezer/songs, /playlists, /album, /genres
-and /status
+"""routes/deezer.py — GET /deezer/songs, /playlists, /album, /artist-link,
+/genres and /status
 
 Machine-to-machine (CONNECT_TOKEN), like routes/listenbrainz.py: no session,
 no key, nothing to configure. See core/deezer.py.
@@ -70,6 +70,19 @@ async def album(artist: str = "", title: str = "", country: str = "") -> dict:
     except album_editions.Unavailable as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
     return {"album": result}
+
+
+@router.get("/artist-link")
+async def artist_link(
+    name: str = Query(min_length=1),
+    title: list[str] = Query(default=[], max_length=100),
+) -> dict:
+    """The page of an artist who shares the name, told by titles of their own.
+    `link` null when nobody has them - an ordinary answer, not an error."""
+    try:
+        return {"link": await deezer.artist_link(name.strip(), title)}
+    except deezer.DeezerError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
 
 
 @router.get("/status")

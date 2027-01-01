@@ -48,7 +48,12 @@
       <div class="text-body-small text-medium-emphasis queue-row__subtitle">
         <!-- Its links are not draggable, or grabbing the row by its artist
            - would drag the link instead of the row. -->
-        <artist-credit :credit="song.artist" :artist-id="song.artistId" class="queue-row__artist" />
+        <artist-credit
+          :credit="song.artist"
+          :artist-id="song.artistId"
+          :credits="song.credits"
+          class="queue-row__artist"
+        />
         <!-- A party guest's wish: who asked for it, so the host can tell
          - their own queue from the guests'. -->
         <span

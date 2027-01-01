@@ -222,6 +222,8 @@ function toRemoteArtist(artist: Artist) {
   return {
     id: artist.id,
     name: artist.name,
+    /** Which one, for an artist who shares the name. */
+    disambiguation: artist.disambiguation ?? null,
     album_count: artist.albumCount,
     starred: artist.starred,
     cover_art_url: remoteCoverArtUrl(artist.coverArtId),
@@ -1126,7 +1128,7 @@ export async function resolveRemoteQuery(
       const song = playback.queue.find((s) => s.id === songId) ?? (await resolveSong(songId))
       return {
         items: song
-          ? library.artistCredit(song.artist, song.artistId).filter((part) => part.id)
+          ? library.artistCredit(song.artist, song.artistId, song.credits).filter((part) => part.id)
           : [],
       }
     }

@@ -72,6 +72,7 @@
         <artist-credit
           :credit="song.artist"
           :artist-id="song.artistId"
+          :credits="song.credits"
           class="song-artist-link text-body-small text-medium-emphasis"
         />
       </div>
@@ -275,7 +276,11 @@
         <template #prepend><v-icon icon="mdi-album" size="small" /></template>
         <v-list-item-title>{{ $t('library.goToAlbum') }}</v-list-item-title>
       </v-list-item>
-      <go-to-artist-items :credit="song.artist" :artist-id="song.artistId" />
+      <go-to-artist-items
+        :credit="song.artist"
+        :artist-id="song.artistId"
+        :credits="song.credits"
+      />
 
       <!-- Last, and in a section of their own: these two are the only
          - entries that open a dialog rather than acting on the queue or

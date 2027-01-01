@@ -175,6 +175,21 @@ describe('artists of one name', () => {
     expect(store.artistCredit('Fergie', 'dj')).toEqual([{ name: 'Fergie', id: 'dj' }])
   })
 
+  it('are linked by the credits where a song names several', () => {
+    const store = setUp()
+    const credits = [{ id: 'moon', name: 'Moon' }, singer]
+    store.artists.push(artist({ id: 'moon', name: 'Moon' }))
+    for (const [named, id] of [
+      [credits, 'singer'],
+      [[credits[0]!, dj], 'dj'],
+    ] as const) {
+      expect(store.artistCredit('Moon & Fergie', 'moon', named)).toEqual([
+        { name: 'Moon', id: 'moon' },
+        { name: 'Fergie', id },
+      ])
+    }
+  })
+
   it('are asked about by id, others by name', () => {
     const store = setUp()
     store.artists = [

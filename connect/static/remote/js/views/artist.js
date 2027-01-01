@@ -38,7 +38,8 @@ export function renderArtist(root, params) {
       const meta = document.createElement('div');
       meta.className = 'row-subtitle';
       const count = albums.length;
-      meta.textContent = t(count === 1 ? 'artist.albumCount1' : 'artist.albumCountN', { count: n(count) });
+      const albumCount = t(count === 1 ? 'artist.albumCount1' : 'artist.albumCountN', { count: n(count) });
+      meta.textContent = [artist.disambiguation, albumCount].filter(Boolean).join(' · ');
       text.append(name, meta);
       header.appendChild(text);
       container.appendChild(header);

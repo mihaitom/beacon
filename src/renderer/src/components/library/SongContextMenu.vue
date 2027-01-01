@@ -57,7 +57,7 @@
       <template #prepend><v-icon icon="mdi-album" size="small" /></template>
       <v-list-item-title>{{ $t('library.goToAlbum') }}</v-list-item-title>
     </v-list-item>
-    <go-to-artist-items :credit="song.artist" :artist-id="song.artistId" />
+    <go-to-artist-items :credit="song.artist" :artist-id="song.artistId" :credits="song.credits" />
     <context-menu-section :label="$t('library.menuDetails')" />
     <v-list-item v-if="song.coverArtId" @click="showArtwork">
       <template #prepend><v-icon icon="mdi-image-outline" size="small" /></template>

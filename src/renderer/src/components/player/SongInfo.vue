@@ -46,6 +46,7 @@
         v-if="currentSong"
         :credit="currentSong.artist"
         :artist-id="currentSong.artistId"
+        :credits="currentSong.credits"
         class="text-body-small text-medium-emphasis artist-link"
       />
       <!-- Station name, not the ICY tag — swapped with the top label above
@@ -116,7 +117,11 @@
           <template #prepend><v-icon icon="mdi-album" size="small" /></template>
           <v-list-item-title>{{ $t('library.goToAlbum') }}</v-list-item-title>
         </v-list-item>
-        <go-to-artist-items :credit="currentSong.artist" :artist-id="currentSong.artistId" />
+        <go-to-artist-items
+          :credit="currentSong.artist"
+          :artist-id="currentSong.artistId"
+          :credits="currentSong.credits"
+        />
       </template>
       <context-menu-section :label="$t('library.menuDetails')" />
       <v-list-item @click="copyArtistTitle">
