@@ -13,6 +13,7 @@ import 'vuetify/styles'
 import '@mdi/font/css/materialdesignicons.css'
 import '@/assets/base.css'
 import { i18n } from '@/i18n'
+import { getStoredImages } from '@/services/connect/fanart'
 import { useFanartStore } from '@/stores/fanart'
 import DetailHeader from '../DetailHeader.vue'
 
@@ -29,11 +30,13 @@ function bannerUrl(): string {
   return canvas.toDataURL()
 }
 
-vi.mock('@/services/connect/fanart', () => ({
-  getStoredImages: vi.fn(async (kind: string) =>
-    kind === 'banner' ? [{ url: bannerUrl(), artists: [] }] : [],
-  ),
-}))
+// Spied on, not a factory with importOriginal(): the stores import this module
+// in a circle, and in a browser the factory and the original then wait for
+// each other for ever.
+vi.mock('@/services/connect/fanart', { spy: true })
+vi.mocked(getStoredImages).mockImplementation(async (kind) =>
+  kind === 'banner' ? [{ url: bannerUrl(), artists: [] }] : [],
+)
 vi.mock('@/services/preloadImage', () => ({ preloadImage: vi.fn(async () => {}) }))
 
 const vuetify = createVuetify({ components, directives })

@@ -32,10 +32,10 @@ import { useRadioMetadataStore } from '@/stores/radioMetadata'
 import { getArtistArt } from '@/services/connect/fanart'
 
 // A network lookup the layout under test does not care about.
-vi.mock('@/services/connect/fanart', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/connect/fanart')>()),
-  getArtistArt: vi.fn().mockResolvedValue(null),
-}))
+// Spied on, not a factory with importOriginal(): the stores import this module
+// in a circle, and in a browser the factory and the original then wait for
+// each other for ever.
+vi.mock('@/services/connect/fanart', { spy: true })
 
 const vuetify = createVuetify({ components, directives })
 
@@ -117,6 +117,7 @@ function rect(el: Element): DOMRect {
 
 describe('NowPlayingView layout', () => {
   beforeEach(() => {
+    vi.mocked(getArtistArt).mockResolvedValue(null)
     setActivePinia(createPinia())
     // Keeps .now-playing__stage's own height exactly the viewport height
     // for every test below — otherwise the visualizer row (auto-shown by

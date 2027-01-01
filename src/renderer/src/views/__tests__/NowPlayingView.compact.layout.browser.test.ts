@@ -41,10 +41,11 @@ import {
 } from '@/services/imageBrightness'
 
 // A network lookup the layout under test does not care about.
-vi.mock('@/services/connect/fanart', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/connect/fanart')>()),
-  getArtistArt: vi.fn().mockResolvedValue(null),
-}))
+// Spied on, not a factory with importOriginal(): the stores import this module
+// in a circle, and in a browser the factory and the original then wait for
+// each other for ever.
+vi.mock('@/services/connect/fanart', { spy: true })
+vi.mocked(getArtistArt).mockResolvedValue(null)
 
 const vuetify = createVuetify({ components, directives })
 const wrappers: VueWrapper[] = []

@@ -14,6 +14,7 @@ import * as directives from 'vuetify/directives'
 import 'vuetify/styles'
 import '@mdi/font/css/materialdesignicons.css'
 import { i18n } from '@/i18n'
+import { getArtistArt } from '@/services/connect/fanart'
 import type { StreamTargetInfo } from '@/services/connect/streamDiagnostics'
 import { useConnectStore } from '@/stores/connect'
 import NowPlayingView from '@/views/NowPlayingView.vue'
@@ -21,10 +22,11 @@ import NowPlayingView from '@/views/NowPlayingView.vue'
 vi.mock('@/services/connect/logLevel', () => ({
   getLogLevel: vi.fn().mockResolvedValue({ level: 'DEBUG' }),
 }))
-vi.mock('@/services/connect/fanart', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/connect/fanart')>()),
-  getArtistArt: vi.fn().mockResolvedValue(null),
-}))
+// Spied on, not a factory with importOriginal(): the stores import this module
+// in a circle, and in a browser the factory and the original then wait for
+// each other for ever.
+vi.mock('@/services/connect/fanart', { spy: true })
+vi.mocked(getArtistArt).mockResolvedValue(null)
 
 function speaker(name: string): StreamTargetInfo {
   return {
