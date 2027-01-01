@@ -47,7 +47,8 @@ Anna. Each guest has a limit of open wishes (default 3), and a song already
 wished for can't be wished for twice. A song that is coming up anyway is moved
 forward to where the wish would go instead of being queued a second time, and
 stays put if it comes sooner than that; withdrawing that wish puts it back
-where it was. A skip needs the chosen share of the
+where it was. When the host starts another album or playlist, open wishes play
+right after its first song. A skip needs the chosen share of the
 guests who have the page open (default half), rounded up: with a third and a
 single guest, that guest's vote is enough. Guests can vote while music plays
 and there is a next song. The host skips with the app's own

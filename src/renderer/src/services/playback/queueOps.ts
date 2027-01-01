@@ -24,6 +24,25 @@ export function dedupeForQueue(songs: Song[], existingQueue: Song[]): Song[] {
   })
 }
 
+/** Puts `songs` into `queue` at `at`, and into the unshuffled order after
+ * whatever precedes them here. Changes both; returns what went in, which may
+ * be copies (see dedupeForQueue()). */
+export function insertSongs(
+  queue: Song[],
+  originalQueue: Song[],
+  at: number,
+  songs: Song[],
+): Song[] {
+  const toInsert = dedupeForQueue(songs, queue)
+  // Read before the splice: the song the new ones follow.
+  const before = at > 0 ? queue[at - 1] : undefined
+  queue.splice(at, 0, ...toInsert)
+  const originalIndex = before ? originalQueue.findIndex((t) => t.id === before.id) : -1
+  if (originalIndex >= 0) originalQueue.splice(originalIndex + 1, 0, ...toInsert)
+  else originalQueue.push(...toInsert)
+  return toInsert
+}
+
 /** `queue` with `song` moved to right after `index` - a locked next song
  * kept in place across a reshuffle (see the playback store's lockedNextIndex). */
 export function keptAfter(queue: Song[], index: number, song: Song): Song[] {

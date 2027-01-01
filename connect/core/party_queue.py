@@ -83,6 +83,8 @@ def sync_requests(party, st) -> None:
                 for p, song_id in enumerate(st.queue)
                 if song_id == request.song_id and p not in taken
             ]
+            # A new album may hold it before the song it starts at as well.
+            places = [p for p in places if p >= st.queue_index] or places
             if not places:
                 continue
             request.position = min(places, key=lambda p: abs(p - request.position))
@@ -134,6 +136,45 @@ def _insert(st, index: int, song_id: str) -> None:
         st.original_queue.insert(st.original_queue.index(before) + 1, song_id)
     else:
         st.original_queue.append(song_id)
+
+
+def waiting_wishes(session) -> list[CastRequest]:
+    """The wishes still to come, before the host starts another queue - for
+    carry_over() once it is there. Empty unless this is the party's cast."""
+    from .party import party
+
+    if not party.enabled or not party.cast_owned or party.host_cast() is not session:
+        return []
+    sync_requests(party, session.state)
+    return [r for r in party.cast_requests if r.position > session.state.queue_index]
+
+
+def carry_over(session, waiting: list[CastRequest]) -> None:
+    """Puts wishes the host's new queue does not hold right after its current
+    song, in their order. The host's window does the same for its own
+    (stores/party.ts's carryOver()); this is for the ones started elsewhere:
+    another window, an app."""
+    from .party import party
+
+    st = session.state
+    if not waiting or not st.queue:
+        return
+    sync_requests(party, st)
+    kept = {r.id for r in party.cast_requests}
+    missing = [r for r in waiting if r.id not in kept and r.song_id not in st.queue]
+    # Not the lists the request came with.
+    st.queue, st.original_queue = list(st.queue), list(st.original_queue)
+    for index, request in enumerate(missing, st.queue_index + 1):
+        _insert(st, index, request.song_id)
+        request.position = index
+    for request in party.cast_requests:
+        if request.position > st.queue_index:
+            request.position += len(missing)
+    party.cast_requests += missing
+    for request in party.cast_requests:
+        if request.came_after not in st.queue:
+            request.came_after = None  # the host's queue it was from is gone
+    party.cast_queue_seen = list(st.queue)
 
 
 async def wish(party, session, song_id: str, guest_id: str, guest_name: str, request_id: str):

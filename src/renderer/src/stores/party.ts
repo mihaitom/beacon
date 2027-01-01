@@ -22,6 +22,7 @@ import { useFanartStore } from './fanart'
 import { useConnectStore } from './connect'
 import { fanartSource, getArtistArt, shownBackgroundSource } from '@/services/connect/fanart'
 import { pushPartyLyrics } from '@/services/party/http'
+import { insertSongs } from '@/services/playback/queueOps'
 import { randomId } from '@/services/randomId'
 
 /** One guest's wish, tied to the exact queue entry it put there - by
@@ -602,6 +603,37 @@ export const usePartyStore = defineStore('party', {
         guestName,
         requestedAt: Date.now(),
         cameAfter,
+      })
+    },
+
+    /** The wishes still to come, before the host starts another queue - for
+     * carryOver() once it is there. */
+    waitingWishes(): PartyRequest[] {
+      const { currentIndex } = usePlaybackStore()
+      return this.activeRequests.filter((r) => r.position > currentIndex)
+    },
+
+    /** Puts wishes the host's new queue does not hold right after position
+     * `after`, in their order - connect's core/party_queue.py does the same
+     * for a cast started elsewhere. While casting, the requests themselves
+     * are connect's, which finds their songs in the queue it is sent. */
+    carryOver(waiting: PartyRequest[], after: number): void {
+      const { queue, originalQueue, currentIndex } = usePlaybackStore()
+      if (!waiting.length || !queue.length) return
+      const held = (wish: PartyRequest) =>
+        queue.find((entry, position) => position >= currentIndex && entry.id === wish.song.id)
+      const missing = waiting.filter((wish) => !held(wish))
+      const entries = insertSongs(
+        queue,
+        originalQueue,
+        after + 1,
+        missing.map((wish) => toRaw(wish.song)),
+      )
+      if (this.castRequests) return
+      this.requests = waiting.map((wish) => {
+        const at = missing.indexOf(wish)
+        // What it came after was in the queue that is gone.
+        return { ...wish, song: at < 0 ? held(wish)! : entries[at]!, cameAfter: null }
       })
     },
 

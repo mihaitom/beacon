@@ -4,12 +4,18 @@ import { useAuthStore } from '../auth'
 import { AUTOPLAY_BATCH_SIZE, autoplayCandidateCount, useAutoplayStore } from '../autoplay'
 import { useDrawersStore } from '../drawers'
 import { useAudioMuseStore } from '../audiomuse'
+import { usePartyStore } from '../party'
 import { sonicMix, sonicPath } from '@/services/connect/audiomuse'
 import { recentSkips } from '@/services/playback/skips'
 import type { Song } from '@/types/library'
 import { shuffled } from '@/services/shuffle'
 import { createLock } from '@/services/playback/lock'
-import { dedupeForQueue, keptAfter, shuffledExcept } from '@/services/playback/queueOps'
+import {
+  dedupeForQueue,
+  insertSongs,
+  keptAfter,
+  shuffledExcept,
+} from '@/services/playback/queueOps'
 import type { RepeatMode } from '@/services/playback/types'
 import { notifyPlexPassRequired, autoplayExhaustedSeedIds, songsInScope } from './shared'
 import { similarSongs } from './similar'
@@ -208,6 +214,8 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
    * always started on track 1 in its original, unshuffled position,
    * shuffle only kicking in from the second song onward. */
   setQueue(songs: Song[], startIndex = 0, pinFirst = true): void {
+    const party = usePartyStore()
+    const wishes = party.waitingWishes()
     this.leaveRadio()
     this.homeMix = null
     // A different queue is a different question, even where its last song
@@ -229,6 +237,7 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
       this.queue = [...songs]
       this.currentIndex = startIndex
     }
+    party.carryOver(wishes, this.currentIndex)
   },
 
   /** Index math only (repeat-mode aware), no state mutation — returns the
@@ -259,6 +268,8 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
   replaceQueueAfterCurrent(songs: Song[]): void {
     const current = this.queue[this.currentIndex]
     if (!current) return
+    const party = usePartyStore()
+    const wishes = party.waitingWishes()
     this.homeMix = null
     const lockedNext = this.queue[this.lockedNextIndex]
     const head = lockedNext ? [current, lockedNext] : [current]
@@ -267,6 +278,7 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
     this.originalQueue = [...head, ...rest]
     this.queue = [...head, ...(this.shuffle ? shuffledExcept(rest, null) : rest)]
     this.currentIndex = 0
+    party.carryOver(wishes, head.length - 1)
     this.syncCastQueue()
     useDrawersStore().peekQueueDrawer(this.queue)
   },
@@ -391,16 +403,7 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
       Math.max(index, this.currentIndex + 1, this.lockedNextIndex + 1, 0),
       this.queue.length,
     )
-    const toInsert = dedupeForQueue(songs, this.queue)
-    // Read before the splice: the song the new ones follow.
-    const before = at > 0 ? this.queue[at - 1] : undefined
-    this.queue.splice(at, 0, ...toInsert)
-    const originalIndex = before ? this.originalQueue.findIndex((t) => t.id === before.id) : -1
-    if (originalIndex >= 0) {
-      this.originalQueue.splice(originalIndex + 1, 0, ...toInsert)
-    } else {
-      this.originalQueue.push(...toInsert)
-    }
+    const toInsert = insertSongs(this.queue, this.originalQueue, at, songs)
     this.syncCastQueue()
     useDrawersStore().peekQueueDrawer(toInsert)
     return toInsert

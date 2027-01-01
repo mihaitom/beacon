@@ -7,8 +7,9 @@ import { useLyricsStore } from '../lyrics'
 import { usePartyStore } from '../party'
 import { usePlaybackStore } from '../playback'
 
-vi.mock('@/services/party/http', async (original) => ({
-  ...(await original<object>()),
+// Without the original: loading it here brings in the party store, which then
+// gets the real functions.
+vi.mock('@/services/party/http', () => ({
   pushPartyLyrics: vi.fn().mockRejectedValue(new Error('nobody there')),
 }))
 

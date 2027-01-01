@@ -16,6 +16,7 @@ from core import (
     equalizer,
     loudness,
     mix_cast,
+    party_queue,
     replay_gain,
     server_away,
     song_ahead,
@@ -577,11 +578,13 @@ async def _load_for_play(
     st.track_ended = False
     st.song_starts += 1
     st.active_delivery = target
-    _take_queue(st, req, queue_index)
+    _take_queue(session, req, queue_index)
     return mix
 
 
-def _take_queue(st: AppState, req: PlayRequest, queue_index: int) -> None:
+def _take_queue(session: SessionState, req: PlayRequest, queue_index: int) -> None:
+    st = session.state
+    wishes = party_queue.waiting_wishes(session)
     # The whole queue (history included), not just this one track — see
     # AppState.queue's comment. A caller that only ever sends a single id
     # (queue_index defaults to 0 either way) still falls straight through
@@ -594,6 +597,7 @@ def _take_queue(st: AppState, req: PlayRequest, queue_index: int) -> None:
     st.repeat_mode = req.repeat_mode
     st.autoplay_enabled = req.autoplay_enabled
     st.autoplay_batch_size = req.autoplay_batch_size
+    party_queue.carry_over(session, wishes)
 
 
 def _fade_in(
@@ -621,7 +625,7 @@ def _fade_in(
     if req.song_hints:
         st.song_hints = {k: v.model_dump() for k, v in req.song_hints.items()}
     st.transitions = req.transitions
-    _take_queue(st, req, queue_index)
+    _take_queue(session, req, queue_index)
     item = replace(mix_cast.mix_item(session, track, queue_index, req.gain), gain=req.gain)
     if not mix_cast.fade_to(session, item):
         for name, value in before.items():

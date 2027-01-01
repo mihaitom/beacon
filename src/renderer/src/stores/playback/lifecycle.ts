@@ -1,6 +1,7 @@
 /** Starting up, restoring the last session, saving, and logging out. */
 import { getAudioEngine } from '@/services/audioEngine'
 import { load as loadStreamQuality } from '@/services/streamQuality'
+import { usePartyStore } from '../party'
 import { useAuthStore } from '../auth'
 import { useConnectStore } from '../connect'
 import { useEqualizerStore } from '../equalizer'
@@ -470,6 +471,8 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
       }
     }
     const { queue, originalQueue, currentIndex, shuffle } = this
+    const party = usePartyStore()
+    const wishes = party.waitingWishes()
     this.leaveRadio()
     this.isPlaying = false
     this.preview = null
@@ -481,6 +484,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     this.originalQueue = [...songs]
     this.queue = [...songs]
     this.currentIndex = index
+    party.carryOver(wishes, index)
     this.localPosition = position
     const song = this.currentSong
     if (!song) return false

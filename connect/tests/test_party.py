@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 import lyrics.lookup as lyrics_lookup
 import routes.coverart as coverart_module
 import routes.party as party_routes
+import routes.playback as playback_routes
 from core import account_settings, party_queue, queue_jump
 from core import fanart as fanart_module
 from core.party import Settings, clean_name, party
@@ -1645,6 +1646,77 @@ async def test_guests_see_a_cast_end_while_the_window_sleeps(default_session):
     # And it stays like that until the window speaks up.
     party.rebuild()
     assert party.snapshot["playing"] is False
+
+
+def _start_queue(session, song_ids, index=0) -> None:
+    request = playback_routes.PlayRequest(song_ids=song_ids, original_queue=song_ids)
+    playback_routes._take_queue(session, request, index)
+
+
+def test_wishes_stay_when_the_host_starts_another_queue(casting_party):
+    token, session = casting_party
+    anna, ben = _guests(token, ["Anna", "Ben"])
+    _wish(anna, "a1")
+    _wish(ben, "h2")
+    album = ["n1", "n2", "n3"]
+    _start_queue(session, album, index=1)
+    assert _queue(session) == ["n1", "n2", "a1", "h2", "n3"]
+    assert session.state.original_queue == ["n1", "n2", "a1", "h2", "n3"]
+    assert album == ["n1", "n2", "n3"]
+    assert [(r.song_id, r.position) for r in party.cast_requests] == [("a1", 2), ("h2", 3)]
+    # h2's old place went with the old queue: withdrawn, it is gone.
+    ben.delete(f"/party/api/wishes/{party.cast_requests[1].id}")
+    assert _queue(session) == ["n1", "n2", "a1", "n3"]
+
+
+def test_a_queue_that_holds_the_wishes_is_taken_as_it_is(casting_party):
+    """What the host's window sends, which has carried them over itself."""
+    token, session = casting_party
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "a1")
+    _start_queue(session, ["a1", "n1", "a1", "n2"], index=1)
+    assert _queue(session) == ["a1", "n1", "a1", "n2"]
+    assert [(r.song_id, r.position) for r in party.cast_requests] == [("a1", 2)]
+
+
+def test_a_wish_keeps_its_place_beside_one_the_new_queue_holds(casting_party):
+    token, session = casting_party
+    anna, ben = _guests(token, ["Anna", "Ben"])
+    _wish(anna, "a1")
+    _wish(ben, "b1")
+    _start_queue(session, ["n1", "n2", "b1"])
+    assert _queue(session) == ["n1", "a1", "n2", "b1"]
+    assert {r.song_id: r.position for r in party.cast_requests} == {"a1": 1, "b1": 3}
+
+
+def test_picking_a_later_song_of_the_same_queue_leaves_the_wishes_behind(casting_party):
+    token, session = casting_party
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "a1")
+    _start_queue(session, ["now", "a1", "h1", "h2"], index=3)
+    assert _queue(session) == ["now", "a1", "h1", "h2"]
+    party.rebuild()
+    assert party.cast_requests == []
+
+
+def test_the_wish_that_is_playing_is_not_taken_along(casting_party):
+    token, session = casting_party
+    anna, ben = _guests(token, ["Anna", "Ben"])
+    _wish(anna, "a1")
+    _wish(ben, "b1")
+    _cast(session, ["now", "a1", "b1", "h1"], index=1)
+    _start_queue(session, ["n1", "n2"])
+    assert _queue(session) == ["n1", "b1", "n2"]
+    assert [r.song_id for r in party.cast_requests] == ["b1"]
+
+
+def test_another_sessions_new_queue_gets_no_wishes(casting_party):
+    token, session = casting_party
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "a1")
+    party.host_session_id = "someone-else"
+    _start_queue(session, ["n1", "n2"])
+    assert _queue(session) == ["n1", "n2"]
 
 
 def test_a_wish_that_is_playing_cannot_be_withdrawn(casting_party):

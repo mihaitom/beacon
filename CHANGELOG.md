@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - After ten wrong passwords in five minutes, Beacon takes no new sign-in from that address or for that account for a few minutes (Docker). Devices already signed in are not affected
 - API keys, the AudioMuse-AI settings and the log level are for administrators only (Docker). A new address for AudioMuse-AI or an external source needs its token entered again
 - The Remote Control can do nearly everything the phone view can, such as editing playlists, managing the queue and starting Discovery Radio
+- Party mode: guests' wishes stay when the host starts another album or playlist, and play right after its first song
 - The queue saved on the server can also be loaded while casting. It waits paused on the speakers until you press play
 - On the phone and in the Remote Control, Now Playing has a menu beside the title, for example to add the song to a playlist (suggested by [@strangerinusall](https://github.com/strangerinusall), [#121](https://github.com/mihaitom/beacon/issues/121))
 - On Jellyfin and Plex, every account has its own radio stations. Everyone starts with the list there is now, and changes no longer affect the others

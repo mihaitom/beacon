@@ -238,6 +238,74 @@ describe('withdrawing a wish', () => {
   })
 })
 
+describe('the host starting another queue', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  function withWishes() {
+    const { playback, party } = setup(['now', 'h1'])
+    party.wish(makeSong('a1'), 'anna', 'Anna', 3)
+    party.wish(makeSong('b1'), 'ben', 'Ben', 3)
+    return { playback, party }
+  }
+
+  it('keeps the wishes, right after its first song', () => {
+    const { playback, party } = withWishes()
+    playback.setQueue(['n1', 'n2', 'n3'].map((id) => makeSong(id)))
+    expect(ids(playback)).toEqual(['n1', 'a1', 'b1', 'n2', 'n3'])
+    expect(playback.originalQueue.map((s) => s.id)).toEqual(['n1', 'a1', 'b1', 'n2', 'n3'])
+    expect(party.activeRequests.map((r) => [r.guestName, r.position])).toEqual([
+      ['Anna', 1],
+      ['Ben', 2],
+    ])
+  })
+
+  it('goes by the song it starts at', () => {
+    const { playback, party } = withWishes()
+    playback.setQueue(
+      ['a1', 'n2', 'n3'].map((id) => makeSong(id)),
+      1,
+    )
+    expect(ids(playback)).toEqual(['a1', 'n2', 'a1', 'b1', 'n3'])
+    expect(party.activeRequests.map((r) => r.position)).toEqual([2, 3])
+  })
+
+  it('does not queue a wish twice that the new queue holds', () => {
+    const { playback, party } = withWishes()
+    playback.setQueue(['n1', 'n2', 'a1'].map((id) => makeSong(id)))
+    expect(ids(playback)).toEqual(['n1', 'b1', 'n2', 'a1'])
+    expect(party.requestAt(3)?.guestName).toBe('Anna')
+  })
+
+  it('leaves behind a wish that has had its turn', () => {
+    const { playback, party } = withWishes()
+    playback.currentIndex = 1 // a1 plays
+    playback.setQueue(['n1', 'n2'].map((id) => makeSong(id)))
+    expect(ids(playback)).toEqual(['n1', 'b1', 'n2'])
+    expect(party.requests.map((r) => r.song.id)).toEqual(['b1'])
+  })
+
+  it('keeps them too where only what comes next is replaced', () => {
+    const { playback, party } = withWishes()
+    playback.mixNextLocked = true // a1 is settled
+    playback.replaceQueueAfterCurrent(['n1', 'n2'].map((id) => makeSong(id)))
+    expect(ids(playback)).toEqual(['now', 'a1', 'b1', 'n1', 'n2'])
+    expect(party.activeRequests.map((r) => r.position)).toEqual([1, 2])
+  })
+
+  it('leaves the requests to connect while casting', () => {
+    const { playback, party } = setup(['now', 'a1'])
+    party.castRequests = [
+      { id: 'r1', position: 1, guest_id: 'anna', guest_name: 'Anna', requested_at: 1 },
+    ]
+    playback.setQueue(['n1', 'n2'].map((id) => makeSong(id)))
+    expect(ids(playback)).toEqual(['n1', 'a1', 'n2'])
+    expect(party.requests).toEqual([])
+  })
+})
+
 describe('keeping requests current', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
