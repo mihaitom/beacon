@@ -7,6 +7,8 @@ waveform can tell it from a library song and fetch its audio there. The
 address behind an id is asked for whenever it is played.
 """
 
+from collections.abc import Sequence
+
 from core import deezer, itunes
 
 
@@ -48,13 +50,16 @@ async def find(artist: str, title: str, preview_id: str, country: str) -> str | 
         raise Unavailable(str(e)) from e
 
 
-async def artist_top(artist: str, limit: int, country: str) -> list[dict]:
+async def artist_top(
+    artist: str, limit: int, country: str, titles: Sequence[str] = ()
+) -> list[dict]:
     """{title, artist, album, previewId} of an artist's top songs; empty for
-    an artist the source does not know."""
+    an artist the source does not know. With `titles`, some of the artist's
+    own, it is the one of that name who has them."""
     try:
         if (await deezer.status())["previews"]:
-            return await deezer.get_artist_top(artist, limit)
-        return await itunes.get_artist_top(artist, limit, country)
+            return await deezer.get_artist_top(artist, limit, titles)
+        return await itunes.get_artist_top(artist, limit, country, titles)
     except deezer.DeezerError as e:
         if e.not_found:
             return []

@@ -37,6 +37,7 @@ export interface LibraryGetters {
   readonly albumLibraryName: (albumId: string) => string | null
   readonly artistStatsByName: Map<string, ArtistStats>
   readonly namesakes: Namesakes
+  readonly sharesName: (artist: Artist) => boolean
   readonly artistStatsOf: ArtistStatsOf
   readonly artistIdsByServer: Map<string, Map<string, string>>
   readonly artistCredit: (credit: string, artistId?: string | null) => CreditPart[]

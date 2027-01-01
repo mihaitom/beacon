@@ -86,9 +86,12 @@ export function previewSong(
 
 /** An artist's top songs as songs a preview can play - empty when there are
  * none with a preview. Looked up by name, so it works for an artist outside
- * the library too. */
-export async function artistPreviewSongs(artist: string): Promise<Song[]> {
-  const tracks = await getArtistPreviews(artist, PREVIEW_SONGS)
+ * the library too; `titles` as for getArtistPreviews(). */
+export async function artistPreviewSongs(
+  artist: string,
+  titles: readonly string[] = [],
+): Promise<Song[]> {
+  const tracks = await getArtistPreviews(artist, PREVIEW_SONGS, titles)
   return tracks
     .filter((track) => track.previewId)
     .map((track) => previewSong(track.previewId, track))

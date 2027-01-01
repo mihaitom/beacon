@@ -202,7 +202,7 @@ describe('SimilarArtistsShelf', () => {
       await previewButton(wrapper).trigger('click')
       await flushPromises()
 
-      expect(fetch).toHaveBeenCalledWith('The Tide', 6)
+      expect(fetch).toHaveBeenCalledWith('The Tide', 6, [])
       // A track without a preview has nothing to play.
       expect(start.mock.calls[0]![0].map((song) => [song.id, song.title])).toEqual([
         ['deezer:3', 'Third'],

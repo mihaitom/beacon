@@ -58,7 +58,7 @@ describe('artistPreviewSongs', () => {
 
     const songs = await artistPreviewSongs('Band')
 
-    expect(getArtistPreviews).toHaveBeenCalledWith('Band', PREVIEW_SONGS)
+    expect(getArtistPreviews).toHaveBeenCalledWith('Band', PREVIEW_SONGS, [])
     expect(songs.map((song) => [song.id, song.title, song.album])).toEqual([
       ['deezer:1', 'One', 'Record'],
     ])

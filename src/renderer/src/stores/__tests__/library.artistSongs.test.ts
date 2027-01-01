@@ -189,4 +189,20 @@ describe('artists of one name', () => {
       undefined,
     ])
   })
+
+  it('are told apart for others by titles of their own', async () => {
+    const store = setUp()
+    store.allSongs = [
+      makeSong('1', { title: 'Glamorous', artist: 'Fergie', credits: [singer] }),
+      makeSong('2', { title: 'Teknoise', artist: 'Fergie', credits: [dj] }),
+      makeSong('3', { title: 'Dreamer', artist: 'Ian M', albumId: 'anthems' }),
+      makeSong('4', { title: 'Alone', artist: 'Moon', credits: [{ id: 'moon', name: 'Moon' }] }),
+    ]
+    const anthems = { ...album('anthems'), name: 'Anthems' }
+    expect(await store.fetchTellingTitles(artist({ ...dj, albums: [anthems] }))).toEqual([
+      'Anthems',
+      'Teknoise',
+    ])
+    expect(await store.fetchTellingTitles(artist({ id: 'moon', name: 'Moon' }))).toEqual([])
+  })
 })

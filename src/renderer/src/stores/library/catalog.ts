@@ -40,6 +40,9 @@ export const TOP_SONGS_LIMIT = 10
 // and kick off their own redundant parallel fetch of the whole catalog.
 let fetchAllSongsPromise: Promise<void> | null = null
 
+/** They go into an address, which must not grow with the library. */
+const TELLING_TITLES = 40
+
 /** Albums asked for at once where a view needs the songs of many. */
 const ALBUM_REQUESTS = 6
 
@@ -51,6 +54,7 @@ export interface CatalogActions {
   fetchArtistEntry(id: string): Promise<Artist>
   fetchAllSongsForArtist(artist: Artist): Promise<Song[]>
   fetchTopSongsForArtist(artist: Artist, limit?: number): Promise<Song[]>
+  fetchTellingTitles(artist: Artist): Promise<string[]>
   fetchFrequentAlbums(size?: number): Promise<Album[]>
   fetchRecentlyPlayedAlbums(size?: number): Promise<Album[]>
   fetchRandomAlbums(size?: number): Promise<Album[]>
@@ -283,6 +287,17 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
   async fetchTopSongsForArtist(artist: Artist, limit = TOP_SONGS_LIMIT): Promise<Song[]> {
     const songs = await this.fetchAllSongsForArtist(artist)
     return songs.sort((a, b) => b.playCount - a.playCount).slice(0, limit)
+  },
+
+  /** Titles that say which artist of a shared name this is, for a service
+   * that knows artists by name only. Empty for everybody else. */
+  async fetchTellingTitles(artist: Artist): Promise<string[]> {
+    if (!this.sharesName(artist)) return []
+    const songs = await this.fetchTopSongsForArtist(artist, Infinity)
+    // Without what others have on the artist's albums.
+    const own = songs.filter((song) => creditsArtist(song, artist)).map(({ title }) => title)
+    const titles = [...artist.albums.map(({ name }) => name).slice(0, TELLING_TITLES / 2), ...own]
+    return [...new Set(titles)].slice(0, TELLING_TITLES)
   },
 
   /** For HomeView's shelves — each a thin wrapper over getAlbumList2's

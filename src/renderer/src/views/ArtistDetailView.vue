@@ -171,7 +171,6 @@ import ArtistBio from '@/components/library/ArtistBio.vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
 import DownloadButton from '@/components/library/DownloadButton.vue'
 import ExternalLinksMenu from '@/components/library/ExternalLinksMenu.vue'
-import { artistNameKey } from '@/services/artistCredits'
 import { artistPreviewSongs } from '@/services/playback/preview'
 import {
   getArtistArt,
@@ -317,14 +316,10 @@ export default {
     },
     /** The artist's Fanart.tv clear logo, or null for the plain-text name. */
     /** The artist's MusicBrainz id where the name alone finds somebody else.
-     * From the page's own artist: one without an album is in no list, and a
-     * page opened by its address is ahead of the lists. */
+     * From the page's own artist: one without an album is in no list. */
     sharedNameMbid(): string | undefined {
       const artist = this.artist
-      if (!artist) return undefined
-      const shared =
-        artist.disambiguation || this.libraryStore.namesakes.has(artistNameKey(artist.name))
-      return shared ? artist.musicBrainzId : undefined
+      return artist && this.libraryStore.sharesName(artist) ? artist.musicBrainzId : undefined
     },
     artistLogo(): string | null {
       return this.artistArt?.logo ?? null
@@ -566,8 +561,10 @@ export default {
     async setRating(rating: number) {
       if (this.artist) await this.libraryStore.rate(this.artist, rating)
     },
-    loadPreview(): Promise<Song[]> {
-      return artistPreviewSongs(this.artist?.name ?? '')
+    async loadPreview(): Promise<Song[]> {
+      if (!this.artist) return []
+      const titles = await this.libraryStore.fetchTellingTitles(this.artist)
+      return artistPreviewSongs(this.artist.name, titles)
     },
     async startArtistRadio() {
       if (!this.artist) return

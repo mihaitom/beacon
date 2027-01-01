@@ -216,8 +216,10 @@ export default {
     async toggleFavorite() {
       if (this.artist) await this.libraryStore.toggleFavorite('artist', this.artist)
     },
-    loadPreview(): Promise<Song[]> {
-      return artistPreviewSongs(this.artist?.name ?? '')
+    async loadPreview(): Promise<Song[]> {
+      if (!this.artist) return []
+      const titles = await this.libraryStore.fetchTellingTitles(this.artist)
+      return artistPreviewSongs(this.artist.name, titles)
     },
     async startArtistRadio() {
       if (!this.artist) return

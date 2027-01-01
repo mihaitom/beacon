@@ -164,3 +164,10 @@ def test_routes(client, apple):
     apple.answers.append(500)
     assert client.get("/previews/artist", params={"name": "Cher"}).status_code == 502
     assert client.get("/deezer/status").json() == {"available": False, "previews": False}
+
+
+async def test_a_shared_name_is_the_artist_with_the_titles(apple):
+    named = [{"artistName": "Massive Attack", "artistId": i} for i in (5, 6)]
+    apple.answers.extend([named, [song(1, "Teardrop")], [song(2, "Angel"), song(3, "Risingson")]])
+    top = await previews.artist_top("Massive Attack", 6, "de", ["Angel (Remix)"])
+    assert [t["title"] for t in top] == ["Angel", "Risingson"]

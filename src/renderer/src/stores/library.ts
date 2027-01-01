@@ -209,6 +209,11 @@ export const useLibraryStore = defineStore('library', {
     namesakes(state): Namesakes {
       return namesakesAmong([...state.artists, ...guestsAmong(state.allSongs, state.artists)])
     },
+    /** Whether the name alone may find somebody else. The server's word for
+     * it counts too: a page opened by its address is ahead of the lists. */
+    sharesName(): (artist: Artist) => boolean {
+      return (artist) => !!artist.disambiguation || this.namesakes.has(artistNameKey(artist.name))
+    },
     /** The MusicBrainz id of an artist who shares the name with another, for
      * asking other services about the right one. Undefined for everybody
      * else, whom they find by name. */

@@ -17,10 +17,11 @@ import logging
 import re
 import time
 from collections import OrderedDict
+from collections.abc import Iterable
 
 import httpx
 
-from core.deezer import pick_album, pick_preview, plain
+from core.deezer import bare_titles, pick_album, pick_preview, plain, telling_titles
 from lyrics.shared import USER_AGENT
 
 logger = logging.getLogger("connect.itunes")
@@ -161,21 +162,43 @@ async def get_preview(artist: str, title: str, country: str) -> str | None:
     return found["previewId"] if found else None
 
 
-async def get_artist_top(artist: str, limit: int, country: str) -> list[dict]:
+# How many artists of one name are looked at, a request each.
+_NAMESAKES = 4
+
+
+async def get_artist_top(
+    artist: str, limit: int, country: str, titles: Iterable[str] = ()
+) -> list[dict]:
     """An artist's most popular songs, each once whatever versions there are.
-    None of a similar name's: only the artist called just that."""
+    None of a similar name's: only the artist called just that. `titles` are
+    the artist's own, for a name several share: the one who has most of them."""
     results, country = await _ask(
         "/search", country, term=artist, entity="musicArtist", limit=_SEARCH_LIMIT
     )
     wanted = plain(artist)
-    artist_id = next(
-        (r["artistId"] for r in results if plain(r.get("artistName") or "") == wanted), None
-    )
-    if not artist_id:
+    named = [
+        r["artistId"]
+        for r in results
+        if r.get("artistId") and plain(r.get("artistName") or "") == wanted
+    ]
+    if not named:
         return []
-    results, country = await _ask(
-        "/lookup", country, id=artist_id, entity="song", limit=min(limit * 4, _MAX_LIMIT)
-    )
+    ours = telling_titles(titles := list(titles), artist)
+    if titles:
+        results, most = [], 0
+        for artist_id in named[:_NAMESAKES]:
+            songs, country = await _ask(
+                "/lookup", country, id=artist_id, entity="song", limit=_MAX_LIMIT
+            )
+            theirs = bare_titles(
+                song.get(key) or "" for song in songs for key in ("trackName", "collectionName")
+            )
+            if len(ours & theirs) > most:
+                results, most = songs, len(ours & theirs)
+    else:
+        results, country = await _ask(
+            "/lookup", country, id=named[0], entity="song", limit=min(limit * 4, _MAX_LIMIT)
+        )
     unique: dict[str, dict] = {}
     for song in _songs(results, country):
         unique.setdefault(plain(song["title_short"]), song)

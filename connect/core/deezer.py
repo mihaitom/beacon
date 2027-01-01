@@ -19,6 +19,7 @@ import logging
 import re
 import time
 import unicodedata
+from collections.abc import Iterable
 from urllib.parse import urlsplit
 
 import httpx
@@ -209,12 +210,53 @@ async def _find_artist(name: str) -> int:
     return artist_id
 
 
-async def get_artist_top(artist: str, limit: int) -> list[dict]:
+# How many artists of one name find_by_titles() looks at, two requests each.
+_NAMESAKES = 5
+_ADDITION = re.compile(r"\s*[(\[{].*$|\s+[-–—]\s+.*$")
+
+
+def bare_titles(titles: Iterable[str]) -> set[str]:
+    """Titles without any addition, a remixer's name too: enough to say whose
+    songs they are, not which recordings."""
+    return {plain(_ADDITION.sub("", title)) for title in titles} - {""}
+
+
+def telling_titles(titles: Iterable[str], artist: str) -> set[str]:
+    """bare_titles() of an artist's own songs and albums, less one called like
+    the artist, which any of that name may have."""
+    return bare_titles(titles) - {plain(artist)}
+
+
+async def find_by_titles(name: str, titles: Iterable[str]) -> int | None:
+    """The artist of a name several share who has most of `titles` on Deezer,
+    None when nobody has one. The library's own lookup for pictures decides
+    the same way (library/internal/similar/sources.go)."""
+    ours = telling_titles(titles, name)
+    hits = (await _get("/search/artist", q=name, limit=50)).get("data") or []
+    named = [a for a in hits if plain(a.get("name") or "") == plain(name)]
+    named.sort(key=lambda a: a.get("nb_fan") or 0, reverse=True)
+    found, most = None, 0
+    for artist in named[:_NAMESAKES]:
+        theirs: list[str] = []
+        for part in ("albums", "top"):
+            data = await _get(f"/artist/{artist['id']}/{part}", limit=100)
+            theirs += [entry.get("title") or "" for entry in data.get("data") or []]
+        shared = len(ours & bare_titles(theirs))
+        if shared > most:
+            found, most = artist["id"], shared
+    return found
+
+
+async def get_artist_top(artist: str, limit: int, titles: Iterable[str] = ()) -> list[dict]:
     """Each song once: Deezer ranks a song's other versions as tracks of
     their own ("Animals" and "Animals (Radio Edit)"), which title_short has
     already folded to the same title. The better-ranked one stays; twice
-    the limit is asked for so the list still fills up."""
-    artist_id = await _find_artist(artist)
+    the limit is asked for so the list still fills up. `titles` are the
+    artist's own, for a name several share (find_by_titles())."""
+    titles = list(titles)
+    artist_id = await (find_by_titles(artist, titles) if titles else _find_artist(artist))
+    if artist_id is None:
+        return []
     data = await _get(f"/artist/{artist_id}/top", limit=_clamp(limit * 2))
     unique, seen = [], set()
     for track in _tracks(data):

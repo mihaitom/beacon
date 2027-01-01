@@ -644,3 +644,23 @@ async def test_a_spent_quota_is_told_from_a_refusal():
 
 def test_status_route(client):
     assert client.get("/deezer/status").json() == {"available": True, "previews": True}
+
+
+async def test_artist_top_of_a_shared_name_is_the_one_with_the_titles():
+    search = {
+        "data": [
+            {"id": 1, "name": "Fergie", "nb_fan": 9000},
+            {"id": 2, "name": "Fergie", "nb_fan": 5},
+            {"id": 3, "name": "Fergie & Friend", "nb_fan": 1},
+        ]
+    }
+    listed = [{"data": [{"title": "Fergie"}]}, {"data": [{"title": "Glamorous"}]}]
+    listed += [{"data": [{"title": "Teknoise"}]}, {"data": []}]
+    ours = ["Teknoise (Someone's remix)", "Fergie"]
+    with _patch_get(search, *listed, {"data": [_track("Level Up", "Fergie")]}) as get:
+        top = await deezer.get_artist_top("Fergie", 6, ours)
+    assert get.call_args_list[-1].args[0].endswith("/artist/2/top")
+    assert [t["title"] for t in top] == ["Level Up"]
+    # Nobody has them: no songs rather than the wrong one's.
+    with _patch_get(search, *listed):
+        assert await deezer.get_artist_top("Fergie", 6, ["Something Else"]) == []

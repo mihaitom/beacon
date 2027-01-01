@@ -38,13 +38,20 @@ export async function findPreview(track: {
   return data.id || null
 }
 
-/** An artist's top songs; empty for an artist nobody knows. */
-export async function getArtistPreviews(artist: string, limit: number): Promise<PreviewTrack[]> {
+/** An artist's top songs; empty for an artist nobody knows. `titles` are some
+ * of the artist's own, where several have the name: connect takes the one who
+ * has them. */
+export async function getArtistPreviews(
+  artist: string,
+  limit: number,
+  titles: readonly string[] = [],
+): Promise<PreviewTrack[]> {
   const params = new URLSearchParams({
     name: artist,
     limit: String(limit),
     country: storeCountry(),
   })
+  for (const title of titles) params.append('title', title)
   const data = await fetchConnect<{ tracks: PreviewTrack[] }>(
     `/previews/artist?${params.toString()}`,
   )
