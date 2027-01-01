@@ -164,6 +164,11 @@ export const usePlaybackStore = defineStore('playback', {
       if (state.preview) return state.preview.resumeAt
       return state.fadingOut ? 0 : state.localPosition
     },
+    /** Both queue orders as JSON, for persistNow(). A getter, so that they
+     * are only walked again once the queue or a song in it has changed. */
+    queueJson(state): string {
+      return JSON.stringify({ queue: state.queue, originalQueue: state.originalQueue })
+    },
     /** The place of the song heard in the queue, for those who are told both.
      * Not currentIndex while another one waits to fade in; -1 for a song that
      * has left the queue. */

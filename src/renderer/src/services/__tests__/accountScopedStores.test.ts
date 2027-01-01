@@ -21,6 +21,7 @@ import { setLocale } from '@/services/localeSetting'
 import { forgetWhatWasReported } from '@/services/playback/nowPlayingReport'
 import { getExternalSources } from '@/services/connect/externalSource'
 import { useExternalSourceStore } from '@/stores/externalSource'
+import * as coverArtBatch from '@/services/connect/coverArtBatch'
 
 vi.mock('@/services/connect/accountSettings', () => ({
   fetchAccountSettings: vi.fn(),
@@ -98,6 +99,20 @@ describe('accountScopedStores — pull on account change', () => {
     await nextTick()
 
     await vi.waitFor(() => expect(useExternalSourceStore().sources).toEqual([source]))
+  })
+
+  // Wiped at every start, they all came over the network again.
+  it('keeps the covers on disk when the account is restored', async () => {
+    vi.mocked(fetchAccountSettings).mockResolvedValue({})
+    const clear = vi.spyOn(coverArtBatch, 'clearCoverArtCache')
+    const take = vi.spyOn(coverArtBatch, 'setCoverArtAccount')
+    initAccountScopedStores()
+
+    signIn('alice')
+    await nextTick()
+
+    expect(take).toHaveBeenCalledWith('subsonic|https://music.example.com|alice')
+    expect(clear).not.toHaveBeenCalled()
   })
 
   it("swaps the self-made themes for the new account's", async () => {

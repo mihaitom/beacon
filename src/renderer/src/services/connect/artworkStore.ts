@@ -64,6 +64,7 @@ const MAX_RECORD_BYTES = 2 * 1024 * 1024
 const WRITES_PER_MAINTENANCE = 200
 
 interface StoredArtwork {
+  /** The account and what was asked for, see scopedKey(). */
   key: string
   blob: Blob
   savedAt: number
@@ -84,23 +85,52 @@ const open = () => idb.open()
 const run = idb.run.bind(idb)
 
 let writesSinceMaintenance = 0
-// Bumped by clear(). A read or write that started before a wipe must not
-// resurrect what the wipe was for (another account's artwork), so anything
-// that crosses one is dropped on the floor.
+// Bumped by every wipe and account change. A read or write that started
+// before one must not resurrect what it was for (another account's artwork),
+// so anything that crosses one is dropped on the floor.
 let generation = 0
+// Whose artwork this is about. Told by setArtworkAccount() rather than read
+// from the auth store: that one names the next account before it has signed
+// in, with the last one's artwork still on the wire.
+let account: string | null = null
+
+/** The account is part of every key, so an image is only ever found by the
+ * account it was stored for - also after a wipe that failed or never
+ * finished, and with another account signed in in a second tab. */
+function scopedKey(of: string, key: string): string {
+  return `${of}\n${key}`
+}
+
+/** From here on, reads and writes are for this account. What others left
+ * behind is deleted, this account's own stays: that is what makes a start of
+ * the app begin with its covers. */
+export async function setArtworkAccount(accountKey: string | null): Promise<void> {
+  generation += 1
+  account = accountKey
+  if (accountKey === null) return
+  const db = await open()
+  if (!db) return
+  await idb.transact(db, (images) => {
+    images.delete(IDBKeyRange.upperBound(scopedKey(accountKey, ''), true))
+    images.delete(IDBKeyRange.lowerBound(scopedKey(accountKey, '\uffff')))
+  })
+}
 
 /** The stored image for `key`, or null — for a miss, for an entry that has
- * aged out, and for a browser that has no store to read from. */
+ * aged out, for a browser that has no store to read from, and before anyone
+ * is signed in. */
 export async function readArtwork(key: string): Promise<Blob | null> {
+  if (account === null) return null
+  const stored = scopedKey(account, key)
   const started = generation
   const db = await open()
   if (!db) return null
   const record = (await run<StoredArtwork | undefined>(db, 'readonly', (store) =>
-    store.get(key),
+    store.get(stored),
   )) as StoredArtwork | undefined | null
   if (!record || started !== generation) return null
   if (Date.now() - record.savedAt > TTL_MS) {
-    void run(db, 'readwrite', (store) => store.delete(key))
+    void run(db, 'readwrite', (store) => store.delete(stored))
     return null
   }
   return record.blob
@@ -114,13 +144,14 @@ export async function readArtwork(key: string): Promise<Blob | null> {
  * on disk, so a library scan that fills in the missing art shows up on the
  * next reload rather than being masked by a stale "there is none". */
 export function writeArtwork(key: string, blob: Blob): void {
-  if (blob.size > MAX_RECORD_BYTES) return
+  if (account === null || blob.size > MAX_RECORD_BYTES) return
+  const stored = scopedKey(account, key)
   const started = generation
   void (async () => {
     const db = await open()
     if (!db || started !== generation) return
     await run(db, 'readwrite', (store) =>
-      store.put({ key, blob, savedAt: Date.now(), bytes: blob.size }),
+      store.put({ key: stored, blob, savedAt: Date.now(), bytes: blob.size }),
     )
     writesSinceMaintenance += 1
     if (writesSinceMaintenance >= WRITES_PER_MAINTENANCE) {
@@ -130,11 +161,8 @@ export function writeArtwork(key: string, blob: Blob): void {
   })()
 }
 
-/** Throws away everything stored. Called when the account changes: cover
- * ids are only unique within one media server, so another account's
- * library must not be shown this one's artwork. */
-/** Resolves once the store is actually empty. Awaitable because Settings'
- * "clear cache" reports success to the person who pressed it, and saying so
+/** Throws away everything stored, whoever's it is. Resolves once the store
+ * is actually empty. Awaitable because Settings' "clear cache" reports success to the person who pressed it, and saying so
  * while a wipe of the largest store here is still running is both untrue
  * and losable: a reload right after can abort the transaction, leaving the
  * artwork that was just declared gone still sitting there. */
@@ -188,18 +216,24 @@ export async function _resetArtworkStore(): Promise<void> {
   await idb.close()
   writesSinceMaintenance = 0
   generation = 0
+  account = null
 }
 
-/** Puts records in directly, timestamps included — both to age an entry
- * without waiting a day for it, and to fill the store past MAX_RECORDS in
- * one transaction rather than in thousands of separate writes. */
-export async function _seedForTest(records: Omit<StoredArtwork, 'bytes'>[]): Promise<void> {
+/** Puts records in directly, for the account in use unless one is named,
+ * timestamps included — both to age an entry without waiting a day for it,
+ * and to fill the store past MAX_RECORDS in one transaction rather than in
+ * thousands of separate writes. */
+export async function _seedForTest(
+  records: (Omit<StoredArtwork, 'bytes'> & { account?: string })[],
+): Promise<void> {
   const db = await open()
   if (!db) throw new Error('no IndexedDB in this environment')
   await new Promise<void>((resolve, reject) => {
     const transaction = db.transaction(STORE, 'readwrite')
     const store = transaction.objectStore(STORE)
-    for (const record of records) store.put({ ...record, bytes: record.blob.size })
+    for (const { account: of = account ?? '', ...record } of records) {
+      store.put({ ...record, key: scopedKey(of, record.key), bytes: record.blob.size })
+    }
     transaction.oncomplete = () => resolve()
     transaction.onerror = () => reject(transaction.error)
   })

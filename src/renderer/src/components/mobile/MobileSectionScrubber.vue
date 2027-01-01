@@ -42,31 +42,29 @@
       </button>
     </div>
 
-    <!-- The one loud thing: where the thumb is, shown beside it, since the
-       - thumb itself covers the rail. -->
-    <div
-      v-if="scrubbing && current"
-      class="mobile-scrubber__bubble"
-      :style="{ top: `${gripTop + GRIP_HEIGHT / 2}px` }"
-      aria-hidden="true"
-    >
-      {{ label(current) }}
-    </div>
+    <!-- Moved by placeGrip(), not by a binding: that would render every
+       - section again on each scroll event. -->
+    <div ref="slider" class="mobile-scrubber__slider">
+      <!-- The one loud thing: where the thumb is, shown beside it, since the
+         - thumb itself covers the rail. -->
+      <div v-if="scrubbing && current" class="mobile-scrubber__bubble" aria-hidden="true">
+        {{ label(current) }}
+      </div>
 
-    <button
-      type="button"
-      class="mobile-scrubber__grip"
-      :style="{ top: `${gripTop}px` }"
-      :aria-label="$t('library.jumpToSection')"
-      :aria-expanded="open"
-      @pointerdown="onGripDown"
-      @pointermove="onMove"
-      @pointerup="onUp"
-      @pointercancel="onUp"
-    >
-      <span v-if="current" class="mobile-scrubber__grip-label">{{ label(current) }}</span>
-      <v-icon v-else icon="mdi-unfold-more-horizontal" size="20" />
-    </button>
+      <button
+        type="button"
+        class="mobile-scrubber__grip"
+        :aria-label="$t('library.jumpToSection')"
+        :aria-expanded="open"
+        @pointerdown="onGripDown"
+        @pointermove="onMove"
+        @pointerup="onUp"
+        @pointercancel="onUp"
+      >
+        <span v-if="current" class="mobile-scrubber__grip-label">{{ label(current) }}</span>
+        <v-icon v-else icon="mdi-unfold-more-horizontal" size="20" />
+      </button>
+    </div>
   </div>
 </template>
 
@@ -101,7 +99,6 @@ export default {
   emits: ['select'],
   data() {
     return {
-      GRIP_HEIGHT,
       moving: false,
       scrubbing: false,
       open: false,
@@ -141,11 +138,17 @@ export default {
       return { '--rail-top': `${this.railTop}px`, '--rail-height': `${this.railHeight}px` }
     },
   },
+  watch: {
+    gripTop() {
+      this.placeGrip()
+    },
+  },
   mounted() {
     // Raw: a reactive proxy of a DOM element is no element to listen on.
     const pane = document.querySelector<HTMLElement>('.v-main')
     this.pane = pane ? markRaw(pane) : null
     this.measure()
+    this.placeGrip()
     this.pane?.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('resize', this.measure)
   },
@@ -160,6 +163,10 @@ export default {
     measure() {
       this.readInsets()
       this.onScroll()
+    },
+    placeGrip() {
+      const slider = this.$refs.slider as HTMLElement | undefined
+      if (slider) slider.style.transform = `translateY(${this.gripTop}px)`
     },
     readInsets() {
       this.viewportHeight = window.innerHeight
@@ -324,11 +331,18 @@ export default {
   color: rgb(var(--v-theme-primary));
 }
 
-/* The grip rides the right edge at the list's scroll position. */
+/* Rides the right edge at the list's scroll position, by transform alone so
+ * that scrolling costs no layout. Apart from the grip, whose own transform
+ * is eased and would trail behind the list. */
+.mobile-scrubber__slider {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  will-change: transform;
+}
+
 .mobile-scrubber__grip {
   all: unset;
-  position: absolute;
-  right: 6px;
   width: 48px;
   height: 52px;
   display: flex;
@@ -368,7 +382,8 @@ export default {
  * far enough left of the rail for a right thumb not to cover it. */
 .mobile-scrubber__bubble {
   position: absolute;
-  right: 76px;
+  top: 26px;
+  right: 70px;
   min-width: 72px;
   height: 72px;
   padding: 0 14px;

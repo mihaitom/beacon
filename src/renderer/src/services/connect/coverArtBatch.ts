@@ -1,6 +1,6 @@
 import { fetchConnect } from './http'
 import { dataUrlToBlob } from './dataUrl'
-import { clearArtwork, readArtwork, writeArtwork } from './artworkStore'
+import { clearArtwork, readArtwork, setArtworkAccount, writeArtwork } from './artworkStore'
 
 interface PendingRequest {
   resolve: (blob: Blob) => void
@@ -81,8 +81,8 @@ const cached = new Map<string, Blob | null>()
 let cachedBytes = 0
 
 // Which account's artwork the caches currently hold. Bumped by
-// clearCoverArtCache() below, and captured by every batch as it goes out, so
-// an answer that was already on the wire when the account changed can be
+// dropHeld() below, and captured by every batch as it goes out, so an
+// answer that was already on the wire when the account changed can be
 // recognized as belonging to the previous one. Without that, its images were
 // written into both caches (memory and disk) *after* the switch, under keys
 // the new session reads — and cover ids are only unique within one media
@@ -268,10 +268,41 @@ function remember(key: string, blob: Blob | null): void {
   }
 }
 
-/** Drops everything held in memory — called when the account changes (see
+/** What is in memory for a cover, without waiting for anything: the image,
+ * null for one known not to exist, undefined when only disk or the backend
+ * can tell. */
+export function heldCoverArt(id: string, size: number): Blob | null | undefined {
+  return held(coverKey(id, size))
+}
+
+/** The same for the artist photo at `url`. */
+export function heldArtistImage(url: string): Blob | null | undefined {
+  return held(imageKey(url))
+}
+
+function held(key: string): Blob | null | undefined {
+  const { hit, blob } = lookup(key)
+  return hit ? blob : undefined
+}
+
+/** Takes over for `account`, the one just signed in or restored (see
  * services/accountScopedStores.ts). Cover ids are only unique within one
- * media server, so another account's library must not be answered out of
- * this one's artwork.
+ * media server, so its library must not be answered out of another one's
+ * artwork; what it has on disk itself stays. Linked servers need nothing of
+ * the kind: their ids carry the server (services/serverIds.ts). */
+export function setCoverArtAccount(account: string | null): Promise<void> {
+  dropHeld()
+  return setArtworkAccount(account)
+}
+
+/** Throws away all artwork, in memory and on disk — Settings' "clear
+ * cache". */
+export function clearCoverArtCache(): Promise<void> {
+  dropHeld()
+  return clearArtwork()
+}
+
+/** Drops everything held in memory.
  *
  * That includes artwork not fetched yet: a batch still waiting for its
  * window, or already on the wire, was assembled from the previous account's
@@ -279,7 +310,7 @@ function remember(key: string, blob: Blob | null): void {
  * a plain Error, so CoverArt.vue treats it as worth another go (it is: the
  * same component asks again against the new account and gets its own
  * library's cover). */
-export function clearCoverArtCache(): Promise<void> {
+function dropHeld(): void {
   cached.clear()
   cachedBytes = 0
   generation += 1
@@ -290,8 +321,6 @@ export function clearCoverArtCache(): Promise<void> {
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = null
   for (const bucket of abandoned) abandon(bucket, [...bucket.keys()])
-
-  return clearArtwork()
 }
 
 /** Rejects everything still waiting in `bucket` for `refs` — an answer that
@@ -355,7 +384,7 @@ async function sendBatch(
     for (const url of urls) settle(byUrl, url, null, error)
     return
   }
-  // The account changed while this was in flight — see clearCoverArtCache().
+  // The account changed while this was in flight — see dropHeld().
   // Nothing from it may reach either cache.
   if (sentAt !== generation) {
     abandon(byId, ids)

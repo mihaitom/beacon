@@ -14,8 +14,8 @@ import type { ReplayGainMode } from '@/services/replayGain'
 import { accountScopedKey } from '@/services/accountKey'
 import type { RepeatMode } from './types'
 
-// localStorage key for the persisted queue/position snapshot (see init()'s
-// $subscribe and restoreFromStorage()) — lets a reload (or app restart)
+// localStorage key for the persisted queue/position snapshot (see
+// persistOnChange() and restoreFromStorage()) — lets a reload (or app restart)
 // pick local playback back up close to where it left off, since a reload
 // necessarily destroys the <audio> element and stops it for a moment.
 const PERSIST_KEY = 'beacon.playback'
@@ -48,9 +48,18 @@ export function loadPersisted(): PersistedPlaybackState | null {
   }
 }
 
-export function savePersisted(snapshot: PersistedPlaybackState): void {
+/** `queueJson` is the store's getter of that name: saved every second while
+ * playing, and serialising a long queue each time cost dropped frames. Still
+ * one record, so a position can never meet another song's queue. */
+export function savePersisted(
+  queueJson: string,
+  rest: Omit<PersistedPlaybackState, 'queue' | 'originalQueue'>,
+): void {
   try {
-    localStorage.setItem(accountScopedKey(PERSIST_KEY), JSON.stringify(snapshot))
+    localStorage.setItem(
+      accountScopedKey(PERSIST_KEY),
+      `${queueJson.slice(0, -1)},${JSON.stringify(rest).slice(1)}`,
+    )
   } catch {
     // Storage full/unavailable — losing resume-on-reload is an acceptable
     // degradation, not worth surfacing to the user.

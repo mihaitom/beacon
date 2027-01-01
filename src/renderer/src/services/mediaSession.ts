@@ -1,4 +1,5 @@
 import { usePlaybackStore } from '@/stores/playback'
+import { PLAYBACK_WATCH_DEPTH } from '@/stores/playback/state'
 import { useRadioMetadataStore } from '@/stores/radioMetadata'
 import { useLibraryStore } from '@/stores/library'
 
@@ -200,7 +201,7 @@ export function initMediaSession(): void {
       updateQueueHandlers()
       updatePositionState()
     },
-    { detached: true },
+    { detached: true, deep: PLAYBACK_WATCH_DEPTH },
   )
   updateMetadata()
   updatePlaybackState()

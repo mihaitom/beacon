@@ -27,6 +27,7 @@ export interface PlaybackGetters {
   readonly currentSongInLibrary: boolean
   readonly queuedSong: Song | null
   readonly queuedPosition: number
+  readonly queueJson: string
   readonly heardIndex: number
   readonly lockedIndexes: number[]
   readonly lockedNextIndex: number

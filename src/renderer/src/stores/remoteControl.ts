@@ -27,6 +27,7 @@ import {
 } from '@/services/remoteControl/commands'
 import { MIX_IN_KINDS } from './transitions'
 import { usePlaybackStore } from './playback'
+import { PLAYBACK_WATCH_DEPTH } from './playback/state'
 import { getLocalMix } from '@/services/playback/localMix'
 import { useRadioMetadataStore } from './radioMetadata'
 import { useConnectStore } from './connect'
@@ -448,7 +449,15 @@ export const useRemoteControlStore = defineStore('remoteControl', {
       // something else happened to also mutate playback (see playback.ts's
       // connect.$subscribe handler, which *does* cascade indirectly for the
       // connect case, but relying on that would be fragile).
-      const unsubFromPlayback = playback.$subscribe(schedulePush, { detached: true })
+      const unsubFromPlayback = playback.$subscribe(schedulePush, {
+        detached: true,
+        deep: PLAYBACK_WATCH_DEPTH,
+      })
+      // A heart set in a pause, on a song of the queue or of a preview.
+      const unwatchSongs = watch(
+        [() => playback.queueJson, () => playback.currentSong?.starred],
+        schedulePush,
+      )
       const unsubFromConnect = connect.$subscribe(schedulePush, { detached: true })
       const unsubFromAutoplay = autoplay.$subscribe(schedulePush, { detached: true })
       const unsubFromParty = usePartyStore().$subscribe(schedulePush, { detached: true })
@@ -470,6 +479,7 @@ export const useRemoteControlStore = defineStore('remoteControl', {
         unsubFromAudioMuse()
         unsubFromLyrics()
         unwatchServerQueue()
+        unwatchSongs()
         unsubFromConnect()
         unsubFromAutoplay()
         unsubFromParty()

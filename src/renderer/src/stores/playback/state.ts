@@ -5,6 +5,12 @@ import type { MixTransition } from '@/services/connect/types'
 import type { RadioStation, Song } from '@/types/library'
 import type { RepeatMode } from '@/services/playback/types'
 
+/** The `deep` for a $subscribe on this store. Pinia's default walks every field
+ * of every queued song on each position tick, several times a second - dropped
+ * frames on an iPad. Two levels see every field of the state and every edit of
+ * a list in it, but not a change inside a song. */
+export const PLAYBACK_WATCH_DEPTH = 2
+
 /** How long a song mixed in by hand takes to be heard: at once, a lead (what
  * a speaker, phone or WebKit holds already, 15-20 s), or the half to whole
  * minute a beatmix needs. */

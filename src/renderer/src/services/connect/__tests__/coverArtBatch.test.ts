@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchConnect } from '../http'
-import { clearArtwork, readArtwork, writeArtwork } from '../artworkStore'
+import { clearArtwork, readArtwork, setArtworkAccount, writeArtwork } from '../artworkStore'
 import {
   _resetCoverArtBatch,
   clearCoverArtCache,
   fetchArtistImageBatched,
   fetchCoverArtBatched,
+  heldArtistImage,
+  heldCoverArt,
+  setCoverArtAccount,
 } from '../coverArtBatch'
 
 vi.mock('../http', () => ({ fetchConnect: vi.fn() }))
@@ -18,6 +21,7 @@ vi.mock('../artworkStore', () => ({
   readArtwork: vi.fn(),
   writeArtwork: vi.fn(),
   clearArtwork: vi.fn(),
+  setArtworkAccount: vi.fn(),
 }))
 
 function dataUrlFor(text: string): string {
@@ -220,7 +224,8 @@ describe('fetchCoverArtBatched', () => {
       vi.mocked(fetchConnect).mockResolvedValue({ results: { a: dataUrlFor('img') } })
 
       await settled(fetchCoverArtBatched('a', 160, new AbortController().signal))
-      clearCoverArtCache()
+      setCoverArtAccount('bob')
+      expect(heldCoverArt('a', 160)).toBeUndefined()
       await settled(fetchCoverArtBatched('a', 160, new AbortController().signal))
 
       expect(fetchConnect).toHaveBeenCalledTimes(2)
@@ -264,6 +269,27 @@ describe('fetchCoverArtBatched', () => {
     })
   })
 
+  describe('what is held in memory', () => {
+    it('is there without waiting, at the size it was fetched at', async () => {
+      vi.mocked(fetchConnect).mockResolvedValue({ results: { a: dataUrlFor('img') } })
+      const blob = await settled(fetchCoverArtBatched('a', 160, new AbortController().signal))
+
+      expect(heldCoverArt('a', 160)).toBe(blob)
+      expect(heldCoverArt('a', 640)).toBeUndefined()
+    })
+
+    it('tells a picture known not to exist from one never asked for', async () => {
+      const url = 'https://cdn.test/artist.jpg'
+      expect(heldArtistImage(url)).toBeUndefined()
+      vi.mocked(fetchConnect).mockResolvedValue({ results: {}, image_results: { [url]: null } })
+      await expect(
+        settled(fetchArtistImageBatched(url, new AbortController().signal)),
+      ).rejects.toMatchObject({ name: 'NoArtistImageError' })
+
+      expect(heldArtistImage(url)).toBeNull()
+    })
+  })
+
   describe('an account change mid-flight', () => {
     it('keeps the previous account artwork out of both caches', async () => {
       // Cover ids are only unique within one media server, so an answer
@@ -280,7 +306,7 @@ describe('fetchCoverArtBatched', () => {
       const pending = fetchCoverArtBatched('a', 160, new AbortController().signal)
       await runBatch()
 
-      clearCoverArtCache()
+      setCoverArtAccount('bob')
       answer({ results: { a: dataUrlFor('other-account') } })
       await flush()
 
@@ -298,7 +324,7 @@ describe('fetchCoverArtBatched', () => {
       const pending = fetchCoverArtBatched('a', 160, new AbortController().signal)
       await flush() // joined the batch; the window has not closed yet
 
-      clearCoverArtCache()
+      setCoverArtAccount('bob')
 
       await expect(pending).rejects.toThrow(/account changed/i)
       vi.advanceTimersByTime(20)
@@ -454,7 +480,18 @@ describe('fetchCoverArtBatched', () => {
       expect(writeArtwork).not.toHaveBeenCalled()
     })
 
-    it('throws away what is stored when the account changes', async () => {
+    it('leaves the disk to the account that takes over', () => {
+      // It may well be the one everything on disk belongs to: this runs at
+      // every start of the app.
+      vi.mocked(clearArtwork).mockClear()
+      setCoverArtAccount('alice')
+
+      expect(setArtworkAccount).toHaveBeenCalledWith('alice')
+      expect(clearArtwork).not.toHaveBeenCalled()
+    })
+
+    it('throws away what is stored when asked to clear the cache', () => {
+      vi.mocked(clearArtwork).mockClear()
       clearCoverArtCache()
 
       expect(clearArtwork).toHaveBeenCalled()

@@ -17,7 +17,7 @@
       />
     </sticky-filter>
 
-    <v-progress-circular v-if="libraryStore.loading" indeterminate class="view-notice" />
+    <v-progress-circular v-if="nothingYet" indeterminate class="view-notice" />
 
     <template v-for="section in sections" :key="section.key">
       <h2 class="section-title">{{ section.title }}</h2>
@@ -33,7 +33,7 @@
     </template>
 
     <empty-state
-      v-if="!libraryStore.loading && !sections.length"
+      v-if="!nothingYet && !sections.length"
       :icon="filterQuery ? 'mdi-magnify-close' : 'mdi-playlist-music-outline'"
       :title="
         filterQuery
@@ -69,6 +69,10 @@ export default {
   computed: {
     libraryStore() {
       return useLibraryStore()
+    },
+    /** Only while there is no list yet: see AlbumsView.vue's. */
+    nothingYet(): boolean {
+      return this.libraryStore.loading && !this.libraryStore.visiblePlaylists.length
     },
     authStore() {
       return useAuthStore()

@@ -112,3 +112,24 @@ describe('SongsView filter', () => {
     expect(table.props('sort')).toBeNull()
   })
 })
+
+describe('SongsView while the store is loading', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('shows placeholders only until there are songs', async () => {
+    const wrapper = mountView()
+    const library = useLibraryStore()
+    const table = wrapper.getComponent({ name: 'SongTable' })
+
+    library.loadingCount = 1
+    await wrapper.vm.$nextTick()
+    expect(table.props('loading')).toBe(false)
+
+    library.allSongs = []
+    await wrapper.vm.$nextTick()
+    expect(table.props('loading')).toBe(true)
+    expect(wrapper.findComponent({ name: 'EmptyState' }).exists()).toBe(false)
+  })
+})

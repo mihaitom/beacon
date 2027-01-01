@@ -9,6 +9,8 @@ import { useAuthStore } from '@/stores/auth'
 import {
   fetchArtistImageBatched,
   fetchCoverArtBatched,
+  heldArtistImage,
+  heldCoverArt,
   NoArtistImageError,
 } from '@/services/connect/coverArtBatch'
 import {
@@ -31,6 +33,8 @@ vi.mock('@/services/connect/coverArtBatch', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/connect/coverArtBatch')>()),
   fetchCoverArtBatched: vi.fn(),
   fetchArtistImageBatched: vi.fn(),
+  heldCoverArt: vi.fn(),
+  heldArtistImage: vi.fn(),
 }))
 
 // Same boundary for a radio station's logo, and NoRadioFaviconError has to
@@ -212,6 +216,8 @@ describe('CoverArt', () => {
     vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
     vi.mocked(fetchCoverArtBatched).mockImplementation(fakeFetchCoverArtBatched)
     vi.mocked(fetchArtistImageBatched).mockImplementation(fakeFetchArtistImageBatched)
+    vi.mocked(heldCoverArt).mockReset()
+    vi.mocked(heldArtistImage).mockReset()
     // jsdom has neither, and the component's whole point is that it holds
     // the image itself rather than letting <img src> fetch it.
     let n = 0
@@ -559,6 +565,74 @@ describe('CoverArt', () => {
     await flush()
 
     expect(requests).toHaveLength(1)
+  })
+
+  describe('a cover still in memory', () => {
+    const PHOTO = 'http://cdn.example/artist.jpg'
+    const fades = (wrapper: ReturnType<typeof mountCover>) =>
+      wrapper.getComponent({ name: 'VImg' }).props('transition') !== false
+
+    it('is shown the moment it comes into view, without a fade', async () => {
+      vi.mocked(heldCoverArt).mockReturnValue(new Blob(['img']))
+      const wrapper = mountCover()
+      expect(URL.createObjectURL).not.toHaveBeenCalled()
+
+      lastObserver().emit(true)
+      await nextTick()
+
+      expect(wrapper.html()).toContain('blob:cover-1')
+      expect(fades(wrapper)).toBe(false)
+      vi.advanceTimersByTime(5000)
+      await flush()
+      expect(requests).toHaveLength(0)
+      unmount(wrapper)
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:cover-1')
+    })
+
+    it('needs no place in the queue', async () => {
+      for (let i = 0; i < MAX; i++) await scrollIntoRest(mountCover())
+      vi.mocked(heldCoverArt).mockReturnValue(new Blob(['img']))
+      const wrapper = mountCover()
+
+      lastObserver().emit(true)
+      await nextTick()
+
+      expect(hasImage(wrapper)).toBe(true)
+    })
+
+    it('does not stand in for a photo that may still load', async () => {
+      vi.mocked(heldCoverArt).mockReturnValue(new Blob(['img']))
+      const wrapper = await scrollIntoRest(mountCover({ imageUrl: PHOTO }))
+
+      expect(hasImage(wrapper)).toBe(false)
+      expect(requests.map((r) => r.id)).toEqual([PHOTO])
+    })
+
+    it('is shown for an artist known to have no photo', async () => {
+      vi.mocked(heldArtistImage).mockReturnValue(null)
+      vi.mocked(heldCoverArt).mockReturnValue(new Blob(['img']))
+      const wrapper = mountCover({ imageUrl: PHOTO })
+
+      lastObserver().emit(true)
+      await nextTick()
+
+      expect(hasImage(wrapper)).toBe(true)
+    })
+
+    it('fades in the next one that has to be fetched', async () => {
+      vi.mocked(heldCoverArt).mockReturnValueOnce(new Blob(['img']))
+      const wrapper = mountCover()
+      lastObserver().emit(true)
+      await nextTick()
+
+      await wrapper.setProps({ coverArtId: 'cover-2' })
+      await flush()
+      requests[0]!.succeed()
+      await flush()
+
+      expect(wrapper.html()).toContain('blob:cover-2')
+      expect(fades(wrapper)).toBe(true)
+    })
   })
 
   // ── cancelling what nobody is looking at any more ─────────────────────────

@@ -25,7 +25,7 @@
  * chose on this device, the server pull is what it chose elsewhere, and
  * the server is the one allowed to win. */
 
-import { onAccountChange } from '@/services/accountKey'
+import { getAccountKey, onAccountChange } from '@/services/accountKey'
 import { isBackingOff } from '@/services/connect/pollGate'
 import { useAppearanceStore } from '@/stores/appearance'
 import { useAuthStore } from '@/stores/auth'
@@ -62,7 +62,7 @@ import { OPTIONAL_SONG_COLUMNS, type SongColumnKey } from '@/services/library/so
 import { parseLocale } from '@/i18n'
 import { adoptLocale, reloadLocaleForAccount } from '@/services/localeSetting'
 import { fetchAccountSettings } from '@/services/connect/accountSettings'
-import { clearCoverArtCache } from '@/services/connect/coverArtBatch'
+import { setCoverArtAccount } from '@/services/connect/coverArtBatch'
 import { forgetWhatWasReported } from '@/services/playback/nowPlayingReport'
 import { useExternalSourceStore } from '@/stores/externalSource'
 
@@ -228,8 +228,9 @@ export function initAccountScopedStores(): void {
   onAccountChange(() => {
     // Cover ids are only unique within one media server, so the artwork
     // this account is about to ask for must not be answered out of the
-    // previous one's cache.
-    clearCoverArtCache()
+    // previous one's cache. Also fires for the same account at every start,
+    // which keeps what it has on disk.
+    void setCoverArtAccount(getAccountKey())
     forgetWhatWasReported()
     usePlaylistSummariesStore().reset()
     useHomeStore().reset()

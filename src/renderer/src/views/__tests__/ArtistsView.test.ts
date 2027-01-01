@@ -23,6 +23,7 @@ const vuetify = createVuetify({ components, directives })
 interface ArtistsVm {
   gridWidth: number
   visibleCount: number
+  setListView(listView: boolean): void
   filterQuery: string
   debouncedQuery: string
   playingRandomArtist: boolean
@@ -125,6 +126,23 @@ describe('ArtistsView grid columns', () => {
     // Narrower than one card still has to render that one card.
     vm.gridWidth = 50
     expect(vm.columns).toBe(1)
+  })
+})
+
+describe('ArtistsView while the store is loading', () => {
+  it('waits only while there are no artists yet', async () => {
+    const { wrapper, store, vm } = await mountArtists(many(5))
+    vm.setListView(true)
+    store.loadingCount = 1
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'VProgressCircular' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'LibraryListHeader' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'AlphabetIndexBar' }).exists()).toBe(true)
+
+    store.artists = []
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'VProgressCircular' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'EmptyState' }).exists()).toBe(false)
   })
 })
 
@@ -424,6 +442,13 @@ describe('ArtistsView sort order', () => {
 
     expect(vm.filteredArtists.map((a) => a.id)).toEqual(['loud', 'quiet', 'none'])
     expect(vm.sectionLabel(vm.letterAt(0))).toBe('100–249')
+
+    // Plays counted while the page is open.
+    for (let play = 0; play < 300; play++) store.notePlayed(store.allSongs[0]!)
+    await flushPromises()
+
+    expect(vm.filteredArtists.map((a) => a.id)).toEqual(['quiet', 'loud', 'none'])
+    expect(vm.sectionLabel(vm.letterAt(0))).toBe('250–499')
   })
 
   it('does not count a catalogue that is still arriving', async () => {

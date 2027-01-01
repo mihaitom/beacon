@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Own library: with several libraries, the same song in two of them no longer counts as a duplicate. To compare across libraries again, turn off "Keep libraries apart" in the settings
 - Own library: smart playlists sorted by artist or album ignore a leading "The" and keep albums in track order. Existing ones change their order, and one with a limit may hold other songs
 - Milkdrop: several visuals build up to the moment the drums come back after a breakdown, Milky Way looks better, and demanding ones are sharp sooner after opening
+- Pages open faster and scroll more smoothly, above all on tablets and phones. Lists stay on screen while Beacon loads something else, and covers seen before are kept when Beacon is opened again
 - Settings show more clearly what applies to this device, to all accounts or is synced. All tools share the same layout, and some have clearer names
 - Lyrics that come with the song are labelled "From the media server" instead of "From file", as some servers fetch them from the internet themselves
 
@@ -95,6 +96,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Jellyfin and Plex: albums on Jellyfin show their number of songs everywhere, songs on compilations show their own artist on Plex, and new albums are there right after a scan
 - Home Assistant no longer freezes on an old song when the queue is very long, asks for a new key when its own was removed, and its dashboard can switch Shuffle off again (update the integration too)
 - Lyrics services and Fanart.tv you switched off are no longer asked for party guests, other apps or crossfades either
+- Beacon runs more smoothly while music plays from a long queue, above all on tablets and phones
 - The page of an artist with very many albums opens quickly and shows the most played songs
 - Room lights no longer jump between two songs when two computers play
 - Milkdrop keeps starting with the visual you chose, and no longer races for a few seconds after you come back to Beacon from another window

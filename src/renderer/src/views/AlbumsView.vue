@@ -86,11 +86,11 @@
     <div
       ref="gridRoot"
       :class="{
-        'grid-root--with-alphabet-bar': !libraryStore.loading && filteredAlbums.length > 0,
+        'grid-root--with-alphabet-bar': filteredAlbums.length > 0,
       }"
     >
       <library-list-header
-        v-if="listView && !libraryStore.loading && filteredAlbums.length"
+        v-if="listView && filteredAlbums.length"
         :columns="listColumns"
         :template="listTemplate"
         :sort-key="sort.key"
@@ -100,7 +100,7 @@
         @toggle-column="libraryColumns.toggle('album', $event)"
         @reset-columns="libraryColumns.reset('album')"
       />
-      <div v-if="libraryStore.loading" class="album-grid">
+      <div v-if="nothingYet" class="album-grid">
         <div v-for="n in skeletonCount" :key="n" class="album-card">
           <v-skeleton-loader
             type="image"
@@ -147,7 +147,7 @@
        - ResizeObserver uses to correct row offsets after the first paint —
        - margin sits outside that box and would silently throw the
        - cumulative offsets off the more rows scroll past. Keyed by the
-       - layout: the sizes it measured for 210px grid rows otherwise carried
+       - layout: the sizes it measured for the grid's rows otherwise carried
        - over to the 56px list rows and left three of them on screen. -->
       <v-virtual-scroll
         v-else
@@ -155,10 +155,12 @@
         :key="listView ? 'list' : 'grid'"
         renderless
         :items="albumRows"
-        :item-height="albumItemHeight"
+        :item-height="rowHeight"
+        :item-key="rowKey"
       >
-        <template #default="{ item: row, index }">
+        <template #default="{ item: row, index, itemRef }">
           <div
+            :ref="itemRef"
             class="album-grid"
             :class="{ 'album-grid--list': listView }"
             :style="{ paddingTop: index === 0 ? '0px' : `${rowGap}px` }"
@@ -191,7 +193,7 @@
     </div>
 
     <empty-state
-      v-if="!libraryStore.loading && filteredAlbums.length === 0 && !libraryStore.error"
+      v-if="!nothingYet && filteredAlbums.length === 0 && !libraryStore.error"
       :icon="filterQuery ? 'mdi-magnify-close' : 'mdi-album'"
       :title="
         filterQuery
@@ -206,7 +208,7 @@
     />
 
     <alphabet-index-bar
-      v-if="!libraryStore.loading && filteredAlbums.length > 0 && barSections.length"
+      v-if="filteredAlbums.length > 0 && barSections.length"
       :sections="barSections"
       :label="barLabel"
       :available="availableLetters"
@@ -268,6 +270,7 @@ import AlphabetIndexBar from '@/components/library/AlphabetIndexBar.vue'
 import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
 import StickyFilter from '@/components/StickyFilter.vue'
 import ExactMatchSwitch from '@/components/library/ExactMatchSwitch.vue'
+import { cardRowHeight, listRowHeight } from '@/components/library/virtualRowHeight'
 import { cardsAcross, observeCardsAcross } from '@/components/library/cardRowFit'
 import { observeActiveLetter, type ActiveLetterHandle } from '@/services/activeLetter'
 import type { Album } from '@/types/library'
@@ -293,15 +296,6 @@ const ALBUM_VIRTUALIZE_THRESHOLD = 500
 // mis-counts columns rather than looking wrong.
 const ALBUM_ITEM_WIDTH = 160
 const ALBUM_GAP = 20
-// Seed for v-virtual-scroll's row height (160px cover + mt-2 + title line +
-// artist line) — doesn't need to be exact, just close enough that the
-// scrollbar doesn't visibly jump once real rows are measured; see
-// VVirtualScroll's own per-item ResizeObserver, which corrects it after
-// first paint the same way SongTable.vue's static "48" does.
-const ALBUM_ROW_HEIGHT_GUESS = 210
-// The list form's row: AlbumCard.vue's .album-card--row height. Exact, as
-// the rows have no gap between them.
-const ALBUM_LIST_ROW_HEIGHT = 56
 
 /** Grid or list, remembered across visits like a shelf's grid toggle. */
 const LIST_VIEW_KEY = 'beacon.albumsListView'
@@ -400,11 +394,14 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
+    /** Still waiting for the list itself. The loading flag alone is set by any
+     * request of the store, an album being played among them, and must not
+     * take away a list that is already there. */
+    nothingYet(): boolean {
+      return this.libraryStore.loading && !this.libraryStore.visibleAlbums.length
+    },
     skeletonCount(): number {
       return this.cardsPerRow * SKELETON_ROWS
-    },
-    albumItemHeight(): number {
-      return this.listView ? ALBUM_LIST_ROW_HEIGHT : ALBUM_ROW_HEIGHT_GUESS
     },
     // Between two virtual rows: the cards' gap in the grid, none between
     // list lines.
@@ -555,6 +552,18 @@ export default {
   methods: {
     loadMore() {
       this.visibleCount += PAGE_SIZE
+    },
+    /** Where the row starts and whether a divider heads it, which is all its
+     * height depends on: v-virtual-scroll then knows a row it has measured
+     * again after the rows have been put together anew. */
+    rowKey({ startIndex }: Partial<AlbumRow>): string {
+      return `${startIndex}${this.startsLetterSection(startIndex!) ? '-divider' : ''}`
+    },
+    rowHeight(row: AlbumRow, index: number): number {
+      const divider = this.startsLetterSection(row.startIndex)
+      return this.listView
+        ? listRowHeight(divider)
+        : cardRowHeight({ first: index === 0, divider, gap: ALBUM_GAP })
     },
     letterAt(index: number): string {
       return this.indexLetters[index] ?? ''

@@ -29,9 +29,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function mountScrubber(available = SECTIONS) {
+function mountScrubber(available = SECTIONS, props: Record<string, unknown> = {}) {
   return mount(MobileSectionScrubber, {
-    props: { sections: SECTIONS, available: new Set(available), active: 'A' },
+    props: { sections: SECTIONS, available: new Set(available), active: 'A', ...props },
     global: { plugins: [vuetify, i18n] },
     attachTo: document.body,
   })
@@ -65,6 +65,23 @@ describe('MobileSectionScrubber', () => {
 
     await vi.advanceTimersByTimeAsync(2000)
     expect(wrapper.classes()).not.toContain('mobile-scrubber--shown')
+  })
+
+  it('moves the grip with the list without drawing the sections again', async () => {
+    const label = vi.fn((section: string) => section)
+    const wrapper = mountScrubber(SECTIONS, { label })
+    const slider = wrapper.get('.mobile-scrubber__slider').element as HTMLElement
+    scroll(1075)
+    await wrapper.vm.$nextTick()
+    label.mockClear()
+
+    // Half of the 4300px there are to scroll.
+    scroll(2150)
+    await wrapper.vm.$nextTick()
+
+    const halfway = RAIL_TOP + (RAIL_HEIGHT - 52) / 2
+    expect(slider.style.transform).toBe(`translateY(${halfway}px)`)
+    expect(label).not.toHaveBeenCalled()
   })
 
   it('scrubs section by section while the grip is dragged', async () => {

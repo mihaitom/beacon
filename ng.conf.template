@@ -64,6 +64,18 @@ server {
     root /usr/share/nginx/html;
   }
 
+  # Every file in here carries a hash of its content in its name, so a
+  # browser never has to ask for one twice. One that is gone after an update
+  # is a 404 - the page in its place would be kept under a script's address.
+  # Without `always`, the 404 does not carry these headers.
+  location /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    add_header X-Frame-Options "SAMEORIGIN";
+    add_header Content-Security-Policy "frame-ancestors 'self'";
+    root /usr/share/nginx/html;
+    try_files $uri =404;
+  }
+
   # The deployed build's id, which open tabs compare their own against to
   # offer a reload (see vite.build-id.ts). A cached copy would hide exactly
   # the update it exists to announce.

@@ -13,6 +13,8 @@ export default {
       type: Boolean,
       default: false,
     },
+    // How far ahead of the viewport to start, in pixels.
+    margin: { type: Number, default: 400 },
   },
   emits: ['trigger'],
   data() {
@@ -22,7 +24,7 @@ export default {
       // on `disabled` changing — tracking the current state ourselves lets
       // the watcher below react when disabled flips back to false while the
       // sentinel never actually left the viewport (a page of results that
-      // isn't tall enough to push it out of the 400px rootMargin). Without
+      // isn't tall enough to push it out of the rootMargin). Without
       // this, pagination silently stalls after one page even though there's
       // more to load and disabled is false again.
       isIntersecting: false,
@@ -44,7 +46,7 @@ export default {
       },
       // Starts loading a bit before the sentinel actually scrolls into
       // view, so content is already there by the time the user reaches it.
-      { rootMargin: '400px' },
+      { rootMargin: `${this.margin}px` },
     )
     this.observer.observe(this.$refs.sentinel as Element)
   },

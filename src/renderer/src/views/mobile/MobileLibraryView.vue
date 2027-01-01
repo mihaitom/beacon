@@ -80,7 +80,7 @@
       </div>
     </sticky-filter>
 
-    <v-progress-circular v-if="libraryStore.loading" indeterminate class="view-notice" />
+    <v-progress-circular v-if="nothingYet" indeterminate class="view-notice" />
 
     <!-- The whole catalogue, virtualized: the scroll reaches its end
      - without anything to tap, and only the rows near the screen are
@@ -346,6 +346,12 @@ export default {
       if (this.view === 'artists') return this.artists
       return this.view === 'albums' ? this.albums : this.songs
     },
+    /** Still waiting for the list itself. The loading flag alone is set by any
+     * request of the store, an album being played among them, and must not
+     * take away a list that is already there. */
+    nothingYet(): boolean {
+      return this.libraryStore.loading && !this.currentItems.length
+    },
     sortItems(): { title: string; value: string }[] {
       return sortKeysOf(this.view, this.browseContext).map((key) => ({
         title: this.$t(sortLabelKeyOf(this.view, key)),
@@ -477,7 +483,7 @@ export default {
       ) as Artist[]
     },
     showEmptyState(): boolean {
-      if (this.libraryStore.loading) return false
+      if (this.nothingYet) return false
       if (this.view === 'artists') return this.filteredArtists.length === 0
       return this.showingSongs ? this.filteredSongs.length === 0 : this.filteredAlbums.length === 0
     },

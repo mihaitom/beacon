@@ -70,7 +70,7 @@
       </div>
     </sticky-filter>
 
-    <page-loader v-if="libraryStore.loading" />
+    <page-loader v-if="nothingYet" />
     <v-alert v-else-if="libraryStore.error" type="error" variant="tonal" class="view-notice">
       {{ libraryStore.error }}
     </v-alert>
@@ -155,6 +155,10 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
+    /** Only while there is no list yet: see AlbumsView.vue's. */
+    nothingYet(): boolean {
+      return this.libraryStore.loading && !this.songs.length
+    },
     genreName(): string {
       return decodeURIComponent(this.$route.params.name as string)
     },
@@ -185,6 +189,7 @@ export default {
     // Another genre's songs: what was picked for this one may not exist there.
     '$route.params.name'() {
       this.filters = {}
+      this.songs = []
       this.loadSongs()
     },
   },

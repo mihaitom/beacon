@@ -81,7 +81,7 @@
     </sticky-filter>
     <song-table
       :songs="filteredSongs"
-      :loading="libraryStore.loading"
+      :loading="nothingYet"
       :sort="tableSort"
       sectioned
       :grid="gridView"
@@ -91,7 +91,7 @@
     />
 
     <empty-state
-      v-if="!libraryStore.loading && filteredSongs.length === 0"
+      v-if="!nothingYet && filteredSongs.length === 0"
       :icon="filterQuery ? 'mdi-magnify-close' : 'mdi-music-note-off'"
       :title="
         filterQuery
@@ -150,6 +150,10 @@ export default {
   computed: {
     libraryStore() {
       return useLibraryStore()
+    },
+    /** Only while there is no list yet: see AlbumsView.vue's. */
+    nothingYet(): boolean {
+      return this.libraryStore.loading && !this.libraryStore.visibleSongs.length
     },
     browsedSongs() {
       return filterSongs(this.libraryStore.visibleSongs, this.filters)

@@ -199,12 +199,12 @@ export const useLibraryStore = defineStore('library', {
       return useLinkedServersStore().servers.length ? namesakesAmong(state.artists) : new Map()
     },
     /** An artist's figures. Null until the catalogue is loaded, so that "not
-     * counted yet" is not shown as zero, and for one no song credits. */
+     * counted yet" is not shown as zero, and for one no song credits.
+     * The figures are read inside the function: counting them goes over every
+     * song, which a view that only hands this on should not pay for. */
     artistStatsOf(state): ArtistStatsOf {
       if (!state.allSongsLoaded) return () => null
-      const stats = this.artistStatsByName
-      const namesakes = this.namesakes
-      return (artist) => stats.get(artistStatsKey(artist, namesakes)) ?? null
+      return (artist) => this.artistStatsByName.get(artistStatsKey(artist, this.namesakes)) ?? null
     },
     /** Every artist's id by name, for splitCredit() - how a credit on a
      * song turns into one link per performer. By server: a song's artists

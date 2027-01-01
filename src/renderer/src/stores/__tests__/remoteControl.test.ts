@@ -312,6 +312,20 @@ describe('remoteControl store', () => {
       expect(sent().lyrics_key).not.toBe(before.lyrics_key)
     })
 
+    it('tells the phone of a heart set on a song in a pause', async () => {
+      vi.useFakeTimers()
+      await keyMade(useRemoteControlStore())
+      const playback = usePlaybackStore()
+      playback.setQueue([makeSong('a'), makeSong('b')], 0)
+      await vi.advanceTimersByTimeAsync(300)
+
+      playback.queue[1]!.starred = true
+      await vi.advanceTimersByTimeAsync(300)
+
+      const sent = vi.mocked(remoteHttp.pushRemoteState).mock.lastCall![0]
+      expect(sent).toMatchObject({ queue: [{ starred: false }, { starred: true }] })
+    })
+
     it('sends the phone the new colours when the theme changes here', async () => {
       vi.useFakeTimers()
       const store = useRemoteControlStore()

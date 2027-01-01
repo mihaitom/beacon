@@ -121,9 +121,14 @@
         renderless
         :items="gridRows"
         :item-height="gridRowHeight"
+        :item-key="gridRowKey"
       >
-        <template #default="{ item: row, index }">
-          <div class="song-grid" :style="{ paddingTop: index === 0 ? '0px' : `${gridGap}px` }">
+        <template #default="{ item: row, index, itemRef }">
+          <div
+            :ref="itemRef"
+            class="song-grid"
+            :style="{ paddingTop: index === 0 ? '0px' : `${gridGap}px` }"
+          >
             <div v-if="startsSection(row.startIndex)" class="letter-divider">
               <span class="letter-divider__label">{{
                 sectionLabel(sectionAt(row.startIndex))
@@ -152,7 +157,7 @@
       ref="virtualScroll"
       renderless
       :items="virtualItems"
-      item-height="48"
+      :item-height="virtualItemHeight"
     >
       <template #default="{ item }">
         <div
@@ -249,8 +254,17 @@
         </template>
       </template>
     </template>
+    <!-- As tall as the rows still to come, so the page has its full height
+     - from the start: coming back to a list scrolls to where it was left
+     - before the first paint. Keyed, as the observer reports a change only,
+     - and one step may not be enough to push this out of sight. -->
     <infinite-scroll-trigger
-      v-if="!virtualizeSongs && visibleCount < sortedSongs.length"
+      v-if="!loading && !virtualizeSongs && shownCount < sortedSongs.length"
+      ref="moreTrigger"
+      :key="shownCount"
+      class="song-table__more"
+      :style="{ height: `${hiddenHeight}px` }"
+      :margin="REVEAL_MARGIN"
       @trigger="loadMoreVisible"
     />
 
@@ -285,6 +299,7 @@ import SongRow from './SongRow.vue'
 import MissingSongRow from './MissingSongRow.vue'
 import SongTableHeader from './SongTableHeader.vue'
 import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
+import { LIST_DIVIDER_HEIGHT, cardRowHeight } from './virtualRowHeight'
 import AlphabetIndexBar from './AlphabetIndexBar.vue'
 import SongCard from './SongCard.vue'
 import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
@@ -332,7 +347,14 @@ type VirtualItem = { kind: 'section'; section: string } | { kind: 'row'; song: S
 type TableRow =
   { kind: 'song'; song: Song; index: number } | { kind: 'missing'; track: DeezerAlbumTrack }
 
+// A full page of rows at once is what made a page slow to open on an older
+// tablet. 30 fill a tall one; the rest follows after the first paint.
+const ROWS_PER_STEP = 30
+// What tiles start with, and an album: a disc heading or a missing song that
+// only shows up later would push the rows being read down.
 const PAGE_SIZE = 100
+// Two screens or so, for a flick not to outrun the next step.
+const REVEAL_MARGIN = 1500
 
 /** Whether all songs of the shorter list are in the longer one. Long lists
  * are virtualized, where how much was revealed does not matter. */
@@ -354,9 +376,8 @@ const ALPHABET_BAR_MIN_SONGS = 60
 // AlbumsView.vue's ALBUM_ITEM_WIDTH/ALBUM_GAP, as the tiles are the same size.
 const GRID_ITEM_WIDTH = 160
 const GRID_GAP = 20
-// Seed for v-virtual-scroll's row height in the grid: cover, title and artist
-// line. It measures each row itself after the first paint.
-const SONG_GRID_ROW_HEIGHT = 210
+// SongRow.vue's height: a 40px cover and 4px on either side.
+const ROW_HEIGHT = 48
 
 /** One v-virtual-scroll item in the grid: a row of tiles that never spans
  * two sections. */
@@ -479,7 +500,6 @@ export default {
       goneSongs: new Set<string>(),
       goneAlbums: new Set<string>(),
       gridGap: GRID_GAP,
-      gridRowHeight: SONG_GRID_ROW_HEIGHT,
       // The table's own width, for fittedColumns; 0 until mounted.
       tableWidth: 0,
       resizeObserver: null as ResizeObserver | null,
@@ -487,7 +507,8 @@ export default {
         ? this.defaultSortKey
         : (this.sort?.key ?? null)) as SortKey | null,
       sortDirection: (this.sort?.direction ?? this.defaultSortDirection) as 'asc' | 'desc',
-      visibleCount: PAGE_SIZE,
+      REVEAL_MARGIN,
+      visibleCount: ROWS_PER_STEP,
       // Set by onSort() the moment the user picks a column themselves —
       // from then on the defaultSortKey watcher below must leave sortKey
       // alone. Without this, sorting a still-loading SongsView by
@@ -675,13 +696,30 @@ export default {
     // No more page-number nav or a disablePagination escape hatch — every
     // caller gets the same incrementally-growing slice, with
     // infinite-scroll-trigger (below) revealing more as it's scrolled to.
-    // PAGE_SIZE (100) already covers virtually every bounded list this
-    // renders (an album, a playlist, a single genre) in one go, so this
-    // reads as "show everything" there and only actually paces the load for
-    // the few genuinely huge lists — and past SONG_VIRTUALIZE_THRESHOLD,
-    // virtualizeSongs takes over rendering instead of this.
+    // Past SONG_VIRTUALIZE_THRESHOLD, virtualizeSongs takes over rendering
+    // instead of this.
     visibleSongs(): Song[] {
-      return this.sortedSongs.slice(0, this.visibleCount)
+      return this.sortedSongs.slice(0, this.shownCount)
+    },
+    revealStep(): number {
+      return this.grid || this.groupByDisc ? PAGE_SIZE : ROWS_PER_STEP
+    },
+    shownCount(): number {
+      return Math.max(this.visibleCount, this.revealStep)
+    },
+    /** What the songs not drawn yet will take up, headings included. */
+    hiddenHeight(): number {
+      const hidden = this.sortedSongs.length - this.shownCount
+      if (hidden <= 0 || this.virtualizeSongs) return 0
+      if (this.grid) {
+        const rows = Math.ceil(hidden / this.gridColumns)
+        return rows * cardRowHeight({ first: false, divider: false, gap: GRID_GAP })
+      }
+      let headings = 0
+      for (let index = this.shownCount; index < this.sortedSongs.length; index++) {
+        if (this.startsSection(index)) headings++
+      }
+      return hidden * ROW_HEIGHT + headings * LIST_DIVIDER_HEIGHT
     },
     // Grouping only makes visual sense in the songs' own natural order —
     // sorting by title/duration/etc. would otherwise scatter one disc's
@@ -775,12 +813,13 @@ export default {
     songs(songs: Song[], before: Song[]) {
       // A song moved, removed or put back is still the same list: fewer rows
       // would make the page shorter and throw the reader back to the top.
-      if (!isSameListEdited(songs, before)) this.visibleCount = PAGE_SIZE
+      if (!isSameListEdited(songs, before)) this.visibleCount = ROWS_PER_STEP
       this.clearSelection()
       this.$nextTick(() => this.activeLetterObserver?.update())
     },
     sortKey() {
-      this.visibleCount = PAGE_SIZE
+      // Not fewer: the rows on screen would be blank until the next step.
+      this.visibleCount = Math.min(this.visibleCount, PAGE_SIZE)
       this.clearSelection()
       this.$nextTick(() => this.activeLetterObserver?.update())
     },
@@ -874,7 +913,15 @@ export default {
       return row.kind === 'missing' ? this.missingKey(row.track) : `${row.song.id}-${row.index}`
     },
     loadMoreVisible() {
-      this.visibleCount += PAGE_SIZE
+      this.visibleCount = this.shownCount + Math.max(this.revealStep, this.rowsMissingOnScreen())
+    },
+    /** How many rows it takes to fill the screen at once, for a list that
+     * is opened or jumped far down. */
+    rowsMissingOnScreen(): number {
+      const trigger = this.$refs.moreTrigger as { $el: HTMLElement } | undefined
+      if (!trigger || this.grid) return 0
+      const gap = window.innerHeight - trigger.$el.getBoundingClientRect().top
+      return Math.ceil(gap / ROW_HEIGHT)
     },
     jumpToLetter(letter: string) {
       const index = this.letterFirstIndex.get(letter)
@@ -906,12 +953,30 @@ export default {
       // before trying to scroll to it — jumping to a letter past
       // visibleCount's current slice would otherwise reach for a row that
       // doesn't exist in the DOM yet.
-      if (index >= this.visibleCount) {
-        this.visibleCount = Math.ceil((index + 1) / PAGE_SIZE) * PAGE_SIZE
+      // A step further than the row itself, for it to have rows below it.
+      if (index + ROWS_PER_STEP >= this.shownCount) {
+        this.visibleCount = index + 1 + ROWS_PER_STEP
       }
       this.$nextTick(() => {
         document.querySelector(`[data-song-index="${index}"]`)?.scrollIntoView({ block: 'center' })
       })
+    },
+    /** Where the row starts and whether a divider heads it, which is all its
+     * height depends on: v-virtual-scroll then knows a row it has measured
+     * again after the rows have been put together anew. */
+    gridRowKey({ startIndex }: Partial<SongGridRow>): string {
+      return `${startIndex}${this.startsSection(startIndex!) ? '-divider' : ''}`
+    },
+    gridRowHeight(row: SongGridRow, index: number): number {
+      return cardRowHeight({
+        first: index === 0,
+        divider: this.startsSection(row.startIndex),
+        gap: GRID_GAP,
+      })
+    },
+    /** Not measured, unlike the grid's rows: these two are fixed. */
+    virtualItemHeight(item: VirtualItem): number {
+      return item.kind === 'section' ? LIST_DIVIDER_HEIGHT : ROW_HEIGHT
     },
     sectionAt(index: number): string {
       return this.rowSections[index] ?? ''
@@ -1234,9 +1299,14 @@ export default {
   gap: 20px;
 }
 
-/* Padding rather than margin: v-virtual-scroll measures each item's own
- * box, and a margin outside it would throw the offsets of every row below
- * off. */
+/* Scroll anchoring would hold on to this and scroll along as the rows
+ * before it are drawn. */
+.song-table__more {
+  overflow-anchor: none;
+}
+
+/* Its height is LIST_DIVIDER_HEIGHT (virtualRowHeight.ts), which the
+ * virtualized list lays its rows out from. */
 .song-section {
   padding: 20px 12px 6px;
 }

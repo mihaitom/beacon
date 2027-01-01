@@ -16,6 +16,7 @@ import {
 import type { Song } from '@/types/library'
 import type { CastPartyRequest } from '@/services/connect/types'
 import { usePlaybackStore } from './playback'
+import { PLAYBACK_WATCH_DEPTH } from './playback/state'
 import { useRemoteControlStore } from './remoteControl'
 import { useLyricsStore } from './lyrics'
 import { useFanartStore } from './fanart'
@@ -440,7 +441,7 @@ export const usePartyStore = defineStore('party', {
             this.prune()
             this.followSong()
           },
-          { detached: true },
+          { detached: true, deep: PLAYBACK_WATCH_DEPTH },
         )
         this.followSong()
       }

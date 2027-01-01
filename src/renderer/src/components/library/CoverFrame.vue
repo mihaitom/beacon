@@ -7,6 +7,7 @@
       width="100%"
       height="100%"
       :cover="!contain"
+      :transition="instant ? false : undefined"
       eager
       @error="$emit('error')"
     >
@@ -41,6 +42,7 @@
       width="100%"
       height="100%"
       :cover="!contain"
+      :transition="instant ? false : undefined"
       eager
       @error="$emit('error')"
     >
@@ -92,6 +94,12 @@ export default {
      * browser animates the ones off screen too, and the few hundred of a
      * long playlist took most of every frame. */
     still: {
+      type: Boolean,
+      default: false,
+    },
+    /** Show the image as soon as it has decoded, without fading it in: for
+     * one that was there all along. */
+    instant: {
       type: Boolean,
       default: false,
     },

@@ -1,4 +1,5 @@
 /** Starting up, restoring the last session, saving, and logging out. */
+import { effectScope, watch } from 'vue'
 import { getAudioEngine } from '@/services/audioEngine'
 import { load as loadStreamQuality } from '@/services/streamQuality'
 import { usePartyStore } from '../party'
@@ -37,6 +38,7 @@ import {
 } from './shared'
 import { runtime } from './shared'
 import type { PlaybackContext } from './context'
+import { PLAYBACK_WATCH_DEPTH } from './state'
 
 // Edge-detects status.ended's false→true transition across SSE updates
 // (module-level: the SSE subscription in init() is set up once per app
@@ -409,19 +411,20 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     // detached: true — this must outlive whatever component happened to
     // call init() (App.vue never unmounts in practice, but this shouldn't
     // depend on that).
-    this.$subscribe(
-      () => {
-        if (persistTimer) return
-        persistTimer = setTimeout(() => {
-          persistTimer = null
-          // Signing in names the account before it is in: written then,
-          // the store's empty boot state would land on that account's
-          // snapshot just before reloadAccountScoped() reads it back.
-          if (useAuthStore().authenticated) this.persistNow()
-        }, 1000)
-      },
-      { detached: true },
-    )
+    const schedule = (): void => {
+      if (persistTimer) return
+      persistTimer = setTimeout(() => {
+        persistTimer = null
+        // Signing in names the account before it is in: written then,
+        // the store's empty boot state would land on that account's
+        // snapshot just before reloadAccountScoped() reads it back.
+        if (useAuthStore().authenticated) this.persistNow()
+      }, 1000)
+    }
+    this.$subscribe(schedule, { detached: true, deep: PLAYBACK_WATCH_DEPTH })
+    // The songs themselves (a heart, a rating, a play counted), which that
+    // depth leaves out. In a scope of its own for the same reason as detached.
+    effectScope(true).run(() => watch(() => this.queueJson, schedule))
   },
 
   /** Reads the last session's queue/position snapshot from localStorage
@@ -520,9 +523,7 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
   },
 
   persistNow(): void {
-    savePersisted({
-      queue: this.queue,
-      originalQueue: this.originalQueue,
+    savePersisted(this.queueJson, {
       currentIndex: this.currentIndex,
       radioStation: this.radioStation,
       shuffle: this.shuffle,

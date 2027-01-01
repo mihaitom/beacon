@@ -27,7 +27,11 @@ function mountTable(count = 6) {
       defaultSortKey: null,
     },
     attachTo: document.body,
-    global: { plugins: [vuetify, i18n], mocks: { $emitter: emitter } },
+    global: {
+      plugins: [vuetify, i18n],
+      mocks: { $emitter: emitter },
+      stubs: { InfiniteScrollTrigger: true },
+    },
   })
   mounted.push(wrapper)
   return wrapper
@@ -173,5 +177,15 @@ describe('selecting songs in a table', () => {
     // back to row 1.
     await pick(wrapper, 4, { shiftKey: true })
     expect(selected(wrapper)).toEqual([4])
+  })
+
+  it('reaches the songs that are not drawn yet too', async () => {
+    const wrapper = mountTable(90)
+    expect(wrapper.findAll('.song-row').length).toBeLessThan(90)
+
+    await pick(wrapper, 0)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true }))
+
+    expect(selected(wrapper)).toHaveLength(90)
   })
 })

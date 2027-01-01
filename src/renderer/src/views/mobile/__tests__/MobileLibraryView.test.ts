@@ -10,7 +10,14 @@ import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import MobileLibraryView from '../MobileLibraryView.vue'
 import { makeSong } from '@/stores/__tests__/fixtures'
+import { artistStatsByName } from '@/services/library/artistStats'
 import type { Album, Artist } from '@/types/library'
+
+// The real one, watched: it goes over the whole catalogue.
+vi.mock('@/services/library/artistStats', async (original) => {
+  const actual = await original<typeof import('@/services/library/artistStats')>()
+  return { ...actual, artistStatsByName: vi.fn(actual.artistStatsByName) }
+})
 
 const vuetify = createVuetify({ components, directives })
 
@@ -229,6 +236,51 @@ describe('MobileLibraryView', () => {
     const rows = wrapper.findAll('.mobile-artist-row')
     expect(rows.map((row) => row.attributes('href'))).toEqual(['/m/artists/ar1', '/m/artists/ar2'])
     expect(router.currentRoute.value.query.tab).toBe('artists')
+  })
+
+  it('counts the artists out of the catalogue only where they are shown', async () => {
+    const library = stubStore()
+    library.allSongs = [
+      makeSong('a', { artist: 'Blue Band', playCount: 2 }),
+      makeSong('b', { artist: 'Red Band', playCount: 1 }),
+    ]
+    library.allSongsLoaded = true
+    library.albums = [makeAlbum('1')]
+    library.artists = [
+      { id: 'ar1', name: 'Blue Band', albumCount: 1 } as Artist,
+      { id: 'ar2', name: 'Red Band', albumCount: 1 } as Artist,
+    ]
+    vi.mocked(artistStatsByName).mockClear()
+    const wrapper = mountView()
+    await settle()
+    await switchTo(wrapper, 'Albums')
+    library.notePlayed(library.allSongs[0]!)
+    await settle()
+    expect(artistStatsByName).not.toHaveBeenCalled()
+
+    // The artists still follow every play.
+    await switchTo(wrapper, 'Artists')
+    wrapper.getComponent({ name: 'LibrarySortSelect' }).vm.$emit('update:modelValue', 'playCount')
+    await settle()
+    const order = () =>
+      wrapper.findAll('.mobile-artist-row').map((row) => row.attributes('href')?.split('/').at(-1))
+    expect(order()).toEqual(['ar1', 'ar2'])
+    for (let play = 0; play < 3; play++) library.notePlayed(library.allSongs[1]!)
+    await settle()
+    expect(order()).toEqual(['ar2', 'ar1'])
+  })
+
+  it('shows that it is loading only while the half has nothing to show', async () => {
+    const library = stubStore()
+    library.allSongs = [makeSong('a')]
+    library.loadingCount = 1
+    const wrapper = mountView()
+    await settle()
+    expect(wrapper.findComponent({ name: 'VProgressCircular' }).exists()).toBe(false)
+
+    await switchTo(wrapper, 'Albums')
+    expect(wrapper.findComponent({ name: 'VProgressCircular' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'EmptyState' }).exists()).toBe(false)
   })
 
   // The desktop's controls for a library list (discussion #103): how it is

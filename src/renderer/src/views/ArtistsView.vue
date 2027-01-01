@@ -80,16 +80,16 @@
         </div>
       </div>
     </sticky-filter>
-    <v-progress-circular v-if="libraryStore.loading" indeterminate class="view-notice" />
+    <v-progress-circular v-if="nothingYet" indeterminate class="view-notice" />
 
     <div
       ref="gridRoot"
       :class="{
-        'grid-root--with-alphabet-bar': !libraryStore.loading && filteredArtists.length > 0,
+        'grid-root--with-alphabet-bar': filteredArtists.length > 0,
       }"
     >
       <library-list-header
-        v-if="listView && !libraryStore.loading && filteredArtists.length"
+        v-if="listView && filteredArtists.length"
         :columns="listColumns"
         :template="listTemplate"
         :sort-key="sort.key"
@@ -124,10 +124,12 @@
         :key="listView ? 'list' : 'grid'"
         renderless
         :items="artistRows"
-        :item-height="artistItemHeight"
+        :item-height="rowHeight"
+        :item-key="rowKey"
       >
-        <template #default="{ item: row, index }">
+        <template #default="{ item: row, index, itemRef }">
           <div
+            :ref="itemRef"
             class="artist-grid"
             :class="{ 'artist-grid--list': listView }"
             :style="{ paddingTop: index === 0 ? '0px' : `${rowGap}px` }"
@@ -160,7 +162,7 @@
     </div>
 
     <empty-state
-      v-if="!libraryStore.loading && filteredArtists.length === 0 && !libraryStore.error"
+      v-if="!nothingYet && filteredArtists.length === 0 && !libraryStore.error"
       :icon="filterQuery ? 'mdi-magnify-close' : 'mdi-account-music'"
       :title="
         filterQuery
@@ -175,7 +177,7 @@
     />
 
     <alphabet-index-bar
-      v-if="!libraryStore.loading && filteredArtists.length > 0"
+      v-if="filteredArtists.length > 0"
       :sections="barSections"
       :label="barLabel"
       :available="availableLetters"
@@ -234,6 +236,7 @@ import { shuffled } from '@/services/shuffle'
 import { matchesAllTerms } from '@/services/textSearch'
 import DetailHeader from '@/components/library/DetailHeader.vue'
 import ArtistCard from '@/components/library/ArtistCard.vue'
+import { cardRowHeight, listRowHeight } from '@/components/library/virtualRowHeight'
 import AlphabetIndexBar from '@/components/library/AlphabetIndexBar.vue'
 import InfiniteScrollTrigger from '@/components/InfiniteScrollTrigger.vue'
 import StickyFilter from '@/components/StickyFilter.vue'
@@ -252,12 +255,6 @@ const ARTIST_VIRTUALIZE_THRESHOLD = 500
 // own gap (below) — turns an available pixel width into a column count.
 const ARTIST_ITEM_WIDTH = 160
 const ARTIST_GAP = 20
-// Seed for v-virtual-scroll's row height (160px cover + mt-2 + name line +
-// album-count caption line) — see AlbumsView.vue's identical comment on why
-// this doesn't need to be exact.
-const ARTIST_ROW_HEIGHT_GUESS = 210
-// The list form's row, ArtistCard.vue's .artist-card--row height.
-const ARTIST_LIST_ROW_HEIGHT = 56
 
 /** Grid or list, remembered across visits - see AlbumsView.vue. */
 const LIST_VIEW_KEY = 'beacon.artistsListView'
@@ -352,6 +349,12 @@ export default {
     libraryStore() {
       return useLibraryStore()
     },
+    /** Still waiting for the list itself. The loading flag alone is set by any
+     * request of the store, an album being played among them, and must not
+     * take away a list that is already there. */
+    nothingYet(): boolean {
+      return this.libraryStore.loading && !this.libraryStore.visibleArtists.length
+    },
     authStore() {
       return useAuthStore()
     },
@@ -415,9 +418,6 @@ export default {
     },
     barSections(): string[] {
       return artistSectionsFor(this.sortedArtists, this.sort, this.statsOf)
-    },
-    artistItemHeight(): number {
-      return this.listView ? ARTIST_LIST_ROW_HEIGHT : ARTIST_ROW_HEIGHT_GUESS
     },
     rowGap(): number {
       return this.listView ? 0 : ARTIST_GAP
@@ -544,6 +544,18 @@ export default {
     barLabel(section: string): string {
       const field = artistSectionField(this.sort.key)
       return field ? filterOptionShortLabel(field, section, this.$t) : section
+    },
+    /** Where the row starts and whether a divider heads it, which is all its
+     * height depends on: v-virtual-scroll then knows a row it has measured
+     * again after the rows have been put together anew. */
+    rowKey({ startIndex }: Partial<ArtistRow>): string {
+      return `${startIndex}${this.startsLetterSection(startIndex!) ? '-divider' : ''}`
+    },
+    rowHeight(row: ArtistRow, index: number): number {
+      const divider = this.startsLetterSection(row.startIndex)
+      return this.listView
+        ? listRowHeight(divider)
+        : cardRowHeight({ first: index === 0, divider, gap: ARTIST_GAP })
     },
     letterAt(index: number): string {
       return this.indexLetters[index] ?? ''

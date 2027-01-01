@@ -7,7 +7,8 @@
    - before it wasn't enough:
    -
    -   * only covers the scroll comes to rest on are fetched at all
-   -     (LOAD_SETTLE_MS),
+   -     (LOAD_SETTLE_MS) - one still in memory costs nobody anything and is
+   -     shown as soon as it is in view (showHeld),
    -   * at most MAX_CONCURRENT_LOADS are in flight across the whole app,
    -   * and a fetch is aborted the moment its cover stops being rendered.
    -
@@ -21,6 +22,7 @@
     :lazy-src="lazySrc"
     :pending="current !== null"
     :still="!inView"
+    :instant="instant"
     :size="size"
     :rounded="rounded"
     :contain="contain"
@@ -36,6 +38,8 @@ import CoverFrame from './CoverFrame.vue'
 import {
   fetchArtistImageBatched,
   fetchCoverArtBatched,
+  heldArtistImage,
+  heldCoverArt,
   NoArtistImageError,
   NoCoverArtError,
 } from '@/services/connect/coverArtBatch'
@@ -376,6 +380,9 @@ export default {
       // show. Revoked whenever it's replaced or the component goes away —
       // an object URL keeps its blob alive until it is.
       objectUrl: null as string | null,
+      // Whether that image was in memory when the cover came into view - a
+      // fade is for one that arrives while somebody is looking.
+      instant: false,
       // The in-flight fetch, so it can be aborted. This is why the fetching
       // isn't left to v-img: a request nobody is waiting for any more should
       // stop costing bandwidth, a connection and (in the deployment above)
@@ -537,10 +544,34 @@ export default {
     },
     startSettle() {
       if (this.displaySrc || this.holdsLoadSlot || this.settleTimer !== null) return
+      if (this.showHeld()) return
       this.settleTimer = window.setTimeout(() => {
         this.settleTimer = null
         this.queueLoad()
       }, LOAD_SETTLE_MS)
+    },
+    /** Shows the cover right away if memory has it. Only past candidates
+     * known to have no image: one that disk or the backend may still have
+     * goes first, as it does in loadCandidates(). */
+    showHeld(): boolean {
+      for (let at = this.failedCount; at < this.candidates.length; at++) {
+        const blob = this.heldImage(this.candidates[at]!)
+        if (blob === undefined) return false
+        if (blob === null) continue
+        this.failedCount = at
+        this.instant = true
+        this.setObjectUrl(URL.createObjectURL(blob))
+        return true
+      }
+      return false
+    },
+    /** What memory says about a candidate, by the routes fetchCandidate()
+     * takes; undefined for the ones not kept there. */
+    heldImage(candidate: Candidate): Blob | null | undefined {
+      if (candidate.favicon) return undefined
+      if (candidate.coverArtId) return heldCoverArt(candidate.coverArtId, this.fetchSize)
+      if (useLibraryStore().client().isProxyUrl(candidate.url)) return undefined
+      return heldArtistImage(candidate.url)
     },
     /** The cover left the viewport (or is going away entirely). Everything it
      * has in progress is now work for a cover nobody is looking at, so all
@@ -651,6 +682,7 @@ export default {
           this.controller = controller
           try {
             const blob = await this.fetchCandidate(candidate, controller.signal)
+            this.instant = false
             this.setObjectUrl(URL.createObjectURL(blob))
             this.retryCount = 0
             return

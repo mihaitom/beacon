@@ -6,6 +6,7 @@ import {
   _seedForTest,
   clearArtwork,
   readArtwork,
+  setArtworkAccount,
   writeArtwork,
 } from '../artworkStore'
 
@@ -15,6 +16,8 @@ import {
 // image comes back, that an old one doesn't, that the store stays bounded —
 // is exactly the part a fake would have to invent.
 
+const ALICE = 'subsonic|https://music.example.com|alice'
+const BOB = 'subsonic|https://music.example.com|bob'
 const TTL_MS = 30 * 24 * 60 * 60 * 1000
 
 /** Waits for a fire-and-forget write to have landed. writeArtwork()
@@ -32,6 +35,7 @@ async function eventually<T>(read: () => Promise<T>, want: (value: T) => boolean
 describe('artworkStore', () => {
   beforeEach(async () => {
     await _resetArtworkStore()
+    await setArtworkAccount(ALICE)
   })
 
   afterEach(async () => {
@@ -121,7 +125,43 @@ describe('artworkStore', () => {
     expect(await readArtwork('image:https://cdn.test/huge.jpg')).toBeNull()
   })
 
-  it('throws everything away when the account changes', async () => {
+  it('still has an account’s artwork when that account is restored', async () => {
+    await _seedForTest([{ key: 'cover:160:a', blob: new Blob(['img']), savedAt: Date.now() }])
+
+    await setArtworkAccount(ALICE)
+
+    expect(await (await readArtwork('cover:160:a'))!.text()).toBe('img')
+  })
+
+  it('throws away what another account stored', async () => {
+    await _seedForTest([{ key: 'cover:160:a', blob: new Blob(['img']), savedAt: Date.now() }])
+
+    await setArtworkAccount(BOB)
+
+    expect(await _countForTest()).toBe(0)
+  })
+
+  it('never answers with artwork another account wrote after the wipe', async () => {
+    // A second tab still signed in as somebody else. Also what a wipe that
+    // never finished leaves behind.
+    await setArtworkAccount(BOB)
+    await _seedForTest([
+      { key: 'cover:160:a', blob: new Blob(['hers']), savedAt: Date.now(), account: ALICE },
+    ])
+
+    expect(await readArtwork('cover:160:a')).toBeNull()
+  })
+
+  it('stores and reads nothing before anyone is signed in', async () => {
+    await setArtworkAccount(null)
+
+    writeArtwork('cover:160:a', new Blob(['img']))
+
+    expect(await readArtwork('cover:160:a')).toBeNull()
+    expect(await _countForTest()).toBe(0)
+  })
+
+  it('throws everything away when the cache is cleared', async () => {
     await _seedForTest([{ key: 'cover:160:a', blob: new Blob(['img']), savedAt: Date.now() }])
 
     clearArtwork()
@@ -133,7 +173,7 @@ describe('artworkStore', () => {
     await _seedForTest([{ key: 'cover:160:a', blob: new Blob(['img']), savedAt: Date.now() }])
 
     const reading = readArtwork('cover:160:a')
-    clearArtwork()
+    void setArtworkAccount(BOB)
 
     expect(await reading).toBeNull()
   })

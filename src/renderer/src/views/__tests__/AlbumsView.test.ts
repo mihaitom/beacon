@@ -171,6 +171,43 @@ describe('AlbumsView grid columns', () => {
   })
 })
 
+describe('AlbumsView while the store is loading', () => {
+  it('keeps the albums on screen while something else is being fetched', async () => {
+    const { wrapper, store } = await mountAlbums(many(5))
+
+    // What playing an album or Home's fetches in the background do.
+    store.loadingCount = 1
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'AlbumCard' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'VSkeletonLoader' }).exists()).toBe(false)
+  })
+
+  it('shows placeholders until the albums arrive, also in a rescan', async () => {
+    const { wrapper, store } = await mountAlbums(many(5))
+    store.loadingCount = 1
+    store.albums = []
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'VSkeletonLoader' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'EmptyState' }).exists()).toBe(false)
+
+    store.albums = many(3)
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'AlbumCard' }).exists()).toBe(true)
+  })
+
+  it('says that a filter found nothing rather than waiting for more', async () => {
+    const { wrapper, store, vm } = await mountAlbums(many(5))
+    store.loadingCount = 1
+    vm.debouncedQuery = 'nowhere'
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'VSkeletonLoader' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'EmptyState' }).exists()).toBe(true)
+  })
+})
+
 describe('AlbumsView paging and filtering', () => {
   it('renders only the first page until asked for more', async () => {
     const { vm } = await mountAlbums(many(200))
