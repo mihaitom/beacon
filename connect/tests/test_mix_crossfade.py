@@ -1002,7 +1002,7 @@ async def test_a_lyrics_lookup_that_hangs_does_not_cost_the_beatmix(monkeypatch)
     await _playing(rig, 10)
     rig.engine._vocals_fn = never
     assert rig.engine.fade_to(rig.items["c"], 4.0, 10.0, beatmix=True)
-    await asyncio.sleep(0.5)
+    await rig.engine._plan_task
     await _finish(rig)
     assert rig.engine.transitions()[0]["kind"] == "beatmix"
 
