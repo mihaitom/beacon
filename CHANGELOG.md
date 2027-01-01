@@ -91,6 +91,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Surround songs play in apps that ask for AAC or Opus, or only for a lower bit rate
   - Covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
   - Smaller fixes for measuring, duplicates and lyrics files
+- Artists who share a name no longer show each other's picture, songs and number of songs (own library; the picture can take a few minutes after the update)
 - Statistics: importing from ListenBrainz no longer removes plays that came from Last.fm, and opening Beacon while music plays on a speaker no longer counts a song nobody heard
 - Playlists with more than about 200 songs can be sorted and changed in the Docker version, and the page no longer jumps to the top when you move or remove a song. Dragging a song in a long playlist no longer lags behind the pointer
 - Jellyfin and Plex: albums on Jellyfin show their number of songs everywhere, songs on compilations show their own artist on Plex, and new albums are there right after a scan

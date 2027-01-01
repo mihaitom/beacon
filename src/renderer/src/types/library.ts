@@ -1,10 +1,19 @@
 /** App-level library models — views/stores/components never touch raw Subsonic field names. */
 
+/** One performer of a song, as the server tells them apart. */
+export interface SongCredit {
+  id: string
+  name: string
+}
+
 export interface Song {
   id: string
   title: string
   artist: string
   artistId: string
+  /** Who `artist` names, where the server says so in its lists: what tells
+   * two artists of one name apart. */
+  credits?: readonly SongCredit[]
   album: string
   albumId: string
   duration: number

@@ -30,6 +30,14 @@ func coreTitle(title string) string {
 	return strings.TrimSpace(notWord.ReplaceAllString(tags.Fold(t), " "))
 }
 
+var addition = regexp.MustCompile(`\s*[(\[{].*$|\s+[-–—]\s+.*$`)
+
+// bareTitle is a title without any addition, a remixer's name too: enough to
+// say whose song it is, not which recording.
+func bareTitle(title string) string {
+	return coreTitle(addition.ReplaceAllString(title, ""))
+}
+
 // artistNames are the names a credit may stand for: itself, and the
 // first artist of "A feat. B", "A & B", "A, B".
 var creditSplit = regexp.MustCompile(`(?i)\s+(feat\.?|ft\.?|featuring|&|and|x|with)\s+|,\s+`)

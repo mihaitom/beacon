@@ -88,6 +88,12 @@ export function creditsArtist(song: Song, artist: Artist): boolean {
   return creditedNames(song.artist).includes(name)
 }
 
+/** The id of the artist `song` credits as `name` (an artistNameKey()), where
+ * the server names its performers one by one. */
+export function creditedId(song: Song, name: string): string | null {
+  return song.credits?.find((credit) => normalize(credit.name) === name)?.id ?? null
+}
+
 /** The lookup key for an artist in a tally built out of creditedNames(). */
 export function artistNameKey(name: string): string {
   return normalize(name)
@@ -120,7 +126,7 @@ export interface CreditPart {
  */
 export function splitCredit(
   credit: string,
-  idByName: ReadonlyMap<string, string>,
+  idByName: Pick<ReadonlyMap<string, string>, 'get' | 'has'>,
   fallbackId: string | null = null,
 ): CreditPart[] {
   const whole = credit.trim()

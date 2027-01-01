@@ -5,14 +5,24 @@ import { useLinkedServersStore } from './linkedServers'
 import { followSongFields, pickRaw, rawList } from '@/services/library/rawPass'
 import { SpellingCounter, genreKey, genresOf } from '@/services/library/songGenres'
 import type { Album, Artist, Genre, Playlist, Song } from '@/types/library'
-import { artistNameKey, splitCredit, type CreditPart } from '@/services/artistCredits'
+import {
+  artistNameKey,
+  creditedNames,
+  splitCredit,
+  type CreditPart,
+} from '@/services/artistCredits'
 import {
   artistStatsByName,
   artistStatsKey,
   type ArtistStats,
   type ArtistStatsOf,
 } from '@/services/library/artistStats'
-import { mergeArtists, namesakesAmong, type Namesakes } from '@/services/library/mergeArtists'
+import {
+  guestsAmong,
+  mergeArtists,
+  namesakesAmong,
+  type Namesakes,
+} from '@/services/library/mergeArtists'
 import { mergeByName } from '@/services/library/mergeServers'
 import { isMapped, scopeFilter, type Coverage } from '@/services/library/folderScope'
 import { serverOf } from '@/services/serverIds'
@@ -196,9 +206,8 @@ export const useLibraryStore = defineStore('library', {
     artistStatsByName(): Map<string, ArtistStats> {
       return artistStatsByName(this.visibleSongs, this.namesakes)
     },
-    /** With one server there is only the name to go by. */
     namesakes(state): Namesakes {
-      return useLinkedServersStore().servers.length ? namesakesAmong(state.artists) : new Map()
+      return namesakesAmong([...state.artists, ...guestsAmong(state.allSongs, state.artists)])
     },
     /** An artist's figures. Null until the catalogue is loaded, so that "not
      * counted yet" is not shown as zero, and for one no song credits.
@@ -224,12 +233,24 @@ export const useLibraryStore = defineStore('library', {
     /** A song's artist line split into its performers - splitCredit()
      * against the loaded artist list. */
     artistCredit(): (credit: string, artistId?: string | null) => CreditPart[] {
-      return (credit, artistId = null) =>
-        splitCredit(
+      return (credit, artistId = null) => {
+        const ids = this.artistIdsByServer.get(serverOf(artistId)) ?? new Map<string, string>()
+        // Of several artists of one name, the one the server means.
+        const meant =
+          artistId &&
+          creditedNames(credit).find((name) =>
+            this.namesakes.get(name)?.some((person) => person.ids.has(artistId)),
+          )
+        if (!meant) return splitCredit(credit, ids, artistId)
+        return splitCredit(
           credit,
-          this.artistIdsByServer.get(serverOf(artistId)) ?? new Map<string, string>(),
+          {
+            has: (name) => name === meant || ids.has(name),
+            get: (name) => (name === meant ? artistId : ids.get(name)),
+          },
           artistId,
         )
+      }
     },
     /** Home's most played songs, from the catalogue rather than the
      * server. There is no "most played songs" endpoint, and the stand-in

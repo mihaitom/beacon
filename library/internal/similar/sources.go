@@ -315,10 +315,80 @@ func (d *Deezer) get(ctx context.Context, path string, into any) error {
 	return json.Unmarshal(raw, into)
 }
 
-// FindArtist is the artist of that name: an exact match before one in
-// other case, then the one with the most fans, as Deezer's own order puts
-// namesakes anywhere.
+// FindArtist is the artist of that name, the first of artistsNamed.
 func (d *Deezer) FindArtist(ctx context.Context, name string) (*deezerArtist, error) {
+	named, err := d.artistsNamed(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	return &named[0], nil
+}
+
+// namesakesAsked is how many artists of one name FindByTitles looks at: two
+// requests each.
+const namesakesAsked = 5
+
+// FindByTitles is the artist of that name Deezer has most of the titles of,
+// for a name several artists share. ErrNotFound when it has none of anyone.
+func (d *Deezer) FindByTitles(ctx context.Context, name string, titles []string) (*deezerArtist, error) {
+	named, err := d.artistsNamed(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	ours := map[string]bool{}
+	for _, t := range titles {
+		ours[bareTitle(t)] = true
+	}
+	// What says nothing about who it is: an album called like the artist.
+	delete(ours, bareTitle(name))
+	delete(ours, "")
+	var found *deezerArtist
+	most := 0
+	for i := range named[:min(len(named), namesakesAsked)] {
+		theirs, err := d.titles(ctx, named[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		shared := map[string]bool{}
+		for _, t := range theirs {
+			if key := bareTitle(t); ours[key] {
+				shared[key] = true
+			}
+		}
+		if len(shared) > most {
+			found, most = &named[i], len(shared)
+		}
+	}
+	if found == nil {
+		return nil, ErrNotFound
+	}
+	return found, nil
+}
+
+// titles are the names of an artist's albums, singles and most played tracks.
+func (d *Deezer) titles(ctx context.Context, id int64) ([]string, error) {
+	var out []string
+	for _, list := range []string{"albums", "top"} {
+		var found struct {
+			Data []struct {
+				Title string `json:"title"`
+			} `json:"data"`
+		}
+		err := d.get(ctx, "/artist/"+strconv.FormatInt(id, 10)+"/"+list+"?limit=100", &found)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
+		for _, t := range found.Data {
+			out = append(out, t.Title)
+		}
+	}
+	return out, nil
+}
+
+// artistsNamed are the artists of that name, at least one: an exact match
+// before one in other case, then the one with the most fans, as Deezer's own
+// order puts namesakes anywhere.
+func (d *Deezer) artistsNamed(ctx context.Context, name string) ([]deezerArtist, error) {
 	var found struct {
 		Data []deezerArtist `json:"data"`
 	}
@@ -338,10 +408,11 @@ func (d *Deezer) FindArtist(ctx context.Context, name string) (*deezerArtist, er
 	slices.SortStableFunc(found.Data, func(a, b deezerArtist) int {
 		return cmp.Or(cmp.Compare(rank(b), rank(a)), cmp.Compare(b.Fans, a.Fans))
 	})
-	if len(found.Data) == 0 || rank(found.Data[0]) == 0 {
+	named := slices.DeleteFunc(found.Data, func(a deezerArtist) bool { return rank(a) == 0 })
+	if len(named) == 0 {
 		return nil, ErrNotFound
 	}
-	return &found.Data[0], nil
+	return named, nil
 }
 
 // Related are the artists Deezer relates to one.

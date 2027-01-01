@@ -1,5 +1,18 @@
 import type { RawAlbum, RawArtist, RawPlaylist, RawRadioStation, RawSong } from './types'
-import type { Album, Artist, Playlist, RadioStation, Song } from '@/types/library'
+import type { Album, Artist, Playlist, RadioStation, Song, SongCredit } from '@/types/library'
+
+// The songs of one artist share one list: a catalogue has far fewer
+// different credits than songs.
+const knownCredits = new Map<string, readonly SongCredit[]>()
+
+function mapCredits(artists: RawSong['artists']): readonly SongCredit[] {
+  const credits = (artists ?? []).flatMap(({ id, name }) => (id && name ? [{ id, name }] : []))
+  const key = JSON.stringify(credits)
+  const known = knownCredits.get(key)
+  if (known) return known
+  knownCredits.set(key, credits)
+  return credits
+}
 
 export function mapSong(raw: RawSong): Song {
   return {
@@ -7,6 +20,7 @@ export function mapSong(raw: RawSong): Song {
     title: raw.title,
     artist: raw.artist ?? 'Unknown',
     artistId: raw.artistId ?? '',
+    ...(raw.artists?.length && { credits: mapCredits(raw.artists) }),
     album: raw.album ?? '',
     albumId: raw.albumId ?? '',
     duration: raw.duration ?? 0,

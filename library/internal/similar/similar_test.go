@@ -70,7 +70,7 @@ func (f *fixture) exec(q string, args ...any) {
 func (f *fixture) artist(name, mbid string) string {
 	id := store.NewID()
 	f.exec(`INSERT INTO artist (id, key, name, order_name, mbz_artist_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 0, 0)`, id, "k:"+name, name, strings.ToLower(name), mbid)
+		VALUES (?, ?, ?, ?, ?, 0, 0)`, id, "k:"+name+mbid, name, strings.ToLower(name), mbid)
 	return id
 }
 
@@ -550,6 +550,59 @@ func TestANamesakeOnDeezerIsNotTheArtist(t *testing.T) {
 	a, _, _ := f.st.Artist(f.ctx, gamma, f.libs)
 	if info := f.svc.Info(f.ctx, a); info == nil || info.DeezerID != 0 || info.ImageURL != "" {
 		t.Errorf("took the namesake: %+v", info)
+	}
+}
+
+func (f *fixture) deezerAlbums(id int, titles ...string) {
+	var albums []map[string]any
+	for _, t := range titles {
+		albums = append(albums, map[string]any{"title": t})
+	}
+	f.fake.answer("/dz/artist/"+itoa(id)+"/albums", js(map[string]any{"data": albums}))
+}
+
+func TestArtistsOfOneNameAreToldApartByTheirTitles(t *testing.T) {
+	f := newFixture(t)
+	singer, dj, other := f.artist("Gamma", "m-singer"), f.artist("Gamma", "m-dj"), f.artist("gamma", "m-other")
+	f.add(singer, "Gamma", song{title: "Glamour"}, song{title: "Gamma"})
+	f.add(dj, "Gamma", song{title: "Noise (Someone's remix)"})
+	f.add(other, "gamma", song{title: "Nowhere", album: "Gamma"})
+	f.fake.answer("/dz/search/artist?q=Gamma", js(map[string]any{"data": []map[string]any{
+		{"id": 1, "name": "Gamma", "nb_fan": 1000, "picture_xl": f.fake.root + "/pic/singer.jpg"},
+		{"id": 2, "name": "Gamma", "nb_fan": 5, "picture_xl": f.fake.root + "/pic/dj.jpg"},
+	}}))
+	f.fake.answer("/dz/search/artist?q=gamma", js(map[string]any{"data": []map[string]any{
+		{"id": 1, "name": "Gamma", "nb_fan": 1000, "picture_xl": f.fake.root + "/pic/singer.jpg"},
+	}}))
+	f.deezerAlbums(1, "Gamma")
+	f.deezerTop(1, "Glamour")
+	f.deezerAlbums(2, "Noise")
+	f.deezerTop(2)
+	// What an earlier version took for the DJ.
+	f.exec(`INSERT INTO artist_info (artist_id, deezer_id, image_url, fetched_at) VALUES (?, 1, 'x', 0), (?, 1, 'x', 0)`, dj, other)
+	f.svc.refresh(f.ctx)
+	for id, want := range map[string]int64{singer: 1, dj: 2, other: 0} {
+		info, err := f.st.ArtistInfo(f.ctx, id)
+		if err != nil || info.DeezerID != want || (info.ImageURL == "") != (want == 0) {
+			t.Errorf("want Deezer's %d: %+v %v", want, info, err)
+		}
+	}
+}
+
+func TestANameOnlyOneArtistHasCostsNoFurtherQuestions(t *testing.T) {
+	f := newFixture(t)
+	alpha := f.artist("Alpha", "m-1")
+	f.add(alpha, "Alpha", song{title: "Seed"})
+	f.artist("Alpha", "m-gone") // without songs
+	f.deezerArtist("Alpha", 1, f.fake.root+"/pic/alpha.jpg")
+	f.svc.refresh(f.ctx)
+	for _, r := range f.fake.requests() {
+		if strings.HasSuffix(r, "/albums") || strings.HasSuffix(r, "/top") {
+			t.Errorf("asked %s", r)
+		}
+	}
+	if info, err := f.st.ArtistInfo(f.ctx, alpha); err != nil || info.DeezerID != 1 {
+		t.Errorf("%+v %v", info, err)
 	}
 }
 

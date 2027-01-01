@@ -110,6 +110,23 @@ const artistPresent = `(EXISTS (SELECT 1 FROM song_artist sa JOIN song s ON s.id
 		OR EXISTS (SELECT 1 FROM album_artist aa JOIN album al ON al.id = aa.album_id
 			WHERE aa.artist_id = ar.id AND al.missing = 0))`
 
+// SharesName says whether another artist with songs has the artist's name.
+func (s *Store) SharesName(ctx context.Context, artistID string) (bool, error) {
+	var shared bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM artist own JOIN artist ar
+		ON lower(ar.name) = lower(own.name) AND ar.id != own.id WHERE own.id = ? AND `+artistPresent+`)`,
+		artistID).Scan(&shared)
+	return shared, err
+}
+
+// ArtistTitles are the names of an artist's songs and of its own albums.
+func (s *Store) ArtistTitles(ctx context.Context, artistID string) ([]string, error) {
+	return s.strings(ctx, `SELECT s.title FROM song_artist sa JOIN song s ON s.id = sa.song_id
+			WHERE sa.artist_id = ? AND s.missing = 0
+		UNION SELECT al.name FROM album_artist aa JOIN album al ON al.id = aa.album_id
+			WHERE aa.artist_id = ? AND al.missing = 0`, artistID, artistID)
+}
+
 // ArtistsWithoutPicture are the artists to ask Fanart.tv about: those
 // Deezer has no picture of and whose time has come (SaveFanart,
 // PostponeFanart), never asked first. An artist Deezer has not answered

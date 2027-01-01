@@ -2,16 +2,19 @@
  * apart: those are copies with a quality, a rating and a heart of their own. */
 import { artistNameKey } from '@/services/artistCredits'
 import { serverOf } from '@/services/serverIds'
-import type { Artist } from '@/types/library'
+import { rawList } from '@/services/library/rawPass'
+import type { Artist, Song } from '@/types/library'
 
 /** An artist's id on each server it was found on. */
 export function artistIds(artist: { id: string; elsewhere?: string[] }): string[] {
   return artist.elsewhere ? [artist.id, ...artist.elsewhere] : [artist.id]
 }
 
+type Named = Pick<Artist, 'id' | 'name' | 'musicBrainzId'>
+
 /** Two artists can share a name. One server listing both says so, and so do
  * two different MusicBrainz ids. */
-function samePerson(group: Artist[], artist: Artist): boolean {
+function samePerson(group: Named[], artist: Named): boolean {
   return group.every(
     (known) =>
       serverOf(known.id) !== serverOf(artist.id) &&
@@ -22,9 +25,9 @@ function samePerson(group: Artist[], artist: Artist): boolean {
 }
 
 /** The artists by who they are, the first one found leading each group. */
-function groupArtists(artists: readonly Artist[]): Artist[][] {
-  const groups: Artist[][] = []
-  const byName = new Map<string, Artist[][]>()
+function groupArtists<T extends Named>(artists: readonly T[]): T[][] {
+  const groups: T[][] = []
+  const byName = new Map<string, T[][]>()
   for (const artist of artists) {
     const name = artistNameKey(artist.name)
     let named = byName.get(name)
@@ -48,7 +51,22 @@ export type Namesakes = ReadonlyMap<
   { key: string; ids: Set<string>; servers: Set<string> }[]
 >
 
-export function namesakesAmong(artists: readonly Artist[]): Namesakes {
+/** The artists songs credit who are not in the list, such as a guest without
+ * an album: they can be somebody's namesake all the same. */
+export function guestsAmong(songs: readonly Song[], artists: readonly Artist[]): Named[] {
+  const known = new Set(rawList(artists).map(({ id }) => id))
+  const guests: Named[] = []
+  for (const { credits } of rawList(songs)) {
+    for (const credit of credits ?? []) {
+      if (known.has(credit.id)) continue
+      known.add(credit.id)
+      guests.push(credit)
+    }
+  }
+  return guests
+}
+
+export function namesakesAmong(artists: readonly Named[]): Namesakes {
   const byName = new Map<string, { key: string; ids: Set<string>; servers: Set<string> }[]>()
   for (const entries of groupArtists(artists)) {
     const name = artistNameKey(entries[0]!.name)

@@ -291,9 +291,13 @@ func (s *Service) mbidOf(ctx context.Context, a *store.Artist) (string, error) {
 // is taken from before. The error is a transient one, or nil.
 func (s *Service) askDeezer(ctx context.Context, a *store.Artist, before *store.ArtistInfo) (store.ArtistInfo, error) {
 	kept := store.ArtistInfo{DeezerID: before.DeezerID, ImageURL: before.ImageURL, Similar: before.Similar}
-	dz, err := s.Deezer.FindArtist(ctx, a.Name)
+	shared, err := s.Store.SharesName(ctx, a.ID)
+	if err != nil {
+		return kept, err
+	}
+	dz, err := s.findOnDeezer(ctx, a, shared)
 	switch {
-	case errors.Is(err, ErrNotFound) && before.DeezerID != 0:
+	case errors.Is(err, ErrNotFound) && before.DeezerID != 0 && !shared:
 		// It was there: a search gone empty is no reason to lose the picture.
 		return kept, nil
 	case errors.Is(err, ErrNotFound):
@@ -324,6 +328,19 @@ func (s *Service) askDeezer(ctx context.Context, a *store.Artist, before *store.
 		}
 	}
 	return info, nil
+}
+
+// findOnDeezer is the artist at Deezer. The name alone does not say who is
+// meant where the library has several of it, so there its titles decide.
+func (s *Service) findOnDeezer(ctx context.Context, a *store.Artist, shared bool) (*deezerArtist, error) {
+	if !shared {
+		return s.Deezer.FindArtist(ctx, a.Name)
+	}
+	titles, err := s.Store.ArtistTitles(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	return s.Deezer.FindByTitles(ctx, a.Name, titles)
 }
 
 func (s *Service) partly(a *store.Artist, part string, err error) {

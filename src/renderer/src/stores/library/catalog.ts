@@ -16,7 +16,7 @@ import {
   songPageSize,
   withRetry,
 } from '@/services/library/catalogFetch'
-import { artistNameKey, creditsArtist } from '@/services/artistCredits'
+import { artistNameKey, creditedId, creditsArtist } from '@/services/artistCredits'
 import { entriesOf, mergeArtist } from '@/services/library/mergeArtists'
 import { hasMain, mergeAlbumLists, type AlbumListType } from '@/services/library/mergeServers'
 import { pickRediscoverSongs } from '@/services/library/rediscover'
@@ -252,8 +252,17 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
         .map((entry) => serverOf(entry.id))
         .filter((server) => !own.has(server)),
     )
+    // And on the same server, a song says by id which of them it means.
+    const person = this.namesakes.get(name)?.find(({ ids }) => ids.has(artist.id))
+    const isNamesakes = (song: Song): boolean => {
+      const id = person && creditedId(song, name)
+      return !!id && !person.ids.has(id)
+    }
     const credited = pickRaw(this.allSongs, (songs) =>
-      songs.filter((song) => !strangers.has(serverOf(song.id)) && creditsArtist(song, artist)),
+      songs.filter(
+        (song) =>
+          !strangers.has(serverOf(song.id)) && creditsArtist(song, artist) && !isNamesakes(song),
+      ),
     )
     // The album copy wins on a tie: it is the same song, and it came from
     // the album endpoint with whatever that fills in more completely.

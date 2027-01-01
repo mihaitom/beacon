@@ -51,17 +51,20 @@ export interface RawSong {
   played?: string
   comment?: string
   bpm?: number
+  /** OpenSubsonic: each performer on their own, where `artist` is one text.
+   * The bridges send it only with a single song. */
+  artists?: { id?: string; name: string }[]
 }
 
 /**
  * What getSong.view carries on top of a list entry: the fields the info
- * dialog shows and nothing above it reads - identifiers, the split-out
- * artist objects, the tag as written.
+ * dialog shows and nothing above it reads - identifiers, the album's
+ * artists, the tag as written.
  *
  * Deliberately not folded into Song: these are read once, by the info
- * dialog, for one track at a time. Carrying an artists array on every song
- * in a 20000-track library would cost memory and a much larger cache for a
- * set of fields nothing else reads. The fields a *column* can show live on
+ * dialog, for one track at a time. Carrying them on every song in a
+ * 20000-track library would cost memory and a much larger cache for a set
+ * of fields nothing else reads. The fields a *column* can show live on
  * RawSong above instead.
  *
  * Every field is optional because every one of them is: a plain Subsonic
@@ -77,10 +80,9 @@ export interface RawSongDetail extends RawSong {
   moods?: string[]
   explicitStatus?: string
   /** The tag as written, which multi-artist tracks keep intact ("A feat.
-   * B") where the `artists` list below splits them apart. */
+   * B") where `artists` splits them apart. */
   displayArtist?: string
   displayAlbumArtist?: string
-  artists?: { id?: string; name: string }[]
   albumArtists?: { id?: string; name: string }[]
 }
 

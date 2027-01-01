@@ -142,3 +142,36 @@ describe('fetchAllSongsForArtist', () => {
     expect(fetchAlbum.mock.calls).toEqual([['a2']])
   })
 })
+
+describe('artists of one name', () => {
+  const singer = { id: 'singer', name: 'Fergie' }
+  const dj = { id: 'dj', name: 'Fergie' }
+
+  function setUp() {
+    const store = seedCatalogue([
+      makeSong('1', { artist: 'Fergie', artistId: 'singer', credits: [singer] }),
+      makeSong('2', { artist: 'Fergie', artistId: 'dj', credits: [dj] }),
+      makeSong('3', {
+        artist: 'Moon & Fergie',
+        artistId: 'moon',
+        credits: [{ id: 'moon', name: 'Moon' }, dj],
+      }),
+    ])
+    store.artists = [artist(singer), artist(dj)]
+    return store
+  }
+
+  it('each have their own songs on their page', async () => {
+    const store = setUp()
+    const songs = async (who: Partial<Artist>) =>
+      (await store.fetchAllSongsForArtist(artist(who))).map(({ id }) => id)
+    expect(await songs(singer)).toEqual(['1'])
+    expect(await songs(dj)).toEqual(['2', '3'])
+  })
+
+  it('are linked from a song by the one it means', () => {
+    const store = setUp()
+    expect(store.artistCredit('Fergie', 'singer')).toEqual([{ name: 'Fergie', id: 'singer' }])
+    expect(store.artistCredit('Fergie', 'dj')).toEqual([{ name: 'Fergie', id: 'dj' }])
+  })
+})
