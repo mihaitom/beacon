@@ -33,6 +33,8 @@ function mountTable(props: Record<string, unknown> = {}) {
       // menus) — main.ts installs it as a global property, which a test
       // mount has to stand in for itself.
       mocks: { $emitter: emitter },
+      // jsdom has no IntersectionObserver.
+      stubs: { InfiniteScrollTrigger: { name: 'InfiniteScrollTrigger', template: '<i />' } },
     },
   })
 }
@@ -154,5 +156,27 @@ describe('SongTable drag to reorder', () => {
     vm.onSort('title') // and the cycle starts again
     expect(vm.sortKey).toBe('title')
     expect(vm.sortDirection).toBe('asc')
+  })
+
+  it('keeps the rows scrolled to when a song is moved or removed', async () => {
+    const songs = Array.from({ length: 300 }, (_, index) => makeSong(`s${index}`))
+    const wrapper = mountTable({ songs })
+    const rows = () => wrapper.findAll('.song-row').length
+    const first = rows()
+    wrapper.getComponent({ name: 'InfiniteScrollTrigger' }).vm.$emit('trigger')
+    await wrapper.vm.$nextTick()
+    const scrolledTo = rows()
+    expect(scrolledTo).toBeGreaterThan(first)
+
+    const moved = [...songs.slice(1, 150), songs[0]!, ...songs.slice(150)]
+    await wrapper.setProps({ songs: moved })
+    expect(rows()).toBe(scrolledTo)
+    await wrapper.setProps({ songs: moved.slice(1) })
+    expect(rows()).toBe(scrolledTo)
+
+    await wrapper.setProps({
+      songs: Array.from({ length: 300 }, (_, index) => makeSong(`other${index}`)),
+    })
+    expect(rows()).toBe(first)
   })
 })

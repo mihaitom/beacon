@@ -333,6 +333,15 @@ type TableRow =
   { kind: 'song'; song: Song; index: number } | { kind: 'missing'; track: DeezerAlbumTrack }
 
 const PAGE_SIZE = 100
+
+/** Whether all songs of the shorter list are in the longer one. Long lists
+ * are virtualized, where how much was revealed does not matter. */
+function isSameListEdited(a: Song[], b: Song[]): boolean {
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a]
+  if (!shorter.length || longer.length > SONG_VIRTUALIZE_THRESHOLD) return false
+  const ids = new Set(longer.map((song) => song.id))
+  return shorter.every((song) => ids.has(song.id))
+}
 // See the v-virtual-scroll template comment (above the v-else-if="virtualizeSongs"
 // branch) for why this exists and why it mirrors QueueDrawer.vue's own
 // QUEUE_VIRTUALIZE_THRESHOLD.
@@ -763,8 +772,10 @@ export default {
     // and, since selectedRowKeys is keyed by position within sortedSongs
     // (see its own comment), also invalidate any existing selection: the
     // same indices would now silently point at different songs.
-    songs() {
-      this.visibleCount = PAGE_SIZE
+    songs(songs: Song[], before: Song[]) {
+      // A song moved, removed or put back is still the same list: fewer rows
+      // would make the page shorter and throw the reader back to the top.
+      if (!isSameListEdited(songs, before)) this.visibleCount = PAGE_SIZE
       this.clearSelection()
       this.$nextTick(() => this.activeLetterObserver?.update())
     },
