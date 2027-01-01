@@ -13,7 +13,7 @@ of its own:
 | ------------------------------------------------- | ------------------------- | ----------------------------------------------------- | ---------------------------------------- |
 | Account password                                  | Accounts                  | Login                                                 | General > Accounts                       |
 | Sign-in password (made when signing in from afar) | by itself                 | by itself                                             | General > Where you are signed in        |
-| App password                                      | the browser on the server | Amperfy, Symfonium, AudioMuse                         | Connections > Music apps                 |
+| App password                                      | the browser on the server | Amperfy, Tempus, AudioMuse                            | Connections > Music apps                 |
 | Device key                                        | the browser on the server | the desktop's Beacon server, Home Assistant, own apps | Connections > Beacon apps and automation |
 | Logins to more media servers                      | each server               | More media servers                                    | General > More media servers             |
 

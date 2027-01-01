@@ -758,8 +758,11 @@ async def auto_for_party(song: dict, sources: list[LyricSource]) -> dict | None:
         # float), and the two lookups share one entry rather than asking
         # the providers twice.
         "duration": float(duration) if duration is not None else None,
+        "isrc": song.get("isrc"),
     }
-    result = await auto(params, sources)
+    # With words, though they are not passed on: it is how the host's window
+    # asks, and may end at another sheet.
+    result = await auto(params, sources, words=True)
     if result is UNAVAILABLE or not result:
         return None
     synced, lines = parse_lyrics(result["lyrics"])

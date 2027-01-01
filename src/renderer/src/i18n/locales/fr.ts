@@ -2514,7 +2514,7 @@ export default {
       'Tout ce qui accède à ton compte : les applications musicales comme Amperfy avec un mot de passe d’application, les applications de bureau Beacon et tes propres applications comme Home Assistant avec une clé, et chaque navigateur connecté. En révoquer un ne coupe que celui-là ; le mot de passe de ton compte ne change pas.',
     devicesKindSignIn: 'Connexion',
     devicesKindMusicApp: 'Application musicale',
-    devicesKindMusicAppHint: 'Amperfy, Symfonium, AudioMuse : avec un mot de passe d’application',
+    devicesKindMusicAppHint: 'Amperfy, Tempus, AudioMuse : avec un mot de passe d’application',
     deviceKeysAddDesktop: 'Clé pour une application de bureau Beacon',
     deviceKeysAddApp: 'Clé pour Home Assistant ou une application personnelle',
     deviceKeysWhat:

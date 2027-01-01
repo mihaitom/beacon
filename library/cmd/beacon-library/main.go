@@ -32,6 +32,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/measure"
 	"github.com/mihaitom/beacon/library/internal/metrics"
 	"github.com/mihaitom/beacon/library/internal/ondisk"
+	"github.com/mihaitom/beacon/library/internal/onlinelyrics"
 	"github.com/mihaitom/beacon/library/internal/playreport"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/scrobbling"
@@ -243,6 +244,7 @@ func run() error {
 		go toConnect.Run(ctx)
 		// AudioMuse's address and key are set in Beacon, connect lends them.
 		api.WithSonic(audiomuse.New(cfg.connect, cfg.playsToken, st.SongTitle, logfmt.Named(log, "lib.audiomuse")))
+		api.WithLyrics(onlinelyrics.New(cfg.connect, cfg.playsToken))
 	}
 	api.OnPlays(func(fromBeacon bool) {
 		scrobbler.Wake()

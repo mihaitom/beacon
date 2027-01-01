@@ -11,6 +11,8 @@ From the song file first, if it has any: from its tags, or from an `.lrc` file b
 
 Which services Beacon asks is up to you, under Settings > Services > **Lyrics providers**. With none chosen, only lyrics in the file are shown. That goes for party guests and [your own apps](apps-and-api.md) too. What is sent to them is listed under Settings > About Beacon > **Privacy**.
 
+Other apps on [Beacon's own library](../guides/own-library.md) get the same lyrics as Beacon: the ones in the file, or what Beacon finds online, with your choice and your timing correction.
+
 ## The lyrics are wrong, or from another version of the song
 
 Point at the lyrics, click **Matches** below them and pick another one. On a phone the button is always there. Matches under **Word by word** light up as they are sung, those under **Line by line** follow the song a line at a time. Your choice stays, also over lyrics in the file, and counts on all your devices. A desktop app has to be [connected to your server](../guides/desktop-and-server.md) for that.

@@ -2468,7 +2468,7 @@ export default {
       'Everything that reaches your account: music apps such as Amperfy with an app password, Beacon desktop apps and apps of your own such as Home Assistant with a key, and every browser signed in. Revoking one cuts off only that one; your account password stays as it is.',
     devicesKindSignIn: 'Sign-in',
     devicesKindMusicApp: 'Music app',
-    devicesKindMusicAppHint: 'Amperfy, Symfonium, AudioMuse: with an app password',
+    devicesKindMusicAppHint: 'Amperfy, Tempus, AudioMuse: with an app password',
     deviceKeysAddDesktop: 'Key for a Beacon desktop app',
     deviceKeysAddApp: 'Key for Home Assistant or your own app',
     deviceKeysWhat:

@@ -22,6 +22,7 @@ import (
 	"github.com/mihaitom/beacon/library/internal/audiomuse"
 	"github.com/mihaitom/beacon/library/internal/loginlimit"
 	"github.com/mihaitom/beacon/library/internal/loudness"
+	"github.com/mihaitom/beacon/library/internal/onlinelyrics"
 	"github.com/mihaitom/beacon/library/internal/scanner"
 	"github.com/mihaitom/beacon/library/internal/similar"
 	"github.com/mihaitom/beacon/library/internal/store"
@@ -34,6 +35,7 @@ type Server struct {
 	covers  *artwork.Service
 	similar *similar.Service
 	sonic   *audiomuse.Service
+	lyrics  *onlinelyrics.Client
 	version string
 	log     *slog.Logger
 	plays   *nowPlaying

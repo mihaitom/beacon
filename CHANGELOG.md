@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
 - Synced lyrics light up word by word as they are sung, for songs lrc.red, NetEase, Lastwave or lrclib.net has the word times of. Songs you have played before get them the next time you play them, unless you picked the lyrics or corrected their timing yourself. Also on the phone, in the Remote Control and for party guests. When you pick a different match, a microphone marks the ones with word times. Where a second voice sings in the background, both lines light up
 - Lastwave as another source for lyrics. If you have chosen your lyrics sources yourself, switch it on in the settings
+- Own library: other apps, such as Amperfy, get the lyrics Beacon finds online too, with the match you picked and your timing correction
 - Milkdrop can show the lyrics inside the picture, in every visual; the lyrics button switches between off, in the picture and beside it
 - New Milkdrop preset Ink & Paper, with handwritten lyrics written word by word as they are sung, now and then a key word in colour, brush strokes on the beat, a page that empties in a breakdown and fills with paint before the drums return, and the artist's logo drawn by hand at the start and end of a song
 - Own library: smart playlists written in other apps or taken over from Navidrome can use 13 more fields, such as the release date

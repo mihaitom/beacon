@@ -2508,7 +2508,7 @@ export default {
       'Todo lo que accede a tu cuenta: apps de música como Amperfy con una contraseña de aplicación, aplicaciones de escritorio de Beacon y aplicaciones propias como Home Assistant con una clave, y cada navegador con sesión iniciada. Revocar uno solo desconecta ese; la contraseña de tu cuenta no cambia.',
     devicesKindSignIn: 'Sesión',
     devicesKindMusicApp: 'App de música',
-    devicesKindMusicAppHint: 'Amperfy, Symfonium, AudioMuse: con contraseña de aplicación',
+    devicesKindMusicAppHint: 'Amperfy, Tempus, AudioMuse: con contraseña de aplicación',
     deviceKeysAddDesktop: 'Clave para una aplicación de escritorio de Beacon',
     deviceKeysAddApp: 'Clave para Home Assistant o una aplicación propia',
     deviceKeysWhat:

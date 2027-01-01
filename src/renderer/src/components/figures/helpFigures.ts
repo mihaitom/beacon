@@ -36,7 +36,7 @@ export const HELP_FIGURES: Record<string, HelpFigureContent> = {
       {
         id: 'apps',
         icon: 'mdi-cellphone-sound',
-        name: 'Amperfy, Symfonium …',
+        name: 'Amperfy, Tempus …',
         sub: 'One for each app',
         kind: 'app',
       },

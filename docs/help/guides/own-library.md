@@ -609,6 +609,9 @@ Beacon's own and does some things differently:
   disagree on its name, artist or version, most of them win, where Navidrome
   takes the last file. One MusicBrainz id is one artist, named as most of its
   credits spell it.
+- **Lyrics from the internet** reach other apps without a plugin, from the
+  services switched on in the account's settings
+  ([Lyrics](../faq/lyrics.md)).
 
 Not part of it: scrobbling to Last.fm, public share links, the jukebox,
 plugins, the Jellyfin API and Navidrome's own web API, signing in through a

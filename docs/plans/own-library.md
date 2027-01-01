@@ -2238,6 +2238,12 @@ and licence.
   Subsonic describes it; Navidrome 0.65 lists only the one asking.
 - **Not yet announced**: `songLyrics` version 2 (word-level lyrics);
   Navidrome has it.
+- **Lyrics from online (2027-01-01)**: Navidrome has them through plugins. Here
+  another app gets what the account sees in Beacon, asked of connect
+  (`/library-lyrics`): a match picked by hand, else the file's, else the
+  lyrics services. The timing correction is put into the lines, as many apps
+  ignore the offset. Beacon itself gets the file's only: it looks for others by
+  its own means and would take these for the file's.
 
 #### Layer 4 so far (2026-12-14)
 

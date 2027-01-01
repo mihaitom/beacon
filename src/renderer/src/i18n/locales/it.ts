@@ -2502,7 +2502,7 @@ export default {
       "Tutto ciò che accede al tuo account: app musicali come Amperfy con una password per app, app desktop di Beacon e app tue come Home Assistant con una chiave, e ogni browser connesso. Revocarne uno scollega solo quello; la password dell'account resta com'è.",
     devicesKindSignIn: 'Accesso',
     devicesKindMusicApp: 'App musicale',
-    devicesKindMusicAppHint: 'Amperfy, Symfonium, AudioMuse: con una password per app',
+    devicesKindMusicAppHint: 'Amperfy, Tempus, AudioMuse: con una password per app',
     deviceKeysAddDesktop: "Chiave per un'app desktop di Beacon",
     deviceKeysAddApp: 'Chiave per Home Assistant o una tua app',
     deviceKeysWhat:

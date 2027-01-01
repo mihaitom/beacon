@@ -2522,7 +2522,7 @@ export default {
       'Alles, was auf dein Konto zugreift: Musik-Apps wie Amperfy mit einem App-Passwort, Beacon-Desktop-Apps und eigene Apps wie Home Assistant mit einem Schlüssel, und jeder angemeldete Browser. Widerrufen trennt nur diesen einen, dein Kontopasswort bleibt, wie es ist.',
     devicesKindSignIn: 'Anmeldung',
     devicesKindMusicApp: 'Musik-App',
-    devicesKindMusicAppHint: 'Amperfy, Symfonium, AudioMuse: mit App-Passwort',
+    devicesKindMusicAppHint: 'Amperfy, Tempus, AudioMuse: mit App-Passwort',
     deviceKeysAddDesktop: 'Schlüssel für eine Beacon-Desktop-App',
     deviceKeysAddApp: 'Schlüssel für Home Assistant oder eigene App',
     deviceKeysWhat:

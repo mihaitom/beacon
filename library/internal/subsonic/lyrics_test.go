@@ -1,0 +1,158 @@
+package subsonic
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"testing"
+
+	"github.com/mihaitom/beacon/library/internal/onlinelyrics"
+	"github.com/mihaitom/beacon/library/internal/store"
+)
+
+// withConnect has connect answer with body, and returns what it was asked.
+func (e *env) withConnect(status int, body string) *[]map[string]any {
+	asked := &[]map[string]any{}
+	e.services.handlers = map[string]http.HandlerFunc{onlinelyrics.Path: func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Library-Token") != "secret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var q map[string]any
+		json.NewDecoder(r.Body).Decode(&q)
+		*asked = append(*asked, q)
+		w.WriteHeader(status)
+		io.WriteString(w, body)
+	}}
+	e.api.WithLyrics(onlinelyrics.New(e.services.url, "secret"))
+	return asked
+}
+
+// app is the login of another app on the owner's account.
+func (e *env) app(extra ...string) url.Values {
+	e.t.Helper()
+	ctx := context.Background()
+	u, err := e.store.UserByName(ctx, owner)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	_, pw, err := e.store.CreateAppPassword(ctx, u.ID, store.KindApp, "phone")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return auth(owner, pw, extra...)
+}
+
+func (e *env) lyricsFor(params url.Values) []any {
+	e.t.Helper()
+	r := e.call("getLyricsBySongId", params)
+	if r["status"] != "ok" {
+		e.t.Fatalf("%v", r)
+	}
+	found, _ := r["lyricsList"].(map[string]any)["structuredLyrics"].([]any)
+	return found
+}
+
+func starts(t *testing.T, lyrics []any) []float64 {
+	t.Helper()
+	if len(lyrics) != 1 {
+		t.Fatalf("lyrics %v", lyrics)
+	}
+	var at []float64
+	for _, line := range lyrics[0].(map[string]any)["line"].([]any) {
+		start, ok := line.(map[string]any)["start"].(float64)
+		if !ok {
+			t.Fatalf("a line without a time: %v", line)
+		}
+		at = append(at, start)
+	}
+	return at
+}
+
+const online = `{"synced":true,"offset":-1.5,"lines":[{"time":1.2,"text":"One"},{"time":4,"text":"Two"}]}`
+
+func TestAnotherAppGetsTheLyricsBeaconFindsOnline(t *testing.T) {
+	e := newEnv(t)
+	asked := e.withConnect(http.StatusOK, online)
+
+	found := e.lyricsFor(e.app("id", e.ids["Closing"]))
+	// With the listener's correction in the lines, and none before the song.
+	if at := starts(t, found); len(at) != 2 || at[0] != 0 || at[1] != 2500 {
+		t.Errorf("starts %v", at)
+	}
+	if l := found[0].(map[string]any); l["synced"] != true || l["displayTitle"] != "Closing" {
+		t.Errorf("lyrics %v", l)
+	}
+	q := (*asked)[0]
+	if q["username"] != owner || q["song_id"] != e.ids["Closing"] || q["title"] != "Closing" ||
+		q["artist"] != "Beta" || q["in_file"] != false {
+		t.Errorf("asked %v", q)
+	}
+
+	old := e.call("getLyrics", e.app("title", "Closing", "artist", "Beta"))["lyrics"].(map[string]any)
+	if old["value"] != "One\nTwo" {
+		t.Errorf("getLyrics %v", old)
+	}
+}
+
+func TestUntimedLyricsFromOnlineHaveNoTimes(t *testing.T) {
+	e := newEnv(t)
+	e.withConnect(http.StatusOK, `{"synced":false,"offset":2,"lines":[{"time":0,"text":"One"}]}`)
+	l := e.lyricsFor(e.app("id", e.ids["Closing"]))[0].(map[string]any)
+	line := l["line"].([]any)[0].(map[string]any)
+	if _, timed := line["start"]; timed || l["synced"] != false || line["value"] != "One" {
+		t.Errorf("lyrics %v", l)
+	}
+}
+
+// Beacon would take them for the file's own and stop looking for better ones.
+func TestBeaconItselfOnlyGetsTheLyricsOfTheFile(t *testing.T) {
+	e := newEnv(t)
+	asked := e.withConnect(http.StatusOK, online)
+
+	signedIn := auth(owner, ownerPw, "id", e.ids["Closing"])
+	named := e.app("id", e.ids["Closing"])
+	named.Set("c", "beacon")
+	for _, params := range []url.Values{signedIn, named} {
+		if found := e.lyricsFor(params); len(found) != 0 {
+			t.Errorf("lyrics %v", found)
+		}
+	}
+	if len(*asked) != 0 {
+		t.Errorf("connect was asked %v", *asked)
+	}
+}
+
+func TestTheFilesLyricsStayWithTheCorrection(t *testing.T) {
+	e := newEnv(t)
+	asked := e.withConnect(http.StatusOK, `{"synced":false,"offset":0.5,"lines":[]}`)
+	if at := starts(t, e.lyricsFor(e.app("id", e.ids["Opening"]))); len(at) != 2 || at[0] != 1500 || at[1] != 3000 {
+		t.Errorf("starts %v", at)
+	}
+	if (*asked)[0]["in_file"] != true {
+		t.Errorf("asked %v", *asked)
+	}
+}
+
+func TestTheFilesLyricsStayWhenConnectIsAway(t *testing.T) {
+	e := newEnv(t)
+	e.withConnect(http.StatusInternalServerError, "")
+	if at := starts(t, e.lyricsFor(e.app("id", e.ids["Opening"]))); len(at) != 2 || at[0] != 1000 {
+		t.Errorf("starts %v", at)
+	}
+	if found := e.lyricsFor(e.app("id", e.ids["Closing"])); len(found) != 0 {
+		t.Errorf("lyrics %v", found)
+	}
+}
+
+func TestNobodyIsAskedForASongTheAccountMayNotSee(t *testing.T) {
+	e := newEnv(t)
+	asked := e.withConnect(http.StatusOK, online)
+	e.failsAs(e.call("getLyricsBySongId", auth(stranger, strangPw, "id", e.ids["Closing"])), ErrNotFound)
+	e.call("getLyrics", auth(stranger, strangPw, "title", "Closing"))
+	if len(*asked) != 0 {
+		t.Errorf("connect was asked %v", *asked)
+	}
+}
