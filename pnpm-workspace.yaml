@@ -3,8 +3,6 @@ allowBuilds:
   esbuild: true
 
 overrides:
-  # concurrently pins shell-quote 1.9.0 exactly (command injection, fixed in 1.11.0)
-  shell-quote: ^1.11.0
   # The fixes for these only exist in newer majors, which electron-builder and
   # @vue/test-utils don't allow yet; the APIs they use are unchanged there.
   tar: ^8.1.9
