@@ -174,4 +174,19 @@ describe('artists of one name', () => {
     expect(store.artistCredit('Fergie', 'singer')).toEqual([{ name: 'Fergie', id: 'singer' }])
     expect(store.artistCredit('Fergie', 'dj')).toEqual([{ name: 'Fergie', id: 'dj' }])
   })
+
+  it('are asked about by id, others by name', () => {
+    const store = setUp()
+    store.artists = [
+      artist({ ...singer, musicBrainzId: 'mb-singer' }),
+      artist({ ...dj, musicBrainzId: 'mb-dj' }),
+      artist({ id: 'moon', name: 'Moon', musicBrainzId: 'mb-moon' }),
+    ]
+    expect(['singer', 'dj', 'moon', null].map((id) => store.namesakeMbid(id))).toEqual([
+      'mb-singer',
+      'mb-dj',
+      undefined,
+      undefined,
+    ])
+  })
 })

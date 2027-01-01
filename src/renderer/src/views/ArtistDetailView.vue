@@ -164,12 +164,14 @@ import {
   getArtistBio,
   getArtistImages,
   getArtistLinks,
+  getArtistLinksByMbid,
   type ArtistBio as ArtistBioData,
 } from '@/services/connect/recommendations'
 import ArtistBio from '@/components/library/ArtistBio.vue'
 import PreviewButton from '@/components/library/PreviewButton.vue'
 import DownloadButton from '@/components/library/DownloadButton.vue'
 import ExternalLinksMenu from '@/components/library/ExternalLinksMenu.vue'
+import { artistNameKey } from '@/services/artistCredits'
 import { artistPreviewSongs } from '@/services/playback/preview'
 import {
   getArtistArt,
@@ -314,6 +316,16 @@ export default {
       return toExternalLinkList(this.externalLinkUrls)
     },
     /** The artist's Fanart.tv clear logo, or null for the plain-text name. */
+    /** The artist's MusicBrainz id where the name alone finds somebody else.
+     * From the page's own artist: one without an album is in no list, and a
+     * page opened by its address is ahead of the lists. */
+    sharedNameMbid(): string | undefined {
+      const artist = this.artist
+      if (!artist) return undefined
+      const shared =
+        artist.disambiguation || this.libraryStore.namesakes.has(artistNameKey(artist.name))
+      return shared ? artist.musicBrainzId : undefined
+    },
     artistLogo(): string | null {
       return this.artistArt?.logo ?? null
     },
@@ -466,10 +478,12 @@ export default {
     // Promise.all — the Deezer and MusicBrainz-links lookups are
     // independent endpoints; one failing shouldn't hide the other's
     // results too.
+    // Deezer's is found by name only, so an artist who shares it gets none.
     async loadExternalLinks(name: string, id: string) {
+      const mbid = this.sharedNameMbid
       const [images, links] = await Promise.allSettled([
-        getArtistImages([name]),
-        getArtistLinks([name]),
+        getArtistImages(mbid ? [] : [name]),
+        mbid ? getArtistLinksByMbid([mbid]) : getArtistLinks([name]),
       ])
       if (this.$route.params.id !== id) return
 
@@ -481,7 +495,7 @@ export default {
         console.error('[artist-detail] Deezer link lookup failed:', images.reason)
       }
       if (links.status === 'fulfilled') {
-        Object.assign(urls, links.value[name])
+        Object.assign(urls, links.value[mbid ?? name])
       } else {
         console.error('[artist-detail] Artist links lookup failed:', links.reason)
       }
@@ -493,7 +507,7 @@ export default {
       const locale = this.$i18n.locale
       let bio: ArtistBioData | null = null
       try {
-        bio = await getArtistBio(name, locale)
+        bio = await getArtistBio(name, locale, this.sharedNameMbid)
       } catch (error) {
         console.error('[artist-detail] Artist bio lookup failed:', error)
       }
@@ -515,7 +529,7 @@ export default {
       }
       let art: ArtistArt | null = null
       try {
-        art = await getArtistArt(name)
+        art = await getArtistArt(name, this.sharedNameMbid)
       } catch (error) {
         console.error('[artist-detail] Fanart.tv lookup failed:', error)
       }
@@ -543,7 +557,7 @@ export default {
       // The page may have moved on to another artist while it loaded.
       if (this.artistArt !== art) return
       this.artistArt = { ...art, background: next }
-      rememberBackground(artist.name, next)
+      rememberBackground(artist.name, next, this.sharedNameMbid)
     },
     async toggleStar() {
       if (!this.artist) return

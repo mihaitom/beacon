@@ -136,7 +136,7 @@ describe('AlbumDetailView Fanart.tv backdrop', () => {
 
     expect(vm.backdropUrl).toBe('bg2')
     // What the artist page and Now Playing open with next.
-    expect(rememberBackground).toHaveBeenCalledWith('Artist One', 'bg2')
+    expect(rememberBackground).toHaveBeenCalledWith('Artist One', 'bg2', undefined)
   })
 
   it('offers no cycle button with a single background', async () => {
@@ -161,7 +161,7 @@ describe('AlbumDetailView Fanart.tv backdrop', () => {
 
     const { vm } = await mountAlbum(makeAlbum())
 
-    expect(getArtistArt).toHaveBeenCalledWith('Artist One')
+    expect(getArtistArt).toHaveBeenCalledWith('Artist One', undefined)
     expect(vm.backdropUrl).toBe('https://assets.fanart.tv/bg.jpg')
     expect(vm.backdropIsPhoto).toBe(true)
   })

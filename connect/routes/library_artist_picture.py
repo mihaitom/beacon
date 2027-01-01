@@ -61,7 +61,7 @@ async def library_artist_note(
     if not artist_id:
         return {"note": ""}
     try:
-        artist = await recommendations.mb_get(f"artist/{artist_id}", {})
+        artist = await recommendations.mb_get(f"artist/{artist_id}", {}, background=True)
     except recommendations.MbNotFound:
         return {"note": ""}
     if not isinstance(artist, dict):

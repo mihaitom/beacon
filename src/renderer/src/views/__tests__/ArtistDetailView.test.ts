@@ -10,7 +10,11 @@ import { useLibraryStore, TOP_SONGS_LIMIT } from '@/stores/library'
 import type { Album, Song } from '@/types/library'
 import { loadArtistAlbumSort, type AlbumSort } from '@/services/albumSort'
 import { makeSong } from '@/stores/__tests__/fixtures'
-import { getArtistBio, type ArtistBio } from '@/services/connect/recommendations'
+import {
+  getArtistBio,
+  getArtistLinksByMbid,
+  type ArtistBio,
+} from '@/services/connect/recommendations'
 import { getArtistArt, rememberBackground } from '@/services/connect/fanart'
 import { useFanartStore } from '@/stores/fanart'
 import { useAuthStore } from '@/stores/auth'
@@ -21,6 +25,7 @@ import ArtistDetailView from '../ArtistDetailView.vue'
 vi.mock('@/services/connect/recommendations', () => ({
   getArtistImages: vi.fn().mockResolvedValue({}),
   getArtistLinks: vi.fn().mockResolvedValue({}),
+  getArtistLinksByMbid: vi.fn().mockResolvedValue({}),
   getArtistBio: vi.fn().mockResolvedValue(null),
 }))
 
@@ -394,7 +399,7 @@ describe('ArtistDetailView Wikipedia paragraph', () => {
 
     const { vm } = await mountArtist(makeArtist([album('x', 2000)]))
 
-    expect(getArtistBio).toHaveBeenCalledWith('Artist One', 'de')
+    expect(getArtistBio).toHaveBeenCalledWith('Artist One', 'de', undefined)
     expect(vm.bio).toEqual(BIO)
   })
 
@@ -405,7 +410,7 @@ describe('ArtistDetailView Wikipedia paragraph', () => {
     ;(i18n.global.locale as unknown as string) = 'fr'
     await flushPromises()
 
-    expect(getArtistBio).toHaveBeenLastCalledWith('Artist One', 'fr')
+    expect(getArtistBio).toHaveBeenLastCalledWith('Artist One', 'fr', undefined)
   })
 
   it('discards a paragraph that arrives after the route moved on', async () => {
@@ -460,6 +465,15 @@ describe('ArtistDetailView Fanart.tv images', () => {
     vi.mocked(getArtistArt).mockReset().mockResolvedValue(null)
   })
 
+  it('asks by id about an artist who shares the name', async () => {
+    const artist = { ...makeArtist([album('x', 2000)]), musicBrainzId: 'mb-dj' }
+    await mountArtist({ ...artist, disambiguation: 'hardhouse DJ' })
+
+    expect(getArtistArt).toHaveBeenCalledWith('Artist One', 'mb-dj')
+    expect(getArtistBio).toHaveBeenCalledWith('Artist One', expect.any(String), 'mb-dj')
+    expect(getArtistLinksByMbid).toHaveBeenCalledWith(['mb-dj'])
+  })
+
   it('uses the artist background and clear logo when Fanart.tv has them', async () => {
     vi.mocked(getArtistArt).mockResolvedValue({
       banner: null,
@@ -470,7 +484,7 @@ describe('ArtistDetailView Fanart.tv images', () => {
 
     const { vm } = await mountArtist(makeArtist([album('x', 2000)]))
 
-    expect(getArtistArt).toHaveBeenCalledWith('Artist One')
+    expect(getArtistArt).toHaveBeenCalledWith('Artist One', undefined)
     expect(vm.artistArt?.background).toBe('https://assets.fanart.tv/bg.jpg')
     expect(vm.artistLogo).toBe('https://assets.fanart.tv/logo.png')
     expect(vm.backdropIsPhoto).toBe(true)
@@ -533,7 +547,7 @@ describe('ArtistDetailView Fanart.tv images', () => {
 
     expect(vm.backdropUrl).toBe('bg2')
     // What the next page for this artist opens with.
-    expect(rememberBackground).toHaveBeenCalledWith('Artist One', 'bg2')
+    expect(rememberBackground).toHaveBeenCalledWith('Artist One', 'bg2', undefined)
   })
 
   it('offers no cycle button with a single background', async () => {

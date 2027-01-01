@@ -20,6 +20,7 @@ import { PLAYBACK_WATCH_DEPTH } from './playback/state'
 import { useRemoteControlStore } from './remoteControl'
 import { useLyricsStore } from './lyrics'
 import { useFanartStore } from './fanart'
+import { useLibraryStore } from './library'
 import { useConnectStore } from './connect'
 import { fanartSource, getArtistArt, shownBackgroundSource } from '@/services/connect/fanart'
 import { pushPartyLyrics } from '@/services/party/http'
@@ -475,7 +476,7 @@ export const usePartyStore = defineStore('party', {
       // window shows, or will show once Now Playing opens.
       if (song.artist && useFanartStore().enabled) {
         const artist = song.artist
-        void getArtistArt(artist)
+        void getArtistArt(artist, useLibraryStore().namesakeMbid(song.artistId))
           .then((art) => {
             // Every background, so guests can step through them on their
             // own as the app's cycle button does.
@@ -537,7 +538,7 @@ export const usePartyStore = defineStore('party', {
     backdropSource(): string | null {
       const song = usePlaybackStore().currentSong
       if (!song?.artist || !useFanartStore().enabled) return null
-      return shownBackgroundSource(song.artist)
+      return shownBackgroundSource(song.artist, useLibraryStore().namesakeMbid(song.artistId))
     },
 
     /** All of the playing artist's backgrounds, for guests to step through. */

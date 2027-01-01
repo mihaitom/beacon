@@ -398,7 +398,7 @@ export default {
       }
       let art: ArtistArt | null = null
       try {
-        art = await getArtistArt(name)
+        art = await getArtistArt(name, this.libraryStore.namesakeMbid(this.album?.artistId))
       } catch (error) {
         console.error('[album-detail] Fanart.tv lookup failed:', error)
       }
@@ -422,7 +422,7 @@ export default {
       // The page may have moved on to another album while it loaded.
       if (this.artistArt !== art) return
       this.artistArt = { ...art, background: next }
-      rememberBackground(album.artist, next)
+      rememberBackground(album.artist, next, this.libraryStore.namesakeMbid(album.artistId))
     },
     async toggleMissing() {
       if (this.showMissing) {

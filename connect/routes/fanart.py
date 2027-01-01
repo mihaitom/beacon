@@ -18,7 +18,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
-from core import fanart, login_backdrops
+from core import fanart, login_backdrops, mb_ask
 from core.auth import require_token
 from core.session import require_authenticated_session
 
@@ -32,8 +32,8 @@ _CACHE_CONTROL = "public, max-age=2592000"
 
 
 @router.get("/artist", dependencies=_SIGNED_IN)
-async def artist(name: str = Query(...)) -> dict:
-    return {"art": await fanart.get_artist_art(name)}
+async def artist(name: str = Query(...), mbid: str = "") -> dict:
+    return {"art": await fanart.get_artist_art(name, mb_ask.mbid(mbid))}
 
 
 class StoredImagesRequest(BaseModel):

@@ -336,6 +336,9 @@ export default {
     currentArtist(): string {
       return this.currentSong?.artist ?? ''
     },
+    currentArtistMbid(): string | undefined {
+      return useLibraryStore().namesakeMbid(this.currentSong?.artistId)
+    },
     fanartEnabled(): boolean {
       return useFanartStore().enabled
     },
@@ -1040,7 +1043,7 @@ export default {
       }
       let art: Awaited<ReturnType<typeof getArtistArt>> = null
       try {
-        art = await getArtistArt(artist)
+        art = await getArtistArt(artist, this.currentArtistMbid)
       } catch (error) {
         console.error('[now-playing] Fanart.tv lookup failed:', error)
       }
@@ -1075,7 +1078,7 @@ export default {
       // The track may have moved on while the image loaded.
       if (this.backgroundArtist !== artist) return
       this.artistBackground = next
-      rememberBackground(artist, next)
+      rememberBackground(artist, next, this.currentArtistMbid)
       const color = await extractDominantColor(next, 'high')
       if (this.artistBackground !== next) return
       this.artistColor = color ? color.join(', ') : null
@@ -1089,7 +1092,7 @@ export default {
     async preloadNext(song: Song | null) {
       if (!song || !useFanartStore().enabled) return
       try {
-        const art = await getArtistArt(song.artist)
+        const art = await getArtistArt(song.artist, useLibraryStore().namesakeMbid(song.artistId))
         this.preloadedArt = { [song.artist]: art }
         if (art?.background) await preloadImage(art.background)
       } catch (error) {

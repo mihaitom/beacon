@@ -1656,3 +1656,15 @@ async def test_an_entity_merged_into_another_is_followed_there(monkeypatch):
 
     monkeypatch.setattr(recommendations._client, "_transport", httpx.MockTransport(answer))
     assert await recommendations.mb_get("release/old", {}) == {"id": "new"}
+
+
+async def test_get_artist_bio_by_id_is_not_looked_up_by_name():
+    found = AsyncMock(return_value="singer")
+    ref = AsyncMock(return_value={"wikidata": None, "wikipedia": None})
+    with (
+        patch.object(recommendations, "resolve_mbid", found),
+        patch.object(recommendations, "_get_wiki_ref", ref),
+    ):
+        assert await recommendations.get_artist_bio("Fergie", "en", "dj-id") is None
+    ref.assert_awaited_once_with("dj-id")
+    found.assert_not_awaited()

@@ -25,7 +25,8 @@ function proxied(art: ArtistArt): ArtistArt {
   }
 }
 
-// The background and logo each artist was shown with this session, by name.
+// The background and logo each artist was shown with this session, by name,
+// or by MusicBrainz id where that is what the artist was asked for with.
 // connect picks at random on every lookup, which on its own would give the
 // artist page, the album page and Now Playing three different photos of the
 // same artist; this keeps one until the next launch, or until someone steps
@@ -35,26 +36,28 @@ const shown = new Map<string, { background: string | null; logo: string | null }
 /** `null` means there is nothing to show: no Fanart.tv key, an artist
  * MusicBrainz could not resolve, or one Fanart.tv does not have. The URLs
  * come back routed through connect (see fanartImageUrl), so callers use them
- * directly. */
-export async function getArtistArt(name: string): Promise<ArtistArt | null> {
-  const params = new URLSearchParams({ name })
+ * directly. `mbid` only for an artist who shares the name with another (the
+ * library store's namesakeMbid()): connect finds the rest by name. */
+export async function getArtistArt(name: string, mbid?: string): Promise<ArtistArt | null> {
+  const key = mbid ?? name
+  const params = new URLSearchParams({ name, ...(mbid && { mbid }) })
   const data = await fetchConnect<{ art: ArtistArt | null }>(`/fanart/artist?${params.toString()}`)
   if (!data.art) return null
   const art = proxied(data.art)
-  const previous = shown.get(name)
+  const previous = shown.get(key)
   if (previous?.background && art.backgrounds.includes(previous.background)) {
     art.background = previous.background
   }
   if (previous?.logo && art.logo) art.logo = previous.logo
-  shown.set(name, { background: art.background, logo: art.logo })
+  shown.set(key, { background: art.background, logo: art.logo })
   return art
 }
 
 /** The Fanart.tv URL of the background `name` is shown with, as Fanart.tv
  * serves it - not routed through connect, so without this app's token. For
  * party mode, whose guests fetch it under their own credential. */
-export function shownBackgroundSource(name: string): string | null {
-  const proxiedUrl = shown.get(name)?.background
+export function shownBackgroundSource(name: string, mbid?: string): string | null {
+  const proxiedUrl = shown.get(mbid ?? name)?.background
   return proxiedUrl ? fanartSource(proxiedUrl) : null
 }
 
@@ -70,9 +73,10 @@ export function fanartSource(proxiedUrl: string): string | null {
 
 /** Records that `name` is now shown with `background` - the cycle buttons'
  * pick, so the next page for the same artist keeps it. */
-export function rememberBackground(name: string, background: string): void {
-  const previous = shown.get(name)
-  shown.set(name, { background, logo: previous?.logo ?? null })
+export function rememberBackground(name: string, background: string, mbid?: string): void {
+  const key = mbid ?? name
+  const previous = shown.get(key)
+  shown.set(key, { background, logo: previous?.logo ?? null })
 }
 
 /** The background after `current` in `backgrounds`, wrapping round - what

@@ -357,7 +357,7 @@ async def look_up(name: str) -> dict | None:
         return None
 
 
-async def get_artist_art(name: str) -> dict | None:
+async def get_artist_art(name: str, mbid: str = "") -> dict | None:
     """{banner, background, backgrounds, logo} for an artist, or None when
     there is nothing to show (no MBID, no art) or Fanart.tv could not be
     reached. Cache-first, memory then disk.
@@ -367,8 +367,11 @@ async def get_artist_art(name: str) -> dict | None:
     installation's personal key (core/api_keys.py's "fanart" entry) is sent
     instead when one is set, which identifies the listener and gets fresher
     artwork - and keeps the requests off the shared project key's rate
-    limit."""
-    mbid = await resolve_mbid(name)
+    limit.
+
+    `mbid` is the artist's own, from a library where several have the name:
+    asked by the name, all of them would get the best known one's images."""
+    mbid = mbid or await resolve_mbid(name)
     if not mbid:
         # A collaboration credit ("Cardi B & Bruno Mars") has no MusicBrainz
         # artist of its own, so nothing resolves and the track would go

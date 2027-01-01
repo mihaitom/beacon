@@ -899,3 +899,12 @@ def test_the_image_route_scales_for_a_small_screen(client, key):
 
 def test_a_url_that_does_not_parse_is_not_fetched():
     assert not fanart.is_allowed_image_url("https://assets.fanart.tv:abc/x.jpg")
+
+
+async def test_an_artist_asked_by_id_is_not_looked_up_by_name(key):
+    payload = {"artistbackground": [{"url": "dj", "likes": "1"}]}
+    with _with_mbid("singer") as resolve, _with_get(_response(200, payload)) as get:
+        art = await fanart.get_artist_art("Fergie", "dj-id")
+    assert art["background"] == "dj"
+    assert "dj-id" in get.await_args.args[0]
+    resolve.assert_not_awaited()

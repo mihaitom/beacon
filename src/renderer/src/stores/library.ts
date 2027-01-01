@@ -209,6 +209,17 @@ export const useLibraryStore = defineStore('library', {
     namesakes(state): Namesakes {
       return namesakesAmong([...state.artists, ...guestsAmong(state.allSongs, state.artists)])
     },
+    /** The MusicBrainz id of an artist who shares the name with another, for
+     * asking other services about the right one. Undefined for everybody
+     * else, whom they find by name. */
+    namesakeMbid(state): (artistId: string | null | undefined) => string | undefined {
+      return (artistId) => {
+        const artist = state.artists.find(({ id }) => id === artistId)
+        return artist && this.namesakes.has(artistNameKey(artist.name))
+          ? artist.musicBrainzId
+          : undefined
+      }
+    },
     /** An artist's figures. Null until the catalogue is loaded, so that "not
      * counted yet" is not shown as zero, and for one no song credits.
      * The figures are read inside the function: counting them goes over every

@@ -1195,7 +1195,7 @@ describe('NowPlayingView artist background', () => {
     usePlaybackStore().setQueue([makeSong('a', { artist: 'Artist A' })], 0)
     await flushPromises()
 
-    expect(getArtistArt).toHaveBeenCalledWith('Artist A')
+    expect(getArtistArt).toHaveBeenCalledWith('Artist A', undefined)
     expect(backgroundOf(wrapper)).toBe('https://assets.fanart.tv/bg.jpg')
   })
 
@@ -1461,7 +1461,7 @@ describe('NowPlayingView artist background', () => {
     usePlaybackStore().setQueue([makeSong('b', { artist: 'Artist A' })], 0)
     await flushPromises()
 
-    expect(getArtistArt).toHaveBeenCalledWith('Artist A')
+    expect(getArtistArt).toHaveBeenCalledWith('Artist A', undefined)
     expect(backgroundOf(wrapper)).toBe('https://assets.fanart.tv/bg.jpg')
   })
 
@@ -1713,19 +1713,19 @@ describe('NowPlayingView next up', () => {
 
     expect(panelKeys(wrapper)).toEqual(['a'])
     // The preload still runs there - that is the part that matters on a phone.
-    expect(getArtistArt).toHaveBeenCalledWith('Artist B')
+    expect(getArtistArt).toHaveBeenCalledWith('Artist B', undefined)
   })
 
   it("preloads the next track's Fanart.tv background", async () => {
     await mountWithQueue([first(), second()])
 
-    expect(getArtistArt).toHaveBeenCalledWith('Artist B')
+    expect(getArtistArt).toHaveBeenCalledWith('Artist B', undefined)
     expect(preloadImage).toHaveBeenCalledWith('https://assets.fanart.tv/Artist B.jpg')
   })
 
   it('uses the preloaded answer on the change instead of looking it up again', async () => {
     const { wrapper, playback } = await mountWithQueue([first(), second()])
-    expect(getArtistArt).toHaveBeenCalledWith('Artist B')
+    expect(getArtistArt).toHaveBeenCalledWith('Artist B', undefined)
     vi.mocked(getArtistArt).mockClear()
 
     // The change to the next track: its artist was already preloaded, so

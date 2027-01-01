@@ -159,9 +159,14 @@ export interface ArtistBio {
  * the Wikidata item MusicBrainz links (see connect/core/recommendations.py's
  * get_artist_bio()), in `lang` where possible. Same terms as getArtistLinks():
  * one lookup for the artist page actually open, not gated by the
- * recommendations toggle. `null` means there is nothing to show. */
-export async function getArtistBio(name: string, lang: string): Promise<ArtistBio | null> {
-  const params = new URLSearchParams({ name, lang })
+ * recommendations toggle. `null` means there is nothing to show. `mbid` as
+ * for getArtistArt(). */
+export async function getArtistBio(
+  name: string,
+  lang: string,
+  mbid?: string,
+): Promise<ArtistBio | null> {
+  const params = new URLSearchParams({ name, lang, ...(mbid && { mbid }) })
   const data = await fetchConnect<{ bio: ArtistBio | null }>(
     `/recommendations/artist-bio?${params.toString()}`,
   )

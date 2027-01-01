@@ -1146,7 +1146,7 @@ export async function resolveRemoteQuery(
         return { source: null, backgrounds: [], is_artist: false }
       }
       try {
-        const art = await getArtistArt(song.artist)
+        const art = await getArtistArt(song.artist, library.namesakeMbid(song.artistId))
         const source = remoteFanartUrl(art?.background ?? null)
         if (!source) return { source: null, backgrounds: [], is_artist: false }
         return {
