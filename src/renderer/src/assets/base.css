@@ -36,6 +36,9 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* No zooming in on a double tap, which is what pressing a button twice in
+   * a row is to an iPhone. Two fingers still zoom. */
+  touch-action: manipulation;
 }
 
 /* Scrolling stays functional everywhere — only the visual scrollbar chrome
