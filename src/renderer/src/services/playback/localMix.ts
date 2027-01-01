@@ -37,6 +37,7 @@ import {
   heardAt,
   loadedThrough,
   nextSongAt,
+  lastSongAfter,
   songFollows,
   type MixHeard,
   type MixTimelineEntry,
@@ -119,6 +120,7 @@ export class LocalMixPlayer {
   private timeline: MixTimelineEntry[] = []
   private end: number | null = null
   private nextCommitted = false
+  private committedSongId: string | null = null
   private nextDue = 0
   private upcoming: MixTransition[] = []
   private pollTimer: ReturnType<typeof setInterval> | null = null
@@ -231,6 +233,13 @@ export class LocalMixPlayer {
     return this.active && (this.nextCommitted || songFollows(this.timeline, this.heardTime))
   }
 
+  /** The last song nextLocked holds for - not always the queue's next: one
+   * whose server is away is passed over, a very short one rendered whole. */
+  get lockedSongId(): string | null {
+    if (!this.nextLocked) return null
+    return this.committedSongId ?? lastSongAfter(this.timeline, this.heardTime)
+  }
+
   /** How the songs around the one last heard blend into the next - see
    * MixTransition. */
   get transitions(): MixTransition[] {
@@ -318,6 +327,7 @@ export class LocalMixPlayer {
     this.timeline = []
     this.end = null
     this.nextCommitted = false
+    this.committedSongId = null
     this.upcoming = []
     this.pausedAt = null
     this.heardTime = 0
@@ -330,6 +340,7 @@ export class LocalMixPlayer {
     this.timeline = state.timeline
     this.end = state.end
     this.nextCommitted = state.next_committed
+    this.committedSongId = state.committed_song_id ?? null
     this.nextDue = state.next_due
     this.upcoming = state.transitions ?? []
   }

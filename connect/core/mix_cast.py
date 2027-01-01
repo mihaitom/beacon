@@ -39,6 +39,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import replace
+from itertools import pairwise
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -54,7 +55,7 @@ from .local_mixes import SongEntry
 from .mix_engine import MixEngine, MixItem, item_gain, song_label
 from .mix_timeline import SAMPLE_RATE
 from .queue_advance import maybe_autoplay_topup, next_queued, resolve_track
-from .session import SessionState, build_status_dict, compute_position
+from .session import SessionState, build_status_dict, compute_position, settled_items
 from .state import active_deliveries, playable_codecs, plays_continuous_flac, stream_url
 from .streamer import (
     LOOKAHEAD_SECONDS,
@@ -498,6 +499,33 @@ def heard_index(session: SessionState) -> int | None:
     if st.mix is None or st.mix.picked is None or st.current_track is None:
         return st.queue_index
     return locate(st.queue, MixItem(st.current_track.id, max(st.queue_index - 1, 0)))
+
+
+def settled_range(session: SessionState) -> tuple[int, int]:
+    """The queue positions of the song heard and of the last one that can no
+    longer change; the same one while nothing after it is settled. Asked of
+    the mix: queue_index moves on only once follow() wakes up, and the next
+    song is not always one further (see MixEngine.settled())."""
+    st = session.state
+
+    def find(item: MixItem, start: int) -> int | None:
+        places = range(start, len(st.queue))
+        return next((p for p in places if st.queue[p] == item.song_id), None)
+
+    playing = last = st.queue_index
+    items = settled_items(session)
+    if not items:
+        return playing, last
+    start = st.queue_index
+    if (heard := find(items[0], start)) is not None:
+        playing = last = heard
+        start = heard + 1
+    for before, item in pairwise(items):
+        # Under repeat-one it is the same one again. One not found ahead is
+        # where the queue starts over.
+        if item is not before and (place := find(item, start)) is not None:
+            last, start = place, place + 1
+    return playing, last
 
 
 def queue_changed(session: SessionState) -> None:

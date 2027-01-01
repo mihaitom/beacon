@@ -3633,9 +3633,15 @@ def test_play_next_comes_after_what_the_mix_has_lined_up(
     queued_cast(default_session)
     send(public, library_key(), type="queue_next", song_id="new")
     assert handlers.queue.await_args.args[0].song_ids == ["s0", "s1", "new", "s2"]
-    default_session.state.mix = object()
+    default_session.state.mix = SimpleNamespace(picked=None, settled=lambda _: [])
     send(public, library_key(), type="queue_next", song_id="new")
     assert handlers.queue.await_args.args[0].song_ids == ["s0", "s1", "s2", "new"]
+    # It passed over s2, whose server was away.
+    default_session.state.queue = ["s0", "s1", "s2", "s3", "s4"]
+    lined_up = [SimpleNamespace(song_id="s1"), SimpleNamespace(song_id="s3")]
+    default_session.state.mix.settled = lambda _: lined_up
+    send(public, library_key(), type="queue_next", song_id="new")
+    assert handlers.queue.await_args.args[0].song_ids == ["s0", "s1", "s2", "s3", "new", "s4"]
     send(public, library_key(), type="queue_add", song_id="last")
     assert handlers.queue.await_args.args[0].song_ids[-1] == "last"
 

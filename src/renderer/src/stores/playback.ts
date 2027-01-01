@@ -74,6 +74,7 @@ export const usePlaybackStore = defineStore('playback', {
       localPosition: 0,
       bufferedPosition: 0,
       mixNextLocked: false,
+      mixLockedSongId: null,
       mixTransitions: [],
       preview: null,
       duration: 0,
@@ -174,13 +175,19 @@ export const usePlaybackStore = defineStore('playback', {
       return before >= 0 ? before : ids.indexOf(id)
     },
     /** The queue position the mix has settled on as the next song (see
-     * mixNextLocked), or -1. Every queue edit keeps that song right after
-     * the current one: connect no longer takes a change there, and a
+     * mixNextLocked), or -1. Mostly right after the current one; further on
+     * where the mix passed over a song whose server is away. Every queue
+     * edit keeps new songs out of the way between the two: connect no longer takes a change there, and a
      * queue showing something else next would be wrong the moment the
      * transition is heard. Not under repeat-one, where the mix plays the
      * current song again whatever comes next in the queue. */
     lockedNextIndex(state): number {
       if (!state.mixNextLocked || state.repeatMode === 'one' || state.radioStation) return -1
+      if (state.mixLockedSongId !== null) {
+        return state.queue.findIndex(
+          (song, index) => index > state.currentIndex && song.id === state.mixLockedSongId,
+        )
+      }
       const next = state.currentIndex + 1
       return next > 0 && next < state.queue.length ? next : -1
     },

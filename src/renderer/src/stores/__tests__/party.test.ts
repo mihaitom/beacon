@@ -69,6 +69,34 @@ describe('party wishes', () => {
     expect(ids(playback)).toEqual(['now', 'host1', 'w1'])
   })
 
+  it('lands behind it where the mix passed over a song on the way', () => {
+    const { playback, party } = setup(['now', 'away', 'host1', 'host2'])
+    playback.mixNextLocked = true
+    playback.mixLockedSongId = 'host1'
+    party.wish(makeSong('w1'), 'anna', 'Anna', 3)
+    expect(ids(playback)).toEqual(['now', 'away', 'host1', 'w1', 'host2'])
+  })
+
+  it.each([
+    { queue: ['now', 'x', 'h1', 'x', 'h2'], wished: 'h2' },
+    { queue: ['now', 'x', 'h1', 'h2', 'x'], wished: 'h1' },
+    { queue: ['x', 'h1', 'h2', 'x'], wished: 'h1' },
+  ])('puts $wished back behind the right x of $queue', ({ queue, wished }) => {
+    const { playback, party } = setup(queue)
+    party.wish(makeSong(wished), 'anna', 'Anna', 3)
+    party.withdraw(party.requests[0]!.id, 'anna')
+    expect(ids(playback)).toEqual(queue)
+  })
+
+  it('takes a withdrawn song that had played before out of the unshuffled order', () => {
+    const { playback, party } = setup(['s', 'now', 'h1'])
+    playback.currentIndex = 1
+    party.wish(makeSong('s'), 'anna', 'Anna', 3)
+    party.withdraw(party.requests[0]!.id, 'anna')
+    expect(ids(playback)).toEqual(['s', 'now', 'h1'])
+    expect(playback.originalQueue.map((s) => s.id)).toEqual(['s', 'now', 'h1'])
+  })
+
   it('a song already coming up is not moved in front of it either', () => {
     const { playback, party } = setup(['now', 'host1', 'host2'])
     playback.mixNextLocked = true

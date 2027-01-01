@@ -429,6 +429,7 @@ export interface CastPartyRequest {
   requested_at: number
   /** See stores/party.ts's PartyRequest.cameAfter. */
   came_after?: string | null
+  came_after_copies?: number
 }
 
 export interface ConnectStatus {
@@ -464,6 +465,9 @@ export interface ConnectStatus {
   /** With transitions on: the song after the current one is settled in the
    * mix - see stores/playback.ts's lockedNextIndex. */
   next_locked: boolean
+  /** The last song that holds for: one whose server is away is passed over.
+   * Absent from an older connect. */
+  locked_song_id?: string | null
   /** With transitions on: how the songs heard now blend into the next - see
    * stores/playback.ts's upcomingTransition. */
   transitions: MixTransition[]

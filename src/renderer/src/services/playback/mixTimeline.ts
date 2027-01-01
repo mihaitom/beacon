@@ -80,6 +80,12 @@ export function nextSongAt(timeline: readonly MixTimelineEntry[], t: number): nu
   return null
 }
 
+/** The last song the timeline holds after the one heard at `t`, or null. */
+export function lastSongAfter(timeline: readonly MixTimelineEntry[], t: number): string | null {
+  if (!songFollows(timeline, t)) return null
+  return timeline.filter((entry) => entry.song_id !== null).at(-1)!.song_id
+}
+
 /** Whether the timeline already holds another song after the one heard at
  * `t` - the mix has rendered past the join, so that song is settled. */
 export function songFollows(timeline: readonly MixTimelineEntry[], t: number): boolean {

@@ -268,6 +268,32 @@ describe('LocalMixPlayer', () => {
     expect(mix.nextLocked).toBe(false)
   })
 
+  it('names the last song that is settled', async () => {
+    vi.useFakeTimers()
+    engine()
+    const begun = state()
+    const entry = { queue_index: 2, position: 0, playing: true, rate: 1, start: true }
+    const rendered = {
+      ...begun,
+      timeline: [...begun.timeline, { ...entry, t: 30, song_id: 'c' }],
+    }
+    vi.mocked(client.startLocalMix).mockResolvedValue(begun)
+    vi.mocked(client.fetchLocalMixTimeline)
+      .mockResolvedValueOnce({ ...begun, next_committed: true, committed_song_id: 'c' })
+      .mockResolvedValue(rendered)
+    const mix = new LocalMixPlayer()
+    await mix.start(startOptions())
+    mix.heard(10)
+    expect(mix.lockedSongId).toBeNull()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(mix.lockedSongId).toBe('c')
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(mix.lockedSongId).toBe('c')
+    mix.heard(31)
+    expect(mix.lockedSongId).toBeNull()
+    mix.stop()
+  })
+
   it('says which changes have been heard already', async () => {
     engine()
     const change = { song_id: 'a', next_song_id: 'b' } as MixTransition

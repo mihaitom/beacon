@@ -36,6 +36,8 @@ export interface PartyRequest {
   /** For a song the host had queued already: the id of the one it came after
    * then. Withdrawing the wish puts it back there instead of taking it out. */
   cameAfter: string | null
+  /** How many more times that song came up behind it, to tell them apart. */
+  cameAfterCopies: number
 }
 
 export interface PartySettings {
@@ -56,6 +58,7 @@ interface SnapshotRequest {
   guest_id: string
   guest_name: string
   came_after: string | null
+  came_after_copies: number
 }
 
 function fromCast(request: CastPartyRequest, song: Song): PartyRequest & { position: number } {
@@ -66,6 +69,7 @@ function fromCast(request: CastPartyRequest, song: Song): PartyRequest & { posit
     guestName: request.guest_name,
     requestedAt: request.requested_at * 1000,
     cameAfter: request.came_after ?? null,
+    cameAfterCopies: request.came_after_copies ?? 0,
     position: request.position,
   }
 }
@@ -594,6 +598,9 @@ export const usePartyStore = defineStore('party', {
           : wishInsertIndex(pending, guestId, playback.currentIndex)
       const coming = this.comingUpAt(song)
       const cameAfter = coming > 0 ? playback.queue[coming - 1]!.id : null
+      const cameAfterCopies = playback.queue.filter(
+        (other, position) => coming > 0 && position > coming && other.id === cameAfter,
+      ).length
       const entry = this.wishEntry(song, index)
       if (!entry) return
       this.requests.push({
@@ -603,6 +610,7 @@ export const usePartyStore = defineStore('party', {
         guestName,
         requestedAt: Date.now(),
         cameAfter,
+        cameAfterCopies,
       })
     },
 
@@ -677,10 +685,11 @@ export const usePartyStore = defineStore('party', {
       } else {
         // The host's own song: back to where it was, or left where it is
         // once what it came after has gone by.
-        const back = playback.queue.findIndex(
-          (entry, position) => position > request.position && entry.id === request.cameAfter,
+        const places = playback.queue.flatMap((entry, position) =>
+          position > request.position && entry.id === request.cameAfter ? [position] : [],
         )
-        if (back >= 0) playback.reorderQueue(request.position, back)
+        const back = places[places.length - 1 - request.cameAfterCopies]
+        if (back !== undefined) playback.reorderQueue(request.position, back)
       }
       this.requests = this.requests.filter((r) => r.id !== requestId)
     },
@@ -699,6 +708,7 @@ export const usePartyStore = defineStore('party', {
           guest_id: r.guestId,
           guest_name: r.guestName,
           came_after: r.cameAfter,
+          came_after_copies: r.cameAfterCopies,
         }
       }
       return result

@@ -1738,7 +1738,8 @@ def mixing_party(casting_party, monkeypatch):
     mix = MixEngine(MixItem("now", 0), 0.0, AsyncMock(), AsyncMock())
     session.state.mix = mix
     mixing = SimpleNamespace(settled=False, changed=MagicMock())
-    monkeypatch.setattr(mix, "next_locked", lambda _: mixing.settled)
+    heard, coming = MixItem("now", 0), lambda: MixItem(session.state.queue[1], 1)
+    monkeypatch.setattr(mix, "settled", lambda _: [heard, *([coming()] if mixing.settled else [])])
     monkeypatch.setattr(mix, "queue_changed", mixing.changed)
     return token, session, mixing
 
@@ -1771,6 +1772,125 @@ def test_a_wish_goes_behind_the_song_the_mix_has_settled_on(mixing_party, song_i
     assert _wish(anna, song_id).status_code == 200
     assert _queue(session) == queue
     assert party.cast_requests[0].position == queue.index(song_id)
+
+
+@pytest.fixture
+def running_mix(casting_party):
+    """casting_party with a real mix: 30 s of "now", then whatever a test
+    marks as rendered with `render(second, song_id)`."""
+    from core.mix_engine import MixEngine, MixItem
+
+    token, session = casting_party
+    st = session.state
+    st.mix = MixEngine(MixItem("now", 0), 0.0, AsyncMock(), AsyncMock())
+    st.is_streaming = True
+
+    def render(second, song_id):
+        index = st.queue.index(song_id)
+        item = MixItem(song_id, index)
+        st.mix.timeline.mark(second * 44100, song_id, index, 0.0, playing=True, payload=item)
+
+    return token, session, render
+
+
+def test_a_wish_goes_behind_a_settled_song_further_on(running_mix):
+    """h1's server was away: the mix passed it over and settled on h2."""
+    token, session, render = running_mix
+    render(30, "h2")
+    session.state.clock.start(20.0)
+    (anna,) = _guests(token, ["Anna"])
+    assert _wish(anna, "a1").status_code == 200
+    assert _queue(session) == ["now", "h1", "h2", "a1"]
+    assert build_status_dict(session)["locked_song_id"] == "h2"
+
+
+def test_a_wish_goes_behind_every_song_rendered_already(running_mix):
+    """h1 is so short that h2 is settled as well."""
+    token, session, render = running_mix
+    session.state.queue.append("h3")
+    render(30, "h1")
+    render(34, "h2")
+    session.state.clock.start(25.0)
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "a1")
+    assert _queue(session) == ["now", "h1", "h2", "a1", "h3"]
+
+
+def test_a_wish_goes_by_the_song_heard_not_by_the_queue_index(running_mix):
+    """A resync moved the clock past the change while follow() slept."""
+    token, session, render = running_mix
+    render(30, "h1")
+    session.state.clock.start(32.0)
+    assert session.state.queue_index == 0
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "a1")
+    assert _queue(session) == ["now", "h1", "a1", "h2"]
+
+
+def test_a_wish_that_has_just_begun_cannot_be_withdrawn(running_mix):
+    token, session, render = running_mix
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "a1")
+    render(30, "a1")
+    session.state.clock.start(32.0)
+    assert session.state.queue_index == 0
+    assert anna.delete(f"/party/api/wishes/{party.cast_requests[0].id}").status_code == 404
+    assert _queue(session) == ["now", "a1", "h1", "h2"]
+
+
+def test_the_queue_starting_over_settles_nothing_further_on(running_mix):
+    token, session, render = running_mix
+    st = session.state
+    st.repeat_mode = "all"
+    st.queue, st.queue_index = ["h1", "now", "h2"], 1
+    render(30, "h1")  # h2's server is away
+    st.clock.start(20.0)
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "a1")
+    assert _queue(session) == ["h1", "now", "a1", "h2"]
+
+
+def test_withdrawing_a_song_queued_again_takes_the_wish_out_of_the_order(casting_party):
+    """Not the one that has played: switching shuffle off would bring the
+    withdrawn song back."""
+    token, session = casting_party
+    st = session.state
+    st.queue, st.queue_index = ["s", "now", "h1"], 1
+    st.original_queue = ["s", "now", "h1"]
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "s")
+    assert st.original_queue == ["s", "now", "s", "h1"]
+    anna.delete(f"/party/api/wishes/{party.cast_requests[0].id}")
+    assert _queue(session) == ["s", "now", "h1"]
+    assert st.original_queue == ["s", "now", "h1"]
+
+
+def test_withdrawing_leaves_the_played_copy_wherever_shuffle_has_it(casting_party):
+    token, session = casting_party
+    st = session.state
+    st.queue, st.queue_index = ["s", "now", "h1"], 1
+    st.original_queue = ["now", "h1", "s"]
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "s")
+    anna.delete(f"/party/api/wishes/{party.cast_requests[0].id}")
+    assert st.original_queue == ["now", "h1", "s"]
+
+
+@pytest.mark.parametrize(
+    ("queue", "wished"),
+    [
+        (["now", "x", "h1", "x", "h2"], "h2"),  # behind the second x
+        (["now", "x", "h1", "h2", "x"], "h1"),  # behind the first
+        (["x", "h1", "h2", "x"], "h1"),  # comes next anyway: not moved at all
+    ],
+)
+def test_a_withdrawn_song_goes_back_behind_the_right_one_of_two(casting_party, queue, wished):
+    token, session = casting_party
+    session.state.queue = list(queue)
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, wished)
+    anna.delete(f"/party/api/wishes/{party.cast_requests[0].id}")
+    assert _queue(session) == queue
 
 
 def test_a_wish_the_mix_has_settled_on_cannot_be_withdrawn(mixing_party):

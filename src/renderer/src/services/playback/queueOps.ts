@@ -43,6 +43,22 @@ export function insertSongs(
   return toInsert
 }
 
+/** Where the unshuffled order has the queue entry at `index`, or -1. A song
+ * in there more than once is the one that follows what precedes it in the
+ * queue, as insertSongs() put it - connect's core/party_queue.py does the
+ * same. */
+export function originalPlace(queue: Song[], originalQueue: Song[], index: number): number {
+  const id = queue[index]?.id
+  const places = originalQueue.flatMap((song, i) => (song.id === id ? [i] : []))
+  if (places.length > 1) {
+    for (let before = index - 1; before >= 0; before--) {
+      const place = places.find((i) => originalQueue[i - 1]?.id === queue[before]!.id)
+      if (place !== undefined) return place
+    }
+  }
+  return places.at(-1) ?? -1
+}
+
 /** `queue` with `song` moved to right after `index` - a locked next song
  * kept in place across a reshuffle (see the playback store's lockedNextIndex). */
 export function keptAfter(queue: Song[], index: number, song: Song): Song[] {

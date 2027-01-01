@@ -212,6 +212,15 @@ describe('playback with transitions', () => {
         expect(playback.lockedNextIndex).toBe(1)
       })
 
+      it('takes over which song that is, too', async () => {
+        const { onTimeUpdate } = initEngineCallbacks(usePlaybackStore())
+        const playback = await locked()
+        Object.assign(mix, { lockedSongId: 'c' })
+        onTimeUpdate(191)
+        expect(playback.lockedNextIndex).toBe(2)
+        Object.assign(mix, { lockedSongId: null })
+      })
+
       it('"play next" goes in after it', async () => {
         const playback = await locked()
         playback.queueNext([makeSong('x')])
@@ -289,12 +298,32 @@ describe('playback with transitions', () => {
         expect(ids(playback)).toEqual(['a', 'c', 'd', 'e'])
       })
 
+      it('keeps clear of it where a song in between was passed over', async () => {
+        const playback = await locked()
+        playback.mixLockedSongId = 'c'
+        expect(playback.lockedNextIndex).toBe(2)
+        playback.queueNext([makeSong('x')])
+        playback.reorderQueue(4, 1)
+        expect(ids(playback)).toEqual(['a', 'b', 'c', 'x', 'd', 'e'])
+        // Behind it, songs still move.
+        playback.reorderQueue(5, 4)
+        expect(ids(playback)).toEqual(['a', 'b', 'c', 'x', 'e', 'd'])
+        playback.reorderQueue(5, 4)
+        // The passed over one may still be moved out of the way.
+        playback.reorderQueue(1, 5)
+        expect(ids(playback)).toEqual(['a', 'c', 'x', 'd', 'e', 'b'])
+      })
+
       it("while casting, it comes from connect's status", async () => {
         const playback = usePlaybackStore()
         playback.setQueue(five, 0)
         const status = { queue: ids(playback), current_song_index: 0 }
         await playback.adoptCastQueue(makeStatus({ ...status, next_locked: true }))
         expect(playback.lockedNextIndex).toBe(1)
+        await playback.adoptCastQueue(
+          makeStatus({ ...status, next_locked: true, locked_song_id: 'c' }),
+        )
+        expect(playback.lockedNextIndex).toBe(2)
         await playback.adoptCastQueue(makeStatus({ ...status, next_locked: false }))
         expect(playback.lockedNextIndex).toBe(-1)
       })

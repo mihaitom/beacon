@@ -47,6 +47,8 @@ export interface PlaybackState {
    * it is. From the local mix (followLocalMix()) or, while casting, from
    * connect's status. See lockedNextIndex. */
   mixNextLocked: boolean
+  /** The last song that holds for, or null where the mix did not say. */
+  mixLockedSongId: string | null
   /** With transitions on: how the songs heard now blend into the next,
    * from the same two places as mixNextLocked. See upcomingTransition. */
   mixTransitions: MixTransition[]

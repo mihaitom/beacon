@@ -1068,6 +1068,22 @@ def next_locked(session: SessionState) -> bool:
     )
 
 
+def settled_items(session: SessionState) -> list:
+    """The song heard and the ones the mix has settled on after it (see
+    MixEngine.settled()); empty without a mix over the queue."""
+    st = session.state
+    if st.mix is None or st.preview is not None:
+        return []
+    return st.mix.settled(clock_position(session))
+
+
+def _locked_song_id(session: SessionState) -> str | None:
+    """The last song next_locked() holds for, which need not be the very next
+    in the queue."""
+    settled = settled_items(session)[1:] if next_locked(session) else []
+    return settled[-1].song_id if settled else None
+
+
 def build_status_dict(
     session: SessionState,
     displaced: bool = False,
@@ -1151,6 +1167,7 @@ def build_status_dict(
         # until its clock caught up - Autoplay switching itself back off.
         "play_seq": session.play_seq,
         "next_locked": next_locked(session),
+        "locked_song_id": _locked_song_id(session),
         # With transitions on: when the next song blends in, for clients to
         # show it coming (see MixEngine.transitions()).
         "transitions": st.mix.transitions(clock_position(session))

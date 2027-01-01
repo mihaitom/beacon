@@ -14,6 +14,7 @@ import {
   dedupeForQueue,
   insertSongs,
   keptAfter,
+  originalPlace,
   shuffledExcept,
 } from '@/services/playback/queueOps'
 import type { RepeatMode } from '@/services/playback/types'
@@ -412,19 +413,18 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
   removeFromQueue(index: number): void {
     if (index === this.currentIndex) return // can't remove what's playing
     if (index === this.lockedNextIndex) return
-    const [removed] = this.queue.splice(index, 1)
+    const originalIndex = originalPlace(this.queue, this.originalQueue, index)
+    if (originalIndex >= 0) this.originalQueue.splice(originalIndex, 1)
+    this.queue.splice(index, 1)
     if (index < this.currentIndex) this.currentIndex -= 1
-    if (removed) {
-      const originalIndex = this.originalQueue.findIndex((t) => t.id === removed.id)
-      if (originalIndex >= 0) this.originalQueue.splice(originalIndex, 1)
-    }
     this.syncCastQueue()
   },
 
-  /** Refused when it would take a locked next song (see
-   * lockedNextIndex) away from right after the current one. */
+  /** Refused when it would move a locked next song (see lockedNextIndex)
+   * further from the current one, or in front of it. */
   reorderQueue(from: number, to: number): void {
     const lockedNext = this.queue[this.lockedNextIndex]
+    const distance = this.lockedNextIndex - this.currentIndex
     const queue = [...this.queue]
     const [moved] = queue.splice(from, 1)
     if (!moved) return
@@ -433,7 +433,7 @@ export const queueActions: QueueActions & ThisType<PlaybackContext> = {
     if (from === current) current = to
     else if (from < current && to >= current) current -= 1
     else if (from > current && to <= current) current += 1
-    if (lockedNext && queue[current + 1] !== lockedNext) return
+    if (lockedNext && !queue.slice(current + 1, current + 1 + distance).includes(lockedNext)) return
     this.queue = queue
     this.currentIndex = current
     this.syncCastQueue()

@@ -469,11 +469,15 @@ async def _play_station(session: SessionState, station: dict, targets: list[dict
     _refused(await playback.play_url(request, session))
 
 
-def _queued(st, song_id: str, next_up: bool) -> tuple[list[str], list[str]]:
+def _queued(session: SessionState, song_id: str, next_up: bool) -> tuple[list[str], list[str]]:
     """The queue with `song_id` added, next or at the end. Next comes after a
     song a mix has already lined up, as in the window."""
+    st = session.state
     queue = list(st.queue)
-    at = st.queue_index + (2 if st.mix is not None else 1) if next_up else len(queue)
+    at = len(queue)
+    if next_up:
+        at = st.queue_index + (2 if st.mix is not None else 1)
+        at = max(at, mix_cast.settled_range(session)[1] + 1)
     queue.insert(min(at, len(queue)), song_id)
     original = [*st.original_queue, song_id] if st.original_queue else []
     return queue, original
@@ -492,7 +496,7 @@ async def _start(owner: KeyOwner, cmd, library) -> None:
         song_id = needs(cmd, "song_id")
         if cast is None or cast.state.current_track is None:
             raise HTTPException(status_code=409, detail="nothing_playing")
-        queue, original = _queued(cast.state, song_id, kind == "queue_next")
+        queue, original = _queued(cast, song_id, kind == "queue_next")
         await _edit_queue(cast, song_ids=queue, original_queue=original)
         return
 

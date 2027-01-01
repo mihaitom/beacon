@@ -242,6 +242,7 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
     }
     // What is settled while one fades in is that song, not the one after it.
     this.mixNextLocked = !this.fadingOut && getLocalMix().nextLocked
+    this.mixLockedSongId = getLocalMix().lockedSongId ?? null
     this.mixTransitions = getLocalMix().transitions
   },
 

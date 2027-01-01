@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass, field
 
 from . import mix_cast
-from .session import STATUS_EXTRAS, build_status_dict, next_locked
+from .session import STATUS_EXTRAS, build_status_dict
 
 
 class Refusal(Exception):
@@ -38,6 +38,8 @@ class CastRequest:
     # For a song the host had queued already: the one it came after then.
     # Withdrawing the wish puts it back there instead of taking it out.
     came_after: str | None = None
+    # How many more times that song came up behind it, to tell them apart.
+    came_after_copies: int = 0
 
 
 # Songs that may stand between two wishes, or before the first, for them to
@@ -97,8 +99,8 @@ def sync_requests(party, st) -> None:
 
 def settled_index(session) -> int:
     """The last queue position that can no longer change: the current song's,
-    or the next one's once the mix has settled on it."""
-    return session.state.queue_index + (1 if next_locked(session) else 0)
+    or that of the last one the mix has settled on."""
+    return mix_cast.settled_range(session)[1]
 
 
 def _edited(party, session) -> None:
@@ -136,6 +138,31 @@ def _insert(st, index: int, song_id: str) -> None:
         st.original_queue.insert(st.original_queue.index(before) + 1, song_id)
     else:
         st.original_queue.append(song_id)
+
+
+def _original_place(st, position: int) -> int | None:
+    """Where the unshuffled order has the queue entry at `position`. A song
+    in there more than once is the one that follows what precedes it in the
+    queue, as _insert() put it - services/playback/queueOps.ts's
+    originalPlace()."""
+    song_id, order = st.queue[position], st.original_queue
+    places = [i for i, other in enumerate(order) if other == song_id]
+    if len(places) > 1:
+        for before in reversed(st.queue[:position]):
+            for i in places:
+                if i > 0 and order[i - 1] == before:
+                    return i
+    return places[-1] if places else None
+
+
+def _former_place(st, request: CastRequest) -> int | None:
+    """Where the song the request's came after stands now, or None once it
+    has gone by."""
+    places = [
+        p for p in range(request.position + 1, len(st.queue)) if st.queue[p] == request.came_after
+    ]
+    index = len(places) - 1 - request.came_after_copies
+    return places[index] if index >= 0 else None
 
 
 def waiting_wishes(session) -> list[CastRequest]:
@@ -182,7 +209,8 @@ async def wish(party, session, song_id: str, guest_id: str, guest_name: str, req
         st = session.state
         party.own_cast_requests(session)
         sync_requests(party, st)
-        pending = [r for r in party.cast_requests if r.position > st.queue_index]
+        playing, settled = mix_cast.settled_range(session)
+        pending = [r for r in party.cast_requests if r.position > playing]
         if (
             sum(1 for r in pending if r.guest_id == guest_id)
             >= party.settings.max_pending_per_guest
@@ -191,17 +219,20 @@ async def wish(party, session, song_id: str, guest_id: str, guest_name: str, req
         if any(r.song_id == song_id for r in pending):
             raise Refusal("duplicate")
 
-        wanted = wish_insert_index(pending, guest_id, st.queue_index)
-        # Never in front of a song the mix has settled on as next.
-        index = min(max(wanted, settled_index(session) + 1), len(st.queue))
+        wanted = wish_insert_index(pending, guest_id, playing)
+        # Never in front of a song the mix has settled on.
+        index = min(max(wanted, settled + 1), len(st.queue))
         # A song coming up anyway moves forward to where the wish goes, and
         # stays where it is if it comes sooner than that - never queued
         # twice (stores/party.ts's wishEntry()).
         queued = next(
-            (p for p in range(st.queue_index + 1, len(st.queue)) if st.queue[p] == song_id),
+            (p for p in range(playing + 1, len(st.queue)) if st.queue[p] == song_id),
             None,
         )
-        came_after = None if queued is None else st.queue[queued - 1]
+        came_after, copies = None, 0
+        if queued is not None:
+            came_after = st.queue[queued - 1]
+            copies = st.queue[queued + 1 :].count(came_after)
         if queued is None:
             _insert(st, index, song_id)
             for request in party.cast_requests:
@@ -222,6 +253,7 @@ async def wish(party, session, song_id: str, guest_id: str, guest_name: str, req
                 guest_name=guest_name,
                 position=position,
                 came_after=came_after,
+                came_after_copies=copies,
             )
         )
         _edited(party, session)
@@ -244,20 +276,14 @@ async def withdraw(party, session, request_id: str, guest_id: str) -> None:
         if request.came_after is not None:
             # The host's own song: back to where it was, or left where it is
             # once what it came after has gone by.
-            back = next(
-                (
-                    p
-                    for p in range(position + 1, len(st.queue))
-                    if st.queue[p] == request.came_after
-                ),
-                None,
-            )
+            back = _former_place(st, request)
             if back is not None:
                 _move(party, st, position, back)
         else:
-            removed = st.queue.pop(position)
-            if removed in st.original_queue:
-                st.original_queue.remove(removed)
+            original = _original_place(st, position)
+            if original is not None:
+                st.original_queue.pop(original)
+            st.queue.pop(position)
             for other in party.cast_requests:
                 if other.position > position:
                     other.position -= 1
@@ -277,6 +303,7 @@ def adopt_from_window(party, raw: dict) -> None:
             guest_name=str(request.get("guest_name")),
             position=int(position),
             came_after=request.get("came_after"),
+            came_after_copies=int(request.get("came_after_copies") or 0),
         )
         for position, request in (raw.get("party_requests") or {}).items()
         if str(position).isdigit() and int(position) < len(raw.get("queue") or [])
@@ -292,6 +319,7 @@ def requests_by_position(party) -> dict[str, dict]:
             "guest_id": r.guest_id,
             "guest_name": r.guest_name,
             "came_after": r.came_after,
+            "came_after_copies": r.came_after_copies,
         }
         for r in party.cast_requests
     }
@@ -308,6 +336,7 @@ def requests_for_window(party) -> list[dict]:
             "guest_name": r.guest_name,
             "requested_at": r.requested_at,
             "came_after": r.came_after,
+            "came_after_copies": r.came_after_copies,
         }
         for r in sorted(party.cast_requests, key=lambda r: r.position)
     ]

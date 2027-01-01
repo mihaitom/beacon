@@ -785,6 +785,29 @@ async def test_with_a_change_rendered_already_only_that_song_can_be_picked():
     rig.engine.stop()
 
 
+async def test_it_names_every_song_it_has_settled_on():
+    rig = Rig(
+        {"a": tone(440, 20), "b": tone(660, 30), "c": tone(880, 20)},
+        CROSSFADE,
+        analyse=False,
+        lead=10.0,
+    )
+    a, b = rig.items["a"], rig.items["b"]
+    assert rig.engine.settled(0.0) == [a]
+    await _playing(rig, 10)
+    assert rig.engine.settled(10.0) == [a, b]
+    rig.engine.stop()
+
+
+async def test_a_picked_song_is_settled_from_the_click_on():
+    rig = _three_songs()
+    await _playing(rig, 10)
+    assert rig.engine.fade_to(rig.items["c"], 4.0, 10.0)
+    assert rig.engine.committed_item is rig.items["c"]
+    assert rig.engine.settled(10.0) == [rig.items["c"]]
+    rig.engine.stop()
+
+
 async def test_a_paused_or_gapless_run_takes_no_pick():
     rig = _three_songs()
     await _playing(rig, 5)

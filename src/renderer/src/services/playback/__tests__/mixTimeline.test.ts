@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { heardAt, loadedThrough, songFollows, type MixTimelineEntry } from '../mixTimeline'
+import {
+  heardAt,
+  lastSongAfter,
+  loadedThrough,
+  songFollows,
+  type MixTimelineEntry,
+} from '../mixTimeline'
 
 function entry(t: number, song: string | null, index: number | null, extra = {}): MixTimelineEntry {
   return {
@@ -98,5 +104,18 @@ describe('songFollows', () => {
 
   it('counts the same song starting over', () => {
     expect(songFollows([entry(0, 'a', 0), entry(100, 'a', 0)], 10)).toBe(true)
+  })
+})
+
+describe('lastSongAfter', () => {
+  const timeline = [entry(0, 'a', 0), entry(100, 'b', 1), entry(104, 'c', 2)]
+
+  it('is the furthest song rendered', () => {
+    expect(lastSongAfter(timeline, 90)).toBe('c')
+    expect(lastSongAfter([...timeline, entry(300, null, null)], 90)).toBe('c')
+  })
+
+  it('is nothing once that one is heard', () => {
+    expect(lastSongAfter(timeline, 110)).toBeNull()
   })
 })

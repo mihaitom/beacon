@@ -639,6 +639,37 @@ class MixEngine:
         change no longer reaches it from here on (see queue_changed())."""
         return self._tx is not None or self._stretch is not None or self._pick_pending
 
+    @property
+    def committed_item(self) -> MixItem | None:
+        """The song next_committed speaks of, while the timeline does not
+        hold it yet."""
+        if self._tx is not None:
+            return None if self._tx.swapped else self._tx.incoming.item
+        if self._next is None or not self.next_committed:
+            return None
+        return self._next.item
+
+    def settled(self, stream_time: float) -> list[MixItem]:
+        """The song heard at `stream_time` and every one after it that can no
+        longer change, in the order they play. Not always the queue's next
+        one alone: a song shorter than the lead is rendered whole, and one
+        whose server is away is passed over. With a song picked by hand, from
+        that one on."""
+        frame = round(max(stream_time, 0.0) * SAMPLE_RATE)
+        entry = self.timeline.at(frame)
+        change = entry.entry if entry is not None else None
+        items = []
+        while change is not None and change.payload is not None:
+            items.append(change.payload)
+            frame = max(frame, change.frame)
+            change = self.timeline.next_change(frame)
+        if (coming := self.committed_item) is not None:
+            items.append(coming)
+        if self.picked is not None:
+            ids = [item.song_id for item in items]
+            items = items[ids.index(self.picked.song_id) :] if self.picked.song_id in ids else []
+        return items
+
     def next_locked(self, stream_time: float) -> bool:
         """Whether the song after the one heard at `stream_time` is settled -
         rendered already, or committed to. Rendering runs a lead ahead of

@@ -31,6 +31,8 @@ export interface LocalMixState {
   /** The song after the one being rendered is blending in already - see
    * connect's MixEngine.next_committed. */
   next_committed: boolean
+  /** Which song that is, while the timeline does not hold it yet. */
+  committed_song_id?: string | null
   /** When the next song takes over, in stream seconds: an estimate, for as
    * long as the timeline does not have it. */
   next_due: number

@@ -141,6 +141,7 @@ def _describe(mix: local_mixes.LocalMix) -> dict:
         # The rest of "is the next song settled" is in the timeline, read
         # against where the tab is listening - which only the tab knows.
         "next_committed": engine.next_committed,
+        "committed_song_id": item.song_id if (item := engine.committed_item) else None,
         "transitions": engine.transitions(),
     }
 
