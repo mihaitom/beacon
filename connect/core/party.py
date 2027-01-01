@@ -249,11 +249,13 @@ class PartyState:
         self._fallback_lyrics: dict | None = None
         self._lyrics_fetching: set[str] = set()
         self._lyrics_looked_up: set[str] = set()
-        self._backdrop_artist: str | None = None
-        self._backdrop_url: str | None = None
-        self._backdrop_urls: list[str] = []
+        # By artist: the background to show and all there are to step through.
+        self._backdrops: dict[str, tuple[str | None, list[str]]] = {}
         self._backdrop_fetching: set[str] = set()
-        self._backdrop_looked_up: set[str] = set()
+        # The cast as last seen, for when it ends (see _cast_left()).
+        self._cast_seen: dict | None = None
+        # Each guest's wishes still to come, however far back in the queue.
+        self._pending: dict[str, int] = {}
         # The listen-along stream, while anyone listens.
         self.broadcaster: Broadcaster | None = None
 
@@ -303,11 +305,10 @@ class PartyState:
         self._fallback_lyrics = None
         self._lyrics_fetching.clear()
         self._lyrics_looked_up.clear()
-        self._backdrop_artist = None
-        self._backdrop_url = None
-        self._backdrop_urls = []
+        self._backdrops.clear()
         self._backdrop_fetching.clear()
-        self._backdrop_looked_up.clear()
+        self._cast_seen = None
+        self._pending = {}
         self.host_tab = None
         if self._cast_task is not None:
             self._cast_task.cancel()
@@ -478,6 +479,8 @@ class PartyState:
             "duration": float(raw.get("duration") or 0),
             "casting": bool(raw.get("casting")),
             "radio": raw.get("radio") if isinstance(raw.get("radio"), dict) else None,
+            "settled": raw.get("queue_locked_index", -1),
+            "goes_on": raw.get("repeat") == "all" or bool(raw.get("autoplay")),
         }
 
     def _cast_playback(self, session) -> dict:
@@ -488,6 +491,7 @@ class PartyState:
         looked up on the media server (see _look_up) and left out until
         then."""
         from .mix_cast import heard_index
+        from .party_queue import settled_index
         from .session import compute_position
 
         st = session.state
@@ -510,6 +514,8 @@ class PartyState:
             "duration": float(track.duration or 0),
             "casting": True,
             "radio": None,
+            "settled": settled_index(session),
+            "goes_on": st.repeat_mode == "all" or (st.autoplay_enabled and st.repeat_mode == "off"),
         }
 
     def _look_up(self, session, song_ids: list[str]) -> None:
@@ -560,6 +566,8 @@ class PartyState:
             return
         if self.lyrics and self.lyrics["song_id"] == song_id:
             return
+        if self._fallback_lyrics and self._fallback_lyrics["song_id"] == song_id:
+            return
         if song_id in self._lyrics_fetching or song_id in self._lyrics_looked_up:
             return
         try:
@@ -583,10 +591,11 @@ class PartyState:
             result = None
         finally:
             self._lyrics_fetching.discard(song_id)
-        self._lyrics_looked_up.add(song_id)
         if not self.enabled:
             return
-        if result is not None:
+        if result is None:
+            self._lyrics_looked_up.add(song_id)
+        else:
             self._fallback_lyrics = {
                 "song_id": song_id,
                 "synced": result["synced"],
@@ -609,7 +618,7 @@ class PartyState:
         artist, when the host's window has not named a background."""
         if not artist:
             return
-        if artist in self._backdrop_fetching or artist in self._backdrop_looked_up:
+        if artist in self._backdrop_fetching or artist in self._backdrops:
             return
         try:
             asyncio.get_running_loop()
@@ -629,16 +638,13 @@ class PartyState:
             art = None
         finally:
             self._backdrop_fetching.discard(artist)
-        self._backdrop_looked_up.add(artist)
         if not self.enabled:
             return
         shown = (art or {}).get("background")
         backgrounds = [
             url for url in ((art or {}).get("backgrounds") or []) if isinstance(url, str)
         ][:MAX_BACKDROPS]
-        self._backdrop_artist = artist
-        self._backdrop_url = shown if isinstance(shown, str) else None
-        self._backdrop_urls = backgrounds
+        self._backdrops[artist] = (shown if isinstance(shown, str) else None, backgrounds)
         previous = self.snapshot
         self.rebuild()
         if self._worth_telling(previous, self.snapshot):
@@ -669,10 +675,7 @@ class PartyState:
                 # its own.
                 self._fallback_lyrics = None
                 self._lyrics_looked_up.clear()
-                self._backdrop_artist = None
-                self._backdrop_url = None
-                self._backdrop_urls = []
-                self._backdrop_looked_up.clear()
+                self._backdrops.clear()
             return raw.get("party_requests") or {}
         self.own_cast_requests(session)
         party_queue.sync_requests(self, session.state)
@@ -731,6 +734,13 @@ class PartyState:
         queue = playback["queue"]
         index = playback["index"]
         requests = self._requests(session, raw)
+        if session is not None:
+            self._cast_seen = {**playback, "requests": requests, "at": time.time()}
+        self._pending = {}
+        for position, request in requests.items():
+            if int(position) > (index if isinstance(index, int) else -1):
+                guest_id = request.get("guest_id")
+                self._pending[guest_id] = self._pending.get(guest_id, 0) + 1
         upcoming = []
         start = index + 1 if isinstance(index, int) and index >= 0 else 0
         for position in range(start, min(start + UPCOMING_LIMIT, len(queue))):
@@ -740,7 +750,9 @@ class PartyState:
             request = requests.get(str(position))
             if request:
                 entry["request"] = {
-                    "id": request.get("id"),
+                    # None once the mix has settled on it as next: too late
+                    # to withdraw.
+                    "id": request.get("id") if position > playback["settled"] else None,
                     "name": request.get("guest_name"),
                     "_guest_id": request.get("guest_id"),
                 }
@@ -783,6 +795,8 @@ class PartyState:
             "current_song": current_song,
             "radio": self.guest_radio(radio) if radio else None,
             "upcoming": upcoming,
+            # Whether a skip has anywhere to go.
+            "has_next": start < len(queue) or playback["goes_on"],
             "listen": self._listen_snapshot(),
         }
 
@@ -802,10 +816,10 @@ class PartyState:
         elif (
             session is not None
             and current_song is not None
-            and self._backdrop_artist == current_song.get("artist")
+            and current_song.get("artist") in self._backdrops
         ):
-            self.backdrop_url = self._backdrop_url
-            self.backdrop_urls = self._backdrop_urls[:]
+            self.backdrop_url, urls = self._backdrops[current_song["artist"]]
+            self.backdrop_urls = urls[:]
         else:
             self.backdrop_url = None
             self.backdrop_urls = []
@@ -828,11 +842,14 @@ class PartyState:
         return max(1, math.ceil(self.settings.skip_ratio * self.connected_guests))
 
     def can_skip(self) -> bool:
-        # A station has no "next" a vote could move on to.
+        # A station has no "next" a vote could move on to, nor has the last
+        # song. Paused, a skip would start the music again.
         return (
             self.skip_needed() > 0
             and self.current_song_id is not None
             and not self.snapshot.get("radio")
+            and bool(self.snapshot.get("playing"))
+            and bool(self.snapshot.get("has_next"))
         )
 
     def personalise(self, guest: Guest) -> dict:
@@ -840,17 +857,15 @@ class PartyState:
         and how many more they may make - without telling anyone whose the
         others are beyond a name."""
         upcoming = []
-        mine_pending = 0
         for entry in self.snapshot.get("upcoming", []):
             entry = dict(entry)
             request = entry.get("request")
             if request:
                 mine = request.get("_guest_id") == guest.guest_id
-                mine_pending += mine
                 entry["request"] = {
                     "name": request.get("name"),
                     "mine": mine,
-                    **({"id": request.get("id")} if mine else {}),
+                    **({"id": request["id"]} if mine and request.get("id") else {}),
                 }
             upcoming.append(entry)
         return {
@@ -862,7 +877,7 @@ class PartyState:
             "me": {"name": guest.name},
             "limits": {
                 "max_pending": self.settings.max_pending_per_guest,
-                "pending": mine_pending,
+                "pending": self._pending.get(guest.guest_id, 0),
             },
             "skip": {
                 "enabled": self.can_skip(),
@@ -906,13 +921,22 @@ class PartyState:
                     session = wanted
                     queue = session.event_bus.subscribe() if session is not None else None
                 if queue is None:
+                    if self._cast_left():
+                        await self.broadcast()
                     await asyncio.sleep(CAST_RECHECK_SECONDS)
                     continue
+                told = True
                 try:
                     await asyncio.wait_for(queue.get(), timeout=CAST_RECHECK_SECONDS)
                 except TimeoutError:
+                    told = False
+                cast = self.host_cast()
+                if cast is None:
+                    if self._cast_left():
+                        await self.broadcast()
                     continue
-                if self.host_cast() is None:
+                # A mix settles on its next song without saying so.
+                if not told and cast.state.mix is None:
                     continue
                 previous = self.snapshot
                 self.rebuild()
@@ -921,6 +945,47 @@ class PartyState:
         finally:
             if session is not None and queue is not None:
                 session.event_bus.unsubscribe(queue)
+
+    def _cast_left(self) -> bool:
+        """The cast ended and the host's window, asleep, has not said so:
+        guests see its last song, paused, until the window speaks up again.
+        False when there is nothing to tell."""
+        from .session import registry
+
+        seen = self._cast_seen
+        raw = self.tab_snapshot
+        if seen is None or not self.snapshot.get("casting") or not raw.get("casting"):
+            return False
+        session = registry.get(self.host_session_id) if self.host_session_id else None
+        if session is not None and session.state.active_delivery:
+            return False  # a station, which is left to the window
+        position = seen["position"]
+        if seen["playing"]:
+            position += time.time() - seen["at"]
+            if seen["duration"] > 0:
+                position = min(position, seen["duration"])
+        ended = {
+            **raw,
+            "playing": False,
+            "casting": [],
+            "radio": None,
+            "current_song": seen["current"],
+            "queue": seen["queue"],
+            "queue_index": seen["index"],
+            "queue_locked_index": -1,
+            "position": position,
+            "duration": seen["duration"],
+            "party_requests": seen["requests"],
+            "party_mix": None,
+        }
+        if (raw.get("current_song") or {}).get("id") != seen["current"]["id"]:
+            # The window's own extras belong to the song it last showed.
+            ended |= {"party_lyrics_key": None, "party_backdrop": None, "party_backdrops": []}
+        self._cast_seen = None
+        self.tab_snapshot = ended
+        self.tab_snapshot_at = time.time()
+        self.rebuild()
+        return True
 
     @staticmethod
     def _worth_telling(before: dict, after: dict) -> bool:
@@ -1038,12 +1103,13 @@ class PartyState:
         last snapshot, moved on by the time since it arrived."""
         session = self.host_cast()
         if session is not None:
+            from .queue_advance import _following_index
             from .session import compute_position
 
             st = session.state
-            index = st.queue_index
-            if st.mix is None or st.mix.picked is None:
-                index += 1  # else the queue stands at the next one already
+            # A picked song that waits to fade in is where the queue stands.
+            waiting = st.mix is not None and st.mix.picked is not None
+            index = st.queue_index if waiting else _following_index(st)
             following = st.queue[index] if 0 <= index < len(st.queue) else None
             return Hearing(
                 song_id=st.current_track.id,
@@ -1077,7 +1143,9 @@ class PartyState:
         queue = raw.get("queue") or []
         index = raw.get("queue_index", -1)
         following = None
-        if isinstance(index, int) and 0 <= index < len(queue) - 1:
+        if raw.get("repeat") == "one":
+            following = current["id"]
+        elif isinstance(index, int) and 0 <= index < len(queue) - 1:
             following = (queue[index + 1] or {}).get("id")
         gain = raw.get("party_gain")
         mix, mix_time = self._host_tab_mix(raw, playing)
@@ -1219,6 +1287,15 @@ class PartyState:
             self.skip_votes.clear()
             return True
         return False
+
+    def recount(self) -> bool:
+        """After a guest left: True if the votes of those still here are
+        enough now (and are spent)."""
+        here = sum(1 for guest_id in self.skip_votes if self.streams.get(guest_id, 0) > 0)
+        if not here or not self.can_skip() or here < self.skip_needed():
+            return False
+        self.skip_votes.clear()
+        return True
 
     def unvote(self, guest_id: str) -> None:
         self.skip_votes.discard(guest_id)

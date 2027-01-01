@@ -483,6 +483,34 @@ async def test_follow_reports_the_end_of_the_mix(default_session):
     assert not st.is_streaming and st.track_ended
 
 
+def _ending_mix(session, queue) -> MixEngine:
+    st = session.state
+    mix = MixEngine(MixItem("1", 0), 0.0, AsyncMock(), AsyncMock())
+    mix.timeline.mark_end(1)
+    st.mix, st.is_streaming, st.current_track = mix, True, TRACKS["1"]
+    st.queue, st.queue_index = queue, 0
+    st.clock.start(1.0)
+    return mix
+
+
+async def test_a_song_queued_after_the_end_was_rendered_still_plays(default_session, media):
+    mix = _ending_mix(default_session, ["1", "2"])
+    with patch.object(MixEngine, "start"):
+        await asyncio.wait_for(mix_cast.follow(default_session, mix), 5)
+    st = default_session.state
+    assert (st.track_ended, st.is_streaming) == (False, True)
+    assert (st.current_track.id, st.queue_index) == ("2", 1)
+    assert st.mix is not mix
+    st.mix.stop()
+
+
+async def test_a_mix_that_gave_up_is_not_started_again(default_session, media):
+    mix = _ending_mix(default_session, ["1", "2"])
+    mix._failed_in_a_row = 3
+    await asyncio.wait_for(mix_cast.follow(default_session, mix), 5)
+    assert default_session.state.track_ended is True
+
+
 async def test_follow_applies_a_change_it_slept_past(default_session):
     """A change the clock is already beyond (a stalled loop) is still
     applied, not skipped over for the one after it."""

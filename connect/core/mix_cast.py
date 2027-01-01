@@ -280,6 +280,8 @@ async def follow(session: SessionState, mix: MixEngine) -> None:
                 logger.info("[mix] The preview ran out — back to the queue")
                 await end_preview(session, silence=False)
                 return
+            if change.song_id is None and await _play_on(session, mix):
+                return
             if change.song_id is None:
                 logger.info("[mix] The mix ran out — marking playback complete")
                 st.is_streaming = False
@@ -297,6 +299,22 @@ async def follow(session: SessionState, mix: MixEngine) -> None:
             track = item.payload
             logger.info(f"[mix] Now playing {track.artist} — {track.title}")
             await session.event_bus.broadcast(build_status_dict(session))
+
+
+async def _play_on(session: SessionState, mix: MixEngine) -> bool:
+    """A song queued after the mix had rendered its end, a lead before that
+    is heard: played by a new run. False when there is none.
+
+    Must be called holding session.play_lock."""
+    st = session.state
+    if mix.gave_up or st.current_track is None:
+        return False
+    last = MixItem(st.current_track.id, st.queue_index)
+    here = locate(st.queue, last)
+    if here is None or here + 1 >= len(st.queue):
+        return False
+    item = await next_item(session, last)
+    return item is not None and await restart(session, item, 0.0) is None
 
 
 def heard_item(session: SessionState, stream_time: float) -> tuple[MixItem, float] | None:

@@ -70,6 +70,9 @@ SEARCHES = (60, 60)
 COVERS = (600, 60)
 LYRICS = (30, 60)
 WAVEFORMS = (30, 60)
+# How long a guest's page may be gone before the skip votes are counted
+# without them: a reload or a dropped connection is back well before.
+RECOUNT_SECONDS = 10.0
 MAX_VISUALIZER_STREAMS = 50
 # Listening along. Two per guest, so a reconnect can open the new stream
 # before the old one is noticed gone; a third ends the oldest instead.
@@ -314,6 +317,7 @@ async def push_lyrics(req: LyricsRequest):
 async def kick_guest(guest_id: str):
     if not party.kick(guest_id):
         raise HTTPException(status_code=404)
+    await _recount_votes()
     await party.broadcast()
     return _host_status()
 
@@ -421,6 +425,7 @@ async def leave(request: Request):
     guest = party.guest(sid)
     if guest is not None:
         party.kick(guest.guest_id)
+        await _recount_votes()
         await party.broadcast()
     response = JSONResponse({"success": True})
     response.delete_cookie(COOKIE_NAME, path="/party")
@@ -465,6 +470,9 @@ async def guest_events(request: Request, guest: Guest = Depends(require_guest)):
             party.streams[guest.guest_id] -= 1
             if party.streams[guest.guest_id] <= 0:
                 party.streams.pop(guest.guest_id, None)
+                task = asyncio.create_task(_page_closed())
+                _closing.add(task)
+                task.add_done_callback(_closing.discard)
 
     return StreamingResponse(
         generator(),
@@ -669,20 +677,46 @@ async def withdraw(request_id: str, guest: Guest = Depends(require_guest)):
     return {"success": True}
 
 
+async def _skip() -> bool:
+    """While the host casts, connect skips itself - the host's window may be
+    asleep. False when there was nothing to skip to."""
+    session = party.host_cast()
+    if session is not None:
+        return await advance_now(session, from_heard=True)
+    await relay_command("next", {})
+    return True
+
+
+async def _recount_votes() -> None:
+    """Fewer guests need fewer votes: the ones there are may be enough."""
+    if party.recount():
+        try:
+            await _skip()
+        except HTTPException as e:
+            logger.warning(f"[party] Skipping after a guest left failed: {e.detail}")
+
+
+# Kept so they are not garbage collected while they wait.
+_closing: set[asyncio.Task] = set()
+
+
+async def _page_closed() -> None:
+    await asyncio.sleep(RECOUNT_SECONDS)
+    if party.is_active():
+        await _recount_votes()
+        await party.broadcast()
+
+
 @router.post("/api/skip", dependencies=[Depends(require_same_origin)])
 async def vote_skip(guest: Guest = Depends(require_guest)):
     _limit(f"vote:{guest.guest_id}", VOTES)
     if not party.can_skip():
         raise HTTPException(status_code=409, detail="Skipping is not available right now")
-    if party.vote(guest.guest_id):
-        # The skip happens before the broadcast so nobody sees the counter
-        # reset for a song that is still playing. While the host casts,
-        # connect skips itself - the host's window may be asleep.
-        session = party.host_cast()
-        if session is not None:
-            await advance_now(session, from_heard=True)
-        else:
-            await relay_command("next", {})
+    # The skip happens before the broadcast so nobody sees the counter reset
+    # for a song that is still playing.
+    if party.vote(guest.guest_id) and not await _skip():
+        await party.broadcast()
+        raise HTTPException(status_code=409, detail="Skipping is not available right now")
     await party.broadcast()
     return {"success": True}
 

@@ -14,13 +14,19 @@ import asyncio
 import time
 from itertools import chain, zip_longest
 
+import httpx
+
 from media import server_ids
 from media.dispatch import subsonic_call, subsonic_list
+from media.login_errors import SubsonicError
 
 # What the host's window sends when none of the guests' libraries is one it
 # shows itself: guests get nothing, where an empty list would open all of
 # the main server's.
 NO_LIBRARY = "-"
+
+# Subsonic's code for "the requested data was not found".
+_NOT_FOUND = 70
 
 
 def _released(folders: list[str] | None) -> dict[str, list[str]]:
@@ -187,15 +193,37 @@ async def album_allowed(media, album_id: str, folders: list[str]) -> bool:
     return not chosen or album_id in await allowed_albums(media, chosen)
 
 
+async def _find_song(media, song_id: str) -> dict | None:
+    """None for a song the server does not have; raises where it does not
+    answer."""
+    try:
+        data = await subsonic_call(media, "getSong.view", id=song_id)
+    except SubsonicError as e:
+        if e.code != _NOT_FOUND:
+            raise
+        return None
+    except httpx.HTTPStatusError as e:
+        # Jellyfin and Plex: 400 for an id that is none of theirs at all.
+        if e.response.status_code not in (400, 404):
+            raise
+        return None
+    except ValueError:  # media/plex_bridge.py's get_song()
+        return None
+    return data.get("song") or None
+
+
 async def song_allowed(media, song_id: str, folders: list[str]) -> bool:
-    """Whether a guest may wish for this song: always with every library
-    open, otherwise only from an album in one of the allowed ones."""
+    """Whether a guest may wish for this song: one the server has - a cast
+    ends at a song that cannot be found - and, unless every library is open,
+    from an album in one of the allowed ones."""
     if not server_released(song_id, folders):
+        return False
+    song = await _find_song(media, song_id)
+    if song is None:
         return False
     if not folders:
         return True
-    data = await subsonic_call(media, "getSong.view", id=song_id)
-    album_id = (data.get("song") or {}).get("albumId")
+    album_id = song.get("albumId")
     return bool(album_id) and await album_allowed(media, str(album_id), folders)
 
 

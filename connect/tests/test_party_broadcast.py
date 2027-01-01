@@ -215,6 +215,22 @@ def test_the_next_song_is_opened_before_the_end():
     assert rig.b._next.start == 0.0
 
 
+def test_a_song_on_repeat_starts_over_while_the_host_still_reports_its_end():
+    host = Host(song_id="a", position=195.0, playing=True, duration=200, next_song_id="a")
+    rig = Rig(host)
+    rig.produce(0)
+    first, again = rig.opened
+    feed(first, b"", eof=True)
+    feed(again, _pcm(SR * 20, 2))
+    rig.produce()
+    host.set(song_id="a", position=199.9, playing=True, duration=200, next_song_id="a")
+    rig.produce()
+    host.set(song_id="a", position=0.1, playing=True, duration=200, next_song_id="a")
+    rig.produce()
+    assert rig.source is again
+    assert len(rig.opened) == 2
+
+
 @pytest.mark.parametrize("wished", ["wish", None])
 def test_a_queue_changed_late_replaces_the_song_opened_ahead(wished):
     """A guest's wish, or one withdrawn, in the song's last seconds: the

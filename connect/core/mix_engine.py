@@ -612,6 +612,11 @@ class MixEngine:
         return self.timeline.end_frame is not None
 
     @property
+    def gave_up(self) -> bool:
+        """Ended because one song after the other could not be played."""
+        return self.ended and self._failed_in_a_row >= _MAX_FAILED_IN_A_ROW
+
+    @property
     def end_stream_time(self) -> float | None:
         end = self.timeline.end_frame
         return None if end is None else end / SAMPLE_RATE

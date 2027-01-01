@@ -609,6 +609,8 @@ class Broadcaster:
         # Where the host will be when the next sample written here airs.
         wanted = hearing.position + airs_in
         if source is not None and source.song_id == hearing.song_id:
+            if self._repeated_already(hearing, now):
+                return
             if abs(source.position - wanted) > _RESYNC_SECONDS:
                 self._play(hearing, wanted, now)
             else:
@@ -630,6 +632,16 @@ class Broadcaster:
             self._mark(upcoming.song_id, upcoming.position, playing=True)
             return
         self._play(hearing, wanted, now)
+
+    def _repeated_already(self, hearing: Hearing, now: float) -> bool:
+        """Under repeat-one: the stream has started the song over, and the
+        host still reports the end of the last time."""
+        return (
+            hearing.song_id == self._advanced_from
+            and now < self._advance_grace_until
+            and hearing.duration > 0
+            and hearing.position > hearing.duration - _ADVANCE_GRACE_SECONDS
+        )
 
     def _play(self, hearing: Hearing, position: float, now: float) -> None:
         self._drop_sources()

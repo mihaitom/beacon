@@ -56,6 +56,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Lyrics, the seek bar and the visualizer no longer run up to a second behind the music on Sonos and DLNA speakers, by a different amount after every start, jump and pause
 - A song with several genres now shows up under each of them on the Genres page, in the genre filters and in the smart playlist editor, where only the first one counted. Spellings such as "Rock" and "rock" are one genre (reported by [@strangerinusall](https://github.com/strangerinusall), [#138](https://github.com/mihaitom/beacon/issues/138))
 - Party mode: with Gapless or Crossfade on, a song a guest wished for late in the current one is no longer skipped on speakers. Without them, guests of an online party no longer hear the start of another song before such a wish
+- Party mode: withdrawing a wish no longer removes a song the host had queued already. It goes back to where it was
+- Party mode: a skip vote no longer starts the music while the host has paused it, and skipping is only offered where there is a next song. When a guest leaves, the votes are counted again
+- Party mode: new wishes no longer end up far back in the queue after the host shuffled it, and a song that is no longer in the library can't be wished for
+- Party mode: smaller fixes, such as the right song for online guests when one song repeats, and no withdraw button once a wish is about to play
 - When a speaker stops by itself because the stream ran dry, Beacon now notices and offers to resume where it stopped, instead of showing the song as still playing
 - Own library: after too many wrong passwords, signing in or connecting another Beacon now says to wait a few minutes instead of calling the right password wrong
 - Own library: favourites, ratings and plays stay when two albums become one or an artist's tags are corrected

@@ -427,6 +427,8 @@ export interface CastPartyRequest {
   guest_id: string
   guest_name: string
   requested_at: number
+  /** See stores/party.ts's PartyRequest.cameAfter. */
+  came_after?: string | null
 }
 
 export interface ConnectStatus {

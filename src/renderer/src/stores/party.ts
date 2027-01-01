@@ -32,6 +32,9 @@ export interface PartyRequest {
   guestId: string
   guestName: string
   requestedAt: number
+  /** For a song the host had queued already: the id of the one it came after
+   * then. Withdrawing the wish puts it back there instead of taking it out. */
+  cameAfter: string | null
 }
 
 export interface PartySettings {
@@ -47,6 +50,13 @@ export interface PartySettings {
   libraryFolders: string[]
 }
 
+interface SnapshotRequest {
+  id: string
+  guest_id: string
+  guest_name: string
+  came_after: string | null
+}
+
 function fromCast(request: CastPartyRequest, song: Song): PartyRequest & { position: number } {
   return {
     id: request.id,
@@ -54,6 +64,7 @@ function fromCast(request: CastPartyRequest, song: Song): PartyRequest & { posit
     guestId: request.guest_id,
     guestName: request.guest_name,
     requestedAt: request.requested_at * 1000,
+    cameAfter: request.came_after ?? null,
     position: request.position,
   }
 }
@@ -162,6 +173,11 @@ function queuePosition(queue: Song[], song: Song): number {
   return queue.findIndex((t) => toRaw(t) === raw)
 }
 
+/** Songs that may stand between two wishes, or before the first, for them to
+ * count as one block - connect's core/party_queue.py has the same number, and
+ * says why. */
+const MAX_GAP = 3
+
 /** Where a new wish goes: round-robin across guests, inside the block of
  * wishes right after the current song. A guest's n-th open wish belongs to
  * round n, and a new one is placed after the last open wish of the same or
@@ -171,11 +187,17 @@ export function wishInsertIndex(
   guestId: string,
   currentIndex: number,
 ): number {
-  const sorted = [...pending].sort((a, b) => a.position - b.position)
+  const block: typeof pending = []
+  let last = currentIndex
+  for (const p of [...pending].sort((a, b) => a.position - b.position)) {
+    if (p.position - last - 1 > MAX_GAP) break
+    block.push(p)
+    last = p.position
+  }
   const seen = new Map<string, number>()
-  const myRound = sorted.filter((p) => p.guestId === guestId).length
+  const myRound = block.filter((p) => p.guestId === guestId).length
   let after = currentIndex
-  for (const p of sorted) {
+  for (const p of block) {
     const round = seen.get(p.guestId) ?? 0
     seen.set(p.guestId, round + 1)
     if (round <= myRound) after = p.position
@@ -569,6 +591,8 @@ export const usePartyStore = defineStore('party', {
         playback.currentIndex < 0
           ? playback.queue.length
           : wishInsertIndex(pending, guestId, playback.currentIndex)
+      const coming = this.comingUpAt(song)
+      const cameAfter = coming > 0 ? playback.queue[coming - 1]!.id : null
       const entry = this.wishEntry(song, index)
       if (!entry) return
       this.requests.push({
@@ -577,7 +601,14 @@ export const usePartyStore = defineStore('party', {
         guestId,
         guestName,
         requestedAt: Date.now(),
+        cameAfter,
       })
+    },
+
+    /** Where `song` already stands in the queue ahead, or -1. */
+    comingUpAt(song: Song): number {
+      const { queue, currentIndex } = usePlaybackStore()
+      return queue.findIndex((entry, position) => position > currentIndex && entry.id === song.id)
     },
 
     /** The queue entry a wish for `song` becomes, `index` being where the
@@ -589,9 +620,7 @@ export const usePartyStore = defineStore('party', {
       const playback = usePlaybackStore()
       // Never in front of a song the mix has settled on as next.
       const index = Math.max(wanted, playback.lockedNextIndex + 1)
-      const queued = playback.queue.findIndex(
-        (entry, position) => position > playback.currentIndex && entry.id === song.id,
-      )
+      const queued = this.comingUpAt(song)
       if (queued < 0) {
         // What went in, not `song`: insertAt() hands back a copy when that
         // very object is queued already, and the request has to point at
@@ -611,7 +640,16 @@ export const usePartyStore = defineStore('party', {
         throw new PartyRefusal('not-found')
       }
       if (request.guestId !== guestId) throw new PartyRefusal('forbidden')
-      playback.removeFromQueue(request.position)
+      if (request.cameAfter === null) {
+        playback.removeFromQueue(request.position)
+      } else {
+        // The host's own song: back to where it was, or left where it is
+        // once what it came after has gone by.
+        const back = playback.queue.findIndex(
+          (entry, position) => position > request.position && entry.id === request.cameAfter,
+        )
+        if (back >= 0) playback.reorderQueue(request.position, back)
+      }
       this.requests = this.requests.filter((r) => r.id !== requestId)
     },
 
@@ -621,10 +659,15 @@ export const usePartyStore = defineStore('party', {
     },
 
     /** For the snapshot connect filters for guests (core/party.py). */
-    snapshotRequests(): Record<string, { id: string; guest_id: string; guest_name: string }> {
-      const result: Record<string, { id: string; guest_id: string; guest_name: string }> = {}
+    snapshotRequests(): Record<string, SnapshotRequest> {
+      const result: Record<string, SnapshotRequest> = {}
       for (const r of this.activeRequests) {
-        result[String(r.position)] = { id: r.id, guest_id: r.guestId, guest_name: r.guestName }
+        result[String(r.position)] = {
+          id: r.id,
+          guest_id: r.guestId,
+          guest_name: r.guestName,
+          came_after: r.cameAfter,
+        }
       }
       return result
     },

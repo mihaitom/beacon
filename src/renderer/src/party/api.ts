@@ -33,7 +33,8 @@ export interface GuestRadio {
 export interface GuestRequest {
   name: string
   mine: boolean
-  /** Only on the guest's own wishes - what withdrawing one takes. */
+  /** What withdrawing takes: only on the guest's own wishes, and gone once
+   * the mix has settled on the song as next. */
   id?: string
 }
 

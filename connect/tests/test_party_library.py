@@ -2,12 +2,16 @@
 server itself while the host casts - Navidrome directly, Jellyfin and Plex
 through their bridges - in the shape the host's window answers them in."""
 
+from unittest.mock import AsyncMock
+
+import httpx
 import pytest
 
 from core import party_library
 from media import jellyfin_bridge, plex_bridge
 from media.base import Track
 from media.jellyfin import JellyfinClient
+from media.login_errors import SubsonicError
 from media.plex import PlexClient
 from media.subsonic import SubsonicClient
 
@@ -176,9 +180,32 @@ async def test_an_album_outside_the_allowed_libraries_is_not_there(two_libraries
 async def test_a_song_may_be_wished_for_only_from_an_allowed_library(two_libraries):
     media, asked = two_libraries
     assert await party_library.song_allowed(media, "s1", []) is True
-    assert asked == []  # every library open: nothing to look up
+    assert [endpoint for endpoint, _ in asked] == ["getSong.view"]
     assert await party_library.song_allowed(media, "s1", ["2"]) is False
     assert await party_library.song_allowed(media, "s1", ["1"]) is True
+
+
+def _http_error(status):
+    request = httpx.Request("GET", "http://media")
+    return httpx.HTTPStatusError("", request=request, response=httpx.Response(status))
+
+
+@pytest.mark.parametrize(
+    "error",
+    [SubsonicError(70, "data not found"), _http_error(404), _http_error(400), ValueError("gone")],
+)
+async def test_a_song_the_server_does_not_have_cannot_be_wished_for(monkeypatch, error):
+    monkeypatch.setattr(party_library, "subsonic_call", AsyncMock(side_effect=error))
+    assert await party_library.song_allowed(object(), "gone", []) is False
+
+
+@pytest.mark.parametrize(
+    "error", [SubsonicError(40, "wrong login"), _http_error(502), httpx.ConnectError("down")]
+)
+async def test_a_server_that_does_not_answer_is_not_a_missing_song(monkeypatch, error):
+    monkeypatch.setattr(party_library, "subsonic_call", AsyncMock(side_effect=error))
+    with pytest.raises(type(error)):
+        await party_library.song_allowed(object(), "s1", [])
 
 
 async def test_no_library_left_for_guests_opens_nothing(two_libraries):

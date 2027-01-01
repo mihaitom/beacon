@@ -37,7 +37,7 @@ the setup and what keeps the rest of Beacon closed.
 | -------------------------------------------------- | ------------------------------------------ |
 | See the current song and the next 100 in the queue | Control playback, volume or speakers       |
 | Search songs and albums and wish for a song        | Remove or move anything but their own wish |
-| Withdraw their own wish until it starts playing    | See who other guests are beyond a name     |
+| Withdraw their own wish until it is about to play  | See who other guests are beyond a name     |
 | Vote to skip the current song                      | Reach anything outside `/party/`           |
 | Listen in their browser, when the host allows it   | Hear anything but what the host hears      |
 
@@ -46,9 +46,11 @@ guests: three wishes from Anna and then one from Ben play as Anna, Ben, Anna,
 Anna. Each guest has a limit of open wishes (default 3), and a song already
 wished for can't be wished for twice. A song that is coming up anyway is moved
 forward to where the wish would go instead of being queued a second time, and
-stays put if it comes sooner than that. A skip needs the chosen share of the
+stays put if it comes sooner than that; withdrawing that wish puts it back
+where it was. A skip needs the chosen share of the
 guests who have the page open (default half), rounded up: with a third and a
-single guest, that guest's vote is enough. The host skips with the app's own
+single guest, that guest's vote is enough. Guests can vote while music plays
+and there is a next song. The host skips with the app's own
 controls.
 
 While a radio station plays there is no queue to wish into: what's next and

@@ -184,6 +184,33 @@ describe('withdrawing a wish', () => {
     expect(party.requests).toEqual([])
   })
 
+  it('puts the host’s own song back instead of taking it out', () => {
+    const { playback, party } = setup(['now', 'h1', 'h2', 'h3', 'h4'])
+    party.wish(makeSong('h3'), 'anna', 'Anna', 3)
+    party.wish(makeSong('b1'), 'ben', 'Ben', 3)
+    expect(ids(playback)).toEqual(['now', 'h3', 'b1', 'h1', 'h2', 'h4'])
+    party.withdraw(party.requests[0]!.id, 'anna')
+    expect(ids(playback)).toEqual(['now', 'b1', 'h1', 'h2', 'h3', 'h4'])
+    expect(party.requests.map((r) => r.song.id)).toEqual(['b1'])
+  })
+
+  it('leaves it where it is once its old place has gone by', () => {
+    const { playback, party } = setup(['now', 'h1', 'h2'])
+    party.wish(makeSong('h1'), 'anna', 'Anna', 3)
+    party.withdraw(party.requests[0]!.id, 'anna')
+    expect(ids(playback)).toEqual(['now', 'h1', 'h2'])
+    expect(party.requests).toEqual([])
+  })
+
+  it('hands connect whose song it was', () => {
+    const { party } = setup(['now', 'h1', 'h2'])
+    party.wish(makeSong('h2'), 'anna', 'Anna', 3)
+    party.wish(makeSong('b1'), 'ben', 'Ben', 3)
+    const requests = party.snapshotRequests()
+    expect(requests['1']!.came_after).toBe('h1')
+    expect(requests['2']!.came_after).toBeNull()
+  })
+
   it('refuses someone else’s wish', () => {
     const { playback, party } = setup(['now'])
     party.wish(makeSong('a1'), 'anna', 'Anna', 3)
@@ -249,6 +276,14 @@ describe('wishInsertIndex', () => {
     ]
     expect(wishInsertIndex(pending, 'c', 0)).toBe(3)
     expect(wishInsertIndex(pending, 'b', 0)).toBe(4)
+  })
+
+  it('does not go behind a wish a shuffle carried off', () => {
+    expect(wishInsertIndex([{ guestId: 'a', position: 6 }], 'b', 0)).toBe(1)
+  })
+
+  it('keeps the turns with a few songs in between', () => {
+    expect(wishInsertIndex([{ guestId: 'a', position: 2 }], 'b', 0)).toBe(3)
   })
 })
 
