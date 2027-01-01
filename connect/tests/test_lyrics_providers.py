@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from lyrics import lrclib, lrcred, netease, simpmusic
+from lyrics import lastwave, lrclib, lrcred, netease, simpmusic
 
 # ── shared test doubles ──────────────────────────────────────────────────────
 
@@ -63,6 +63,59 @@ async def test_lrclib_get_lyrics_falls_back_to_plain_when_unsynced():
         client.get = AsyncMock(return_value=_response(lrclib.FETCH_URL, body))
         result = await lrclib.get_lyrics_by_song_id("123")
     assert result == "la la"
+
+
+_LYRICSFILE = """\
+version: '1.0'
+lines:
+- text: No, can''t stop
+  start_ms: 19980
+  end_ms: 22048
+  words:
+  - text: No,
+    start_ms: 19980
+  - text: 'can''t '
+    start_ms: 20260
+  - text: stop
+    start_ms: 20420
+- text: No
+  start_ms: 24930
+""".replace("No, can''t stop", "No, can't stop")
+
+
+async def _lrclib_sheet(**song) -> str | None:
+    body = {"syncedLyrics": "[00:19.98] No, can't stop\n[00:24.93] No", **song}
+    response = _response(f"{lrclib.FETCH_URL}/1", body)
+    with patch.object(lrclib._client, "get", AsyncMock(return_value=response)):
+        return await lrclib.get_lyrics_by_song_id("1")
+
+
+async def test_lrclib_times_the_words_where_it_can():
+    sheet = await _lrclib_sheet(hasWordSync=True, lyricsfile=_LYRICSFILE)
+    assert sheet.splitlines() == [
+        "[00:19.980]<00:19.980>No, <00:20.260>can't <00:20.420>stop <00:22.048>",
+        "[00:24.930]<00:24.930>No <00:24.930>",
+    ]
+
+
+@pytest.mark.parametrize(
+    "lyricsfile",
+    [
+        "lines: [",
+        "lines: 5",
+        "other: 1",
+        "- a",
+        "lines:\n- text: a",
+        "lines:\n- 5",
+        "lines:\n- {text: a, start_ms: x}",
+        "lines: []",
+        "#" * 400_000,
+        None,
+    ],
+)
+async def test_lrclib_keeps_to_the_lines_where_the_words_are_not_readable(lyricsfile):
+    sheet = await _lrclib_sheet(hasWordSync=True, lyricsfile=lyricsfile)
+    assert sheet == "[00:19.98] No, can't stop\n[00:24.93] No"
 
 
 async def test_lrclib_get_lyrics_returns_none_when_neither_field_present():
@@ -186,6 +239,31 @@ async def test_netease_get_lyrics_extracts_lrc_lyric():
     with _patch_async_client(netease, _response(netease.LYRICS_URL, body)):
         result = await netease.get_lyrics_by_song_id("123")
     assert result == "[00:01.00] la la"
+
+
+async def test_netease_times_the_words_where_it_can():
+    lrc = (
+        "[00:00.00] 作词 : Somebody\n[00:31.00]I hear the drums\n[00:33.00]\n"
+        "[00:50.00]Twelve (oh)\n[00:52.00]\n[00:52.50]now"
+    )
+    yrc = (
+        '{"t":0,"c":[{"tx":"作词: "}]}\n'
+        "[31280,3270](31280,240,0)I (31520,210,0)hear (31730,90,0)the (31820,750,0)drums\n"
+        "[50000,2000](50000,900,0)Twelve (51000,500,0)(oh)\n"
+        "[52500,500](52500,500,0)now"
+    )
+    body = {"lrc": {"lyric": lrc}, "yrc": {"lyric": yrc}}
+    with _patch_async_client(netease, _response(netease.LYRICS_URL, body)):
+        sheet = await netease.get_lyrics_by_song_id("123")
+    assert sheet.splitlines() == [
+        "[00:00.00] 作词 : Somebody",
+        "[00:31.280]<00:31.280>I <00:31.520>hear <00:31.730>the <00:31.820>drums <00:34.550>",
+        # The pause begins with the end of the line, and the second one is
+        # none: the next line follows at once.
+        "[00:34.550]",
+        "[00:50.000]<00:50.000>Twelve <00:51.000>(oh) <00:52.000>",
+        "[00:52.500]<00:52.500>now <00:53.000>",
+    ]
 
 
 async def test_netease_get_lyrics_returns_none_when_lrc_is_explicitly_null():
@@ -481,3 +559,95 @@ async def test_lrcred_get_search_results_raises_when_the_search_fails():
     client = _lrcred_client({"/search.json": httpx.ConnectError("refused")})
     with patch.object(lrcred, "_client", client), pytest.raises(httpx.ConnectError):
         await lrcred.get_search_results({"name": "Song"})
+
+
+# ── lastwave.py ───────────────────────────────────────────────────────────
+
+_LISTED = {
+    "id": 7,
+    "trackName": "Song",
+    "artistName": "Artist",
+    "albumName": None,
+    "duration": 200.0,
+    "syncedLyrics": "[00:01.00]Look, if\n[00:03.00]you",
+}
+_WORDS = {
+    "id": 7,
+    "syncType": "word",
+    "lines": [
+        {
+            "start": 1000,
+            "end": 2000,
+            "text": "Look, if",
+            # Some of its sheets have the words without what is between them.
+            "words": [{"start": 1000, "text": "Look"}, {"start": 1500, "text": "if"}],
+        },
+        {"start": 3000, "end": 3500, "text": "you"},
+    ],
+}
+
+
+def _lastwave(**answers: dict | int):
+    """Answers by the first part of the path: api (by id), v1 (the rest)."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url)
+        answer = answers[request.url.path.split("/")[1]]
+        if isinstance(answer, int):
+            return httpx.Response(answer)
+        return httpx.Response(200, json=answer)
+
+    asked: list[httpx.URL] = []
+    client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    return patch.object(lastwave, "_client", client), asked
+
+
+async def test_lastwave_times_the_words_of_the_sheet_asked_for():
+    client, asked = _lastwave(api=_LISTED, v1=_WORDS)
+    with client:
+        sheet = await lastwave.get_lyrics_by_song_id("7")
+    assert sheet.splitlines() == [
+        "[00:01.000]<00:01.000>Look, <00:01.500>if <00:02.000>",
+        "[00:03.000]<00:03.000>you <00:03.500>",
+    ]
+    assert dict(asked[1].params) == {"title": "Song", "artist": "Artist", "duration": "200.0"}
+
+
+@pytest.mark.parametrize("words", [404, {**_WORDS, "id": 8}, {**_WORDS, "syncType": "line"}])
+async def test_lastwave_keeps_to_the_lines_without_words_for_that_very_sheet(words):
+    client, _ = _lastwave(api=_LISTED, v1=words)
+    with client:
+        assert await lastwave.get_lyrics_by_song_id("7") == _LISTED["syncedLyrics"]
+
+
+async def test_lastwave_tells_an_outage_from_there_being_nothing(caplog):
+    client, _ = _lastwave(api=404)
+    with client:
+        assert await lastwave.get_lyrics_by_song_id("7") is None
+    for answers in ({"api": 503}, {"api": _LISTED, "v1": 429}):
+        client, _ = _lastwave(**answers)
+        with client, pytest.raises(httpx.HTTPStatusError):
+            await lastwave.get_lyrics_by_song_id("7")
+    assert "lastwave" in caplog.text
+
+
+async def test_lastwave_search_says_what_is_timed():
+    hit = {"id": 7, "title": "Song", "artist": "Artist", "durationMs": 200000}
+    results = [{**hit, "syncType": "word"}, {**hit, "id": 8, "syncType": "plain"}]
+    client, asked = _lastwave(v1={"results": results})
+    with client:
+        found = await lastwave.get_search_results({"name": "Song", "artist": "Artist"})
+    assert [(r["id"], r["isSync"], r["_times_words"]) for r in found] == [
+        ("7", True, True),
+        ("8", False, False),
+    ]
+    assert found[0]["duration"] == 200
+    assert asked[0].params["q"] == "Artist Song"
+
+
+async def test_lastwave_search_without_hits_or_anything_to_ask():
+    client, asked = _lastwave(v1={"results": []})
+    with client:
+        assert await lastwave.get_search_results({}) is None
+        assert asked == []
+        assert await lastwave.get_search_results({"name": "Song"}) is None

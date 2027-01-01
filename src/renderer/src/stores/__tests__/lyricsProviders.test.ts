@@ -60,6 +60,6 @@ describe('lyricsProviders store', () => {
   })
 
   it('lists every provider connect actually supports', () => {
-    expect(LYRIC_PROVIDERS).toEqual(['lrclib.net', 'lrc.red', 'NetEase'])
+    expect(LYRIC_PROVIDERS).toEqual(['lrclib.net', 'lrc.red', 'NetEase', 'Lastwave'])
   })
 })

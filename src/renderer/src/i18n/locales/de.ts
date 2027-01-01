@@ -3141,6 +3141,12 @@ export default {
         sends:
           'Titel und Künstler des Stücks. Album und Länge bleiben auf deinem Server; sie dienen dort nur dazu, das passendste Ergebnis auszuwählen.',
       },
+      lastwave: {
+        name: 'Lastwave',
+        purpose: 'Songtexte suchen, wenn die Datei selbst keinen mitbringt.',
+        sends:
+          'Titel und Künstler des Stücks, bei einem Treffer auch Album und Länge, wie sie dort eingetragen sind. Deine eigenen Angaben zu Album und Länge bleiben auf deinem Server; sie dienen dort nur dazu, das passendste Ergebnis auszuwählen.',
+      },
       simpmusic: {
         name: 'SimpMusic',
         purpose: 'Songtexte suchen, wenn die Datei selbst keinen mitbringt.',

@@ -245,6 +245,7 @@ dependencies = [
     { name = "pylibrb" },
     { name = "pyopenssl" },
     { name = "python-dotenv" },
+    { name = "pyyaml" },
     { name = "soco" },
     { name = "zeroconf" },
 ]
@@ -276,6 +277,7 @@ requires-dist = [
     { name = "pylibrb", specifier = ">=0.1.2" },
     { name = "pyopenssl", specifier = ">=26.4.0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "soco", specifier = ">=0.31.0" },
     { name = "zeroconf", specifier = ">=0.150.0" },
 ]

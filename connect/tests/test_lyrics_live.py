@@ -11,7 +11,7 @@ Run locally with:
 
 import pytest
 
-from lyrics import lrclib, lrcred, netease, simpmusic
+from lyrics import lastwave, lrclib, lrcred, netease, simpmusic
 
 pytestmark = pytest.mark.live
 
@@ -46,6 +46,10 @@ async def test_lrcred_live():
 @pytest.mark.skip(reason="SimpMusic only answers its own app (403), disabled in lyrics/__init__.py")
 async def test_simpmusic_live():
     await _search_and_fetch(simpmusic)
+
+
+async def test_lastwave_live():
+    await _search_and_fetch(lastwave)
 
 
 async def test_netease_live():

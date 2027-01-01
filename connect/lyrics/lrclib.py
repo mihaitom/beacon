@@ -9,8 +9,9 @@ import time
 from typing import Any
 
 import httpx
+import yaml
 
-from .shared import USER_AGENT, order_search_results
+from .shared import USER_AGENT, order_search_results, spaced_as_in, with_timed_words
 
 logger = logging.getLogger("connect.lyrics")
 
@@ -24,6 +25,37 @@ TIMEOUT = 20.0
 # Shared client so repeated requests reuse the same TCP/TLS connection
 # instead of paying a new handshake every time.
 _client = httpx.AsyncClient(timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
+
+
+# Ten times as fast where PyYAML was built with it.
+_Loader = getattr(yaml, "CBaseLoader", yaml.BaseLoader)
+# Its "lyricsfile" is YAML somebody uploaded; real ones are 40 KB at most.
+_MOST_LYRICSFILE = 300_000
+
+
+def _timed_lines(lyricsfile: str) -> list[tuple[int, int, list[tuple[int, str]]]]:
+    # Everything as text: a sung "No" is not a false.
+    lines = yaml.load(lyricsfile, Loader=_Loader)["lines"]
+    timed = []
+    for line in lines:
+        words = [(int(word["start_ms"]), word["text"]) for word in line.get("words") or []]
+        if not words:
+            words = [(int(line["start_ms"]), line["text"])]
+        words = spaced_as_in(line["text"], words)
+        timed.append((int(line["start_ms"]), int(line.get("end_ms") or words[-1][0]), words))
+    return timed
+
+
+def _sheet(song: dict[str, Any]) -> str | None:
+    sheet = song.get("syncedLyrics") or song.get("plainLyrics") or None
+    lyricsfile = song.get("lyricsfile")
+    if not song.get("hasWordSync") or not lyricsfile or len(lyricsfile) > _MOST_LYRICSFILE:
+        return sheet
+    try:
+        return with_timed_words(sheet or "", _timed_lines(lyricsfile)) or sheet
+    except (yaml.YAMLError, KeyError, TypeError, ValueError, AttributeError) as e:
+        logger.info(f"[lrclib] word times of {song.get('id')} not readable: {type(e).__name__}")
+        return sheet
 
 
 # A failed request raises in both functions below rather than answering
@@ -49,8 +81,7 @@ async def get_lyrics_by_song_id(song_id: str) -> str | None:
         f"[lrclib] fetched lyrics for song_id={song_id} in {time.perf_counter() - start:.2f}s"
     )
 
-    data = r.json()
-    return data.get("syncedLyrics") or data.get("plainLyrics") or None
+    return _sheet(r.json())
 
 
 async def get_search_results(params: dict[str, Any]) -> list[dict[str, Any]] | None:
@@ -92,7 +123,7 @@ async def get_search_results(params: dict[str, Any]) -> list[dict[str, Any]] | N
             # by id. Handed to the route under a leading underscore so it can
             # seed the by-remote-id cache with it; stripped before the answer
             # reaches the app. See lookup.py's _seed_sheets().
-            "_lyrics": song.get("syncedLyrics") or song.get("plainLyrics") or None,
+            "_lyrics": _sheet(song),
         }
         for song in songs
     ]

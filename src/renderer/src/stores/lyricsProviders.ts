@@ -9,7 +9,7 @@ import { pushAccountSettings } from '@/services/connect/accountSettings'
 // SimpMusic is missing on purpose: connect no longer asks it (see
 // connect/lyrics/__init__.py's DISABLED_SOURCES), and a selection stored
 // with it is filtered down like any other value this build doesn't offer.
-export const LYRIC_PROVIDERS = ['lrclib.net', 'lrc.red', 'NetEase'] as const
+export const LYRIC_PROVIDERS = ['lrclib.net', 'lrc.red', 'NetEase', 'Lastwave'] as const
 
 export type LyricProvider = (typeof LYRIC_PROVIDERS)[number]
 
@@ -18,12 +18,12 @@ const ENABLED_KEY = 'beacon.lyrics-providers'
 // Opt-out, same convention as recommendations' enabled-by-default (see
 // stores/recommendations.ts's own comment) — Settings has a control for
 // anyone who'd rather title/artist/album/duration never go to lrclib.net/
-// lrc.red/NetEase at all (see stores/lyrics.ts's ensureLoaded()), but
+// lrc.red/NetEase/Lastwave at all (see stores/lyrics.ts's ensureLoaded()), but
 // that's the toggle, not the default. Absent (never configured) means
 // every provider this build knows about, not an empty list — only an
 // *explicit* stored selection (including a deliberately emptied one) is
 // taken at face value. A corrupted/foreign value surviving JSON.parse
-// (e.g. localStorage shared with a future version that adds a fourth
+// (e.g. localStorage shared with a future version that adds another
 // provider, or hand-edited storage) is filtered down to only what this
 // build actually recognizes rather than trusted outright; if that leaves
 // nothing recognizable, it's treated the same as never having configured

@@ -128,6 +128,7 @@ const SERVICES = {
     { key: 'lrclib', host: 'lrclib.net', url: 'https://lrclib.net/', optOut: 'lyrics' },
     { key: 'lrcred', host: 'lrc.red', url: 'https://lrc.red/', optOut: 'lyrics' },
     { key: 'netease', host: 'music.163.com', url: 'https://music.163.com/', optOut: 'lyrics' },
+    { key: 'lastwave', host: 'clashgram.org', url: 'https://clashgram.org/', optOut: 'lyrics' },
     // Still in connect's code, so still listed - but switched off there
     // (connect/lyrics/__init__.py's DISABLED_SOURCES), and the dialog says
     // so rather than claiming a connection that is never made.

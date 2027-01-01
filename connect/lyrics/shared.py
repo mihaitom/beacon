@@ -137,6 +137,64 @@ def without_word_timing(sheet: str) -> str:
     return "\n".join(_WORD_TIMESTAMP.sub("", line).rstrip() for line in sheet.splitlines()).strip()
 
 
+def _stamp(ms: int) -> str:
+    return f"{ms // 60000:02d}:{ms // 1000 % 60:02d}.{ms % 1000:03d}"
+
+
+def _timed_row(start: int, end: int, words: list[tuple[int, str]]) -> str:
+    """One line the way lrc.red writes it, from times in milliseconds."""
+    marked = "".join(f"<{_stamp(at)}>{word}" for at, word in words)
+    ends = max(end, words[-1][0])
+    return f"[{_stamp(start)}]{' '.join(marked.split())} <{_stamp(ends)}>"
+
+
+def spaced_as_in(text: str, words: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """The words with what follows each in `text`, its line: some sheets have
+    them without the spaces. As they are where they are not the line's own."""
+    starts = []
+    after = 0
+    for _, word in words:
+        begins = text.find(word.strip(), after)
+        if begins < 0:
+            return words
+        starts.append(begins)
+        after = begins + len(word.strip())
+    if not starts:
+        return words
+    starts[0] = 0
+    ends = [*starts[1:], len(text)]
+    return [
+        (at, text[begins:end]) for (at, _), begins, end in zip(words, starts, ends, strict=True)
+    ]
+
+
+# A pause shorter than this is not worth ending a line for.
+_LEAST_PAUSE_MS = 1000
+
+
+def with_timed_words(sheet: str, lines: list[tuple[int, int, list[tuple[int, str]]]]) -> str:
+    """`sheet` with its lines replaced by the (start, end, words) the provider
+    has for the same song. What those lack is kept: the credits at the top,
+    and the empty lines that say nobody is singing."""
+    credits, rows = [], [(start, _timed_row(start, end, words)) for start, end, words in lines]
+    for raw in sheet.splitlines():
+        match = _TIMESTAMP_TAG.match(raw)
+        if match is None:
+            continue
+        text = raw[match.end() :].strip()
+        if _is_credit(text):
+            credits.append(raw)
+        if text:
+            continue
+        minutes, seconds, fraction = match.groups()
+        at = (int(minutes) * 60 + int(seconds)) * 1000 + int((fraction or "").ljust(3, "0")[:3])
+        # The two are timed apart by a little: not in the middle of a line.
+        at = max([at, *(end for start, end, _ in lines if start <= at < end)])
+        if all(not at <= start < at + _LEAST_PAUSE_MS for start, _, _ in lines):
+            rows.append((at, f"[{_stamp(at)}]"))
+    return "\n".join([*credits, *(row for _, row in sorted(rows, key=lambda row: row[0]))])
+
+
 # A leading LRC timestamp, with capture groups for parsing (parse_lyrics
 # below). The same shape as _TIMESTAMP above, which has no groups.
 _TIMESTAMP_TAG = re.compile(r"^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?(?:-\d+)?\]")

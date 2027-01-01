@@ -3140,6 +3140,12 @@ export default {
         sends:
           "Le titre et l'artiste du morceau. Son album et sa durée restent sur votre serveur ; ils y servent uniquement à retenir le résultat le plus proche.",
       },
+      lastwave: {
+        name: 'Lastwave',
+        purpose: "Chercher des paroles quand le fichier n'en contient pas.",
+        sends:
+          "Le titre et l'artiste du morceau et, pour un résultat, aussi l'album et la durée sous lesquels il y figure. Votre album et votre durée restent sur votre serveur ; ils y servent uniquement à retenir le résultat le plus proche.",
+      },
       simpmusic: {
         name: 'SimpMusic',
         purpose: "Chercher des paroles quand le fichier n'en contient pas.",

@@ -12,12 +12,13 @@ Sub-modules:
   lrcred    lrc.red (plain/synced lyrics, by ISRC or search)
   simpmusic SimpMusic API (plain/synced lyrics) - disabled, see below
   netease   NetEase API (plain/synced lyrics, no translation merge)
+  lastwave  Lastwave Lyrics, clashgram.org (plain/synced lyrics)
   shared    fuzzy search-result ranking
 """
 
 from enum import Enum
 
-from . import lrclib, lrcred, netease, simpmusic
+from . import lastwave, lrclib, lrcred, netease, simpmusic
 from .shared import artist_matches, has_sung_lines, order_search_results
 
 
@@ -26,6 +27,7 @@ class LyricSource(str, Enum):
     LRCRED = "lrc.red"
     NETEASE = "NetEase"
     SIMPMUSIC = "SimpMusic"
+    LASTWAVE = "Lastwave"
 
 
 # SimpMusic's API answers every request with 403 "This API is only available
@@ -41,6 +43,7 @@ __all__ = [
     "LyricSource",
     "artist_matches",
     "has_sung_lines",
+    "lastwave",
     "lrclib",
     "lrcred",
     "netease",

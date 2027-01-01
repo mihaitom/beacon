@@ -6,11 +6,12 @@ via Connect, so this only returns the original lyrics.
 """
 
 import logging
+import re
 from typing import Any
 
 import httpx
 
-from .shared import USER_AGENT, order_search_results
+from .shared import USER_AGENT, order_search_results, with_timed_words
 
 logger = logging.getLogger("connect.lyrics")
 
@@ -21,6 +22,20 @@ LYRICS_URL = "https://music.163.com/api/song/lyric"
 # spurious failures.
 TIMEOUT = 15.0
 
+# "[31280,3270](31280,240,0)I (31520,210,0)hear": start and length of the
+# line, then of each word, in milliseconds.
+_TIMED_LINE = re.compile(r"^\[(\d+),(\d+)\](.*)$", re.MULTILINE)
+_TIMED_WORD = re.compile(r"\((\d+),\d+,\d+\)(.*?)(?=\(\d+,\d+,\d+\)|$)")
+
+
+def _timed_lines(sheet: str) -> list[tuple[int, int, list[tuple[int, str]]]]:
+    lines = []
+    for start, length, rest in _TIMED_LINE.findall(sheet):
+        words = [(int(at), text) for at, text in _TIMED_WORD.findall(rest) if text.strip()]
+        if words:
+            lines.append((int(start), int(start) + int(length), words))
+    return lines
+
 
 async def get_lyrics_by_song_id(song_id: str) -> str | None:
     """None means NetEase has no words for this song. A failed request
@@ -29,7 +44,7 @@ async def get_lyrics_by_song_id(song_id: str) -> str | None:
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
             r = await client.get(
-                LYRICS_URL, params={"id": song_id, "kv": "-1", "lv": "-1", "tv": "-1"}
+                LYRICS_URL, params={"id": song_id, "kv": "-1", "lv": "-1", "tv": "-1", "yv": "-1"}
             )
             r.raise_for_status()
     except httpx.HTTPError as e:
@@ -41,7 +56,9 @@ async def get_lyrics_by_song_id(song_id: str) -> str | None:
     # *missing* — NetEase returns "lrc": null (not an absent key) for songs
     # with no lyrics, which would otherwise reach .get("lyric") as None and
     # raise AttributeError.
-    return (data.get("lrc") or {}).get("lyric") or None
+    sheet = (data.get("lrc") or {}).get("lyric") or None
+    timed = _timed_lines((data.get("yrc") or {}).get("lyric") or "")
+    return with_timed_words(sheet or "", timed) if timed else sheet
 
 
 async def get_search_results(params: dict[str, Any]) -> list[dict[str, Any]] | None:

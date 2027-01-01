@@ -3083,6 +3083,12 @@ export default {
         sends:
           "The song's title and artist. Its album and length stay on your server; they are only used there, to pick the closest of the results.",
       },
+      lastwave: {
+        name: 'Lastwave',
+        purpose: 'Looking up lyrics when the file itself carries none.',
+        sends:
+          "The song's title and artist, and for a match also the album and length it is listed with there. Your own album and length stay on your server; they are only used there, to pick the closest of the results.",
+      },
       simpmusic: {
         name: 'SimpMusic',
         purpose: 'Looking up lyrics when the file itself carries none.',

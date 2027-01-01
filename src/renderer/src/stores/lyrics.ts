@@ -97,9 +97,9 @@ interface CachedPositive {
   /** A pick the account has not heard of yet, so its older sheet must not
    * take it back. */
   pickUnsent?: boolean
-  /** Whether better times have been looked for, see mayGetBetterTimes().
-   * Absent on entries from before that was done. */
-  timesSettled?: boolean
+  /** Whether word times have been looked for everywhere, see
+   * mayGetBetterTimes(). Absent on entries from before that was done. */
+  wordsSettled?: boolean
   /** The sheet this one came in for because of its times. The account
    * may not have heard of that yet. */
   insteadOf?: SheetRef
@@ -265,20 +265,26 @@ export function shouldRecheckFile(entry: CachedPositive, now = Date.now()): bool
   return now - (entry.cachedAt ?? 0) > PROVIDER_RECHECK_MS
 }
 
-// The one provider that times words.
-const WORD_TIMES_SOURCE = 'lrc.red'
+// Its lines have the same times with words as without. The others' are off
+// from those of their sheet without, by up to a second.
+const SAME_TIMES_SOURCE = 'lrc.red'
 
 const isSheet = (a: SheetRef, b: SheetRef) => a.source === b.source && a.id === b.id
 
 /** Kept from before lines had an end: those sung over the next one had lost
  * their word times as well. */
 function lacksEnds({ lines }: CachedPositive): boolean {
-  return lines.some((line) => line.words) && !lines.some((line) => line.ends !== undefined)
+  return hasWordTimes(lines) && !lines.some((line) => line.ends !== undefined)
+}
+
+function hasWordTimes(lines: LyricLine[]): boolean {
+  return lines.some((line) => line.words)
 }
 
 /** Whether it is still open if this song can have word times, or any at all. */
 function mayGetBetterTimes(entry: CachedPositive): boolean {
-  return !!entry.remoteId && (!entry.timesSettled || lacksEnds(entry))
+  if (!entry.remoteId) return false
+  return lacksEnds(entry) || (!hasWordTimes(entry.lines) && !entry.wordsSettled)
 }
 
 /** Called from SettingsView.vue's "clear caches" action. Only the fetched-
@@ -374,7 +380,6 @@ async function fetchSheet(sheet: AccountSheet): Promise<CachedPositive | null> {
       source: sheet.source,
       remoteId: sheet.id,
       picked: sheet.picked,
-      timesSettled: sheet.source === WORD_TIMES_SOURCE,
     }
   } catch (error) {
     console.error('[lyrics] Failed to fetch the account’s sheet:', error)
@@ -407,7 +412,7 @@ async function findBetterTimes(
 ): Promise<CachedPositive | null | undefined> {
   const enabled = useLyricsProvidersStore().enabled
   const mayAsk = (name: string) => enabled.some((source) => source === name)
-  if (current.picked || !mayAsk(current.source) || !mayAsk(WORD_TIMES_SOURCE)) return undefined
+  if (current.picked || !mayAsk(current.source)) return undefined
   // Made by hand, and only right for the sheet it was made for.
   if (readStoredOffset(song.id) !== 0) return undefined
   const insteadOf = { source: current.source, id: current.remoteId! }
@@ -415,7 +420,7 @@ async function findBetterTimes(
     const found = await wordTimedInstead(await lyricsQuery(song, enabled), insteadOf, enabled)
     if (readStoredOffset(song.id) !== 0) return undefined
     const parsed = found && parseLyrics(found.lyrics)
-    const better = parsed?.lines.some((line) => line.words) || (!current.synced && parsed?.synced)
+    const better = (parsed && hasWordTimes(parsed.lines)) || (!current.synced && parsed?.synced)
     if (!parsed || !better) return null
     return {
       synced: parsed.synced,
@@ -423,13 +428,27 @@ async function findBetterTimes(
       credits: parsed.credits,
       source: found!.source,
       remoteId: found!.id,
-      timesSettled: true,
-      insteadOf,
+      wordsSettled: true,
+      insteadOf: isSheet({ source: found!.source, id: found!.id }, insteadOf)
+        ? undefined
+        : insteadOf,
     }
   } catch (error) {
     console.error('[lyrics] Failed to look for word times:', error)
     return undefined
   }
+}
+
+/** The same sheet once more, for its word times: all there is for one picked
+ * by hand, and the first place to look where its lines keep their times.
+ * Undefined where it is not to be replaced or could not be had. */
+async function sameSheetAgain(
+  song: Song,
+  { source, remoteId, picked = false }: CachedPositive,
+): Promise<CachedPositive | undefined> {
+  if (source !== SAME_TIMES_SOURCE && (!picked || readStoredOffset(song.id) !== 0)) return undefined
+  const again = await fetchSheet({ source, id: remoteId!, picked })
+  return again ? { ...again, wordsSettled: true } : undefined
 }
 
 export const useLyricsStore = defineStore('lyrics', {
@@ -541,21 +560,22 @@ export const useLyricsStore = defineStore('lyrics', {
       const startedAt = generation
       const entry = sessionCache.get(song.id)
       if (!entry || 'negative' in entry || !mayGetBetterTimes(entry)) return
-      const { source, remoteId, picked = false, pickUnsent, cachedAt } = entry
-      const same = source === WORD_TIMES_SOURCE && entry.synced
-      const timed = same
-        ? await fetchSheet({ source, id: remoteId!, picked })
-        : await findBetterTimes(song, entry)
+      const { pickUnsent, cachedAt } = entry
+      const again = await sameSheetAgain(song, entry)
+      // What findBetterTimes() may not replace has to do with that.
+      const found =
+        again && hasWordTimes(again.lines) ? undefined : await findBetterTimes(song, entry)
+      const timed = found === undefined ? again : found
       if (startedAt !== generation || sessionCache.get(song.id) !== entry) return
       if (!timed) {
-        if (timed === null && !same) {
-          writeCacheEntry(song.id, { ...entry, timesSettled: true }, startedAt, cachedAt)
+        if (timed === null) {
+          writeCacheEntry(song.id, { ...entry, wordsSettled: true }, startedAt, cachedAt)
         }
         return
       }
       writeCacheEntry(song.id, { ...timed, pickUnsent }, startedAt, cachedAt)
       if (this.songId === song.id) this.show(timed)
-      if (!same) await this.followAccountSheet(song)
+      if (timed.insteadOf) await this.followAccountSheet(song)
     },
 
     async ensureLoaded(song: Song): Promise<void> {
@@ -643,7 +663,7 @@ export const useLyricsStore = defineStore('lyrics', {
                 credits: parsed.credits,
                 source: result.source,
                 remoteId: result.id,
-                timesSettled: !result.wordsUnknown,
+                wordsSettled: !result.wordsUnknown,
               }
             }
           }
@@ -754,7 +774,7 @@ export const useLyricsStore = defineStore('lyrics', {
               remoteId: id,
               picked: true,
               pickUnsent: true,
-              timesSettled: true,
+              wordsSettled: true,
             }
           : null
         if (positive && startedAt === generation) {

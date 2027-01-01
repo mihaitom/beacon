@@ -86,7 +86,7 @@ describe('lyrics store - word times', () => {
     const words = [{ from: 0, time: 1 }]
     const lyrics = await play({
       ...kept,
-      timesSettled: true,
+      wordsSettled: true,
       lines: [{ time: 1, text: 'oh no', words }],
     })
     expect(lyrics.lines[0]!.ends).toBe(1.5)
@@ -118,6 +118,31 @@ describe('lyrics store - word times', () => {
       remoteId: 'ISRC1',
       cachedAt: other.cachedAt,
     })
+  })
+
+  it('come with the same sheet where its source has them by now', async () => {
+    vi.mocked(wordTimedInstead).mockResolvedValue({ ...match, ...OLD })
+    vi.mocked(fetchAccountSheet).mockResolvedValue({ ...OLD, picked: false })
+    const lyrics = await play(other)
+    expect([lyrics.source, lyrics.lines[0]!.words?.length]).toEqual(['lrclib.net', 2])
+    expect(reportSheet).not.toHaveBeenCalled()
+    expect((await readLyrics('a')) as object).toMatchObject({ insteadOf: undefined })
+  })
+
+  it('come with another sheet where lrc.red has only lines', async () => {
+    vi.mocked(getLyricsByRemoteId).mockResolvedValue('[00:01.00]oh no')
+    vi.mocked(wordTimedInstead).mockResolvedValue({ ...match, source: 'NetEase', id: '9' })
+    expect((await play({ ...kept, picked: false })).source).toBe('NetEase')
+  })
+
+  it.each([
+    [0, 2],
+    [0.3, undefined],
+  ])('of a picked sheet only come with its timing uncorrected (%s)', async (offset, words) => {
+    writeStoredOffset('a', offset)
+    const lyrics = await play({ ...other, picked: true })
+    expect([lyrics.source, lyrics.lines[0]!.words?.length]).toEqual(['lrclib.net', words])
+    expect(wordTimedInstead).not.toHaveBeenCalled()
   })
 
   it('stay when a server that does not know of the change names the old sheet', async () => {

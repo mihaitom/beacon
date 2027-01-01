@@ -3129,6 +3129,12 @@ export default {
         sends:
           'El título y el artista de la canción. Su álbum y su duración permanecen en tu servidor; allí solo se usan para elegir el resultado más parecido.',
       },
+      lastwave: {
+        name: 'Lastwave',
+        purpose: 'Buscar letras cuando el archivo no trae ninguna.',
+        sends:
+          'El título y el artista de la canción y, si hay un resultado, también el álbum y la duración con los que figura allí. Tu propio álbum y duración permanecen en tu servidor; allí solo se usan para elegir el resultado más parecido.',
+      },
       simpmusic: {
         name: 'SimpMusic',
         purpose: 'Buscar letras cuando el archivo no trae ninguna.',

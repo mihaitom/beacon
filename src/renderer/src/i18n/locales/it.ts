@@ -3123,6 +3123,12 @@ export default {
         sends:
           'Titolo e artista del brano. Album e durata restano sul tuo server; lì servono solo a scegliere il risultato più vicino.',
       },
+      lastwave: {
+        name: 'Lastwave',
+        purpose: 'Cercare i testi quando il file non ne contiene.',
+        sends:
+          'Titolo e artista del brano e, per un risultato, anche album e durata con cui è elencato lì. I tuoi dati su album e durata restano sul tuo server; lì servono solo a scegliere il risultato più vicino.',
+      },
       simpmusic: {
         name: 'SimpMusic',
         purpose: 'Cercare i testi quando il file non ne contiene.',

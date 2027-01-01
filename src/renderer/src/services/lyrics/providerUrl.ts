@@ -7,6 +7,8 @@ const PAGE_URLS: Record<string, (id: string) => string> = {
   'lrclib.net': (id) => `https://lrclib.net/tracks/${encodeURIComponent(id)}`,
   'lrc.red': (id) => `https://lrc.red/s/${encodeURIComponent(id)}`,
   NetEase: (id) => `https://music.163.com/#/song?id=${encodeURIComponent(id)}`,
+  // It has no page for a single song.
+  Lastwave: () => 'https://clashgram.org/',
   SimpMusic: (id) => `https://lyrics.simpmusic.org/#/video/${encodeURIComponent(id)}`,
 }
 
