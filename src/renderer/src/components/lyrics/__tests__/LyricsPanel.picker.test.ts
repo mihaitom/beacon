@@ -88,4 +88,21 @@ describe('LyricsPanel match picker', () => {
 
     expect(useLyricsStore().loadCandidates).toHaveBeenCalled()
   })
+
+  it('keeps the tools in sight while they are in use or all there is', async () => {
+    // Otherwise they only show under the pointer, which leaves the panel for
+    // the open menu.
+    const wrapper = mountPanel(false)
+    const shown = () => wrapper.classes('lyrics-panel--tools-shown')
+    expect(shown()).toBe(false)
+
+    wrapper.vm.desktopPickerOpen = true
+    await wrapper.vm.$nextTick()
+    expect(shown()).toBe(true)
+
+    wrapper.vm.desktopPickerOpen = false
+    useLyricsStore().lines = []
+    await wrapper.vm.$nextTick()
+    expect(shown()).toBe(true)
+  })
 })

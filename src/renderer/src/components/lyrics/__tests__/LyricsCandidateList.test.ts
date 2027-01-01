@@ -13,7 +13,11 @@ import { makeSong } from '@/stores/__tests__/fixtures'
 
 const vuetify = createVuetify({ components, directives })
 
-function candidate(id: string, name: string): LyricSearchResult {
+function candidate(
+  id: string,
+  name: string,
+  fields: Partial<LyricSearchResult> = {},
+): LyricSearchResult {
   return {
     id,
     name,
@@ -22,6 +26,7 @@ function candidate(id: string, name: string): LyricSearchResult {
     score: 0.1,
     duration: 180,
     isSync: true,
+    ...fields,
   }
 }
 
@@ -30,7 +35,7 @@ function candidate(id: string, name: string): LyricSearchResult {
 describe('LyricsCandidateList', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    usePlaybackStore().setQueue([makeSong('a')], 0)
+    usePlaybackStore().setQueue([makeSong('a', { duration: 180 })], 0)
   })
 
   function mountList() {
@@ -49,7 +54,7 @@ describe('LyricsCandidateList', () => {
     vi.spyOn(lyrics, 'selectCandidate').mockResolvedValue()
     const wrapper = mountList()
 
-    await wrapper.findAll('.lyrics-candidate-list__item')[1]!.trigger('click')
+    await wrapper.findAll('.lyrics-candidates__card')[1]!.trigger('click')
 
     expect(wrapper.emitted('select')).toHaveLength(1)
     expect(lyrics.selectCandidate).toHaveBeenCalledWith(
@@ -57,6 +62,32 @@ describe('LyricsCandidateList', () => {
       'lrclib',
       '2',
     )
+  })
+
+  it('shows the match in use even where it would be folded away', async () => {
+    const lyrics = useLyricsStore()
+    const wrapper = mountList()
+    const fitting = Array.from({ length: 6 }, (_, i) => candidate(`f${i}`, `Fits ${i}`))
+    const live = candidate('live', 'Live take', { duration: 300 })
+    lyrics.candidates = { lrclib: [...fitting, live] }
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).not.toContain('Fits 5')
+    expect(wrapper.text()).not.toContain('Live take')
+
+    lyrics.$patch({ source: 'lrclib', remoteId: 'f5' })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('Fits 5')
+
+    lyrics.$patch({ remoteId: 'live' })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('Live take')
+  })
+
+  it('does not fold away what does not fit when there is nothing else', async () => {
+    const wrapper = mountList()
+    useLyricsStore().candidates = { lrclib: [candidate('live', 'Live take', { duration: 300 })] }
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('Live take')
   })
 
   it('still says so when a search genuinely came back empty', () => {

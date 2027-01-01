@@ -1,7 +1,10 @@
 <template>
   <div
     class="lyrics-panel"
-    :class="[`lyrics-panel--${variant}`, { 'lyrics-panel--mobile': mobile }]"
+    :class="[
+      `lyrics-panel--${variant}`,
+      { 'lyrics-panel--mobile': mobile, 'lyrics-panel--tools-shown': toolsShown },
+    ]"
   >
     <!-- One line of text for both of the states that have no lyrics to
      - show: looking for them, and not having found any.
@@ -52,66 +55,11 @@
       v-if="source.capabilities.lyricsTools && !source.lyrics.loading"
       class="lyrics-panel__toolbar"
     >
-      <div v-if="calibrating" class="lyrics-panel__calibrate-hint">
-        {{ $t('lyrics.calibrateHint') }}
-      </div>
+      <div class="lyrics-panel__bar" :class="{ 'lyrics-panel__bar--calibrating': calibrating }">
+        <div v-if="calibrating" class="lyrics-panel__calibrate-hint">
+          {{ $t('lyrics.calibrateHint') }}
+        </div>
 
-      <!-- The matched lyrics are often a slightly different edit/version
-       - than this exact audio file — this is the escape hatch for "close
-       - but consistently early/late", not something most songs need. -->
-      <div v-if="source.lyrics.synced" class="lyrics-panel__sync">
-        <!-- Only while autoscroll is off, which is exactly when it means
-         - anything: scrolling by hand hands the list to the reader and
-         - keeps it there (see onManualScroll), and this is how it goes
-         - back to following the song. -->
-        <v-btn
-          v-if="autoscrollPaused && !calibrating"
-          icon="mdi-format-vertical-align-center"
-          :size="mobile ? 'small' : 'x-small'"
-          variant="text"
-          :density="mobile ? 'comfortable' : 'compact'"
-          color="primary"
-          class="lyrics-panel__resume-btn"
-          :title="$t('lyrics.resumeAutoscroll')"
-          @click="resumeAutoscroll"
-        />
-        <v-btn
-          icon="mdi-target"
-          :size="mobile ? 'small' : 'x-small'"
-          variant="text"
-          :density="mobile ? 'comfortable' : 'compact'"
-          :color="calibrating ? 'primary' : undefined"
-          :title="$t('lyrics.calibrate')"
-          @click="calibrating = !calibrating"
-        />
-        <v-divider vertical />
-        <v-btn
-          icon="mdi-rewind"
-          :size="mobile ? 'small' : 'x-small'"
-          variant="text"
-          :density="mobile ? 'comfortable' : 'compact'"
-          :title="$t('lyrics.syncEarlier')"
-          @click="source.setLyricsOffset(source.lyrics.offset - 0.1)"
-        />
-        <span
-          class="lyrics-panel__sync-label"
-          :class="{ 'lyrics-panel__sync-label--resettable': source.lyrics.offset !== 0 }"
-          :title="source.lyrics.offset !== 0 ? $t('lyrics.syncReset') : undefined"
-          @click="source.lyrics.offset !== 0 && source.resetLyricsOffset()"
-        >
-          {{ offsetLabel }}
-        </span>
-        <v-btn
-          icon="mdi-fast-forward"
-          :size="mobile ? 'small' : 'x-small'"
-          variant="text"
-          :density="mobile ? 'comfortable' : 'compact'"
-          :title="$t('lyrics.syncLater')"
-          @click="source.setLyricsOffset(source.lyrics.offset + 0.1)"
-        />
-      </div>
-
-      <div class="lyrics-panel__meta">
         <!-- Source and, under it, whoever the sheet names as having written
          - the song. Those credits arrive as the first few lyric lines,
          - timed milliseconds apart (see parseLrc.ts's splitOffCredits) —
@@ -130,13 +78,67 @@
           <span v-else-if="source.lyrics.sourceLabel" class="lyrics-panel__source">{{
             $t('lyrics.source', { source: source.lyrics.sourceLabel })
           }}</span>
-          <span
-            v-for="credit in source.lyrics.credits"
-            :key="credit"
-            class="lyrics-panel__credit"
-            >{{ credit }}</span
-          >
+          <span v-if="credits" class="lyrics-panel__credit" :title="credits">{{ credits }}</span>
         </div>
+
+        <!-- The matched lyrics are often a slightly different edit/version
+         - than this exact audio file — this is the escape hatch for "close
+         - but consistently early/late", not something most songs need. -->
+        <div v-if="source.lyrics.synced" class="lyrics-panel__sync">
+          <!-- Only while autoscroll is off, which is exactly when it means
+           - anything: scrolling by hand hands the list to the reader and
+           - keeps it there (see onManualScroll), and this is how it goes
+           - back to following the song. -->
+          <v-btn
+            v-if="autoscrollPaused && !calibrating"
+            icon="mdi-format-vertical-align-center"
+            size="small"
+            variant="tonal"
+            :density="mobile ? 'default' : 'comfortable'"
+            color="primary"
+            class="lyrics-panel__resume-btn"
+            :title="$t('lyrics.resumeAutoscroll')"
+            @click="resumeAutoscroll"
+          />
+          <v-btn
+            icon="mdi-target"
+            size="small"
+            :variant="calibrating ? 'tonal' : 'text'"
+            :density="mobile ? 'default' : 'comfortable'"
+            :color="calibrating ? 'primary' : undefined"
+            :title="$t('lyrics.calibrate')"
+            @click="calibrating = !calibrating"
+          />
+          <div class="lyrics-panel__stepper">
+            <v-btn
+              icon="mdi-chevron-left"
+              size="small"
+              variant="text"
+              :density="mobile ? 'default' : 'comfortable'"
+              :title="$t('lyrics.syncEarlier')"
+              @click="source.setLyricsOffset(source.lyrics.offset - 0.1)"
+            />
+            <button
+              type="button"
+              class="lyrics-panel__sync-label"
+              :class="{ 'lyrics-panel__sync-label--set': source.lyrics.offset !== 0 }"
+              :disabled="source.lyrics.offset === 0"
+              :title="source.lyrics.offset !== 0 ? $t('lyrics.syncReset') : undefined"
+              @click="source.resetLyricsOffset()"
+            >
+              {{ offsetLabel }}
+            </button>
+            <v-btn
+              icon="mdi-chevron-right"
+              size="small"
+              variant="text"
+              :density="mobile ? 'default' : 'comfortable'"
+              :title="$t('lyrics.syncLater')"
+              @click="source.setLyricsOffset(source.lyrics.offset + 0.1)"
+            />
+          </div>
+        </div>
+
         <!-- The auto-matched lyrics can be for the wrong edit of a song
          - entirely (not just mistimed) — this is the escape hatch for that,
          - also the main way to find lyrics at all when nothing auto-matched.
@@ -152,30 +154,29 @@
           v-if="!mobile"
           v-model="desktopPickerOpen"
           :close-on-content-click="false"
-          location="top right"
-          :offset="[12, 0]"
+          location="top end"
+          :offset="[22, 0]"
           @update:model-value="onPickerToggle"
         >
           <template #activator="{ props: menuProps }">
             <v-btn
               v-bind="menuProps"
-              size="x-small"
-              variant="text"
-              density="compact"
-              prepend-icon="mdi-format-list-bulleted"
+              size="small"
+              variant="tonal"
+              prepend-icon="mdi-playlist-music-outline"
               class="lyrics-panel__pick-btn"
             >
               {{ $t('lyrics.pickMatch') }}
             </v-btn>
           </template>
-          <component :is="source.lyricsCandidateComponent" @select="closePicker" />
+          <div class="lyrics-panel__picker">
+            <component :is="source.lyricsCandidateComponent" @select="closePicker" />
+          </div>
         </v-menu>
         <v-btn
           v-else
-          size="small"
-          variant="text"
-          density="comfortable"
-          prepend-icon="mdi-format-list-bulleted"
+          variant="tonal"
+          prepend-icon="mdi-playlist-music-outline"
           class="lyrics-panel__pick-btn"
           @click="openMobilePicker"
         >
@@ -191,9 +192,6 @@
      - this component initiates — see that method's own comment. -->
     <v-bottom-sheet v-if="mobile" v-model="mobilePickerOpen" @update:model-value="onPickerToggle">
       <v-card class="lyrics-panel__mobile-sheet">
-        <div class="lyrics-panel__mobile-sheet-header">
-          <span class="text-body-large">{{ $t('lyrics.pickMatch') }}</span>
-        </div>
         <component :is="source.lyricsCandidateComponent" @select="closePicker" />
       </v-card>
     </v-bottom-sheet>
@@ -240,6 +238,20 @@ export default {
     }
   },
   computed: {
+    /** When the tools stay without the pointer over the panel: something of
+     * theirs is under way, or there is nothing to read and picking other
+     * lyrics is all there is to do. */
+    toolsShown(): boolean {
+      return (
+        this.calibrating ||
+        this.autoscrollPaused ||
+        this.desktopPickerOpen ||
+        this.source.lyrics.lines.length === 0
+      )
+    },
+    credits(): string {
+      return this.source.lyrics.credits.join(' · ')
+    },
     // Spelled out as "later"/"earlier" rather than a +/- sign — the sign
     // requires remembering which direction it maps to (does + mean the
     // lyrics or the audio moves?); the word doesn't.
@@ -342,46 +354,106 @@ export default {
   overflow: hidden;
 }
 
-.lyrics-panel__calibrate-hint {
-  text-align: center;
-  font-size: 0.7rem;
-  color: rgba(var(--v-theme-primary), 0.85);
-  padding: 2px 12px 0;
+/* In the flow under a finger, where nothing hovers; see the media query
+ * below for a mouse. A container, as the panel is far narrower where it is
+ * the back of the flip card. */
+.lyrics-panel__toolbar {
   flex-shrink: 0;
+  padding: 8px 12px 12px;
+  container-type: inline-size;
+}
+
+.lyrics-panel__bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 10px 8px 16px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.14);
+  border-radius: 14px;
+  /* Nearly opaque: on the back of the flip card nothing is blurred. */
+  background: rgba(var(--v-theme-background), 0.92);
+  backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.15s ease;
+}
+
+.lyrics-panel__bar--calibrating {
+  border-color: rgba(var(--v-theme-primary), 0.6);
+}
+
+/* Over the lyrics, and only with the pointer on them: the text is what the
+ * panel is for. */
+@media (hover: hover) {
+  .lyrics-panel:not(.lyrics-panel--mobile) .lyrics-panel__toolbar {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 1;
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition:
+      opacity 0.15s ease,
+      transform 0.15s ease;
+  }
+
+  .lyrics-panel:not(.lyrics-panel--mobile):is(:hover, :focus-within, .lyrics-panel--tools-shown)
+    .lyrics-panel__toolbar {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-panel .lyrics-panel__toolbar {
+    transition: none;
+  }
+}
+
+.lyrics-panel__calibrate-hint {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: rgb(var(--v-theme-primary));
 }
 
 .lyrics-panel__sync {
   display: flex;
+  grid-column: 2;
   align-items: center;
   justify-content: center;
-  /* Enough room that the icons read as separate controls rather than one
-   * run-together strip — they sit at compact density, which leaves them
-   * almost touching at the 2px this used to have. */
   gap: 6px;
-  padding: 6px 0 2px;
-  flex-shrink: 0;
+}
+
+.lyrics-panel__stepper {
+  display: flex;
+  align-items: center;
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.07);
 }
 
 .lyrics-panel__sync-label {
-  min-width: 3.5em;
+  min-width: 5em;
+  padding: 4px 2px;
+  border: none;
+  background: none;
+  color: rgba(var(--v-theme-on-surface), 0.75);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
   text-align: center;
-  font-size: 0.75rem;
-  color: rgba(var(--v-theme-on-surface), 0.45);
-  padding-inline: 8px;
+  white-space: nowrap;
 }
 
-.lyrics-panel__sync-label--resettable {
+.lyrics-panel__sync-label--set {
+  color: rgb(var(--v-theme-primary));
+  font-weight: 600;
   cursor: pointer;
 }
 
-.lyrics-panel__sync-label--resettable:hover {
-  color: rgba(var(--v-theme-on-surface), 0.75);
-}
-
-.lyrics-panel__toolbar {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
+.lyrics-panel__sync-label--set:hover {
+  text-decoration: line-through;
 }
 
 /* Where the guest's one control sits, with no toolbar to hold it: the
@@ -393,20 +465,29 @@ export default {
   z-index: 1;
 }
 
-.lyrics-panel__meta {
+/* Source and credits stack, so a song with three of them doesn't push the
+ * picker button off the row. */
+.lyrics-panel__attribution {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 12px 4px;
+  grid-column: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  /* Explicit, not inherited: the panel centres its lyric lines. */
+  text-align: left;
+}
+
+.lyrics-panel__source,
+.lyrics-panel__credit {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lyrics-panel__source {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 0.7rem;
-  color: rgba(var(--v-theme-on-surface), 0.4);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-surface), 0.75);
 }
 
 .lyrics-panel__source--link {
@@ -414,68 +495,56 @@ export default {
 }
 
 .lyrics-panel__source--link:hover {
-  color: rgba(var(--v-theme-on-surface), 0.7);
+  color: rgb(var(--v-theme-on-surface));
   text-decoration: underline;
 }
 
-/* Source and credits stack, so a song with three of them doesn't push the
- * picker button off the row. */
-.lyrics-panel__attribution {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 1px;
-  /* Explicit, not inherited: the panel centres its lyric lines, and
-   * without this the source line drifted to the middle over credits that
-   * are far wider than it is. */
-  text-align: left;
-}
-
-/* Quieter than the source line above it: an attribution worth keeping, not
- * something competing with the lyrics themselves. */
 .lyrics-panel__credit {
-  overflow: hidden;
-  font-size: 0.65rem;
-  color: rgba(var(--v-theme-on-surface), 0.3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Pushed to the far side regardless of whether .lyrics-panel__source is
- * present (nothing loaded yet has no source to show, but still offers
- * the picker). */
-.lyrics-panel__pick-btn {
-  /* No custom font-size here anymore — v-btn's own x-small/compact sizing
-   * already picks a proportional min-height/padding for its *own* default
-   * font-size; overriding just the font-size (smaller, in this case)
-   * without touching those left the fixed-height button box shorter than
-   * the label needed, so the text visibly spilled outside it. height: auto
-   * lets it grow to fit its content regardless. */
-  flex-shrink: 0;
-  height: auto !important;
-  margin-left: auto;
+  font-size: 0.7rem;
   color: rgba(var(--v-theme-on-surface), 0.55);
 }
 
-/* .lyrics-panel__source has min-width: 0 (deliberately shrinkable, see its
- * own rule) while .lyrics-panel__pick-btn is flex-shrink: 0 (never
- * shrinks) — on mobile's narrower toolbar, now with a wider touch-sized
- * button (see the mobile prop's own comment), that left nothing for the
- * source label to shrink *into* short of disappearing outright at 0 width.
- * Wrapping it to its own row instead keeps it readable rather than
- * fighting the button for a single line neither fits on. */
-.lyrics-panel--mobile .lyrics-panel__meta {
-  flex-wrap: wrap;
+.lyrics-panel__pick-btn {
+  grid-column: 3;
+  justify-self: end;
+}
+
+/* No room for the three beside each other: the timing gets a row of its own. */
+@container (max-width: 459px) {
+  .lyrics-panel__bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .lyrics-panel__sync {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .lyrics-panel__bar--calibrating .lyrics-panel__sync {
+    grid-row: 3;
+  }
+
+  .lyrics-panel__pick-btn {
+    grid-column: 2;
+  }
+}
+
+.lyrics-panel__picker {
+  display: flex;
+  width: min(700px, calc(100vw - 32px));
+  max-height: min(620px, 70vh);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.14);
+  border-radius: 16px;
+  background: rgba(var(--v-theme-surface), 0.88);
+  backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
 }
 
 .lyrics-panel__mobile-sheet {
-  max-height: 70vh;
   display: flex;
+  max-height: 75vh;
   flex-direction: column;
-}
-
-.lyrics-panel__mobile-sheet-header {
-  padding: 16px 16px 4px;
-  flex-shrink: 0;
 }
 </style>

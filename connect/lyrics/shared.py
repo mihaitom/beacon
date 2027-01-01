@@ -47,10 +47,9 @@ def _without_featuring(value: str | None) -> str | None:
 
 # How far a candidate's own length may be from the track's before it is
 # treated as a different recording rather than an imprecise tag. Kept the
-# same as LyricsCandidateList.vue's DURATION_MISMATCH_THRESHOLD_S, which
-# marks such a candidate red in the picker — the automatic choice and what
-# the list flags by eye have to agree, or the app picks something it then
-# shows as wrong.
+# same as rankCandidates.ts's LENGTH_TOLERANCE_S, which lists such a
+# candidate last in the picker — the automatic choice and the list have to
+# agree, or the app picks something it then shows as another version.
 DURATION_TOLERANCE_S = 5
 
 
