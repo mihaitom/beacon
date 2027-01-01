@@ -249,11 +249,32 @@ def test_has_sung_lines_rejects_a_sheet_that_is_only_credits():
     assert not has_sung_lines("")
 
 
+@pytest.mark.parametrize(
+    "sheet, sung",
+    [
+        ("[00:12.00]Elle me dit : viens danser\n[00:15.00]Encore", 2),
+        ("Elle me dit : viens danser\nEncore", 2),
+        ("[00:12.00]Lui : Bonjour\n[00:15.00]Elle : Bonsoir", 2),
+        ("Lui : Bonjour\nElle : Bonsoir", 2),
+        ("[00:12.00]Music : la la\n[01:40.00]Music : la la la", 2),
+        ("[00:00.00]Ukulele : X\n[00:04.00]Executive Producer : Y\n[00:12.00]First line", 1),
+        ("混音工程师 : X\nComposer : Y\nFirst line", 1),
+    ],
+)
+def test_only_roles_before_a_colon_are_credits(sheet, sung):
+    """French puts a space before every colon. The same sheets as in
+    parseLrc.test.ts: both sides have to agree on them."""
+    assert len(parse_lyrics(sheet)[1]) == sung
+    assert has_sung_lines(sheet)
+
+
 def test_has_sung_lines_rejects_neteases_instrumental_placeholder():
     # Verbatim from NetEase (Nils Frahm, "Says"; 2026-10-11): a timed line
     # that reads like lyrics and only says "pure music, please enjoy".
     assert not has_sung_lines("[00:00.00] 作曲 : Nils Oliver Frahm\n[00:05.00]纯音乐，请欣赏\n")
     assert not has_sung_lines("[00:05.00]纯音乐，请欣赏")
+    assert not has_sung_lines("[00:00.00]纯音乐，请欣赏\n[00:05.00] 作曲 : X")
+    assert not has_sung_lines("[ar:Some Artist]\n作词 : X")
 
 
 # ── parse_lyrics ───────────────────────────────────────────────────────────
@@ -855,6 +876,32 @@ def test_auto_passes_over_a_result_that_is_only_credits(client):
         )
 
     assert r.json()["id"] == "real"
+
+
+def test_auto_does_not_fetch_what_the_search_says_has_no_lyrics(client):
+    search_result = [
+        {
+            "artist": "Artist",
+            "id": str(i),
+            "isSync": False,
+            "name": "Song",
+            "source": "lrclib.net",
+            "_lyrics": None,
+        }
+        for i in range(3)
+    ]
+    get_fn = AsyncMock(return_value=None)
+    with (
+        patch.dict(SEARCH_FETCHERS, {LyricSource.LRCLIB: AsyncMock(return_value=search_result)}),
+        patch.dict(GET_FETCHERS, {LyricSource.LRCLIB: get_fn}),
+    ):
+        r = client.get(
+            "/lyrics/auto",
+            params={"name": "Song", "artist": "Artist", "sources": "lrclib.net"},
+        )
+
+    assert r.json() is None
+    get_fn.assert_not_awaited()
 
 
 def test_auto_returns_nothing_when_every_candidate_is_only_credits(client):

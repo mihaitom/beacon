@@ -196,3 +196,31 @@ describe('lyrics store — held candidates', () => {
     expect(lyrics.candidates?.SimpMusic?.[0]?.isSync).toBe(false)
   })
 })
+
+describe('lyrics store — a match picked during the automatic lookup', () => {
+  it('stays when the lookup comes back after it', async () => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    vi.mocked(connectLyrics.getLyricsByRemoteId).mockResolvedValue('[00:10.00]the picked one')
+    let answer!: (found: Awaited<ReturnType<typeof connectLyrics.autoLyrics>>) => void
+    vi.mocked(connectLyrics.autoLyrics).mockReturnValue(new Promise((done) => (answer = done)))
+    const song = makeSong('picked-meanwhile')
+    const lyrics = useLyricsStore()
+
+    const lookup = lyrics.ensureLoaded(song)
+    await vi.waitFor(() => expect(connectLyrics.autoLyrics).toHaveBeenCalled())
+    await lyrics.selectCandidate(song, 'lrclib', '7')
+    answer({
+      id: '1',
+      name: 'A Song',
+      artist: 'An Artist',
+      source: 'lrclib',
+      lyrics: '[00:10.00]the automatic one',
+    })
+    await lookup
+
+    expect(lyrics.lines.map((line) => line.text)).toEqual(['the picked one'])
+    await lyrics.ensureLoaded(song)
+    expect(lyrics.lines.map((line) => line.text)).toEqual(['the picked one'])
+  })
+})

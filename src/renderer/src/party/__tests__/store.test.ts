@@ -107,6 +107,38 @@ describe('party guest store', () => {
     expect(store.currentLyrics?.song_id).toBe('a')
   })
 
+  it('asks again for lyrics that did not get through, until the page stops', async () => {
+    vi.useFakeTimers()
+    try {
+      const store = usePartyGuestStore()
+      const lyrics = vi.spyOn(partyApi, 'lyrics').mockRejectedValue(new Error('offline'))
+      store.applySnapshot(snapshot({ lyrics_key: 'a:retry' }))
+      await vi.advanceTimersByTimeAsync(0)
+      lyrics.mockResolvedValueOnce({
+        song_id: 'a',
+        synced: true,
+        offset: 0,
+        lines: [{ time: 0, text: 'x' }],
+      })
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(store.currentLyrics?.song_id).toBe('a')
+      expect(lyrics).toHaveBeenCalledTimes(2)
+
+      store.applySnapshot(snapshot({ lyrics_key: 'a:never' }))
+      await vi.advanceTimersByTimeAsync(3_600_000)
+      const asked = lyrics.mock.calls.length
+      expect(asked).toBeLessThan(12)
+
+      store.applySnapshot(snapshot({ lyrics_key: 'a:stopped' }))
+      await vi.advanceTimersByTimeAsync(0)
+      store.stop()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(lyrics).toHaveBeenCalledTimes(asked + 1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('says a lyrics fetch is running until the latest one has answered', async () => {
     const store = usePartyGuestStore()
     const answers: Array<(value: Awaited<ReturnType<typeof partyApi.lyrics>>) => void> = []

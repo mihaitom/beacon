@@ -666,6 +666,9 @@ export const useLyricsStore = defineStore('lyrics', {
       this.loading = true
       this.error = false
       this.show(null)
+      // Another entry by the end of this is a match picked meanwhile.
+      const known = sessionCache.get(song.id)
+      const superseded = () => startedAt === generation && sessionCache.get(song.id) !== known
       // Already fetching this one, which shows it once it is there: this can
       // be the way back from a song played in between.
       if (inFlightSongId === song.id) return
@@ -716,6 +719,7 @@ export const useLyricsStore = defineStore('lyrics', {
             }
           }
         }
+        if (superseded()) return
         if (positive || queriedProviders) {
           writeCacheEntry(song.id, positive ?? { negative: true, cachedAt: Date.now() }, startedAt)
         }
@@ -733,7 +737,7 @@ export const useLyricsStore = defineStore('lyrics', {
         // about the song, so the next ensureLoaded() call retries instead
         // of being stuck with a permanent false negative.
         console.error('[lyrics] Failed to fetch lyrics:', error)
-        if (this.songId === song.id) this.error = true
+        if (this.songId === song.id && !superseded()) this.error = true
       } finally {
         if (inFlightSongId === song.id) inFlightSongId = null
         if (this.songId === song.id) this.loading = false

@@ -26,6 +26,10 @@ const PENDING_WISH_MS = 10_000
 // Lyrics kept per song, so the song a listening guest still hears keeps its
 // lyrics after the host has moved on.
 const LYRICS_KEPT = 4
+// Asking again for lyrics that did not get through: for about half a minute,
+// far enough apart for the rate limit.
+const LYRICS_RETRY_MS = 5000
+const LYRICS_MAX_RETRIES = 6
 
 /** What a listening guest hears, from the stream's timeline. */
 export interface Heard {
@@ -93,6 +97,7 @@ let clockTimer: ReturnType<typeof setInterval> | null = null
 // The lyrics_key `lyrics` was loaded for (see loadLyrics).
 let loadedLyricsKey: string | null = null
 let lyricsFetchSeq = 0
+let lyricsRetryTimer: ReturnType<typeof setTimeout> | null = null
 let hashWatcher: (() => void) | null = null
 let player: ListenAlongPlayer | null = null
 
@@ -298,6 +303,11 @@ export const usePartyGuestStore = defineStore('partyGuest', {
       events = null
       if (clockTimer) clearInterval(clockTimer)
       clockTimer = null
+      if (lyricsRetryTimer) clearTimeout(lyricsRetryTimer)
+      lyricsRetryTimer = null
+      // One still in flight must not ask again either.
+      lyricsFetchSeq++
+      this.lyricsLoading = false
       this.stopListening()
     },
 
@@ -398,7 +408,9 @@ export const usePartyGuestStore = defineStore('partyGuest', {
       }
     },
 
-    async loadLyrics(): Promise<void> {
+    async loadLyrics(retries = LYRICS_MAX_RETRIES): Promise<void> {
+      if (lyricsRetryTimer) clearTimeout(lyricsRetryTimer)
+      lyricsRetryTimer = null
       const key = this.lyricsKey
       // Only the latest call says whether a fetch is still running.
       const seq = ++lyricsFetchSeq
@@ -417,6 +429,10 @@ export const usePartyGuestStore = defineStore('partyGuest', {
       } catch {
         this.lyrics = null
         loadedLyricsKey = null
+        // The key only changes with the next song: nothing else asks again.
+        if (seq === lyricsFetchSeq && retries > 0) {
+          lyricsRetryTimer = setTimeout(() => void this.loadLyrics(retries - 1), LYRICS_RETRY_MS)
+        }
       } finally {
         if (seq === lyricsFetchSeq) this.lyricsLoading = false
       }

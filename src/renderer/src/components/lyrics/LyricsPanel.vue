@@ -317,6 +317,8 @@ export default {
     // the old one. LyricsLines resets its own scroll.
     'source.lyrics.songKey'() {
       this.closeTools()
+      // Scrolled by hand in the last song: this one is followed again.
+      this.autoscrollPaused = this.calibrating
       this.source.clearLyricsCandidates()
       // One left open shows the new song's.
       this.onPickerToggle(this.mobilePickerOpen || this.desktopPickerOpen)

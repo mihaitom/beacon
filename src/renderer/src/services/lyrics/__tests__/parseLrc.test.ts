@@ -391,3 +391,33 @@ describe('Cyrillic letters that look like Latin ones', () => {
     expect(fromStructuredLyrics(file as never).lines[0]!.text).toBe('make')
   })
 })
+
+// The same sheets as in connect/tests/test_lyrics.py: both sides have to
+// agree on which of these lines are sung.
+describe('a space before the colon, as French writes it', () => {
+  const texts = (sheet: string) => parseLyrics(sheet).lines.map((line) => line.text)
+
+  it('does not make a sung line a credit', () => {
+    expect(texts('[00:12.00]Elle me dit : viens danser\n[00:15.00]Encore')).toEqual([
+      'Elle me dit : viens danser',
+      'Encore',
+    ])
+    expect(texts('Elle me dit : viens danser\nEncore')).toHaveLength(2)
+  })
+
+  it('leaves a duet its lines', () => {
+    expect(texts('[00:12.00]Lui : Bonjour\n[00:15.00]Elle : Bonsoir')).toHaveLength(2)
+    expect(texts('Lui : Bonjour\nElle : Bonsoir')).toHaveLength(2)
+  })
+
+  it('never empties a sheet that runs through the song', () => {
+    expect(texts('[00:12.00]Music : la la\n[01:40.00]Music : la la la')).toHaveLength(2)
+  })
+
+  it('still takes known roles anywhere at the top, and any at the very start', () => {
+    expect(
+      texts('[00:00.00]Ukulele : X\n[00:04.00]Executive Producer : Y\n[00:12.00]First line'),
+    ).toEqual(['First line'])
+    expect(texts('混音工程师 : X\nComposer : Y\nFirst line')).toEqual(['First line'])
+  })
+})

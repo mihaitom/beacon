@@ -220,7 +220,9 @@ export default {
     activeIndex: {
       immediate: true,
       handler(newIndex: number, oldIndex: number | undefined) {
-        if (newIndex < 0 || newIndex === oldIndex) return
+        // Before the first line there is nothing to leave at first, but the
+        // song can come back there: on repeat, or a seek into the intro.
+        if (newIndex === oldIndex || (newIndex < 0 && oldIndex === undefined)) return
         this.jumpToActive()
       },
     },
@@ -256,11 +258,14 @@ export default {
     },
     scrollToActive() {
       if (this.autoscrollPaused) return
-      const el = (this.$refs.lineRefs as HTMLElement[] | undefined)?.[this.activeIndex]
-      el?.scrollIntoView({
-        behavior: this.skipNextScrollAnimation ? 'auto' : 'smooth',
-        block: 'center',
-      })
+      const behavior = this.skipNextScrollAnimation ? 'auto' : 'smooth'
+      if (this.activeIndex < 0) {
+        const list = this.$refs.scrollEl as HTMLElement | undefined
+        if (this.synced) list?.scrollTo?.({ top: 0, behavior })
+      } else {
+        const el = (this.$refs.lineRefs as HTMLElement[] | undefined)?.[this.activeIndex]
+        el?.scrollIntoView({ behavior, block: 'center' })
+      }
       this.skipNextScrollAnimation = false
     },
     /** Scrolling by hand takes the list over: autoscroll stops and stays

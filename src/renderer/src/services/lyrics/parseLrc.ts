@@ -182,11 +182,17 @@ export function parseLyrics(raw: string): ParsedLyrics {
 
   if (synced.length > 0) {
     const lines = withSoundWords(synced.sort((a, b) => a.time - b.time))
-    return { synced: true, ...splitOffCredits(lines) }
+    return { synced: true, ...splitOffCredits(lines, true) }
   }
 
   const plain = rawLines.map(lyricText).filter((line) => line.length > 0)
-  return { synced: false, ...splitOffCredits(plain.map((text) => ({ time: 0, text }))) }
+  return {
+    synced: false,
+    ...splitOffCredits(
+      plain.map((text) => ({ time: 0, text })),
+      false,
+    ),
+  }
 }
 
 /** Credits some providers put at the top of a lyric sheet: "作曲 : ...",
@@ -206,11 +212,35 @@ export function parseLyrics(raw: string): ParsedLyrics {
  * in a lyric, and no rule here should be able to pull real lines out of
  * the middle of a song. */
 const CREDIT_PREFIX = /^\s*(?:[^:\s][^:]{0,29})\s:\s/
+// The roles such a line names. French puts a space before every colon, and
+// duets name the singer that way: "Elle me dit : viens danser".
+const CREDIT_ROLE = new RegExp(
+  '^\\s*(?:[^:]{0,20}(?:' +
+    '作词|作詞|填词|填詞|作曲|编曲|編曲|制作|製作|监制|監製|' +
+    '出品|发行|發行|企划|企劃|统筹|統籌|混音|母带|母帶|录音|錄音|' +
+    '和声|和聲|配唱|吉他|贝斯|貝斯|鼓|键盘|鍵盤|钢琴|鋼琴|弦乐|弦樂|[词詞曲]' +
+    ')[^:]{0,20}|(?:[a-z/&,.-]+\\s+){0,3}(?:' +
+    'producers?|composers?|lyricists?|lyrics?|songwriters?|writers?|arrangers?|' +
+    'arrangement|engineers?|mix(?:er|ing)?|mastering|publishers?|music|guitars?|bass|' +
+    'drums|piano|keyboards?|strings|(?:backing|background)\\s+vocals?' +
+    '))\\s:\\s',
+  'i',
+)
 const CREDIT_BY =
   /^\s*(?:lyrics?|music|composed|written|arranged|produced|mixed|mastered|vocals?)\s+by\b/i
 
-function isCreditLine(text: string): boolean {
-  return CREDIT_PREFIX.test(text) || CREDIT_BY.test(text)
+// Any other role counts only where the block of them sits: nobody sings yet
+// in the first second of a timed sheet.
+const CREDITS_UNTIL_S = 1
+// Lines spread further than this are sung, whatever they look like.
+const CREDITS_SPAN_S = 30
+
+function isCreditLine({ text, time }: LyricLine, synced: boolean): boolean {
+  return (
+    CREDIT_ROLE.test(text) ||
+    CREDIT_BY.test(text) ||
+    (synced && time < CREDITS_UNTIL_S && CREDIT_PREFIX.test(text))
+  )
 }
 
 /** Merges credits naming the same people under one line: a song written
@@ -240,10 +270,15 @@ function mergeSameCredits(credits: string[]): string[] {
   )
 }
 
-function splitOffCredits(lines: LyricLine[]): { lines: LyricLine[]; credits: string[] } {
+function splitOffCredits(
+  lines: LyricLine[],
+  synced: boolean,
+): { lines: LyricLine[]; credits: string[] } {
   let count = 0
-  while (count < lines.length && isCreditLine(lines[count]!.text)) count += 1
-  if (count === 0) return { lines, credits: [] }
+  while (count < lines.length && isCreditLine(lines[count]!, synced)) count += 1
+  const spread = count > 0 && lines[count - 1]!.time - lines[0]!.time > CREDITS_SPAN_S
+  if (count === 0 || (spread && !lines.slice(count).some((line) => line.text)))
+    return { lines, credits: [] }
   // A sheet that is credits all the way down is one some sources return
   // for a song they have no words for (NetEase does, verified 2026-08-27).
   // Emptying it out is right: two names are not a lyric sheet, and the
@@ -292,11 +327,11 @@ export function fromStructuredLyrics(lyrics: StructuredLyrics): ParsedLyrics {
     // Lyrics copied into a file's tags carry whatever the source put at the
     // top, credits included.
     const sorted = withSoundWords(lines.sort((a, b) => a.time - b.time))
-    return { synced: true, ...splitOffCredits(sorted) }
+    return { synced: true, ...splitOffCredits(sorted, true) }
   }
   const lines = lyrics.line
     .map((line) => lyricText(withoutNul(line.value)))
     .filter((value) => value.length > 0)
     .map((text) => ({ time: 0, text }))
-  return { synced: false, ...splitOffCredits(lines) }
+  return { synced: false, ...splitOffCredits(lines, false) }
 }

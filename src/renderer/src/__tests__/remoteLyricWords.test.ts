@@ -160,6 +160,50 @@ describe("the Remote Control's lyrics", () => {
     expect(lines().map((line) => line.textContent)).toEqual(['a third'])
   })
 
+  describe('the app is still looking for', () => {
+    const answerWith = (answer: object) =>
+      vi
+        .mocked(fetch)
+        .mockImplementation(
+          async () => ({ ok: true, status: 200, json: async () => answer }) as Response,
+        )
+    const found = { song_id: 's1', synced: true, key: 'k1', lines: [{ time: 1, text: 'found' }] }
+    const button = () => document.querySelector<HTMLButtonElement>('#np-tool-lyrics')!
+
+    beforeEach(async () => {
+      answerWith({ song_id: 's1', loading: true, lines: [] })
+      setSnapshot({ current_song: { ...SONG, id: 's0' } })
+      await vi.advanceTimersByTimeAsync(0)
+      setSnapshot({ current_song: SONG, lyrics_key: null })
+      // Every retry used up.
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(lines()).toHaveLength(0)
+      answerWith(found)
+    })
+
+    it('come once the app has them, also after the last retry', async () => {
+      setSnapshot({ lyrics_key: 'k1' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(lines().map((line) => line.textContent)).toEqual(['found'])
+    })
+
+    it('are asked for again on opening them', async () => {
+      button().click()
+      button().click()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(lines().map((line) => line.textContent)).toEqual(['found'])
+    })
+  })
+
+  it('go back to the top when the song starts over', () => {
+    at(20)
+    const scrolled = vi.spyOn(Element.prototype, 'scrollTo')
+    scrolled.mockClear()
+    at(0)
+    expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }))
+    scrolled.mockRestore()
+  })
+
   it('ask for frames only while there are words to come', () => {
     const frames = vi.spyOn(globalThis, 'requestAnimationFrame')
     const asked = (ms: number) => {

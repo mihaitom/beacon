@@ -94,4 +94,39 @@ describe('LyricsPanel autoscroll pausing', () => {
 
     expect(resumeButton(wrapper).exists()).toBe(false)
   })
+
+  it('follows the next song again', async () => {
+    const wrapper = mountPanel()
+    await wrapper.get('.lyrics-panel__scroll').trigger('wheel')
+
+    usePlaybackStore().setQueue([makeSong('b')], 0)
+    useLyricsStore().songId = 'b'
+    await wrapper.vm.$nextTick()
+
+    expect((wrapper.vm as unknown as { autoscrollPaused: boolean }).autoscrollPaused).toBe(false)
+  })
+
+  it('goes back to the top when the song starts over, unless scrolled by hand', async () => {
+    const playback = usePlaybackStore()
+    const lyrics = useLyricsStore()
+    lyrics.lines = lyrics.lines.map((line) => ({ ...line, time: line.time + 10 }))
+    const wrapper = mountPanel()
+    const list = wrapper.get('.lyrics-panel__scroll')
+    const scrollTo = vi.fn()
+    list.element.scrollTo = scrollTo
+
+    playback.localPosition = 0
+    await vi.waitFor(() =>
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 })),
+    )
+
+    playback.localPosition = 40
+    await wrapper.vm.$nextTick()
+    await list.trigger('wheel')
+    scrollTo.mockClear()
+    playback.localPosition = 0
+    await wrapper.vm.$nextTick()
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
 })

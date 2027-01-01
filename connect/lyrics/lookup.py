@@ -470,9 +470,10 @@ async def _usable_sheet(candidate: dict[str, Any]) -> tuple[str | None, bool]:
     answered)."""
     source = LyricSource(candidate["source"])
     # A sheet the search already carried is the same one the by-id fetch
-    # would return, so it is used as-is rather than asked for twice.
+    # would return, so it is used as-is rather than asked for twice - also
+    # where it says there are none.
     lyrics = candidate.get("_lyrics")
-    if not lyrics:
+    if "_lyrics" not in candidate:
         try:
             lyrics = await GET_FETCHERS[source](candidate["id"])
         except Exception as e:

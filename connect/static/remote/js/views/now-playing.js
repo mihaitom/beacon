@@ -378,7 +378,13 @@ export function renderNowPlaying(root) {
     }
     const songId = state.snapshot.current_song?.id ?? null;
     if (!songId) return;
-    if (!lyricsState && !lyricsLoading) loadLyrics(songId);
+    // Also where the app was still looking and nothing asks again by itself:
+    // the retries are used up, or ran out while this was closed.
+    const unanswered = !lyricsState || lyricsState.loading;
+    if (unanswered && !lyricsLoading && !lyricsRetryTimer) {
+      lyricsRetries = 0;
+      loadLyrics(songId);
+    }
     else {
       refreshLyrics(state.snapshot);
       renderLyrics();
@@ -410,11 +416,19 @@ export function renderNowPlaying(root) {
   function refreshLyrics(snapshot) {
     const key = snapshot.lyrics_key;
     if (!lyricsOpen || !key || key === lyricsKeySeen) return;
-    if (!lyricsState || lyricsState.loading) return;
+    if (!lyricsState) return;
     // A snapshot is behind the answer at times: each key counts once.
     lyricsKeySeen = key;
     const songId = lyricsForSongId;
     if (key === lyricsState.key || snapshot.current_song?.id !== songId) return;
+    if (lyricsState.loading) {
+      // The app has found them: no need to wait for the next retry, if any.
+      clearTimeout(lyricsRetryTimer);
+      lyricsRetryTimer = null;
+      lyricsRetries = 0;
+      loadLyrics(songId);
+      return;
+    }
     fetchLyrics(songId)
       .then((answer) => {
         if (lyricsForSongId !== songId || key !== lyricsKeySeen || !answer?.lines?.length) return;
@@ -445,6 +459,7 @@ export function renderNowPlaying(root) {
         if (answer?.loading && lyricsRetries < LYRICS_MAX_RETRIES) {
           lyricsRetries += 1;
           lyricsRetryTimer = setTimeout(() => {
+            lyricsRetryTimer = null;
             if (lyricsOpen && lyricsForSongId === songId) loadLyrics(songId);
           }, LYRICS_RETRY_MS);
         } else {
@@ -543,7 +558,11 @@ export function renderNowPlaying(root) {
 
   function scrollToActiveLyric() {
     const element = lyricElements[lyricsActiveIndex];
-    if (!element) return;
+    if (!element) {
+      // Back before the first line, as when the song starts over.
+      lyricsScroll.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const top = element.offsetTop - lyricsScroll.clientHeight / 2 + element.clientHeight / 2;
     lyricsScroll.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   }

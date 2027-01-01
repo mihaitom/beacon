@@ -41,6 +41,9 @@ interface Correction {
 }
 
 const unsent = new Map<string, Correction>()
+/** The last change of each song, sent or not: what an older one that failed
+ * must not replace. */
+const latest = new Map<string, Correction>()
 /** Whose changes those are: the session a request goes out with may be
  * somebody else's by then. */
 let unsentFor: string | null = null
@@ -145,9 +148,9 @@ function flush(): void {
       console.error('[lyrics] Failed to save a correction to the account:', error)
       if (getAccountKey() !== account) return
       for (const [songId, correction] of batch) {
-        if (!unsent.has(songId)) unsent.set(songId, correction)
+        if (latest.get(songId) === correction) unsent.set(songId, correction)
       }
-      pushTimer ??= setTimeout(flush, RETRY_MS)
+      if (unsent.size) pushTimer ??= setTimeout(flush, RETRY_MS)
     })
     .finally(() => {
       sending = sending.filter((other) => other !== batch)
@@ -170,7 +173,9 @@ export function pushOffset(songId: string, seconds: number, sheet: SheetRef | nu
     unsent.clear()
     unsentFor = account
   }
-  unsent.set(songId, { seconds, sheet })
+  const correction = { seconds, sheet }
+  unsent.set(songId, correction)
+  latest.set(songId, correction)
   clearTimeout(pushTimer)
   pushTimer = setTimeout(flush, PUSH_DEBOUNCE_MS)
 }

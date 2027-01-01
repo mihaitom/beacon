@@ -219,6 +219,20 @@ describe('lyrics corrections', () => {
       expect(put().at(-1)).toEqual({ s1: 2 })
     })
 
+    it('does not send an old value again once a newer one has been sent', async () => {
+      let refuse: (error: Error) => void = () => {}
+      vi.mocked(fetchConnect).mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (refuse = reject)),
+      )
+      pushOffset('s1', 1)
+      await vi.advanceTimersByTimeAsync(1_000)
+      pushOffset('s1', 2)
+      await vi.advanceTimersByTimeAsync(1_000)
+      refuse(new Error('offline'))
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(put()).toEqual([{ s1: 1 }, { s1: 2 }])
+    })
+
     it("does not put a failed change among the next account's", async () => {
       let refuse: (error: Error) => void = () => {}
       vi.mocked(fetchConnect).mockImplementationOnce(

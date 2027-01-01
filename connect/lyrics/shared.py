@@ -76,10 +76,29 @@ _METADATA_TAG = re.compile(r"^\[[a-zA-Z#][^\]]*\]$")
 # sheet — "作词 : ...", "Written by ...". Kept in step with parseLrc.ts's
 # own pair, which decides where they are shown.
 _CREDIT_PREFIX = re.compile(r"^\s*(?:[^:\s][^:]{0,29})\s:\s")
+# The roles such a line names. French puts a space before every colon, and
+# duets name the singer that way: "Elle me dit : viens danser".
+_CREDIT_ROLE = re.compile(
+    r"^\s*(?:[^:]{0,20}(?:"
+    r"作词|作詞|填词|填詞|作曲|编曲|編曲|制作|製作|监制|監製|"
+    r"出品|发行|發行|企划|企劃|统筹|統籌|混音|母带|母帶|录音|錄音|"
+    r"和声|和聲|配唱|吉他|贝斯|貝斯|鼓|键盘|鍵盤|钢琴|鋼琴|弦乐|弦樂|[词詞曲]"
+    r")[^:]{0,20}|(?:[a-z/&,.-]+\s+){0,3}(?:"
+    r"producers?|composers?|lyricists?|lyrics?|songwriters?|writers?|arrangers?|"
+    r"arrangement|engineers?|mix(?:er|ing)?|mastering|publishers?|music|guitars?|bass|"
+    r"drums|piano|keyboards?|strings|(?:backing|background)\s+vocals?"
+    r"))\s:\s",
+    re.IGNORECASE,
+)
 _CREDIT_BY = re.compile(
     r"^\s*(?:lyrics?|music|composed|written|arranged|produced|mixed|mastered|vocals?)\s+by\b",
     re.IGNORECASE,
 )
+# Any other role counts only where the block of them sits: nobody sings yet in
+# the first second of a timed sheet.
+_CREDITS_UNTIL_S = 1
+# Lines spread further than this are sung, whatever they look like.
+_CREDITS_SPAN_S = 30
 # NetEase's stand-in for an instrumental ("纯音乐，请欣赏" - "pure music,
 # please enjoy"), on a timed line of its own as if it were sung.
 _PURE_MUSIC = re.compile(r"^纯音乐.*欣赏")
@@ -188,12 +207,12 @@ def with_timed_words(sheet: str, lines: list[tuple[int, int, list[tuple[int, str
         if match is None:
             continue
         text = raw[match.end() :].strip()
-        if _is_credit(text):
+        minutes, seconds, fraction = match.groups()
+        at = (int(minutes) * 60 + int(seconds)) * 1000 + int((fraction or "").ljust(3, "0")[:3])
+        if _is_credit(text, at / 1000):
             credits.append(raw)
         if text:
             continue
-        minutes, seconds, fraction = match.groups()
-        at = (int(minutes) * 60 + int(seconds)) * 1000 + int((fraction or "").ljust(3, "0")[:3])
         # The two are timed apart by a little: not in the middle of a line.
         while running := [end for start, end, _ in lines if start <= at < end]:
             at = max(running)
@@ -207,17 +226,25 @@ def with_timed_words(sheet: str, lines: list[tuple[int, int, list[tuple[int, str
 _TIMESTAMP_TAG = re.compile(r"^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?(?:-\d+)?\]")
 
 
-def _is_credit(text: str) -> bool:
-    return bool(_CREDIT_PREFIX.match(text) or _CREDIT_BY.match(text))
+def _is_credit(text: str, at: float | None) -> bool:
+    """`at` is the line's time in seconds, None in an untimed sheet."""
+    if _CREDIT_ROLE.match(text) or _CREDIT_BY.match(text):
+        return True
+    return at is not None and at < _CREDITS_UNTIL_S and bool(_CREDIT_PREFIX.match(text))
 
 
-def _split_off_credits(lines: list[dict]) -> list[dict]:
+def _split_off_credits(lines: list[dict], synced: bool) -> list[dict]:
     """Drops the credit lines some sources put at the top of a sheet — same
     rule as parseLrc.ts's splitOffCredits: only from the front, stopping at
     the first line that is actually sung."""
     count = 0
-    while count < len(lines) and _is_credit(lines[count]["text"]):
+    while count < len(lines) and _is_credit(
+        lines[count]["text"], lines[count]["time"] if synced else None
+    ):
         count += 1
+    spread = count > 0 and lines[count - 1]["time"] - lines[0]["time"] > _CREDITS_SPAN_S
+    if spread and not any(line["text"] for line in lines[count:]):
+        return lines
     return lines[count:]
 
 
@@ -228,6 +255,12 @@ def parse_lyrics(text: str) -> tuple[bool, list[dict]]:
     out. Used by party mode's lyrics fallback (core/party.py), so guests
     read the same lines the host's own parser would have produced. The
     timing of single words is left out."""
+    synced, lines = _read_lines(text)
+    return synced, _split_off_credits(lines, synced)
+
+
+def _read_lines(text: str) -> tuple[bool, list[dict]]:
+    """parse_lyrics with the credits still in."""
     text = without_word_timing(text)
     synced: list[dict] = []
     for raw in text.splitlines():
@@ -252,9 +285,9 @@ def parse_lyrics(text: str) -> tuple[bool, list[dict]]:
         synced.extend({"time": t, "text": text_line} for t in times)
     if synced:
         synced.sort(key=lambda line: line["time"])
-        return True, _split_off_credits(synced)
+        return True, synced
     plain = [{"time": 0.0, "text": line.strip()} for line in text.splitlines() if line.strip()]
-    return False, _split_off_credits(plain)
+    return False, plain
 
 
 def has_sung_lines(text: str) -> bool:
@@ -267,19 +300,14 @@ def has_sung_lines(text: str) -> bool:
     music" line for instrumentals. Showing those as if they were the song
     is worse than admitting there are no lyrics, so /auto passes over such
     a result and /search leaves it out of the picker."""
-    for raw in without_word_timing(text).splitlines():
-        line = raw.strip()
-        while True:
-            stripped = _TIMESTAMP.sub("", line, count=1).strip()
-            if stripped == line:
-                break
-            line = stripped
-        if not line or _METADATA_TAG.match(line):
-            continue
-        if _CREDIT_PREFIX.match(line) or _CREDIT_BY.match(line) or _PURE_MUSIC.match(line):
-            continue
-        return True
-    return False
+    synced, lines = _read_lines(text)
+    # A header or the placeholder would otherwise end the credits early.
+    lines = [
+        line
+        for line in lines
+        if not _METADATA_TAG.match(line["text"]) and not _PURE_MUSIC.match(line["text"])
+    ]
+    return any(line["text"] for line in _split_off_credits(lines, synced))
 
 
 def order_search_results(
