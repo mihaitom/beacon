@@ -21,6 +21,7 @@ import {
   toNowPlayingSong,
   type HostNowPlayingApi,
   moveLyricsIntoPicture,
+  moveLyricsOutOfPicture,
 } from '@/components/now-playing/hostSource'
 import NowPlayingPresentation from '@/components/now-playing/NowPlayingPresentation.vue'
 import type { NextUpTransition, NowPlayingPanel } from '@/components/now-playing/source'
@@ -875,6 +876,7 @@ export default {
       this.hideArtwork = !this.hideArtwork
     },
     toggleMilkdrop(): void {
+      if (this.milkdropEnabled) moveLyricsOutOfPicture(this)
       this.milkdropEnabled = !this.milkdropEnabled
       if (this.milkdropEnabled) moveLyricsIntoPicture(this)
     },

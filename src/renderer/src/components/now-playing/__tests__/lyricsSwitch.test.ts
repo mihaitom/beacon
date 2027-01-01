@@ -6,7 +6,13 @@ import { useLyricsStore } from '@/stores/lyrics'
 import { useMilkdropStore } from '@/stores/milkdrop'
 import type { Song } from '@/types/library'
 import { rememberLyricsHint } from '@/services/milkdrop/lyricsHint'
-import { hintAtLyrics, lyricsPlace, moveLyricsIntoPicture, switchLyrics } from '../hostSource'
+import {
+  hintAtLyrics,
+  lyricsPlace,
+  moveLyricsIntoPicture,
+  moveLyricsOutOfPicture,
+  switchLyrics,
+} from '../hostSource'
 
 vi.mock('@/services/connect/accountSettings', () => ({
   pushAccountSettings: vi.fn().mockResolvedValue(undefined),
@@ -84,6 +90,20 @@ describe('the lyrics button', () => {
     api.showLyrics = true
     moveLyricsIntoPicture(api)
     expect(lyricsPlace(api)).toBe('panel')
+  })
+
+  it('opens the panel for lyrics in the picture when Milkdrop goes off', () => {
+    const { api } = player()
+    useMilkdropStore().set({ lyrics: true })
+    moveLyricsOutOfPicture(api)
+    expect(api.showLyrics).toBe(true)
+    expect(useMilkdropStore().settings.lyrics).toBe(true)
+  })
+
+  it('opens none that were not on screen', () => {
+    const { api } = player()
+    moveLyricsOutOfPicture(api)
+    expect(api.showLyrics).toBe(false)
   })
 
   it('is hinted at a single time, and only where pressing it would help', () => {

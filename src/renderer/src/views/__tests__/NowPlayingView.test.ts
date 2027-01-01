@@ -378,6 +378,32 @@ describe('NowPlayingView', () => {
       expect(vm.castFeed).toBe('waveform')
     })
 
+    it('keeps the lyrics on screen when Milkdrop comes on and goes off again', async () => {
+      withAnalyser(false)
+      vi.stubGlobal(
+        'EventSource',
+        class {
+          close(): void {}
+        },
+      )
+      onTestFinished(() => {
+        vi.unstubAllGlobals()
+        localStorage.removeItem('beacon.nowPlayingMilkdrop')
+      })
+      const { wrapper } = await mountWithSongFor()
+      useConnectStore().status = statusWithTargets([{ name: 'Living Room', type: 'sonos' }])
+      useLyricsStore().$patch({ songId: 'a', synced: true, loading: false })
+      const vm = wrapper.vm as unknown as { toggleMilkdrop(): void; showLyrics: boolean }
+      vm.showLyrics = true
+
+      vm.toggleMilkdrop()
+      await wrapper.vm.$nextTick()
+      expect(vm.showLyrics).toBe(false)
+
+      vm.toggleMilkdrop()
+      expect(vm.showLyrics).toBe(true)
+    })
+
     it('offers no Milkdrop on a phone, cast or not', async () => {
       const { wrapper } = await mountView({ compact: true })
       usePlaybackStore().setQueue([makeSong('a')], 0)

@@ -280,6 +280,12 @@ export function moveLyricsIntoPicture(
   api.setLyricsOpen(false)
 }
 
+/** And the way back, before it is switched off: lyrics on screen stay there.
+ * Milkdrop keeps them in its picture for the next time. */
+export function moveLyricsOutOfPicture(api: LyricsSwitchApi): void {
+  if (lyricsPlace(api) === 'picture') api.setLyricsOpen(true)
+}
+
 // An intro shorter than this is no time to read the title in.
 const LEAST_INTRO = 4
 // Nor to see the artist's logo drawn, with this much left of it.
