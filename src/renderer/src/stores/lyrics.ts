@@ -97,10 +97,10 @@ interface CachedPositive {
   /** A pick the account has not heard of yet, so its older sheet must not
    * take it back. */
   pickUnsent?: boolean
-  /** Whether word times have been looked for, see lacksWordTimes(). Absent
-   * on entries from before there were any. */
-  wordTimesSettled?: boolean
-  /** The sheet this one came in for because of its word times. The account
+  /** Whether better times have been looked for, see mayGetBetterTimes().
+   * Absent on entries from before that was done. */
+  timesSettled?: boolean
+  /** The sheet this one came in for because of its times. The account
    * may not have heard of that yet. */
   insteadOf?: SheetRef
 }
@@ -270,9 +270,9 @@ const WORD_TIMES_SOURCE = 'lrc.red'
 
 const isSheet = (a: SheetRef, b: SheetRef) => a.source === b.source && a.id === b.id
 
-/** Whether it is still open if this song can have word times. */
-function lacksWordTimes(entry: CachedPositive): boolean {
-  return entry.synced && !!entry.remoteId && !entry.wordTimesSettled
+/** Whether it is still open if this song can have word times, or any at all. */
+function mayGetBetterTimes(entry: CachedPositive): boolean {
+  return !!entry.remoteId && !entry.timesSettled
 }
 
 /** Called from SettingsView.vue's "clear caches" action. Only the fetched-
@@ -368,7 +368,7 @@ async function fetchSheet(sheet: AccountSheet): Promise<CachedPositive | null> {
       source: sheet.source,
       remoteId: sheet.id,
       picked: sheet.picked,
-      wordTimesSettled: sheet.source === WORD_TIMES_SOURCE,
+      timesSettled: sheet.source === WORD_TIMES_SOURCE,
     }
   } catch (error) {
     console.error('[lyrics] Failed to fetch the account’s sheet:', error)
@@ -376,10 +376,26 @@ async function fetchSheet(sheet: AccountSheet): Promise<CachedPositive | null> {
   }
 }
 
-/** A sheet with word times for a song that has had another one so far, null
- * where there is none, undefined where it is not to be replaced or that could
- * not be found out. */
-async function findWordTimes(
+// A correction only fits the sheet it was made for. Kept for this session, as
+// finding the right match means trying one after the other and back.
+const offsetsBySheet = new Map<string, number>()
+
+/** Call with the sheet `songId` has had so far, before the new one is shown. */
+function changeOffsetWithSheet(songId: string, from: SheetRef | null, to: SheetRef): void {
+  const key = (sheet: SheetRef) => `${storeKey(songId)}::${sheet.source}::${sheet.id}`
+  const offset = readStoredOffset(songId)
+  if (from) offsetsBySheet.set(key(from), offset)
+  const theirs = offsetsBySheet.get(key(to)) ?? 0
+  if (theirs === offset) return
+  writeStoredOffset(songId, theirs)
+  pushOffset(songId, theirs)
+}
+
+/** A sheet with word times for a song that has had another one so far, or with
+ * any times at all where that one has none. Null
+ * where there is none, undefined where it is not to be replaced or that
+ * could not be found out. */
+async function findBetterTimes(
   song: Song,
   current: CachedPositive,
 ): Promise<CachedPositive | null | undefined> {
@@ -393,14 +409,15 @@ async function findWordTimes(
     const found = await wordTimedInstead(await lyricsQuery(song, enabled), insteadOf, enabled)
     if (readStoredOffset(song.id) !== 0) return undefined
     const parsed = found && parseLyrics(found.lyrics)
-    if (!parsed?.lines.some((line) => line.words)) return null
+    const better = parsed?.lines.some((line) => line.words) || (!current.synced && parsed?.synced)
+    if (!parsed || !better) return null
     return {
       synced: parsed.synced,
       lines: parsed.lines,
       credits: parsed.credits,
       source: found!.source,
       remoteId: found!.id,
-      wordTimesSettled: true,
+      timesSettled: true,
       insteadOf,
     }
   } catch (error) {
@@ -474,6 +491,7 @@ export const useLyricsStore = defineStore('lyrics', {
       const entry = sessionCache.get(song.id)
       const own = entry && !('negative' in entry) ? entry : null
       let sheet = own?.pickUnsent ? null : await fetchAccountSheet(song.id)
+      this.refreshOffset()
       const replaced = own?.insteadOf
       const outdated = !!sheet && !sheet.picked && !!replaced && isSheet(sheet, replaced)
       if ((sheet === null || outdated) && own?.remoteId) {
@@ -507,25 +525,25 @@ export const useLyricsStore = defineStore('lyrics', {
       const entry = sessionCache.get(song.id)
       if (!entry || 'negative' in entry) return
       if (shouldRecheckFile(entry)) await this.recheckFileLyrics(song, entry)
-      await this.fetchWordTimes(song)
+      await this.fetchBetterTimes(song)
     },
 
-    /** Gives lyrics kept without word times theirs: the same sheet once
+    /** Gives lyrics kept without word times, or any, theirs: the same sheet once
      * more where its source has them, else one that fits it as well. Asked
      * until there is an answer, and then never again for this song. */
-    async fetchWordTimes(song: Song): Promise<void> {
+    async fetchBetterTimes(song: Song): Promise<void> {
       const startedAt = generation
       const entry = sessionCache.get(song.id)
-      if (!entry || 'negative' in entry || !lacksWordTimes(entry)) return
+      if (!entry || 'negative' in entry || !mayGetBetterTimes(entry)) return
       const { source, remoteId, picked = false, pickUnsent, cachedAt } = entry
-      const same = source === WORD_TIMES_SOURCE
+      const same = source === WORD_TIMES_SOURCE && entry.synced
       const timed = same
         ? await fetchSheet({ source, id: remoteId!, picked })
-        : await findWordTimes(song, entry)
+        : await findBetterTimes(song, entry)
       if (startedAt !== generation || sessionCache.get(song.id) !== entry) return
       if (!timed) {
         if (timed === null && !same) {
-          writeCacheEntry(song.id, { ...entry, wordTimesSettled: true }, startedAt, cachedAt)
+          writeCacheEntry(song.id, { ...entry, timesSettled: true }, startedAt, cachedAt)
         }
         return
       }
@@ -588,6 +606,7 @@ export const useLyricsStore = defineStore('lyrics', {
           fetchAccountSheet(song.id),
           fetchFileLyrics(song),
         ])
+        this.refreshOffset()
         let positive = fromFile
         if (sheet && (sheet.picked || !fromFile)) positive = (await fetchSheet(sheet)) ?? fromFile
         // Only actually asked once something is enabled — every provider,
@@ -618,7 +637,7 @@ export const useLyricsStore = defineStore('lyrics', {
                 credits: parsed.credits,
                 source: result.source,
                 remoteId: result.id,
-                wordTimesSettled: !result.wordsUnknown,
+                timesSettled: !result.wordsUnknown,
               }
             }
           }
@@ -628,7 +647,7 @@ export const useLyricsStore = defineStore('lyrics', {
         }
         // Found here first, or by another device in the meantime.
         if (positive && startedAt === generation) {
-          void (sheet ? this.fetchWordTimes(song) : this.followAccountSheet(song))
+          void (sheet ? this.fetchBetterTimes(song) : this.followAccountSheet(song))
         }
         // A newer song may have started while this was in flight — don't
         // let a slower, stale response overwrite what's actually playing now.
@@ -729,9 +748,18 @@ export const useLyricsStore = defineStore('lyrics', {
               remoteId: id,
               picked: true,
               pickUnsent: true,
-              wordTimesSettled: true,
+              timesSettled: true,
             }
           : null
+        if (positive && startedAt === generation) {
+          const before = sessionCache.get(song.id)
+          const from =
+            before && !('negative' in before)
+              ? { source: before.source, id: before.remoteId ?? '' }
+              : null
+          changeOffsetWithSheet(song.id, from, { source, id })
+          this.refreshOffset()
+        }
         writeCacheEntry(song.id, positive ?? { negative: true, cachedAt: Date.now() }, startedAt)
         if (positive && startedAt === generation) void this.followAccountSheet(song)
         if (this.songId !== song.id) return

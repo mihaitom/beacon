@@ -627,18 +627,21 @@ def note_lyrics_sheets(account: Account, sheets: dict[str, lyrics_sheets.Sheet])
     wake()
 
 
-def pull_lyrics_sheet(account: Account, song_id: str) -> lyrics_sheets.Sheet | None:
-    """The sheet the server has for this song, or None when the local copy
-    has to answer. One the server lacks and this desktop has goes up, which
-    is also how those from before the pairing get there."""
+def pull_lyrics_sheet(
+    account: Account, song_id: str
+) -> tuple[lyrics_sheets.Sheet | None, float | None]:
+    """The sheet the server has for this song and the timing correction that
+    goes with it, each None when the local copy has to answer. A sheet the
+    server lacks and this desktop has goes up, which is also how those from
+    before the pairing get there."""
     link = _read()
     # Asked for every song, with its lyrics waiting on the answer: a server
     # known to be away is left to the sync to find again.
     if link is None or _account_of(link) != account or _failures:
-        return None
+        return None, None
     pending = (link.get("pending_lyrics_sheets") or {}).get(song_id)
     if pending and pending["picked"]:
-        return None
+        return None, None
     try:
         remote = _call(
             link["url"],
@@ -650,16 +653,20 @@ def pull_lyrics_sheet(account: Account, song_id: str) -> lyrics_sheets.Sheet | N
     except LinkError as e:
         if e.state != SERVER_TOO_OLD:
             _note(e.state)
-        return None
+        return None, None
     _note_answered()
+    # Missing from a server older than this.
+    offset = remote.get("offset")
+    if song_id in (link.get("pending_lyrics_offsets") or {}):
+        offset = None
     sheet = remote.get("sheet")
     if sheet:
-        return sheet
+        return sheet, offset
     if not pending:
         own = lyrics_sheets.sheet_of(account, song_id)
         if own:
             note_lyrics_sheets(account, {song_id: own})
-    return None
+    return None, offset
 
 
 def _remote_preset_index(url: str, key: str) -> dict[str, float] | None:

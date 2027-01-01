@@ -21,6 +21,8 @@ const unsent = new Map<string, number>()
 /** Whose changes those are: the session a request goes out with may be
  * somebody else's by then. */
 let unsentFor: string | null = null
+/** On their way to the account, which may still answer without them. */
+let sending: Offsets[] = []
 let pushTimer: ReturnType<typeof setTimeout> | undefined
 
 function readAll(): Offsets {
@@ -64,14 +66,19 @@ function flush(): void {
   }
   const offsets = Object.fromEntries(unsent)
   unsent.clear()
-  send(offsets).catch((error) => {
-    console.error('[lyrics] Failed to save a correction to the account:', error)
-    if (getAccountKey() !== account) return
-    for (const [songId, seconds] of Object.entries(offsets)) {
-      if (!unsent.has(songId)) unsent.set(songId, seconds)
-    }
-    pushTimer ??= setTimeout(flush, RETRY_MS)
-  })
+  sending.push(offsets)
+  send(offsets)
+    .catch((error) => {
+      console.error('[lyrics] Failed to save a correction to the account:', error)
+      if (getAccountKey() !== account) return
+      for (const [songId, seconds] of Object.entries(offsets)) {
+        if (!unsent.has(songId)) unsent.set(songId, seconds)
+      }
+      pushTimer ??= setTimeout(flush, RETRY_MS)
+    })
+    .finally(() => {
+      sending = sending.filter((batch) => batch !== offsets)
+    })
 }
 
 /** Zero goes too: it is how another device hears a correction was undone. */
@@ -84,6 +91,19 @@ export function pushOffset(songId: string, offset: number): void {
   unsent.set(songId, offset)
   clearTimeout(pushTimer)
   pushTimer = setTimeout(flush, PUSH_DEBOUNCE_MS)
+}
+
+/** Called before the account is asked about one song; takes over what it
+ * answers, unless the song was corrected here in the meantime. Null is an
+ * account that knows of no correction, which takes none away. */
+export function accountOffsetTaker(songId: string): (seconds?: number | null) => void {
+  const account = getAccountKey()
+  const before = readStoredOffset(songId)
+  const newerHere = unsent.has(songId) || sending.some((batch) => songId in batch)
+  return (seconds) => {
+    if (seconds == null || newerHere || getAccountKey() !== account) return
+    if (readStoredOffset(songId) === before) writeStoredOffset(songId, seconds)
+  }
 }
 
 /** Brings this device in step with the account. The account wins for songs
@@ -113,5 +133,6 @@ export function resetLyricsOffsetsForTests(): void {
   clearTimeout(pushTimer)
   pushTimer = undefined
   unsent.clear()
+  sending = []
   unsentFor = null
 }

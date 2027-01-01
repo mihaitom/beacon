@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from core import lyrics_sheets, server_link
+from core import lyrics_offsets, lyrics_sheets, server_link
 from core.auth import require_token
 from core.session import SessionState, require_authenticated_session, session_account
 from routes.lyrics_offsets import SongId
@@ -47,14 +47,21 @@ class SheetReport(SheetRow):
 def get_sheet(
     song_id: SongIdQuery, session: SessionState = Depends(require_authenticated_session)
 ) -> dict:
+    """With the timing correction made for it (None where there never was
+    one), so a device does not show the new sheet with the old correction."""
     account = session_account(session)
     if account is None:
-        return {"sheet": None}
-    linked = server_link.pull_lyrics_sheet(account, song_id)
+        return {"sheet": None, "offset": None}
+    linked, offset = server_link.pull_lyrics_sheet(account, song_id)
+    if offset is not None:
+        lyrics_offsets.save(account, {song_id: offset})
     if linked:
         # A mirror, so the choice is still there with the server away.
         lyrics_sheets.save(account, {song_id: linked}, replace=True)
-    return {"sheet": lyrics_sheets.sheet_of(account, song_id)}
+    return {
+        "sheet": lyrics_sheets.sheet_of(account, song_id),
+        "offset": lyrics_offsets.find(account, song_id),
+    }
 
 
 @router.put("")

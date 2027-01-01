@@ -139,12 +139,22 @@ describe('lyrics store - word times', () => {
   it.each([
     ['picked by hand', { ...other, picked: true }, 0],
     ['from the file', { ...other, source: 'file', remoteId: null }, 0],
-    ['without times', { ...other, synced: false }, 0],
     ['with a corrected timing', other, 0.3],
   ])('are not looked for beside lyrics %s', async (_, entry, offset) => {
     writeStoredOffset('a', offset)
     await play(entry)
     expect(wordTimedInstead).not.toHaveBeenCalled()
+  })
+
+  it('are looked for beside lyrics without any, where those of lines will do', async () => {
+    vi.mocked(wordTimedInstead).mockResolvedValue({ ...match, lyrics: '[00:01.00]oh no' })
+    const plain = { ...other, synced: false }
+    expect((await play(plain)).synced).toBe(true)
+  })
+
+  it('of lines alone do not replace those of lines', async () => {
+    vi.mocked(wordTimedInstead).mockResolvedValue({ ...match, lyrics: '[00:01.00]oh no' })
+    expect((await play(other)).source).toBe('lrclib.net')
   })
 
   it('are not taken once the timing is corrected meanwhile', async () => {

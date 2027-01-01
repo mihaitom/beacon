@@ -555,7 +555,8 @@ class FakeServer:
                 return httpx.Response(404, json={"detail": "Not Found"})
             if request.method == "GET":
                 sheet = self.sheets.get(request.url.params["song_id"])
-                return httpx.Response(200, json={"sheet": sheet})
+                offset = self.offsets.get(request.url.params["song_id"])
+                return httpx.Response(200, json={"sheet": sheet, "offset": offset})
         if path.startswith("/milkdrop-presets") and self.presets is None:
             return httpx.Response(404, json={"detail": "Not Found"})
         if path == "/milkdrop-presets" and request.method == "GET":
@@ -1451,6 +1452,23 @@ def test_the_server_hears_which_sheet_gave_way(client, public, signed_in, paired
     assert lyrics_sheets.sheet_of(BOB, "s1") == OTHER
 
 
+def test_the_correction_comes_with_the_sheet(client, signed_in, paired):
+    def offset():
+        return client.get("/lyrics-sheets", params={"song_id": "s1"}).json()["offset"]
+
+    assert offset() is None
+    paired.offsets = {"s1": 1.5}
+    assert offset() == 1.5
+    paired.sheets = {"s1": PICKED}
+    paired.offsets = {"s1": 0.0}
+    assert offset() == 0.0
+    # Not sent yet: newer than what the server has.
+    client.put("/lyrics-offsets", json={"offsets": {"s1": 2.5}})
+    assert offset() == 2.5
+    paired.fail = httpx.ConnectError("down")
+    assert offset() == 2.5
+
+
 def test_a_sheet_of_a_source_no_longer_asked_gives_way(client, signed_in):
     lyrics_sheets.save(ALICE, {"s1": {"source": "SimpMusic", "id": "9", "picked": True}})
     assert put_sheet(client, FOUND) == FOUND
@@ -1479,7 +1497,10 @@ def test_the_server_files_sheets_under_the_key(public):
     )
     assert lyrics_sheets.load(ALICE) == {"s1": PICKED}
     answer = public.get("/device-link/lyrics-sheets?song_id=s1", headers=auth(key))
-    assert answer.json() == {"sheet": PICKED}
+    assert answer.json() == {"sheet": PICKED, "offset": None}
+    lyrics_offsets.save(ALICE, {"s1": 1.5})
+    answer = public.get("/device-link/lyrics-sheets?song_id=s1", headers=auth(key))
+    assert answer.json() == {"sheet": PICKED, "offset": 1.5}
 
 
 def test_a_sheet_goes_to_the_server_once(client, signed_in, paired):

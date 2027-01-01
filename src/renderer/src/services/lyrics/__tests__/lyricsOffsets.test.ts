@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import {
+  accountOffsetTaker,
   pullLyricsOffsets,
   pushOffset,
   readStoredOffset,
@@ -55,6 +56,42 @@ describe('lyrics corrections', () => {
     await pullLyricsOffsets()
     expect(readStoredOffset('s1')).toBe(1.5)
     expect(put()).toEqual([])
+  })
+
+  it('takes over what the account says about one song, but takes nothing away', () => {
+    writeStoredOffset('s1', 9)
+    accountOffsetTaker('s1')(null)
+    accountOffsetTaker('s1')(undefined)
+    expect(readStoredOffset('s1')).toBe(9)
+    accountOffsetTaker('s1')(1.5)
+    expect(readStoredOffset('s1')).toBe(1.5)
+    accountOffsetTaker('s1')(0)
+    expect(readStoredOffset('s1')).toBe(0)
+  })
+
+  it('keeps a correction made here that the account may not have heard of', async () => {
+    vi.useFakeTimers()
+    const early = accountOffsetTaker('s1')
+    writeStoredOffset('s1', 2)
+    early(1)
+    pushOffset('s1', 2)
+    accountOffsetTaker('s1')(1)
+    let arrived: (answer: unknown) => void
+    vi.mocked(fetchConnect).mockReturnValue(new Promise((resolve) => (arrived = resolve)) as never)
+    await vi.advanceTimersByTimeAsync(1_000)
+    accountOffsetTaker('s1')(1)
+    expect(readStoredOffset('s1')).toBe(2)
+    arrived!({})
+    await vi.advanceTimersByTimeAsync(0)
+    accountOffsetTaker('s1')(1)
+    expect(readStoredOffset('s1')).toBe(1)
+  })
+
+  it('drops what the account answers once somebody else has signed in', () => {
+    const take = accountOffsetTaker('s1')
+    useAuthStore().username = 'bob'
+    take(1.5)
+    expect(readStoredOffset('s1')).toBe(0)
   })
 
   it('takes back a correction undone elsewhere', async () => {

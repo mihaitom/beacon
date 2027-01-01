@@ -71,7 +71,8 @@ async def words_instead(
     isrc: list[str] | None = Query(None),
 ) -> dict[str, Any] | None:
     """A sheet with the timing of single words for a song that so far shows
-    the one named by `source` and `id`, if it fits that one."""
+    the one named by `source` and `id`, if it fits that one. Where that one
+    has no times at all, the timing of lines will do."""
     params = {"album": album, "artist": artist, "duration": duration, "name": name, "isrc": isrc}
     return _answer(await lookup.words_instead(params, lookup.parse_sources(sources), source, id))
 

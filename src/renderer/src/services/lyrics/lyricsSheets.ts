@@ -4,6 +4,7 @@
  * nearly every song ever played. */
 
 import { fetchConnect } from '@/services/connect/http'
+import { accountOffsetTaker } from '@/services/lyrics/lyricsOffsets'
 
 export interface SheetRef {
   source: string
@@ -15,11 +16,17 @@ export interface AccountSheet extends SheetRef {
   picked: boolean
 }
 
-/** Null when the account has none yet, undefined when connect could not say. */
+/** Null when the account has none yet, undefined when connect could not say.
+ * The timing correction comes with it and is stored (lyricsOffsets.ts): one
+ * without the other runs off the music. */
 export async function fetchAccountSheet(songId: string): Promise<AccountSheet | null | undefined> {
+  const takeOffset = accountOffsetTaker(songId)
   try {
     const params = new URLSearchParams({ song_id: songId })
-    const answer = await fetchConnect<{ sheet: AccountSheet | null }>(`/lyrics-sheets?${params}`)
+    const answer = await fetchConnect<{ sheet: AccountSheet | null; offset?: number | null }>(
+      `/lyrics-sheets?${params}`,
+    )
+    takeOffset(answer.offset)
     return answer.sheet
   } catch (error) {
     console.error('[lyrics] Failed to ask for the account’s sheet:', error)

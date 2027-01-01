@@ -6,6 +6,7 @@ import { flushPromises } from '@vue/test-utils'
 import { makeSong } from './fixtures'
 import * as connectLyrics from '@/services/connect/lyrics'
 import { fetchConnect } from '@/services/connect/http'
+import { readStoredOffset, writeStoredOffset } from '@/services/lyrics/lyricsOffsets'
 import { FILE_SOURCE, clearLyricsCache, useLyricsStore } from '../lyrics'
 import { useAuthStore } from '../auth'
 import { useLibraryStore } from '../library'
@@ -23,6 +24,7 @@ const song = makeSong('a')
 const sheetText = (id: string) => `[00:01.00]sheet ${id}`
 
 let account: AccountSheet | null
+let accountOffset: number | null
 let reports: AccountSheet[]
 let connectDown: boolean
 
@@ -58,6 +60,7 @@ describe("lyrics store — the account's sheet", () => {
     await clearLyricsCache()
     useAuthStore().serverType = 'subsonic'
     account = null
+    accountOffset = null
     reports = []
     connectDown = false
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -74,7 +77,7 @@ describe("lyrics store — the account's sheet", () => {
         reports.push({ source, id, picked })
         if (!account || picked) account = { source, id, picked }
       }
-      return { sheet: account }
+      return { sheet: account, offset: accountOffset }
     }) as never)
     fileHas(null)
   })
@@ -117,6 +120,36 @@ describe("lyrics store — the account's sheet", () => {
     await lyrics.selectCandidate(song, 'lrclib.net', 'better')
     await flushPromises()
     expect(account).toEqual({ source: 'lrclib.net', id: 'better', picked: true })
+  })
+
+  it.each([true, false])('takes the correction along with the sheet (known: %s)', async (known) => {
+    found('mine')
+    if (known) await play()
+    account = { source: 'lrclib.net', id: 'theirs', picked: true }
+    accountOffset = 1.5
+    const lyrics = await play()
+    expect([lyrics.remoteId, lyrics.offset]).toEqual(['theirs', 1.5])
+  })
+
+  it('leaves the correction of the last lyrics behind, and finds it again', async () => {
+    found('mine')
+    const lyrics = await play()
+    lyrics.setOffset(1.5)
+    await lyrics.selectCandidate(song, 'NetEase', 'mine')
+    expect(lyrics.offset).toBe(1.5)
+    await lyrics.selectCandidate(song, 'lrclib.net', 'better')
+    expect([lyrics.offset, readStoredOffset('a')]).toEqual([0, 0])
+    await lyrics.selectCandidate(song, 'NetEase', 'mine')
+    expect([lyrics.offset, readStoredOffset('a')]).toEqual([1.5, 1.5])
+  })
+
+  it('keeps the correction when the picked lyrics cannot be had', async () => {
+    found('mine')
+    const lyrics = await play()
+    writeStoredOffset('a', 1.5)
+    vi.mocked(connectLyrics.getLyricsByRemoteId).mockRejectedValue(new Error('down'))
+    await lyrics.selectCandidate(song, 'lrclib.net', 'better')
+    expect(readStoredOffset('a')).toBe(1.5)
   })
 
   it('does not lose a pick made while connect was away', async () => {

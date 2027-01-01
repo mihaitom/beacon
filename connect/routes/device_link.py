@@ -1221,7 +1221,10 @@ async def patch_lyrics_offsets(request: Request, owner: KeyOwner = _syncing) -> 
 
 @router.get("/lyrics-sheets")
 def get_lyrics_sheet(song_id: SongIdQuery, owner: KeyOwner = _syncing) -> dict:
-    return {"sheet": lyrics_sheets.sheet_of(owner.account, song_id)}
+    return {
+        "sheet": lyrics_sheets.sheet_of(owner.account, song_id),
+        "offset": lyrics_offsets.find(owner.account, song_id),
+    }
 
 
 @router.patch("/lyrics-sheets")

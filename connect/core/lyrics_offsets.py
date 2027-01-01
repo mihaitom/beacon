@@ -30,7 +30,8 @@ def load(account: Account) -> dict[str, float]:
     return {row["song_id"]: row["seconds"] for row in rows}
 
 
-def offset_of(account: Account, song_id: str) -> float:
+def find(account: Account, song_id: str) -> float | None:
+    """The song's correction, None where none was ever made."""
     with play_history.transaction() as conn:
         row = conn.execute(
             "SELECT seconds FROM lyrics_offsets"
@@ -38,7 +39,11 @@ def offset_of(account: Account, song_id: str) -> float:
             " WHERE server_type = ? AND server_url = ? AND username = ? AND song_id = ?",
             (*account, song_id),
         ).fetchone()
-    return row["seconds"] if row else 0.0
+    return row["seconds"] if row else None
+
+
+def offset_of(account: Account, song_id: str) -> float:
+    return find(account, song_id) or 0.0
 
 
 def save(account: Account, offsets: dict[str, float]) -> None:

@@ -109,7 +109,11 @@ account settings: those are written whole, so a device holding an older copy
 would take back a correction made elsewhere. Zero is kept as a row, so that a
 device still holding the old value hears it was undone. The renderer keeps
 reading localStorage, and brings it in step at login: the account wins for
-songs it knows, and what only this device knows goes up.
+songs it knows, and what only this device knows goes up. A song shown in
+between brings its own along with its sheet (`offset` in the answer to
+`lyrics-sheets`, missing from an older server), so an open window does not show
+a sheet picked elsewhere with the correction of the last one. Picking another
+match resets the correction.
 
 ## Lyrics sheets
 

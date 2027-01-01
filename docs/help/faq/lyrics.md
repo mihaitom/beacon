@@ -7,7 +7,7 @@ order: 2
 
 ## Where do the lyrics come from?
 
-From the song file first, if it has any: from its tags, or from an `.lrc` file beside it. Where it has none, Beacon asks lyrics services on the internet. Below the lyrics you see which source they are from.
+From the song file first, if it has any: from its tags, or from an `.lrc` file beside it. Where it has none, Beacon asks lyrics services on the internet, and prefers synced ones that fit the length of the song. Below the lyrics you see which source they are from.
 
 Which services Beacon asks is up to you, under Settings > Services > **Lyrics providers**. With none chosen, only lyrics in the file are shown. That goes for party guests and [your own apps](apps-and-api.md) too. What is sent to them is listed under Settings > About Beacon > **Privacy**.
 
@@ -22,7 +22,7 @@ They were probably timed for another version of the song. Below the lyrics you h
 - **Calibrate to a line:** click the target, then the line that is being sung right now.
 - **By hand:** the two arrows shift them by a tenth of a second.
 
-A click on the number between the arrows puts them back. Beacon remembers the correction for each song, on the same devices as your choice of lyrics. If the lyrics drift further and further, another match helps more than shifting.
+A click on the number between the arrows puts them back. Beacon remembers the correction for each song, on the same devices as your choice of lyrics. Pick another match and it starts without one. If the lyrics drift further and further, another match helps more than shifting.
 
 ## Why do the lyrics not follow the song?
 

@@ -1362,14 +1362,29 @@ class TestWordTiming:
         [
             {"duration": 230},
             {"duration": None},
-            {"name": "Songs"},
-            {"artist": "Artiste"},
+            {"name": "Another one"},
+            {"artist": "Somebody else"},
         ],
     )
     def test_a_worse_match_does_not_win_by_its_words(self, client, providers, worse):
         providers["hits"][LyricSource.LRCRED][0].update(worse)
         assert self._auto(client, words=True)["source"] == "lrclib.net"
         providers["fetch"].assert_not_awaited()
+
+    @pytest.mark.parametrize("as_named", [{"name": "Song!"}, {"artist": "Artiste"}])
+    def test_the_lines_decide_rather_than_how_the_title_is_written(
+        self, client, providers, as_named
+    ):
+        providers["hits"][LyricSource.LRCRED][0].update(as_named)
+        assert self._auto(client, words=True)["source"] == "lrc.red"
+
+    def test_the_second_hit_may_be_the_one_with_word_times(self, client, providers):
+        providers["hits"][LyricSource.LRCRED][:] = [
+            _hit("lrc.red", id="lines", _lyrics=_CLEAN),
+            _hit("lrc.red", id="words", _lyrics=_TIMED),
+        ]
+        assert self._auto(client, words=True)["id"] == "words"
+        assert self._instead(client, _LINES_ONLY).json()["id"] == "words"
 
     def test_word_times_are_looked_for_again_after_an_outage(self, client, providers):
         search = providers["search"][LyricSource.LRCRED]
@@ -1437,12 +1452,24 @@ class TestWordTiming:
         "theirs",
         [
             pytest.param(_LINES_ONLY.replace("[00:", "[01:"), id="another version"),
-            pytest.param("Just the words", id="without times"),
+            pytest.param("Just other words", id="without times, another song"),
             pytest.param(None, id="gone"),
         ],
     )
     def test_a_sheet_somebody_has_is_the_one_compared(self, client, providers, theirs):
         assert self._instead(client, theirs).json() is None
+
+    @pytest.mark.parametrize("words", [True, False])
+    def test_a_sheet_without_times_gives_way_to_any_that_has_them(self, client, providers, words):
+        if not words:
+            providers["hits"][LyricSource.LRCRED].clear()
+        plain = "Hello, it's me\nA line more\nOne\nTwo"
+        found = self._instead(client, plain).json()
+        assert found["lyrics"] == (_TIMED if words else _LINES_ONLY)
+
+    def test_lines_give_way_to_words_only(self, client, providers):
+        providers["hits"][LyricSource.LRCRED].clear()
+        assert self._instead(client, _LINES_ONLY).json() is None
 
     @pytest.mark.parametrize("best", [True, False])
     def test_a_length_not_known_to_fit_replaces_nothing(self, client, providers, best):
@@ -1491,3 +1518,86 @@ class TestWordTiming:
         assert await lyrics_lookup.auto_for_party(song, sources) == lines
         sheet = {"source": "lrc.red", "id": "X", "picked": True}
         assert await lyrics_lookup.sheet_for_apps(sheet, sources) == lines
+
+
+class TestTimesBeforeNone:
+    """lrclib has the song without times, NetEase does not say whether it has."""
+
+    PLAIN = "Hello, it's me\nA line more\nOne\nTwo"
+
+    @pytest.fixture
+    def sheets(self):
+        return {"n1": _LINES_ONLY}
+
+    @pytest.fixture
+    def auto(self, client, sheets):
+        async def fetch(song_id: str) -> str | None:
+            self.asked.append(song_id)
+            if isinstance(sheets[song_id], Exception):
+                raise sheets[song_id]
+            return sheets[song_id]
+
+        def run(*hits: dict, **plain) -> dict:
+            found = {
+                LyricSource.LRCLIB: [
+                    _hit("lrclib.net", **{"isSync": False, "_lyrics": self.PLAIN, **plain})
+                ],
+                LyricSource.NETEASE: [_hit("NetEase", **{"isSync": None, **hit}) for hit in hits],
+            }
+            search = {source: AsyncMock(return_value=found[source]) for source in found}
+            with (
+                patch.dict(SEARCH_FETCHERS, search),
+                patch.dict(GET_FETCHERS, {LyricSource.NETEASE: fetch}),
+            ):
+                return client.get(
+                    "/lyrics/auto",
+                    params={
+                        "name": "Song",
+                        "artist": "Artist",
+                        "duration": 200,
+                        "sources": "lrclib.net,NetEase",
+                        "words": True,
+                    },
+                ).json()
+
+        self.asked: list[str] = []
+        return run
+
+    def test_one_that_turns_out_timed_wins(self, auto):
+        assert auto({"id": "n1"})["lyrics"] == _LINES_ONLY
+
+    def test_it_is_looked_for_past_one_that_is_not(self, auto, sheets):
+        sheets.update(n0="Hello", n2=None)
+        assert auto({"id": "n0"}, {"id": "n2"}, {"id": "n1"})["lyrics"] == _LINES_ONLY
+
+    def test_without_any_the_best_match_stands(self, auto, sheets):
+        sheets["n1"] = "Hello"
+        found = auto({"id": "n1"})
+        assert (found["source"], found["wordsUnknown"]) == ("lrclib.net", False)
+
+    @pytest.mark.parametrize("duration", [260, None])
+    def test_the_length_still_comes_first(self, auto, duration):
+        assert auto({"id": "n1", "duration": duration})["source"] == "lrclib.net"
+        assert self.asked == []
+
+    @pytest.mark.parametrize(("same", "source"), [(True, "NetEase"), (False, "lrclib.net")])
+    def test_a_title_less_close_has_to_have_the_same_lines(self, auto, sheets, same, source):
+        if not same:
+            sheets["n1"] = "[00:01.00]Quite\n[00:02.00]another\n[00:03.00]song"
+        assert auto({"id": "n1", "name": "Song 2"})["source"] == source
+
+    def test_an_outage_leaves_it_open(self, auto, sheets):
+        sheets["n1"] = OSError("down")
+        found = auto({"id": "n1"})
+        assert (found["source"], found["wordsUnknown"]) == ("lrclib.net", True)
+        sheets["n1"] = _LINES_ONLY
+        assert auto({"id": "n1"})["source"] == "NetEase"
+
+    def test_only_so_many_are_asked_for(self, auto, sheets):
+        sheets.update({f"p{i}": "Hello" for i in range(9)})
+        auto(*({"id": f"p{i}"} for i in range(9)))
+        assert len(self.asked) == 5
+
+    def test_nobody_is_asked_beside_one_with_times(self, auto):
+        assert auto({"id": "n1"}, isSync=True, _lyrics=_LINES_ONLY)["source"] == "lrclib.net"
+        assert self.asked == []

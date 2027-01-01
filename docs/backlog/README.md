@@ -33,6 +33,7 @@ on a device, what is decided and what is not.
 - [Own library: another edition of an album that is there](library/sorting-an-artist-leftovers.md) - when sorting an artist's songs; look at a new run first
 - [Smart playlist rules: eight fields Navidrome knows and the own library refuses](library/smart-playlist-fields-navidrome-has.md) - only for rules written by other apps or imported from Navidrome; needs a migration or new tags
 - [Own library: downloads from another server through the import folder](library/downloads-through-the-import-folder.md) - wanted for later; tagged before they are in the library, best together with importing clear albums by itself
+- [Own library: write lyrics into the file](library/write-lyrics-into-the-file.md) - an idea: put the sheet shown into the song's tags or an `.lrc` beside it
 - [Own library: sign a desktop app in with a code](library/sign-in-with-a-code.md) - Quick Connect as Jellyfin has it, wanted for the version after 2.2.0; an invitation link may come first
 - [Own library: sign in with OpenID Connect](library/sign-in-with-openid-connect.md) - wanted, not for the next version; a draft with the open questions, a forward auth's header is set aside
 - [Deezer lookups fail or go wrong when an artist was renamed](library/deezer-lookup-with-renamed-artists.md) - seen with one artist only, deliberately not built; ISRC lookup is the smallest step

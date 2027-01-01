@@ -72,6 +72,10 @@ WORD_TIMING_SOURCES = {LyricSource.LRCRED}
 # Same as getRemoteLyrics' matchThreshold in index.ts.
 MATCH_THRESHOLD = 0.55
 
+# Each of these is a request to a provider for a sheet that may not be used.
+_MOST_RIVALS = 3
+_MOST_CHECKED_FOR_TIMES = 5
+
 # How long a found answer is kept. Lyrics for a given recording do not
 # change, and the identity of the request (title, artist, album, length,
 # which providers were asked) already covers everything that would make the
@@ -372,27 +376,48 @@ def _acceptable(candidate: dict[str, Any], artist: str | None) -> bool:
     )
 
 
-def _word_timed_rival(
+def _word_timed_rivals(
     ranked: list[dict[str, Any]], best: dict[str, Any], params: dict
-) -> dict[str, Any] | None:
-    """The candidate that may time every word and fits the song no worse than
-    `best`. A length known to be off rules it out even if `best` is off too:
-    that makes two other recordings, not the same one twice."""
+) -> list[dict[str, Any]]:
+    """The candidates that may time every word and have a length that fits as
+    well as that of `best`. Whether they are the same recording is for their
+    lines to say (_timed_alike()), not for how close the title reads: "Song!"
+    is one, and the first hit may have no word times where the second does.
+    A length known to be off rules them out even if `best` is off too: that
+    makes two other recordings, not the same one twice."""
     rank = duration_rank(params["duration"], best.get("duration"))
     if rank == 2:
-        return None
-    return next(
-        (
-            r
-            for r in ranked
-            if r is not best
-            and r["source"] in {source.value for source in WORD_TIMING_SOURCES}
-            and duration_rank(params["duration"], r.get("duration")) == rank
-            and r["score"] <= best["score"]
-            and _acceptable(r, params["artist"])
-        ),
-        None,
-    )
+        return []
+    return [
+        r
+        for r in ranked
+        if r is not best
+        and r["source"] in {source.value for source in WORD_TIMING_SOURCES}
+        and duration_rank(params["duration"], r.get("duration")) == rank
+        and _acceptable(r, params["artist"])
+    ][:_MOST_RIVALS]
+
+
+async def _usable_sheet(candidate: dict[str, Any]) -> tuple[str | None, bool]:
+    """(a candidate's sheet if it has words to sing, whether its provider
+    answered)."""
+    source = LyricSource(candidate["source"])
+    # A sheet the search already carried is the same one the by-id fetch
+    # would return, so it is used as-is rather than asked for twice.
+    lyrics = candidate.get("_lyrics")
+    if not lyrics:
+        try:
+            lyrics = await GET_FETCHERS[source](candidate["id"])
+        except Exception as e:
+            logger.warning(f"[auto] fetch {source}: {e}")
+            return None, False
+    if not lyrics:
+        logger.info(f"[auto] {candidate['name']!r} from {source}: no lyrics body, next")
+        return None, True
+    if not has_sung_lines(lyrics):
+        logger.info(f"[auto] {candidate['name']!r} from {source}: credits only, next")
+        return None, True
+    return lyrics, True
 
 
 def _match(candidate: dict[str, Any], lyrics: str | None) -> dict[str, Any]:
@@ -406,7 +431,7 @@ def _match(candidate: dict[str, Any], lyrics: str | None) -> dict[str, Any]:
 
 
 async def _do_auto(params: dict, wanted: list[LyricSource]) -> tuple[dict[str, Any] | None, bool]:
-    """{"best": the match, "rival": see _word_timed_rival(), ...}, or None.
+    """{"best": the match, "rivals": see _word_timed_rivals(), ...}, or None.
     All in one answer, so that asking with and without word timing searches
     the providers only once."""
     name, artist, album = params["name"], params["artist"], params["album"]
@@ -460,6 +485,12 @@ async def _do_auto(params: dict, wanted: list[LyricSource]) -> tuple[dict[str, A
     # nothing but the songwriter credits (see has_sung_lines). Those are
     # skipped in favour of the next candidate, which may well be the same
     # song from a different source.
+    #
+    # One without times is only settled on once those whose search did not say
+    # whether they have any were looked at: ranked as if they had none, they
+    # come after it.
+    chosen: tuple[dict[str, Any], str] | None = None
+    checked = 0
     for candidate in ranked:
         # Skipped, not the end of the walk: the ranking is by length first,
         # not by score, so an acceptable candidate can sit below one that
@@ -471,44 +502,50 @@ async def _do_auto(params: dict, wanted: list[LyricSource]) -> tuple[dict[str, A
                 f"[auto] {candidate['name']!r} by {candidate.get('artist')!r}: other artist, next"
             )
             continue
-        source = LyricSource(candidate["source"])
-        # A sheet the search already carried is the same one the by-id fetch
-        # would return, so it is used as-is rather than asked for twice.
-        lyrics = candidate.get("_lyrics")
-        if not lyrics:
-            try:
-                lyrics = await GET_FETCHERS[source](candidate["id"])
-            except Exception as e:
-                logger.warning(f"[auto] fetch {source}: {e}")
-                reachable = False
+        if chosen:
+            fits_worse = duration_rank(params["duration"], candidate.get("duration")) > (
+                duration_rank(params["duration"], chosen[0].get("duration"))
+            )
+            if fits_worse or checked == _MOST_CHECKED_FOR_TIMES:
+                break
+            if candidate.get("isSync") is False:
                 continue
-
+            checked += 1
+        lyrics, answered = await _usable_sheet(candidate)
+        reachable = reachable and answered
         if not lyrics:
-            logger.info(f"[auto] {candidate['name']!r} from {source}: no lyrics body, next")
             continue
-        if not has_sung_lines(lyrics):
-            logger.info(f"[auto] {candidate['name']!r} from {source}: credits only, next")
+        synced = parse_lyrics(lyrics)[0]
+        if chosen and not (
+            synced and (candidate["score"] <= chosen[0]["score"] or _timed_alike(chosen[1], lyrics))
+        ):
+            # A title less close could be another song of theirs; the same
+            # lines say it is not.
             continue
+        chosen = candidate, lyrics
+        if synced:
+            break
 
+    if chosen:
+        candidate, lyrics = chosen
         logger.info(
-            f"[auto] name={name!r} artist={artist!r} -> found via {source} "
+            f"[auto] name={name!r} artist={artist!r} -> found via {candidate['source']} "
             f"(match={(1 - candidate['score']) * 100:.0f}%)"
         )
-        rival = None
+        synced = parse_lyrics(lyrics)[0]
         timed = has_word_timing(lyrics)
-        if not timed:
-            rival = _word_timed_rival(ranked, candidate, params)
-        with_words = candidate if timed else rival
+        rivals = _word_timed_rivals(ranked, candidate, params) if synced and not timed else []
+        # Whoever did not answer may have had the times this one lacks.
+        unknown = not timed and (words_unknown if synced else not reachable)
         return {
             "best": _match(candidate, lyrics),
-            "rival": _match(rival, rival.get("_lyrics")) if rival else None,
-            "length_fits": with_words is not None
-            and duration_rank(params["duration"], with_words.get("duration")) == 0,
-            "words_unknown": words_unknown and not timed,
-            # Found - worth keeping whatever else went wrong along the way: a
-            # provider that failed cannot make this answer any less correct.
-            # Only whether there are word times is still open then.
-        }, timed or not words_unknown
+            "synced": synced,
+            "rivals": [_match(rival, rival.get("_lyrics")) for rival in rivals],
+            "length_fits": duration_rank(params["duration"], candidate.get("duration")) == 0,
+            "words_unknown": unknown,
+            # Found - a provider that failed cannot make the words any less
+            # correct. Only better times may still be out there then.
+        }, not unknown
 
     logger.info(f"[auto] name={name!r} artist={artist!r} -> no candidate had usable lyrics")
     return None, reachable
@@ -537,67 +574,87 @@ _TIMED_ALIKE_S = 0.5
 _LEAST_LINES_COMPARED = 3
 
 
-def _timed_alike(best: str, rival: str) -> bool:
-    """Whether the lines both sheets have begin at the same time. An equal
-    length alone does not make it the same version of a song."""
-    synced, lines = parse_lyrics(best)
-    if not synced:
-        return True
-    others = parse_lyrics(rival)[1]
+def _shared_lines(one: str, other: str) -> list[tuple[dict, dict]]:
+    """The lines both sheets have, in order."""
+    lines, others = parse_lyrics(one)[1], parse_lyrics(other)[1]
 
     def letters(sheet: list[dict]) -> list[str]:
         return ["".join(filter(str.isalnum, line["text"].casefold())) for line in sheet]
 
     alike = SequenceMatcher(None, letters(lines), letters(others), autojunk=False)
-    apart = [
-        others[block.b + i]["time"] - lines[block.a + i]["time"]
+    return [
+        (lines[block.a + i], others[block.b + i])
         for block in alike.get_matching_blocks()
         for i in range(block.size)
         if lines[block.a + i]["text"]
     ]
-    return len(apart) >= _LEAST_LINES_COMPARED and abs(statistics.median(apart)) <= _TIMED_ALIKE_S
+
+
+def _timed_alike(one: str, other: str) -> bool:
+    """Whether the lines both sheets have begin at the same time. An equal
+    length alone does not make it the same version of a song. Where `one` has
+    no times, having the same lines has to do."""
+    shared = _shared_lines(one, other)
+    if len(shared) < _LEAST_LINES_COMPARED:
+        return False
+    if not parse_lyrics(one)[0]:
+        return True
+    apart = statistics.median(theirs["time"] - ours["time"] for ours, theirs in shared)
+    return abs(apart) <= _TIMED_ALIKE_S
 
 
 async def _with_words(found: dict[str, Any]) -> dict[str, Any]:
-    rival = found["rival"]
-    if rival is None:
-        return {**found["best"], "wordsUnknown": found["words_unknown"]}
-    sheet = await _sheet_of(rival)
-    if sheet is UNAVAILABLE:
-        return {**found["best"], "wordsUnknown": True}
-    if not has_word_timing(sheet) or not has_sung_lines(sheet):
-        return found["best"]
-    if not _timed_alike(found["best"]["lyrics"], sheet):
-        logger.info(
-            f"[auto] {rival['name']!r} from {rival['source']}: timed differently, not taken"
-        )
-        return found["best"]
-    logger.info(f"[auto] {rival['name']!r} from {rival['source']} instead: times every word")
-    return {**rival, "lyrics": sheet}
+    unknown = found["words_unknown"]
+    for rival in found["rivals"]:
+        sheet = await _sheet_of(rival)
+        if sheet is UNAVAILABLE:
+            unknown = True
+            continue
+        if not has_word_timing(sheet) or not has_sung_lines(sheet):
+            continue
+        if not _timed_alike(found["best"]["lyrics"], sheet):
+            logger.info(
+                f"[auto] {rival['name']!r} from {rival['source']}: timed differently, not taken"
+            )
+            continue
+        logger.info(f"[auto] {rival['name']!r} from {rival['source']} instead: times every word")
+        return {**rival, "lyrics": sheet}
+    return {**found["best"], "wordsUnknown": unknown}
 
 
 async def words_instead(params: dict, wanted: list[LyricSource], source: str, id: str) -> Any:
-    """A sheet that times every word and can take the place of the one a
-    listener already has: None where there is none, UNAVAILABLE where that
-    could not be found out. Stricter than auto(), as theirs has been fine so
-    far: the length has to be known to fit, and the lines are compared with
-    their sheet, not with today's best match."""
+    """A sheet with better times that can take the place of the one a listener
+    already has: one that times every word, or for one without any times, one
+    that has them. None where there is none, UNAVAILABLE where that could not
+    be found out. Stricter than auto(), as theirs has been fine so far: the
+    length has to be known to fit, and the lines are compared with their
+    sheet, not with today's best match."""
     found = await _lookup(_key("auto", params, wanted), lambda: _do_auto(params, wanted))
-    if found is UNAVAILABLE:
-        return UNAVAILABLE
-    if not found or not found["length_fits"]:
-        return UNAVAILABLE if found and found["words_unknown"] else None
-    match = found["rival"] or found["best"]
-    sheet, theirs = await asyncio.gather(_sheet_of(match), by_remote_id(source, id))
-    if sheet is UNAVAILABLE or theirs is UNAVAILABLE:
-        return UNAVAILABLE
-    if not has_word_timing(sheet) or not has_sung_lines(sheet):
-        return None
-    if not theirs or not parse_lyrics(theirs)[0] or not _timed_alike(theirs, sheet):
+    if found is UNAVAILABLE or not found:
+        return found
+    nothing = UNAVAILABLE if found["words_unknown"] else None
+    matches = [*found["rivals"], *([found["best"]] if found["synced"] else [])]
+    matches = [match for match in matches if (match["source"], match["id"]) != (source, id)]
+    if not found["length_fits"] or not matches:
+        return nothing
+    theirs = await by_remote_id(source, id)
+    if theirs is UNAVAILABLE or not theirs:
+        return theirs
+    without_times = not parse_lyrics(theirs)[0]
+    for match in matches:
+        sheet = await _sheet_of(match)
+        if sheet is UNAVAILABLE:
+            nothing = UNAVAILABLE
+            continue
+        if not sheet or not has_sung_lines(sheet):
+            continue
+        if not has_word_timing(sheet) and not (without_times and parse_lyrics(sheet)[0]):
+            continue
+        if _timed_alike(theirs, sheet):
+            logger.info(f"[words] {match['name']!r}: from {match['source']} instead of {source}")
+            return {**match, "lyrics": sheet}
         logger.info(f"[words] {match['name']!r}: does not fit the sheet from {source}, not taken")
-        return None
-    logger.info(f"[words] {match['name']!r}: from {match['source']} instead of {source}")
-    return {**match, "lyrics": sheet}
+    return nothing
 
 
 async def _sheet_of(match: dict[str, Any]) -> Any:
