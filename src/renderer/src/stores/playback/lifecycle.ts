@@ -323,7 +323,10 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     seenSongStarts = status.song_starts
     // Not over a preview, whose positions are mid-song - before this
     // client may even have taken it up (adoptCastPreview()).
-    if (!status.preview) this.checkScrobbleThreshold()
+    // Nor while this client still shows another song, as one that was asleep
+    // does: that song would be counted by the position of this one.
+    const showsAnother = !!status.current_song && status.current_song.id !== this.currentSong?.id
+    if (!status.preview && !showsAnother) this.checkScrobbleThreshold()
 
     void this.reconcileFromStatus(status)
 

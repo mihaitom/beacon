@@ -108,6 +108,33 @@ describe('the connect status subscription', () => {
     expect(scrobble.mock.calls.filter(([, submission]) => submission)).toHaveLength(2)
   })
 
+  it('counts no song this window slept through by the position of a later one', async () => {
+    mount(AppLike)
+    const playback = usePlaybackStore()
+    const connect = useConnectStore()
+    const scrobble = vi.fn().mockResolvedValue(undefined)
+    vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
+      scrobble,
+    } as unknown as SubsonicClient)
+    const songs = ['a', 'b', 'c'].map((id) => makeSong(id, { duration: 300 }))
+    playback.setQueue(songs, 0)
+    const tick = async (elapsed: number) => {
+      connect.status = {
+        ...castingStatus(2, elapsed),
+        current_song: songs[2] as unknown as ConnectStatus['current_song'],
+        queue: songs.map(({ id }) => id),
+        song_starts: 9,
+      }
+      await flushPromises()
+    }
+
+    await tick(200)
+    await tick(202)
+
+    const counted = scrobble.mock.calls.filter(([, submission]) => submission)
+    expect(counted.map(([id]) => id)).toEqual(['c'])
+  })
+
   // Position and song used to arrive a render apart, so Now Playing drew the
   // old song at 0:00 in between and rebuilt the next song's card.
   it.each([
