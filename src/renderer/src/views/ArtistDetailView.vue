@@ -27,6 +27,7 @@
           />
         </template>
         <template #meta>
+          <template v-if="artist.disambiguation">{{ artist.disambiguation }} · </template>
           {{ $n(artist.albumCount) }}
           {{ artist.albumCount === 1 ? $t('library.album1') : $t('library.albumsN') }} ·
           {{ $n(totalSongCount) }}

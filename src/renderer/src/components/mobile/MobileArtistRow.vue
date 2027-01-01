@@ -11,7 +11,14 @@
       class="mobile-row__art"
     />
     <div class="mobile-row__text">
-      <div class="text-body-medium">{{ artist.name }}</div>
+      <div class="text-body-medium">
+        {{ artist.name }}
+        <span
+          v-if="artist.disambiguation"
+          class="mobile-artist-row__note text-body-small text-medium-emphasis"
+          >{{ artist.disambiguation }}</span
+        >
+      </div>
       <div class="mobile-split-line text-body-small text-medium-emphasis">
         <span>
           {{ $n(artist.albumCount) }}
@@ -51,5 +58,9 @@ export default {
 .mobile-artist-row {
   text-decoration: none;
   color: inherit;
+}
+
+.mobile-artist-row__note {
+  margin-left: 4px;
 }
 </style>

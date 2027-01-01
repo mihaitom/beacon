@@ -77,17 +77,19 @@ const FIELD_TTL_MS: Partial<Record<LibraryCacheField, number>> = {
  * invalidated, and only once — a record with no schema was written before
  * this existed. Artists and albums went to 2 together, both gaining the sort
  * name the A-Z jump bar files by; albums to 3 for `created`, which the album
- * list's "recently added" order sorts by. Songs to 2 for `genres`. */
+ * list's "recently added" order sorts by. Songs to 2 for `genres`, to 3 for
+ * `credits`. */
 const CACHE_SCHEMA: Partial<Record<LibraryCacheField, number>> = {
   artists: 2,
   albums: 3,
-  songs: 2,
+  songs: 3,
 }
 const BASE_CACHE_SCHEMA = 1
 
 /** Fields whose older shape still reads: shown at once and refreshed behind
  * it, instead of being thrown away. A whole song catalogue takes long to
- * fetch on Jellyfin, and without `genres` a song still has its first one. */
+ * fetch on Jellyfin, without `genres` a song still has its first one, and
+ * without `credits` its artists still go by name. */
 const OLD_SHAPE_READS = new Set<LibraryCacheField>(['songs'])
 
 function cacheSchema(field: LibraryCacheField): number {

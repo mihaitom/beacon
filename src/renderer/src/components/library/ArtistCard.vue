@@ -19,9 +19,15 @@
         <div
           v-else-if="column.key === 'name'"
           class="artist-row__name text-body-medium"
-          :title="artist.name"
+          :title="artist.disambiguation ? `${artist.name} (${artist.disambiguation})` : artist.name"
         >
           {{ artist.name }}
+          <!-- Only here: a tile has no line to spare for it. -->
+          <span
+            v-if="artist.disambiguation"
+            class="artist-row__note text-body-small text-medium-emphasis"
+            >{{ artist.disambiguation }}</span
+          >
         </div>
         <span
           v-else-if="column.key === 'albumCount'"
@@ -241,6 +247,10 @@ export default {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.artist-row__note {
+  margin-left: 6px;
 }
 
 .artist-row__figure {

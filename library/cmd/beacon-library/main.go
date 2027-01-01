@@ -232,6 +232,7 @@ func run() error {
 	if cfg.connect != "" && cfg.playsToken != "" {
 		lookups.Fanart = similar.NewFanart(cfg.connect, cfg.playsToken)
 		go lookups.RunPictures(ctx)
+		go lookups.RunNotes(ctx)
 	}
 	go lookups.Run(ctx)
 	api := subsonic.New(st, sc, covers, version, logfmt.Named(log, "lib.rest")).WithSimilar(lookups)

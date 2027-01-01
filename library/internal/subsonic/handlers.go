@@ -489,7 +489,7 @@ func artistID3(a *store.Artist) ArtistID3 {
 	return ArtistID3{
 		ID: a.ID, Name: a.Name, CoverArt: a.CoverArt, AlbumCount: a.AlbumCount,
 		OpenSubsonicArtistID3: &OpenSubsonicArtistID3{
-			MusicBrainzID: a.MBID, SortName: a.OrderName,
+			MusicBrainzID: a.MBID, SortName: a.OrderName, Disambiguation: a.Note,
 		},
 	}
 }

@@ -102,6 +102,7 @@ export function mapArtist(raw: RawArtist): Artist {
     rating: raw.userRating ?? 0,
     sortName: raw.sortName ?? null,
     ...(raw.musicBrainzId && { musicBrainzId: raw.musicBrainzId }),
+    ...(raw.disambiguation && { disambiguation: raw.disambiguation }),
     albums: (raw.album ?? []).map(mapAlbum),
   }
 }

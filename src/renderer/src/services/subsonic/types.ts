@@ -131,6 +131,8 @@ export interface RawArtist {
   starred?: string
   userRating?: number
   musicBrainzId?: string
+  /** Beacon's own library: which artist of several of that name. */
+  disambiguation?: string
   album?: RawAlbum[]
 }
 

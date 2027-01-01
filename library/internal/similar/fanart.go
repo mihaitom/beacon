@@ -13,11 +13,12 @@ import (
 	"github.com/mihaitom/beacon/library/internal/store"
 )
 
-// connect's routes: an artist's picture at Fanart.tv, and the MusicBrainz id
-// of an artist called just that.
+// connect's routes: an artist's picture at Fanart.tv, the MusicBrainz id of an
+// artist called just that, and MusicBrainz' words on which artist one is.
 const (
-	FanartPath   = "/library-artist-picture"
-	ArtistIDPath = "/library-artist-id"
+	FanartPath     = "/library-artist-picture"
+	ArtistIDPath   = "/library-artist-id"
+	ArtistNotePath = "/library-artist-note"
 )
 
 // Fanart asks Fanart.tv through connect, which has the keys and finds the
@@ -64,6 +65,16 @@ func (f *Fanart) ArtistID(ctx context.Context, name string) (string, error) {
 		return "", ErrNotFound
 	}
 	return found.MBID, nil
+}
+
+// ArtistNote is what MusicBrainz adds to a name several artists have, "" for
+// nothing. An error means it was not asked.
+func (f *Fanart) ArtistNote(ctx context.Context, mbid string) (string, error) {
+	var found struct {
+		Note string `json:"note"`
+	}
+	err := f.get(ctx, ArtistNotePath, url.Values{"mbid": {mbid}}, &found)
+	return found.Note, err
 }
 
 func (f *Fanart) get(ctx context.Context, path string, q url.Values, into any) error {

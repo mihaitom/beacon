@@ -131,3 +131,14 @@ describe('ArtistCard row figures from the catalogue', () => {
     expect(mountRow().text()).not.toContain('Indie')
   })
 })
+
+describe('ArtistCard of an artist who shares a name', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('says which one it is in the list, and not on a tile', async () => {
+    const wrapper = mountCard(makeArtist({ name: 'Fergie', disambiguation: 'American singer' }))
+    expect(wrapper.text()).not.toContain('American singer')
+    await wrapper.setProps({ row: true })
+    expect(wrapper.find('.artist-row__name').text()).toContain('American singer')
+  })
+})

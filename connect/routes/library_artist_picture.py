@@ -2,8 +2,9 @@
 
   GET /library-artist-picture    a photo at Fanart.tv or Wikimedia Commons
   GET /library-artist-id         the MusicBrainz id of an artist whose files name none
+  GET /library-artist-note       what tells an artist from others of the same name
 
-Both from the library only (library/internal/similar/fanart.go).
+All from the library only (library/internal/similar/fanart.go).
 
 The library asks for the artists Deezer has no picture of; connect has the
 keys and the MusicBrainz lookup (core/artist_thumbs.py). An artist without a
@@ -13,7 +14,7 @@ name, which is worth asking again far later; 503 says nobody answered, so it is 
 
 from fastapi import APIRouter, Header, HTTPException, Query
 
-from core import artist_thumbs, recommendations
+from core import artist_thumbs, mb_ask, recommendations
 from routes.library_plays import check_library_token
 
 router = APIRouter()
@@ -47,3 +48,22 @@ async def library_artist_id(
         return {"mbid": await recommendations.mbid_of_exactly(name) or ""}
     except recommendations.MusicBrainzUnavailable as e:
         raise HTTPException(status_code=503, detail="MusicBrainz did not answer") from e
+
+
+@router.get("/library-artist-note")
+async def library_artist_note(
+    mbid: str,
+    x_library_token: str | None = Header(default=None),
+) -> dict:
+    """MusicBrainz' disambiguation ("American singer"); "" where it has none."""
+    check_library_token(x_library_token)
+    artist_id = mb_ask.mbid(mbid)
+    if not artist_id:
+        return {"note": ""}
+    try:
+        artist = await recommendations.mb_get(f"artist/{artist_id}", {})
+    except recommendations.MbNotFound:
+        return {"note": ""}
+    if not isinstance(artist, dict):
+        raise HTTPException(status_code=503, detail="MusicBrainz did not answer")
+    return {"note": artist.get("disambiguation") or ""}

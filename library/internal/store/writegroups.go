@@ -57,7 +57,7 @@ func (s *Store) writeGroups(ctx context.Context, c groupChange) error {
 			}
 			// What was looked up by the old name or id is asked again.
 			if old.name != a.name || old.mbid != a.mbid {
-				for _, table := range []string{"artist_info", "artist_fanart"} {
+				for _, table := range []string{"artist_info", "artist_fanart", "artist_note"} {
 					if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE artist_id = ?`, a.id); err != nil {
 						return err
 					}

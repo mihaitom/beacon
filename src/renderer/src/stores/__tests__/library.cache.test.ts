@@ -70,9 +70,9 @@ function makeAlbum(id: string): Album {
  * an hour on a Subsonic server, so this is how a test picks the stale or
  * the fresh branch. No account is logged in under test, so the record key
  * is the bare field name (see fieldKey()). Schema defaults to the current
- * one (2 for the artists/albums that gained a sort name); pass 1 to stand
+ * one (3 for the songs that gained their credits); pass 1 to stand
  * in for a record written by an older Beacon. */
-function seedCache(field: string, value: unknown[], ageMs: number, schema = 2): void {
+function seedCache(field: string, value: unknown[], ageMs: number, schema = 3): void {
   cache.set(field, { items: value, fetchedAt: Date.now() - ageMs, schema })
 }
 

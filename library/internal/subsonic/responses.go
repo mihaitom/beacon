@@ -279,9 +279,11 @@ type ArtistID3 struct {
 }
 
 type OpenSubsonicArtistID3 struct {
-	MusicBrainzID string        `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
-	SortName      string        `xml:"sortName,attr,omitempty" json:"sortName"`
-	Roles         Array[string] `xml:"roles,omitempty" json:"roles"`
+	MusicBrainzID string `xml:"musicBrainzId,attr,omitempty" json:"musicBrainzId"`
+	SortName      string `xml:"sortName,attr,omitempty" json:"sortName"`
+	// Disambiguation is Beacon's own: which artist of several of that name.
+	Disambiguation string        `xml:"disambiguation,attr,omitempty" json:"disambiguation,omitempty"`
+	Roles          Array[string] `xml:"roles,omitempty" json:"roles"`
 }
 
 type Index struct {

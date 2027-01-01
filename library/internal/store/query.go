@@ -60,6 +60,8 @@ type Artist struct {
 	ID, Name, SortName, OrderName, MBID string
 	AlbumCount                          int
 	CoverArt                            string
+	// Note says which artist of that name it is, "" unless there are several.
+	Note string
 }
 
 // Libraries restricts a query to what one user may see. Every query takes
@@ -415,6 +417,9 @@ func (s *Store) Artists(ctx context.Context, libs Libraries) ([]*Artist, error) 
 	if err != nil {
 		return nil, err
 	}
+	if err := s.withNotes(ctx, artists); err != nil {
+		return nil, err
+	}
 	return artists, s.artistCovers(ctx, artists, libs)
 }
 
@@ -480,6 +485,9 @@ func (s *Store) Artist(ctx context.Context, id string, libs Libraries) (*Artist,
 		if n == 0 {
 			return nil, nil, ErrNotFound
 		}
+	}
+	if err := s.withNotes(ctx, artists); err != nil {
+		return nil, nil, err
 	}
 	a := artists[0]
 	if len(albums) > 0 {

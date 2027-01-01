@@ -221,3 +221,23 @@ def test_the_library_finds_an_id_by_name(client, library, monkeypatch):
     assert ask().json() == {"mbid": ""}
     known.side_effect = recommendations.MusicBrainzUnavailable("Alpha")
     assert ask().status_code == 503
+
+
+def test_the_library_finds_what_tells_namesakes_apart(client, library, monkeypatch):
+    def ask(token="secret", mbid=A):
+        headers = {"X-Library-Token": token}
+        return client.get("/library-artist-note", params={"mbid": mbid}, headers=headers)
+
+    get = AsyncMock(return_value={"name": "Fergie", "disambiguation": "American singer"})
+    monkeypatch.setattr(recommendations, "mb_get", get)
+    assert ask("wrong").status_code == 401
+    assert ask(mbid="../release").json() == {"note": ""}
+    get.assert_not_awaited()
+    assert ask().json() == {"note": "American singer"}
+    assert get.await_args.args[0] == f"artist/{A}"
+    get.return_value = {"name": "Alpha"}
+    assert ask().json() == {"note": ""}
+    get.return_value = None  # busy
+    assert ask().status_code == 503
+    get.side_effect = recommendations.MbNotFound()
+    assert ask().json() == {"note": ""}

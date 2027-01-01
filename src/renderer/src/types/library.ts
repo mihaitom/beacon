@@ -132,6 +132,9 @@ export interface Artist {
   sortName?: string | null
   /** Where the server knows it. */
   musicBrainzId?: string
+  /** A few words on which artist this is ("American singer"), only where
+   * several have the name. In MusicBrainz' own words, so mostly English. */
+  disambiguation?: string
   /** The same artist's ids on further media servers - see
    * services/library/mergeArtists.ts. */
   elsewhere?: string[]
