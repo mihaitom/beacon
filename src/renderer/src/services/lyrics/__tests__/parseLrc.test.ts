@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromStructuredLyrics, parseLyrics } from '../parseLrc'
+import { fromStructuredLyrics, parseLyrics, withCleanText } from '../parseLrc'
 
 const NUL = '\u0000'
 
@@ -299,5 +299,58 @@ describe('word times', () => {
     const backwards = '[00:01.00]<00:03.00>a <00:02.00>b'
     const beyond = '[00:01.00]<00:01.00>a <00:09.00>b\n[00:04.00]c'
     for (const raw of [backwards, beyond]) expect(line(raw)).toEqual({ time: 1, text: 'a b' })
+  })
+})
+
+// Written as escapes: in an editor the letters cannot be told apart.
+describe('Cyrillic letters that look like Latin ones', () => {
+  const text = (line: string) => parseLyrics(`[00:01.00]${line}`).lines[0]!.text
+
+  it.each([
+    ['inside a word', 'W\u0435 mak\u0435 it r\u0435al', 'We make it real'],
+    ['after an apostrophe', "it'\u0455 over", "it's over"],
+    ['as a whole word', '\u041c\u0443 \u0435\u0443\u0435\u0455 ar\u0435', 'My eyes are'],
+    [
+      'as a word of its own',
+      '\u0430 heart of \u0406ce and \u0406 know',
+      'a heart of Ice and I know',
+    ],
+  ])('become Latin %s', (_where, sheet, shown) => {
+    expect(text(sheet)).toBe(shown)
+  })
+
+  it.each([
+    ['a Russian line of nothing but twins', '\u0410\u0445, \u0430\u0445'],
+    ['a Russian line', '\u042f \u0438 \u0442\u044b, \u0430 \u043e\u043d\u0430'],
+    [
+      'a word of twins beside a Russian one',
+      'I say \u043e\u043d\u043e and \u0441\u043e\u0440 to you',
+    ],
+    [
+      'a lone letter beside a Russian word',
+      'Hello to you \u0430 \u043f\u0440\u0438\u0432\u0435\u0442',
+    ],
+    ['a word with other Cyrillic letters', 'the \u0436\u043e\u0440a song'],
+  ])('stay in %s', (_what, line) => {
+    expect(text(line)).toBe(line)
+  })
+
+  it('leave the word times where they were', () => {
+    const [line] = parseLyrics('[00:01.00]<00:01.00>W\u0435 <00:01.50>mak\u0435 <00:02.00>it').lines
+    expect(line).toEqual({
+      time: 1,
+      text: 'We make it',
+      words: [
+        { from: 0, time: 1 },
+        { from: 3, time: 1.5 },
+        { from: 8, time: 2 },
+      ],
+    })
+  })
+
+  it('go from lyrics in the cache and in the file as well', () => {
+    expect(withCleanText([{ time: 1, text: 'mak\u0435' }])[0]!.text).toBe('make')
+    const file = { synced: true, line: [{ start: 1000, value: 'mak\u0435' }] }
+    expect(fromStructuredLyrics(file as never).lines[0]!.text).toBe('make')
   })
 })

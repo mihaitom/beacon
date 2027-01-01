@@ -60,14 +60,41 @@ function seconds(minutes: string, whole: string, fraction?: string): number {
  * lyrics panel instead of wrapping. */
 const NON_BREAKING_SPACE = /[\u00a0\u2007\u202f]/g
 
-/** A lyric's text as it is shown: plain spaces, trimmed. */
+// Cyrillic letters that look just like Latin ones, each above its twin.
+const CYRILLIC_TWINS = 'асеорхуіјѕАВЕКМНОРСТХІЈЅ'
+const LATIN_TWINS = 'aceopxyijsABEKMHOPCTXIJS'
+const LETTERS = /\p{L}+/gu
+
+/** Some sheets have Cyrillic letters in the middle of Latin words ("mak\u0435";
+ * 67 of 48,000 cached lines, 2027-01-01). A font without them shows the
+ * word, or in Strange Attractors the whole line, in another one. Changed
+ * only inside such words, and everywhere in a line that is Latin but for
+ * them, so real Cyrillic stays. One letter for one: the places of `words`
+ * stay right. */
+function withoutCyrillicTwins(value: string): string {
+  if (!/\p{Script=Cyrillic}/u.test(value)) return value
+  const cyrillic = value.match(/\p{Script=Cyrillic}/gu)!
+  const allTwins = (letters: string[]) => letters.every((letter) => CYRILLIC_TWINS.includes(letter))
+  const latinLine = /\p{Script=Latin}/u.test(value) && allTwins(cyrillic)
+  return value.replace(LETTERS, (word) => {
+    const foreign = word.match(/\p{Script=Cyrillic}/gu)
+    if (!foreign || !allTwins(foreign)) return word
+    if (!latinLine && !/\p{Script=Latin}/u.test(word)) return word
+    return word.replace(
+      /\p{Script=Cyrillic}/gu,
+      (letter) => LATIN_TWINS[CYRILLIC_TWINS.indexOf(letter)]!,
+    )
+  })
+}
+
+/** A lyric's text as it is shown: plain spaces, trimmed, in one alphabet. */
 function lyricText(value: string): string {
-  return value.replace(NON_BREAKING_SPACE, ' ').trim()
+  return withoutCyrillicTwins(value.replace(NON_BREAKING_SPACE, ' ')).trim()
 }
 
 /** Lines parsed before the above existed, as the lyrics cache still holds
  * them, brought up to how they are parsed now. */
-export function withPlainSpaces(lines: LyricLine[]): LyricLine[] {
+export function withCleanText(lines: LyricLine[]): LyricLine[] {
   return lines.map((line) => ({ ...line, text: lyricText(line.text) }))
 }
 

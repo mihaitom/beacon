@@ -11,7 +11,7 @@ import type { LyricSearchResult } from '@/services/connect/types'
 import {
   fromStructuredLyrics,
   parseLyrics,
-  withPlainSpaces,
+  withCleanText,
   type LyricLine,
 } from '@/services/lyrics/parseLrc'
 import { useLibraryStore } from '@/stores/library'
@@ -582,7 +582,7 @@ export const useLyricsStore = defineStore('lyrics', {
           this.source = null
           this.remoteId = null
         } else {
-          this.show({ ...cached, lines: withPlainSpaces(cached.lines) })
+          this.show({ ...cached, lines: withCleanText(cached.lines) })
         }
         // Shown first, checked after: whatever is cached is displayed
         // immediately, and nothing waits on the account's sheet or on the
