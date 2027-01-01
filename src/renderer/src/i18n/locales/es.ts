@@ -1458,6 +1458,7 @@ export default {
       'No se muestra porque tu sistema tiene activada la opción "Reducir movimiento".',
   },
   lyrics: {
+    showTools: 'Ajustar la letra',
     resumeAutoscroll: 'Volver a seguir la canción',
     title: 'Letra',
     notFound: 'No se encontró letra para esta canción.',

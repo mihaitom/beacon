@@ -1457,6 +1457,7 @@ export default {
     reducedMotionToastMessage: 'Non affiché car votre système a activé « Réduire les animations ».',
   },
   lyrics: {
+    showTools: 'Ajuster les paroles',
     resumeAutoscroll: 'Suivre à nouveau la chanson',
     title: 'Paroles',
     notFound: 'Aucune parole trouvée pour ce titre.',

@@ -1436,6 +1436,7 @@ export default {
     reducedMotionToastMessage: 'Not shown because your system has "Reduce Motion" turned on.',
   },
   lyrics: {
+    showTools: 'Adjust lyrics',
     resumeAutoscroll: 'Follow the song again',
     title: 'Lyrics',
     notFound: 'No lyrics found for this song.',

@@ -36,7 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The room lights can be controlled by whoever may cast, and by nobody else (Docker)
 - After ten wrong passwords in five minutes, Beacon takes no new sign-in from that address or for that account for a few minutes (Docker). Devices already signed in are not affected
 - API keys, the AudioMuse-AI settings and the log level are for administrators only (Docker). A new address for AudioMuse-AI or an external source needs its token entered again
-- Picking other lyrics is easier: the matches are sorted by how they are timed and how well they fit, with the sources beside each other. Under a mouse, the lyrics tools appear when you point at the lyrics
+- Picking other lyrics is easier: the matches are sorted by how they are timed and how well they fit, with the sources beside each other. The lyrics tools are out of the way while you read: under a mouse they appear when you point at the lyrics, on a phone or tablet with a small button
 - The Remote Control can do nearly everything the phone view can, such as editing playlists, managing the queue and starting Discovery Radio
 - Party mode: guests' wishes stay when the host starts another album or playlist, and play right after its first song
 - The queue saved on the server can also be loaded while casting. It waits paused on the speakers until you press play

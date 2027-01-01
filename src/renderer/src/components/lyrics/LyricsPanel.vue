@@ -3,7 +3,7 @@
     class="lyrics-panel"
     :class="[
       `lyrics-panel--${variant}`,
-      { 'lyrics-panel--mobile': mobile, 'lyrics-panel--tools-shown': toolsShown },
+      { 'lyrics-panel--touch': touch, 'lyrics-panel--tools-shown': toolsShown },
     ]"
   >
     <!-- One line of text for both of the states that have no lyrics to
@@ -33,6 +33,8 @@
       :song-key="source.lyrics.songKey"
       :interactive="source.capabilities.lyricsTools"
       @line-click="onLineClick"
+      @touchmove="putToolsAway"
+      @wheel="putToolsAway"
     />
 
     <!-- A party guest has no tools, but keeps the one control that is theirs:
@@ -48,6 +50,33 @@
       :title="$t('lyrics.resumeAutoscroll')"
       @click="resumeAutoscroll"
     />
+
+    <!-- Without a pointer to hover with, the tools wait behind a button, and
+     - only following the song again is at hand while reading. -->
+    <div
+      v-if="touch && source.capabilities.lyricsTools && !source.lyrics.loading && !toolsShown"
+      class="lyrics-panel__float"
+    >
+      <v-btn
+        v-if="autoscrollPaused"
+        icon="mdi-format-vertical-align-center"
+        size="44"
+        variant="text"
+        color="primary"
+        class="lyrics-panel__float-btn lyrics-panel__float-resume"
+        :title="$t('lyrics.resumeAutoscroll')"
+        @click="resumeAutoscroll"
+      />
+      <v-btn
+        icon="mdi-text-box-edit-outline"
+        size="44"
+        variant="text"
+        class="lyrics-panel__float-btn lyrics-panel__tools-btn"
+        :title="$t('lyrics.showTools')"
+        aria-expanded="false"
+        @click="toolsOpen = true"
+      />
+    </div>
 
     <!-- The host's tools. Not rendered at all for a guest, so none of this
      - markup or behaviour reaches the guest page. -->
@@ -182,6 +211,16 @@
         >
           {{ $t('lyrics.pickMatch') }}
         </v-btn>
+        <!-- Not where the tools are all there is, see toolsShown. -->
+        <v-btn
+          v-if="touch && source.lyrics.lines.length > 0"
+          icon="mdi-close"
+          size="small"
+          variant="text"
+          class="lyrics-panel__close-btn"
+          :title="$t('common.close')"
+          @click="closeTools"
+        />
       </div>
     </div>
 
@@ -233,18 +272,27 @@ export default {
       // Armed by the target button — while true, the *next* line click
       // calibrates the offset instead of seeking (see onLineClick below).
       calibrating: false,
+      // Without hover only, see `touch`.
+      toolsOpen: false,
+      canHover: window.matchMedia?.('(hover: hover)').matches ?? true,
       mobilePickerOpen: false,
       desktopPickerOpen: false,
     }
   },
   computed: {
+    /** Nothing to hover with: the tools are opened by a button. The phone
+     * layout always has it, in a narrow window too. */
+    touch(): boolean {
+      return this.mobile || !this.canHover
+    },
     /** When the tools stay without the pointer over the panel: something of
      * theirs is under way, or there is nothing to read and picking other
-     * lyrics is all there is to do. */
+     * lyrics is all there is to do. Scrolled lyrics only bring them where
+     * the way back has no button of its own. */
     toolsShown(): boolean {
       return (
         this.calibrating ||
-        this.autoscrollPaused ||
+        (this.touch ? this.toolsOpen : this.autoscrollPaused) ||
         this.desktopPickerOpen ||
         this.source.lyrics.lines.length === 0
       )
@@ -268,7 +316,7 @@ export default {
     // A new song: calibration and the held match candidates belong to
     // the old one. LyricsLines resets its own scroll.
     'source.lyrics.songKey'() {
-      this.calibrating = false
+      this.closeTools()
       this.source.clearLyricsCandidates()
     },
     // Freeze autoscroll for the duration of calibration — the list
@@ -281,6 +329,15 @@ export default {
     },
   },
   methods: {
+    closeTools() {
+      this.toolsOpen = false
+      this.calibrating = false
+    },
+    /** Scrolling is reading again, unless it is for the line to calibrate
+     * with. */
+    putToolsAway() {
+      if (!this.calibrating) this.toolsOpen = false
+    },
     /** Hands the list back to playback (LyricsLines jumps to the line
      * that is playing). */
     resumeAutoscroll() {
@@ -354,13 +411,58 @@ export default {
   overflow: hidden;
 }
 
-/* In the flow under a finger, where nothing hovers; see the media query
- * below for a mouse. A container, as the panel is far narrower where it is
- * the back of the flip card. */
+/* Over the lyrics, and out of sight until asked for: the text is what the
+ * panel is for. A container, as the panel is far narrower where it is the
+ * back of the flip card. */
 .lyrics-panel__toolbar {
-  flex-shrink: 0;
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
   padding: 8px 12px 12px;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
   container-type: inline-size;
+}
+
+/* Hidden altogether, so that nothing behind the button can be focused. Under
+ * a mouse the focus is what brings the tools for the keyboard. */
+.lyrics-panel--touch .lyrics-panel__toolbar {
+  visibility: hidden;
+  transform: translateY(100%);
+  transition:
+    opacity 0.2s ease,
+    transform 0.25s ease,
+    visibility 0.25s;
+}
+
+.lyrics-panel:not(.lyrics-panel--touch):is(:hover, :focus-within) .lyrics-panel__toolbar,
+.lyrics-panel.lyrics-panel--tools-shown .lyrics-panel__toolbar {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.lyrics-panel__float {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+}
+
+.lyrics-panel__float-btn {
+  background: rgba(var(--v-theme-background), 0.55);
+  backdrop-filter: blur(10px);
+}
+
+.lyrics-panel__tools-btn {
+  color: rgba(var(--v-theme-on-surface), 0.75);
 }
 
 .lyrics-panel__bar {
@@ -380,29 +482,6 @@ export default {
 
 .lyrics-panel__bar--calibrating {
   border-color: rgba(var(--v-theme-primary), 0.6);
-}
-
-/* Over the lyrics, and only with the pointer on them: the text is what the
- * panel is for. */
-@media (hover: hover) {
-  .lyrics-panel:not(.lyrics-panel--mobile) .lyrics-panel__toolbar {
-    position: absolute;
-    inset: auto 0 0;
-    z-index: 1;
-    opacity: 0;
-    transform: translateY(8px);
-    pointer-events: none;
-    transition:
-      opacity 0.15s ease,
-      transform 0.15s ease;
-  }
-
-  .lyrics-panel:not(.lyrics-panel--mobile):is(:hover, :focus-within, .lyrics-panel--tools-shown)
-    .lyrics-panel__toolbar {
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -526,6 +605,10 @@ export default {
 
   .lyrics-panel__pick-btn {
     grid-column: 2;
+  }
+
+  .lyrics-panel--touch .lyrics-panel__bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 }
 

@@ -15,11 +15,11 @@ Other apps on [Beacon's own library](../guides/own-library.md) get the same lyri
 
 ## The lyrics are wrong, or from another version of the song
 
-Point at the lyrics, click **Matches** below them and pick another one. On a phone the button is always there. Matches under **Word by word** light up as they are sung, those under **Line by line** follow the song a line at a time. Your choice stays, also over lyrics in the file, and counts on all your devices. A desktop app has to be [connected to your server](../guides/desktop-and-server.md) for that.
+Point at the lyrics, click **Matches** below them and pick another one. On a phone or tablet, tap the round button at the bottom right of the lyrics first. Matches under **Word by word** light up as they are sung, those under **Line by line** follow the song a line at a time. Your choice stays, also over lyrics in the file, and counts on all your devices. A desktop app has to be [connected to your server](../guides/desktop-and-server.md) for that.
 
 ## The lyrics run too early or too late
 
-They were probably timed for another version of the song. Below the lyrics you have two ways to shift them:
+They were probably timed for another version of the song. Below the lyrics (on a phone or tablet behind the round button at the bottom right) you have two ways to shift them:
 
 - **Calibrate to a line:** click the target, then the line that is being sung right now.
 - **By hand:** the two arrows shift them by a tenth of a second.

@@ -1454,6 +1454,7 @@ export default {
       'Non visualizzato perché nel tuo sistema è attivata l\'opzione "Riduci movimento".',
   },
   lyrics: {
+    showTools: 'Regola il testo',
     resumeAutoscroll: 'Segui di nuovo il brano',
     title: 'Testo',
     notFound: 'Nessun testo trovato per questo brano.',

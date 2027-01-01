@@ -1473,6 +1473,7 @@ export default {
       'Wird nicht angezeigt, weil in deinem System „Bewegung reduzieren“ aktiviert ist.',
   },
   lyrics: {
+    showTools: 'Songtext anpassen',
     resumeAutoscroll: 'Wieder dem Titel folgen',
     title: 'Songtext',
     notFound: 'Kein Songtext für diesen Song gefunden.',
