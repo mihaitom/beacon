@@ -558,8 +558,11 @@ export default {
       event.preventDefault()
       this.$emit('dragover', { index: this.index, event })
     },
-    onDragLeave() {
+    onDragLeave(event: DragEvent) {
       if (!this.reorderable) return
+      // Also fired on the way from one cell to the next.
+      const row = event.currentTarget as HTMLElement
+      if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return
       this.$emit('dragleave', this.index)
     },
     onDrop(event: DragEvent) {
@@ -602,6 +605,11 @@ export default {
    * the title/artist text underneath it, like any other double-click on
    * plain text would. */
   user-select: none;
+  /* Rows off screen are not drawn. With 400 of them, moving the drop marker
+   * took 40ms a frame, and the marker ran seconds behind the pointer. The
+   * size is the content's, without the padding. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 40px;
 }
 
 .song-row:hover {

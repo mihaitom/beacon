@@ -16,7 +16,12 @@
         <v-skeleton-loader v-if="!lazySrc" type="image" class="cover-art-skeleton" />
       </template>
     </v-img>
-    <v-skeleton-loader v-else-if="pending" type="image" class="cover-art-skeleton" />
+    <v-skeleton-loader
+      v-else-if="pending"
+      type="image"
+      :boilerplate="still"
+      class="cover-art-skeleton"
+    />
     <v-icon v-else :size="iconSizeCss(0.6)" :icon="fallbackIcon" />
   </v-avatar>
   <div v-else class="cover-art" :style="{ width: sizeCss, height: sizeCss }">
@@ -44,7 +49,12 @@
         <v-skeleton-loader v-if="!lazySrc" type="image" class="cover-art-skeleton" />
       </template>
     </v-img>
-    <v-skeleton-loader v-else-if="pending" type="image" class="cover-art-skeleton" />
+    <v-skeleton-loader
+      v-else-if="pending"
+      type="image"
+      :boilerplate="still"
+      class="cover-art-skeleton"
+    />
     <div v-else class="cover-art-fallback">
       <v-icon :size="iconSizeCss(0.5)" :icon="fallbackIcon" />
     </div>
@@ -75,6 +85,13 @@ export default {
     },
     /** Still fetching: a skeleton rather than the fallback icon. */
     pending: {
+      type: Boolean,
+      default: false,
+    },
+    /** A skeleton that does not move, for a cover nobody can see: the
+     * browser animates the ones off screen too, and the few hundred of a
+     * long playlist took most of every frame. */
+    still: {
       type: Boolean,
       default: false,
     },

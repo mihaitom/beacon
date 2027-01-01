@@ -91,7 +91,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Covers are found in the folder above disc folders (`Album/CD1`), and a back cover no longer shows instead of the front one
   - Smaller fixes for measuring, duplicates and lyrics files
 - Statistics: importing from ListenBrainz no longer removes plays that came from Last.fm, and opening Beacon while music plays on a speaker no longer counts a song nobody heard
-- Playlists with more than about 200 songs can be sorted and changed in the Docker version, and the page no longer jumps to the top when you move or remove a song
+- Playlists with more than about 200 songs can be sorted and changed in the Docker version, and the page no longer jumps to the top when you move or remove a song. Dragging a song in a long playlist no longer lags behind the pointer
 - Jellyfin and Plex: albums on Jellyfin show their number of songs everywhere, songs on compilations show their own artist on Plex, and new albums are there right after a scan
 - Home Assistant no longer freezes on an old song when the queue is very long, asks for a new key when its own was removed, and its dashboard can switch Shuffle off again (update the integration too)
 - Lyrics services and Fanart.tv you switched off are no longer asked for party guests, other apps or crossfades either

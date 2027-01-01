@@ -20,6 +20,7 @@
     :src="displaySrc"
     :lazy-src="lazySrc"
     :pending="current !== null"
+    :still="!inView"
     :size="size"
     :rounded="rounded"
     :contain="contain"

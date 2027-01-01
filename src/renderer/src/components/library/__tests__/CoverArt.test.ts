@@ -241,6 +241,15 @@ describe('CoverArt', () => {
     expect(requests).toHaveLength(0)
   })
 
+  it('only moves the skeleton of a cover in view', async () => {
+    const wrapper = mountCover()
+    const still = () => wrapper.getComponent({ name: 'VSkeletonLoader' }).props('boilerplate')
+    expect(still()).toBe(true)
+    lastObserver().emit(true)
+    await wrapper.vm.$nextTick()
+    expect(still()).toBe(false)
+  })
+
   it('fetches and shows a cover the scroll comes to rest on', async () => {
     const wrapper = await scrollIntoRest(mountCover())
     expect(requests[0]!.id).toBe('cover-1')

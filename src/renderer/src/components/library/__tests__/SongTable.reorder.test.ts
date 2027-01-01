@@ -179,4 +179,15 @@ describe('SongTable drag to reorder', () => {
     })
     expect(rows()).toBe(first)
   })
+
+  it('keeps the drop marker while the pointer crosses the cells of a row', async () => {
+    const wrapper = mountTable()
+    const rows = wrapper.findAll('.song-row')
+    await rows[3]!.trigger('dragstart')
+    await rows[1]!.trigger('dragover', TOP_HALF)
+    await rows[1]!.trigger('dragleave', { relatedTarget: rows[1]!.element.firstElementChild })
+    expect(rows[1]!.classes()).toContain('song-row--drag-over-before')
+    await rows[1]!.trigger('dragleave', { relatedTarget: rows[2]!.element })
+    expect(rows[1]!.classes()).not.toContain('song-row--drag-over-before')
+  })
 })
