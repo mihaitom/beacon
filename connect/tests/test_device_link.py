@@ -2146,10 +2146,10 @@ def test_history_is_only_ever_the_keys_own_account(public):
 
 
 def test_a_replaced_import_expires_older_cursors(public):
-    imported(NOW - 5 * DAY)
+    imported(NOW - 5 * DAY, source="listenbrainz")
     key = history_key()
     cursor = history(public, key).json()["next_cursor"]
-    imported(NOW - 4 * DAY)
+    imported(NOW - 4 * DAY, source="listenbrainz")
     response = history(public, key, cursor=cursor)
     assert response.status_code == 410
     assert response.json()["detail"] == "cursor_expired"
