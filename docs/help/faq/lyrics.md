@@ -13,7 +13,7 @@ Which services Beacon asks is up to you, under Settings > Services > **Lyrics pr
 
 ## The lyrics are wrong, or from another version of the song
 
-Click **Matches** below the lyrics and pick another one. Synced ones are marked, and those with a microphone light up word by word as they are sung. Your choice stays, also over lyrics in the file, and counts on all your devices. A desktop app has to be [connected to your server](../guides/desktop-and-server.md) for that.
+Point at the lyrics, click **Matches** below them and pick another one. On a phone the button is always there. Matches under **Word by word** light up as they are sung, those under **Line by line** follow the song a line at a time. Your choice stays, also over lyrics in the file, and counts on all your devices. A desktop app has to be [connected to your server](../guides/desktop-and-server.md) for that.
 
 ## The lyrics run too early or too late
 
