@@ -42,7 +42,16 @@
     @update:model-value="$emit('update:modelValue', $event)"
     @pointerenter="drawersStore.cancelQueueDrawerAutoClose()"
   >
-    <div ref="body" class="beacon-drawer__body" @dragover="trackDragPointer">
+    <!-- No pointer events arrive during a drag, so the first ones after it
+     - tell that it is over: a long list takes the dragged row away once it
+     - is scrolled out of sight, and its dragend with it. -->
+    <div
+      ref="body"
+      class="beacon-drawer__body"
+      @dragover="trackDragPointer"
+      @pointermove="endLostDrag"
+      @pointerdown="endLostDrag"
+    >
       <v-toolbar
         density="compact"
         color="chrome"
@@ -134,9 +143,7 @@
          - for anything reasonably sized — this is what actually animates a
          - drag-reorder sliding into place. Only falls back to
          - v-virtual-scroll (see below) past QUEUE_VIRTUALIZE_THRESHOLD,
-         - where mounting every row at once risks freezing/crashing the
-         - renderer (the scenario that made v-virtual-scroll necessary here
-         - in the first place — see its comment) and a real per-row
+         - where every row at once costs too much, and a real per-row
          - transition wouldn't have anything correct to animate from anyway,
          - since off-screen rows aren't in the DOM to begin with. -->
         <!-- New rows animate in and removed ones animate out via Vue's own
@@ -230,7 +237,7 @@
           v-else
           ref="virtualScroll"
           :items="playbackStore.queue"
-          item-height="56"
+          :item-height="QUEUE_ROW_HEIGHT"
           class="queue-virtual-scroll"
         >
           <template #default="{ item: song, index }">
@@ -238,6 +245,7 @@
               :key="queueRowKey(song)"
               :song="song"
               :index="index"
+              :data-queue-index="index"
               :landed="queueRowKey(song) === landedKey"
               @dragstart="onDragStart"
               @dragover="onDragOver"
@@ -404,13 +412,13 @@ function queueRowKey(song: Song): string {
   return key
 }
 
-// Past this many songs, switch from an animated plain v-for to
-// v-virtual-scroll instead — comfortably above any realistic queue built
-// from actual queueing actions (Song Radio caps at 100, "Play next"/"Add
-// to queue" add one song at a time), but well under what actually risks
-// freezing the renderer (that took ~20,000 — see git history / the
-// v-virtual-scroll comment below for the incident this guards against).
-const QUEUE_VIRTUALIZE_THRESHOLD = 500
+// Past this many songs, only the rows on screen are drawn, without the move
+// animations. Drawn in full, and kept while the drawer is closed, 400 rows
+// took 380ms to open and 27ms for each song removed on a desktop. A Song
+// Radio or a random pick is 100 songs and keeps the animations.
+const QUEUE_VIRTUALIZE_THRESHOLD = 100
+// .queue-row's height.
+const QUEUE_ROW_HEIGHT = 56
 
 // v-navigation-drawer's own open transition (Vuetify's
 // VNavigationDrawer.css, transition-duration: 0.2s) — folded into
@@ -554,6 +562,7 @@ export default {
   },
   computed: {
     DRAWER_WIDTH: () => DRAWER_WIDTH,
+    QUEUE_ROW_HEIGHT: () => QUEUE_ROW_HEIGHT,
     SERVER_QUEUE_LOAD_TITLES: () => SERVER_QUEUE_LOAD_TITLES,
     serverQueueLoad(): ServerQueueLoadState {
       return serverQueueLoadState()
@@ -617,6 +626,18 @@ export default {
     },
   },
   watch: {
+    // The other list scrolls a box of its own, which starts at the top: a song
+    // added or removed must not move the reader. First of the watchers, so
+    // that a new queue still ends up at its current song.
+    virtualizeQueue() {
+      const top = this.scrollContainer()?.scrollTop ?? 0
+      this.$nextTick(() => {
+        const list = this.virtualList()
+        // By its own means: it lays its rows out only after this.
+        if (list) list.scrollToIndex(top / QUEUE_ROW_HEIGHT)
+        else this.scrollContainer()?.scrollTo({ top, behavior: 'instant' })
+      })
+    },
     // Bumped only by playbackStore.peekQueueDrawer() — see its own
     // comment. A `temporary` drawer keeps its content mounted while
     // closed/already open, so a plain manual toggle wouldn't otherwise
@@ -712,13 +733,15 @@ export default {
       return delay === undefined ? undefined : { '--queue-reveal-delay': `${delay}ms` }
     },
     // See the modelValue watcher's own comment for when this runs.
+    virtualList() {
+      return this.$refs.virtualScroll as
+        { scrollToIndex: (index: number, position?: 'start' | 'center') => void } | undefined
+    },
     scrollToCurrent() {
       const index = this.playbackStore.currentIndex
       if (index < 0) return
       if (this.virtualizeQueue) {
-        const virtualScroll = this.$refs.virtualScroll as
-          { scrollToIndex: (i: number) => void } | undefined
-        virtualScroll?.scrollToIndex(index)
+        this.virtualList()?.scrollToIndex(index, 'center')
         return
       }
       document.querySelector(`[data-queue-index="${index}"]`)?.scrollIntoView({ block: 'center' })
@@ -1024,6 +1047,9 @@ export default {
       setTimeout(() => {
         if (this.landedKey === key) this.landedKey = null
       }, 500)
+    },
+    endLostDrag() {
+      if (this.drag.from !== null) this.onDragEnd()
     },
     onDragEnd() {
       this.edgeScroller?.stop()

@@ -646,7 +646,7 @@ describe('QueueDrawer', () => {
 
   it('switches to virtual scrolling past the queue-length threshold', () => {
     const playback = usePlaybackStore()
-    const bigQueue = Array.from({ length: 501 }, (_, i) => makeSong(`s${i}`))
+    const bigQueue = Array.from({ length: 101 }, (_, i) => makeSong(`s${i}`))
     playback.setQueue(bigQueue, 0)
     const wrapper = mountDrawer()
 

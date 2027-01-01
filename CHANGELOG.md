@@ -96,7 +96,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Jellyfin and Plex: albums on Jellyfin show their number of songs everywhere, songs on compilations show their own artist on Plex, and new albums are there right after a scan
 - Home Assistant no longer freezes on an old song when the queue is very long, asks for a new key when its own was removed, and its dashboard can switch Shuffle off again (update the integration too)
 - Lyrics services and Fanart.tv you switched off are no longer asked for party guests, other apps or crossfades either
-- Beacon runs more smoothly while music plays from a long queue, above all on tablets and phones
+- Beacon runs more smoothly with a long queue, above all on tablets and phones. With more than 100 songs the queue no longer animates changes, and clearing it is immediate
 - The page of an artist with very many albums opens quickly and shows the most played songs
 - Room lights no longer jump between two songs when two computers play
 - Milkdrop keeps starting with the visual you chose, and no longer races for a few seconds after you come back to Beacon from another window

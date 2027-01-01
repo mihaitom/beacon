@@ -145,6 +145,51 @@ describe('QueueDrawer scroll-to-current layout', () => {
   })
 })
 
+describe('QueueDrawer with a long queue', () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 300))
+  const rowOf = (title: string): DOMRect =>
+    [...document.querySelectorAll('.queue-row')]
+      .find((row) => row.textContent?.includes(title))!
+      .getBoundingClientRect()
+
+  async function openQueue(length: number, current: number) {
+    await page.viewport(1200, 800)
+    setActivePinia(createPinia())
+    const playback = usePlaybackStore()
+    playback.setQueue(
+      Array.from({ length }, (_, i) => makeSong(String(i), { title: `Song ${i}.` })),
+      current,
+    )
+    mountAlreadyOpen()
+    await settled()
+    return playback
+  }
+
+  it('draws only the rows around the current song, with that one centered', async () => {
+    await openQueue(400, 200)
+
+    expect(document.querySelectorAll('.queue-row').length).toBeLessThan(60)
+    const box = document.querySelector('.queue-virtual-scroll')!.getBoundingClientRect()
+    const row = rowOf('Song 200.')
+    expect(Math.abs(row.top + row.height / 2 - (box.top + box.height / 2))).toBeLessThan(row.height)
+  })
+
+  it('stays where it is when a song added or removed changes how it is drawn', async () => {
+    const playback = await openQueue(100, 50)
+    const before = rowOf('Song 50.').top
+
+    playback.addToQueue([makeSong('new')])
+    await settled()
+    expect(document.querySelector('.queue-virtual-scroll')).not.toBeNull()
+    expect(rowOf('Song 50.').top).toBeCloseTo(before, 0)
+
+    playback.removeFromQueue(100)
+    await settled()
+    expect(document.querySelector('.queue-scroll')).not.toBeNull()
+    expect(rowOf('Song 50.').top).toBeCloseTo(before, 0)
+  })
+})
+
 /** Mounts QueueDrawer with its `model-value` driven straight from
  * `playbackStore.queueDrawerOpen`, the same single source of truth
  * DefaultLayout.vue's own `:model-value="playbackStore.queueDrawerOpen"`
@@ -548,10 +593,10 @@ describe('QueueDrawer edge scroll while dragging', () => {
     }
   }
 
-  async function startDrag() {
+  async function startDrag(length: number) {
     await page.viewport(1200, 800)
     setActivePinia(createPinia())
-    const songs = Array.from({ length: 200 }, (_, i) => makeSong(String(i)))
+    const songs = Array.from({ length }, (_, i) => makeSong(String(i)))
     usePlaybackStore().setQueue(songs, 0)
     mountAlreadyOpen()
     await new Promise((resolve) => setTimeout(resolve, 300))
@@ -559,7 +604,7 @@ describe('QueueDrawer edge scroll while dragging', () => {
     row.dispatchEvent(
       new DragEvent('dragstart', { bubbles: true, dataTransfer: new DataTransfer() }),
     )
-    const container = document.querySelector('.queue-scroll') as HTMLElement
+    const container = document.querySelector<HTMLElement>('.queue-scroll, .queue-virtual-scroll')!
     container.scrollTop = 2000
     return container
   }
@@ -569,8 +614,8 @@ describe('QueueDrawer edge scroll while dragging', () => {
   // slower than its rate: on the CI runner 400 ms moved 0-170 px of the
   // ~490 due. A fixed time here measured the runner, not the drawer; what
   // only a real browser answers is that a drag at either edge moves it.
-  it('scrolls near the bottom and the top edge', async () => {
-    const container = await startDrag()
+  it.each([100, 200])('scrolls near the bottom and the top edge of %i songs', async (length) => {
+    const container = await startDrag(length)
     const rect = container.getBoundingClientRect()
 
     await holdDragAt(rect.bottom - 4, 4000, () => container.scrollTop > 2000 + 300)
@@ -581,8 +626,21 @@ describe('QueueDrawer edge scroll while dragging', () => {
     expect(container.scrollTop).toBeLessThan(before - 300)
   })
 
+  it('ends a drag whose row was scrolled away', async () => {
+    const container = await startDrag(200)
+    await expect.poll(() => document.querySelector('[data-queue-index="1"]')).toBeNull()
+
+    document
+      .querySelector('.beacon-drawer__body')!
+      .dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+    container.scrollTop = 0
+
+    await expect.poll(() => document.querySelector('[data-queue-index="1"]')).not.toBeNull()
+    expect(document.querySelector('.queue-row--dragging')).toBeNull()
+  })
+
   it('stays put in the middle of the list, and once the drag ends', async () => {
-    const container = await startDrag()
+    const container = await startDrag(100)
     const rect = container.getBoundingClientRect()
 
     await holdDragAt(rect.top + rect.height / 2, 300)
