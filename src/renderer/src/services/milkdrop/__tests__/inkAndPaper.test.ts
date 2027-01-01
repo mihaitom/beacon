@@ -51,11 +51,31 @@ describe('Ink & Paper', () => {
     const { run, hit, see } = page()
     for (let i = 0; i < 4; i++) hit()
     const { sheet } = see()
-    run(3.5)
+    run(6.5)
     expect(see().left).toBeGreaterThan(0)
     expect(see().left).toBeLessThan(0.8)
     hit()
     expect(see()).toMatchObject({ strokes: 1, sheet: sheet + 1, left: 1 })
+  })
+
+  it('leaves the strokes alone through a fill', () => {
+    const { run, hit, see } = page()
+    for (let i = 0; i < 4; i++) hit()
+    run(4)
+    expect(see().left).toBe(1)
+    hit()
+    expect(see()).toMatchObject({ strokes: 5, left: 1 })
+  })
+
+  it('goes on drying through a stray beat in a rest', () => {
+    const { run, hit, see } = page()
+    for (let i = 0; i < 4; i++) hit()
+    run(1, { rest: true })
+    const { left } = see()
+    hit({ rest: true })
+    run(2.5, { rest: true })
+    expect(left).toBeLessThan(0.8)
+    expect(see()).toMatchObject({ strokes: 4, left: 0 })
   })
 
   it('empties the page in a breakdown and piles up paint before the drums return', () => {

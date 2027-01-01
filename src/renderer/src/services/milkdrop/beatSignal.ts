@@ -14,6 +14,9 @@ export interface BeatNow {
   entry?: number
   /** During that hush: the seconds since it began, and until it is over. */
   hush?: { since: number; left: number }
+  /** In a pause of the beat known to be a long one, whatever single beats
+   * are heard in it. Only from a song's analysis. */
+  rest?: boolean
 }
 
 /** Handed to the preset's frame equations as `globalThis.beaconBeat`,

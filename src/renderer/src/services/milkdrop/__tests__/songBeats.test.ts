@@ -7,7 +7,7 @@ import coverGlow from '@/assets/milkdrop/presets/beacon-cover-glow.json'
 import type { SongAnalysis, SongAnalysisReply } from '@/services/connect/lights'
 import { showBeat } from '../beatSignal'
 import { showLyric } from '../lyricPicture'
-import { SongBeats } from '../songBeats'
+import { restsIn, SongBeats } from '../songBeats'
 
 const getSongAnalysis = vi.hoisted(() => vi.fn<(songId: string) => Promise<SongAnalysisReply>>())
 vi.mock('@/services/connect/lights', () => ({ getSongAnalysis }))
@@ -81,6 +81,29 @@ describe('SongBeats', () => {
     // From a connect that does not say when it began.
     expect(await hushAt(song, 17)).toBeUndefined()
     expect(await hushAt(song, 26)).toEqual({ since: 8, left: 4 })
+  })
+
+  it('says when the beat rests for long, not for a fill', async () => {
+    getSongAnalysis.mockResolvedValue(analysis([1, 3.5, 4, 8, 12, 12.5], [1, 1, 1, 0.2, 1, 1]))
+    const beats = new SongBeats()
+    beats.follow('a')
+    await settle()
+    const rests = [3, 4.1, 6, 11.9, 12.1].map((t) => beats.at(0, t, false)!.rest)
+    expect(rests).toEqual([undefined, undefined, true, true, undefined])
+  })
+
+  it('takes single beats within a rest for strays, but not a passage', () => {
+    const heard = (times: number[]) =>
+      restsIn(
+        times,
+        times.map(() => 1),
+        0.5,
+      )
+    expect(heard([1, 9, 11, 20])).toEqual([[2.5, 20]])
+    expect(heard([1, 9, 10, 11, 12, 13, 14, 20])).toEqual([
+      [2.5, 9],
+      [15.5, 20],
+    ])
   })
 
   it('lists each beat between two positions once, past the last one analysed too', async () => {
@@ -379,7 +402,7 @@ describe('Ink & Paper in a breakdown', () => {
   it('dries up without an analysis too, and paints on with the next beat', () => {
     const step = painted()
     const { q8: sheet } = step()
-    expect(wait(step, 360).q14).toBe(0)
+    expect(wait(step, 540).q14).toBe(0)
     showBeat({ index: 4, strength: 1 })
     expect(step()).toMatchObject({ q6: 1, q8: sheet! + 1, q14: 1 })
   })
