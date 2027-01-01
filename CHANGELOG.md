@@ -82,26 +82,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Picking a match that turns out to be empty no longer removes the lyrics you had, and an open list of matches searches again when the song changes
   - The Remote Control follows when you pick another match or correct the timing during a song, and no longer puts the last song's lyrics on the computer's screen
   - Party guests no longer stay without lyrics for a whole song
+  - Lyrics are found for songs that name several artists or a remaster in their tags, a song with a similar title no longer gets in the way, and instrumentals no longer show the words of the sung version
   - The Remote Control no longer stays on "Loading..." for a whole song when finding the lyrics took long
   - After scrolling by hand, the lyrics follow the music again from the next song on, and they go back to the top when a song starts over
   - Lines with a space before the colon, as French writes them, and duets that name the singer no longer lose lyrics
   - Lyrics you pick while Beacon is still searching stay, and an older timing correction no longer replaces a newer one
+  - One slow lyrics service no longer holds up the list of matches
+  - Lyrics files with unusual times are read correctly, and technical lines such as "[ar:...]" are no longer shown
+  - Own library: lyrics files from older Windows programs show umlauts correctly, and lyrics some programs store under another tag are found in new and changed files
+  - Lyrics in the file are no longer overlooked for a week after the media server failed to answer once
 - Radio
   - Switching stations quickly no longer leaves the previous one running, which mixed up the titles and cut off the new one after a while
   - Reconnect works again after a station was away for a moment, and after a dropout the music is back quickly even if you have been listening for hours
   - Umlauts and accents in song titles are right for older stations too, and titles no longer stop after a connection error
   - More stations saved as a playlist link play, and one faulty entry no longer hides the logos of all stations
+  - A paused station no longer starts by itself on a Sonos
+  - Station logos are looked for again after a few minutes when Beacon was started without a connection
 - Statistics
   - Importing from ListenBrainz no longer removes plays that came from Last.fm, which cannot be imported again
   - Opening Beacon while music plays on a speaker no longer counts a song that nobody heard
 - Playlists with more than about 200 songs can be sorted and changed in the Docker version
 - Home Assistant no longer freezes on an old song when the queue is very long (update the integration too)
+- An app or Home Assistant whose key was removed no longer shuts out the others on the same address. Home Assistant asks for a new key (update the integration too)
+- Jellyfin and Plex
+  - Albums on Jellyfin show their number of songs on artist pages, in favourites and in search too
+  - Songs on compilations show their own artist on Plex instead of "Various Artists"
+  - A scan on Jellyfin is no longer reported as finished before it has begun, and with several libraries new albums are there right after it
+- Covers no longer stay missing for a while after the media server had a short problem
+- Room lights no longer jump between two songs when two computers play, and the sliders in the Remote Control no longer let go while you drag them
 - Pausing, stopping, or starting a station or a preview while a song is still loading now takes effect, instead of the song starting to play anyway
 - Casting
   - Removing a speaker from a paused Sonos group no longer starts the music in the other room
   - One Sonos that is switched off or unreachable no longer silences the whole group, and one that hangs no longer blocks pause, stop and skip
   - When a speaker can't be reached on resume, Beacon stays paused and Play tries again, instead of showing the song as playing
   - Speakers added during a song show its title and cover, and problems with them are reported
+  - DLNA devices are found again after they got a new address
+  - The volume shown stays right after a Sonos or DLNA speaker was restarted
   - Changes to the queue, shuffle or repeat just as music starts on a speaker are no longer lost, and no longer bring back the previous queue
   - With Gapless or Crossfade on, a song the speaker refuses is shown as paused instead of playing in silence, and Play tries again
   - Repeat and Autoplay also work when you switch them on in the last seconds of the last song
