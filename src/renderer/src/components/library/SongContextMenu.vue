@@ -12,6 +12,7 @@
       <template #prepend><v-icon icon="mdi-skip-next-outline" size="small" /></template>
       <v-list-item-title>{{ $t('library.playNext') }}</v-list-item-title>
     </v-list-item>
+    <mix-in-items @mix-in="mixIn" />
     <v-list-item @click="addToQueue">
       <template #prepend><v-icon icon="mdi-playlist-plus" size="small" /></template>
       <v-list-item-title>{{ $t('common.addToQueue') }}</v-list-item-title>
@@ -76,6 +77,7 @@ import GoToArtistItems from './GoToArtistItems.vue'
 import TileContextMenu from './TileContextMenu.vue'
 import ContextMenuSection from './ContextMenuSection.vue'
 import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
+import MixInItems from './MixInItems.vue'
 import RatingItem from './RatingItem.vue'
 import CreatePlaylistDialog from './CreatePlaylistDialog.vue'
 import { serverOf } from '@/services/serverIds'
@@ -86,6 +88,7 @@ import { useAudioMuseStore } from '@/stores/audiomuse'
 import { canPathTo, playDiscoveryRadio, playPathTo } from '@/services/playback/sonicActions'
 import { emitter } from '@/emitter'
 import type { Song } from '@/types/library'
+import type { MixInKind } from '@/stores/transitions'
 import { isExternalSourceSong } from '@/services/connect/externalSource'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 import { canSaveToDevice, saveToDevice } from '@/services/library/saveToDevice'
@@ -98,6 +101,7 @@ export default {
     TileContextMenu,
     ContextMenuSection,
     AddToPlaylistSubmenu,
+    MixInItems,
     RatingItem,
     CreatePlaylistDialog,
   },
@@ -142,6 +146,9 @@ export default {
     },
     playNext(): void {
       usePlaybackStore().queueNext([this.song])
+    },
+    mixIn(kind: MixInKind): void {
+      void usePlaybackStore().mixIn([this.song], kind)
     },
     addToQueue(): void {
       usePlaybackStore().addToQueue([this.song])

@@ -1377,6 +1377,16 @@ export default {
     startNow: 'Empezar ahora',
     startPickedNow: 'Empezar «{title}» ahora',
     fadesIn: '«{title}» en {seconds} s',
+    fadesInSoon: '«{title}» viene enseguida',
+    mixIn: {
+      crossfade: 'Fundir ahora',
+      beatmix: 'Mezclar siguiendo el ritmo',
+      wait: {
+        now: 'Se oye casi al momento',
+        lead: 'Se oye en 15 a 20 segundos',
+        beatmix: 'Tarda entre 30 y 60 segundos',
+      },
+    },
     play: 'Reproducir',
     pause: 'Pausa',
     previous: 'Anterior',
@@ -2692,13 +2702,6 @@ export default {
     beatmixBars: '{n} compases',
     transitionsHint:
       'Sin pausas reproduce las canciones una tras otra sin silencio entre ellas. Fundido mezcla una canción con la siguiente: cuando el ritmo lo permite, Beacon mezcla a tempo: iguala el tempo, introduce el bajo de la siguiente canción a tiempo y luego desvanece la anterior. Si no, hace un fundido normal. El fundido se ajusta en segundos y la mezcla a tempo en compases, menos cuando una canción no deja sitio para ellos. Las canciones que se siguen en un álbum siempre suenan sin pausas. En ambos casos la música pasa por Beacon como un único stream continuo, tanto en este dispositivo como en los altavoces.',
-    transitionsOnSkip: 'Cuando cambio yo de canción',
-    transitionsBeatmix: 'Mezcla a tempo',
-    transitionsOnSkipOffHint: 'La canción elegida empieza al momento.',
-    transitionsOnSkipCrossfadeHint:
-      'La canción elegida entra con un fundido de 6 segundos como máximo. En el ordenador se oye casi al momento. Los altavoces, los móviles y Safari reciben la música con 15 a 20 segundos de antelación, para que no se corte si la conexión es mala, y eso es lo que tarda allí. Una cuenta atrás sobre la carátula indica cuánto falta y, al pulsarla, la canción empieza al momento.',
-    transitionsOnSkipBeatmixHint:
-      'La canción elegida se mezcla siguiendo el ritmo. Tarda entre 30 y 60 segundos en todas partes, porque primero se iguala el tempo. Si las dos canciones no encajan, se funde. Una cuenta atrás sobre la carátula indica cuánto falta y, al pulsarla, la canción empieza al momento.',
     about: 'Acerca de Beacon',
     whatsNew: '¿Qué hay de nuevo?',
     libraryHomeText:

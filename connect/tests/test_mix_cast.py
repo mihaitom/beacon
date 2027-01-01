@@ -1245,20 +1245,22 @@ def test_a_seek_while_waiting_leaves_the_outgoing_song_alone(client, default_ses
     assert default_session.state.mix.picked.song_id == "3"
 
 
-async def test_a_skip_from_inside_connect_fades_too(client, default_session, fading):
-    mix = default_session.state.mix
-    assert await advance_now(default_session)
-    fading.assert_not_awaited()
-    assert mix.picked.song_id == "2" and default_session.state.queue_index == 1
-
-
-async def test_a_skip_away_from_the_song_heard_starts_the_one_waiting(
+async def test_a_skip_from_inside_connect_cuts_after_a_song_was_mixed_in(
     client, default_session, fading
 ):
-    assert await advance_now(default_session, from_heard=True)
-    assert default_session.state.mix.picked.song_id == "2"
-    # Voted for again while "2" waits: that one, not the one after it.
-    assert await advance_now(default_session, from_heard=True)
+    """The run still has the settings it was mixed in with."""
+    st = default_session.state
+    _pick(client, 1)
+    st.mix.picked = None  # heard by now
+    assert await advance_now(default_session)
+    fading.assert_awaited_once()
+    assert st.mix.first.song_id == "3" and st.mix.picked is None
+
+
+async def test_a_skip_while_one_waits_starts_that_one(client, default_session, fading):
+    _pick(client, 1)
+    # That one, not the one after it.
+    assert await advance_now(default_session)
     fading.assert_awaited_once()
     st = default_session.state
     assert st.mix.first.song_id == "2" and st.queue_index == 1

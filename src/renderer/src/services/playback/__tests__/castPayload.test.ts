@@ -43,8 +43,6 @@ describe('cast payloads with transitions', () => {
       mode: 'gapless',
       crossfade_seconds: 4,
       beatmix_bars: 8,
-      skip_seconds: null,
-      skip_beatmix: false,
     })
     // From the current song on - the ones already played are no use to it.
     expect(Object.keys(payload.song_hints!)).toEqual(['b', 'c'])

@@ -5,6 +5,7 @@
 import {
   fetchPlaylistChoices,
   fetchSongArtists,
+  sendCommand,
   sendReportedCommand,
 } from './api.js';
 import { openArtwork } from './artwork.js';
@@ -155,4 +156,24 @@ function openPlaylistPicker(song, playlists) {
     ],
     { title: t('action.addToPlaylist') },
   );
+}
+
+/** The app's MixInItems.vue: `target` is a song's `songId`, or its `index` in
+ * the queue. */
+export function mixInActions(target) {
+  const { mix_in: kinds, fading_in: fading, queue_locked_indexes: locked = [] } = state.snapshot;
+  const inQueue = target.index !== undefined;
+  const ready = (way) => {
+    if (way.ready || !inQueue || fading) return way.ready;
+    // Settled on its next song already, the mix still takes that one, and a
+    // computer's own player any.
+    return way.wait === 'now' || target.index === locked[0];
+  };
+  return (kinds ?? []).map((way) => ({
+    label: t(`action.mixIn.${way.kind}`),
+    note: t(`action.mixIn.wait.${way.wait}`),
+    icon: way.kind === 'beatmix' ? 'mdi-metronome' : 'mdi-vector-intersection',
+    disabled: !ready(way) || (inQueue && target.index === state.snapshot.queue_index),
+    onSelect: () => sendCommand('mix-in', { ...target, kind: way.kind }),
+  }));
 }

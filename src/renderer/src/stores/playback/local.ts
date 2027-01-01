@@ -3,7 +3,7 @@ import { keptIfSame } from '@/services/playback/queueOps'
 import { getAudioEngine } from '@/services/audioEngine'
 import { mixQuality, plan, prefersHls } from '@/services/streamQuality'
 import { useLibraryStore } from '../library'
-import { useTransitionsStore } from '../transitions'
+import { useTransitionsStore, type MixInKind } from '../transitions'
 import type { Song } from '@/types/library'
 import { getLocalMix, upcomingSongs } from '@/services/playback/localMix'
 import { announceNowPlaying, runtime } from './shared'
@@ -19,7 +19,7 @@ export interface LocalActions {
   startLocalSong(song: Song, position: number, autoplay: boolean): void
   localMixWanted(): boolean
   startLocalMix(song: Song, position: number, autoplay: boolean): Promise<void>
-  fadeLocalMixTo(): Promise<boolean>
+  fadeLocalMixTo(mixIn: MixInKind): Promise<boolean>
   followLocalMix(streamTime: number): void
   mixBufferedPosition(): number
   localMixSongBegan(songId: string, queueIndex: number): void
@@ -194,13 +194,13 @@ export const localActions: LocalActions & ThisType<PlaybackContext> = {
   /** Has the queue's song fade in within the running mix, over the one still
    * heard (`fadingOut`) - where this device cannot play the two side by side
    * itself: a phone, and WebKit. False when it takes a new run. */
-  async fadeLocalMixTo(): Promise<boolean> {
+  async fadeLocalMixTo(mixIn: MixInKind): Promise<boolean> {
     try {
       const mix = getLocalMix()
       const fading = await mix.fadeTo(
         upcomingSongs(this.queue, this.currentIndex, this.repeatMode, this.replayGainSettings),
         this.repeatMode,
-        useTransitionsStore().payload,
+        useTransitionsStore().mixInPayload(mixIn),
       )
       if (fading && this.fadingOut) this.fadingOut.startsIn = mix.nextStartsIn
       return fading

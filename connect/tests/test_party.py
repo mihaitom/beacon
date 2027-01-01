@@ -1980,8 +1980,7 @@ def test_a_skip_vote_skips_the_cast_itself(casting_party, monkeypatch):
     party.settings.skip_ratio = 0.5
     skipped = []
 
-    async def fake_advance(s, from_heard):
-        assert from_heard
+    async def fake_advance(s):
         skipped.append(s)
         return True
 

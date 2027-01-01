@@ -29,12 +29,10 @@ describe('transitions store', () => {
       mode: 'crossfade',
       crossfade_seconds: 16,
       beatmix_bars: 8,
-      skip_seconds: null,
-      skip_beatmix: false,
     })
     await vi.waitFor(() =>
       expect(pushAccountSettings).toHaveBeenCalledWith({
-        transitions: { mode: 'crossfade', crossfadeSeconds: 16, beatmixBars: 8, onSkip: 'off' },
+        transitions: { mode: 'crossfade', crossfadeSeconds: 16, beatmixBars: 8 },
       }),
     )
 
@@ -43,16 +41,13 @@ describe('transitions store', () => {
     expect(store.mode).toBe('crossfade')
   })
 
-  it('fades a skip in only with crossfade and the switch on, and never for long', () => {
+  it('asks for a song to be mixed in only for that one start, and never for long', () => {
     const store = useTransitionsStore()
     store.set({ mode: 'crossfade', crossfadeSeconds: 4 })
-    expect(store.skipSeconds).toBeNull()
-    store.set({ onSkip: 'crossfade' })
-    expect(store.skipSeconds).toBe(4)
+    expect(store.payload).not.toHaveProperty('skip_seconds')
+    expect(store.mixInPayload('crossfade')).toMatchObject({ skip_seconds: 4, skip_beatmix: false })
     store.set({ crossfadeSeconds: 30 })
-    expect(store.skipSeconds).toBe(6)
-    store.set({ mode: 'gapless' })
-    expect(store.skipSeconds).toBeNull()
+    expect(store.mixInPayload('beatmix')).toMatchObject({ skip_seconds: 6, skip_beatmix: true })
   })
 
   it('changing one half leaves the other as it was', () => {
@@ -67,7 +62,6 @@ describe('transitions store', () => {
       mode: 'off',
       crossfadeSeconds: 4,
       beatmixBars: 8,
-      onSkip: 'off',
     })
     expect(sanitizeTransitions({ mode: 'gapless', crossfadeSeconds: 999 }).crossfadeSeconds).toBe(
       30,

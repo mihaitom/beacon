@@ -5,6 +5,11 @@ import type { MixTransition } from '@/services/connect/types'
 import type { RadioStation, Song } from '@/types/library'
 import type { RepeatMode } from '@/services/playback/types'
 
+/** How long a song mixed in by hand takes to be heard: at once, a lead (what
+ * a speaker, phone or WebKit holds already, 15-20 s), or the half to whole
+ * minute a beatmix needs. */
+export type MixInWait = 'now' | 'lead' | 'beatmix'
+
 /** The queue's key positions a song can be sent to - see moveInQueue(). */
 export type QueueMoveTarget = 'next' | 'end'
 

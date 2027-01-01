@@ -9,17 +9,17 @@ export type TransitionMode = 'off' | 'gapless' | 'crossfade'
 
 export const TRANSITION_MODES: readonly TransitionMode[] = ['off', 'gapless', 'crossfade']
 
-/** What a song picked by hand does: cut in, fade in, or be mixed in on the
- * beat, which takes longer to be heard. */
-export type SkipTransition = 'off' | 'crossfade' | 'beatmix'
+/** The two ways a song is mixed in by hand, from its menu: faded in, or on
+ * the beat, which takes longer to be heard. */
+export type MixInKind = 'crossfade' | 'beatmix'
 
-export const SKIP_TRANSITIONS: readonly SkipTransition[] = ['off', 'crossfade', 'beatmix']
+export const MIX_IN_KINDS: readonly MixInKind[] = ['crossfade', 'beatmix']
 
 export const CROSSFADE_SECONDS_MIN = 2
 export const CROSSFADE_SECONDS_MAX = 30
 const CROSSFADE_SECONDS_DEFAULT = 4
-/** A skip is somebody who wants to hear the next song now. */
-const SKIP_SECONDS_MAX = 6
+/** Mixed in now: somebody who wants to hear the song soon. */
+const MIX_IN_SECONDS_MAX = 6
 // A beatmix is counted the way a DJ counts it: in phrases of 4, 8 or 16
 // bars. Lined up on the beat it can blend for longer than a plain
 // crossfade before it turns to mush; 8 bars are ~15 s at 128 BPM.
@@ -34,7 +34,6 @@ export interface TransitionSettings {
    * (connect/core/transition_planner.py). */
   crossfadeSeconds: number
   beatmixBars: BeatmixBars
-  onSkip: SkipTransition
 }
 
 /** What connect's /play and the local mix take - see TransitionSettings in
@@ -43,9 +42,9 @@ export interface TransitionsPayload {
   mode: TransitionMode
   crossfade_seconds: number
   beatmix_bars: BeatmixBars
-  /** Seconds a song picked by hand fades in over; null cuts to it. An older
-   * connect ignores it. */
-  skip_seconds?: number | null
+  /** Seconds a song mixed in by hand fades in over; without it a pick cuts.
+   * An older connect ignores it. */
+  skip_seconds?: number
   /** Mixed in on the beat instead, where the songs allow it. */
   skip_beatmix?: boolean
 }
@@ -61,10 +60,7 @@ export function sanitizeTransitions(value: unknown): TransitionSettings {
   const beatmixBars = BEATMIX_BARS.includes(raw.beatmixBars as BeatmixBars)
     ? (raw.beatmixBars as BeatmixBars)
     : (barsFromSeconds(raw.beatmixSeconds) ?? BEATMIX_BARS_DEFAULT)
-  const onSkip = SKIP_TRANSITIONS.includes(raw.onSkip as SkipTransition)
-    ? (raw.onSkip as SkipTransition)
-    : 'off'
-  return { mode, crossfadeSeconds, beatmixBars, onSkip }
+  return { mode, crossfadeSeconds, beatmixBars }
 }
 
 /** Up to 1.8.0 a beatmix was set in seconds, as an upper bound: the bars
@@ -96,21 +92,22 @@ export const useTransitionsStore = defineStore('transitions', {
   state: (): TransitionSettings => load(),
   getters: {
     enabled: (state): boolean => state.mode !== 'off',
-    /** Seconds a song picked by hand fades in over, null for a cut. */
-    skipSeconds: (state): number | null =>
-      state.mode === 'crossfade' && state.onSkip !== 'off'
-        ? Math.min(state.crossfadeSeconds, SKIP_SECONDS_MAX)
-        : null,
-    /** Only connect's mix has the beats, so this device cannot do it alone. */
-    skipBeatmix: (state): boolean => state.mode === 'crossfade' && state.onSkip === 'beatmix',
+    /** Seconds a song mixed in by hand fades in over. */
+    mixInSeconds: (state): number => Math.min(state.crossfadeSeconds, MIX_IN_SECONDS_MAX),
     payload(state): TransitionsPayload {
       return {
         mode: state.mode,
         crossfade_seconds: state.crossfadeSeconds,
         beatmix_bars: state.beatmixBars,
-        skip_seconds: this.skipSeconds,
-        skip_beatmix: this.skipBeatmix,
       }
+    },
+    /** `payload` for the one start that mixes a song in. */
+    mixInPayload(): (kind: MixInKind) => TransitionsPayload {
+      return (kind) => ({
+        ...this.payload,
+        skip_seconds: this.mixInSeconds,
+        skip_beatmix: kind === 'beatmix',
+      })
     },
   },
   actions: {
@@ -119,13 +116,11 @@ export const useTransitionsStore = defineStore('transitions', {
         mode: this.mode,
         crossfadeSeconds: this.crossfadeSeconds,
         beatmixBars: this.beatmixBars,
-        onSkip: this.onSkip,
         ...patch,
       })
       this.mode = next.mode
       this.crossfadeSeconds = next.crossfadeSeconds
       this.beatmixBars = next.beatmixBars
-      this.onSkip = next.onSkip
       try {
         localStorage.setItem(accountScopedKey(KEY), JSON.stringify(next))
       } catch {
@@ -144,7 +139,6 @@ export const useTransitionsStore = defineStore('transitions', {
       this.mode = next.mode
       this.crossfadeSeconds = next.crossfadeSeconds
       this.beatmixBars = next.beatmixBars
-      this.onSkip = next.onSkip
     },
   },
 })

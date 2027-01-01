@@ -539,6 +539,17 @@ export async function handleRemoteCommand(
     case 'start-picked-now':
       await playback.startPickedNow()
       return
+    // `index` for the queue's song there, otherwise `songId`.
+    case 'mix-in': {
+      const kind = payload.kind === 'beatmix' ? 'beatmix' : 'crossfade'
+      if (payload.index != null) {
+        await playback.mixIn(Number(payload.index), kind)
+        return
+      }
+      const song = await resolveSong(String(payload.songId))
+      if (song) await playback.mixIn([song], kind)
+      return
+    }
     case 'seek':
       await playback.seek(Number(payload.position))
       return

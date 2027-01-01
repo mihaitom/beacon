@@ -12,7 +12,6 @@ import { getLocalMix, STALE_PAUSE_MS } from '@/services/playback/localMix'
 import * as streamQuality from '@/services/streamQuality'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import type { MixTransition, PlayResponse } from '@/services/connect/types'
-import { runtime } from '../playback/shared'
 import { makeSong, makeStatus } from './fixtures'
 
 vi.mock('@/services/audioEngine', () => ({ getAudioEngine: vi.fn() }))
@@ -594,45 +593,78 @@ function initEngineCallbacks(playback: ReturnType<typeof usePlaybackStore>) {
   }
 }
 
-describe('a song picked by hand', () => {
-  it('fades in when that is wanted, asked for before its mix starts', async () => {
-    const playback = await playingQueue()
-    useTransitionsStore().set({ mode: 'crossfade', crossfadeSeconds: 4, onSkip: 'crossfade' })
+describe('a song mixed in by hand', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useTransitionsStore().set({ mode: 'gapless' })
+  })
 
-    await playback.playNext()
+  it('fades in on this device, asked for before its mix starts', async () => {
+    const playback = await playingQueue()
+    useTransitionsStore().set({ mode: 'crossfade', crossfadeSeconds: 4 })
+
+    await playback.mixIn(1, 'crossfade')
 
     expect(engine.crossfadeNext).toHaveBeenCalledExactlyOnceWith(4)
     expect(engine.crossfadeNext.mock.invocationCallOrder[0]).toBeLessThan(
       mix.start.mock.invocationCallOrder.at(-1)!,
     )
+    expect(playback.currentSong?.id).toBe('b')
   })
 
-  it('cuts to the start where it is the song playing already', async () => {
+  it.each([
+    ['next', (playback: ReturnType<typeof usePlaybackStore>) => playback.playNext()],
+    ['the queue', (playback: ReturnType<typeof usePlaybackStore>) => playback.playAtIndex(2)],
+    ['a list', (playback: ReturnType<typeof usePlaybackStore>) => playback.playSongList(songs, 1)],
+    ['a seek', (playback: ReturnType<typeof usePlaybackStore>) => playback.seek(50)],
+  ])('is never what %s does', async (_from, change) => {
     const playback = await playingQueue()
-    useTransitionsStore().set({ mode: 'crossfade', crossfadeSeconds: 4, onSkip: 'crossfade' })
+    useTransitionsStore().set({ mode: 'crossfade' })
     mix.start.mockClear()
-    engine.crossfadeNext.mockClear()
-    playback.localPosition = 90
-    await playback.playPrevious()
-    expect(mix.start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ position: 0 }))
+    await change(playback)
     expect(engine.crossfadeNext).not.toHaveBeenCalled()
-    // Only that once: the next song fades in again.
-    await playback.playNext()
-    expect(engine.crossfadeNext).toHaveBeenCalledOnce()
+    expect(mix.fadeTo).not.toHaveBeenCalled()
+    expect(mix.start).toHaveBeenCalled()
   })
 
-  it('cuts in otherwise, and a seek always does', async () => {
+  it('takes several songs as a block behind the current one, the queue after them', async () => {
     const playback = await playingQueue()
-    await playback.playNext()
-    useTransitionsStore().set({ mode: 'crossfade', onSkip: 'crossfade' })
-    engine.crossfadeNext.mockClear()
-    await playback.seek(50)
-    expect(engine.crossfadeNext).not.toHaveBeenCalled()
+    useTransitionsStore().set({ mode: 'crossfade' })
+    await playback.mixIn([makeSong('x'), makeSong('y')], 'crossfade')
+    expect(playback.queue.map((song) => song.id)).toEqual(['a', 'x', 'y', 'b', 'c'])
+    expect(playback.currentSong?.id).toBe('x')
+  })
+
+  it('is only offered over a song playing with Crossfade on', async () => {
+    const playback = await playingQueue()
+    expect(playback.mixInAvailable).toBe(false)
+    useTransitionsStore().set({ mode: 'crossfade' })
+    expect(playback.mixInAvailable).toBe(true)
+    playback.isPlaying = false
+    expect(playback.mixInAvailable).toBe(false)
+    await playback.mixIn([makeSong('x')], 'crossfade')
+    expect(playback.queue).toHaveLength(3)
+  })
+
+  it('once the next song is settled, takes only what would not cut', async () => {
+    const playback = await playingQueue()
+    useTransitionsStore().set({ mode: 'crossfade' })
+    playback.mixNextLocked = true
+    playback.mixLockedSongIds = ['b']
+    expect(playback.mixInReady('beatmix')).toBe(false)
+    expect(playback.mixInReady('beatmix', 1)).toBe(true)
+    expect(playback.mixInReady('beatmix', 2)).toBe(false)
+    expect(playback.mixInReady('crossfade')).toBe(false)
+    // A new run, side by side with the old one.
+    expect(playback.mixInReady('crossfade', 2)).toBe(true)
+    engine.canCrossfade = false
+    expect(playback.mixInReady('crossfade', 2)).toBe(false)
+    expect(playback.mixInReady('crossfade', 0)).toBe(false)
   })
 })
 
 /** Where the two cannot be played side by side: a phone, WebKit, a speaker. */
-describe('a song picked by hand that fades in within the stream', () => {
+describe('a song mixed in by hand within the stream', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
@@ -651,7 +683,7 @@ describe('a song picked by hand that fades in within the stream', () => {
 
   async function onAPhone() {
     engine.canCrossfade = false
-    useTransitionsStore().set({ mode: 'crossfade', crossfadeSeconds: 4, onSkip: 'crossfade' })
+    useTransitionsStore().set({ mode: 'crossfade', crossfadeSeconds: 4 })
     const playback = await playingQueue()
     playback.localPosition = 90
     mix.start.mockClear()
@@ -664,7 +696,7 @@ describe('a song picked by hand that fades in within the stream', () => {
     mix.heard.mockReturnValue({ songId: 'a', queueIndex: 0, position: 90, startedAt: 0 })
     onTimeUpdate(90)
 
-    await playback.playAtIndex(2)
+    await playback.mixIn(2, 'crossfade')
 
     expect(mix.start).not.toHaveBeenCalled()
     expect(mix.fadeTo.mock.calls[0]![0]).toMatchObject([{ id: 'c' }])
@@ -684,6 +716,11 @@ describe('a song picked by hand that fades in within the stream', () => {
     ['previous', (playback: ReturnType<typeof usePlaybackStore>) => playback.playPrevious()],
     ['the queue', (playback: ReturnType<typeof usePlaybackStore>) => playback.playAtIndex(0)],
     ['an album', (playback: ReturnType<typeof usePlaybackStore>) => playback.playSongList(songs)],
+    [
+      'its own menu',
+      (playback: ReturnType<typeof usePlaybackStore>) =>
+        playback.mixIn([makeSong('a')], 'crossfade'),
+    ],
   ])('starts the song heard over at once, from %s', async (_from, startOver) => {
     const playback = await onAPhone()
     await startOver(playback)
@@ -711,7 +748,7 @@ describe('a song picked by hand that fades in within the stream', () => {
     const playback = await onAPhone()
     engine.canCrossfade = true
     const hls = vi.spyOn(streamQuality, 'prefersHls').mockReturnValue(true)
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     hls.mockRestore()
     expect(mix.fadeTo).toHaveBeenCalledOnce()
     expect(playback.currentSong?.id).toBe('a')
@@ -720,8 +757,7 @@ describe('a song picked by hand that fades in within the stream', () => {
   it('leaves a beatmix to connect wherever it plays, a computer too', async () => {
     const playback = await onAPhone()
     engine.canCrossfade = true
-    useTransitionsStore().set({ onSkip: 'beatmix' })
-    await playback.playNext()
+    await playback.mixIn(1, 'beatmix')
     expect(mix.fadeTo.mock.calls[0]![2]).toMatchObject({ skip_seconds: 4, skip_beatmix: true })
     expect(mix.start).not.toHaveBeenCalled()
     expect(playback.currentSong?.id).toBe('a')
@@ -730,12 +766,12 @@ describe('a song picked by hand that fades in within the stream', () => {
   it('starts a new run where the mix cannot, or the pick is not to be waited for', async () => {
     const playback = await onAPhone()
     mix.fadeTo.mockResolvedValueOnce(false)
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     expect(mix.start).toHaveBeenCalledOnce()
     expect(playback.currentSong?.id).toBe('b')
     expect(playback.localPosition).toBe(0)
 
-    await playback.playNext()
+    await playback.mixIn(2, 'crossfade')
     expect(playback.fadingOut?.song.id).toBe('b')
     playback.localPosition = 90
     await playback.startPickedNow()
@@ -744,31 +780,45 @@ describe('a song picked by hand that fades in within the stream', () => {
     expect(playback.currentSong?.id).toBe('c')
   })
 
-  it('a second pick meanwhile cuts to it, and the seek bar is left alone', async () => {
+  it('next meanwhile starts the song waiting, not the one after it', async () => {
     const playback = await onAPhone()
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     await playback.seek(10)
     expect(playback.localPosition).toBe(90)
     await playback.playNext()
     expect(mix.fadeTo).toHaveBeenCalledOnce()
-    expect(mix.start).toHaveBeenCalledOnce()
+    expect(mix.start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ position: 0 }))
+    expect(playback.currentSong?.id).toBe('b')
+  })
+
+  it('another song picked meanwhile starts at once', async () => {
+    const playback = await onAPhone()
+    await playback.mixIn(1, 'crossfade')
+    await playback.playAtIndex(2)
+    expect(playback.fadingOut).toBeNull()
     expect(playback.currentSong?.id).toBe('c')
+    expect(mix.start).toHaveBeenCalledOnce()
   })
 
   it('a new source meanwhile, for another quality say, is the picked song from its start', async () => {
     const playback = await onAPhone()
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     playback.startLocalSong(playback.currentSong!, 90, true)
     await flushPromises()
     expect(playback.currentSong?.id).toBe('b')
     expect(mix.start).toHaveBeenLastCalledWith(expect.objectContaining({ position: 0 }))
   })
 
-  it('a new list keeps the old song, too', async () => {
+  it('a song from elsewhere goes in next, and the old one stays the current one', async () => {
     const playback = await onAPhone()
-    await playback.playSongList([makeSong('x'), makeSong('y')], 0)
+    await playback.mixIn([makeSong('x'), makeSong('y')], 'beatmix')
     expect(playback.currentSong?.id).toBe('a')
-    expect(playback.queue.map((song) => song.id)).toEqual(['x', 'y'])
+    expect(mix.fadeTo.mock.calls[0]![0]).toMatchObject([
+      { id: 'x' },
+      { id: 'y' },
+      { id: 'b' },
+      { id: 'c' },
+    ])
   })
 
   it('on a speaker, connect says whether it fades', async () => {
@@ -779,15 +829,18 @@ describe('a song picked by hand that fades in within the stream', () => {
     play.mockResolvedValueOnce({ status: 'playing', fading: true, starts_in: 15 })
     playback.isPlaying = true
 
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     expect(playback.currentSong?.id).toBe('a')
     expect(playback.fadingOut?.startsIn).toBe(15)
     expect(playback.localPosition).toBe(90)
 
     play.mockResolvedValueOnce({ status: 'playing', fading: false })
+    expect(play.mock.calls[0]![1]?.transitions).toMatchObject({ skip_seconds: 4 })
+
     await playback.playNext()
+    expect(play.mock.calls[1]![1]?.transitions).not.toHaveProperty('skip_seconds')
     expect(playback.fadingOut).toBeNull()
-    expect(playback.currentSong?.id).toBe('c')
+    expect(playback.currentSong?.id).toBe('b')
     expect(playback.localPosition).toBe(0)
     play.mockRestore()
   })
@@ -802,7 +855,7 @@ describe('a song picked by hand that fades in within the stream', () => {
     let answer: (response: PlayResponse) => void = () => {}
     play.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
 
-    const switching = playback.playNext()
+    const switching = playback.mixIn(1, 'crossfade')
     // Built before connect had the pick: it says nothing of a fade.
     playback.adoptFade(makeStatus({ streaming: true }))
     expect(playback.currentSong?.id).toBe('a')
@@ -817,7 +870,7 @@ describe('a song picked by hand that fades in within the stream', () => {
 
   it("a start at the position heard, for the equalizer say, is not the picked song's", async () => {
     const playback = await onAPhone()
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     await playback.startCurrent(playback.localPosition)
     expect(mix.start).toHaveBeenLastCalledWith(expect.objectContaining({ position: 0 }))
   })
@@ -832,28 +885,30 @@ describe('a song picked by hand that fades in within the stream', () => {
     return play
   }
 
-  it('the second half of a double click changes nothing', async () => {
+  it('a second tap changes nothing', async () => {
     const playback = await onAPhone()
-    await playback.playAtIndex(2)
-    await playback.playAtIndex(2)
+    await playback.mixIn(2, 'crossfade')
+    await playback.mixIn(2, 'crossfade')
+    await playback.mixIn([makeSong('x')], 'crossfade')
     expect(mix.fadeTo).toHaveBeenCalledOnce()
     expect(mix.start).not.toHaveBeenCalled()
+    expect(playback.queue).toHaveLength(3)
     expect(playback.currentSong?.id).toBe('a')
   })
 
-  it('goes on waiting where connect takes the second start for a double click', async () => {
+  it('next while connect is still asked leaves the song on its way', async () => {
     const playback = await onAPhone()
     const play = onASpeaker()
-    play.mockResolvedValue({ status: 'playing', fading: true, starts_in: 15 })
-    runtime.scrobbledSongId = 'a'
-    await playback.playSongList(songs, 2)
-    await playback.playSongList(songs, 2)
-    expect(play).toHaveBeenCalledTimes(2)
+    let answer: (response: PlayResponse) => void = () => {}
+    play.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const mixing = playback.mixIn(1, 'crossfade')
+    await playback.playNext()
+    answer({ status: 'playing', fading: true, starts_in: 15 })
+    await mixing
+    expect(play).toHaveBeenCalledOnce()
     expect(playback.currentSong?.id).toBe('a')
+    expect(playback.queuedSong?.id).toBe('b')
     expect(playback.fadingOut?.startsIn).toBe(15)
-    expect(playback.localPosition).toBe(90)
-    // Or the old song would count a second time.
-    expect(runtime.scrobbledSongId).toBe('a')
     play.mockRestore()
   })
 
@@ -861,7 +916,7 @@ describe('a song picked by hand that fades in within the stream', () => {
     const playback = await onAPhone()
     const play = onASpeaker()
     play.mockResolvedValue({ status: 'playing', fading: true, starts_in: 15 })
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     const heard = (id: string, startsIn: number | null) =>
       makeStatus({
         streaming: true,
@@ -879,7 +934,7 @@ describe('a song picked by hand that fades in within the stream', () => {
 
   it('casting meanwhile starts the picked song on the speaker, from its beginning', async () => {
     const playback = await onAPhone()
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     const play = vi.spyOn(connectPlayback, 'play').mockResolvedValue({ status: 'playing' })
     play.mockClear()
     await playback.castTo([{ name: 'Room A', type: 'sonos' }])
@@ -894,7 +949,7 @@ describe('a song picked by hand that fades in within the stream', () => {
 
   it('a cast that ends meanwhile leaves the picked song at its beginning', async () => {
     const playback = await onAPhone()
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     playback.prepareLocalPlayback()
     expect(playback.currentSong?.id).toBe('b')
     expect(playback.localPosition).toBe(0)
@@ -902,7 +957,7 @@ describe('a song picked by hand that fades in within the stream', () => {
 
   it('previous goes back to the song before the picked one', async () => {
     const playback = await onAPhone()
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     await playback.playPrevious()
     expect(playback.currentSong?.id).toBe('a')
     expect(mix.start).toHaveBeenCalledOnce()
@@ -911,7 +966,7 @@ describe('a song picked by hand that fades in within the stream', () => {
   it('tells others the place of the song heard, and where the picked one starts', async () => {
     const playback = await onAPhone()
     expect([playback.heardIndex, playback.queuedPosition]).toEqual([0, 90])
-    await playback.playAtIndex(2)
+    await playback.mixIn(2, 'crossfade')
     expect([playback.heardIndex, playback.queuedPosition]).toEqual([0, 0])
     playback.queue = playback.queue.slice(1)
     expect(playback.heardIndex).toBe(-1)
@@ -919,7 +974,7 @@ describe('a song picked by hand that fades in within the stream', () => {
 
   it('a preview meanwhile comes back to the picked song', async () => {
     const playback = await onAPhone()
-    await playback.playNext()
+    await playback.mixIn(1, 'crossfade')
     Object.assign(mix, { startPreview: vi.fn(async () => true) })
     await playback.startTracksPreview([makeSong('x')])
     playback.endPreview()

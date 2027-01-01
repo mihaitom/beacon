@@ -1356,6 +1356,16 @@ export default {
     startNow: 'Start now',
     startPickedNow: 'Start “{title}” now',
     fadesIn: '“{title}” in {seconds} s',
+    fadesInSoon: '“{title}” is on its way',
+    mixIn: {
+      crossfade: 'Crossfade to it now',
+      beatmix: 'Mix in on the beat',
+      wait: {
+        now: 'Heard almost at once',
+        lead: 'Heard in 15 to 20 seconds',
+        beatmix: 'Takes about 30 to 60 seconds',
+      },
+    },
     play: 'Play',
     pause: 'Pause',
     previous: 'Previous',
@@ -2647,13 +2657,6 @@ export default {
     beatmixBars: '{n} bars',
     transitionsHint:
       "Gapless plays songs back to back without a pause. Crossfade blends one song into the next: where the beat allows it, Beacon mixes on the beat - it matches the tempo, brings the next song's bass in on the beat and then fades out the previous one. Otherwise it crossfades normally. The crossfade is set in seconds, the beatmix in bars - fewer where a song leaves no room for them. Songs that follow each other on an album always play gaplessly. With either one the music goes through Beacon as one continuous stream, on this device and on speakers alike.",
-    transitionsOnSkip: 'When I change songs myself',
-    transitionsBeatmix: 'Beatmix',
-    transitionsOnSkipOffHint: 'The song you pick starts at once.',
-    transitionsOnSkipCrossfadeHint:
-      'The song you pick fades in within at most 6 seconds. On a computer you hear it almost at once. Speakers, phones and Safari get the music 15 to 20 seconds ahead, so that a poor connection does not interrupt it, and that is how long it takes there. A countdown on the artwork shows when it is due, and clicking it starts the song at once.',
-    transitionsOnSkipBeatmixHint:
-      'The song you pick is mixed in on the beat. That takes about 30 to 60 seconds everywhere, because the tempo is matched first. Where the two songs do not match, it fades in instead. A countdown on the artwork shows when it is due, and clicking it starts the song at once.',
     about: 'About Beacon',
     whatsNew: "What's new?",
     libraryHomeText:

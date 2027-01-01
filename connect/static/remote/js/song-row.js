@@ -6,7 +6,7 @@ import { fireCommand, sendCommand } from './api.js';
 import { openActionSheet } from './sheet.js';
 import { createArt } from './art.js';
 import { favoriteAction } from './favorite.js';
-import { addToPlaylistAction, goToArtistAction, radioActions } from './song-actions.js';
+import { addToPlaylistAction, goToArtistAction, mixInActions, radioActions } from './song-actions.js';
 import { t } from './i18n.js';
 import { fillSplitLine } from './split-line.js';
 
@@ -50,6 +50,7 @@ export function renderSongRow(song, { onPlay, detail, actions = [] } = {}) {
         icon: 'mdi-skip-next-outline',
         onSelect: () => sendCommand('queue-next', { songId: song.id }),
       },
+      ...mixInActions({ songId: song.id }),
       ...radioActions(song),
       favoriteAction(song),
       {

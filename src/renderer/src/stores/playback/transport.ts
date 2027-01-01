@@ -7,7 +7,7 @@ import { useEqualizerStore } from '../equalizer'
 import { useLinkedServersStore } from '../linkedServers'
 import { useDeviceFormatsStore } from '../deviceFormats'
 import { useDrawersStore } from '../drawers'
-import { useTransitionsStore } from '../transitions'
+import { useTransitionsStore, type MixInKind } from '../transitions'
 import { useRadioMetadataStore } from '../radioMetadata'
 import * as connectPlayback from '@/services/connect/playback'
 import { recordListen } from '@/services/connect/playHistory'
@@ -33,9 +33,6 @@ import type { PlaybackContext } from './context'
 // three seconds ran out before a reaction to a track change realistically
 // lands, so the correction restarted the song it was trying to leave.
 const RESTART_THRESHOLD_SECONDS = 5
-
-/** As connect's DUPLICATE_DISPATCH_COOLDOWN, for the same thing. */
-const DOUBLE_CLICK_MS = 1000
 
 // Guards switchToIndex()'s catch block against rolling currentIndex back
 // once it's no longer the *latest* switch attempt. Without this, a
@@ -98,9 +95,14 @@ const SCROBBLE_MAX_SECONDS = 240
 const MAX_UNPLAYABLE_IN_A_ROW = 3
 
 export interface TransportActions {
-  switchToIndex(index: number, preservePause?: boolean): Promise<void>
-  startCurrent(startPosition?: number, castPaused?: boolean): Promise<boolean>
-  holdForFade(): void
+  switchToIndex(index: number, preservePause?: boolean, mixIn?: MixInKind | null): Promise<void>
+  startCurrent(
+    startPosition?: number,
+    castPaused?: boolean,
+    mixIn?: MixInKind | null,
+  ): Promise<boolean>
+  holdForFade(mixIn: MixInKind): void
+  mixIn(pick: number | Song[], kind: MixInKind): Promise<void>
   startPickedNow(): Promise<void>
   checkScrobbleThreshold(): void
   togglePlay(): Promise<void>
@@ -135,7 +137,9 @@ async function advanceToNext(this: PlaybackContext, preservePause: boolean): Pro
     return
   }
   if (this.radioStation) return // radio has no queue to advance
-  const index = this.nextIndex(1)
+  // A song waiting to fade in is the next one: who presses Next meanwhile
+  // wants it now, not the one after it.
+  const index = this.fadingOut ? this.currentIndex : this.nextIndex(1)
   if (index === null) {
     this.isPlaying = false
     return
@@ -165,17 +169,6 @@ async function skipServersAway(this: PlaybackContext, song: Song): Promise<boole
   return true
 }
 
-/** Lets go of a song still waiting to fade in, for a start that is to be
- * heard at once. */
-function giveUpFade(this: PlaybackContext): void {
-  runtime.fadeCut = this.fadingOut && {
-    song: this.fadingOut.song,
-    position: this.localPosition,
-    counted: runtime.scrobbledSongId,
-  }
-  this.fadingOut = null
-}
-
 export const transportActions: TransportActions & ThisType<PlaybackContext> = {
   /** Switches to `index` and starts it — rolls currentIndex back to
    * whatever it was before if the dispatch fails, so a transient error
@@ -188,22 +181,21 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
    * silently resume playback the user deliberately paused. playNext()/
    * playPrevious() (the transport buttons, a "what's loaded" change) pass
    * true; playAtIndex() (explicitly picking a song from the queue, closer
-   * to "play this now") deliberately leaves it false, same as before. */
-  async switchToIndex(index: number, preservePause = false): Promise<void> {
-    // The second half of a double click is no wish to cut to the song.
-    if (
-      this.fadingOut &&
-      index === this.currentIndex &&
-      performance.now() - runtime.pickedAt < DOUBLE_CLICK_MS
-    )
-      return
+   * to "play this now") deliberately leaves it false, same as before.
+   *
+   * `mixIn` has the song mixed in over the one playing (mixIn()). */
+  async switchToIndex(
+    index: number,
+    preservePause = false,
+    mixIn: MixInKind | null = null,
+  ): Promise<void> {
     const previous = this.currentIndex
     const wasPlaying = this.isPlaying
-    this.holdForFade()
+    if (mixIn) this.holdForFade(mixIn)
     this.currentIndex = index
     const seq = switchToIndexGuard.begin()
     try {
-      const applied = await this.startCurrent()
+      const applied = await this.startCurrent(0, false, mixIn)
       if (!applied) {
         // Superseded by a newer dispatch — this device's own later call,
         // or another client sharing this connect session (see
@@ -255,20 +247,15 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
    *
    * `castPaused` hands the song to connect without starting the speakers
    * (see PlayOptions.paused); one that is playing has to be paused first. */
-  async startCurrent(startPosition = 0, castPaused = false): Promise<boolean> {
+  async startCurrent(
+    startPosition = 0,
+    castPaused = false,
+    mixIn: MixInKind | null = null,
+  ): Promise<boolean> {
     // Anything started replaces a preview, which only stood in for the
     // queue's song.
     this.preview = null
-    if (this.fadingOut && this.fadingOut.startsIn !== null) {
-      // Not waiting for the picked song any longer; the position given was
-      // the outgoing one's.
-      giveUpFade.call(this)
-      startPosition = 0
-    }
     const song = this.queuedSong
-    const startsOver = song !== null && song.id === runtime.pickedOver
-    runtime.pickedOver = null
-    if (startsOver) this.fadingOut = null
     if (!song || this.radioStation) {
       this.fadingOut = null
       return false
@@ -295,9 +282,15 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
     // dispatch it is a duplicate of, which then reports "superseded" and
     // unwinds — the queue index included.
     if (connect.isActive && localSongChangeGuard.isCurrent(song.id)) return false
+    if (this.fadingOut && !mixIn) {
+      // Not waiting for the picked song any longer; the position given was
+      // the outgoing one's.
+      this.fadingOut = null
+      startPosition = 0
+    }
     const seq = startCurrentGuard.begin()
-    if (this.fadingOut && !connect.isActive) {
-      const fading = await this.fadeLocalMixTo()
+    if (mixIn && this.fadingOut && !connect.isActive) {
+      const fading = await this.fadeLocalMixTo(mixIn)
       if (!startCurrentGuard.isCurrent(seq)) return false
       if (fading) return true
       this.fadingOut = null
@@ -342,6 +335,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
           gain: calculateReplayGain(song, this.replayGainSettings),
           replayGain: this.replayGainSettings,
           ...this.castMixPayload,
+          ...(mixIn && { transitions: useTransitionsStore().mixInPayload(mixIn) }),
           equalizers: useEqualizerStore().castPayload,
           deviceFormats: useDeviceFormatsStore().castPayload,
           fullQueue,
@@ -360,12 +354,6 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       }
       if (response.fading) {
         if (!startCurrentGuard.isCurrent(seq)) return false
-        const cut = runtime.fadeCut
-        if (!this.fadingOut && cut) {
-          this.fadingOut = { song: cut.song, startsIn: null }
-          this.localPosition = cut.position
-          runtime.scrobbledSongId = cut.counted
-        }
         if (this.fadingOut) {
           // Heard in a while; until then the status keeps the song playing
           // current, and counts down (adoptFade()).
@@ -386,8 +374,7 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
       // Awaited, unlike startLocalSong() below: the mix is started by
       // connect, and a caller pausing right after (switchToIndex()'s
       // preservePause) has to find it already loaded.
-      const seconds = useTransitionsStore().skipSeconds
-      if (seconds !== null && !startsOver) getAudioEngine().crossfadeNext(seconds)
+      if (mixIn) getAudioEngine().crossfadeNext(useTransitionsStore().mixInSeconds)
       await this.startLocalMix(song, startPosition, true)
     } else {
       // A song without ReplayGain starts at its own level, not the
@@ -413,28 +400,37 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
     return true
   },
 
-  /** Keeps the song playing as the current one while another is picked, if
-   * that one is to fade in within the same stream: it is heard a while after
-   * it was picked, and lyrics, visualizer and artwork belong to what is
-   * heard. Called before the queue moves; startCurrent() finds out whether
-   * it works, and that it is not the same song started over. A second pick
-   * meanwhile is somebody who will not wait. */
-  holdForFade(): void {
+  /** Keeps the song playing as the current one while another is mixed in
+   * within the same stream: that one is heard a while after it was picked,
+   * and lyrics, visualizer and artwork belong to what is heard. Called before
+   * the queue moves; startCurrent() finds out whether it works. */
+  holdForFade(mixIn: MixInKind): void {
     const song = this.currentSong
-    const waiting = this.fadingOut !== null
-    giveUpFade.call(this)
-    runtime.pickedOver = song?.id ?? null
-    if (waiting || !song || !this.isPlaying || this.preview || this.radioStation) return
-    const transitions = useTransitionsStore()
-    if (transitions.skipSeconds === null) return
+    if (!song) return
     if (!this.isCasting) {
       if (!getLocalMix().active) return
       // This device's own player fades by itself where it can, at once.
-      const alone = getAudioEngine().canCrossfade && !prefersHls()
-      if (alone && !transitions.skipBeatmix) return
+      if (this.mixInWait(mixIn) === 'now') return
     }
     this.fadingOut = { song, startsIn: null }
-    runtime.pickedAt = performance.now()
+  },
+
+  /** Mixes a song in over the one playing, from its menu: the queue's song at
+   * a position, or songs from elsewhere, which go in as a block behind the
+   * current one - only the first is mixed in now. Everything else that changes
+   * the song cuts. Does nothing where the menu would not offer it
+   * (mixInReady), a second tap included. */
+  async mixIn(pick: number | Song[], kind: MixInKind): Promise<void> {
+    const queued = typeof pick === 'number'
+    if (!queued && pick.length === 0) return
+    if (!this.mixInReady(kind, queued ? pick : -1)) return
+    const first = queued ? this.queue[pick] : pick[0]
+    if (!first) return
+    // The song heard cannot fade into itself: it starts over.
+    const over = first.id === this.currentSong?.id
+    const index = queued ? pick : this.currentIndex + 1
+    if (!queued) this.insertAt(index, pick)
+    await this.switchToIndex(index, false, over ? null : kind)
   },
 
   /** The song that is waiting to fade in, now and without the fade. */
@@ -579,7 +575,13 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
    * skip for Autoplay (services/playback/skips.ts). */
   async playNext(): Promise<void> {
     const song = this.currentSong
-    if (song && !this.preview && !this.radioStation && runtime.scrobbledSongId !== song.id) {
+    if (
+      song &&
+      !this.preview &&
+      !this.radioStation &&
+      !this.fadingOut && // left for the song mixed in, not for being disliked
+      runtime.scrobbledSongId !== song.id
+    ) {
       noteSkipped(song.id)
     }
     await advanceToNext.call(this, true)
@@ -738,7 +740,6 @@ export const transportActions: TransportActions & ThisType<PlaybackContext> = {
    * time only worked because DefaultLayout.vue hadn't mounted the drawer
    * yet, making it an initial render its `appear` covers). */
   async playSongList(songs: Song[], startIndex = 0, pinFirst = true, peek = false): Promise<void> {
-    this.holdForFade()
     this.setQueue(songs, startIndex, pinFirst)
     if (peek) useDrawersStore().peekQueueDrawer(this.queue)
     await this.startCurrent()

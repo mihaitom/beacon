@@ -25,6 +25,7 @@ import {
   toRemoteSong,
   remoteRadioFaviconUrl,
 } from '@/services/remoteControl/commands'
+import { MIX_IN_KINDS } from './transitions'
 import { usePlaybackStore } from './playback'
 import { getLocalMix } from '@/services/playback/localMix'
 import { useRadioMetadataStore } from './radioMetadata'
@@ -309,6 +310,16 @@ export const useRemoteControlStore = defineStore('remoteControl', {
                   starts_in: playback.fadingOut.startsIn,
                 }
               : null,
+          // The two ways to mix a song in by hand, null while there is
+          // nothing to mix into: how long each takes, and whether a song from
+          // the library can be now - see mixInReady() for the queue's own.
+          mix_in: playback.mixInAvailable
+            ? MIX_IN_KINDS.map((kind) => ({
+                kind,
+                wait: playback.mixInWait(kind),
+                ready: playback.mixInReady(kind),
+              }))
+            : null,
           radio: playback.radioStation
             ? {
                 name: playback.radioStation.name,

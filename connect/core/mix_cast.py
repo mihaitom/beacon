@@ -478,16 +478,13 @@ async def seek(session: SessionState, position: float) -> dict:
 
 
 async def skip_to(session: SessionState, queue_index: int) -> bool:
-    """A skip from inside connect with transitions on: that song faded in, if
-    wanted, else a new mix from it."""
+    """A skip from inside connect with transitions on: a new mix from that
+    song, heard at once. Only a song picked from its menu is mixed in."""
     found = await next_queued(session, queue_index, "Party skip")
     if found is None:
         return False
     queue_index, track = found
     item = mix_item(session, track, queue_index)
-    if can_fade(session, session.state.active_delivery) and fade_to(session, item):
-        await session.event_bus.broadcast(build_status_dict(session))
-        return True
     return await restart(session, item, 0.0) is None
 
 

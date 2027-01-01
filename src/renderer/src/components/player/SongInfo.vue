@@ -33,6 +33,7 @@
       @click="onLabelsClick"
     >
       <preview-status />
+      <fade-status />
       <div class="text-body-medium">
         {{
           currentSong?.title ??
@@ -158,6 +159,7 @@ import RatingItem from '@/components/library/RatingItem.vue'
 import CreatePlaylistDialog from '@/components/library/CreatePlaylistDialog.vue'
 import PreviewStatus from './PreviewStatus.vue'
 import FadeCountdown from './FadeCountdown.vue'
+import FadeStatus from './FadeStatus.vue'
 import { copyToClipboard } from '@/services/clipboard'
 
 export default {
@@ -166,6 +168,7 @@ export default {
     ArtistCredit,
     CoverArt,
     FadeCountdown,
+    FadeStatus,
     GoToArtistItems,
     PreviewStatus,
     TileContextMenu,

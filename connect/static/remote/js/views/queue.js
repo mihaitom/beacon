@@ -4,7 +4,7 @@ import { state, subscribe } from '../state.js';
 import { createArt } from '../art.js';
 import { openActionSheet } from '../sheet.js';
 import { onLongPress } from '../long-press.js';
-import { currentSongActions } from '../song-actions.js';
+import { currentSongActions, mixInActions } from '../song-actions.js';
 import { t } from '../i18n.js';
 
 // Pointer-based drag-to-reorder (works for touch and mouse alike, unlike
@@ -208,6 +208,7 @@ export function renderQueue(root) {
           disabled: isCurrent,
           onSelect: () => sendCommand('queue-jump', { index }),
         },
+        ...mixInActions({ index }),
         {
           label: t(lockedIndexes.length ? 'queue.moveAfterNext' : 'action.playNext'),
           icon: 'mdi-skip-next-outline',

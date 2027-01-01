@@ -14,19 +14,18 @@ from .session import SessionState, build_status_dict
 logger = logging.getLogger("connect.stream")
 
 
-async def advance_now(session: SessionState, from_heard: bool = False) -> bool:
+async def advance_now(session: SessionState) -> bool:
     """Skips the cast to the next queued track from inside connect - what a
     party's skip vote does while the host's window may be asleep. The same
     steps as core/queue_advance.py's advance_or_end(), without waiting for
     the track to end; False when there is nothing to skip to.
 
-    `from_heard`: away from the song heard - which starts one that is waiting
-    to fade in over it (core/mix_cast.py's fade_to()) instead of the one
-    after that."""
+    A song waiting to fade in (core/mix_cast.py's fade_to()) is the next one:
+    it starts at once."""
     async with session.play_lock:
         st = session.state
         waiting = st.mix is not None and st.mix.picked is not None
-        next_index = st.queue_index + (0 if from_heard and waiting else 1)
+        next_index = st.queue_index + (0 if waiting else 1)
         if st.active_delivery and st.is_streaming and next_index >= len(st.queue):
             await queue_advance.maybe_autoplay_topup(session)
         if next_index >= len(st.queue) and st.repeat_mode == "all":

@@ -91,15 +91,6 @@
           />
         </div>
         <p class="setting__hint">{{ $t('settings.transitionsHint') }}</p>
-        <template v-if="transitionsStore.mode === 'crossfade'">
-          <p class="setting__label on-skip-label">{{ $t('settings.transitionsOnSkip') }}</p>
-          <segmented-control
-            v-model="onSkip"
-            :options="onSkipOptions"
-            :label="$t('settings.transitionsOnSkip')"
-          />
-          <p class="setting__hint">{{ onSkipHint }}</p>
-        </template>
       </div>
 
       <div class="setting">
@@ -163,7 +154,6 @@ import {
   CROSSFADE_SECONDS_MIN,
   useTransitionsStore,
   type BeatmixBars,
-  type SkipTransition,
   type TransitionMode,
 } from '@/stores/transitions'
 import { PREAMP_MAX, PREAMP_MIN, type ReplayGainMode } from '@/services/replayGain'
@@ -215,26 +205,6 @@ export default {
         { title: this.$t('settings.transitionsGapless'), value: 'gapless' },
         { title: this.$t('settings.transitionsCrossfade'), value: 'crossfade' },
       ]
-    },
-    onSkip: {
-      get(): SkipTransition {
-        return this.transitionsStore.onSkip
-      },
-      set(onSkip: SkipTransition) {
-        this.transitionsStore.set({ onSkip })
-      },
-    },
-    onSkipOptions(): { title: string; value: SkipTransition }[] {
-      return [
-        { title: this.$t('settings.transitionsOff'), value: 'off' },
-        { title: this.$t('settings.transitionsCrossfade'), value: 'crossfade' },
-        { title: this.$t('settings.transitionsBeatmix'), value: 'beatmix' },
-      ]
-    },
-    onSkipHint(): string {
-      if (this.onSkip === 'crossfade') return this.$t('settings.transitionsOnSkipCrossfadeHint')
-      if (this.onSkip === 'beatmix') return this.$t('settings.transitionsOnSkipBeatmixHint')
-      return this.$t('settings.transitionsOnSkipOffHint')
     },
     beatmixBarOptions(): { title: string; value: BeatmixBars }[] {
       return BEATMIX_BARS.map((n) => ({ title: this.$t('settings.beatmixBars', { n }), value: n }))
@@ -349,10 +319,6 @@ export default {
   left: calc(10px + (100% - 20px) * var(--zero));
   transform: translateX(-50%);
 }
-.on-skip-label {
-  margin-top: 1rem;
-}
-
 .crossfade-lengths {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

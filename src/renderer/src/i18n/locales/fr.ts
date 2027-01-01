@@ -1377,6 +1377,16 @@ export default {
     startNow: 'Lancer maintenant',
     startPickedNow: 'Lancer « {title} » maintenant',
     fadesIn: '« {title} » dans {seconds} s',
+    fadesInSoon: '« {title} » arrive',
+    mixIn: {
+      crossfade: 'Fondu enchaîné maintenant',
+      beatmix: 'Mixer en rythme',
+      wait: {
+        now: 'Audible presque aussitôt',
+        lead: 'Audible dans 15 à 20 secondes',
+        beatmix: 'Prend environ 30 à 60 secondes',
+      },
+    },
     play: 'Lecture',
     pause: 'Pause',
     previous: 'Précédent',
@@ -2697,13 +2707,6 @@ export default {
     beatmixBars: '{n} mesures',
     transitionsHint:
       "Sans blanc enchaîne les morceaux sans pause. Le fondu enchaîné fait passer un morceau dans le suivant : quand le rythme le permet, Beacon mixe sur le tempo - il accorde le tempo, fait entrer la basse du morceau suivant sur le temps puis estompe le précédent. Sinon, il fait un fondu normal. Le fondu se règle en secondes, le mix sur le tempo en mesures - moins quand un morceau ne leur laisse pas la place. Les morceaux qui se suivent sur un album s'enchaînent toujours sans blanc. Dans les deux cas, la musique passe par Beacon sous forme d'un flux continu, sur cet appareil comme sur les enceintes.",
-    transitionsOnSkip: 'Quand je change de morceau',
-    transitionsBeatmix: 'Mix sur le tempo',
-    transitionsOnSkipOffHint: 'Le morceau choisi démarre aussitôt.',
-    transitionsOnSkipCrossfadeHint:
-      'Le morceau choisi entre en fondu, en 6 secondes au plus. Sur ordinateur, c’est presque immédiat. Les enceintes, les téléphones et Safari reçoivent la musique 15 à 20 secondes à l’avance, pour qu’une mauvaise connexion ne l’interrompe pas, et c’est le temps qu’il faut. Un compte à rebours sur la pochette indique le moment venu, et un clic dessus lance le morceau aussitôt.',
-    transitionsOnSkipBeatmixHint:
-      'Le morceau choisi est mixé en rythme. Cela prend partout environ 30 à 60 secondes, car le tempo est d’abord ajusté. Si les deux morceaux ne s’accordent pas, il entre en fondu. Un compte à rebours sur la pochette indique le moment venu, et un clic dessus lance le morceau aussitôt.',
     about: 'À propos de Beacon',
     whatsNew: 'Quoi de neuf ?',
     libraryHomeText:

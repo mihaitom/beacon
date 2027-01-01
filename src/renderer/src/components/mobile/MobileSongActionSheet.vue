@@ -27,6 +27,7 @@
             <template #prepend><v-icon icon="mdi-play" /></template>
             <v-list-item-title>{{ $t('library.play') }}</v-list-item-title>
           </v-list-item>
+          <mix-in-items :queue-index="queueIndex" icon-size="default" @mix-in="mixIn" />
           <v-list-item :disabled="!canMove('next')" @click="queueMove('next')">
             <template #prepend><v-icon icon="mdi-skip-next-outline" /></template>
             <v-list-item-title>
@@ -109,6 +110,7 @@
           <template #prepend><v-icon icon="mdi-skip-next-outline" /></template>
           <v-list-item-title>{{ $t('library.playNext') }}</v-list-item-title>
         </v-list-item>
+        <mix-in-items icon-size="default" @mix-in="mixIn" />
         <v-list-item v-if="authStore.capabilities.songRadio" @click="startSongRadio">
           <template #prepend><v-icon icon="mdi-radio-tower" /></template>
           <v-list-item-title>{{ $t('library.songRadio') }}</v-list-item-title>
@@ -171,6 +173,7 @@
 <script lang="ts">
 import ArtistCredit from '@/components/library/ArtistCredit.vue'
 import CoverArt from '@/components/library/CoverArt.vue'
+import MixInItems from '@/components/library/MixInItems.vue'
 import { serverOf } from '@/services/serverIds'
 import { useLibraryStore, type PlaylistChoice } from '@/stores/library'
 import { usePlaybackStore, type QueueMoveTarget } from '@/stores/playback'
@@ -178,11 +181,12 @@ import { useAuthStore } from '@/stores/auth'
 import { useAudioMuseStore } from '@/stores/audiomuse'
 import { canPathTo, playDiscoveryRadio, playPathTo } from '@/services/playback/sonicActions'
 import type { Song } from '@/types/library'
+import type { MixInKind } from '@/stores/transitions'
 import type { CreditPart } from '@/services/artistCredits'
 
 export default {
   name: 'MobileSongActionSheet',
-  components: { ArtistCredit, CoverArt },
+  components: { ArtistCredit, CoverArt, MixInItems },
   props: {
     modelValue: {
       type: Boolean,
@@ -271,6 +275,12 @@ export default {
     },
     queuePlay() {
       this.act(() => this.playbackStore.playAtIndex(this.queueIndex))
+    },
+    mixIn(kind: MixInKind) {
+      const song = this.song
+      if (!song) return
+      const pick = this.inQueue ? this.queueIndex : [song]
+      this.act(() => this.playbackStore.mixIn(pick, kind))
     },
     queueMove(where: QueueMoveTarget) {
       this.act(() => this.playbackStore.moveInQueue(this.queueIndex, where))

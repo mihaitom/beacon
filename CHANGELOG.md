@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Better files can replace the ones you have, and favourites, playlists and plays stay
 - See what your library is working on from an icon in the top bar, and pause or stop it there (administrators only)
 - Music on your speakers keeps playing while your media server restarts. That includes a Beacon server the desktop app plays from, but not music cast in the browser from that server itself
-- With Crossfade on, songs you change yourself can fade in or be mixed in on the beat too, also in the middle of a song. You choose which under Settings > Playback. A countdown on the artwork shows when the new song is due, and a click on it starts the song at once, on the phone and in the Remote Control too. Starting the same song over always happens at once
+- With Crossfade on, a song's menu can mix it in over the one playing: crossfaded, or on the beat, which takes longer to be heard. With several songs selected, the others follow it. The player counts down to the new song and can start it at once, on the phone and in the Remote Control too
 - The playlist builder can use ListenBrainz playlists and the Apple Music charts of any country
 - Synced lyrics light up word by word as they are sung, for songs lrc.red has the word times of. Songs you have played before get them the next time you play them, unless you picked the lyrics or corrected their timing yourself. Also on the phone, in the Remote Control and for party guests. When you pick a different match, a microphone marks the ones with word times
 - Milkdrop can show the lyrics inside the picture, in every visual; the lyrics button switches between off, in the picture and beside it

@@ -682,7 +682,7 @@ async def _skip() -> bool:
     asleep. False when there was nothing to skip to."""
     session = party.host_cast()
     if session is not None:
-        return await advance_now(session, from_heard=True)
+        return await advance_now(session)
     await relay_command("next", {})
     return True
 

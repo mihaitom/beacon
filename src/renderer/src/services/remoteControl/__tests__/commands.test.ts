@@ -65,6 +65,12 @@ describe('handleRemoteCommand', () => {
       expect(spy).toHaveBeenCalledTimes(calls)
     })
 
+    it('mix-in takes a place in the queue', async () => {
+      const spy = vi.spyOn(usePlaybackStore(), 'mixIn').mockResolvedValue()
+      await handleRemoteCommand('mix-in', { index: 0, kind: 'beatmix' })
+      expect(spy).toHaveBeenCalledExactlyOnceWith(0, 'beatmix')
+    })
+
     it('start-picked-now calls playback.startPickedNow()', async () => {
       const spy = vi.spyOn(usePlaybackStore(), 'startPickedNow').mockResolvedValue()
       await handleRemoteCommand('start-picked-now', {})

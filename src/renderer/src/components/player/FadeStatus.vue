@@ -1,11 +1,10 @@
 <template>
   <!-- FadeCountdown.vue in words, where there is room: which song was picked,
-   - when it fades in, and a way not to wait for it. -->
-  <div v-if="playbackStore.fadingOut && seconds !== null" class="fade-status">
-    <span class="text-body-small text-medium-emphasis fade-status__label">{{
-      $t('player.fadesIn', { title: playbackStore.queuedSong?.title ?? '', seconds })
-    }}</span>
+   - when it fades in (once connect has said), and a way not to wait for it. -->
+  <div v-if="playbackStore.fadingOut" class="fade-status">
+    <span class="text-body-small text-medium-emphasis fade-status__label">{{ label }}</span>
     <v-btn
+      v-if="seconds !== null"
       size="x-small"
       variant="tonal"
       rounded="pill"
@@ -26,6 +25,12 @@ export default {
     playbackStore() {
       return usePlaybackStore()
     },
+    label(): string {
+      const title = this.playbackStore.queuedSong?.title ?? ''
+      return this.seconds === null
+        ? this.$t('player.fadesInSoon', { title })
+        : this.$t('player.fadesIn', { title, seconds: this.seconds })
+    },
     seconds(): number | null {
       const startsIn = this.playbackStore.fadingOut?.startsIn ?? null
       return startsIn === null ? null : Math.ceil(startsIn)
@@ -42,9 +47,12 @@ export default {
   min-width: 0;
 }
 
-/* Wraps instead of being cut off: the seconds come last. */
+/* Wraps instead of being cut off: the seconds come last. In the player bar,
+ * which keeps every line to one, the countdown on the artwork has them too. */
 .fade-status__label {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   overflow-wrap: anywhere;
 }
 </style>

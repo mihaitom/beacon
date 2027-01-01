@@ -279,6 +279,7 @@
           <template #prepend><v-icon icon="mdi-play" size="small" /></template>
           <v-list-item-title>{{ $t('library.play') }}</v-list-item-title>
         </v-list-item>
+        <mix-in-items :queue-index="menuIndex" @mix-in="menuMixIn" />
         <v-list-item :disabled="!canMove('next')" @click="menuMove('next')">
           <template #prepend><v-icon icon="mdi-skip-next-outline" size="small" /></template>
           <!-- Behind a locked next song the closest a song can get is the
@@ -364,6 +365,8 @@ import QueueRow, { type QueueDragState } from './QueueRow.vue'
 import TileContextMenu from '@/components/library/TileContextMenu.vue'
 import ContextMenuSection from '@/components/library/ContextMenuSection.vue'
 import AddToPlaylistSubmenu from '@/components/library/AddToPlaylistSubmenu.vue'
+import MixInItems from '@/components/library/MixInItems.vue'
+import type { MixInKind } from '@/stores/transitions'
 import RatingItem from '@/components/library/RatingItem.vue'
 import CreatePlaylistDialog from '@/components/library/CreatePlaylistDialog.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -480,6 +483,7 @@ export default {
     TileContextMenu,
     ContextMenuSection,
     AddToPlaylistSubmenu,
+    MixInItems,
     RatingItem,
     CreatePlaylistDialog,
   },
@@ -913,6 +917,9 @@ export default {
     },
     menuPlay() {
       if (this.menuIndex >= 0) this.playbackStore.playAtIndex(this.menuIndex)
+    },
+    menuMixIn(kind: MixInKind) {
+      if (this.menuIndex >= 0) void this.playbackStore.mixIn(this.menuIndex, kind)
     },
     menuMove(where: QueueMoveTarget) {
       const song = this.menuSong

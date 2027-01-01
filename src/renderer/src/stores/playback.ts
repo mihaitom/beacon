@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
 import { calculateReplayGain, type ReplayGainSettings } from '@/services/replayGain'
-import { load as loadStreamQuality } from '@/services/streamQuality'
+import { getAudioEngine } from '@/services/audioEngine'
+import { load as loadStreamQuality, prefersHls } from '@/services/streamQuality'
 import { useConnectStore } from './connect'
-import { useTransitionsStore } from './transitions'
+import { useTransitionsStore, type MixInKind } from './transitions'
 import type { MixTransition } from '@/services/connect/types'
 import type { Song } from '@/types/library'
 import { isExternalSong } from '@/services/playback/preview'
@@ -18,7 +19,7 @@ import { previewActions } from './playback/preview'
 import { queueActions } from './playback/queue'
 import { settingsActions } from './playback/settings'
 import type { PlaybackContext } from './playback/context'
-import type { PlaybackState, QueueMoveTarget } from './playback/state'
+import type { MixInWait, PlaybackState, QueueMoveTarget } from './playback/state'
 
 // Re-exported for stores/auth.ts's logout, which has always reached for it
 // here — see persistence.ts for what it does.
@@ -251,6 +252,39 @@ export const usePlaybackStore = defineStore('playback', {
         if (t.next_song_id === song.id && t.song_id !== song.id && t.kind !== 'gapless') found = t
       }
       return found
+    },
+    /** Whether songs can be mixed in by hand at all (mixIn()): with Crossfade
+     * on, over a song that plays. */
+    mixInAvailable(state): boolean {
+      return (
+        useTransitionsStore().mode === 'crossfade' &&
+        state.isPlaying &&
+        !state.radioStation &&
+        !state.preview &&
+        this.currentSong !== null
+      )
+    },
+    /** Functions, here and below, for what is not reactive: asked anew
+     * whenever a menu opens. */
+    mixInWait(): (kind: MixInKind) => MixInWait {
+      return (kind) => {
+        if (kind === 'beatmix') return 'beatmix'
+        // A browser with a Web Audio graph plays the two side by side.
+        const alone = !this.isCasting && getAudioEngine().canCrossfade && !prefersHls()
+        return alone ? 'now' : 'lead'
+      }
+    },
+    /** Whether the queue's song at `index`, or without one a song from
+     * elsewhere, can be mixed in now. Not while one is on its way, nor once
+     * the mix has settled on the next song: the running mix would refuse, and
+     * the pick would cut in after all. That next song itself is fine. */
+    mixInReady(state): (kind: MixInKind, index?: number) => boolean {
+      return (kind, index = -1) => {
+        if (!this.mixInAvailable || state.fadingOut) return false
+        if (index >= 0 && index === state.currentIndex) return false
+        if (!state.mixNextLocked) return true
+        return index >= 0 && (this.mixInWait(kind) === 'now' || index === this.lockedIndexes[0])
+      }
     },
     hasNext(state): boolean {
       if (state.preview) return true // the next excerpt, or the end of it

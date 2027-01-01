@@ -10,7 +10,8 @@ import type { MixTransition } from '@/services/connect/types'
 import type { Song } from '@/types/library'
 import type { ReplayGainSettings } from '@/services/replayGain'
 import { buildCastMixPayload, buildCastQueuePayload } from '@/services/playback/castPayload'
-import type { PlaybackState, QueueMoveTarget } from './state'
+import type { MixInKind } from '../transitions'
+import type { MixInWait, PlaybackState, QueueMoveTarget } from './state'
 import type { LifecycleActions } from './lifecycle'
 import type { CastActions } from './cast'
 import type { TransportActions } from './transport'
@@ -33,6 +34,9 @@ export interface PlaybackGetters {
   readonly queueMoveTarget: (from: number, where: QueueMoveTarget) => number | null
   readonly upcomingTransition: MixTransition | null
   readonly incomingTransition: MixTransition | null
+  readonly mixInAvailable: boolean
+  readonly mixInWait: (kind: MixInKind) => MixInWait
+  readonly mixInReady: (kind: MixInKind, index?: number) => boolean
   readonly hasNext: boolean
   readonly hasPrevious: boolean
   readonly isCasting: boolean

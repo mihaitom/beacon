@@ -80,6 +80,7 @@
             :selection-savable="selectionSavable"
             @play="playSong"
             @play-next="playNextSong"
+            @mix-in="mixInSong"
             @song-radio="startSongRadio"
             @toggle-star="toggleStar"
             @set-rating="setRating"
@@ -180,6 +181,7 @@
           :selection-savable="selectionSavable"
           @play="playSong"
           @play-next="playNextSong"
+          @mix-in="mixInSong"
           @song-radio="startSongRadio"
           @toggle-star="toggleStar"
           @set-rating="setRating"
@@ -227,6 +229,7 @@
             :selection-savable="selectionSavable"
             @play="playSong"
             @play-next="playNextSong"
+            @mix-in="mixInSong"
             @song-radio="startSongRadio"
             @toggle-star="toggleStar"
             @set-rating="setRating"
@@ -314,6 +317,7 @@ import { ratingSectionLabel } from '@/services/ratingSort'
 import type { EditionComparison } from '@/services/library/missingTracks'
 import { previewSong } from '@/services/playback/preview'
 import type { DeezerAlbumTrack } from '@/services/connect/deezer'
+import type { MixInKind } from '@/stores/transitions'
 import type { Song } from '@/types/library'
 import { canDeleteFromOwnLibrary } from '@/services/library/songDeletion'
 
@@ -1030,6 +1034,9 @@ export default {
     },
     playNextSong(song: Song, index?: number) {
       this.playbackStore.queueNext(this.selectedOrSingle(song, index))
+    },
+    mixInSong(song: Song, index: number | undefined, kind: MixInKind) {
+      void this.playbackStore.mixIn(this.selectedOrSingle(song, index), kind)
     },
     async startSongRadio(song: Song) {
       try {
