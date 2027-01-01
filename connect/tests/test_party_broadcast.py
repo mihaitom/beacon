@@ -215,6 +215,22 @@ def test_the_next_song_is_opened_before_the_end():
     assert rig.b._next.start == 0.0
 
 
+@pytest.mark.parametrize("wished", ["wish", None])
+def test_a_queue_changed_late_replaces_the_song_opened_ahead(wished):
+    """A guest's wish, or one withdrawn, in the song's last seconds: the
+    stream must not go on with the song that was next before."""
+    host, rig = _near_the_end()
+    a, b = rig.opened
+    closed = []
+    b.close = lambda: closed.append(b)
+    host.set(song_id="a", position=195.0, playing=True, duration=200, next_song_id=wished)
+    rig.produce(0)
+    assert closed == [b]
+    feed(a, b"", eof=True)
+    rig.produce()
+    assert (rig.source.song_id if rig.source else None) == wished
+
+
 def test_the_next_song_follows_seamlessly():
     _host, rig = _near_the_end()
     a, b = rig.opened

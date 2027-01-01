@@ -704,6 +704,10 @@ class Broadcaster:
         self._cursor = cursor
 
     def _maybe_preopen(self, hearing: Hearing, source: Source) -> None:
+        if self._next is not None and self._next.song_id != hearing.next_song_id:
+            # The queue changed since, by a guest's wish for instance.
+            self._next.close()
+            self._next = None
         if self._next is not None or not hearing.next_song_id or hearing.duration <= 0:
             return
         if hearing.duration - source.position > _PREOPEN_SECONDS:
