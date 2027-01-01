@@ -27,6 +27,10 @@ on a device, what is decided and what is not.
 ## Playback
 
 - [Keep playing while the media server restarts: what is left](playback/keep-playing-while-the-media-server-restarts.md) - built for casts 2026-12-25; tried on a Sonos 2026-12-30; the app's own player and a real update are open
+- [Plays of a cast are counted by a window, not by connect](playback/count-plays-of-a-cast-in-connect.md) - some are missing, some count twice; needs a decision
+- [Two devices on one account cannot play different stations](playback/two-devices-on-different-stations.md) - each start stops the other's relay, and both stutter
+- [Playlist changes send every song id in the address](playback/playlist-changes-as-a-form-post.md) - fine up to about 2,000 songs; a form POST is the way out
+- [Jellyfin may count a song as played as soon as it starts](playback/jellyfin-counts-songs-that-were-skipped.md) - from its source, never seen; check on a server first
 
 ## Library
 
@@ -34,6 +38,7 @@ on a device, what is decided and what is not.
 - [Smart playlist rules: eight fields Navidrome knows and the own library refuses](library/smart-playlist-fields-navidrome-has.md) - only for rules written by other apps or imported from Navidrome; needs a migration or new tags
 - [Own library: downloads from another server through the import folder](library/downloads-through-the-import-folder.md) - wanted for later; tagged before they are in the library, best together with importing clear albums by itself
 - [Own library: write lyrics into the file](library/write-lyrics-into-the-file.md) - an idea: put the sheet shown into the song's tags or an `.lrc` beside it
+- [The offset in a lyrics file is not applied](library/offset-in-lyrics-files.md) - would shift songs corrected by hand; needs a decision
 - [Own library: sign a desktop app in with a code](library/sign-in-with-a-code.md) - Quick Connect as Jellyfin has it, wanted for the version after 2.2.0; an invitation link may come first
 - [Own library: sign in with OpenID Connect](library/sign-in-with-openid-connect.md) - wanted, not for the next version; a draft with the open questions, a forward auth's header is set aside
 - [Deezer lookups fail or go wrong when an artist was renamed](library/deezer-lookup-with-renamed-artists.md) - seen with one artist only, deliberately not built; ISRC lookup is the smallest step
@@ -41,3 +46,4 @@ on a device, what is decided and what is not.
 ## Packaging and dependencies
 
 - [Dependency majors: TypeScript 7](packaging/dependency-majors.md) - waits on a stable Vue Language Tools v4
+- [Desktop: connect outlives a crashed app, and nobody restarts a crashed connect](packaging/desktop-connect-after-a-crash.md) - has to be tried on all three systems
