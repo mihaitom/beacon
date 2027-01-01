@@ -115,6 +115,38 @@ function rect(el: Element): DOMRect {
   return el.getBoundingClientRect()
 }
 
+/** Waits until nothing slides or resizes any more. Loops such as the
+ * chevrons' never end and are left out. */
+async function atRest(): Promise<void> {
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+  const moving = () =>
+    document
+      .getAnimations()
+      .filter(
+        (a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity,
+      )
+  await frame()
+  await frame()
+  while (moving().length > 0) {
+    await Promise.allSettled(moving().map((animation) => animation.finished))
+    await frame()
+  }
+}
+
+/** The corner the hidden artwork leaves, which comes with the artist's
+ * photo: this many panels in it, and the lyrics beside them if open. */
+async function cornerWith(wrapper: VueWrapper, panels: number): Promise<void> {
+  await vi.waitFor(
+    () => {
+      expect(wrapper.classes()).toContain('now-playing--artwork-hidden')
+      expect(wrapper.findAll('.now-playing__panel')).toHaveLength(panels)
+      expect(wrapper.find('.now-playing__lyrics').exists()).toBe(useDrawersStore().lyricsPanelOpen)
+    },
+    { timeout: 10_000 },
+  )
+  await atRest()
+}
+
 describe('NowPlayingView layout', () => {
   beforeEach(() => {
     vi.mocked(getArtistArt).mockResolvedValue(null)
@@ -349,7 +381,7 @@ describe('NowPlayingView layout', () => {
       await page.viewport(900, 1000)
       const { wrapper } = await mountWithSongAndLyrics()
       // Settled in the flip state before the resize under test.
-      await new Promise((resolve) => setTimeout(resolve, 300))
+      await atRest()
 
       await page.viewport(1920, 1080)
       // Well past the 0.45s the gap/max-width transitions run for.
@@ -382,7 +414,7 @@ describe('NowPlayingView layout', () => {
     it('slides the artwork across the flip boundary instead of jumping it', async () => {
       await page.viewport(1440, 1000)
       const { wrapper } = await mountWithSongAndLyrics()
-      await new Promise((resolve) => setTimeout(resolve, 300))
+      await atRest()
 
       const flipped = (): boolean =>
         getComputedStyle(wrapper.get('.now-playing__flip-card').element).display !== 'contents'
@@ -418,7 +450,7 @@ describe('NowPlayingView layout', () => {
       expect(flipped()).toBe(false)
       expect(widening, `artwork jumped ${Math.round(widening)}px while widening`).toBeLessThan(60)
 
-      await new Promise((resolve) => setTimeout(resolve, 600))
+      await atRest()
       const narrowing = await crossingStep(1640, 1440, -20)
       expect(flipped()).toBe(true)
       expect(narrowing, `artwork jumped ${Math.round(narrowing)}px while narrowing`).toBeLessThan(
@@ -536,7 +568,7 @@ describe('NowPlayingView layout', () => {
     })
     const { wrapper } = await mountView()
     usePlaybackStore().setQueue([makeSong('a', { title: 'Harbor Lights', artist: 'The Tide' })], 0)
-    await new Promise((resolve) => setTimeout(resolve, 120))
+    await cornerWith(wrapper, 1)
 
     // The artwork hides by default once a background loads, so the mini
     // cover and track text are the corner content now.
@@ -577,7 +609,7 @@ describe('NowPlayingView layout', () => {
       ],
       0,
     )
-    await new Promise((resolve) => setTimeout(resolve, 120))
+    await cornerWith(wrapper, 1)
 
     expect(wrapper.classes()).toContain('now-playing--artwork-hidden')
     const title = wrapper.get('.now-playing__title').element as HTMLElement
@@ -616,7 +648,7 @@ describe('NowPlayingView layout', () => {
     const { wrapper } = await mountWithSongAndLyrics().finally(() => {
       config.global.stubs.transition = true
     })
-    await new Promise((resolve) => setTimeout(resolve, 600))
+    await cornerWith(wrapper, 1)
 
     expect(wrapper.classes()).toContain('now-playing--artwork-hidden')
     // Milkdrop's caption: 24px in, the title's size and a line under it -
@@ -656,7 +688,7 @@ describe('NowPlayingView layout', () => {
     playback.isPlaying = true
     playback.duration = 100
     playback.localPosition = 92
-    await new Promise((resolve) => setTimeout(resolve, 120))
+    await cornerWith(wrapper, 3)
 
     expect(wrapper.classes()).toContain('now-playing--artwork-hidden')
     expect(wrapper.findAll('.now-playing__panel')).toHaveLength(3)
@@ -694,7 +726,7 @@ describe('NowPlayingView layout', () => {
     playback.isPlaying = true
     playback.duration = 100
     playback.localPosition = 92
-    await new Promise((resolve) => setTimeout(resolve, 120))
+    await cornerWith(wrapper, 3)
 
     const panels = wrapper.findAll('.now-playing__panel')
     expect(panels).toHaveLength(3)
@@ -737,7 +769,7 @@ describe('NowPlayingView layout', () => {
     playback.isPlaying = true
     playback.duration = 100
     playback.localPosition = 92
-    await new Promise((resolve) => setTimeout(resolve, 120))
+    await cornerWith(wrapper, 3)
 
     const cardWidth = (index: number): number =>
       wrapper.findAll('.now-playing__panel')[index]!.element.getBoundingClientRect().width
@@ -755,7 +787,7 @@ describe('NowPlayingView layout', () => {
     lyrics.lines = LYRIC_LINES
     useDrawersStore().lyricsPanelOpen = true
     await wrapper.vm.$nextTick()
-    await new Promise((resolve) => setTimeout(resolve, 120))
+    await cornerWith(wrapper, 3)
 
     expect(cardWidth(0)).toBeLessThan(currentLoose - 20)
     expect(Math.abs(cardWidth(2) - nextLoose)).toBeLessThan(20)
