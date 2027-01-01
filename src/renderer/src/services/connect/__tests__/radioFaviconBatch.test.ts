@@ -319,4 +319,23 @@ describe('fetchRadioFaviconBatched', () => {
     expect(askedKeys(0)).toHaveLength(200)
     expect(askedKeys(1)).toHaveLength(50)
   })
+
+  it('leaves a newer request for the same station alone when an older one is given up', async () => {
+    // The older one is on the wire already, so the key in the queue is the
+    // newer one's. Dropping that left its caller waiting for good.
+    vi.mocked(fetchConnect).mockImplementationOnce(() => new Promise(() => {}))
+    const request = radioFaviconRequest('https://station.example', 32)
+    const gone = new AbortController()
+    const older = fetchRadioFaviconBatched(request, gone.signal)
+    older.catch(() => {})
+    await vi.advanceTimersByTimeAsync(50)
+
+    vi.mocked(fetchConnect).mockImplementation(async () => answer({ [askedKeys()[0]!]: {} }))
+    const arrived = vi.fn()
+    void fetchRadioFaviconBatched(request, new AbortController().signal).then(arrived)
+    gone.abort()
+    await vi.advanceTimersByTimeAsync(50)
+
+    expect(arrived).toHaveBeenCalledOnce()
+  })
 })

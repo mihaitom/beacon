@@ -113,8 +113,9 @@ export function fetchRadioFaviconBatched(
         if (at >= 0) station!.waiting.splice(at, 1)
         // Nobody left waiting on this station — drop it from the batch
         // entirely, so a flush that hasn't happened yet never asks for it
-        // at all rather than asking and discarding the answer.
-        if (station!.waiting.length === 0) queued.delete(key)
+        // at all rather than asking and discarding the answer. Only this
+        // entry: once it is sent, the key may belong to a newer request.
+        if (station!.waiting.length === 0 && queued.get(key) === station) queued.delete(key)
         reject(abortError())
       },
       { once: true },

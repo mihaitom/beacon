@@ -597,16 +597,23 @@ def _subsonic_error(response: httpx.Response) -> tuple[str, str] | None:
     """The `(code, message)` of a Subsonic error document, or None if this
     response is not one.
 
-    Matched on the text rather than parsed: the reply comes as XML or JSON
-    depending on what the caller asked for, both carry the same two
-    attributes, and all this has to decide is one code — a full parse of
-    either would be more machinery for the same answer.
+    Matched on the text rather than parsed: the reply comes as JSON or XML
+    (SubsonicClient asks for f=json, not every server heeds that), and the
+    body may be cut short, which a real parser would trip over.
     """
     body = response.text[:_ERROR_SNIFF_BYTES]
-    if "subsonic-response" not in body or 'status="failed"' not in body:
+    if "subsonic-response" not in body:
         return None
-    code = re.search(r'code="(\d+)"', body)
-    message = re.search(r'message="([^"]*)"', body)
+    if body.lstrip().startswith("{"):
+        failed = re.search(r'"status"\s*:\s*"failed"', body)
+        code = re.search(r'"code"\s*:\s*"?(\d+)', body)
+        message = re.search(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)', body)
+    else:
+        failed = 'status="failed"' in body
+        code = re.search(r'code="(\d+)"', body)
+        message = re.search(r'message="([^"]*)"', body)
+    if not failed:
+        return None
     return (code.group(1) if code else "", message.group(1) if message else "unknown error")
 
 

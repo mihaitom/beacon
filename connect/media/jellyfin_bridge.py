@@ -113,6 +113,14 @@ async def close() -> None:
 # server (moving into Beacon's own library, core/move_in.py).
 _SONG_LIST_FIELDS = "Genres,ArtistItems,DateCreated,MediaSources,ProviderIds"
 
+# What every album listing asks for. SortName is not in Jellyfin's default
+# answer, and both the frontend's A-Z dividers and the merge of several
+# libraries need it; without ChildCount an album has 0 songs.
+_ALBUM_LIST_FIELDS = "Genres,DateCreated,ChildCount,SortName"
+
+# A search that may hold albums, alone or beside songs.
+_SEARCH_FIELDS_WITH_ALBUMS = f"{_SONG_LIST_FIELDS},ChildCount,SortName"
+
 
 def _is_favorite(item: dict) -> bool:
     return bool((item.get("UserData") or {}).get("IsFavorite"))
@@ -619,9 +627,7 @@ async def get_album_list2(params: dict, media: JellyfinClient) -> dict:
             Recursive="true",
             StartIndex=str(start),
             Limit=str(limit),
-            # SortName is not in Jellyfin's default answer, and both the
-            # frontend's A-Z dividers and the merge below need it.
-            Fields="Genres,DateCreated,ChildCount,SortName",
+            Fields=_ALBUM_LIST_FIELDS,
             **_ALBUM_SORT_PARAMS[sort_type],
             **scope,
         )
@@ -724,6 +730,7 @@ async def get_artist(params: dict, media: JellyfinClient) -> dict:
         ArtistIds=artist_id,
         IncludeItemTypes="MusicAlbum",
         Recursive="true",
+        Fields=_ALBUM_LIST_FIELDS,
     )
     artist = _map_artist(item)
     artist["album"] = [_map_album(a) for a in albums.get("Items", [])]
@@ -750,7 +757,7 @@ async def _search_in_folders(
             Recursive="true",
             StartIndex=str(start),
             Limit=str(limit),
-            Fields=_SONG_LIST_FIELDS,
+            Fields=_SEARCH_FIELDS_WITH_ALBUMS if item_type == "MusicAlbum" else _SONG_LIST_FIELDS,
             **term,
         )
 
@@ -838,7 +845,7 @@ async def search3(params: dict, media: JellyfinClient) -> dict:
         # See _SONG_LIST_FIELDS for why this list is as short as it is -
         # it matters most here, where a bulk load asks for thousands of
         # items at once.
-        "Fields": _SONG_LIST_FIELDS,
+        "Fields": _SEARCH_FIELDS_WITH_ALBUMS if album_count > 0 else _SONG_LIST_FIELDS,
     }
     if query:
         jf_params["searchTerm"] = query
@@ -895,6 +902,7 @@ async def get_starred2(params: dict, media: JellyfinClient) -> dict:
         IncludeItemTypes="MusicAlbum",
         Filters="IsFavorite",
         Recursive="true",
+        Fields=_ALBUM_LIST_FIELDS,
     )
     artists = await _jf_get_items(
         media,
@@ -932,6 +940,7 @@ async def _starred_in_folders(media: JellyfinClient, folders: list[str]) -> dict
             IncludeItemTypes="MusicAlbum",
             Filters="IsFavorite",
             Recursive="true",
+            Fields=_ALBUM_LIST_FIELDS,
         )
         artists = await _jf_get_artists(media, folder_id, Filters="IsFavorite")
         return songs.get("Items", []), albums.get("Items", []), artists.get("Items", [])
@@ -1203,6 +1212,7 @@ async def start_scan(params: dict, media: JellyfinClient) -> dict:
         libraries = [library for library in libraries if library["ItemId"] in targets]
     for library in libraries:
         await _jf_request("POST", media, f"/Items/{quote_id(library['ItemId'])}/Refresh")
+    bridge.forget_listings()
     return {"scanStatus": {"scanning": True}}
 
 
@@ -1210,14 +1220,17 @@ async def get_scan_status(_params: dict, media: JellyfinClient) -> dict:
     """Whether that scan is still running, and how far along it is — both
     read from the library list itself, which carries a per-library
     RefreshStatus and RefreshProgress (verified live 2026-08-27: "Active"
-    with a percentage while scanning, "Idle" with none when not).
+    with a percentage while scanning, "Idle" with none when not). "Queued"
+    is a scan that was accepted and waits for its turn.
 
     No count of processed items, unlike Navidrome's own extension —
     Jellyfin only knows a percentage, so `count` is left out entirely
     rather than filled with a number that would be wrong (see the
     frontend's own handling of a missing count)."""
     libraries = await _music_libraries(media)
-    scanning = any(library.get("RefreshStatus") == "Active" for library in libraries)
+    scanning = any(library.get("RefreshStatus") in ("Active", "Queued") for library in libraries)
+    if not scanning:
+        bridge.forget_listings()
     status: dict = {"scanning": scanning}
     # Averaged across libraries: a server with two music libraries is
     # halfway done when one has finished, not 100% done.

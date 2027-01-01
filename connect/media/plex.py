@@ -185,6 +185,13 @@ def list_resources(account_token: str) -> list[dict]:
     return servers
 
 
+def track_artist(item: dict) -> str:
+    """Who performs a track. grandparentTitle is the album artist, "Various
+    Artists" on a compilation; originalTitle is only there where the track's
+    own artist differs."""
+    return item.get("originalTitle") or item.get("grandparentTitle") or "Unknown"
+
+
 class PlexLogin(NamedTuple):
     username: str
     machine_identifier: str
@@ -249,7 +256,7 @@ class PlexClient:
         return Track(
             id=str(item["ratingKey"]),
             title=item.get("title", "Unknown"),
-            artist=item.get("grandparentTitle", "Unknown"),
+            artist=track_artist(item),
             duration=int((item.get("duration") or 0) / 1000),
             # Tracks rarely carry their own art — the album's usually does.
             cover_art_id=str(item.get("parentRatingKey") or item["ratingKey"]),
@@ -305,7 +312,7 @@ class PlexClient:
             Track(
                 id=str(item["ratingKey"]),
                 title=item.get("title", "Unknown"),
-                artist=item.get("grandparentTitle", "Unknown"),
+                artist=track_artist(item),
                 duration=int((item.get("duration") or 0) / 1000),
                 cover_art_id=str(item.get("parentRatingKey") or item["ratingKey"]),
                 album=item.get("parentTitle", ""),

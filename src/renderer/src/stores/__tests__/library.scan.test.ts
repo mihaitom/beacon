@@ -113,6 +113,43 @@ describe('library scan', () => {
     expect(toasts).toEqual([expect.objectContaining({ level: 'success' })])
   })
 
+  it('does not take a scan that is still queued for a finished one', async () => {
+    const idle = { scanning: false, count: null, percent: null }
+    stubClient([idle, { scanning: true, count: null, percent: 50 }, idle])
+    const library = useLibraryStore()
+    vi.spyOn(library, 'reloadAfterScan').mockResolvedValue()
+
+    await library.startScan()
+    await firstAnswer()
+    expect(library.scanning).toBe(true)
+    await pollOnce()
+    expect(library.scanPercent).toBe(50)
+
+    // Seen running, so the next "idle" is the end of it.
+    await pollOnce()
+    expect(library.scansFinished).toBe(1)
+  })
+
+  it('does not wait for ever for a scan nobody saw running', async () => {
+    stubClient([])
+    const library = useLibraryStore()
+    vi.spyOn(library, 'reloadAfterScan').mockResolvedValue()
+
+    await library.startScan()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(library.scansFinished).toBe(1)
+  })
+
+  it('believes a counting server at once', async () => {
+    stubClient([{ scanning: false, count: 12, percent: null }])
+    const library = useLibraryStore()
+    vi.spyOn(library, 'reloadAfterScan').mockResolvedValue()
+
+    await library.startScan()
+    await firstAnswer()
+    expect(library.scansFinished).toBe(1)
+  })
+
   it('rides out a failed poll rather than dropping the scan', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const library = useLibraryStore()

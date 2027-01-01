@@ -28,6 +28,9 @@ const WHEEL = 'conic-gradient(#ff3b3b, #ffd23b, #3bff6b, #3bd8ff, #3b5bff, #d43b
 const MIN_BRIGHTNESS = 20;
 // The app's own wait: a drag or held arrow key settles into one save.
 const SAVE_DELAY_MS = 400;
+// pointercancel is left out: a touch browser sends it when it takes the drag
+// over, with the finger still down. touchend follows then.
+const RELEASE_EVENTS = ['pointerup', 'touchend', 'touchcancel'];
 
 function hueToHex(hue) {
   const h = ((Number(hue) % 360) + 360) % 360;
@@ -98,14 +101,53 @@ export function openLights({ onChange } = {}) {
   let saving = false;
   let host = '';
   let searchedHosts = [];
-  let brightnessTimer = null;
-  let hueTimer = null;
+  // What the sliders changed and connect has not been sent yet.
+  let unsent = {};
+  let sliderTimer = null;
+  // A slider that is replaced while a finger is on it lets go of the finger,
+  // so the dialog is drawn again only once it was released.
+  let held = false;
+  let renderOnRelease = false;
 
   function close() {
-    clearTimeout(brightnessTimer);
-    clearTimeout(hueTimer);
+    release();
+    sendSliders();
     document.removeEventListener('keydown', onKey);
     overlay.remove();
+  }
+
+  function hold() {
+    held = true;
+    for (const type of RELEASE_EVENTS) window.addEventListener(type, release, true);
+  }
+
+  function release() {
+    held = false;
+    for (const type of RELEASE_EVENTS) window.removeEventListener(type, release, true);
+    if (!renderOnRelease) return;
+    renderOnRelease = false;
+    // After the slider's own last input event, which would otherwise come
+    // from an element that is gone.
+    setTimeout(render);
+  }
+
+  function saveSlider(update) {
+    unsent = { ...unsent, ...update };
+    clearTimeout(sliderTimer);
+    sliderTimer = setTimeout(sendSliders, SAVE_DELAY_MS);
+  }
+
+  function sendSliders() {
+    clearTimeout(sliderTimer);
+    if (!Object.keys(unsent).length) return;
+    const update = unsent;
+    unsent = {};
+    updateLights(update)
+      .then((answer) => answer && setState(answer))
+      .catch(() => {
+        error = t('lights.saveFailed');
+        load();
+      });
   }
 
   function onKey(event) {
@@ -121,14 +163,15 @@ export function openLights({ onChange } = {}) {
   document.addEventListener('keydown', onKey);
 
   function setState(next) {
-    state = next;
+    // An answer to an earlier value must not undo what was moved since.
+    state = next && { ...next, ...unsent };
     if (state?.found?.length && !host) host = state.found[0].host;
     onChange?.(state);
     render();
   }
 
   function load() {
-    body.innerHTML = `<div class="empty-state">${t('common.loading')}</div>`;
+    if (!held) body.innerHTML = `<div class="empty-state">${t('common.loading')}</div>`;
     fetchLights()
       .then((answer) => {
         if (!answer) {
@@ -309,6 +352,10 @@ export function openLights({ onChange } = {}) {
   }
 
   function render() {
+    if (held) {
+      renderOnRelease = true;
+      return;
+    }
     body.innerHTML = '';
     forgetButton.classList.toggle('hidden', !state?.paired);
     forgetButton.disabled = saving;
@@ -479,16 +526,9 @@ export function openLights({ onChange } = {}) {
         const fixedChip = colourGroup.querySelectorAll('.lights-chip')[COLOUR_MODES.indexOf('fixed')];
         if (fixedChip) fixedChip.style.background = colour;
         onChange?.(state);
-        clearTimeout(hueTimer);
-        hueTimer = setTimeout(() => {
-          updateLights({ fixed_colour: colour })
-            .then((answer) => answer && setState(answer))
-            .catch(() => {
-              error = t('lights.saveFailed');
-              load();
-            });
-        }, SAVE_DELAY_MS);
+        saveSlider({ fixed_colour: colour });
       });
+      hue.addEventListener('pointerdown', hold);
       colourGroup.appendChild(hue);
     }
     body.appendChild(colourGroup);
@@ -510,16 +550,9 @@ export function openLights({ onChange } = {}) {
       const value = Number(brightness.value);
       state = { ...state, brightness: value };
       onChange?.(state);
-      clearTimeout(brightnessTimer);
-      brightnessTimer = setTimeout(() => {
-        updateLights({ brightness: value })
-          .then((answer) => answer && setState(answer))
-          .catch(() => {
-            error = t('lights.saveFailed');
-            load();
-          });
-      }, SAVE_DELAY_MS);
+      saveSlider({ brightness: value });
     });
+    brightness.addEventListener('pointerdown', hold);
     const brightnessRow = document.createElement('div');
     brightnessRow.className = 'lights-brightness-row';
     brightnessRow.append(icon('mdi-brightness-5'), brightness, icon('mdi-brightness-7'));

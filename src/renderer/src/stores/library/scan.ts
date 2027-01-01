@@ -30,11 +30,19 @@ const SCAN_POLL_INTERVAL_MS = 2000
 // still going.
 const SCAN_POLL_FAILURES_ALLOWED = 3
 
+// Jellyfin and Plex only queue a scan when asked for one, and for a moment
+// still say that nothing is running. Until it was seen running, or this much
+// time has passed, that does not mean finished.
+const SCAN_START_GRACE_MS = 5000
+const SCAN_START_POLL_MS = 1000
+
 // The poll timer lives outside the store: it belongs to the scan, not to
 // any component, and must survive every navigation while the scan runs
 // (which is the whole point of this living here at all).
 let scanTimer: ReturnType<typeof setTimeout> | null = null
 let scanPollFailures = 0
+// Until when a started scan may still be on its way; 0 once it was seen.
+let scanStartDeadline = 0
 
 export interface ScanActions {
   reloadAfterScan(): Promise<void>
@@ -133,6 +141,7 @@ export const scanActions: ScanActions & ThisType<LibraryContext> = {
       this.scanning = false
       throw error
     }
+    scanStartDeadline = Date.now() + SCAN_START_GRACE_MS
     void this.pollScanStatus()
   },
 
@@ -187,7 +196,14 @@ export const scanActions: ScanActions & ThisType<LibraryContext> = {
     this.scanCount = status.count
     this.scanPercent = status.percent
     if (status.scanning) {
+      scanStartDeadline = 0
       scanTimer = setTimeout(() => void this.pollScanStatus(), SCAN_POLL_INTERVAL_MS)
+      return
+    }
+    // A server that counts (Navidrome, Beacon's own library) is scanning by
+    // the time it answers, so its short scan is over without a wait.
+    if (status.count === null && Date.now() < scanStartDeadline) {
+      scanTimer = setTimeout(() => void this.pollScanStatus(), SCAN_START_POLL_MS)
       return
     }
 
@@ -209,6 +225,7 @@ export const scanActions: ScanActions & ThisType<LibraryContext> = {
     if (scanTimer) clearTimeout(scanTimer)
     scanTimer = null
     scanPollFailures = 0
+    scanStartDeadline = 0
     this.scanning = false
     this.scanFolder = null
   },

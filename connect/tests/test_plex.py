@@ -469,3 +469,23 @@ def test_a_server_token_names_only_its_own_login(monkeypatch):
     assert plex.login_behind_server_token("acct", "own-server-token") == ("alice", "m", True)
     assert plex.login_behind_server_token("acct", "someone-elses-token") is None
     assert plex.login_behind_server_token("acct", "") is None
+
+
+def test_a_compilation_track_names_its_own_artist(monkeypatch):
+    item = {
+        "ratingKey": "1",
+        "title": "Song",
+        "grandparentTitle": "Various Artists",
+        "originalTitle": "Performer",
+    }
+
+    def fake_get(url, **kwargs):
+        return httpx.Response(
+            200,
+            json={"MediaContainer": {"Metadata": [item]}},
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setattr(http_client, "get", fake_get)
+    assert _client().get_track("1").artist == "Performer"
+    assert _client().get_similar_songs2("1")[0].artist == "Performer"

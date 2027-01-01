@@ -73,7 +73,7 @@ from .base import (
     update_internet_radio_station,
 )
 from .bridge import PlaylistEditor, map_all, quote_id, set_field, set_playlist_songs
-from .plex import PlexClient
+from .plex import PlexClient, track_artist
 
 logger = logging.getLogger("connect.plex_bridge")
 
@@ -229,7 +229,7 @@ def _map_song(item: dict) -> dict:
     song = {
         "id": str(item["ratingKey"]),
         "title": item.get("title", "Unknown"),
-        "artist": item.get("grandparentTitle") or "Unknown",
+        "artist": track_artist(item),
         "album": item.get("parentTitle", ""),
         "duration": int((item.get("duration") or 0) / 1000),
         # Tracks rarely carry their own art — the album's usually does,
@@ -250,7 +250,9 @@ def _map_song(item: dict) -> dict:
     set_field(song, "genres", [{"name": genre} for genre in genres])
     if item.get("parentRatingKey"):
         song["albumId"] = str(item["parentRatingKey"])
-    if item.get("grandparentRatingKey"):
+    # Plex has no id for a track's own performer, only the album artist's: under
+    # another name it would link "Various Artists".
+    if item.get("grandparentRatingKey") and song["artist"] == item.get("grandparentTitle"):
         song["artistId"] = str(item["grandparentRatingKey"])
     if media0.get("container"):
         song["suffix"] = media0["container"]
@@ -591,6 +593,7 @@ async def start_scan(params: dict, media: PlexClient) -> dict:
             raise bridge.SubsonicError(70, f"Library {target} not found")
     for section in targets or sections:
         await _px_request("GET", media, f"/library/sections/{quote_id(section)}/refresh")
+    bridge.forget_listings()
     return {"scanStatus": {"scanning": True}}
 
 
@@ -620,6 +623,8 @@ async def get_scan_status(_params: dict, media: PlexClient) -> dict:
         )
 
     scan = next((a for a in activities if is_music_scan(a)), None)
+    if scan is None:
+        bridge.forget_listings()
     status: dict = {"scanning": scan is not None}
     progress = (scan or {}).get("progress")
     # Plex uses -1 for an activity that cannot say how far along it is.

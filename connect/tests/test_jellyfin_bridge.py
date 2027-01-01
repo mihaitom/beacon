@@ -1,5 +1,6 @@
 """Tests for media/jellyfin_bridge.py and routes/proxy.py's dispatch to it."""
 
+import time
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -600,8 +601,8 @@ def test_every_song_list_asks_for_the_same_fields(client, jellyfin_session, monk
     ):
         calls.clear()
         assert client.get(url).status_code == 200
-        asked = [call[2].get("Fields") for call in calls if call[2]]
-        assert jellyfin_bridge._SONG_LIST_FIELDS in asked, url
+        asked = [call[2].get("Fields") or "" for call in calls if call[2]]
+        assert any(f.startswith(jellyfin_bridge._SONG_LIST_FIELDS) for f in asked), url
 
 
 def test_get_artists_buckets_by_first_letter(client, jellyfin_session, monkeypatch):
@@ -2260,3 +2261,66 @@ def test_the_musicbrainz_ids_are_the_recordings_and_the_artists():
     artist = jellyfin_bridge._map_artist({"Id": "a", "ProviderIds": {"MusicBrainzArtist": "art-1"}})
     assert artist["musicBrainzId"] == "art-1"
     assert "ProviderIds" in jellyfin_bridge._SONG_LIST_FIELDS.split(",")
+
+
+# ── Fields of album queries, scans and kept listings ─────────────────────────
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "getAlbumList2.view?type=newest",
+        "getArtist.view?id=artist-1",
+        "getStarred2.view",
+        "getStarred2.view?musicFolderId=lib1",
+        "search3.view?query=x",
+        "search3.view?query=x&musicFolderId=lib1",
+    ],
+)
+def test_every_album_query_asks_for_what_an_album_needs(
+    client, jellyfin_session, monkeypatch, path
+):
+    # Jellyfin leaves these out unless asked, and an album without ChildCount
+    # read "0 songs".
+    fake, calls = _library_client({})
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake)
+
+    client.get(f"/rest/{path}")
+
+    asked = [p["Fields"] for _, p in calls if "MusicAlbum" in p.get("IncludeItemTypes", "")]
+    assert asked
+    for fields in asked:
+        assert {"Genres", "DateCreated", "ChildCount", "SortName"} <= set(fields.split(","))
+
+
+def _music_library(status: str) -> dict:
+    return {
+        "/Library/VirtualFolders": [
+            {"CollectionType": "music", "ItemId": "lib-music", "RefreshStatus": status}
+        ]
+    }
+
+
+def test_a_queued_scan_counts_as_running(client, jellyfin_session, monkeypatch):
+    fake_client, _calls = _fake_jf_client(_music_library("Queued"))
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+
+    status = client.get("/rest/getScanStatus.view").json()["subsonic-response"]["scanStatus"]
+    assert status == {"scanning": True}
+
+
+@pytest.mark.parametrize(
+    "endpoint, status, kept",
+    [("startScan", "Idle", False), ("getScanStatus", "Active", True)]
+    + [("getScanStatus", "Idle", False)],
+)
+def test_a_scan_drops_the_kept_listings(
+    client, jellyfin_session, monkeypatch, endpoint, status, kept
+):
+    fake_client, _calls = _fake_jf_client(_music_library(status))
+    monkeypatch.setattr(jellyfin_bridge, "_get_client", lambda: fake_client)
+    monkeypatch.setitem(bridge._prefixes, ("listing",), (time.monotonic(), ["old"], True))
+
+    client.get(f"/rest/{endpoint}.view")
+
+    assert (("listing",) in bridge._prefixes) is kept

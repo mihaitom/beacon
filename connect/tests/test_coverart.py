@@ -399,16 +399,30 @@ _NOT_FOUND = (
     "</error></subsonic-response>"
 )
 
+# What SubsonicClient really gets, as it asks for f=json.
+_DISK_FULL_JSON = (
+    '{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome",'
+    '"error":{"code":0,"message":"write /data/cache: no space left on device"}}}'
+)
+_NOT_FOUND_JSON = (
+    '{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome",'
+    '"error":{"code":70,"message":"Artwork not found"}}}'
+)
 
+
+@pytest.mark.parametrize(
+    "content_type, document",
+    [("application/xml", _DISK_FULL), ("application/json", _DISK_FULL_JSON)],
+)
 def test_batch_retries_a_subsonic_error_document_instead_of_caching_it(
-    client, default_session, monkeypatch
+    client, default_session, monkeypatch, content_type, document
 ):
     """The disk-full case. Reported at HTTP 200, so only the error code
     tells it apart from a real miss — and getting that wrong blanks every
     cover the server could not serve, for as long as the answer is cached,
     including after the server is healthy again."""
     default_session.media = SubsonicClient("http://navidrome.internal", credential="u=t&t=a&s=b")
-    fake_client, _ = _fake_client(content_type="application/xml", text=_DISK_FULL)
+    fake_client, _ = _fake_client(content_type=content_type, text=document)
     monkeypatch.setattr(coverart_module, "_get_subsonic_client", lambda: fake_client)
 
     first = client.post("/cover-art/batch", json={"ids": ["al-1"]})
@@ -421,14 +435,18 @@ def test_batch_retries_a_subsonic_error_document_instead_of_caching_it(
     assert fake_client.get.await_count == 2
 
 
+@pytest.mark.parametrize(
+    "content_type, document",
+    [("application/xml", _NOT_FOUND), ("application/json", _NOT_FOUND_JSON)],
+)
 def test_batch_remembers_a_subsonic_not_found_as_a_settled_miss(
-    client, default_session, monkeypatch
+    client, default_session, monkeypatch, content_type, document
 ):
     """The other half: code 70 really does mean this album has no artwork,
     and must stay cacheable - otherwise every art-less album in a library
     is re-asked on every render."""
     default_session.media = SubsonicClient("http://navidrome.internal", credential="u=t&t=a&s=b")
-    fake_client, _ = _fake_client(content_type="application/xml", text=_NOT_FOUND)
+    fake_client, _ = _fake_client(content_type=content_type, text=document)
     monkeypatch.setattr(coverart_module, "_get_subsonic_client", lambda: fake_client)
 
     first = client.post("/cover-art/batch", json={"ids": ["al-1"]})
