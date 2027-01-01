@@ -496,7 +496,7 @@ export const usePartyStore = defineStore('party', {
         song_id: lyrics.songId!,
         synced: lyrics.synced,
         offset: lyrics.offset,
-        lines: lyrics.lines.map(({ time, text, words }) => ({ time, text, words })),
+        lines: lyrics.lines.map(({ time, text, words, ends }) => ({ time, text, words, ends })),
       })
         // Only now, so a guest told about new lyrics finds them there.
         .then(() => useRemoteControlStore().refreshSnapshot())
@@ -513,7 +513,7 @@ export const usePartyStore = defineStore('party', {
       if (!song || lyrics.songId !== song.id || lyrics.loading || !lyrics.lines.length) {
         return null
       }
-      return `${lyrics.songId}:${lyrics.source ?? ''}:${lyrics.remoteId ?? ''}:${lyrics.offset}:${lyrics.lines.length}:${lyrics.lines.filter((line) => line.words).length}`
+      return `${lyrics.songId}:${lyrics.source ?? ''}:${lyrics.remoteId ?? ''}:${lyrics.offset}:${lyrics.lines.length}:${lyrics.lines.filter((line) => line.words).length}:${lyrics.lines.filter((line) => line.ends !== undefined).length}`
     },
 
     /** The Fanart.tv background this window shows for the playing artist,

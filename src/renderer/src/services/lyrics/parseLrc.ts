@@ -14,6 +14,9 @@ export interface LyricLine {
   text: string
   /** In order; only where the source times its words. */
   words?: SungFrom[]
+  /** When its last word is over, or begins where the source does not say;
+   * along with `words`. The next line may have begun by then. */
+  ends?: number
 }
 
 export interface ParsedLyrics {
@@ -106,17 +109,18 @@ function parseLine(line: string): LyricLine[] {
     times.push(seconds(match[1]!, match[2]!, match[3]))
     rest = rest.slice(match[0].length)
   }
-  const { text, words } = wordTimed(rest)
+  const { text, words, ends } = wordTimed(rest)
   if (!words.length) return times.map((time) => ({ time, text }))
   // Told for the first of several times a line is sung at.
   return times.map((time) => ({
     time,
     text,
     words: words.map((word) => ({ ...word, time: word.time - times[0]! + time })),
+    ends: ends - times[0]! + time,
   }))
 }
 
-function wordTimed(tagged: string): { text: string; words: SungFrom[] } {
+function wordTimed(tagged: string): { text: string; words: SungFrom[]; ends: number } {
   let plain = ''
   let read = 0
   const marks: SungFrom[] = []
@@ -136,22 +140,20 @@ function wordTimed(tagged: string): { text: string; words: SungFrom[] } {
     if (words.at(-1)?.from === start) words.pop()
     words.push({ from: start, time })
   }
-  return { text, words }
+  return { text, words, ends: marks.at(-1)?.time ?? 0 }
 }
 
-// Rounding, and singers who overlap, are no reason to give up on a line.
-const WORDS_OUTSIDE_SECONDS = 0.5
+// Rounding is no reason to give up on a line.
+const WORDS_EARLY_SECONDS = 0.5
 
 /** Without the word times that cannot be right: those running backwards or
- * out of their line. The line's own time still holds. */
+ * from before their line. The line's own time still holds. Running on into
+ * the next line is right where two are sung at once. */
 function withSoundWords(lines: LyricLine[]): LyricLine[] {
-  return lines.map((line, i) => {
+  return lines.map((line) => {
     if (!line.words) return line
-    const ends = lines[i + 1]?.time ?? Infinity
     const sound = line.words.every(
-      ({ time }, k) =>
-        time >= (line.words![k - 1]?.time ?? line.time - WORDS_OUTSIDE_SECONDS) &&
-        time <= ends + WORDS_OUTSIDE_SECONDS,
+      ({ time }, k) => time >= (line.words![k - 1]?.time ?? line.time - WORDS_EARLY_SECONDS),
     )
     return sound ? line : { time: line.time, text: line.text }
   })

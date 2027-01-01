@@ -82,6 +82,20 @@ describe('lyrics store - word times', () => {
     expect(getLyricsByRemoteId).toHaveBeenCalledTimes(1)
   })
 
+  it('are fetched once more where the lines were kept without their ends', async () => {
+    const words = [{ from: 0, time: 1 }]
+    const lyrics = await play({
+      ...kept,
+      timesSettled: true,
+      lines: [{ time: 1, text: 'oh no', words }],
+    })
+    expect(lyrics.lines[0]!.ends).toBe(1.5)
+    reloadLyricsCacheForAccount()
+    await lyrics.ensureLoaded(song)
+    await flushPromises()
+    expect(getLyricsByRemoteId).toHaveBeenCalledTimes(1)
+  })
+
   it('leave the lyrics as they are when they cannot be had', async () => {
     vi.mocked(getLyricsByRemoteId).mockRejectedValue(new Error('down'))
     const lyrics = await play(kept)

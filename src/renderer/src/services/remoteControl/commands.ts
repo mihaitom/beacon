@@ -18,6 +18,8 @@ import { useGroupVolumeStore } from '@/stores/groupVolume'
 import { useAutoplayStore } from '@/stores/autoplay'
 import { useFanartStore } from '@/stores/fanart'
 import { useLyricsStore } from '@/stores/lyrics'
+import { backingLines } from '@/services/lyrics/activeLine'
+import type { LyricLine } from '@/services/lyrics/parseLrc'
 import { speakerKey, useEqualizerStore } from '@/stores/equalizer'
 import { sanitizeFolderIds, useLibraryFoldersStore } from '@/stores/libraryFolders'
 import { useLightsStore } from '@/stores/lights'
@@ -97,6 +99,13 @@ export interface RemoteSong {
 
 /** Songs may be taken out of a playlist that is the user's own and not made
  * by rules or by the server - what the phone view's page asks too. */
+/** With those sung in the background marked, which the phone leaves to the
+ * app to tell. */
+function linesForRemote(lines: LyricLine[]): (LyricLine & { backing?: boolean })[] {
+  const backing = backingLines(lines)
+  return lines.map((line, index) => (backing.has(index) ? { ...line, backing: true } : line))
+}
+
 function songsEditable(playlist: Playlist): boolean {
   return isOwnedBy(playlist, useAuthStore().username) && !playlist.readonly
 }
@@ -1177,7 +1186,7 @@ export async function resolveRemoteQuery(
       return {
         song_id: song.id,
         synced: ready && lyrics.synced,
-        lines: ready ? lyrics.lines : [],
+        lines: ready ? linesForRemote(lyrics.lines) : [],
         credits: ready ? lyrics.credits : [],
         source: ready ? lyrics.source : null,
         offset: ready ? lyrics.offset : 0,

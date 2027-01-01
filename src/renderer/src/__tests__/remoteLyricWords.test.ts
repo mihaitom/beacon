@@ -19,6 +19,16 @@ const LINES = [
     ],
   },
   { time: 14, text: 'no times' },
+  {
+    time: 20,
+    text: 'la le',
+    words: [
+      { from: 0, time: 20 },
+      { from: 3, time: 24 },
+    ],
+    ends: 25,
+  },
+  { time: 22, text: '(oh)', words: [{ from: 0, time: 22 }], ends: 26, backing: true },
 ]
 
 describe("the Remote Control's lyrics", () => {
@@ -62,7 +72,7 @@ describe("the Remote Control's lyrics", () => {
   })
 
   it('light up as the song runs on between two snapshots', () => {
-    expect(lines().map((line) => line.textContent)).toEqual(['Hello wonderwall', 'no times'])
+    expect(lines()[0]!.textContent).toBe('Hello wonderwall')
     at(10.1)
     expect(sung()).toBe('Hello ')
     vi.advanceTimersByTime(500)
@@ -92,6 +102,28 @@ describe("the Remote Control's lyrics", () => {
     for (let i = 0; i < 4; i++) setSnapshot({ playing: true, position: 10 })
     vi.advanceTimersByTime(200)
     expect(sung()).toBe('Hello wonder')
+  })
+
+  it('light up in two lines at once where one is sung behind the other', () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollTo')
+    const lit = () =>
+      lines()
+        .filter((line) => line.classList.contains('np-lyric--active'))
+        .map((line) => line.textContent)
+    at(21)
+    expect(lit()).toEqual(['la le'])
+    scrolled.mockClear()
+    at(22.5)
+    expect(lit()).toEqual(['la le', '(oh)'])
+    expect(sung()).toBe('la (oh)')
+    at(24.5)
+    expect(sung()).toBe('la le(oh)')
+    at(27)
+    expect(lit()).toEqual(['la le'])
+    expect(lines()[3]!.classList.contains('np-lyric--past')).toBe(true)
+    expect(scrolled).not.toHaveBeenCalled()
+    at(22.5)
+    expect(sung()).toBe('la (oh)')
   })
 
   it('ask for frames only while there are words to come', () => {

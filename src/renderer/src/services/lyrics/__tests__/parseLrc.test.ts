@@ -297,8 +297,25 @@ describe('word times', () => {
 
   it('drops those that cannot be right, but not the line', () => {
     const backwards = '[00:01.00]<00:03.00>a <00:02.00>b'
-    const beyond = '[00:01.00]<00:01.00>a <00:09.00>b\n[00:04.00]c'
-    for (const raw of [backwards, beyond]) expect(line(raw)).toEqual({ time: 1, text: 'a b' })
+    const early = '[00:05.00]<00:01.00>a <00:05.50>b'
+    expect(line(backwards)).toEqual({ time: 1, text: 'a b' })
+    expect(line(early)).toEqual({ time: 5, text: 'a b' })
+  })
+
+  it('keeps those of a line that another one is sung over, and when it ends', () => {
+    const { lines } = parseLyrics(
+      '[00:01.00]<00:01.00>a <00:05.00>b <00:06.00>\n[00:02.00]<00:02.00>(c) <00:03.00>',
+    )
+    expect(lines.map(({ words, ends }) => [words?.length, ends])).toEqual([
+      [2, 6],
+      [1, 3],
+    ])
+  })
+
+  it('takes a line to end with its last word where the source does not say', () => {
+    expect(line('[00:01.00]<00:01.00>a <00:05.00>b').ends).toBe(5)
+    const again = parseLyrics('[00:10.00][00:40.00]<00:10.00>oh <00:10.50>no <00:11.00>').lines
+    expect(again.map(({ ends }) => ends)).toEqual([11, 41])
   })
 })
 
@@ -345,6 +362,7 @@ describe('Cyrillic letters that look like Latin ones', () => {
         { from: 3, time: 1.5 },
         { from: 8, time: 2 },
       ],
+      ends: 2,
     })
   })
 

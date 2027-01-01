@@ -63,6 +63,25 @@ describe('milkdropLyric', () => {
     })
   })
 
+  it('leaves out what is sung in the background of a line', () => {
+    const words = (time: number) => [{ from: 0, time }]
+    useLyricsStore().lines = [
+      { time: 10, text: 'la', words: words(10), ends: 18 },
+      { time: 12, text: '(ooh)', words: words(12), ends: 19 },
+      { time: 20, text: 'le', words: words(20), ends: 22 },
+    ]
+    expect(at(13)).toMatchObject({ text: 'la', into: 3, next: { text: 'le', in: 7, after: 10 } })
+    expect(at(13)?.words).toHaveLength(1)
+  })
+
+  it('has no word times for a line still sung when the next takes its place', () => {
+    const { lines } = useLyricsStore()
+    lines[0]!.words = [{ from: 0, time: 20.6 }]
+    expect(at(12)?.words).toBeUndefined()
+    lines[0]!.words = [{ from: 0, time: 20.4 }]
+    expect(at(12)?.words).toHaveLength(1)
+  })
+
   it('follows the timing the listener corrected', () => {
     useLyricsStore().offset = 5
     expect(at(12)?.text).toBe('')

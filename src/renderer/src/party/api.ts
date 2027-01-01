@@ -2,6 +2,8 @@
  * is an HttpOnly cookie the browser sends on its own, so nothing here ever
  * holds a secret beyond the moment the invite token is exchanged for it. */
 
+import type { LyricLine } from '@/services/lyrics/parseLrc'
+
 const BASE = '/party/api'
 
 export interface GuestSong {
@@ -82,7 +84,7 @@ export interface GuestLyrics {
   song_id: string | null
   synced: boolean
   offset: number
-  lines: { time: number; text: string }[]
+  lines: LyricLine[]
 }
 
 export class PartyApiError extends Error {

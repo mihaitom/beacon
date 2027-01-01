@@ -23,7 +23,7 @@ import type { LyricLine, SungFrom } from '@/services/lyrics/parseLrc'
 import { closingLine, hasWords, SongEntry, titleLine } from '@/services/milkdrop/lyricTitle'
 import { lyricsHintSeen, rememberLyricsHint } from '@/services/milkdrop/lyricsHint'
 import { playbackClock } from '@/services/lights/stagePreview'
-import { activeLineIndex } from '@/services/lyrics/activeLine'
+import { activeLineIndex, leadLines } from '@/services/lyrics/activeLine'
 import { FILE_SOURCE, useLyricsStore } from '@/stores/lyrics'
 import { useMilkdropStore } from '@/stores/milkdrop'
 import { useAppearanceStore } from '@/stores/appearance'
@@ -171,8 +171,14 @@ export function lyricsSourceUrl(): string | null {
   return lyricsPageUrl(lyrics.source, lyrics.remoteId)
 }
 
+// A line leaves the picture for the next one. Word by word it would go
+// unfinished if it is sung on for longer than this.
+const SUNG_ON_SECONDS = 0.5
+
 /** A line's word times, counted from its own start. */
-function wordsFromStart(line: LyricLine): SungFrom[] | undefined {
+function wordsFromStart(line: LyricLine, next?: LyricLine): SungFrom[] | undefined {
+  const last = line.words?.at(-1)
+  if (last && next && last.time > next.time + SUNG_ON_SECONDS) return undefined
   return line.words?.map(({ from, time }) => ({ from, time: time - line.time }))
 }
 
@@ -192,34 +198,36 @@ export function milkdropLyric(
   const lyrics = useLyricsStore()
   if (!lyrics.synced || !api.currentSong || lyrics.songId !== api.currentSong.id) return null
   const position = heard - lyrics.offset
-  const index = activeLineIndex(lyrics.lines, position)
+  // One line at a time has room in the picture.
+  const lines = leadLines(lyrics.lines)
+  const index = activeLineIndex(lines, position)
   // Before the first line there is nothing sung, but that one to prepare.
-  const line = lyrics.lines[index] ?? (index < 0 && lyrics.lines.length ? BEFORE_SINGING : null)
+  const line = lines[index] ?? (index < 0 && lines.length ? BEFORE_SINGING : null)
   if (!line) return null
   const starts = line.time + lyrics.offset
-  const looks = songLooks(lyrics.lines, api.currentSong.title)
+  const looks = songLooks(lines, api.currentSong.title)
+  const next = lines[index + 1]
   const now: LyricNow = {
     key: `${lyrics.songId}:${index}`,
     text: line.text,
     into: position - line.time,
-    chorus: chorusLines(lyrics.lines).has(index),
+    chorus: chorusLines(lines).has(index),
     title: api.currentSong.title,
     look: looks[index],
-    words: wordsFromStart(line),
+    words: wordsFromStart(line, next),
     beats: (seconds) =>
       api.milkdropBeatsBetween(starts, starts + seconds).map((beat) => beat - starts),
   }
-  const next = lyrics.lines[index + 1]
   // An empty line marks the end of the singing: nothing comes after it.
   if (next?.text) {
-    const then = lyrics.lines[index + 2]
+    const then = lines[index + 2]
     now.next = {
       text: next.text,
       in: next.time - position,
       after: next.time - line.time,
       lasts: then && then.time - next.time,
       look: looks[index + 1],
-      words: wordsFromStart(next),
+      words: wordsFromStart(next, then),
     }
   }
   return now

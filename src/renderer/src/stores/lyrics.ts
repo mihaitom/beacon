@@ -270,9 +270,15 @@ const WORD_TIMES_SOURCE = 'lrc.red'
 
 const isSheet = (a: SheetRef, b: SheetRef) => a.source === b.source && a.id === b.id
 
+/** Kept from before lines had an end: those sung over the next one had lost
+ * their word times as well. */
+function lacksEnds({ lines }: CachedPositive): boolean {
+  return lines.some((line) => line.words) && !lines.some((line) => line.ends !== undefined)
+}
+
 /** Whether it is still open if this song can have word times, or any at all. */
 function mayGetBetterTimes(entry: CachedPositive): boolean {
-  return !!entry.remoteId && !entry.timesSettled
+  return !!entry.remoteId && (!entry.timesSettled || lacksEnds(entry))
 }
 
 /** Called from SettingsView.vue's "clear caches" action. Only the fetched-

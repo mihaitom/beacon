@@ -37,18 +37,19 @@
       class="lyrics-panel__line"
       :class="{
         'lyrics-panel__line--clickable': interactive,
-        'lyrics-panel__line--active': index === activeIndex,
-        'lyrics-panel__line--past': index < activeIndex,
+        'lyrics-panel__line--active': sungNow.has(index),
+        'lyrics-panel__line--backing': sungNow.has(index) && backing.has(index),
+        'lyrics-panel__line--past': line.time <= position && !sungNow.has(index),
       }"
       :title="lineTitle"
       @click="interactive && $emit('line-click', line)"
     >
-      <template v-if="index === activeIndex && activeWords">
+      <template v-if="sungNow.get(index)">
         <span
-          v-for="(word, k) in activeWords"
+          v-for="(word, k) in sungNow.get(index)"
           :key="k"
           class="lyrics-panel__word"
-          :class="{ 'lyrics-panel__word--ahead': k >= sung }"
+          :class="{ 'lyrics-panel__word--ahead': k >= (sung[index] ?? 0) }"
           >{{ word.text }}</span
         >
       </template>
@@ -60,7 +61,7 @@
 
 <script lang="ts">
 import { markRaw, type PropType } from 'vue'
-import { activeLineIndex } from '@/services/lyrics/activeLine'
+import { activeLineIndex, backingLines, sungLines } from '@/services/lyrics/activeLine'
 import type { LyricLine } from '@/services/lyrics/parseLrc'
 import { sungWords, wordsOfLine, type TimedText } from '@/services/lyrics/sungWords'
 import { playbackClock } from '@/services/lights/stagePreview'
@@ -127,8 +128,8 @@ export default {
       // First placement after a song's lyrics (re)load jumps instantly
       // instead of animating up from wherever the scroll happened to be.
       skipNextScrollAnimation: true,
-      /** How many of the active line's words have been sung. */
-      sung: 0,
+      /** Of each line being sung, how many of its words have been. */
+      sung: {} as Record<number, number>,
       rt: markRaw({ clock: playbackClock(), frame: 0 }),
     }
   },
@@ -146,21 +147,36 @@ export default {
     activeIndex(): number {
       return this.synced ? activeLineIndex(this.lines, this.position) : -1
     },
-    /** The active line in the pieces it is timed in; null where only the
-     * line has a time. */
-    activeWords(): TimedText[] | null {
-      const line = this.lines[this.activeIndex]
-      return line ? wordsOfLine(line) : null
+    backing(): ReadonlySet<number> {
+      return backingLines(this.lines)
+    },
+    /** As text, so that it changes when the lines do and not with every step
+     * of the position. */
+    sungKey(): string {
+      return this.synced ? sungLines(this.lines, this.position).join() : ''
+    },
+    /** The lines being sung in the pieces they are timed in; null where only
+     * the line has a time. */
+    sungNow(): Map<number, TimedText[] | null> {
+      const now = new Map<number, TimedText[] | null>()
+      for (const index of this.sungKey ? this.sungKey.split(',').map(Number) : []) {
+        const line = this.lines[index]
+        if (line) now.set(index, wordsOfLine(line))
+      }
+      return now
     },
     followsWords(): boolean {
-      return this.playing && this.activeWords !== null
+      return this.playing && [...this.sungNow.values()].some((words) => words !== null)
     },
   },
   watch: {
-    activeWords: {
+    sungNow: {
       immediate: true,
       handler() {
-        this.sung = 0
+        // A line another one joins goes on where it is.
+        this.sung = Object.fromEntries(
+          [...this.sungNow.keys()].map((index) => [index, this.sung[index] ?? 0]),
+        )
         this.followWords()
       },
     },
@@ -227,7 +243,9 @@ export default {
     },
     followWords() {
       const heard = this.rt.clock(performance.now(), this.position, this.playing)
-      if (this.activeWords) this.sung = sungWords(this.activeWords, heard, this.sung)
+      for (const [index, words] of this.sungNow) {
+        if (words) this.sung[index] = sungWords(words, heard, this.sung[index] ?? 0)
+      }
     },
     /** Scrolls once the new lines are actually in the DOM *and* laid out.
      * nextTick alone isn't enough: it fires when Vue has patched the DOM,
@@ -396,6 +414,12 @@ export default {
   color: rgb(var(--v-theme-on-surface));
   opacity: 1;
   text-shadow: 0 0 24px rgba(var(--v-theme-primary), 0.45);
+}
+
+/* Sung behind the active line, and so lit less. */
+.lyrics-panel__line--backing {
+  opacity: 0.7;
+  text-shadow: none;
 }
 
 .lyrics-panel__word {

@@ -2783,6 +2783,11 @@ button.album-artist {
   opacity: 1;
 }
 
+/* Sung behind the active line. */
+.np-lyric--backing {
+  opacity: 0.7;
+}
+
 /* A line with word times lights up as it is sung. */
 .np-lyric__word {
   transition: opacity 0.12s linear;

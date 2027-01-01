@@ -91,7 +91,7 @@ def clean_name(raw: str) -> str | None:
 
 
 def _timed_words(line: dict, text: str) -> dict:
-    """{"words": ...} of a host's line, checked, for its cut `text`; empty
+    """{"words": ..., "ends": ...} of a host's line, checked, for its cut `text`; empty
     where there are none or one cannot be right - the line has a time of its
     own to fall back on."""
     words = line.get("words")
@@ -101,6 +101,7 @@ def _timed_words(line: dict, text: str) -> dict:
     length = len(text.encode("utf-16-le", "surrogatepass")) // 2
     kept = []
     before = -1
+    begins = 0.0
     for word in words:
         start, at = (word.get("from"), word.get("time")) if isinstance(word, dict) else (None, None)
         if type(start) is not int or type(at) not in (int, float):
@@ -108,9 +109,13 @@ def _timed_words(line: dict, text: str) -> dict:
         # Also false for NaN.
         if not before < start < length or not 0 <= at < 1e6:
             return {}
-        before = start
+        before, begins = start, at
         kept.append({"from": start, "time": float(at)})
-    return {"words": kept}
+    ends = line.get("ends")
+    # An older host does not send it.
+    if type(ends) not in (int, float) or not begins <= ends < 1e6:
+        return {"words": kept}
+    return {"words": kept, "ends": float(ends)}
 
 
 @dataclass

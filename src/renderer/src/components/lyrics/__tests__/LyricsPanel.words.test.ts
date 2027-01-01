@@ -93,6 +93,44 @@ describe('LyricsPanel word by word', () => {
     expect(active().find('span').exists()).toBe(false)
   })
 
+  it('lights the line in the background as well, and leaves the lead where it is', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    const playback = usePlaybackStore()
+    playback.isPlaying = false
+    playback.localPosition = 9
+    const word = (from: number, time: number) => ({ from, time })
+    useLyricsStore().lines = [
+      { time: 10, text: 'la le', words: [word(0, 10), word(3, 14)], ends: 15 },
+      { time: 12, text: '(oh no)', words: [word(0, 12), word(4, 13)], ends: 16 },
+    ]
+    const to = async (position: number) => {
+      playback.localPosition = position
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    const lit = () =>
+      wrapper
+        .findAll('.lyrics-panel__line--active')
+        .map((line) => [line.text(), line.findAll('.lyrics-panel__word--ahead').length])
+    await to(11)
+    expect(lit()).toEqual([['la le', 1]])
+    scrolled.mockClear()
+    await to(12.5)
+    expect(lit()).toEqual([
+      ['la le', 1],
+      ['(oh no)', 1],
+    ])
+    await to(14.5)
+    expect(lit()).toEqual([
+      ['la le', 0],
+      ['(oh no)', 0],
+    ])
+    await to(17)
+    expect(lit()).toEqual([['la le', 0]])
+    expect(wrapper.get('.lyrics-panel__line--past').text()).toBe('(oh no)')
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+
   it('leaves no frame running behind', async () => {
     wrapper.unmount()
     // What was asked for once, for the scrolling, is through by then.

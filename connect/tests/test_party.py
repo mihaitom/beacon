@@ -1000,9 +1000,19 @@ def test_word_times_reach_the_guests(client, guest_client):
     _update(_snapshot(["a"]))
     _join(guest_client, token)
     words = [{"from": 0, "time": 6.05}, {"from": 7, "time": 9}]
-    lines = [{"time": 6, "text": "Hello, you", "words": words}, {"time": 10, "text": "No"}]
+    lines = [
+        {"time": 6, "text": "Hello, you", "words": words, "ends": 11.5},
+        {"time": 10, "text": "No"},
+    ]
     client.post("/party-host/lyrics", json={"song_id": "a", "synced": True, "lines": lines})
     assert guest_client.get("/party/api/lyrics").json()["lines"] == lines
+
+
+@pytest.mark.parametrize("bad", [5, "9", None, True, float("nan"), float("inf"), 10**400])
+def test_an_end_that_cannot_be_right_leaves_the_word_times(client, bad):
+    line = {"time": 6, "text": "Oh", "words": [{"from": 0, "time": 6}], "ends": bad}
+    party.set_lyrics("a", True, 0, [line])
+    assert party.lyrics["lines"] == [{k: line[k] for k in ("time", "text", "words")}]
 
 
 @pytest.mark.parametrize(

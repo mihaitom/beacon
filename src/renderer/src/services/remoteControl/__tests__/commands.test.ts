@@ -1658,6 +1658,18 @@ describe('resolveRemoteQuery', () => {
       expect(result.loading).toBe(false)
     })
 
+    it('marks the lines sung behind another, which the phone does not work out', async () => {
+      useLibraryStore().allSongs = [makeSong('a')]
+      const lines = [
+        { time: 1, text: 'la', words: [{ from: 0, time: 1 }], ends: 5 },
+        { time: 2, text: '(oh)', words: [{ from: 0, time: 2 }], ends: 4 },
+      ]
+      useLyricsStore().$patch({ songId: 'a', synced: true, lines })
+      const result = await resolveRemoteQuery('lyrics-request', { songId: 'a' })
+      expect(result).toMatchObject({ lines: [lines[0], { ...lines[1], backing: true }] })
+      expect((result as { lines: object[] }).lines[0]).not.toHaveProperty('backing')
+    })
+
     it('answers "still loading" instead of the previous song\u2019s lines', async () => {
       const library = useLibraryStore()
       library.allSongs = [makeSong('b')]

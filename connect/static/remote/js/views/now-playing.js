@@ -309,7 +309,9 @@ export function renderNowPlaying(root) {
   let lyricsRetryTimer = null;
   // The spans of each line that has word times, null for the others.
   let lyricWords = [];
-  let lyricWordsSung = 0;
+  // Every line being sung, and how many of its words have been.
+  let lyricsSungLines = [];
+  let lyricWordsSung = [];
   let lyricWordsAt = 0;
   let lyricFrame = null;
   let lyricAnchor = { snapshot: null, at: 0 };
@@ -391,6 +393,7 @@ export function renderNowPlaying(root) {
     lyricsActiveIndex = -1;
     lyricElements = [];
     lyricWords = [];
+    lyricsSungLines = [];
     lyricsScroll.innerHTML = '';
     lyricsCredits.textContent = '';
     lyricsScroll.scrollTop = 0;
@@ -490,13 +493,24 @@ export function renderNowPlaying(root) {
     updateLyricsPosition(state.snapshot, true);
   }
 
-  function activeLyricIndex(position, offset) {
+  /** The last line that has begun. One sung in the background does not take
+   * over from the line it accompanies. */
+  function activeLyricIndex(at) {
     let index = -1;
     for (let i = 0; i < lyricElements.length; i++) {
-      if ((lyricsState.lines[i]?.time ?? 0) > position - offset) break;
-      index = i;
+      const line = lyricsState.lines[i];
+      if ((line?.time ?? 0) > at) break;
+      if (!line?.backing) index = i;
     }
     return index;
+  }
+
+  /** The active line, and those not over yet or sung in its background. */
+  function sungLyricLines(at, active) {
+    return lyricElements.flatMap((_, i) => {
+      const { time = 0, ends = 0 } = lyricsState.lines[i] ?? {};
+      return i === active || (time <= at && ends > at) ? [i] : [];
+    });
   }
 
   function scrollToActiveLyric() {
@@ -509,18 +523,28 @@ export function renderNowPlaying(root) {
   function updateLyricsPosition(snapshot, force = false) {
     anchorLyrics(snapshot);
     if (!lyricsOpen || !lyricsState?.synced || !lyricElements.length) return;
-    const index = activeLyricIndex(snapshot.position || 0, lyricsState.offset ?? 0);
-    if (!force && index === lyricsActiveIndex) {
+    const at = (snapshot.position || 0) - (lyricsState.offset ?? 0);
+    const index = activeLyricIndex(at);
+    const sungLines = sungLyricLines(at, index);
+    const moved = force || index !== lyricsActiveIndex;
+    if (!moved && sungLines.join() === lyricsSungLines.join()) {
       followWords();
       return;
     }
+    const before = new Map(
+      force ? [] : lyricsSungLines.map((line, i) => [line, lyricWordsSung[i]]),
+    );
     lyricsActiveIndex = index;
-    startWords();
-    lyricElements.forEach((element, at) => {
-      element.classList.toggle('np-lyric--active', at === index);
-      element.classList.toggle('np-lyric--past', at < index);
+    lyricsSungLines = sungLines;
+    startWords(before);
+    lyricElements.forEach((element, i) => {
+      const line = lyricsState.lines[i];
+      const sung = sungLines.includes(i);
+      element.classList.toggle('np-lyric--active', sung);
+      element.classList.toggle('np-lyric--backing', sung && Boolean(line?.backing));
+      element.classList.toggle('np-lyric--past', !sung && (line?.time ?? 0) <= at);
     });
-    if (!lyricsPaused) scrollToActiveLyric();
+    if (moved && !lyricsPaused) scrollToActiveLyric();
   }
 
   /** Notes when a snapshot came, for lyricPosition(). */
@@ -538,37 +562,43 @@ export function renderNowPlaying(root) {
     return (position || 0) + Math.min(passed, LYRICS_RUN_ON_SECONDS) - (lyricsState.offset ?? 0);
   }
 
-  /** Lights the active line's words up to where the song is, from none. */
-  function startWords() {
-    lyricWordsSung = 0;
-    lyricWordsAt = 0;
-    for (const word of lyricWords[lyricsActiveIndex] ?? []) {
-      word.classList.remove('np-lyric__word--sung');
+  /** Lights the words of the lines being sung up to where the song is;
+   * `before` has how far the lines got that were sung already. */
+  function startWords(before) {
+    lyricWordsSung = lyricsSungLines.map((line) => before.get(line) ?? 0);
+    for (const line of lyricsSungLines) {
+      if (before.has(line)) continue;
+      for (const word of lyricWords[line] ?? []) word.classList.remove('np-lyric__word--sung');
     }
     followWords();
   }
 
   /** The same from one frame to the next, for as long as there are words of
-   * the line to come. */
+   * those lines to come. */
   function followWords() {
     cancelAnimationFrame(lyricFrame);
     lyricFrame = null;
-    const spans = lyricsOpen && lyricWords[lyricsActiveIndex];
-    if (!spans) return;
+    if (!lyricsOpen || !lyricsSungLines.some((line) => lyricWords[line])) return;
     const at = lyricPosition();
-    const { words } = lyricsState.lines[lyricsActiveIndex];
-    let sung = 0;
-    while (sung < words.length && words[sung].time <= at) sung += 1;
-    if (sung < lyricWordsSung && lyricWordsAt - at < LYRICS_JITTER_SECONDS) return keepFollowing();
+    const sung = lyricsSungLines.map((line) => {
+      const spans = lyricWords[line] ?? [];
+      const ahead = spans.findIndex((_, i) => lyricsState.lines[line].words[i].time > at);
+      return ahead < 0 ? spans.length : ahead;
+    });
+    const back = sung.some((count, i) => count < lyricWordsSung[i]);
+    if (back && lyricWordsAt - at < LYRICS_JITTER_SECONDS) return keepFollowing();
     lyricWordsAt = at;
-    if (sung !== lyricWordsSung) {
-      const [from, to] = [Math.min(sung, lyricWordsSung), Math.max(sung, lyricWordsSung)];
-      for (let i = from; i < to; i++) {
-        spans[i].classList.toggle('np-lyric__word--sung', i < sung);
+    lyricsSungLines.forEach((line, i) => {
+      const from = Math.min(sung[i], lyricWordsSung[i]);
+      const to = Math.max(sung[i], lyricWordsSung[i]);
+      for (let k = from; k < to; k++) {
+        lyricWords[line][k].classList.toggle('np-lyric__word--sung', k < sung[i]);
       }
-      lyricWordsSung = sung;
+    });
+    lyricWordsSung = sung;
+    if (lyricsSungLines.some((line, i) => sung[i] < (lyricWords[line]?.length ?? 0))) {
+      keepFollowing();
     }
-    if (sung < words.length) keepFollowing();
   }
 
   function keepFollowing() {
