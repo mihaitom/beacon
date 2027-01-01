@@ -23,10 +23,23 @@ describe('deviceLimits', () => {
     expect(limits.tooHeavyHere().size).toBe(0)
   })
 
-  it('takes a start that never finished as too heavy at the next load', async () => {
+  it('takes a start that never finished as too heavy the second time', async () => {
     ;(await pageLoad()).noteStarting('builtin:hang')
-    const next = await pageLoad()
-    expect(next.tooHeavyHere().has('builtin:hang')).toBe(true)
+    const second = await pageLoad()
+    expect(second.tooHeavyHere().size).toBe(0)
+    second.noteStarting('builtin:hang')
+    expect((await pageLoad()).tooHeavyHere().has('builtin:hang')).toBe(true)
+  })
+
+  it('starts counting again once it ran well, or was picked by hand', async () => {
+    const limits = await pageLoad()
+    for (const settle of [limits.clearTrouble, limits.forgetTooHeavy]) {
+      limits.noteTrouble('builtin:a')
+      settle('builtin:a')
+      limits.noteTrouble('builtin:a')
+      expect(limits.tooHeavyHere().size).toBe(0)
+      settle('builtin:a')
+    }
   })
 
   it('does not count a start that finished, or one this load made itself', async () => {
@@ -42,6 +55,7 @@ describe('deviceLimits', () => {
   it('clears only the start it was asked to', async () => {
     const limits = await pageLoad()
     limits.noteStarting('builtin:b')
+    limits.noteTrouble('builtin:b')
     limits.clearStarting('builtin:a')
     expect((await pageLoad()).tooHeavyHere().has('builtin:b')).toBe(true)
   })

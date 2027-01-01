@@ -83,9 +83,11 @@ import { BeatSource } from '@/services/milkdrop/liveBeats'
 import { keepLoopsRolled } from '@/services/milkdrop/loops'
 import {
   clearStarting,
+  clearTrouble,
   knownPixels,
   markTooHeavy,
   noteStarting,
+  noteTrouble,
   rememberPixels,
 } from '@/services/milkdrop/deviceLimits'
 import { park, unpark } from '@/services/milkdrop/parking'
@@ -106,6 +108,8 @@ const SILENCE = new Uint8Array(WAVEFORM_SAMPLES).fill(128)
 // Drawn this many frames, a preset has started: a hang would have come
 // before (see services/milkdrop/deviceLimits.ts).
 const STARTED_FRAMES = 60
+// About a minute: whatever was wrong the last time was not the preset.
+const PROVEN_FRAMES = 3600
 // A preset loaded before is back within a frame or two: saying it is on
 // its way only past this keeps that from flickering.
 const PREPARING_DELAY_MS = 400
@@ -131,7 +135,9 @@ interface Runtime {
    * accent without compiling anything. */
   programs: PresetShaders<WebGLProgram> | null
   presetName: string
-  /** Frames drawn of the preset on screen, up to STARTED_FRAMES. */
+  /** Whether the preset on screen is noted as starting (deviceLimits.ts). */
+  noted: boolean
+  /** Frames drawn of the preset on screen, up to PROVEN_FRAMES. */
   framesDrawn: number
   /** Whether the preset on screen was found too heavy here already. */
   gaveUp: boolean
@@ -277,6 +283,7 @@ export default {
         compile: null,
         programs: null,
         presetName: '',
+        noted: false,
         framesDrawn: 0,
         gaveUp: false,
         nextStepAt: 0,
@@ -490,7 +497,16 @@ export default {
       // shows a picture instead of a black canvas; showPreset asks for one
       // again for a preset picked while paused.
       if (!this.rt.visualizer || !this.rt.presetKey) return
-      if (!this.playing && this.ready) return
+      if (!this.playing && this.ready) {
+        // Drawn and at rest: closed by force now, it was not the preset.
+        if (this.rt.noted) clearStarting(this.rt.presetKey)
+        this.rt.noted = false
+        return
+      }
+      if (!this.rt.noted && this.rt.framesDrawn < STARTED_FRAMES) {
+        noteStarting(this.rt.presetKey)
+        this.rt.noted = true
+      }
       const elapsedTime = stepSeconds(now, this.rt.lastStepAt)
       this.rt.lastStepAt = now
       this.rt.drawnFor += elapsedTime * 1000
@@ -544,8 +560,10 @@ export default {
       )
       if (this.rt.renderScale?.end(now) != null) this.resize()
       if (this.rt.renderScale?.overloaded) this.giveUp()
-      if (this.rt.framesDrawn < STARTED_FRAMES && ++this.rt.framesDrawn === STARTED_FRAMES) {
-        clearStarting(this.rt.presetKey)
+      if (this.rt.framesDrawn < PROVEN_FRAMES) {
+        this.rt.framesDrawn++
+        if (this.rt.framesDrawn === STARTED_FRAMES) clearStarting(this.rt.presetKey)
+        if (this.rt.framesDrawn === PROVEN_FRAMES) clearTrouble(this.rt.presetKey)
       }
       this.rt.bla.update(this.rt.visualizer)
       const caption = currentCaption(this.rt.visualizer, this.rt.captions)
@@ -614,6 +632,7 @@ export default {
         this.rt.programs = programs
         this.rt.presetName = file.name
         this.rt.framesDrawn = 0
+        this.rt.noted = true
         this.rt.gaveUp = false
         const demanding = isDemandingPreset(key)
         const known = demanding ? this.knownScale(key) : null
@@ -669,7 +688,7 @@ export default {
       const key = this.rt.presetKey
       if (key && !this.rt.gaveUp) {
         this.rt.gaveUp = true
-        markTooHeavy(key)
+        noteTrouble(key)
         clearStarting(key)
         this.$emit('too-heavy', key)
       }

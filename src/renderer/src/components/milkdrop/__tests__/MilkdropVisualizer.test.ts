@@ -321,6 +321,17 @@ describe('MilkdropVisualizer on a device that cannot keep up', () => {
     wrapper.unmount()
   })
 
+  it('is no longer starting once it stands still, until it plays on', async () => {
+    const wrapper = await mountPlaying('builtin:other')
+    await wrapper.setProps({ playing: false })
+    await frames()
+    expect(localStorage.getItem(STARTING)).toBeNull()
+    await wrapper.setProps({ playing: true })
+    await frames()
+    expect(localStorage.getItem(STARTING)).toBe('builtin:other')
+    wrapper.unmount()
+  })
+
   it('takes leaving before then for leaving, not for a hang', async () => {
     const wrapper = await mountPlaying('builtin:other')
     wrapper.unmount()
@@ -353,12 +364,26 @@ describe('MilkdropVisualizer on a device that cannot keep up', () => {
     box.mockRestore()
   })
 
-  it('gives up on the preset the context was lost under', async () => {
+  async function loseContext(afterMs: number): Promise<void> {
     const wrapper = await mountPlaying('builtin:other')
+    await vi.advanceTimersByTimeAsync(afterMs)
     wrapper.get('canvas').element.dispatchEvent(new Event('webglcontextlost'))
     expect(wrapper.emitted('too-heavy')).toEqual([['builtin:other']])
-    expect(JSON.parse(localStorage.getItem(TOO_HEAVY)!)).toEqual(['builtin:other'])
     wrapper.unmount()
+  }
+  const tooHeavy = () => JSON.parse(localStorage.getItem(TOO_HEAVY) ?? '[]')
+
+  it('moves on when the context is lost, and for good the second time', async () => {
+    await loseContext(2000)
+    expect(tooHeavy()).toEqual([])
+    await loseContext(2000)
+    expect(tooHeavy()).toEqual(['builtin:other'])
+  })
+
+  it('forgets a lost context after a good while without trouble', async () => {
+    await loseContext(0)
+    await loseContext(150_000)
+    expect(tooHeavy()).toEqual([])
   })
 })
 

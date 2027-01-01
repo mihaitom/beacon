@@ -3,8 +3,10 @@
  * held back by it.
  *
  * A preset lands on the list two ways: the picture gave up on it (far too
- * slow even at the smallest size, see resolution.ts), or the page died
- * while it was starting - the browser hung on it and was closed by force.
+ * slow even at the smallest size, see resolution.ts), or it twice took the
+ * page or the graphics context with it. Once is no proof: a computer shut
+ * down with Beacon open looks the same, and a favourite was gone for it.
+ * The page dying while a preset starts is a browser that hung on it.
  * For that, a preset is noted as starting before its shaders compile and
  * cleared once it has drawn for a while; one still noted at the next load
  * never got there. Without that the same preset would start again the
@@ -12,20 +14,21 @@
 
 const TOO_HEAVY_KEY = 'beacon.milkdrop.tooHeavy'
 const STARTING_KEY = 'beacon.milkdrop.starting'
+const SUSPECTS_KEY = 'beacon.milkdrop.suspects'
 const PIXELS_KEY = 'beacon.milkdrop.pixels'
 
-function read(): string[] {
+function read(list = TOO_HEAVY_KEY): string[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(TOO_HEAVY_KEY) ?? '[]')
+    const value: unknown = JSON.parse(localStorage.getItem(list) ?? '[]')
     return Array.isArray(value) ? value.filter((key) => typeof key === 'string') : []
   } catch {
     return []
   }
 }
 
-function write(keys: string[]): void {
+function write(keys: string[], list = TOO_HEAVY_KEY): void {
   try {
-    localStorage.setItem(TOO_HEAVY_KEY, JSON.stringify(keys))
+    localStorage.setItem(list, JSON.stringify(keys))
   } catch {
     // Without storage the list lasts as long as the page.
   }
@@ -37,7 +40,7 @@ function adoptUnfinishedStart(): void {
     const starting = localStorage.getItem(STARTING_KEY)
     if (starting === null) return
     localStorage.removeItem(STARTING_KEY)
-    markTooHeavy(starting)
+    noteTrouble(starting)
   } catch {
     // Nothing to adopt.
   }
@@ -70,6 +73,24 @@ export function markTooHeavy(key: string): void {
   const pixels = readPixels()
   delete pixels[key]
   writePixels(pixels)
+}
+
+/** The page or the graphics context died under this preset. */
+export function noteTrouble(key: string): void {
+  if (read(SUSPECTS_KEY).includes(key)) {
+    clearTrouble(key)
+    markTooHeavy(key)
+  } else {
+    write([...read(SUSPECTS_KEY), key], SUSPECTS_KEY)
+  }
+}
+
+/** It ran well for a good while: the last time was something else. */
+export function clearTrouble(key: string): void {
+  const suspects = read(SUSPECTS_KEY)
+  if (!suspects.includes(key)) return
+  const others = suspects.filter((other) => other !== key)
+  write(others, SUSPECTS_KEY)
 }
 
 function readPixels(): Record<string, unknown> {
@@ -105,6 +126,7 @@ export function rememberPixels(key: string, pixels: number): void {
 /** Picked by hand: the listener wants to try it again. */
 export function forgetTooHeavy(key: string): void {
   write(read().filter((other) => other !== key))
+  clearTrouble(key)
 }
 
 export function noteStarting(key: string): void {

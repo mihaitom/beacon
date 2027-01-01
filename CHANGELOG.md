@@ -85,6 +85,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Now Playing with the artwork hidden: the next song slides into place smoothly, without its cover flickering
 - On an iPhone or iPad, tapping a button several times in a row no longer zooms the page in, also in the Remote Control
 - Milkdrop visuals no longer race for a few seconds after you come back to Beacon from another window or tab
+- Milkdrop keeps starting with the visual you chose. It could be replaced by random ones from then on after the computer was shut down with Beacon open
 - The page of an artist with very many albums opens quickly and shows the most played songs
 - Smaller display fixes in the phone's queue, the info dialog, the scan settings and Milky Way
 
