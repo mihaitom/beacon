@@ -28,6 +28,15 @@ _TIMED_LINE = re.compile(r"^\[(\d+),(\d+)\](.*)$", re.MULTILINE)
 _TIMED_WORD = re.compile(r"\((\d+),\d+,\d+\)(.*?)(?=\(\d+,\d+,\d+\)|$)")
 
 
+def _body(r: httpx.Response) -> dict[str, Any]:
+    """NetEase refuses with HTTP 200 and says so in the body."""
+    r.raise_for_status()
+    body = r.json()
+    if body.get("code", 200) != 200:
+        raise httpx.HTTPError(f"refused with code {body['code']}")
+    return body
+
+
 def _timed_lines(sheet: str) -> list[tuple[int, int, list[tuple[int, str]]]]:
     lines = []
     for start, length, rest in _TIMED_LINE.findall(sheet):
@@ -46,12 +55,11 @@ async def get_lyrics_by_song_id(song_id: str) -> str | None:
             r = await client.get(
                 LYRICS_URL, params={"id": song_id, "kv": "-1", "lv": "-1", "tv": "-1", "yv": "-1"}
             )
-            r.raise_for_status()
+            data = _body(r)
     except httpx.HTTPError as e:
         logger.warning(f"[netease] lyrics request failed: {type(e).__name__}: {e}")
         raise
 
-    data = r.json()
     # `.get("lrc", {})` only substitutes the default when the key is
     # *missing* — NetEase returns "lrc": null (not an absent key) for songs
     # with no lyrics, which would otherwise reach .get("lyric") as None and
@@ -74,13 +82,13 @@ async def get_search_results(params: dict[str, Any]) -> list[dict[str, Any]] | N
                 SEARCH_URL,
                 params={"limit": 5, "offset": 0, "s": search_query, "type": "1"},
             )
-            r.raise_for_status()
+            found = _body(r)
     except httpx.HTTPError as e:
         logger.warning(f"[netease] search request failed: {type(e).__name__}: {e}")
         # Raised, not None, for the same reason as get_lyrics_by_song_id().
         raise
 
-    songs = r.json().get("result", {}).get("songs")
+    songs = found.get("result", {}).get("songs")
     if not songs:
         return None
 

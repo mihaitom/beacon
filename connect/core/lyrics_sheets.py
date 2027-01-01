@@ -39,6 +39,8 @@ class Sheet(TypedDict):
     picked: bool
     # Only on the way in, never kept.
     instead_of: NotRequired[SheetRef]
+    # A pick from before the pairing: no newer word than a pick made here.
+    unless_picked: NotRequired[bool]
 
 
 def _sheet(row: sqlite3.Row) -> Sheet:
@@ -65,16 +67,24 @@ def sheet_of(account: Account, song_id: str) -> Sheet | None:
     return _sheet(row) if row else None
 
 
+def pick_stands(sheet: Sheet | None) -> bool:
+    return bool(sheet and sheet["picked"]) and _can_be_had(sheet)
+
+
+def _can_be_had(sheet: Sheet) -> bool:
+    return sheet["source"] in {source.value for source in ACTIVE_SOURCES}
+
+
 def _stands(current: Sheet, new: Sheet) -> bool:
     if new["picked"]:
-        return False
+        return bool(new.get("unless_picked")) and pick_stands(current)
     if not current["picked"] and new.get("instead_of") == {
         "source": current["source"],
         "id": current["id"],
     }:
         return False
     # A source Beacon no longer asks cannot give its sheet to anybody.
-    return current["source"] in {source.value for source in ACTIVE_SOURCES}
+    return _can_be_had(current)
 
 
 def save(account: Account, sheets: dict[str, Sheet], replace: bool = False) -> None:

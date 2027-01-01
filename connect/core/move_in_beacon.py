@@ -31,6 +31,7 @@ from core import (
 )
 from core.cast_permissions import normalize_server_url
 from core.device_keys import settings_identity_of
+from core.lyrics_offsets import Correction, same_sheet
 from core.play_history import Account
 from core.session import SessionState, session_account
 from media import resolve_account, server_ids, server_type_name
@@ -135,13 +136,15 @@ def _find(session: SessionState, key: str, kind: str, name: str, addresses: set[
     return held
 
 
-def _new_offsets(own: Account, held: Held, song_ids: dict[str, str]) -> dict[str, float]:
+def _new_offsets(own: Account, held: Held, song_ids: dict[str, str]) -> dict[str, Correction]:
     """The lyrics timing by the library's song. One the account corrected in
-    the library itself stays."""
+    the library itself stays, and so does a match picked there, which takes no
+    timing made for another."""
     have = set(lyrics_offsets.load(own))
-    offsets: dict[str, float] = {}
+    sheets = lyrics_sheets.load(own)
+    offsets: dict[str, Correction] = {}
     for account in (own, *held.accounts):
-        for ref, seconds in lyrics_offsets.load(account).items():
+        for ref, correction in lyrics_offsets.corrections(account).items():
             server, plain = server_ids.split(ref)
             if server not in ("", held.key):
                 continue
@@ -151,8 +154,12 @@ def _new_offsets(own: Account, held: Held, song_ids: dict[str, str]) -> dict[str
             song = song_ids.get(plain)
             if not song or song in have:
                 continue
-            if seconds:
-                offsets.setdefault(song, seconds)
+            if correction.seconds:
+                pick = sheets.get(song)
+                made_for = correction.sheet
+                if pick and pick["picked"] and made_for and not same_sheet(pick, made_for):
+                    continue
+                offsets.setdefault(song, correction)
             elif account == own:
                 # Put back through the linked server: newer than what the
                 # old account still has.
@@ -375,8 +382,12 @@ def _take_settings(
 ) -> None:
     offsets = _new_offsets(own, held, song_ids)
     if offsets:
-        lyrics_offsets.save(own, offsets)
-        server_link.note_lyrics_offsets(own, offsets)
+        taken = lyrics_offsets.save(
+            own,
+            {song: correction.seconds for song, correction in offsets.items()},
+            {song: correction.sheet for song, correction in offsets.items()},
+        )
+        server_link.note_lyrics_offsets(own, taken)
     report["lyrics"] = len(offsets)
     sheets = _new_sheets(own, held, song_ids)
     if sheets:

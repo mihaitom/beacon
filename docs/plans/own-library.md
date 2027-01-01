@@ -2242,8 +2242,10 @@ and licence.
   another app gets what the account sees in Beacon, asked of connect
   (`/library-lyrics`): a match picked by hand, else the file's, else the
   lyrics services. The timing correction is put into the lines, as many apps
-  ignore the offset. Beacon itself gets the file's only: it looks for others by
-  its own means and would take these for the file's.
+  ignore the offset; the file's `[offset:]` is then left out, as the correction
+  was made without it. Where the services cannot be reached the app gets an
+  error, not an empty answer it would keep. Beacon itself gets the file's only:
+  it looks for others by its own means and would take these for the file's.
 
 #### Layer 4 so far (2026-12-14)
 

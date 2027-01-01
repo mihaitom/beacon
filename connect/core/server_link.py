@@ -81,7 +81,8 @@ _PENDING_FIELDS = (
 )
 
 _BATCH_SIZE = 500
-_OFFSET_BATCH_SIZE = 500
+# With its sheet an entry can be 800 bytes, and the server takes 256 KB.
+_OFFSET_BATCH_SIZE = 200
 _SHEET_BATCH_SIZE = 100
 # Milkdrop presets go a few at a time: each can be up to
 # milkdrop_presets.MAX_PRESET_BYTES, and the Docker image's nginx takes 4 MB
@@ -384,6 +385,11 @@ def pair(
         for song, seconds in lyrics_offsets.load(account).items()
         if song not in remote_offsets
     }
+    pending_picks = {
+        song: {**sheet, "unless_picked": True}
+        for song, sheet in lyrics_sheets.load(account).items()
+        if lyrics_sheets.pick_stands(sheet)
+    }
     pending_presets = _presets_newer_here(url, key, account)
     servers = _remote_linked_servers(url, key)
     play_history.forget_sent(account)
@@ -399,7 +405,7 @@ def pair(
                 "pending_settings": pending,
                 "pending_milestones": {},
                 "pending_lyrics_offsets": pending_offsets,
-                "pending_lyrics_sheets": {},
+                "pending_lyrics_sheets": pending_picks,
                 "pending_milkdrop_presets": pending_presets,
                 "linked_servers": servers,
                 "backfill": True,
@@ -600,9 +606,11 @@ def note_lyrics_offsets(account: Account, offsets: dict[str, float]) -> None:
     wake()
 
 
-def pull_lyrics_offsets(account: Account) -> dict[str, float] | None:
-    """The server's corrections with this desktop's unsent ones on top, or
-    None when the local copy has to answer."""
+def pull_lyrics_offsets(
+    account: Account,
+) -> tuple[dict[str, float], dict[str, lyrics_sheets.SheetRef]] | None:
+    """The server's corrections with this desktop's unsent ones on top, and
+    the sheets they are for, or None when the local copy has to answer."""
     link = _read()
     if link is None or _account_of(link) != account:
         return None
@@ -614,7 +622,13 @@ def pull_lyrics_offsets(account: Account) -> dict[str, float] | None:
         _note(e.state)
         return None
     _note_answered()
-    return {**(remote.get("offsets") or {}), **(link.get("pending_lyrics_offsets") or {})}
+    unsent = link.get("pending_lyrics_offsets") or {}
+    # Missing from a server older than this.
+    sheets = remote.get("sheets") or {}
+    return (
+        {**(remote.get("offsets") or {}), **unsent},
+        {song: sheet for song, sheet in sheets.items() if song not in unsent},
+    )
 
 
 def note_lyrics_sheets(account: Account, sheets: dict[str, lyrics_sheets.Sheet]) -> None:
@@ -629,11 +643,12 @@ def note_lyrics_sheets(account: Account, sheets: dict[str, lyrics_sheets.Sheet])
 
 def pull_lyrics_sheet(
     account: Account, song_id: str
-) -> tuple[lyrics_sheets.Sheet | None, float | None]:
+) -> tuple[lyrics_sheets.Sheet | None, lyrics_offsets.Correction | None]:
     """The sheet the server has for this song and the timing correction that
     goes with it, each None when the local copy has to answer. A sheet the
     server lacks and this desktop has goes up, which is also how those from
-    before the pairing get there."""
+    before the pairing get there, and so does a pick made here where the
+    server only has one found by itself."""
     link = _read()
     # Asked for every song, with its lyrics waiting on the answer: a server
     # known to be away is left to the sync to find again.
@@ -657,16 +672,19 @@ def pull_lyrics_sheet(
     _note_answered()
     # Missing from a server older than this.
     offset = remote.get("offset")
-    if song_id in (link.get("pending_lyrics_offsets") or {}):
-        offset = None
+    correction = None
+    if offset is not None and song_id not in (link.get("pending_lyrics_offsets") or {}):
+        correction = lyrics_offsets.Correction(offset, remote.get("offset_sheet"))
     sheet = remote.get("sheet")
-    if sheet:
-        return sheet, offset
-    if not pending:
-        own = lyrics_sheets.sheet_of(account, song_id)
-        if own:
-            note_lyrics_sheets(account, {song_id: own})
-    return None, offset
+    own = lyrics_sheets.sheet_of(account, song_id)
+    if sheet and (sheet["picked"] or not lyrics_sheets.pick_stands(own)):
+        return sheet, correction
+    if own and not pending:
+        note_lyrics_sheets(account, {song_id: own})
+    if sheet and correction and correction.sheet is None:
+        # As far as anybody knows, made for the sheet not taken over.
+        correction = None
+    return None, correction
 
 
 def _remote_preset_index(url: str, key: str) -> dict[str, float] | None:
@@ -784,10 +802,37 @@ def _send_settings(link: dict) -> None:
 
 def _send_lyrics_offsets(link: dict) -> None:
     items = list((link.get("pending_lyrics_offsets") or {}).items())
+    if not items:
+        return
+    known = _sheets_corrected(_account_of(link))
     for start in range(0, len(items), _OFFSET_BATCH_SIZE):
         sent = dict(items[start : start + _OFFSET_BATCH_SIZE])
-        _call(link["url"], link["key"], "PATCH", "/lyrics-offsets", {"offsets": sent})
+        _call(link["url"], link["key"], "PATCH", "/lyrics-offsets", _with_sheets(sent, known))
         _forget_sent(link, "pending_lyrics_offsets", sent)
+
+
+def _sheets_corrected(account: Account) -> dict[str, lyrics_offsets.Correction]:
+    """The corrections whose sheet is known. One that does not say is for the
+    match picked here, if there is one: that is what it has been moving."""
+    picks = lyrics_sheets.load(account)
+    found = {}
+    for song, correction in lyrics_offsets.corrections(account).items():
+        pick = picks.get(song)
+        if correction.sheet is None and pick and pick["picked"]:
+            correction = correction._replace(sheet={"source": pick["source"], "id": pick["id"]})
+        if correction.sheet:
+            found[song] = correction
+    return found
+
+
+def _with_sheets(offsets: dict[str, float], known: dict[str, lyrics_offsets.Correction]) -> dict:
+    """An older server leaves `sheets` unread."""
+    sheets = {
+        song: known[song].sheet
+        for song, seconds in offsets.items()
+        if song in known and known[song].seconds == seconds
+    }
+    return {"offsets": offsets, **({"sheets": sheets} if sheets else {})}
 
 
 def _send_lyrics_sheets(link: dict) -> None:
@@ -958,8 +1003,9 @@ def send_once(now: float | None = None) -> bool:
         scopes = _scopes_of(_call(link["url"], link["key"], "GET", "/info"))
         _send_listens(link, _account_of(link))
         _send_settings(link)
-        _send_lyrics_offsets(link)
+        # The sheets first: a correction is only taken for the one picked.
         _send_lyrics_sheets(link)
+        _send_lyrics_offsets(link)
         _send_milkdrop_presets(link, _account_of(link))
         _send_milestones(link)
         _adopt_api_keys(link)

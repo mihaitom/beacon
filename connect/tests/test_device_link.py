@@ -50,11 +50,13 @@ from core.session import SessionState
 from core.state import TEST_TONE_TRACK_ID
 from core.store import installation_secrets, section
 from lyrics import LyricSource
+from lyrics import lookup as lyrics_lookup
 from main import app
 from media import JellyfinClient, PlexClient, SubsonicClient
 from media.base import Track
 from media.login_errors import SubsonicError
 from routes import device_link, playback, player_desktop, player_server
+from routes.lyrics_offsets import OffsetsPatch
 from routes.lyrics_sheets import SheetsPatch
 
 # Before the autouse fixture in conftest.py stands in for it.
@@ -517,6 +519,8 @@ class FakeServer:
         self.on_request = None
         # None is a server from before sheets were shared.
         self.sheets: dict | None = {}
+        # None is a server from before corrections named their sheet.
+        self.offset_sheets: dict | None = None
         # What POST /pair answers: a key made for a sign-in.
         self.pair_answer = httpx.Response(200, json={"key": "made-key"})
 
@@ -562,14 +566,20 @@ class FakeServer:
                 return httpx.Response(404, json={"detail": "Not Found"})
             return httpx.Response(200, json=self.linked)
         if path == "/lyrics-offsets" and request.method == "GET":
-            return httpx.Response(200, json={"offsets": self.offsets})
+            body = {"offsets": self.offsets}
+            if self.offset_sheets is not None:
+                body["sheets"] = self.offset_sheets
+            return httpx.Response(200, json=body)
         if path == "/lyrics-sheets":
             if self.sheets is None:
                 return httpx.Response(404, json={"detail": "Not Found"})
             if request.method == "GET":
                 sheet = self.sheets.get(request.url.params["song_id"])
                 offset = self.offsets.get(request.url.params["song_id"])
-                return httpx.Response(200, json={"sheet": sheet, "offset": offset})
+                body = {"sheet": sheet, "offset": offset}
+                if self.offset_sheets is not None:
+                    body["offset_sheet"] = self.offset_sheets.get(request.url.params["song_id"])
+                return httpx.Response(200, json=body)
         if path.startswith("/milkdrop-presets") and self.presets is None:
             return httpx.Response(404, json={"detail": "Not Found"})
         if path == "/milkdrop-presets" and request.method == "GET":
@@ -1299,7 +1309,7 @@ def test_new_songs_stop_at_the_limit_but_known_ones_still_change(monkeypatch):
 
 def test_the_routes_use_the_sessions_account(client, signed_in):
     client.put("/lyrics-offsets", json={"offsets": {"s1": 1.5}})
-    assert client.get("/lyrics-offsets").json() == {"offsets": {"s1": 1.5}}
+    assert client.get("/lyrics-offsets").json()["offsets"] == {"s1": 1.5}
     assert lyrics_offsets.load(ALICE) == {"s1": 1.5}
 
 
@@ -1320,7 +1330,7 @@ def test_nonsense_corrections_are_refused(client, signed_in, offsets):
 
 def test_a_session_without_an_account_has_none(client, default_session):
     default_session.account_username = ""
-    assert client.get("/lyrics-offsets").json() == {"offsets": {}}
+    assert client.get("/lyrics-offsets").json() == {"offsets": {}, "sheets": {}}
     assert client.put("/lyrics-offsets", json={"offsets": {"s": 1.0}}).status_code == 200
 
 
@@ -1330,7 +1340,8 @@ def test_the_server_files_corrections_under_the_key(public):
     assert lyrics_offsets.load(ALICE) == {"s1": 2.5}
     assert lyrics_offsets.load(BOB) == {}
     assert public.get("/device-link/lyrics-offsets", headers=auth(key)).json() == {
-        "offsets": {"s1": 2.5}
+        "offsets": {"s1": 2.5},
+        "sheets": {},
     }
 
 
@@ -1386,14 +1397,14 @@ def test_another_accounts_corrections_stay_here(paired):
 def test_reading_shows_the_server_with_unsent_on_top_and_keeps_a_copy(client, signed_in, paired):
     paired.offsets = {"s1": 1.0, "s2": 2.0}
     server_link.note_lyrics_offsets(ALICE, {"s2": 9.0})
-    assert client.get("/lyrics-offsets").json() == {"offsets": {"s1": 1.0, "s2": 9.0}}
+    assert client.get("/lyrics-offsets").json()["offsets"] == {"s1": 1.0, "s2": 9.0}
     assert lyrics_offsets.load(ALICE) == {"s1": 1.0, "s2": 9.0}
 
 
 def test_reading_falls_back_with_the_server_away(client, signed_in, paired):
     lyrics_offsets.save(ALICE, {"s1": 1.0})
     paired.fail = httpx.ConnectError("down")
-    assert client.get("/lyrics-offsets").json() == {"offsets": {"s1": 1.0}}
+    assert client.get("/lyrics-offsets").json()["offsets"] == {"s1": 1.0}
 
 
 def test_pairing_sends_what_only_this_desktop_knows(server):
@@ -1510,10 +1521,10 @@ def test_the_server_files_sheets_under_the_key(public):
     )
     assert lyrics_sheets.load(ALICE) == {"s1": PICKED}
     answer = public.get("/device-link/lyrics-sheets?song_id=s1", headers=auth(key))
-    assert answer.json() == {"sheet": PICKED, "offset": None}
+    assert answer.json() == {"sheet": PICKED, "offset": None, "offset_sheet": None}
     lyrics_offsets.save(ALICE, {"s1": 1.5})
     answer = public.get("/device-link/lyrics-sheets?song_id=s1", headers=auth(key))
-    assert answer.json() == {"sheet": PICKED, "offset": 1.5}
+    assert answer.json() == {"sheet": PICKED, "offset": 1.5, "offset_sheet": None}
 
 
 def test_a_sheet_goes_to_the_server_once(client, signed_in, paired):
@@ -1562,6 +1573,125 @@ def test_a_server_known_to_be_away_is_not_asked_for_every_song(client, signed_in
     paired.requests.clear()
     get_sheet(client)
     assert paired.requests == []
+
+
+# ── which sheet a correction is for ──────────────────────────────────────
+
+
+def ref(sheet):
+    return {"source": sheet["source"], "id": sheet["id"]}
+
+
+FILE = {"source": "file", "id": ""}
+
+
+def correct(client, seconds, sheet=None, song="s1"):
+    body = {"offsets": {song: seconds}, **({"sheets": {song: sheet}} if sheet else {})}
+    assert client.put("/lyrics-offsets", json=body).status_code == 200
+
+
+def test_a_correction_remembers_its_sheet(client, signed_in):
+    correct(client, 0.5, ref(FOUND))
+    correct(client, 0.7, FILE, song="s2")
+    correct(client, 0.9, song="s3")
+    answer = client.get("/lyrics-offsets").json()
+    assert answer["offsets"] == {"s1": 0.5, "s2": 0.7, "s3": 0.9}
+    assert answer["sheets"] == {"s1": ref(FOUND), "s2": FILE}
+    answer = client.get("/lyrics-sheets", params={"song_id": "s1"}).json()
+    assert (answer["offset"], answer["offset_sheet"]) == (0.5, ref(FOUND))
+    # The same one from a side that does not keep the sheet, then a new one.
+    correct(client, 0.5)
+    assert lyrics_offsets.known_sheets(ALICE)["s1"] == ref(FOUND)
+    correct(client, 0.6)
+    assert "s1" not in lyrics_offsets.known_sheets(ALICE)
+
+
+@pytest.mark.parametrize("sheets", [None, {"s1": None}, {}])
+def test_a_correction_may_leave_its_sheet_open(client, signed_in, sheets):
+    answer = client.put("/lyrics-offsets", json={"offsets": {"s1": 1.5}, "sheets": sheets})
+    assert answer.status_code == 200
+    assert lyrics_offsets.load(ALICE) == {"s1": 1.5}
+
+
+def test_a_pick_takes_no_correction_made_for_another_sheet(client, public, signed_in, paired):
+    put_sheet(client, PICKED)
+    correct(client, 0.3, ref(PICKED))
+    correct(client, 0.8, ref(FOUND))
+    public.patch(
+        "/device-link/lyrics-offsets",
+        headers=auth(key_for()),
+        json={"offsets": {"s1": 0.9}, "sheets": {"s1": FILE}},
+    )
+    assert lyrics_offsets.load(ALICE) == {"s1": 0.3}
+    server_link.send_once(now=NOW)
+    assert paired.sent("PATCH", "/lyrics-offsets") == [
+        {"offsets": {"s1": 0.3}, "sheets": {"s1": ref(PICKED)}}
+    ]
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["with its sheet", "from before that was kept"])
+def test_pairing_sends_the_picks_before_their_corrections(client, signed_in, server, kept):
+    lyrics_sheets.save(ALICE, {"s1": PICKED, "s2": FOUND})
+    lyrics_offsets.save(ALICE, {"s1": 0.8}, {"s1": ref(PICKED)} if kept else None)
+    server.sheets = {"s1": FOUND}
+    server_link.pair(ALICE, ALICE_SETTINGS, URL, "the-key")
+    server.requests.clear()
+    server_link.send_once(now=NOW)
+    sheets = server.sent("PATCH", "/lyrics-sheets")
+    assert sheets == [{"sheets": {"s1": {**PICKED, "unless_picked": True}}}]
+    offsets = server.sent("PATCH", "/lyrics-offsets")
+    assert offsets == [{"offsets": {"s1": 0.8}, "sheets": {"s1": ref(PICKED)}}]
+    patched = [r.url.path for r in server.requests if r.method == "PATCH"]
+    assert patched == ["/device-link/lyrics-sheets", "/device-link/lyrics-offsets"]
+    # What a server makes of it, with a sheet found there and with one picked.
+    for there, stands, corrected in ((FOUND, PICKED, 0.8), (OWN_PICK, OWN_PICK, 0.0)):
+        lyrics_sheets.save(BOB, {"s1": there}, replace=True)
+        lyrics_offsets.save(BOB, {"s1": 0.0})
+        lyrics_sheets.save(BOB, SheetsPatch(**sheets[0]).rows())
+        patch_ = OffsetsPatch(**offsets[0])
+        lyrics_offsets.save(BOB, patch_.offsets, patch_.made_for())
+        assert lyrics_sheets.sheet_of(BOB, "s1") == stands
+        assert lyrics_offsets.load(BOB) == {"s1": corrected}
+
+
+OWN_PICK = {"source": "NetEase", "id": "own", "picked": True}
+
+
+def test_a_pick_made_here_outlasts_one_the_server_found(client, signed_in, paired):
+    lyrics_sheets.save(ALICE, {"s1": PICKED})
+    paired.sheets, paired.offsets = {"s1": FOUND}, {"s1": 3.0}
+    answer = client.get("/lyrics-sheets", params={"song_id": "s1"}).json()
+    assert (answer["sheet"], answer["offset"]) == (PICKED, None)
+    server_link.send_once(now=NOW)
+    assert paired.sent("PATCH", "/lyrics-sheets") == [{"sheets": {"s1": PICKED}}]
+    paired.sheets = {"s1": OWN_PICK}
+    assert get_sheet(client) == OWN_PICK
+
+
+def test_the_servers_sheet_brings_the_correction_made_for_it(client, signed_in, paired):
+    lyrics_sheets.save(ALICE, {"s1": PICKED})
+    paired.sheets, paired.offsets = {"s1": OWN_PICK}, {"s1": 3.0}
+    paired.offset_sheets = {"s1": ref(OWN_PICK)}
+    answer = client.get("/lyrics-sheets", params={"song_id": "s1"}).json()
+    assert answer == {"sheet": OWN_PICK, "offset": 3.0, "offset_sheet": ref(OWN_PICK)}
+
+
+def test_corrections_read_from_the_server_name_their_sheets(client, signed_in, paired):
+    paired.offsets, paired.offset_sheets = {"s1": 1.0, "s2": 2.0}, {"s1": FILE, "s2": FILE}
+    correct(client, 9.0, ref(FOUND), song="s2")
+    answer = client.get("/lyrics-offsets").json()
+    assert answer == {"offsets": {"s1": 1.0, "s2": 9.0}, "sheets": {"s1": FILE, "s2": ref(FOUND)}}
+
+
+def test_an_older_server_takes_the_corrections_and_keeps_no_sheets(client, signed_in, paired):
+    paired.sheets = None
+    correct(client, 0.5, ref(FOUND))
+    assert server_link.send_once(now=NOW) is True
+    paired.offsets = {"s1": 0.5}
+    assert client.get("/lyrics-offsets").json()["sheets"] == {"s1": ref(FOUND)}
+    paired.offsets = {"s1": 0.9}
+    answer = client.get("/lyrics-offsets").json()
+    assert answer == {"offsets": {"s1": 0.9}, "sheets": {}}
 
 
 def test_custom_themes_are_shared_settings(public):
@@ -2859,7 +2989,7 @@ def lyrics(public, key=None):
 
 @pytest.fixture
 def sheet():
-    with patch.object(device_link, "auto_for_party", AsyncMock(return_value=SHEET)) as found:
+    with patch.object(lyrics_lookup, "auto_for_party", AsyncMock(return_value=SHEET)) as found:
         yield found
 
 
@@ -2904,6 +3034,28 @@ def test_apps_get_the_sheet_the_account_sees(public, default_session, at_positio
         assert lyrics(public).json()["lines"][0]["text"] == "First"
 
 
+def test_a_correction_stays_off_lyrics_it_was_not_made_for(
+    public, default_session, at_position, sheet
+):
+    cast(default_session)
+    shown = {"source": "lrclib.net", "id": "auto"}
+    sheet.return_value = {**SHEET, "sheet": shown}
+    lyrics_sheets.save(ALICE, {"s1": PICKED})
+    lyrics_offsets.save(ALICE, {"s1": 5.0})
+    down = AsyncMock(return_value=lyrics_lookup.UNAVAILABLE)
+    with patch("lyrics.lookup.by_remote_id", down):
+        answer = lyrics(public).json()
+        assert (answer["lines"][0]["text"], answer["offset"]) == ("First", 0.0)
+    with patch("lyrics.lookup.by_remote_id", AsyncMock(return_value="[00:07.00]Picked")):
+        assert lyrics(public).json()["offset"] == 5.0
+    # Without a sheet of the account's, its origin decides.
+    lyrics_sheets.save(ALICE, {"s1": {**shown, "picked": False}}, replace=True)
+    for made_for, offset in ((shown, 0.5), (FILE, 0.0)):
+        lyrics_offsets.save(ALICE, {"s1": 0.5}, {"s1": made_for})
+        with patch("lyrics.lookup.by_remote_id", down):
+            assert lyrics(public).json()["offset"] == offset
+
+
 def test_apps_get_no_lyrics_from_a_service_that_is_switched_off(
     public, default_session, at_position, sheet
 ):
@@ -2918,7 +3070,7 @@ def test_apps_get_no_lyrics_from_a_service_that_is_switched_off(
 
 def test_a_song_without_lyrics_says_so(public, default_session, at_position):
     cast(default_session)
-    with patch.object(device_link, "auto_for_party", AsyncMock(return_value=None)):
+    with patch.object(lyrics_lookup, "auto_for_party", AsyncMock(return_value=None)):
         answer = lyrics(public).json()
     assert answer == {"song_id": "s1", "synced": False, "lines": [], "offset": 0.0}
 
@@ -2926,7 +3078,7 @@ def test_a_song_without_lyrics_says_so(public, default_session, at_position):
 def test_unsynced_lyrics_say_so(public, default_session, at_position):
     cast(default_session)
     plain = {"synced": False, "lines": [{"time": 0.0, "text": "Line"}]}
-    with patch.object(device_link, "auto_for_party", AsyncMock(return_value=plain)):
+    with patch.object(lyrics_lookup, "auto_for_party", AsyncMock(return_value=plain)):
         answer = lyrics(public).json()
     assert answer["synced"] is False
     assert answer["lines"] == [{"time": 0.0, "text": "Line"}]
@@ -2934,7 +3086,7 @@ def test_unsynced_lyrics_say_so(public, default_session, at_position):
 
 def test_a_failing_provider_reads_as_no_lyrics(public, default_session, at_position):
     cast(default_session)
-    with patch.object(device_link, "auto_for_party", AsyncMock(side_effect=RuntimeError)):
+    with patch.object(lyrics_lookup, "auto_for_party", AsyncMock(side_effect=RuntimeError)):
         response = lyrics(public)
     assert response.status_code == 200
     assert response.json()["lines"] == []

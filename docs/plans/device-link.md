@@ -115,6 +115,14 @@ between brings its own along with its sheet (`offset` in the answer to
 a sheet picked elsewhere with the correction of the last one. Picking another
 match resets the correction.
 
+A correction remembers the sheet it was made for (`sheets` beside `offsets`,
+`offset_sheet` beside `offset`; `{"source": "file", "id": ""}` is the file's own
+lyrics) and moves no other. Where that is unknown, because it is older or comes
+from an older side, it goes for whatever the account sees. A match picked by
+hand takes none made for another sheet, so the sheets go up before the
+corrections. An older server leaves `sheets` unread, and a desktop keeps its own
+when the value comes back unchanged without one.
+
 ## Lyrics sheets
 
 Which sheet a song shows (source and id, `core/lyrics_sheets.py`), since two
@@ -128,8 +136,10 @@ stays with the new one and reports it again.
 
 Asked per song (`GET /device-link/lyrics-sheets?song_id=`), not as a whole:
 there is one for nearly every song ever played. What the desktop has and the
-server lacks goes up when its song is next shown. A server from before this
-answers 404, and the desktop keeps to its own.
+server lacks goes up when its song is next shown. The matches picked by hand go
+up at the pairing, with `unless_picked`: one picked on the server stays. Nor
+does a sheet the server found replace a pick made on the desktop. A server from
+before this answers 404, and the desktop keeps to its own.
 
 ## Custom themes
 
@@ -416,16 +426,14 @@ media server, so with nobody signed in there, playing on the desktop answers
 
 Only for what is playing now, not by search: a free search would turn the key
 into a proxy to the lyrics providers, and each lookup tells them what somebody
-listens to. Uses `auto_for_party()`, so a song the app asks about shares the
-cache with everybody else, and adds the account's correction from
-`lyrics_offsets`, returned as `offset` and not baked into `lines`.
+listens to. Uses `lyrics_for_apps()`: the sheet the account sees, or else the
+automatic match, from the cache everybody shares. The account's correction from
+`lyrics_offsets` is returned as `offset` and not baked into `lines`, and is 0
+where it was made for other lyrics than these.
 
 A line counts as reached at `position - offset >= time`, as in Beacon's own
 panel. A song with no lyrics found answers 200 with no `lines`; nothing playing,
 or radio, answers 404.
-
-This is the automatic match. A listener who picked other lyrics by hand in
-Beacon sees those there, and the app the automatic ones.
 
 ### Reaching it
 

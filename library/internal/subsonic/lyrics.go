@@ -34,7 +34,9 @@ func (s *Server) getLyricsBySongID(ctx context.Context, r *request) (*Response, 
 	if err != nil {
 		return nil, err
 	}
-	lyrics = s.asInBeacon(ctx, r, song, lyrics)
+	if lyrics, err = s.asInBeacon(ctx, r, song, lyrics); err != nil {
+		return nil, err
+	}
 	resp := s.envelope()
 	resp.LyricsList = &LyricsList{}
 	// The song's own artist and title where the lyrics name none, as
@@ -62,21 +64,31 @@ func isBeacon(r *request) bool {
 
 // asInBeacon is what another app gets for a song with these lyrics in its
 // file: what the account sees in Beacon. The timing correction goes into the
-// lines, as many apps ignore the offset beside them.
-func (s *Server) asInBeacon(ctx context.Context, r *request, song *store.Song, file []tags.Lyrics) []tags.Lyrics {
+// lines, as many apps ignore the offset beside them. An error where there may
+// be lyrics that could not be asked for, or an app would keep that there are
+// none.
+func (s *Server) asInBeacon(ctx context.Context, r *request, song *store.Song, file []tags.Lyrics) ([]tags.Lyrics, error) {
 	if s.lyrics == nil || r.user == nil || isBeacon(r) {
-		return file
+		return file, nil
 	}
 	found, err := s.lyrics.Lyrics(ctx, r.user.Username, song, len(file) > 0)
 	if err != nil {
 		s.log.Debug("lyrics not asked of connect", "song", song.Title, "err", err)
-		return file
+		if len(file) == 0 {
+			return nil, fail(ErrGeneric, "lyrics cannot be looked up right now")
+		}
+		return file, nil
 	}
 	lyrics := file
 	if found.Lyrics != nil {
 		lyrics = []tags.Lyrics{*found.Lyrics}
 	}
-	for _, l := range lyrics {
+	for n, l := range lyrics {
+		if found.Later != 0 {
+			// Made in Beacon, which does not read the file's [offset:]: it has
+			// what that says in it.
+			lyrics[n].Offset = 0
+		}
 		for i, line := range l.Lines {
 			if line.Start != nil {
 				start := max(0, *line.Start+found.Later)
@@ -84,7 +96,7 @@ func (s *Server) asInBeacon(ctx context.Context, r *request, song *store.Song, f
 			}
 		}
 	}
-	return lyrics
+	return lyrics, nil
 }
 
 // fileLyrics reads a song's lyrics in Navidrome's default order: a .lrc
@@ -151,7 +163,9 @@ func (s *Server) getLyrics(ctx context.Context, r *request) (*Response, error) {
 			break
 		}
 	}
-	lyrics = s.asInBeacon(ctx, r, song, lyrics)
+	if lyrics, err = s.asInBeacon(ctx, r, song, lyrics); err != nil {
+		return nil, err
+	}
 	if len(lyrics) == 0 {
 		return resp, nil
 	}

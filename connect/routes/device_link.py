@@ -51,7 +51,7 @@ from core.party import RateLimiter
 from core.server_link import INVALID_KEY_DETAIL, KEY_HEADER
 from core.session import SessionState, require_authenticated_session, session_account
 from core.trusted_proxies import client_ip
-from lyrics.lookup import auto_for_party, sheet_for_apps
+from lyrics.lookup import lyrics_for_apps
 from lyrics.shared import CONNECT_VERSION
 from media import http_client
 from media.base import UnknownServer
@@ -59,6 +59,8 @@ from media.linked_bridge import LinkedServerFailed
 from media.login_errors import REASON_FORBIDDEN, REASON_REJECTED, classify_login_error
 from media.subsonic import SubsonicClient
 from routes import device_link_schema as schema
+from routes import lyrics_offsets as offset_routes
+from routes import lyrics_sheets as sheet_routes
 from routes import player_desktop, player_server
 from routes.coverart import cover_image
 from routes.lyrics_offsets import OffsetsPatch
@@ -631,15 +633,17 @@ async def get_now_playing_lyrics(owner: KeyOwner = _reading(device_keys.LYRICS))
     song = now_playing.current(owner.account).get("song")
     if song is None:
         raise HTTPException(status_code=404, detail="No song is playing")
+    sheet = await asyncio.to_thread(lyrics_sheets.sheet_of, owner.account, song["id"])
     try:
-        # The sheet the account sees, which is the one its correction fits.
-        sheet = await asyncio.to_thread(lyrics_sheets.sheet_of, owner.account, song["id"])
         sources = await asyncio.to_thread(lookups_allowed.lyric_sources, owner.settings_identity)
-        found = await sheet_for_apps(sheet, sources) or await auto_for_party(song, sources)
+        found = await lyrics_for_apps(sheet, song, sources)
     except Exception as e:
         logger.warning(f"[device-link] Lyrics lookup failed: {e}")
         found = None
-    offset = await asyncio.to_thread(lyrics_offsets.offset_of, owner.account, song["id"])
+    shown = found.get("sheet") if found else None
+    offset = await asyncio.to_thread(
+        lyrics_offsets.offset_for, owner.account, song["id"], shown, sheet
+    )
     return {
         "song_id": song["id"],
         "synced": bool(found and found["synced"]),
@@ -1210,22 +1214,19 @@ def get_linked_servers(owner: KeyOwner = _syncing) -> dict:
 
 @router.get("/lyrics-offsets")
 def get_lyrics_offsets(owner: KeyOwner = _syncing) -> dict:
-    return {"offsets": lyrics_offsets.load(owner.account)}
+    return offset_routes.answer(owner.account)
 
 
 @router.patch("/lyrics-offsets")
 async def patch_lyrics_offsets(request: Request, owner: KeyOwner = _syncing) -> dict:
     patch = await _parsed(request, OffsetsPatch, _MAX_OFFSETS_BODY)
-    await asyncio.to_thread(lyrics_offsets.save, owner.account, patch.offsets)
+    await asyncio.to_thread(lyrics_offsets.save, owner.account, patch.offsets, patch.made_for())
     return {"status": "ok"}
 
 
 @router.get("/lyrics-sheets")
 def get_lyrics_sheet(song_id: SongIdQuery, owner: KeyOwner = _syncing) -> dict:
-    return {
-        "sheet": lyrics_sheets.sheet_of(owner.account, song_id),
-        "offset": lyrics_offsets.find(owner.account, song_id),
-    }
+    return sheet_routes.answer(owner.account, song_id)
 
 
 @router.patch("/lyrics-sheets")

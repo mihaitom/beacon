@@ -25,6 +25,9 @@ import logging
 import statistics
 import time
 from collections import OrderedDict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from difflib import SequenceMatcher
 from typing import TYPE_CHECKING, Any
 
@@ -187,11 +190,41 @@ def _is_empty(value: Any) -> bool:
 UNAVAILABLE = object()
 
 
+class Unavailable(Exception):
+    """UNAVAILABLE, from the lookups that answer with lines."""
+
+
+_turns: ContextVar[asyncio.Semaphore | None] = ContextVar("lyrics_turns", default=None)
+
+
+@contextmanager
+def in_turns(turns: asyncio.Semaphore) -> Iterator[None]:
+    """Lookups in here wait for their turn before they ask a provider. What is
+    cached, or on its way for somebody else, does not wait."""
+    token = _turns.set(turns)
+    try:
+        yield
+    finally:
+        _turns.reset(token)
+
+
 async def _lookup(key: _CacheKey, produce) -> Any:
     """`produce` returns (answer, whether it is worth remembering). An
     answer that only came out empty because a provider was unreachable is
     not worth remembering *and* is not an answer — it comes back as
     UNAVAILABLE rather than as "nothing found"."""
+    hit, value = _cache_get(key)
+    if hit:
+        return value
+    turns = _turns.get()
+    if turns and key not in _inflight:
+        # Waited for out here, so that nobody else joins a lookup in a queue.
+        async with turns:
+            return await _ask(key, produce)
+    return await _ask(key, produce)
+
+
+async def _ask(key: _CacheKey, produce) -> Any:
     hit, value = _cache_get(key)
     if hit:
         return value
@@ -232,10 +265,10 @@ def _key(endpoint: str, params: dict, wanted: list[LyricSource]) -> _CacheKey:
     different questions with legitimately different answers, and the
     frontend changes that set from Settings.
 
-    The ISRC is not: it names the same song the rest already does, and
-    party mode's fallback (auto_for_party) asks without one - leaving it
-    out is what lets the two share an entry instead of asking twice."""
-    return (
+    So is having an ISRC, which finds songs a title does not. Party mode's
+    fallback (auto_for_party) and the DJ mix ask without one, and get what was
+    found with it instead of asking twice."""
+    song = (
         endpoint,
         params["name"],
         params["artist"],
@@ -243,6 +276,9 @@ def _key(endpoint: str, params: dict, wanted: list[LyricSource]) -> _CacheKey:
         params["duration"],
         tuple(sorted(s.value for s in wanted)),
     )
+    with_isrc = (*song, True)
+    known = _cache_get(with_isrc)[0] or with_isrc in _inflight
+    return with_isrc if params.get("isrc") or known else (*song, False)
 
 
 def reset_cache() -> None:
@@ -745,7 +781,8 @@ async def auto_for_party(song: dict, sources: list[LyricSource]) -> dict | None:
     named the song's lyrics, and for the account's own apps
     (routes/device_link.py). Reuses the same cache as /lyrics/auto, so the
     host's own window looking the song up costs nothing extra. `sources` are
-    the ones the account allows (core/lookups_allowed.py)."""
+    the ones the account allows (core/lookups_allowed.py). Raises Unavailable
+    where the song could not be looked up."""
     if not sources:
         return None
     duration = song.get("duration")
@@ -763,24 +800,49 @@ async def auto_for_party(song: dict, sources: list[LyricSource]) -> dict | None:
     # With words, though they are not passed on: it is how the host's window
     # asks, and may end at another sheet.
     result = await auto(params, sources, words=True)
-    if result is UNAVAILABLE or not result:
+    if result is UNAVAILABLE:
+        raise Unavailable
+    if not result:
         return None
     synced, lines = parse_lyrics(result["lyrics"])
     if not lines:
         return None
-    return {"synced": synced, "lines": lines}
+    sheet = {"source": result["source"], "id": result["id"]}
+    return {"synced": synced, "lines": lines, "sheet": sheet}
 
 
 async def sheet_for_apps(sheet: Sheet | None, sources: list[LyricSource]) -> dict | None:
     """A sheet an account has settled on (core/lyrics_sheets.py), in
-    auto_for_party()'s shape. None where its source is switched off."""
+    auto_for_party()'s shape. None where its source is switched off or has it
+    no more, Unavailable where that could not be asked."""
     if sheet is None or sheet["source"] not in {source.value for source in sources}:
         return None
     raw = await by_remote_id(sheet["source"], sheet["id"])
-    if raw is UNAVAILABLE or not raw:
+    if raw is UNAVAILABLE:
+        raise Unavailable
+    synced, lines = parse_lyrics(raw or "")
+    if not lines:
         return None
-    synced, lines = parse_lyrics(raw)
-    return {"synced": synced, "lines": lines} if lines else None
+    settled = {"source": sheet["source"], "id": sheet["id"]}
+    return {"synced": synced, "lines": lines, "sheet": settled}
+
+
+async def lyrics_for_apps(
+    sheet: Sheet | None, song: dict, sources: list[LyricSource]
+) -> dict | None:
+    """What another app gets for a song: the sheet the account has settled on,
+    or else the automatic match. Raises Unavailable where there may be some
+    that could not be asked for."""
+    unavailable = False
+    try:
+        found = await sheet_for_apps(sheet, sources)
+    except Unavailable:
+        found, unavailable = None, True
+    if found is None and song.get("title") and song.get("artist"):
+        found = await auto_for_party(song, sources)
+    if found is None and unavailable:
+        raise Unavailable
+    return found
 
 
 async def first_sung_line(item: MixItem, sources: list[LyricSource]) -> float | None:

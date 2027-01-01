@@ -68,8 +68,10 @@ type answer struct {
 // Lyrics is what username sees in Beacon for the song; inFile says the file
 // has lyrics of its own, which only a match picked by hand replaces.
 func (c *Client) Lyrics(ctx context.Context, username string, song *store.Song, inFile bool) (Found, error) {
+	// Rounded as Beacon gets it, so connect knows the song it was asked for
+	// there.
 	body, err := json.Marshal(question{Username: username, SongID: song.ID, Title: song.Title, Artist: song.Artist,
-		Album: song.Album, Duration: song.Duration, ISRC: append([]string{}, song.ISRC...), InFile: inFile})
+		Album: song.Album, Duration: math.Round(song.Duration), ISRC: append([]string{}, song.ISRC...), InFile: inFile})
 	if err != nil {
 		return Found{}, err
 	}

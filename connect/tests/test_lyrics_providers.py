@@ -110,6 +110,8 @@ async def test_lrclib_times_the_words_where_it_can():
         "lines:\n- {text: a, start_ms: x}",
         "lines: []",
         "#" * 400_000,
+        "words: &w [{start_ms: 1, text: a}]\nlines:\n- {start_ms: 1, text: a, words: *w}",
+        "lines: " + "[" * 250_000,
         None,
     ],
 )
@@ -239,6 +241,17 @@ async def test_netease_get_lyrics_extracts_lrc_lyric():
     with _patch_async_client(netease, _response(netease.LYRICS_URL, body)):
         result = await netease.get_lyrics_by_song_id("123")
     assert result == "[00:01.00] la la"
+
+
+async def test_netease_refusing_in_the_body_is_not_an_answer():
+    refused = {"code": 405, "msg": "\u64cd\u4f5c\u9891\u7e41"}
+    with _patch_async_client(netease, _response(netease.LYRICS_URL, refused)):
+        with pytest.raises(httpx.HTTPError):
+            await netease.get_lyrics_by_song_id("123")
+        with pytest.raises(httpx.HTTPError):
+            await netease.get_search_results({"name": "Song"})
+    with _patch_async_client(netease, _response(netease.LYRICS_URL, {"code": 200})):
+        assert await netease.get_lyrics_by_song_id("123") is None
 
 
 async def test_netease_times_the_words_where_it_can():

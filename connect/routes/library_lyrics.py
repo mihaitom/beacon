@@ -11,18 +11,18 @@ Behind the library's own token, as /library-plays: it answers for any account.
 
 import asyncio
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from core import lookups_allowed, lyrics_offsets, lyrics_sheets, media_login
 from core.play_history import Account
-from lyrics.lookup import auto_for_party, sheet_for_apps
+from lyrics.lookup import Unavailable, in_turns, lyrics_for_apps, sheet_for_apps
 from routes.library_plays import check_library_token
 
 router = APIRouter()
 
-# Apps ask for a whole queue or album at once, and each song is a request to
-# every lyrics service.
+# Apps ask for a whole queue or album at once, and each song not known yet is
+# a request to every lyrics service.
 _lookups = asyncio.Semaphore(2)
 
 
@@ -43,20 +43,26 @@ async def library_lyrics(
     song: LibrarySong, x_library_token: str | None = Header(default=None)
 ) -> dict:
     """No `lines` where the file's own are the ones to show, or there are
-    none. `offset` in seconds goes for the file's own too."""
+    none. `offset` in seconds goes for the file's own too. 503 where there may
+    be some that could not be asked for."""
     check_library_token(x_library_token)
     account = Account("subsonic", media_login.own_library_url(), song.username)
     sheet = await asyncio.to_thread(lyrics_sheets.sheet_of, account, song.song_id)
-    offset = await asyncio.to_thread(lyrics_offsets.offset_of, account, song.song_id)
-    if song.in_file and not (sheet and sheet["picked"]):
-        return {"synced": False, "lines": [], "offset": offset}
+    if song.in_file and sheet and not sheet["picked"]:
+        sheet = None
     sources = await asyncio.to_thread(lookups_allowed.lyric_sources, tuple(account))
-    async with _lookups:
-        found = await sheet_for_apps(sheet, sources)
-        if found is None and not song.in_file:
-            found = await _search(song, sources)
-            # It was made for the sheet that cannot be had.
-            offset = 0.0 if sheet else offset
+    try:
+        with in_turns(_lookups):
+            if song.in_file:
+                found = await sheet_for_apps(sheet, sources)
+            else:
+                found = await lyrics_for_apps(sheet, _asked(song), sources)
+    except Unavailable as e:
+        if not song.in_file:
+            raise HTTPException(status_code=503, detail="No lyrics provider reached") from e
+        found = None
+    shown = found["sheet"] if found else lyrics_offsets.FILE
+    offset = await asyncio.to_thread(lyrics_offsets.offset_for, account, song.song_id, shown, sheet)
     return {
         "synced": bool(found and found["synced"]),
         "lines": [
@@ -67,16 +73,11 @@ async def library_lyrics(
     }
 
 
-async def _search(song: LibrarySong, sources: list) -> dict | None:
-    if not song.title or not song.artist:
-        return None
-    return await auto_for_party(
-        {
-            "title": song.title,
-            "artist": song.artist,
-            "album": song.album or None,
-            "duration": song.duration or None,
-            "isrc": song.isrc or None,
-        },
-        sources,
-    )
+def _asked(song: LibrarySong) -> dict:
+    return {
+        "title": song.title,
+        "artist": song.artist,
+        "album": song.album or None,
+        "duration": song.duration or None,
+        "isrc": song.isrc or None,
+    }

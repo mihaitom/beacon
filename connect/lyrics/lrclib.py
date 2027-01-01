@@ -4,6 +4,7 @@ Port of src/main/features/core/lyrics/lrclib.ts.
 Credits to https://github.com/tranxuanthang/lrcget for the API.
 """
 
+import asyncio
 import logging
 import time
 from typing import Any
@@ -33,7 +34,27 @@ _Loader = getattr(yaml, "CBaseLoader", yaml.BaseLoader)
 _MOST_LYRICSFILE = 300_000
 
 
+# A real one nests four deep: the song, its lines, their words.
+_MOST_NESTED = 10
+
+
+def _refuse_hostile(lyricsfile: str) -> None:
+    """An alias repeats a part of the file as often as it likes, and building
+    a deeply nested one exhausts the stack."""
+    depth = 0
+    for event in yaml.parse(lyricsfile, Loader=_Loader):
+        if isinstance(event, yaml.AliasEvent):
+            raise yaml.YAMLError("has an alias")
+        if isinstance(event, yaml.CollectionStartEvent):
+            depth += 1
+        elif isinstance(event, yaml.CollectionEndEvent):
+            depth -= 1
+        if depth > _MOST_NESTED:
+            raise yaml.YAMLError("nested too deeply")
+
+
 def _timed_lines(lyricsfile: str) -> list[tuple[int, int, list[tuple[int, str]]]]:
+    _refuse_hostile(lyricsfile)
     # Everything as text: a sung "No" is not a false.
     lines = yaml.load(lyricsfile, Loader=_Loader)["lines"]
     timed = []
@@ -81,7 +102,8 @@ async def get_lyrics_by_song_id(song_id: str) -> str | None:
         f"[lrclib] fetched lyrics for song_id={song_id} in {time.perf_counter() - start:.2f}s"
     )
 
-    return _sheet(r.json())
+    # In a thread: a large one takes a while to read.
+    return await asyncio.to_thread(_sheet, r.json())
 
 
 async def get_search_results(params: dict[str, Any]) -> list[dict[str, Any]] | None:
@@ -110,8 +132,8 @@ async def get_search_results(params: dict[str, Any]) -> list[dict[str, Any]] | N
     if not isinstance(songs, list):
         return None
 
-    results = [
-        {
+    def result(song: dict[str, Any]) -> dict[str, Any]:
+        return {
             "artist": song["artistName"],
             "id": str(song["id"]),
             "isSync": bool(song.get("syncedLyrics")),
@@ -125,7 +147,6 @@ async def get_search_results(params: dict[str, Any]) -> list[dict[str, Any]] | N
             # reaches the app. See lookup.py's _seed_sheets().
             "_lyrics": _sheet(song),
         }
-        for song in songs
-    ]
 
+    results = await asyncio.to_thread(lambda: [result(song) for song in songs])
     return order_search_results(params, results)

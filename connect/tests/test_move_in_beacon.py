@@ -208,6 +208,18 @@ async def test_the_lyrics_sheet_follows_the_song(session, linked):
     assert "gone" not in got
 
 
+async def test_lyrics_timing_keeps_its_sheet_and_spares_a_pick_made_here(session, linked):
+    def sheet(sheet_id):
+        return {"source": "NetEase", "id": sheet_id}
+
+    lyrics_offsets.save(OLD, {"o1": 0.4, "o2": 0.6}, {"o1": sheet("1"), "o2": sheet("2")})
+    lyrics_sheets.save(NEW, {"s2": {**sheet("here"), "picked": True}})
+    report = await move(session, linked, {"o1": "s1", "o2": "s2"})
+    assert lyrics_offsets.find(NEW, "s1") == (0.4, sheet("1"))
+    assert lyrics_offsets.find(NEW, "s2") is None
+    assert report["lyrics"] == 1
+
+
 async def test_timing_put_back_through_the_linked_server_stays_back(session, linked):
     lyrics_offsets.save(OLD, {"o1": 0.4})
     lyrics_offsets.save(NEW, {"srv:old1:o1": 0.0})

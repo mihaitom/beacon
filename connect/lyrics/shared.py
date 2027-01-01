@@ -147,15 +147,22 @@ def _timed_row(start: int, end: int, words: list[tuple[int, str]]) -> str:
     return f"[{_stamp(start)}]{' '.join(marked.split())} <{_stamp(ends)}>"
 
 
+# One character for one, so that places stay the same.
+_PLAIN_QUOTES = str.maketrans("\u2018\u2019\u02bc\u201c\u201d", "'''\"\"")
+
+
 def spaced_as_in(text: str, words: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """The words with what follows each in `text`, its line: some sheets have
-    them without the spaces. As they are where they are not the line's own."""
+    them without the spaces. Where they are not the line's own, those without
+    any get one each, if the line has some."""
     starts = []
     after = 0
+    plain = text.translate(_PLAIN_QUOTES)
     for _, word in words:
-        begins = text.find(word.strip(), after)
+        begins = plain.find(word.strip().translate(_PLAIN_QUOTES), after)
         if begins < 0:
-            return words
+            glued = " " in text.strip() and not any(" " in word for _, word in words)
+            return [(at, f"{word} ") for at, word in words] if glued else words
         starts.append(begins)
         after = begins + len(word.strip())
     if not starts:
@@ -188,7 +195,8 @@ def with_timed_words(sheet: str, lines: list[tuple[int, int, list[tuple[int, str
         minutes, seconds, fraction = match.groups()
         at = (int(minutes) * 60 + int(seconds)) * 1000 + int((fraction or "").ljust(3, "0")[:3])
         # The two are timed apart by a little: not in the middle of a line.
-        at = max([at, *(end for start, end, _ in lines if start <= at < end)])
+        while running := [end for start, end, _ in lines if start <= at < end]:
+            at = max(running)
         if all(not at <= start < at + _LEAST_PAUSE_MS for start, _, _ in lines):
             rows.append((at, f"[{_stamp(at)}]"))
     return "\n".join([*credits, *(row for _, row in sorted(rows, key=lambda row: row[0]))])

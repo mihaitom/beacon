@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/mihaitom/beacon/library/internal/onlinelyrics"
@@ -87,7 +90,7 @@ func TestAnotherAppGetsTheLyricsBeaconFindsOnline(t *testing.T) {
 	}
 	q := (*asked)[0]
 	if q["username"] != owner || q["song_id"] != e.ids["Closing"] || q["title"] != "Closing" ||
-		q["artist"] != "Beta" || q["in_file"] != false {
+		q["artist"] != "Beta" || q["in_file"] != false || q["duration"] != math.Round(q["duration"].(float64)) {
 		t.Errorf("asked %v", q)
 	}
 
@@ -142,8 +145,36 @@ func TestTheFilesLyricsStayWhenConnectIsAway(t *testing.T) {
 	if at := starts(t, e.lyricsFor(e.app("id", e.ids["Opening"]))); len(at) != 2 || at[0] != 1000 {
 		t.Errorf("starts %v", at)
 	}
-	if found := e.lyricsFor(e.app("id", e.ids["Closing"])); len(found) != 0 {
-		t.Errorf("lyrics %v", found)
+}
+
+// An empty answer would be kept as "no lyrics".
+func TestLyricsThatCannotBeAskedForAreAnError(t *testing.T) {
+	e := newEnv(t)
+	e.withConnect(http.StatusServiceUnavailable, "")
+	e.failsAs(e.call("getLyricsBySongId", e.app("id", e.ids["Closing"])), ErrGeneric)
+	e.failsAs(e.call("getLyrics", e.app("title", "Closing", "artist", "Beta")), ErrGeneric)
+}
+
+// Beacon does not read the tag, so a correction made there includes it.
+func TestTheFilesOffsetAndACorrectionDoNotAddUp(t *testing.T) {
+	e := newEnv(t)
+	lrc := "[offset:+500]\n[00:01.00]Hello\n[00:02.50]World\n"
+	if err := os.WriteFile(filepath.Join(e.root, "Alpha/First/01.lrc"), []byte(lrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		answer string
+		first  float64
+		offset any
+	}{
+		{`{"offset":0,"lines":[]}`, 1000, 500.0},
+		{`{"offset":-0.5,"lines":[]}`, 500, nil},
+	} {
+		e.withConnect(http.StatusOK, c.answer)
+		found := e.lyricsFor(e.app("id", e.ids["Opening"]))
+		if at := starts(t, found); at[0] != c.first || found[0].(map[string]any)["offset"] != c.offset {
+			t.Errorf("%s: %v", c.answer, found)
+		}
 	}
 }
 

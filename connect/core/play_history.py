@@ -326,6 +326,15 @@ def _add_lyrics_sheets(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _add_offset_sheets(conn: sqlite3.Connection) -> None:
+    """The sheet a correction was made for; NULL for one from before this was
+    kept."""
+    have = {row["name"] for row in conn.execute("PRAGMA table_info(lyrics_offsets)")}
+    for column in ("source", "remote_id"):
+        if column not in have:
+            conn.execute(f"ALTER TABLE lyrics_offsets ADD COLUMN {column} TEXT")
+
+
 def _add_key_rights(conn: sqlite3.Connection) -> None:
     for statement in _KEY_RIGHTS_SCHEMA:
         conn.execute(statement)
@@ -418,6 +427,7 @@ _MIGRATIONS = (
     _add_key_library_password,
     _join_imported_twins,
     _add_lyrics_sheets,
+    _add_offset_sheets,
 )
 
 

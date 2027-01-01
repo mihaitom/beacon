@@ -18,7 +18,13 @@ from lyrics import (
     order_search_results,
 )
 from lyrics.lookup import GET_FETCHERS, SEARCH_FETCHERS, parse_sources, reset_cache
-from lyrics.shared import has_word_timing, parse_lyrics, without_word_timing
+from lyrics.shared import (
+    has_word_timing,
+    parse_lyrics,
+    spaced_as_in,
+    with_timed_words,
+    without_word_timing,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -1234,8 +1240,12 @@ async def test_first_sung_line_asks_nobody_without_artist_and_title():
     ("found", "expected"),
     [
         (
-            {"lyrics": "[00:01.00] Hello"},
-            {"synced": True, "lines": [{"time": 1.0, "text": "Hello"}]},
+            {"lyrics": "[00:01.00] Hello", "source": "NetEase", "id": "1"},
+            {
+                "synced": True,
+                "lines": [{"time": 1.0, "text": "Hello"}],
+                "sheet": {"source": "NetEase", "id": "1"},
+            },
         ),
         ({"lyrics": "   "}, None),
         (None, None),
@@ -1247,6 +1257,44 @@ async def test_the_party_fallback_hands_out_lines_or_nothing(found, expected):
             {"title": "Song", "artist": "Artist"}, list(ACTIVE_SOURCES)
         )
     assert got == expected
+
+
+async def test_a_song_asked_for_without_its_isrc_does_not_hide_what_that_finds():
+    hit = {"artist": "Artist", "id": "US1", "isSync": True, "name": "Song", "duration": 200}
+    hit |= {"source": "lrc.red", "_lyrics": "[00:01.00]hi", "_exact": True}
+    search = AsyncMock(side_effect=lambda params: [hit] if params.get("isrc") else None)
+    song = {"title": "Song", "artist": "Artist", "duration": 200}
+    sources = [LyricSource.LRCRED]
+    with patch.dict(SEARCH_FETCHERS, {LyricSource.LRCRED: search}):
+        assert await lyrics_lookup.auto_for_party(song, sources) is None
+        assert await lyrics_lookup.auto_for_party({**song, "isrc": ["US1"]}, sources)
+        # And the other way round it is shared.
+        assert await lyrics_lookup.auto_for_party(song, sources)
+    assert search.await_count == 2
+
+
+def _times(sheet: str) -> list[str]:
+    return [line[:11] for line in sheet.splitlines()]
+
+
+def test_a_pause_waits_for_every_line_still_running():
+    lines = [(10_000, 15_000, [(10_000, "one")]), (14_000, 20_000, [(14_000, "two")])]
+    sheet = with_timed_words("[00:10.00]one\n[00:13.00]\n[00:14.00]two", lines)
+    assert _times(sheet) == ["[00:10.000]", "[00:14.000]", "[00:20.000]"]
+
+
+@pytest.mark.parametrize(
+    ("text", "words", "spaced"),
+    [
+        ("I don\u2019t know", ["I", "don't", "know"], "I don\u2019t know"),
+        ("I do not know", ["I", "dunno"], "I dunno"),
+        ("I don't", ["I ", "dunno"], "I dunno"),
+        ("\u6211\u4e0d\u77e5\u9053", ["\u6211", "\u77e5", "\u4e0d"], "\u6211\u77e5\u4e0d"),
+    ],
+)
+def test_words_that_are_not_quite_the_lines_keep_their_spaces(text, words, spaced):
+    found = spaced_as_in(text, list(enumerate(words)))
+    assert "".join(word for _, word in found).strip() == spaced
 
 
 async def test_a_lookup_that_breaks_is_unavailable_and_asked_again_next_time():
@@ -1513,11 +1561,11 @@ class TestWordTiming:
     async def test_internal_users_see_no_marks(self, providers):
         providers["hits"][LyricSource.LRCLIB].clear()
         sources = [LyricSource.LRCRED]
-        lines = {"synced": True, "lines": parse_lyrics(_CLEAN)[1]}
+        lines = parse_lyrics(_CLEAN)[1]
         song = {"title": "Song", "artist": "Artist", "duration": 200}
-        assert await lyrics_lookup.auto_for_party(song, sources) == lines
+        assert (await lyrics_lookup.auto_for_party(song, sources))["lines"] == lines
         sheet = {"source": "lrc.red", "id": "X", "picked": True}
-        assert await lyrics_lookup.sheet_for_apps(sheet, sources) == lines
+        assert (await lyrics_lookup.sheet_for_apps(sheet, sources))["lines"] == lines
 
 
 class TestWhoseWordTimes:
