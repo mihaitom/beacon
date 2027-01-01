@@ -205,7 +205,9 @@ export const useLibraryStore = defineStore('library', {
      * the number.
      */
     artistStatsByName(): Map<string, ArtistStats> {
-      const compilations = rawList(this.albums).filter(({ artist }) => isVariousArtists(artist))
+      const compilations = rawList(this.albums).filter(({ artist }) =>
+        creditedNames(artist).some(isVariousArtists),
+      )
       return artistStatsByName(
         this.visibleSongs,
         this.namesakes,

@@ -239,10 +239,16 @@ describe('fetchTopSongsForArtist', () => {
       albums: [{ ...mix, songCount: 3 }],
     })
     store.artists = [various]
-    store.albums = [{ ...mix, artist: 'Various Artists', artistId: 'va' }]
+    store.allSongs.push(makeSong('6', { artist: '[Various Artists]', albumId: 'mix2' }))
+    store.allSongs.push(makeSong('7', { artist: 'Sun', albumId: 'mix3' }))
+    store.albums = [
+      { ...mix, artist: 'Various Artists', artistId: 'va' },
+      { ...album('mix2'), artist: '[Various Artists]', artistId: 'va' },
+      { ...album('mix3'), artist: 'Various Artists & Moon', artistId: 'va' },
+    ]
     const songs = await store.fetchTopSongsForArtist(various)
     expect(songs.map(({ id }) => id)).toEqual(['1', '3', '2'])
-    expect(store.artistStatsOf(various)?.songCount).toBe(3)
+    expect(store.artistStatsOf(various)?.songCount).toBe(5)
     expect(store.artistStatsOf({ id: 'moon', name: 'Moon' })?.songCount).toBe(2)
   })
 })

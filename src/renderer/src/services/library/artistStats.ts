@@ -3,13 +3,7 @@
  * since no server we speak to reports any of it per artist. An artist only
  * heard as a guest on someone else's song counts too - see creditedNames(). */
 
-import {
-  VARIOUS_ARTISTS,
-  artistNameKey,
-  creditedId,
-  creditedNames,
-  isVariousArtists,
-} from '@/services/artistCredits'
+import { VARIOUS_ARTISTS, artistNameKey, creditedId, creditedNames } from '@/services/artistCredits'
 import { followSongFields, rawList } from '@/services/library/rawPass'
 import type { Namesakes } from '@/services/library/mergeArtists'
 import { serverOf } from '@/services/serverIds'
@@ -76,7 +70,7 @@ export function artistStatsByName(
   for (const song of rawList(songs)) {
     const credited = creditedNames(song.artist)
     const names =
-      compilations.has(song.albumId) && !credited.some(isVariousArtists)
+      compilations.has(song.albumId) && !credited.includes(VARIOUS_ARTISTS)
         ? [...credited, VARIOUS_ARTISTS]
         : credited
     const keys = names.flatMap((name) =>
