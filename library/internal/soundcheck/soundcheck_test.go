@@ -418,6 +418,18 @@ func TestACheckGoesOnAfterARestart(t *testing.T) {
 	}
 }
 
+func TestAStoppedCheckNeverWaitsToGoOn(t *testing.T) {
+	e := newEnv(t)
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	// The pause is over as well, so either could be seen first.
+	for range 10000 {
+		if e.job.wait(ctx, forAnswers, 0) {
+			t.Fatal("went on")
+		}
+	}
+}
+
 func TestStopHoldsItAndStartGoesOn(t *testing.T) {
 	e := newEnv(t)
 	for i := range atOnce + 1 {

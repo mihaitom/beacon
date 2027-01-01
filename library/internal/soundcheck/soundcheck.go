@@ -541,7 +541,8 @@ func (j *Job) wait(ctx context.Context, what string, pause time.Duration) bool {
 	case <-ctx.Done():
 		return false
 	case <-time.After(pause):
-		return true
+		// Both may have come at once, and select takes either.
+		return ctx.Err() == nil
 	}
 }
 
