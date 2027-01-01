@@ -58,6 +58,17 @@ views:
               ### Beacon is closed
 
               The player comes back on its own as soon as the app runs again.
+          - type: markdown
+            visibility:
+              - condition: state
+                entity: media_player.beacon
+                state: idle
+            content: >-
+              ### Nothing playing
+
+              Start something from the library, or cast to a speaker in Beacon.
+              From a Beacon server, only music on speakers shows here, not what
+              plays in the browser itself.
           - type: picture-entity
             entity: image.beacon_cover
             show_name: false
@@ -191,16 +202,16 @@ views:
             content: |
               {%- set q = 'sensor.beacon_queue' %}
               {%- set songs = state_attr(q, 'songs') or [] %}
-              {%- set total = state_attr(q, 'up_next') or [] %}
+              {%- set more = (state_attr(q, 'remaining') or 0) - 8 %}
               {%- if songs %}
               <table>
               {%- for song in songs[:8] %}
               <tr><td>{% if song.cover %}<img src="{{ song.cover | e }}" width="44" height="44">{% else %}<ha-icon icon="mdi:music-note"></ha-icon>{% endif %}</td><td><b>{{ song.title | e }}</b><br>{{ song.artist | e }}</td></tr>
               {%- endfor %}
               </table>
-              {%- if total | length > 8 %}
+              {%- if more > 0 %}
 
-              *… and {{ total | length - 8 }}{{ '+' if total | length >= 50 else '' }} more*
+              *… and {{ more }} more*
               {%- endif %}
               {%- else %}
               *Nothing queued after this song.*

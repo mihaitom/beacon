@@ -52,6 +52,7 @@ class BeaconQueueSensor(BeaconEntity, SensorEntity):
         player = self._source.player
         return {
             "position": index + 1 if queue else 0,
+            "remaining": max(0, len(queue) - index - 1),
             "up_next": [f"{s.get('title', '?')} – {s.get('artist', '')}" for s in upcoming],
             "songs": [
                 {

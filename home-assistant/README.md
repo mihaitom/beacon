@@ -264,8 +264,12 @@ in Beacon and use that.
 playback**. Make a new one with it.
 
 **Everything is unavailable.** The Beacon app is closed or signed in with
-another account, or its key was revoked. A revoked key needs setting up
-again: remove the Beacon integration and add it with a new key.
+another account, or its key was revoked. For a revoked key, Home Assistant
+asks for a new one under **Settings > Devices & services**.
+
+**Nothing shows although music is playing.** From a Beacon server, Home
+Assistant sees music on speakers, not what plays in the browser itself. Cast
+it, and it is there. The desktop app shows both.
 
 **No speakers to pick on a server.** The account may not cast there
 (Settings > Casting on the server). If casting is left to administrators,
