@@ -99,6 +99,15 @@ export function artistNameKey(name: string): string {
   return normalize(name)
 }
 
+/** An artistNameKey(). */
+export const VARIOUS_ARTISTS = 'various artists'
+
+/** Whether a name is the one compilations are filed under, which is nobody:
+ * what is "by" them is everything on those albums, whoever it credits. */
+export function isVariousArtists(name: string): boolean {
+  return normalize(name) === VARIOUS_ARTISTS
+}
+
 /** One piece of a credit as shown: an artist to link to, or text to leave as
  * it is (`id` null). */
 export interface CreditPart {

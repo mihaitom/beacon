@@ -503,7 +503,7 @@ export default {
     },
   },
   created() {
-    this.libraryStore.fetchArtists()
+    this.libraryStore.fetchArtistsWithStats()
   },
   methods: {
     setListView(listView: boolean) {

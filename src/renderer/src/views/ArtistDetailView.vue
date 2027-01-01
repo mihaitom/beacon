@@ -156,6 +156,7 @@ import {
   type AlbumSort,
   type AlbumSortKey,
 } from '@/services/albumSort'
+import { isVariousArtists } from '@/services/artistCredits'
 import { readCardGridView, writeCardGridView } from '@/services/cardGridView'
 import SongTable from '@/components/library/SongTable.vue'
 import SonicSimilarArtists from '@/components/library/SonicSimilarArtists.vue'
@@ -418,6 +419,8 @@ export default {
       }
       if (this.$route.params.id !== id) return
       this.artist = artist
+      // Their songs are counted by album.
+      if (isVariousArtists(artist.name)) void this.libraryStore.fetchAlbums().catch(() => {})
       void this.loadExternalLinks(artist.name, id)
       void this.loadBio(artist.name, id)
       void this.loadArt(artist.name, id)

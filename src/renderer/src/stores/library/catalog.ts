@@ -16,8 +16,13 @@ import {
   songPageSize,
   withRetry,
 } from '@/services/library/catalogFetch'
-import { artistNameKey, creditedId, creditsArtist } from '@/services/artistCredits'
-import { entriesOf, mergeArtist } from '@/services/library/mergeArtists'
+import {
+  artistNameKey,
+  creditedId,
+  creditsArtist,
+  isVariousArtists,
+} from '@/services/artistCredits'
+import { entriesOf, mergeArtist, type Namesakes } from '@/services/library/mergeArtists'
 import { hasMain, mergeAlbumLists, type AlbumListType } from '@/services/library/mergeServers'
 import { pickRediscoverSongs } from '@/services/library/rediscover'
 import { sameItems } from '@/services/library/sameItems'
@@ -40,6 +45,18 @@ export const TOP_SONGS_LIMIT = 10
 // and kick off their own redundant parallel fetch of the whole catalog.
 let fetchAllSongsPromise: Promise<void> | null = null
 
+/** Tells the songs that credit `artist`. Of several artists of the name a
+ * song says by id which of them it means. */
+function ownSongTest(artist: Artist, namesakes: Namesakes): (song: Song) => boolean {
+  const name = artistNameKey(artist.name)
+  const person = namesakes.get(name)?.find(({ ids }) => ids.has(artist.id))
+  return (song) => {
+    if (!creditsArtist(song, artist)) return false
+    const id = person && creditedId(song, name)
+    return !id || person.ids.has(id)
+  }
+}
+
 /** They go into an address, which must not grow with the library. */
 const TELLING_TITLES = 40
 
@@ -55,6 +72,7 @@ export interface CatalogActions {
   fetchAllSongsForArtist(artist: Artist): Promise<Song[]>
   fetchTopSongsForArtist(artist: Artist, limit?: number): Promise<Song[]>
   fetchTellingTitles(artist: Artist): Promise<string[]>
+  fetchArtistsWithStats(): Promise<void>
   fetchFrequentAlbums(size?: number): Promise<Album[]>
   fetchRecentlyPlayedAlbums(size?: number): Promise<Album[]>
   fetchRandomAlbums(size?: number): Promise<Album[]>
@@ -256,17 +274,9 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
         .map((entry) => serverOf(entry.id))
         .filter((server) => !own.has(server)),
     )
-    // And on the same server, a song says by id which of them it means.
-    const person = this.namesakes.get(name)?.find(({ ids }) => ids.has(artist.id))
-    const isNamesakes = (song: Song): boolean => {
-      const id = person && creditedId(song, name)
-      return !!id && !person.ids.has(id)
-    }
+    const isOwn = ownSongTest(artist, this.namesakes)
     const credited = pickRaw(this.allSongs, (songs) =>
-      songs.filter(
-        (song) =>
-          !strangers.has(serverOf(song.id)) && creditsArtist(song, artist) && !isNamesakes(song),
-      ),
+      songs.filter((song) => !strangers.has(serverOf(song.id)) && isOwn(song)),
     )
     // The album copy wins on a tie: it is the same song, and it came from
     // the album endpoint with whatever that fills in more completely.
@@ -281,12 +291,25 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
     return scoped.length ? scoped : songs
   },
 
-  /** Top songs for an artist by local playCount, sorted descending.
+  /** Top songs for an artist by local playCount, sorted descending. Only
+   * those that credit the artist, as the page's count has it: a mix album is
+   * the DJ's, its songs are other people's. "Various Artists", and whoever
+   * has nothing but such albums, get their songs.
    * ArtistDetailView.vue's own "Show all" toggle passes Infinity to lift
    * this default cap once the artist has more than TOP_SONGS_LIMIT. */
   async fetchTopSongsForArtist(artist: Artist, limit = TOP_SONGS_LIMIT): Promise<Song[]> {
     const songs = await this.fetchAllSongsForArtist(artist)
-    return songs.sort((a, b) => b.playCount - a.playCount).slice(0, limit)
+    const own = isVariousArtists(artist.name)
+      ? songs
+      : songs.filter(ownSongTest(artist, this.namesakes))
+    return (own.length ? own : songs).sort((a, b) => b.playCount - a.playCount).slice(0, limit)
+  },
+
+  /** The artists with what their figures are counted from besides the songs:
+   * the albums say which of them are "Various Artists"'. Without the albums
+   * only that one figure is short. */
+  async fetchArtistsWithStats(): Promise<void> {
+    await Promise.all([this.fetchArtists(), this.fetchAlbums().catch(() => {})])
   },
 
   /** Titles that say which artist of a shared name this is, for a service
@@ -294,7 +317,7 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
   async fetchTellingTitles(artist: Artist): Promise<string[]> {
     if (!this.sharesName(artist)) return []
     const songs = await this.fetchTopSongsForArtist(artist, Infinity)
-    // Without what others have on the artist's albums.
+    // Without other people's, which an artist with no song of their own gets.
     const own = songs.filter((song) => creditsArtist(song, artist)).map(({ title }) => title)
     const titles = [...artist.albums.map(({ name }) => name).slice(0, TELLING_TITLES / 2), ...own]
     return [...new Set(titles)].slice(0, TELLING_TITLES)

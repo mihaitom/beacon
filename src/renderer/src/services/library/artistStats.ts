@@ -3,7 +3,13 @@
  * since no server we speak to reports any of it per artist. An artist only
  * heard as a guest on someone else's song counts too - see creditedNames(). */
 
-import { artistNameKey, creditedId, creditedNames } from '@/services/artistCredits'
+import {
+  VARIOUS_ARTISTS,
+  artistNameKey,
+  creditedId,
+  creditedNames,
+  isVariousArtists,
+} from '@/services/artistCredits'
 import { followSongFields, rawList } from '@/services/library/rawPass'
 import type { Namesakes } from '@/services/library/mergeArtists'
 import { serverOf } from '@/services/serverIds'
@@ -55,16 +61,25 @@ function creditedKeys(name: string, song: Song, namesakes: Namesakes): string[] 
   return (there.length ? there : people).map(({ key }) => key)
 }
 
-/** Every credited artist's figures, by artistStatsKey(). */
+const NO_ALBUMS: ReadonlySet<string> = new Set()
+
+/** Every credited artist's figures, by artistStatsKey(). The songs on
+ * `compilations`, the albums of "Various Artists", are that entry's too. */
 export function artistStatsByName(
   songs: readonly Song[],
   namesakes: Namesakes = NO_NAMESAKES,
+  compilations: ReadonlySet<string> = NO_ALBUMS,
 ): Map<string, ArtistStats> {
   followSongFields(['playCount', 'lastPlayed'])
   const stats = new Map<string, ArtistStats>()
   const genreCounts = new Map<string, Map<string, number>>()
   for (const song of rawList(songs)) {
-    const keys = creditedNames(song.artist).flatMap((name) =>
+    const credited = creditedNames(song.artist)
+    const names =
+      compilations.has(song.albumId) && !credited.some(isVariousArtists)
+        ? [...credited, VARIOUS_ARTISTS]
+        : credited
+    const keys = names.flatMap((name) =>
       namesakes.size ? creditedKeys(name, song, namesakes) : name,
     )
     for (const name of keys) {

@@ -8,6 +8,7 @@ import type { Album, Artist, Genre, Playlist, Song } from '@/types/library'
 import {
   artistNameKey,
   creditedNames,
+  isVariousArtists,
   splitCredit,
   type CreditPart,
 } from '@/services/artistCredits'
@@ -204,7 +205,12 @@ export const useLibraryStore = defineStore('library', {
      * the number.
      */
     artistStatsByName(): Map<string, ArtistStats> {
-      return artistStatsByName(this.visibleSongs, this.namesakes)
+      const compilations = rawList(this.albums).filter(({ artist }) => isVariousArtists(artist))
+      return artistStatsByName(
+        this.visibleSongs,
+        this.namesakes,
+        new Set(compilations.map(({ id }) => id)),
+      )
     },
     namesakes(state): Namesakes {
       return namesakesAmong([...state.artists, ...guestsAmong(state.allSongs, state.artists)])

@@ -206,3 +206,54 @@ describe('artists of one name', () => {
     expect(await store.fetchTellingTitles(artist({ id: 'moon', name: 'Moon' }))).toEqual([])
   })
 })
+
+describe('fetchTopSongsForArtist', () => {
+  const mix = { ...album('mix'), songCount: 2 }
+  const others = [
+    makeSong('1', { artist: 'Ian M', albumId: 'mix', playCount: 9 }),
+    makeSong('2', { artist: 'Moon', albumId: 'mix', playCount: 1 }),
+  ]
+  const ids = async (songs: typeof others) => {
+    const store = seedCatalogue(songs)
+    return (await store.fetchTopSongsForArtist(artist({ albums: [mix] }))).map(({ id }) => id)
+  }
+
+  it("leaves out other people's songs on the artist's own mix album", async () => {
+    const own = [
+      makeSong('3', { artist: 'Yeah Yeah Yeahs', playCount: 2 }),
+      makeSong('4', { artist: 'Moon feat. Yeah Yeah Yeahs', playCount: 5 }),
+    ]
+    expect(await ids([...others, ...own])).toEqual(['4', '3'])
+  })
+
+  it('has them for an artist without a song of their own', async () => {
+    expect(await ids(others)).toEqual(['1', '2'])
+  })
+
+  it('has everything on the albums of Various Artists, and counts it', async () => {
+    const mixed = makeSong('3', { artist: 'Various Artists', albumId: 'mix', playCount: 4 })
+    const store = seedCatalogue([...others, mixed, makeSong('5', { artist: 'Moon' })])
+    const various = artist({
+      id: 'va',
+      name: 'Various Artists',
+      albums: [{ ...mix, songCount: 3 }],
+    })
+    store.artists = [various]
+    store.albums = [{ ...mix, artist: 'Various Artists', artistId: 'va' }]
+    const songs = await store.fetchTopSongsForArtist(various)
+    expect(songs.map(({ id }) => id)).toEqual(['1', '3', '2'])
+    expect(store.artistStatsOf(various)?.songCount).toBe(3)
+    expect(store.artistStatsOf({ id: 'moon', name: 'Moon' })?.songCount).toBe(2)
+  })
+})
+
+describe('fetchArtistsWithStats', () => {
+  it('has the artists even where the albums do not load', async () => {
+    const store = useLibraryStore()
+    store.fetchArtists = vi.fn().mockResolvedValue(undefined)
+    store.fetchAlbums = vi.fn().mockRejectedValue(new Error('down'))
+    await store.fetchArtistsWithStats()
+    expect(store.fetchArtists).toHaveBeenCalled()
+    expect(store.fetchAlbums).toHaveBeenCalled()
+  })
+})

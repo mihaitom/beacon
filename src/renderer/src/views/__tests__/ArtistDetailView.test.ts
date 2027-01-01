@@ -592,3 +592,16 @@ describe('downloading the artist from a linked server', () => {
     expect(vm.takeInId).toBe('')
   })
 })
+
+describe('ArtistDetailView for Various Artists', () => {
+  it('loads the albums its songs are counted by, for nobody else', async () => {
+    const store = useLibraryStore()
+    store.fetchAlbums = vi.fn().mockResolvedValue(undefined)
+
+    await mountArtist(makeArtist([album('x', 2000)]))
+    expect(store.fetchAlbums).not.toHaveBeenCalled()
+
+    await mountArtist({ ...makeArtist([album('x', 2000)]), name: 'Various Artists' })
+    expect(store.fetchAlbums).toHaveBeenCalledTimes(1)
+  })
+})

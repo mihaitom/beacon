@@ -506,7 +506,7 @@ export default {
   watch: {
     view(view: LibraryTab) {
       if (view === 'albums') void this.libraryStore.fetchAlbums()
-      if (view === 'artists') void this.libraryStore.fetchArtists()
+      if (view === 'artists') void this.libraryStore.fetchArtistsWithStats()
       this.activeSection = null
       this.rememberPlace()
     },

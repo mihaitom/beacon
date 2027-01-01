@@ -326,7 +326,7 @@ async function loadHalf(view: LibraryTab, favorites: boolean): Promise<LibraryIt
     return library.visibleAlbums
   }
   if (view === 'artists') {
-    await library.fetchArtists()
+    await library.fetchArtistsWithStats()
     return library.visibleArtists
   }
   return library.visibleSongs
