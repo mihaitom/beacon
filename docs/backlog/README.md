@@ -32,6 +32,10 @@ on a device, what is decided and what is not.
 - [Playlist changes send every song id in the address](playback/playlist-changes-as-a-form-post.md) - fine up to about 2,000 songs; a form POST is the way out
 - [Jellyfin may count a song as played as soon as it starts](playback/jellyfin-counts-songs-that-were-skipped.md) - from its source, never seen; check on a server first
 
+## Party
+
+- [A guest removed from the party can join again with the same link](party/removed-guest-can-join-again.md) - a new link on removal that leaves the others in is the proposal; a ban is set aside
+
 ## Library
 
 - [Own library: another edition of an album that is there](library/sorting-an-artist-leftovers.md) - when sorting an artist's songs; look at a new run first
