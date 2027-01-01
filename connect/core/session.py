@@ -1054,6 +1054,20 @@ def _stream_info(st) -> dict:
     }
 
 
+def next_locked(session: SessionState) -> bool:
+    """With transitions on: the song after the current one is settled in the
+    mix, so it has to stay where it is in the queue (stores/playback.ts's
+    lockedNextIndex)."""
+    st = session.state
+    return (
+        st.mix is not None
+        and st.preview is None
+        # What is settled then is the picked song itself, not its next.
+        and st.mix.picked is None
+        and st.mix.next_locked(clock_position(session))
+    )
+
+
 def build_status_dict(
     session: SessionState,
     displaced: bool = False,
@@ -1136,14 +1150,7 @@ def build_status_dict(
         # clock runs behind would otherwise have its clicks dropped as stale
         # until its clock caught up - Autoplay switching itself back off.
         "play_seq": session.play_seq,
-        # With transitions on: the song after the current one is settled in
-        # the mix, so clients keep it where it is (stores/playback.ts's
-        # lockedNextIndex).
-        "next_locked": st.mix is not None
-        and st.preview is None
-        # What is settled then is the picked song itself, not its next.
-        and st.mix.picked is None
-        and st.mix.next_locked(clock_position(session)),
+        "next_locked": next_locked(session),
         # With transitions on: when the next song blends in, for clients to
         # show it coming (see MixEngine.transitions()).
         "transitions": st.mix.transitions(clock_position(session))

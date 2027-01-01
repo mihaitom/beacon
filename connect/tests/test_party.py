@@ -11,7 +11,8 @@ import asyncio
 import re
 import time
 from pathlib import Path
-from unittest.mock import AsyncMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import Response
@@ -1434,6 +1435,60 @@ def test_a_wish_that_is_playing_cannot_be_withdrawn(casting_party):
     session.state.queue_index = 1
     request_id = party.cast_requests[0].id
     assert anna.delete(f"/party/api/wishes/{request_id}").status_code == 404
+
+
+@pytest.fixture
+def mixing_party(casting_party, monkeypatch):
+    """casting_party with transitions on. `settled`: whether the mix can no
+    longer be talked out of its next song."""
+    from core.mix_engine import MixEngine, MixItem
+
+    token, session = casting_party
+    mix = MixEngine(MixItem("now", 0), 0.0, AsyncMock(), AsyncMock())
+    session.state.mix = mix
+    mixing = SimpleNamespace(settled=False, changed=MagicMock())
+    monkeypatch.setattr(mix, "next_locked", lambda _: mixing.settled)
+    monkeypatch.setattr(mix, "queue_changed", mixing.changed)
+    return token, session, mixing
+
+
+def test_the_mix_is_told_of_a_wish_and_its_withdrawal(mixing_party):
+    """It asked for its next song up to 90 s before the end, and played that
+    one past a wish made after it."""
+    token, _, mixing = mixing_party
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "a1")
+    assert mixing.changed.call_count == 1
+    _wish(anna, "h2")
+    assert mixing.changed.call_count == 2
+    anna.delete(f"/party/api/wishes/{party.cast_requests[0].id}")
+    assert mixing.changed.call_count == 3
+
+
+@pytest.mark.parametrize(
+    ("song_id", "queue"),
+    [
+        ("a1", ["now", "h1", "a1", "h2"]),
+        ("h2", ["now", "h1", "h2"]),
+        ("h1", ["now", "h1", "h2"]),
+    ],
+)
+def test_a_wish_goes_behind_the_song_the_mix_has_settled_on(mixing_party, song_id, queue):
+    token, session, mixing = mixing_party
+    mixing.settled = True
+    (anna,) = _guests(token, ["Anna"])
+    assert _wish(anna, song_id).status_code == 200
+    assert _queue(session) == queue
+    assert party.cast_requests[0].position == queue.index(song_id)
+
+
+def test_a_wish_the_mix_has_settled_on_cannot_be_withdrawn(mixing_party):
+    token, session, mixing = mixing_party
+    (anna,) = _guests(token, ["Anna"])
+    _wish(anna, "a1")
+    mixing.settled = True
+    assert anna.delete(f"/party/api/wishes/{party.cast_requests[0].id}").status_code == 404
+    assert _queue(session) == ["now", "a1", "h1", "h2"]
 
 
 def test_a_window_waking_with_an_old_queue_cannot_undo_a_wish(client, casting_party):

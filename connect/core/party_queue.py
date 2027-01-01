@@ -13,7 +13,8 @@ sync_requests().
 import time
 from dataclasses import dataclass, field
 
-from .session import STATUS_EXTRAS, build_status_dict
+from . import mix_cast
+from .session import STATUS_EXTRAS, build_status_dict, next_locked
 
 
 class Refusal(Exception):
@@ -75,17 +76,22 @@ def sync_requests(party, st) -> None:
     party.cast_requests = [r for r in party.cast_requests if r.position >= st.queue_index]
 
 
-def _queued(party, st) -> None:
+def _settled_index(session) -> int:
+    """The last queue position that can no longer change: the current song's,
+    or the next one's once the mix has settled on it."""
+    return session.state.queue_index + (1 if next_locked(session) else 0)
+
+
+def _edited(party, session) -> None:
     """After an edit of connect's own: the queue as it now stands is the
     one the positions describe, and a window holding an older one must not
     write it back over the wish. play_seq is what /queue checks for that
     (routes/playback.py's _is_stale_seq), on the same millisecond clock the
-    app's own seq uses."""
-    party.cast_queue_seen = list(st.queue)
-
-
-def _supersede_older_queues(session) -> None:
+    app's own seq uses. A mix asks for its next song long before the current
+    one ends, and would play that one past the wish."""
+    party.cast_queue_seen = list(session.state.queue)
     session.play_seq = max(session.play_seq, int(time.time() * 1000))
+    mix_cast.queue_changed(session)
 
 
 def _insert(st, index: int, song_id: str) -> None:
@@ -115,7 +121,9 @@ async def wish(party, session, song_id: str, guest_id: str, guest_name: str, req
         if any(r.song_id == song_id for r in pending):
             raise Refusal("duplicate")
 
-        index = min(wish_insert_index(pending, guest_id, st.queue_index), len(st.queue))
+        wanted = wish_insert_index(pending, guest_id, st.queue_index)
+        # Never in front of a song the mix has settled on as next.
+        index = min(max(wanted, _settled_index(session) + 1), len(st.queue))
         # A song coming up anyway moves forward to where the wish goes, and
         # stays where it is if it comes sooner than that - never queued
         # twice (stores/party.ts's wishEntry()).
@@ -147,8 +155,7 @@ async def wish(party, session, song_id: str, guest_id: str, guest_name: str, req
                 position=position,
             )
         )
-        _queued(party, st)
-        _supersede_older_queues(session)
+        _edited(party, session)
         await session.event_bus.broadcast(build_status_dict(session))
 
 
@@ -158,7 +165,8 @@ async def withdraw(party, session, request_id: str, guest_id: str) -> None:
         party.own_cast_requests(session)
         sync_requests(party, st)
         request = next((r for r in party.cast_requests if r.id == request_id), None)
-        if request is None or request.position <= st.queue_index:
+        # A wish the mix has settled on as next is as good as playing.
+        if request is None or request.position <= _settled_index(session):
             raise Refusal("not-found")
         if request.guest_id != guest_id:
             raise Refusal("forbidden")
@@ -170,8 +178,7 @@ async def withdraw(party, session, request_id: str, guest_id: str) -> None:
         for other in party.cast_requests:
             if other.position > position:
                 other.position -= 1
-        _queued(party, st)
-        _supersede_older_queues(session)
+        _edited(party, session)
         await session.event_bus.broadcast(build_status_dict(session))
 
 
