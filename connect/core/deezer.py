@@ -230,10 +230,10 @@ def telling_titles(titles: Iterable[str], artist: str) -> set[str]:
 # What find_by_titles() found: the artist page and its previews ask the same,
 # and an answer costs up to eleven requests.
 _FOUND_MAX = 512
-_found: dict[tuple[str, frozenset[str]], int | None] = {}
+_found: dict[tuple[str, frozenset[str]], dict | None] = {}
 
 
-async def find_by_titles(name: str, titles: Iterable[str]) -> int | None:
+async def find_by_titles(name: str, titles: Iterable[str]) -> dict | None:
     """The artist of a name several share who has most of `titles` on Deezer,
     None when nobody has one. The library's own lookup for pictures decides
     the same way (library/internal/similar/sources.go)."""
@@ -254,7 +254,7 @@ async def find_by_titles(name: str, titles: Iterable[str]) -> int | None:
             theirs += [entry.get("title") or "" for entry in data.get("data") or []]
         shared = len(ours & bare_titles(theirs))
         if shared > most:
-            found, most = artist["id"], shared
+            found, most = artist, shared
     if len(_found) >= _FOUND_MAX:
         _found.pop(next(iter(_found)))
     _found[asked] = found
@@ -263,8 +263,8 @@ async def find_by_titles(name: str, titles: Iterable[str]) -> int | None:
 
 async def artist_link(name: str, titles: Iterable[str]) -> str | None:
     """The page of the artist find_by_titles() finds."""
-    artist_id = await find_by_titles(name, titles)
-    return f"https://www.deezer.com/artist/{artist_id}" if artist_id else None
+    artist = await find_by_titles(name, titles)
+    return (artist or {}).get("link") or None
 
 
 async def get_artist_top(artist: str, limit: int, titles: Iterable[str] = ()) -> list[dict]:
@@ -274,9 +274,13 @@ async def get_artist_top(artist: str, limit: int, titles: Iterable[str] = ()) ->
     the limit is asked for so the list still fills up. `titles` are the
     artist's own, for a name several share (find_by_titles())."""
     titles = list(titles)
-    artist_id = await (find_by_titles(artist, titles) if titles else _find_artist(artist))
-    if artist_id is None:
-        return []
+    if titles:
+        found = await find_by_titles(artist, titles)
+        if found is None:
+            return []
+        artist_id = found["id"]
+    else:
+        artist_id = await _find_artist(artist)
     data = await _get(f"/artist/{artist_id}/top", limit=_clamp(limit * 2))
     unique, seen = [], set()
     for track in _tracks(data):

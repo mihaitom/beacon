@@ -667,14 +667,20 @@ async def test_artist_top_of_a_shared_name_is_the_one_with_the_titles():
 
 
 def test_the_link_of_a_shared_name_is_asked_for_once(client):
-    search = {"data": [{"id": 1, "name": "Sasha", "nb_fan": 9}, {"id": 2, "name": "Sasha"}]}
+    page = "https://www.deezer.com/artist/"
+    search = {
+        "data": [
+            {"id": 1, "name": "Sasha", "nb_fan": 9, "link": f"{page}1"},
+            {"id": 2, "name": "Sasha", "link": f"{page}2"},
+        ]
+    }
     listed = [{"data": []}, {"data": [{"title": "If You Believe"}]}]
     listed += [{"data": [{"title": "Xpander"}]}, {"data": []}]
     asked = {"name": "Sasha", "title": ["Xpander (Edit)"]}
     with _patch_get(search, *listed) as get:
         for _ in range(2):
             link = client.get("/deezer/artist-link", params=asked).json()["link"]
-            assert link == "https://www.deezer.com/artist/2"
+            assert link == f"{page}2"
     assert get.await_count == 5
     with _patch_get(search):
         assert client.get("/deezer/artist-link", params={"name": "Sasha"}).json() == {"link": None}
