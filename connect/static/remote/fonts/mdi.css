@@ -136,6 +136,9 @@
 .mdi-unfold-more-horizontal::before { content: "\F054F"; }
 .mdi-view-grid-outline::before { content: "\F11D9"; }
 .mdi-view-list::before { content: "\F0572"; }
+/* Mixing a song in by hand. */
+.mdi-vector-intersection::before { content: "\F055D"; }
+.mdi-metronome::before { content: "\F07DA"; }
 /* Holds an icon's place in a sheet row without drawing one (the sort
  * sheet's orders that are not picked). */
 .mdi-blank { width: 1em; }
