@@ -1,3 +1,5 @@
+import { toRaw } from 'vue'
+
 /** One entry of a virtualized library list: a section's divider, or a row
  * of up to `perRow` items (one for a list, a grid's width of tiles). */
 export type SectionedEntry<T> =
@@ -12,7 +14,9 @@ export type SectionedEntry<T> =
  *
  * `index` is each item's place in the whole list, for whatever needs the
  * list around it (playing a favourite plays on after it). Without
- * `sectionOf` - an order that has no sections - it is rows alone.
+ * `sectionOf` - an order that has no sections - it is rows alone. Both
+ * functions read raw: a section follows from what the list is sorted by,
+ * which brings a new list when it changes.
  */
 export function sectionedRows<T>(
   items: readonly T[],
@@ -26,11 +30,11 @@ export function sectionedRows<T>(
   let row: { item: T; index: number }[] = []
   const flush = () => {
     if (!row.length) return
-    entries.push({ kind: 'row', key: `row-${keyOf(row[0]!.item)}`, items: row })
+    entries.push({ kind: 'row', key: `row-${keyOf(toRaw(row[0]!.item))}`, items: row })
     row = []
   }
   items.forEach((item, index) => {
-    const section = sectionOf ? sectionOf(item) : null
+    const section = sectionOf ? sectionOf(toRaw(item)) : null
     if (section !== null && section !== previous) {
       flush()
       entries.push({ kind: 'section', key: `section-${index}-${section}`, section })

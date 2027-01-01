@@ -71,7 +71,7 @@
         class="song-card-artist text-body-small text-medium-emphasis"
       />
     </template>
-    <song-context-menu ref="menu" :song="song" />
+    <song-context-menu v-if="menuMounted" ref="menu" :song="song" />
   </div>
 </template>
 
@@ -79,6 +79,7 @@
 import ArtistCredit from './ArtistCredit.vue'
 import CoverArt from './CoverArt.vue'
 import SongContextMenu from './SongContextMenu.vue'
+import { lazyMenuMixin } from './lazyMenu'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
 import { useAuthStore } from '@/stores/auth'
@@ -91,6 +92,7 @@ export default {
     CoverArt,
     SongContextMenu,
   },
+  mixins: [lazyMenuMixin],
   props: {
     song: {
       type: Object as () => Song,
@@ -113,10 +115,6 @@ export default {
     },
   },
   methods: {
-    openMenu(event: MouseEvent): void {
-      const menu = this.$refs.menu as { open: (event: MouseEvent) => void } | undefined
-      menu?.open(event)
-    },
     /** Just this song, the way a row in Home's top songs plays: the shelf
      * as a whole is what its own play button is for. */
     play(): void {

@@ -61,8 +61,10 @@ function rightClick(wrapper: { trigger: (event: string, payload?: object) => Pro
   return wrapper.trigger('contextmenu', { clientX: 120, clientY: 80 })
 }
 
-/** The actions live on the menu component the card carries. */
-function actionsOf<T>(wrapper: ReturnType<typeof mount>, menu: object): T {
+/** The actions live on the menu component, which a card only has once its
+ * menu was opened. */
+async function actionsOf<T>(wrapper: ReturnType<typeof mount>, menu: object): Promise<T> {
+  await rightClick(wrapper)
   return wrapper.findComponent(menu).vm as unknown as T
 }
 
@@ -173,7 +175,8 @@ describe('tile context menus', () => {
       })
       await wrapper.vm.$nextTick()
       expect(menuLabels()).toContain(label)
-      actionsOf<{ askToDelete(): void }>(wrapper, AlbumContextMenu).askToDelete()
+      const menu = await actionsOf<{ askToDelete(): void }>(wrapper, AlbumContextMenu)
+      menu.askToDelete()
       expect(asked).toHaveBeenCalledWith({ albums: ['al-1'], name: 'Slow Return' })
     })
 
@@ -191,7 +194,8 @@ describe('tile context menus', () => {
       })
       await rightClick(wrapper)
       expect(menuLabels()).toContain(label)
-      actionsOf<{ askToTakeIn(): void }>(wrapper, AlbumContextMenu).askToTakeIn()
+      const menu = await actionsOf<{ askToTakeIn(): void }>(wrapper, AlbumContextMenu)
+      menu.askToTakeIn()
       expect(asked).toHaveBeenCalledWith({
         server: 'friend',
         albums: ['srv:friend:al-1'],
@@ -213,7 +217,7 @@ describe('tile context menus', () => {
       const wrapper = mountCard()
 
       await rightClick(wrapper)
-      await actionsOf<{ play(): Promise<void> }>(wrapper, AlbumContextMenu).play()
+      await (await actionsOf<{ play(): Promise<void> }>(wrapper, AlbumContextMenu)).play()
 
       expect(fetchAlbum).toHaveBeenCalledWith('al-1')
       expect(play).toHaveBeenCalledWith(albumSongs, 0, false, true)
@@ -226,7 +230,7 @@ describe('tile context menus', () => {
       const queueNext = vi.spyOn(playback, 'queueNext').mockImplementation(() => {})
       const addToQueue = vi.spyOn(playback, 'addToQueue').mockImplementation(() => {})
       const wrapper = mountCard()
-      const vm = actionsOf<{
+      const vm = await actionsOf<{
         playNext(): Promise<void>
         addToQueue(): Promise<void>
       }>(wrapper, AlbumContextMenu)
@@ -247,7 +251,9 @@ describe('tile context menus', () => {
       emitter.on('toast', (toast) => toasts.push(toast))
       const wrapper = mountCard()
 
-      await actionsOf<{ addToQueue(): Promise<void> }>(wrapper, AlbumContextMenu).addToQueue()
+      await (
+        await actionsOf<{ addToQueue(): Promise<void> }>(wrapper, AlbumContextMenu)
+      ).addToQueue()
 
       expect(addToQueue).not.toHaveBeenCalled()
       expect(toasts).toHaveLength(1)
@@ -259,9 +265,8 @@ describe('tile context menus', () => {
       const add = vi.spyOn(library, 'addToPlaylist').mockResolvedValue()
       const wrapper = mountCard()
 
-      await actionsOf<{ addToPlaylist(id: string): Promise<void> }>(
-        wrapper,
-        AlbumContextMenu,
+      await (
+        await actionsOf<{ addToPlaylist(id: string): Promise<void> }>(wrapper, AlbumContextMenu)
       ).addToPlaylist('p1')
 
       expect(add).toHaveBeenCalledWith('p1', ['a', 'b'])
@@ -277,9 +282,8 @@ describe('tile context menus', () => {
       const create = vi.spyOn(library, 'createPlaylist').mockResolvedValue()
       const wrapper = mountCard()
 
-      await actionsOf<{ createPlaylist(): Promise<void> }>(
-        wrapper,
-        AlbumContextMenu,
+      await (
+        await actionsOf<{ createPlaylist(): Promise<void> }>(wrapper, AlbumContextMenu)
       ).createPlaylist()
       const dialog = wrapper.findComponent(CreatePlaylistDialog).vm as unknown as {
         visible: boolean
@@ -320,7 +324,8 @@ describe('tile context menus', () => {
       const wrapper = mount(ArtistCard, { props: { artist: merged }, global: globalOptions })
       await rightClick(wrapper)
       expect(menuLabels()).toContain(i18n.global.t('library.takeIn.menu'))
-      actionsOf<{ askToTakeIn(): void }>(wrapper, ArtistContextMenu).askToTakeIn()
+      const menu = await actionsOf<{ askToTakeIn(): void }>(wrapper, ArtistContextMenu)
+      menu.askToTakeIn()
       expect(asked).toHaveBeenCalledWith({
         server: 'friend',
         artists: ['srv:friend:ar-7'],
@@ -335,9 +340,8 @@ describe('tile context menus', () => {
       await rightClick(wrapper)
       expect(menuLabels()).toContain(i18n.global.t('library.artistRadio'))
 
-      await actionsOf<{ startArtistRadio(): Promise<void> }>(
-        wrapper,
-        ArtistContextMenu,
+      await (
+        await actionsOf<{ startArtistRadio(): Promise<void> }>(wrapper, ArtistContextMenu)
       ).startArtistRadio()
       expect(start).toHaveBeenCalledWith(artist)
     })
@@ -360,9 +364,8 @@ describe('tile context menus', () => {
       emitter.on('toast', (toast) => toasts.push(toast))
       const wrapper = mountCard()
 
-      await actionsOf<{ startArtistRadio(): Promise<void> }>(
-        wrapper,
-        ArtistContextMenu,
+      await (
+        await actionsOf<{ startArtistRadio(): Promise<void> }>(wrapper, ArtistContextMenu)
       ).startArtistRadio()
 
       expect(toasts).toHaveLength(1)
@@ -374,7 +377,7 @@ describe('tile context menus', () => {
       const play = vi.spyOn(usePlaybackStore(), 'playSongList').mockResolvedValue()
       const wrapper = mountCard()
 
-      await actionsOf<{ play(): Promise<void> }>(wrapper, ArtistContextMenu).play()
+      await (await actionsOf<{ play(): Promise<void> }>(wrapper, ArtistContextMenu)).play()
 
       expect(play).toHaveBeenCalledWith(albumSongs, 0, false, true)
     })
@@ -464,6 +467,7 @@ describe('tile context menus', () => {
       // comment and the real-browser test next door, which is where that
       // failure is actually observable.
       const wrapper = mount(AlbumCard, { props: { album }, global: globalOptions })
+      await rightClick(wrapper)
 
       expect(wrapper.findComponent({ name: 'VMenu' }).props('scrollStrategy')).toBe('close')
     })

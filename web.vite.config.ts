@@ -4,7 +4,7 @@ import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vuetify from 'vite-plugin-vuetify';
 import { config as loadDotenv } from 'dotenv';
-import { vuetifyComponentModules } from './vite.vuetify-deps.ts';
+import { vuetifyComponentModules, vuetifyStyles } from './vite.vuetify-deps.ts';
 import { milkdropPresets } from './vite.milkdrop-presets.ts';
 import { buildId } from './vite.build-id.ts';
 
@@ -43,7 +43,13 @@ export default defineConfig(() => {
                 '@': resolve('src/renderer/src'),
             },
         },
-        plugins: [vue(), vuetify({ autoImport: true }), milkdropPresets(), buildId(appVersion)],
+        plugins: [
+            vue(),
+            vuetify({ autoImport: true }),
+            vuetifyStyles(resolve('src/renderer/src')),
+            milkdropPresets(),
+            buildId(appVersion),
+        ],
         root: 'src/renderer',
         optimizeDeps: {
             include: vuetifyComponentModules,

@@ -66,8 +66,7 @@ Element.prototype.scrollIntoView ??= function scrollIntoView(): void {}
 globalThis.fetch = () => Promise.reject(new TypeError('fetch failed'))
 
 // Every mounted component is unmounted after its test. Left mounted, its
-// timers keep running past the end of the file - VImg polls a loading
-// image's size every 100 ms until unmounted - and fire once jsdom is torn
+// timers keep running past the end of the file and fire once jsdom is torn
 // down: "window is not defined", the run red with every test passing. Only
 // on a machine slow enough for the file to end before the timer does, so CI.
 enableAutoUnmount(afterEach)

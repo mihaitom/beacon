@@ -188,6 +188,36 @@ describe('long mobile lists', () => {
       })
     })
 
+    // Vue once made the first row of tiles out of the list row before it and
+    // left it that row's class, which has no columns.
+    it.each([390, 1100])(
+      'lays the tiles out in columns after the list, %ipx wide',
+      async (width) => {
+        localStorage.clear()
+        await page.viewport(width, 844)
+        const library = useLibraryStore()
+        library.albums = [...albums]
+        vi.spyOn(library, 'fetchAlbums').mockResolvedValue()
+        const wrapper = mountShell(MobileLibraryView, { tab: 'albums' })
+        const rows = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)]
+        await expect.poll(() => rows('.mobile-library__row').length, POLL).toBeGreaterThan(0)
+        await settle()
+
+        await wrapper.find('.beacon-view-toggle button[value="grid"]').trigger('click')
+        await expect.poll(() => rows('.mobile-library__row').length, POLL).toBe(0)
+        await settle()
+
+        const grid = rows('.mobile-library__grid-row')
+        for (const row of grid) {
+          const tiles = [...row.children].map((tile) => tile.getBoundingClientRect())
+          expect(tiles.length).toBeGreaterThan(1)
+          expect(new Set(tiles.map(({ top }) => top)).size).toBe(1)
+        }
+        const heights = grid.map((row) => row.getBoundingClientRect().height)
+        expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1)
+      },
+    )
+
     // The scrubber's jump has to land the section's divider in sight: the
     // virtual scroller puts its target at the very top of the pane, which
     // is where the sticky controls sit.

@@ -6,3 +6,5 @@
 // is the only way to pull it in without turning this into a module itself.
 // oxlint-disable-next-line typescript/triple-slash-reference
 /// <reference path="./src/preload/index.d.ts" />
+
+declare module 'virtual:vuetify-styles'

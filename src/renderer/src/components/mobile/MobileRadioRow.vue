@@ -43,7 +43,7 @@
       :title="$t('common.edit')"
       @click.stop="openMenu($event)"
     />
-    <tile-context-menu v-if="canManage" ref="menu">
+    <tile-context-menu v-if="canManage && menuMounted" ref="menu">
       <v-list-item @click="$emit('edit', station)">
         <template #prepend><v-icon icon="mdi-pencil-outline" size="small" /></template>
         <v-list-item-title>{{ $t('common.edit') }}</v-list-item-title>
@@ -67,6 +67,7 @@ import type { PropType } from 'vue'
 import CoverArt from '@/components/library/CoverArt.vue'
 import { MOBILE_ROW_ART_SIZE } from './rowMetrics'
 import TileContextMenu from '@/components/library/TileContextMenu.vue'
+import { lazyMenuMixin } from '@/components/library/lazyMenu'
 import { useAuthStore } from '@/stores/auth'
 import { usePlaybackStore } from '@/stores/playback'
 import { radioFaviconRequest, type RadioFaviconRequest } from '@/services/connect/radio'
@@ -75,6 +76,7 @@ import type { RadioStation } from '@/types/library'
 export default {
   name: 'MobileRadioRow',
   components: { CoverArt, TileContextMenu },
+  mixins: [lazyMenuMixin],
   props: {
     station: {
       type: Object as PropType<RadioStation>,
@@ -123,10 +125,6 @@ export default {
       } catch {
         return ''
       }
-    },
-    openMenu(event: MouseEvent) {
-      const menu = this.$refs.menu as { open: (event: MouseEvent) => void } | undefined
-      menu?.open(event)
     },
   },
 }

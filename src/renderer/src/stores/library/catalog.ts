@@ -23,6 +23,7 @@ import { pickRediscoverSongs } from '@/services/library/rediscover'
 import { sameItems } from '@/services/library/sameItems'
 import { serverOf } from '@/services/serverIds'
 import { mapLimited } from '@/services/mapLimited'
+import { pickRaw, songFieldsChanged } from '@/services/library/rawPass'
 import { genreKey, genresOf } from '@/services/library/songGenres'
 import type { Album, Artist, Song } from '@/types/library'
 import type { LibraryContext } from './context'
@@ -228,7 +229,10 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
     // before anyone opens an artist.
     await this.fetchAllSongs()
     const byAlbum = new Map<string, Song[]>(artist.albums.map((album) => [album.id, []]))
-    for (const song of this.allSongs) byAlbum.get(song.albumId)?.push(song)
+    const onAlbums = pickRaw(this.allSongs, (songs) =>
+      songs.filter((song) => byAlbum.has(song.albumId)),
+    )
+    for (const song of onAlbums) byAlbum.get(song.albumId)!.push(song)
     const incomplete = artist.albums.filter(
       (album) => byAlbum.get(album.id)!.length < album.songCount,
     )
@@ -248,8 +252,8 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
         .map((entry) => serverOf(entry.id))
         .filter((server) => !own.has(server)),
     )
-    const credited = this.allSongs.filter(
-      (song) => !strangers.has(serverOf(song.id)) && creditsArtist(song, artist),
+    const credited = pickRaw(this.allSongs, (songs) =>
+      songs.filter((song) => !strangers.has(serverOf(song.id)) && creditsArtist(song, artist)),
     )
     // The album copy wins on a tie: it is the same song, and it came from
     // the album endpoint with whatever that fills in more completely.
@@ -327,6 +331,7 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
       entry.playCount = (entry.playCount ?? 0) + 1
       entry.lastPlayed = playedAt
     }
+    songFieldsChanged('playCount', 'lastPlayed')
     this.playsNoted++
   },
 
@@ -346,8 +351,8 @@ export const catalogActions: CatalogActions & ThisType<LibraryContext> = {
   async fetchSongsByGenre(genre: string): Promise<Song[]> {
     await this.fetchAllSongs()
     const wanted = genreKey(genre)
-    return this.visibleSongs.filter((song) =>
-      genresOf(song).some((name) => genreKey(name) === wanted),
+    return pickRaw(this.visibleSongs, (songs) =>
+      songs.filter((song) => genresOf(song).some((name) => genreKey(name) === wanted)),
     )
   },
 

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { i18n } from '@/i18n'
 import { useLibraryFoldersStore } from './libraryFolders'
 import { useLinkedServersStore } from './linkedServers'
+import { followSongFields, pickRaw, rawList } from '@/services/library/rawPass'
 import { SpellingCounter, genreKey, genresOf } from '@/services/library/songGenres'
 import type { Album, Artist, Genre, Playlist, Song } from '@/types/library'
 import { artistNameKey, splitCredit, type CreditPart } from '@/services/artistCredits'
@@ -96,7 +97,8 @@ export const useLibraryStore = defineStore('library', {
     /** The catalogue as browsing shows it: only the selected libraries. */
     visibleSongs(state): Song[] {
       const inScope = this.albumInScope
-      return inScope ? state.allSongs.filter((song) => inScope(song.albumId)) : state.allSongs
+      if (!inScope) return state.allSongs
+      return pickRaw(state.allSongs, (songs) => songs.filter((song) => inScope(song.albumId)))
     },
     visibleAlbums(state): Album[] {
       const inScope = this.albumInScope
@@ -236,16 +238,21 @@ export const useLibraryStore = defineStore('library', {
      * rarely played. notePlayed() counts a play here as it happens, so the
      * list moves while the music does. */
     mostPlayedSongs(): Song[] {
-      return this.visibleSongs
-        .filter((song) => song.playCount > 0)
-        .sort((a, b) => b.playCount - a.playCount)
-        .slice(0, HOME_TOP_SONGS)
+      followSongFields(['playCount'])
+      return pickRaw(this.visibleSongs, (songs) =>
+        songs
+          .filter((song) => song.playCount > 0)
+          .sort((a, b) => b.playCount - a.playCount)
+          .slice(0, HOME_TOP_SONGS),
+      )
     },
     /** What "Sounds like you" draws its seeds from, on Home and in the
      * playlist builder. The main server's: one mix compares the songs of
      * one server, and whether AudioMuse is there is asked for that one. */
     soundsLikeYouPool(): Song[] {
-      return soundsLikeYouPool(this.visibleSongs.filter((song) => !serverOf(song.id)))
+      return soundsLikeYouPool(
+        pickRaw(this.visibleSongs, (songs) => songs.filter((song) => !serverOf(song.id))),
+      )
     },
     loading: (state): boolean => state.loadingCount > 0,
     /** What "Add to playlist" offers. Not filtered by owner: Jellyfin and
@@ -280,7 +287,7 @@ export const useLibraryStore = defineStore('library', {
     genres(): Genre[] {
       const counter = new SpellingCounter()
       const albumIds = new Map<string, Set<string>>()
-      for (const song of this.visibleSongs) {
+      for (const song of rawList(this.visibleSongs)) {
         for (const name of genresOf(song)) {
           counter.add(name)
           const key = genreKey(name)

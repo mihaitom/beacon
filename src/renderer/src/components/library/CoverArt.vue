@@ -13,9 +13,7 @@
    -   * and a fetch is aborted the moment its cover stops being rendered.
    -
    - What it looks like is CoverFrame's, which is pure presentation here: it
-   - always receives an object URL for an image already in memory, so v-img's
-   - `eager` costs nothing and its own intersection handling would only get
-   - in the way. -->
+   - always receives an object URL for an image already in memory. -->
   <cover-frame
     ref="root"
     :src="displaySrc"
@@ -299,13 +297,8 @@ export default {
       default: false,
     },
     /** A ready-made URL for a smaller copy of the same picture, shown
-     * while the real one is still being fetched. Handed straight to
-     * v-img's own `lazy-src`, which is what makes the swap a cross-fade:
-     * it keeps the small image on screen until the real one has decoded
-     * and then transitions between them, both inside the same element.
-     * Rendering the two as separate elements instead — which this did at
-     * first — has Vue unmount one and mount the other, and that shows as a
-     * flicker at exactly the moment the better picture arrives.
+     * while the real one is still being fetched. CoverFrame keeps it on
+     * screen until the real one has decoded, then fades between the two.
      *
      * Only ever set by the artwork viewer (ArtworkLightbox.vue), which is
      * opened from somewhere that already has the small version on screen;
@@ -384,7 +377,7 @@ export default {
       // fade is for one that arrives while somebody is looking.
       instant: false,
       // The in-flight fetch, so it can be aborted. This is why the fetching
-      // isn't left to v-img: a request nobody is waiting for any more should
+      // isn't left to the <img>: a request nobody is waiting for any more should
       // stop costing bandwidth, a connection and (in the deployment above)
       // an authorisation lookup — and it should hand its concurrency slot to
       // the next cover immediately rather than when it happens to finish.

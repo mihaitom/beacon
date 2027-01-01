@@ -106,7 +106,7 @@
       </div>
     </template>
     <!-- Right-click, not a click: the card's own click opens the artist. -->
-    <artist-context-menu ref="menu" :artist="artist" />
+    <artist-context-menu v-if="menuMounted" ref="menu" :artist="artist" />
   </div>
 </template>
 
@@ -114,6 +114,7 @@
 import CoverArt from './CoverArt.vue'
 import ArtistContextMenu from './ArtistContextMenu.vue'
 import RatingStars from './RatingStars.vue'
+import { lazyMenuMixin } from './lazyMenu'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
 import { useAuthStore } from '@/stores/auth'
@@ -131,6 +132,7 @@ import { formatDate } from '@/services/library/songFormat'
 export default {
   name: 'ArtistCard',
   components: { CoverArt, ArtistContextMenu, RatingStars },
+  mixins: [lazyMenuMixin],
   props: {
     artist: {
       type: Object as () => Artist,
@@ -206,13 +208,6 @@ export default {
     },
   },
   methods: {
-    /** $refs is deliberately read here rather than in a computed: it is
-     * not reactive, so a computed would cache the `undefined` it saw before
-     * the menu was ever mounted and never look again. */
-    openMenu(event: MouseEvent): void {
-      const menu = this.$refs.menu as { open: (event: MouseEvent) => void } | undefined
-      menu?.open(event)
-    },
     async toggleStar() {
       await useLibraryStore().toggleFavorite('artist', this.artist)
     },

@@ -1,3 +1,4 @@
+import { pickRaw } from '@/services/library/rawPass'
 import type { Song } from '@/types/library'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -31,6 +32,10 @@ export interface RediscoverOptions {
  * most. A song with plays but no last-played date (counts imported from
  * elsewhere) is left out: there is no telling whether it is "a while ago". */
 export function pickRediscoverSongs(songs: Song[], options: RediscoverOptions): Song[] {
+  return pickRaw(songs, (raw) => draw(raw, options))
+}
+
+function draw(songs: Song[], options: RediscoverOptions): Song[] {
   const now = options.now ?? Date.now()
   const random = options.random ?? Math.random
 

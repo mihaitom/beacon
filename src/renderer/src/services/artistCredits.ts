@@ -49,7 +49,17 @@ export function participants(credit: string): string[] {
  * in it. Both, because the two answer different halves of the same
  * question - "Simon & Garfunkel" is one artist *and* looks like two.
  */
-export function creditedNames(credit: string): string[] {
+export function creditedNames(credit: string): readonly string[] {
+  let names = namesOfCredit.get(credit)
+  if (!names) namesOfCredit.set(credit, (names = readCredit(credit)))
+  return names
+}
+
+// Most of a pass over the catalogue was splitting the same credits again.
+// As many as the library has, plus the few a service or a search brings.
+const namesOfCredit = new Map<string, readonly string[]>()
+
+function readCredit(credit: string): string[] {
   const names = new Set<string>()
   const whole = normalize(credit)
   if (whole) names.add(whole)

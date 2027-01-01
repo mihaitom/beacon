@@ -2,7 +2,7 @@ import { resolve } from 'path';
 import { defineConfig } from 'electron-vite';
 import vue from '@vitejs/plugin-vue';
 import vuetify from 'vite-plugin-vuetify';
-import { vuetifyComponentModules } from './vite.vuetify-deps.ts';
+import { vuetifyComponentModules, vuetifyStyles } from './vite.vuetify-deps.ts';
 import { milkdropPresets } from './vite.milkdrop-presets.ts';
 
 export default defineConfig({
@@ -22,7 +22,12 @@ export default defineConfig({
                 '@': resolve('src/renderer/src'),
             },
         },
-        plugins: [vue(), vuetify({ autoImport: true }), milkdropPresets()],
+        plugins: [
+            vue(),
+            vuetify({ autoImport: true }),
+            vuetifyStyles(resolve('src/renderer/src')),
+            milkdropPresets(),
+        ],
         root: 'src/renderer',
         optimizeDeps: {
             include: vuetifyComponentModules,

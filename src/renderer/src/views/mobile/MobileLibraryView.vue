@@ -88,7 +88,9 @@
     <!-- One list for both layouts: a divider before each section, as on
        - the desktop, then rows - one item each as a list, a grid's width of
        - tiles otherwise. Each entry is measured (itemRef), since a divider
-       - and a row of tiles are not the height of a list row. -->
+       - and a row of tiles are not the height of a list row. Keyed apart:
+       - under one key Vue turned the first list row into a row of tiles and
+       - left it its class, so its tiles stood below each other. -->
     <div class="mobile-library__list">
       <v-virtual-scroll ref="scroller" renderless :items="entries" :item-height="entryHeight">
         <template #default="{ item: entry, index, itemRef }">
@@ -104,7 +106,7 @@
           </div>
           <div
             v-else-if="gridOn"
-            :key="entry.key"
+            :key="`tiles-${entry.key}`"
             :ref="itemRef"
             :data-item-index="entry.items[0]!.index"
             class="mobile-library__grid-row"

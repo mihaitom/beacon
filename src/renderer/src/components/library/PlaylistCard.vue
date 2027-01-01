@@ -107,7 +107,7 @@
     </div>
     <!-- Renaming and deleting are for whoever may change the playlist:
      - someone else's shared playlist is only a Navidrome admin's to edit. -->
-    <tile-context-menu ref="menu">
+    <tile-context-menu v-if="menuMounted" ref="menu">
       <context-menu-section :label="$t('library.menuPlayback')" />
       <v-list-item @click="$emit('play', playlist)">
         <template #prepend><v-icon icon="mdi-play" size="small" /></template>
@@ -148,6 +148,7 @@ import RecordStack from './RecordStack.vue'
 import TileContextMenu from './TileContextMenu.vue'
 import ContextMenuSection from './ContextMenuSection.vue'
 import PreviewButton from './PreviewButton.vue'
+import { lazyMenuMixin } from './lazyMenu'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
@@ -188,6 +189,7 @@ const LAZY_ROOT_MARGIN = '400px 0px'
 export default {
   name: 'PlaylistCard',
   components: { RecordStack, TileContextMenu, ContextMenuSection, PreviewButton },
+  mixins: [lazyMenuMixin],
   props: {
     playlist: {
       type: Object as () => Playlist,
@@ -351,10 +353,6 @@ export default {
       const color = await extractDominantColor(url)
       // The stack may have flipped on, or the pointer left, in the meantime.
       if (id === this.glowCover) this.glow = color ? color.join(', ') : null
-    },
-    openMenu(event: MouseEvent): void {
-      const menu = this.$refs.menu as { open: (event: MouseEvent) => void } | undefined
-      menu?.open(event)
     },
     showArtwork(): void {
       emitter.emit('showArtwork', {

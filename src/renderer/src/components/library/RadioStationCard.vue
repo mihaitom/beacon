@@ -87,7 +87,7 @@
         @click.stop="openMenu($event)"
       />
     </div>
-    <tile-context-menu v-if="canManage" ref="menu">
+    <tile-context-menu v-if="canManage && menuMounted" ref="menu">
       <context-menu-section :label="$t('library.menuLibrary')" />
       <v-list-item @click="$emit('edit', station)">
         <template #prepend><v-icon icon="mdi-pencil-outline" size="small" /></template>
@@ -106,6 +106,7 @@ import type { PropType } from 'vue'
 import CoverArt from './CoverArt.vue'
 import TileContextMenu from './TileContextMenu.vue'
 import ContextMenuSection from './ContextMenuSection.vue'
+import { lazyMenuMixin } from './lazyMenu'
 import { useAuthStore } from '@/stores/auth'
 import { usePlaybackStore } from '@/stores/playback'
 import { useRadioMetadataStore } from '@/stores/radioMetadata'
@@ -131,6 +132,7 @@ const GRID_TAGS = 3
 export default {
   name: 'RadioStationCard',
   components: { CoverArt, TileContextMenu, ContextMenuSection },
+  mixins: [lazyMenuMixin],
   props: {
     station: {
       type: Object as PropType<RadioStation>,
@@ -274,10 +276,6 @@ export default {
         // crash the row, just show nothing rather than the raw garbage.
         return ''
       }
-    },
-    openMenu(event: MouseEvent) {
-      const menu = this.$refs.menu as { open: (event: MouseEvent) => void } | undefined
-      menu?.open(event)
     },
   },
 }

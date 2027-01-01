@@ -290,9 +290,10 @@
 <script lang="ts">
 import type { PropType } from 'vue'
 import { usePlaybackStore } from '@/stores/playback'
-import { commonServer } from '@/services/serverIds'
+import { commonServer, serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
 import { firstIndexByLetter, letterForName } from '@/services/alphabetIndex'
+import { rawList } from '@/services/library/rawPass'
 import { dragEventHalf, reorderTarget } from '@/services/rowReorder'
 import { observeActiveLetter, type ActiveLetterHandle } from '@/services/activeLetter'
 import SongRow from './SongRow.vue'
@@ -573,7 +574,10 @@ export default {
     /** Whether a row of this table has a download button. */
     downloadable(): boolean {
       const takeIn = useTakeInStore()
-      return this.listedSongs.some((song) => takeIn.serverFor([song.id]))
+      // One song of each server answers for all of its songs.
+      const ofServer = new Map<string, string>()
+      for (const { id } of rawList(this.listedSongs)) ofServer.set(serverOf(id), id)
+      return [...ofServer.values()].some((id) => takeIn.serverFor([id]))
     },
     /** resolvedColumns, less whatever does not fit the table's measured
      * width - see fitSongColumns(). */
@@ -604,7 +608,8 @@ export default {
     // Resolved in list order (not selection order) so "Add to Queue"
     // queues songs the same way clicking through the list would.
     selectedSongs(): Song[] {
-      return this.sortedSongs.filter((_song, index) => this.selectedRowKeys.has(index))
+      const selected = this.selectedRowKeys
+      return selected.size ? this.sortedSongs.filter((_song, index) => selected.has(index)) : []
     },
     // A column sort reorders what's on screen without touching the
     // playlist itself, so dragging a row while one is active would be
@@ -647,7 +652,9 @@ export default {
      * for a table without sections or an order that has none. */
     rowSections(): string[] {
       const section = this.sectioned && this.sortKey ? sectionFn(this.sortKey) : null
-      return section ? this.sortedSongs.map(section) : []
+      // Raw: a section follows from what the list is sorted by, and a change
+      // to that is a new sortedSongs.
+      return section ? rawList(this.sortedSongs).map(section) : []
     },
     barSections(): string[] | null {
       if (!this.sectioned || !this.activeSort) return null
@@ -679,9 +686,10 @@ export default {
      * each section's first one. */
     virtualItems(): VirtualItem[] {
       const items: VirtualItem[] = []
+      const sections = this.rowSections
       this.sortedSongs.forEach((song, index) => {
-        if (this.startsSection(index))
-          items.push({ kind: 'section', section: this.rowSections[index]! })
+        const section = sections[index]
+        if (section && section !== sections[index - 1]) items.push({ kind: 'section', section })
         items.push({ kind: 'row', song, index })
       })
       return items
@@ -787,7 +795,7 @@ export default {
       if (this.rowSections.length) {
         return firstIndexByLetter(this.rowSections, (section) => section)
       }
-      return firstIndexByLetter(this.sortedSongs, (song) => letterForName(song.title))
+      return firstIndexByLetter(rawList(this.sortedSongs), (song) => letterForName(song.title))
     },
     availableLetters(): Set<string> {
       return new Set(this.letterFirstIndex.keys())

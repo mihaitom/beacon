@@ -60,7 +60,7 @@
       <div v-else class="missing-col" :style="{ flex: column.flex, minWidth: column.minWidth }" />
     </template>
 
-    <tile-context-menu ref="menu">
+    <tile-context-menu v-if="menuMounted" ref="menu">
       <context-menu-section v-if="previewsOffered" :label="$t('library.menuPlayback')" />
       <v-list-item v-if="previewsOffered" :disabled="!canPreview" @click="togglePreview">
         <template #prepend><v-icon :icon="previewIcon" size="small" /></template>
@@ -87,11 +87,13 @@ import type { DeezerAlbumTrack } from '@/services/connect/deezer'
 import { emitter } from '@/emitter'
 import TileContextMenu from './TileContextMenu.vue'
 import ContextMenuSection from './ContextMenuSection.vue'
+import { lazyMenuMixin } from './lazyMenu'
 import { copyToClipboard } from '@/services/clipboard'
 
 export default {
   name: 'MissingSongRow',
   components: { TileContextMenu, ContextMenuSection },
+  mixins: [lazyMenuMixin],
   props: {
     track: { type: Object as PropType<DeezerAlbumTrack>, required: true },
     columns: { type: Array as PropType<SongColumn[]>, required: true },
@@ -127,9 +129,6 @@ export default {
     },
   },
   methods: {
-    openMenu(event: MouseEvent) {
-      ;(this.$refs.menu as { open: (event: MouseEvent) => void } | undefined)?.open(event)
-    },
     /** "Artist - Title", the shape a web search expects - what finding a
      * song the library lacks starts with. */
     async copyArtistTitle() {

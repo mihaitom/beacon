@@ -1,8 +1,10 @@
 /** The orders and filters SongsView offers over the whole library. */
 
+import { toRaw } from 'vue'
 import { accountScopedKey } from '@/services/accountKey'
 import { ALPHABET_SECTIONS, letterForName } from '@/services/alphabetIndex'
 import { RATING_SECTIONS, ratingSection } from '@/services/ratingSort'
+import { followSongFields, pickRaw, rawList } from '@/services/library/rawPass'
 import {
   AGE_ORDER,
   RATING_ORDER,
@@ -10,9 +12,10 @@ import {
   ageOf,
   decadeOf,
   decadeOption,
-  filterItems,
+  itemMatcher,
   rangeOf,
   rangeOrder,
+  type FilterField,
   type FilterFieldDef,
   type LibraryFilters,
   type Ranges,
@@ -100,9 +103,7 @@ function compareValues(a: string | number, b: string | number, dir: number): num
 
 /** Each song's values are read once up front: a comparison reads them about
  * thirty times per song in a library of 20,000. */
-export function sortSongs(songs: Song[], sort: SongSort): Song[] {
-  const keys = [sort.key, ...(THEN_BY[sort.key] ?? THEN_BY_DEFAULT)]
-  const dir = sort.direction === 'desc' ? -1 : 1
+function sortRaw(songs: Song[], keys: SongSortKey[], dir: number): Song[] {
   return songs
     .map((song) => ({ song, values: keys.map((key) => valueOf(song, key)) }))
     .sort((a, b) => {
@@ -113,6 +114,33 @@ export function sortSongs(songs: Song[], sort: SongSort): Song[] {
       return 0
     })
     .map(({ song }) => song)
+}
+
+interface KeptOrder {
+  /** The list as it was, which may have been changed in place since. */
+  of: Song[]
+  by: string
+  sorted: Song[]
+}
+/** Each list's last order, for the next visit to its page. Goes with the
+ * list. */
+const keptOrders = new WeakMap<object, KeptOrder>()
+
+export function sortSongs(songs: Song[], sort: SongSort): Song[] {
+  const keys = [sort.key, ...(THEN_BY[sort.key] ?? THEN_BY_DEFAULT)]
+  const by = `${sort.key} ${sort.direction} ${followSongFields(keys)}`
+  return pickRaw(songs, (raw) => {
+    const kept = keptOrders.get(toRaw(songs))
+    const holds =
+      kept?.by === by &&
+      kept.of.length === raw.length &&
+      kept.of.every((song, index) => song === raw[index])
+    // A copy either way: what is handed out may be changed by who asked.
+    if (holds) return [...kept.sorted]
+    const sorted = sortRaw(raw, keys, sort.direction === 'desc' ? -1 : 1)
+    keptOrders.set(toRaw(songs), { of: raw, by, sorted })
+    return [...sorted]
+  })
 }
 
 const SORT_STORAGE_KEY = 'beacon.songSort'
@@ -174,16 +202,17 @@ export function sectionFn(key: SongSortKey, now = Date.now()): ((song: Song) => 
  * alphabet stays whole so letters keep their place while a filter greys
  * some out; decades only span the library's own. A range order lists the
  * ranges as the sorted list meets them, which also puts the songs without
- * a value wherever the order put them. */
+ * a value wherever the order put them. Read raw: a section follows from what
+ * the list is sorted by, which brings a new list when it changes. */
 export function sectionsFor(sortedSongs: Song[], sort: SongSort): string[] {
-  const songs = sortedSongs
   if (RANGE_SECTIONED.has(sort.key)) {
     const section = sectionFn(sort.key)!
-    return [...new Set(sortedSongs.map(section))]
+    return [...new Set(rawList(sortedSongs).map(section))]
   }
   let sections: string[]
   if (sort.key === 'rating') sections = RATING_SECTIONS
   else if (sort.key === 'year') {
+    const songs = rawList(sortedSongs)
     sections = decadesIn(songs).map(String)
     if (songs.some((song) => !song.year)) sections.push(UNKNOWN_YEAR_SECTION)
   } else if (SECTION_OF[sort.key]) sections = ALPHABET_SECTIONS
@@ -306,7 +335,10 @@ export function filterFieldsFor(serverType: ServerTypes): SongFilterFieldDef[] {
 }
 
 export function filterSongs(songs: Song[], filters: LibraryFilters, now = Date.now()): Song[] {
-  return filterItems(songs, FILTER_FIELDS, filters, now)
+  const matches = itemMatcher(FILTER_FIELDS, filters, now)
+  if (!matches) return songs
+  followSongFields(Object.keys(filters).filter((field) => filters[field as FilterField]?.length))
+  return pickRaw(songs, (raw) => raw.filter(matches))
 }
 
 /** Every decade with at least one song, newest first. */

@@ -39,7 +39,9 @@ describe('SongCard', () => {
     })
     const asked = vi.fn()
     emitter.on('deleteSongs', asked)
+    vi.spyOn(useLibraryStore(), 'fetchPlaylists').mockResolvedValue()
     const wrapper = mountCard()
+    await wrapper.get('.song-card').trigger('contextmenu')
     const menu = wrapper.findComponent(SongContextMenu).vm as unknown as {
       deletable: boolean
       askToDelete(): void

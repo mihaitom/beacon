@@ -12,7 +12,7 @@
     :draggable="reorderable"
     @click="selectionMode && $emit('toggle-select', song, index, $event)"
     @dblclick="$emit('play', song, index)"
-    @contextmenu.prevent="openMenu($event)"
+    @contextmenu.prevent="openRowMenu($event)"
     @mouseenter="isHovered = true"
     @mouseleave="isHovered = false"
     @dragstart="onDragStart"
@@ -156,7 +156,7 @@
           size="small"
           :title="$t('common.moreActions')"
           :aria-label="$t('common.moreActions')"
-          @click.stop="openMenu($event)"
+          @click.stop="openRowMenu($event)"
         />
       </div>
 
@@ -174,7 +174,7 @@
     <!-- The shared tile/row menu — see TileContextMenu.vue for the
      - positioning, the one-open-at-a-time rule and the scroll lock all of
      - them share. Everything below is this row's own actions. -->
-    <tile-context-menu ref="menu">
+    <tile-context-menu v-if="menuMounted" ref="menu">
       <!-- Only when this row is itself part of a multi-selection (not
          - just "some selection exists elsewhere") — matches
          - SongTable.vue's selectedOrSingle(), the same condition under
@@ -310,6 +310,7 @@ import ContextMenuSection from './ContextMenuSection.vue'
 import AddToPlaylistSubmenu from './AddToPlaylistSubmenu.vue'
 import MixInSubmenu from './MixInSubmenu.vue'
 import RatingItem from './RatingItem.vue'
+import { lazyMenuMixin } from './lazyMenu'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { serverOf } from '@/services/serverIds'
 import { useLibraryStore } from '@/stores/library'
@@ -336,6 +337,7 @@ export default {
     MixInSubmenu,
     RatingItem,
   },
+  mixins: [lazyMenuMixin],
   props: {
     song: {
       type: Object,
@@ -578,8 +580,8 @@ export default {
       if (this.selectionMode) this.$emit('toggle-select', this.song, this.index)
       else this.$emit('play', this.song, this.index)
     },
-    openMenu(event: MouseEvent) {
-      ;(this.$refs.menu as { open: (event: MouseEvent) => void } | undefined)?.open(event)
+    openRowMenu(event: MouseEvent) {
+      void this.openMenu(event)
       void this.audiomuse.ensure()
       // Fetched eagerly (not on-demand when the submenu opens) so the
       // playlist list is already there by the time it's hovered — playlist

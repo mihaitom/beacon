@@ -3,10 +3,9 @@ import './assets/main.css'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import 'vuetify/styles'
+import 'virtual:vuetify-styles'
 import '@mdi/font/css/materialdesignicons.css'
 import { createVuetify } from 'vuetify'
-import * as components from 'vuetify/components'
-import * as directives from 'vuetify/directives'
 import { de, en, es, fr, it } from 'vuetify/locale'
 
 import App from './App.vue'
@@ -17,9 +16,10 @@ import { installDevHandle } from './devHandle'
 import { themeOptions } from './plugins/theme'
 import { initTheme, loadThemePreference, useAppearanceStore } from './stores/appearance'
 
+// No components or directives: the build adds those a template uses
+// (vite-plugin-vuetify). Registering all of them brought every style along,
+// and the browser tried each rule on every new row while scrolling.
 const vuetify = createVuetify({
-  components,
-  directives,
   theme: themeOptions(loadThemePreference()),
   // Only for the components that are handed the app's language through a
   // v-locale-provider (the log's calendar): the default stays English.

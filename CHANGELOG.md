@@ -101,6 +101,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Room lights no longer jump between two songs when two computers play
 - Milkdrop keeps starting with the visual you chose, and no longer races for a few seconds after you come back to Beacon from another window
 - On an iPhone or iPad, tapping a button several times in a row no longer zooms the page in
+- Switching the phone's library from a list to tiles no longer leaves the first ones stacked below each other, as wide as the screen
 - Smaller display fixes, such as in Now Playing, the phone's queue and the Remote Control
 
 ## [2.1.0] - 2026-12-22

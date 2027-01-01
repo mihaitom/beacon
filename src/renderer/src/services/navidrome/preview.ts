@@ -57,7 +57,7 @@ function textValues(song: Song, field: string): string[] | undefined {
       return lower([song.title])
     case 'artist':
       // Already lower case, and both the whole credit and each performer.
-      return creditedNames(song.artist)
+      return [...creditedNames(song.artist)]
     case 'album':
       return lower([song.album])
     case 'genre':

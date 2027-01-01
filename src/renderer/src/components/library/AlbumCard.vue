@@ -156,7 +156,7 @@
     </template>
     <!-- Right-click, not a click: the card's own click is already how you
      - open (or play) the album. -->
-    <album-context-menu ref="menu" :album="album" />
+    <album-context-menu v-if="menuMounted" ref="menu" :album="album" />
   </div>
 </template>
 
@@ -164,6 +164,7 @@
 import CoverArt from './CoverArt.vue'
 import AlbumContextMenu from './AlbumContextMenu.vue'
 import RatingStars from './RatingStars.vue'
+import { lazyMenuMixin } from './lazyMenu'
 import { useLinkedServersStore } from '@/stores/linkedServers'
 import { useLibraryStore } from '@/stores/library'
 import { usePlaybackStore } from '@/stores/playback'
@@ -187,6 +188,7 @@ export default {
     AlbumContextMenu,
     RatingStars,
   },
+  mixins: [lazyMenuMixin],
   props: {
     album: {
       type: Object as () => Album,
@@ -264,13 +266,6 @@ export default {
     onCardClick(): void {
       if (this.tile) void this.onCoverClick()
       else if (!this.playOnClick) void this.$router.push(`/albums/${this.album.id}`)
-    },
-    /** $refs is deliberately read here rather than in a computed: it is
-     * not reactive, so a computed would cache the `undefined` it saw before
-     * the menu was ever mounted and never look again. */
-    openMenu(event: MouseEvent): void {
-      const menu = this.$refs.menu as { open: (event: MouseEvent) => void } | undefined
-      menu?.open(event)
     },
     async onCoverClick() {
       const full = await useLibraryStore().fetchAlbum(this.album.id)

@@ -1,3 +1,4 @@
+import { followSongFields, pickRaw } from '@/services/library/rawPass'
 import type { Song } from '@/types/library'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -30,6 +31,11 @@ export const MAX_PER_ALBUM = 3
 /** The songs "Sounds like you" draws its seeds from: the most played ones,
  * at most MAX_PER_ALBUM of any album. */
 export function soundsLikeYouPool(songs: Song[]): Song[] {
+  followSongFields(['playCount'])
+  return pickRaw(songs, poolOf)
+}
+
+function poolOf(songs: Song[]): Song[] {
   const perAlbum = new Map<string, number>()
   const pool: Song[] = []
   const byPlays = songs

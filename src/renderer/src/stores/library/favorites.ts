@@ -1,4 +1,5 @@
 /** Hearts and stars: favorites and personal ratings. */
+import { songFieldsChanged } from '@/services/library/rawPass'
 import { useLinkedServersStore } from '../linkedServers'
 import { artistIds } from '@/services/library/mergeArtists'
 import { serverPart } from '@/services/library/mergeServers'
@@ -153,6 +154,7 @@ export const favoriteActions: FavoriteActions & ThisType<LibraryContext> = {
     }
     for (const album of Object.values(this.albumCache)) visit([album, ...album.songs])
     for (const artist of Object.values(this.artistCache)) visit([artist, ...artist.albums])
+    songFieldsChanged('starred', 'rating')
 
     for (const server of new Set(ids.map(serverOf))) {
       if (changed.has('albums')) void this.savePart('albums', server)

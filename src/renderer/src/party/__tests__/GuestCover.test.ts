@@ -26,8 +26,7 @@ describe('GuestCover', () => {
     const wrapper = mountCover({ src: '/party/api/cover?id=gone', size: 300 })
     expect(wrapper.find('.cover-art-fallback').exists()).toBe(false)
 
-    wrapper.findComponent({ name: 'VImg' }).vm.$emit('error')
-    await wrapper.vm.$nextTick()
+    await wrapper.get('img').trigger('error')
 
     expect(wrapper.find('.cover-art-fallback').exists()).toBe(true)
   })

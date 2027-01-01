@@ -122,17 +122,27 @@ function countOptions<T>(items: T[], def: FilterFieldDef<T>, now: number): Map<s
   return counts
 }
 
+/** Whether an item passes every filter set, null for none set. */
+export function itemMatcher<T>(
+  fields: FilterFieldDef<T>[],
+  filters: LibraryFilters,
+  now = Date.now(),
+): ((item: T) => boolean) | null {
+  const active = fields
+    .filter((def) => filters[def.field]?.length)
+    .map((def) => matcher(def, filters[def.field]!, now))
+  if (!active.length) return null
+  return (item) => active.every((matches) => matches(item))
+}
+
 export function filterItems<T>(
   items: T[],
   fields: FilterFieldDef<T>[],
   filters: LibraryFilters,
   now = Date.now(),
 ): T[] {
-  const active = fields
-    .filter((def) => filters[def.field]?.length)
-    .map((def) => matcher(def, filters[def.field]!, now))
-  if (!active.length) return items
-  return items.filter((item) => active.every((matches) => matches(item)))
+  const matches = itemMatcher(fields, filters, now)
+  return matches ? items.filter(matches) : items
 }
 
 /** A field's options with how many items each holds, in menu order. An

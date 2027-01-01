@@ -200,7 +200,7 @@ function unmount(wrapper: ReturnType<typeof mount>) {
 }
 
 function hasImage(wrapper: ReturnType<typeof mountCover>): boolean {
-  return wrapper.find('.v-img').exists()
+  return wrapper.find('img').exists()
 }
 
 describe('CoverArt', () => {
@@ -283,25 +283,20 @@ describe('CoverArt', () => {
     // skeleton for the length of a download is a step backwards, which is
     // what a large photo made visible.
     //
-    // One v-img, not two: it takes both URLs and swaps them itself, keeping
-    // the small one up until the real one has decoded and transitioning
-    // between them. Rendering them as separate elements — which this did at
-    // first — has Vue unmount one and mount the other, and that shows as a
-    // flicker at exactly the moment the better picture arrives.
+    // So the small one's element has to stay while the real one arrives
+    // beside it: taken down first, that shows as a flicker at exactly the
+    // moment the better picture is there.
     const wrapper = await scrollIntoRest(mountCover({ lazySrc: 'https://art/small.jpg' }))
 
-    const element = wrapper.get('.v-img').element
+    const element = wrapper.get('img').element
     expect(wrapper.html()).toContain('https://art/small.jpg')
     expect(wrapper.html()).not.toContain('cover-art-skeleton')
 
     requests[0]!.succeed()
     await flush()
 
-    // The same node, still: this is the assertion that a v-if/v-else pair
-    // cannot satisfy, because Vue tears the first one down to put the
-    // second one up. Counting elements would not catch it — only one of
-    // the two ever renders at a time either way.
-    expect(wrapper.get('.v-img').element).toBe(element)
+    // The same node, still: what a v-if/v-else pair would not do.
+    expect(wrapper.get('img[src="https://art/small.jpg"]').element).toBe(element)
     expect(wrapper.html()).toContain('blob:cover-1')
   })
 
@@ -570,7 +565,7 @@ describe('CoverArt', () => {
   describe('a cover still in memory', () => {
     const PHOTO = 'http://cdn.example/artist.jpg'
     const fades = (wrapper: ReturnType<typeof mountCover>) =>
-      wrapper.getComponent({ name: 'VImg' }).props('transition') !== false
+      !wrapper.getComponent({ name: 'CoverFrame' }).props('instant')
 
     it('is shown the moment it comes into view, without a fade', async () => {
       vi.mocked(heldCoverArt).mockReturnValue(new Blob(['img']))
@@ -636,10 +631,10 @@ describe('CoverArt', () => {
   })
 
   // ── cancelling what nobody is looking at any more ─────────────────────────
-  // The reason the fetching isn't left to <v-img src>: a request already on
-  // the wire has to be stoppable. Vuetify's VImg renders a plain <img>, and
-  // whether tearing that down aborts the request is up to the browser's
-  // garbage collector — not something to build a network budget on.
+  // The reason the fetching isn't left to <img src>: a request already on
+  // the wire has to be stoppable, and whether tearing an <img> down aborts it
+  // is up to the browser's garbage collector — not something to build a
+  // network budget on.
 
   it('aborts a fetch still on the wire when the cover scrolls out of view', async () => {
     await scrollIntoRest(mountCover())
@@ -835,7 +830,7 @@ describe('CoverArt', () => {
     expect(hasImage(wrapper)).toBe(true)
     requests[1]!.succeed()
     await flush()
-    expect(wrapper.findComponent({ name: 'VImg' }).props('src')).toBe('blob:cover-2')
+    expect(wrapper.get('img').attributes('src')).toBe('blob:cover-2')
   })
 
   it('drops its picture at once when the cover becomes another one', async () => {
@@ -927,7 +922,7 @@ describe('CoverArt', () => {
       requests[0]!.succeed()
       await flush()
 
-      expect(wrapper.findComponent({ name: 'VImg' }).props('cover')).toBe(true)
+      expect(wrapper.getComponent({ name: 'CoverFrame' }).props('contain')).toBe(false)
     })
 
     it('fits the whole image when asked, for art that is not square', async () => {
@@ -938,7 +933,7 @@ describe('CoverArt', () => {
       requests[0]!.succeed()
       await flush()
 
-      expect(wrapper.findComponent({ name: 'VImg' }).props('cover')).toBe(false)
+      expect(wrapper.getComponent({ name: 'CoverFrame' }).props('contain')).toBe(true)
     })
   })
 
