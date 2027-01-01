@@ -751,3 +751,43 @@ func TestAllAStepFoundIsLeftAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// Sorting that finds no better place for another double leaves the artist as
+// they were left, until it is taken back.
+func TestAnArtistLeftAsTheyAreIsSettledAgainBySorting(t *testing.T) {
+	e := newEnv(t)
+	e.editionOf("Demo", "a", "rel-1", "One")
+	e.editionOf("Demo", "b", "rel-2", "Two")
+	e.editionOf("Next", "c", "rel-3", "Three")
+	e.editionOf("Next", "d", "rel-4", "Four")
+	e.rescan()
+	id := e.text(`SELECT id FROM artist WHERE name = 'Björk'`)
+	album := func(title string) string { return e.text(`SELECT album_id FROM song WHERE title = '` + title + `'`) }
+	demo, next := store.Double{Album: album("Two"), Beside: album("One")}, store.Double{Album: album("Four"), Beside: album("Three")}
+	want := func(when string, open, left int, doubles ...store.Double) {
+		t.Helper()
+		n, _, err := e.store.TidyArtistsCount(t.Context(), 0, store.Doubles{id: doubles})
+		if err != nil || n.Open != open || n.Left != left {
+			t.Errorf("%s: %+v, %v", when, n, err)
+		}
+	}
+	ok := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	artists := []string{id}
+	for name, settle := range map[string]func(context.Context, []string, store.Settling) error{
+		"searched": e.store.ArtistsSearched, "sorted": e.store.ArtistsSorted,
+	} {
+		ok(e.store.LeaveArtist(t.Context(), id, store.Doubles{id: {demo}}))
+		want(name+": left", 0, 1, demo)
+		want(name+": another", 1, 0, demo, next)
+		ok(settle(t.Context(), artists, store.Settling{Joined: true, Doubles: store.Doubles{id: {demo, next}}}))
+		want(name, 0, 1, demo, next)
+		ok(e.store.ArtistsUnsorted(t.Context(), artists))
+		want(name+": taken back", 1, 0, demo, next)
+		want(name+": what was left", 0, 1, demo)
+	}
+}

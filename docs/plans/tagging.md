@@ -706,7 +706,10 @@ be renamed, as another one had their place, and that were no duplicates either.
   It is chosen beforehand only where the title is the same song, the length is
   within 3 seconds and no other version is as long, for which all recordings
   AcoustID names are asked about. In the sample that was 12 of 43, before all of
-  them were; the others get their options, or a search by name.
+  them were; the others get their options, or a search by name. It has to be by
+  the artist the tags name, and two versions of one title are told apart by
+  MusicBrainz' comment ("live, 1999: Hamburg") or by being on live albums only;
+  a comment such as "explicit" is about no other version.
 - Sorting an artist's songs leaves all of them where they are until it is decided,
   doubtful ones too, and with them the right file: which one that is nobody knows,
   and the wrong one would take its place on the album.
@@ -723,6 +726,8 @@ be renamed, as another one had their place, and that were no duplicates either.
   2026-12-30) once its tags are written: while they name that track, title and
   artist and the file is as long, it is not asked about again, neither for
   another file with these tags nor for its sound. The other file still can be.
+  Nor is one on an album of a shop, which has no ids: then title, artist and
+  length have to do.
 - Nobody is asked about a file as long as its track, whatever was said of the
   others: leaving one as it is makes this one no worse.
 - What cannot be read is tried again after an hour and holds up no other pair.
@@ -733,7 +738,7 @@ Several songs of an album may be from another edition of it, as those of a DJ
 mix tagged as the album. From four that are exactly as long as its tracks, that
 edition comes first and is chosen beforehand (`song_match._other_editions`,
 2026-12-30); nothing is written before somebody confirms it. Tried on 1,576
-songs with sure tags, on half a second and without samplers:
+songs with sure tags, on half a second and without compilations:
 
 - From four songs of an album on, the release group was always the right one, the
   edition mostly not. 1 % of the songs got a wrong recording, and none did where
@@ -744,7 +749,9 @@ songs with sure tags, on half a second and without samplers:
   no other version is as long.
 - Two songs of the edition equally long, for one file, are for a listener. An
   unofficial release is never chosen beforehand, one of a kind to avoid only
-  after the others.
+  after the others, however many of the songs are on it.
+- An artist's best-of is an edition like any other, but comes after an album with
+  as many of the songs. Samplers are none, nor is one by somebody else.
 - 5.1, surround, 360 Reality Audio, Atmos, a cappella, instrumental, karaoke and
   demo versions are never to be chosen beforehand.
 

@@ -112,8 +112,8 @@ type Settling struct {
 
 // ArtistsSorted says that artists' songs were sorted. It holds until as many
 // more are scattered as make an artist scattered, or another album is there
-// twice. One left as it is stays so, and one who had nothing to sort was not
-// put right.
+// twice. One left as it is stays so, with the albums there twice by now, and one
+// who had nothing to sort was not put right.
 func (s *Store) ArtistsSorted(ctx context.Context, artists []string, by Settling) error {
 	return s.settleArtists(ctx, artists, tidyDone, by)
 }
@@ -124,10 +124,11 @@ func (s *Store) ArtistsSearched(ctx context.Context, artists []string, by Settli
 	return s.settleArtists(ctx, artists, tidySearched, by)
 }
 
-// ArtistsUnsorted takes both back.
+// ArtistsUnsorted takes both back. What was left as it is stays left.
 func (s *Store) ArtistsUnsorted(ctx context.Context, artists []string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE tidy_item SET state = '', lacked = '[]'
-		WHERE step = 'artists' AND state IN ('done', 'searched') AND item_id IN (SELECT value FROM json_each(?))`, jsonList(artists))
+	_, err := s.db.ExecContext(ctx, `UPDATE tidy_item SET state = iif(state = 'left', state, ''),
+			lacked = iif(state = 'left', json_remove(lacked, '$[2]'), '[]')
+		WHERE step = 'artists' AND state IN ('done', 'searched', 'left') AND item_id IN (SELECT value FROM json_each(?))`, jsonList(artists))
 	return err
 }
 
@@ -159,6 +160,11 @@ func (s *Store) settleArtists(ctx context.Context, artists []string, state strin
 		switch {
 		case !about[a.ID], by.Joined && state == tidySearched && len(a.Doubles) == 0:
 			continue
+		case a.state == tidyLeft:
+			if a.newDoubles > 0 {
+				_, err = tx.ExecContext(ctx, `UPDATE tidy_item SET lacked = json_array(0, json(coalesce(lacked -> '$[1]', '[]')), json(?))
+					WHERE step = 'artists' AND item_id = ? AND state = 'left'`, jsonList(editionsOf(a.Doubles)), a.ID)
+			}
 		case !scattered(a.Single, a.Albums) && len(a.Doubles) == 0:
 			_, err = tx.ExecContext(ctx, `UPDATE tidy_item SET state = '', lacked = '[]'
 				WHERE step = 'artists' AND item_id = ? AND state IN ('done', 'searched')`, a.ID)
@@ -245,8 +251,8 @@ func (s *Store) LeaveTidy(ctx context.Context, step, id string, leave bool) erro
 // TagsSearched keeps what a search found nobody to have: the gaps, by the
 // album's id. Of these it keeps those the album has. An album counts as
 // AlbumGap.Searched while it lacks nothing else, so also once what was found
-// is written. One left as it is stays so; with onlyNew, so does one that was
-// searched before.
+// is written. One left as it is stays so, and what it lacks beyond that is kept
+// beside (leftSearched). With onlyNew, one searched before stays as it was.
 func (s *Store) TagsSearched(ctx context.Context, nobodyHas map[string][]string, onlyNew bool) error {
 	if len(nobodyHas) == 0 {
 		return nil
@@ -255,10 +261,22 @@ func (s *Store) TagsSearched(ctx context.Context, nobodyHas map[string][]string,
 	if err != nil {
 		return err
 	}
+	left, err := s.leftAlbums(ctx)
+	if err != nil {
+		return err
+	}
 	lacked := map[string][]string{}
 	for _, a := range all {
 		kinds := slices.DeleteFunc(slices.Clone(a.Lacks), func(kind string) bool { return !slices.Contains(nobodyHas[a.ID], kind) })
-		if len(kinds) > 0 {
+		if then, is := left[a.ID]; is {
+			now := leftSearched(then, kinds)
+			if slices.Equal(now, then) || onlyNew && slices.ContainsFunc(then, isSearched) {
+				continue
+			}
+			if err := s.setTidy(ctx, TidyTags, a.ID, tidyLeft, now); err != nil {
+				return err
+			}
+		} else if len(kinds) > 0 {
 			lacked[a.ID] = kinds
 		} else if a.Searched && !onlyNew {
 			if err := s.setTidy(ctx, TidyTags, a.ID, tidyFound, nil); err != nil {
@@ -274,13 +292,54 @@ func (s *Store) TagsSearched(ctx context.Context, nobodyHas map[string][]string,
 	return err
 }
 
-// stillLeft: an album left as it is lacks nothing it did not lack then.
+// searchedMark is before a gap of an album left as it is that came later, and
+// that nobody has anything for.
+const searchedMark = "searched:"
+
+func isSearched(kind string) bool { return strings.HasPrefix(kind, searchedMark) }
+
+// leftSearched is what is kept of an album left as it is once a search found
+// nobody to have these gaps.
+func leftSearched(then, nobodyHas []string) []string {
+	now := slices.DeleteFunc(slices.Clone(then), isSearched)
+	for _, kind := range nobodyHas {
+		if !slices.Contains(now, kind) {
+			now = append(now, searchedMark+kind)
+		}
+	}
+	return now
+}
+
+// leftAlbums are those left as they are, with what was kept of each.
+func (s *Store) leftAlbums(ctx context.Context) (map[string][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT item_id, lacked FROM tidy_item WHERE step = 'tags' AND state = 'left'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var id, lacked string
+		if err := rows.Scan(&id, &lacked); err != nil {
+			return nil, err
+		}
+		var then []string
+		_ = json.Unmarshal([]byte(lacked), &then) // as stillLeft reads it
+		out[id] = then
+	}
+	return out, rows.Err()
+}
+
+// stillLeft: an album left as it is lacks nothing it did not lack then, or that
+// a search found nobody to have since.
 func stillLeft(lacks []string, lacked string) bool {
 	var then []string
 	if json.Unmarshal([]byte(lacked), &then) != nil {
 		return false
 	}
-	return !slices.ContainsFunc(lacks, func(kind string) bool { return !slices.Contains(then, kind) })
+	return !slices.ContainsFunc(lacks, func(kind string) bool {
+		return !slices.Contains(then, kind) && !slices.Contains(then, searchedMark+kind)
+	})
 }
 
 // FreshAlbums are those with a song that came after since, none for zero.
@@ -377,13 +436,19 @@ const neverSorted = -scatteredFrom
 
 // settledWith is what of an artist is kept with being settled: both editions of
 // each album by their ids, as one that is put right may make room for another.
+// Of one left as they are, the editions a sorting found no better place for
+// since come third.
 func settledWith(single int, doubles []Double) string {
+	kept, _ := json.Marshal([]any{single, editionsOf(doubles)})
+	return string(kept)
+}
+
+func editionsOf(doubles []Double) []string {
 	albums := []string{}
 	for _, d := range doubles {
 		albums = append(albums, d.Album, d.Beside)
 	}
-	kept, _ := json.Marshal([]any{single, albums})
-	return string(kept)
+	return albums
 }
 
 func (a *ScatteredArtist) readSettled(lacked string) (albums []string) {
@@ -394,8 +459,10 @@ func (a *ScatteredArtist) readSettled(lacked string) (albums []string) {
 	if len(kept) > 0 {
 		_ = json.Unmarshal(kept[0], &a.settledSingle)
 	}
-	if len(kept) > 1 {
-		_ = json.Unmarshal(kept[1], &albums)
+	for _, editions := range kept[min(1, len(kept)):] {
+		var some []string
+		_ = json.Unmarshal(editions, &some)
+		albums = append(albums, some...)
 	}
 	return albums
 }

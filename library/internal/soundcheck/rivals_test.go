@@ -669,3 +669,30 @@ func TestASongSomebodyChoseIsNotAskedAboutAgain(t *testing.T) {
 		t.Errorf("brought back: asked about %v", got)
 	}
 }
+
+// Deezer and the iTunes Store have songs MusicBrainz does not know.
+func TestASongOnAnAlbumOfAShopIsNotAskedAboutAgain(t *testing.T) {
+	e := newEnv(t)
+	for _, title := range []string{"Far", "Gone"} {
+		e.song(title, store.SoundOther, title)
+	}
+	e.check(false)
+	if got := e.others(); len(got) != 2 {
+		t.Fatalf("asked about %v", got)
+	}
+	// Gone had its tags taken away, and is called by its file.
+	e.exec(`UPDATE song SET untitled = 1 WHERE id = 'Gone'`)
+	if err := e.store.SettleTracks(t.Context(), []string{"Far", "Gone"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.others(); len(got) != 1 || !strings.HasPrefix(got[0], "Gone") {
+		t.Errorf("asked about %v", got)
+	}
+	// Another title is another question.
+	e.exec(`UPDATE song SET title = 'Near' WHERE id = 'Far'`)
+	e.ears.tagged["Near"] = store.SoundOther
+	e.check(false)
+	if got := e.others(); len(got) != 2 {
+		t.Errorf("with another title asked about %v", got)
+	}
+}

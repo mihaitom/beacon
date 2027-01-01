@@ -189,13 +189,14 @@ func (s *Store) KeepTagsHeard(ctx context.Context, songs []string) error {
 }
 
 // SettleTracks keeps that somebody decided songs are what their tags name now.
-// It is for tags that are written: those only asked for may be refused.
+// It is for tags that are written: those only asked for may be refused. An album
+// of a shop has no ids, and a song whose tags were taken away is nothing yet.
 func (s *Store) SettleTracks(ctx context.Context, songs []string) error {
 	// One never listened to still is to be: no recording is called "?".
 	_, err := s.db.ExecContext(ctx, `INSERT INTO sound_check
 			(song_id, title, artist, duration, recording, verdict, checked_at, settled_as, settled_length)
 		SELECT s.id, s.title, s.artist, s.duration, '?', 'unknown', 0, `+songNow+`, s.duration FROM song s
-			WHERE s.mbz_release_track_id <> '' AND s.id IN (SELECT value FROM json_each(?))
+			WHERE s.untitled = 0 AND s.id IN (SELECT value FROM json_each(?))
 		ON CONFLICT (song_id) DO UPDATE SET settled_as = excluded.settled_as, settled_length = excluded.settled_length`, jsonList(songs))
 	return err
 }

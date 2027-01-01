@@ -51,6 +51,27 @@ _NEVER_UNASKED = re.compile(
     r"\b(?:a ?cap+ella|instrumentals?|karaoke|demos?|atmos|surround|quad|binaural|5[. ]1|360)\b",
     re.IGNORECASE,
 )
+# What a comment says that is about no other performance or mix.
+_SAME_MIX = re.compile(
+    r"\b(?:(?:album|original|main|full|lp|stereo|clean|explicit|dirty|(?:un)?censored"
+    r"|remaster(?:ed)?(?:\s+\d{4})?)\s+)+(?:version|edit|mix)\b"
+)
+# What it calls one that is another.
+_OTHER_MIX = song_names.VERSION_WORDS | {
+    "alternate",
+    "alternative",
+    "medley",
+    "mono",
+    "outtake",
+    "rehearsal",
+    "session",
+    "sessions",
+    "take",
+    "version",
+}
+_RECORDED_ANEW = re.compile(r"\bre ?record(?:ed|ing)\b")
+# An album of nothing but other performances.
+_OTHER_PERFORMANCES = {"Live", "Demo"}
 # Seconds between two cuts of a song, less than between two editions.
 _SAME_CUT = 3
 _LIMIT = {"limit": "100"}
@@ -407,10 +428,54 @@ def _is_plain_version(file: File, option: dict, recordings: list[dict]) -> bool:
     radio edit with the song, so its word alone is not enough here."""
     if not song_names.same_song(file.title, option["title"]):
         return False
-    versions = [_option(r, release, track) for r in recordings for release, track in _tracks(r)]
-    close = [o for o in versions if o["length"] and not _is_another_cut(o["length"], file)]
+    close = {
+        (_song_key(version), _performance(recording))
+        for recording in recordings
+        for release, track in _tracks(recording)
+        if (version := _option(recording, release, track))["length"]
+        and not _is_another_cut(version["length"], file)
+    }
     as_long = option["length"] and not _is_another_cut(option["length"], file)
-    return bool(as_long) and len({_song_key(o) for o in close}) == 1
+    return bool(as_long) and len(close) == 1
+
+
+def _performance(recording: dict) -> str:
+    """Which performance or mix a recording is beyond its title, "" for the
+    usual one. MusicBrainz names two concerts alike and tells them apart in the
+    comment."""
+    comment = " ".join(re.findall(r"\w+", (recording.get("disambiguation") or "").casefold()))
+    said = _RECORDED_ANEW.sub("version", _SAME_MIX.sub("", comment))
+    if not _OTHER_MIX.isdisjoint(said.split()):
+        return comment
+    kinds = [set(mb_release.types_of(r)) for r in recording.get("releases") or []]
+    others = [not _OTHER_PERFORMANCES.isdisjoint(types) for types in kinds]
+    # A best-of has live songs and others alike, and says nothing.
+    usual = any("Compilation" not in t for t, o in zip(kinds, others, strict=True) if not o)
+    return recording["id"] if any(others) and not usual else ""
+
+
+def _is_by_tagged(file: File, sound: Sound, option: dict, recordings: list[dict]) -> bool:
+    """Whether an option is by the artist a file's tags name. They name them by
+    the recording too, whose artist has an id where the name is written in
+    another way."""
+    if file.artist and song_names.is_by(file.artist, option["artist"]):
+        return True
+    tagged = [s for s in sound.songs if mb_ask.mbid(s["id"]) == mb_ask.mbid(file.mb_recording)]
+    credits = [
+        {
+            "artists": [
+                {"id": (part.get("artist") or {}).get("id"), "name": mb_release.credit_name(part)}
+                for part in mb_release.credit_of(recording)
+            ]
+        }
+        for recording in recordings
+        if any(track["id"] == option["track"] for _, track in _tracks(recording))
+    ]
+    return any(
+        song.get("artists") and credit["artists"] and song_sound.share_artist(song, credit)
+        for song in tagged
+        for credit in credits
+    )
 
 
 def _is_another_cut(length: float, file: File) -> bool:
@@ -431,6 +496,7 @@ async def heard(
     that one's: then it is none of what they name. Several of an album may be
     from another edition of it, which then comes first (_other_editions)."""
     rivals = rivals or {}
+    whole = sounds
     sounds = sounds | {
         f.id: _without_tagged(f, sounds[f.id]) for f in files if rivals.get(f.id) and f.id in sounds
     }
@@ -469,6 +535,7 @@ async def heard(
                     and rivals[file.id]
                     and not _is_unusual(songs[0]["options"][0], versions)
                     and _is_plain_version(file, songs[0]["options"][0], versions)
+                    and _is_by_tagged(file, whole[file.id], songs[0]["options"][0], versions)
                 )
             clear = one and songs[0]["fits"]
             if edition := editions.get(file.id):
@@ -512,7 +579,7 @@ async def _other_editions(
             continue
         best = min(
             likely,
-            key=lambda id: (-songs[id], *_edition_rank(releases[id], preferences, there)),
+            key=lambda id: _edition_rank(releases[id], songs[id], preferences, there),
         )
         taken = Counter(track for its in tracks[best].values() for track in its)
         its = {
@@ -533,9 +600,15 @@ def _sure_tracks(tracks: dict[str, dict[str, dict]]) -> dict[str, str]:
     return {id: next(iter(its)) for id, its in tracks.items() if len(its) == 1}
 
 
-def _edition_rank(release: dict, preferences: Preferences, there: Mapping[str, int]) -> tuple:
+def _edition_rank(
+    release: dict, songs: int, preferences: Preferences, there: Mapping[str, int]
+) -> tuple:
+    """Lower is better, for an edition with so many of the files."""
     return (
         any(t in preferences.avoid_types for t in preferences.types_of(release)),
+        -songs,
+        # Songs are on a best-of as they are on their album.
+        tag_match.is_best_of(release),
         release["id"] not in there,
         mb_release.date_of(release),
         -preferences.bonus(release),
@@ -556,9 +629,19 @@ def _exact_tracks(file: File, recordings: list[dict]) -> list[tuple[dict, dict]]
         if recording["id"] != tagged
         for release, option in _versions_of(file, recording, _EXACTLY)
         if release.get("status") in (None, "Official")
-        and "Compilation" not in mb_release.types_of(release)
+        and _is_by_artist(file, release)
         and not _names_unusual(recording, release, option["title"])
     ]
+
+
+def _is_by_artist(file: File, release: dict) -> bool:
+    """Not so for a sampler named after the one who put it together."""
+    credit = mb_release.credit_of(release)
+    return (
+        not credit
+        or not tag_match.is_best_of(release)
+        or song_names.is_by(file.artist, mb_release.printed(credit))
+    )
 
 
 def _names_unusual(recording: dict, release: dict, title: str) -> bool:

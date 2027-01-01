@@ -456,6 +456,96 @@ async def test_two_versions_as_long_as_the_file_are_for_a_listener(musicbrainz):
     assert not answer["a"]["clear"]
 
 
+async def rival_clear(musicbrainz, *others, artist="The Piers", tagged=None, **preferences):
+    """Whether the first option is chosen for a file of 240 s with another
+    one's tags, whose sound is filed under these recordings too. `tagged` is how
+    AcoustID credits the recording the tags name."""
+    musicbrainz[1]["recording"] = {"recordings": [recording(1, on(1)), *others]}
+    songs = [
+        {
+            "id": r["id"],
+            "title": r["title"],
+            "artists": [
+                {"id": c["artist"]["id"], "name": c["artist"]["name"]} for c in r["artist-credit"]
+            ],
+        }
+        for r in others
+    ]
+    own = {"id": uid(1), "title": "Harbour", "artists": tagged or []}
+    files = [file("a", title="Harbour", artist=artist, seconds=240, mb_recording=uid(1))]
+    heard = {"a": Sound("x", True, [own, *songs])}
+    answer = await song_match.heard(files, heard, Preferences(**preferences), rivals={"a": True})
+    return answer["a"]["clear"]
+
+
+def version(n, comment="", artist=("The Piers", "", uid(0xA1)), seconds=240, **release):
+    made = recording(n, on(n, seconds=seconds, **release))
+    return made | {"artist-credit": credit(artist), "disambiguation": comment}
+
+
+OTHER_BAND = ("Other Band", "", uid(0xA2))
+
+
+async def test_a_song_of_the_same_name_by_somebody_else_is_not_chosen(musicbrainz):
+    others = [version(2, artist=OTHER_BAND), version(3, artist=OTHER_BAND), version(4)]
+    assert not await rival_clear(musicbrainz, *others)
+
+
+@pytest.mark.parametrize(
+    ("artist", "by", "tagged"),
+    [
+        ("The Piers feat. Ann", ("The Piers", "", uid(0xA1)), None),
+        ("The Piers; Ann", ("The Piers", "", uid(0xA1)), None),
+        ("Piers, The", ("The Piers", "", uid(0xA1)), None),
+        # The same one under another name, by the id of the recording tagged.
+        ("Die Molen", ("The Piers", "", uid(0xA1)), [{"id": uid(0xA1), "name": "The Piers"}]),
+        ("", ("The Piers", "", uid(0xA1)), [{"id": uid(0xA1), "name": "The Piers"}]),
+    ],
+)
+async def test_an_artist_written_in_another_way_is_the_same(musicbrainz, artist, by, tagged):
+    other = version(2, artist=by)
+    assert await rival_clear(musicbrainz, other, artist=artist, tagged=tagged)
+
+
+async def test_without_an_artist_to_go_by_nothing_is_chosen(musicbrainz):
+    assert not await rival_clear(musicbrainz, version(2), artist="")
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        (version(2, "live, 1999: Hamburg"), version(3, "live, 2003: Bern", seconds=239)),
+        (version(2, "live"), version(3)),
+        (version(2, more=["Live"]), version(3, kind="Single")),
+        (version(2, more=["Live"]), version(3, more=["Live"])),
+        (version(2, "single version"), version(3, "explicit album version")),
+        (version(2, "re-recorded"), version(3)),
+        (version(2, "2011 mix"), version(3, "2011 remaster")),
+    ],
+)
+async def test_versions_of_one_title_are_told_apart(musicbrainz, one, other):
+    assert not await rival_clear(musicbrainz, one, other)
+    assert not await rival_clear(musicbrainz, one, other, avoid_types=("Single",))
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        (version(2, "explicit"), version(3, "clean")),
+        (version(2, "clean edit"), version(3, "explicit album version")),
+        (version(2, "original mix"), version(3, "remastered 2011 version")),
+        (version(2, "℗ 1999 Harbour Records"), version(3)),
+        # Alone, or said twice, a live one is the only one as long.
+        (version(2, "live, 1999: Hamburg"), version(3, "live, 1999: Hamburg")),
+        (version(2, "live"), version(3, seconds=260)),
+        # Of a best-of nobody knows what its songs are.
+        (version(2, more=["Compilation"]), version(3)),
+    ],
+)
+async def test_a_comment_about_no_other_version_raises_no_doubt(musicbrainz, one, other):
+    assert await rival_clear(musicbrainz, one, other)
+
+
 async def test_no_version_as_long_is_overlooked_among_many(musicbrainz):
     # The one as long as the file comes last, or is on more albums than shown.
     named = {1: "Harbour", **dict.fromkeys(range(2, 9), "Harbour (Ann remix)")}
@@ -560,11 +650,23 @@ async def test_songs_exactly_as_long_as_another_editions_are_from_it(musicbrainz
     [
         anniversary(3),
         anniversary(4, seconds=lambda n: 200 + n + (n == 1) * 0.6),
-        anniversary(4, more=["Compilation"]),
+        anniversary(
+            4,
+            more=["Compilation"],
+            **{"artist-credit": credit(("Various Artists", "", VARIOUS_ARTISTS))},
+        ),
+        anniversary(4, more=["Compilation"], **{"artist-credit": credit(("A Disc Jockey", ""))}),
         anniversary(4, title="Song {n} (instrumental)"),
         anniversary(4, title="Another {n}"),
     ],
-    ids=["too few", "one is longer", "a sampler", "a version hardly anybody has", "other songs"],
+    ids=[
+        "too few",
+        "one is longer",
+        "a sampler",
+        "a DJ's sampler",
+        "a version hardly anybody has",
+        "other songs",
+    ],
 )
 async def test_nothing_is_chosen_unasked_where_an_edition_is_less_sure(musicbrainz, album):
     assert await chosen(musicbrainz, album) == []
@@ -672,3 +774,45 @@ async def test_a_single_of_the_albums_name_stays_among_the_options(musicbrainz):
     )
     offered = [o["release"] for o in answer["f1"]["songs"][0]["options"]]
     assert offered[0] == uid(90) and uid(95) in offered
+
+
+async def other_edition(musicbrainz, count, only=(), avoided=(), **edition):
+    """Which release is chosen for so many files of an anniversary edition, where
+    an older one has their songs too, and those of `only` alone."""
+    known, files, sounds = anniversary(count, date="2001")
+    kind = {"primary-type": "Album", "secondary-types": edition.pop("more", [])}
+    for n, found in enumerate(known["recordings"]):
+        first = found["releases"][0]
+        if first["id"] != uid(90):
+            continue
+        more = first | {"id": uid(91), "date": "1999", "release-group": {"id": uid(591), **kind}}
+        found["releases"].append(more | edition)
+        if (n + 1) // 2 in only:
+            found["releases"].remove(first)
+    musicbrainz[1]["recording"] = known
+    rivals = {f.id: False for f in files}
+    preferences = Preferences(avoid_types=avoided)
+    answer = await song_match.heard(files, sounds, preferences, rivals=rivals)
+    chosen = {f["songs"][0]["options"][0]["release"] for f in answer.values() if f["clear"]}
+    assert len(chosen) == 1
+    return {uid(90): "anniversary", uid(91): "other"}[chosen.pop()]
+
+
+async def test_an_edition_of_a_kind_to_avoid_comes_after_all_others(musicbrainz):
+    # It has one song more than the other edition.
+    assert await other_edition(musicbrainz, 5, only=(5,), more=["Live"]) == "other"
+    forget_recordings()
+    found = await other_edition(musicbrainz, 5, only=(5,), avoided=("Live",), more=["Live"])
+    assert found == "anniversary"
+
+
+async def test_an_artists_best_of_is_an_edition_like_any_other(musicbrainz):
+    assert await chosen(musicbrainz, anniversary(4, more=["Compilation"])) == [
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+    ]
+    # Their album comes first, though it is younger.
+    forget_recordings()
+    assert await other_edition(musicbrainz, 4, more=["Compilation"]) == "anniversary"

@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/mihaitom/beacon/library/internal/testmusic"
+
+	"github.com/mihaitom/beacon/library/internal/store"
 )
 
 func gapsOf(out map[string]any) map[string][]string {
@@ -243,4 +245,53 @@ func TestAlbumsNobodyHasMoreForAreAGroupOfTheirOwn(t *testing.T) {
 	if n := steps["tags"].(map[string]any)["nothingMore"]; n != 1.0 {
 		t.Errorf("%v searched", n)
 	}
+}
+
+// What came to lack later is kept apart from what was left.
+func TestAnAlbumLeftAsItIsIsSettledAgainByASearch(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	e.tidyAlbum("Tidy", tidySong("Tidy", "Two", "Björk", "1"))
+	e.rescan()
+	id := e.text(`SELECT id FROM album WHERE name = 'Tidy'`)
+	hasGenres := func(genres string) {
+		t.Helper()
+		e.exec(`UPDATE song SET genres = ? WHERE album_id = ?`, genres, id)
+	}
+	e.exec(`UPDATE song SET year = 0, original_year = 0, release_year = 0 WHERE album_id = ?`, id)
+	want := func(when string, left bool) {
+		t.Helper()
+		all, err := e.store.AlbumGaps(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range all {
+			if a.ID == id && (a.Left != left || a.Incomplete() == left) {
+				t.Errorf("%s: %+v", when, a)
+			}
+		}
+	}
+	searched := func(onlyNew bool, kinds ...string) {
+		t.Helper()
+		if err := e.store.TagsSearched(ctx, map[string][]string{id: kinds}, onlyNew); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hasGenres(`["Pop"]`)
+	if err := e.store.LeaveTidy(ctx, store.TidyTags, id, true); err != nil {
+		t.Fatal(err)
+	}
+	want("without a year", true)
+	hasGenres(`[]`)
+	want("without a genre too", false)
+	searched(false, "year")
+	want("somebody has a genre", false)
+	searched(false, "genre")
+	want("nobody has a genre", true)
+	searched(true)
+	want("a run from before", true)
+	searched(false, "year")
+	want("somebody has a genre by now", false)
+	hasGenres(`["Pop"]`)
+	want("with that genre", true)
 }
