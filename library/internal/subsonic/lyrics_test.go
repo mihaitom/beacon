@@ -187,3 +187,14 @@ func TestNobodyIsAskedForASongTheAccountMayNotSee(t *testing.T) {
 		t.Errorf("connect was asked %v", *asked)
 	}
 }
+
+func TestALyricsFileThatIsNotUTF8(t *testing.T) {
+	e := newEnv(t)
+	if err := os.WriteFile(filepath.Join(e.root, "Alpha/First/01.lrc"), []byte("[00:01.00]Fr\xfch"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	line := e.lyricsFor(e.app("id", e.ids["Opening"]))[0].(map[string]any)["line"].([]any)[0].(map[string]any)
+	if line["value"] != "Fr\u00fch" {
+		t.Errorf("line %v", line)
+	}
+}

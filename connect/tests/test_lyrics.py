@@ -1,6 +1,7 @@
 """Tests for the remote-lyrics endpoints (/lyrics/search, /lyrics/auto,
 /lyrics/by-remote-id) and the shared search-result ranking."""
 
+import asyncio
 import logging
 import time
 from unittest.mock import AsyncMock, patch
@@ -8,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 import lyrics.lookup as lyrics_lookup
-from core import lookups_allowed
+from core import lookups_allowed, server_link
 from core.mix_engine import MixItem
 from lyrics import (
     ACTIVE_SOURCES,
@@ -206,6 +207,76 @@ def test_order_search_results_does_not_mistake_a_word_for_a_credit():
     assert order_search_results({"artist": "A", "name": "Left"}, results)[0]["score"] > 0.0
 
 
+@pytest.mark.parametrize(
+    "artist, name, found_artist, found_name",
+    [
+        ("Sia", "Cheap Thrills", "Sia, Sean Paul", "Cheap Thrills"),
+        ("Nick Cave & The Bad Seeds", "Song", "Nick Cave", "Song"),
+        ("The Weeknd", "Song", "Weeknd & Daft Punk", "Song"),
+        ("The Beatles", "Help! - Remastered 2009", "The Beatles", "Help!"),
+        ("David Bowie", "Heroes", "David Bowie", "Heroes - 2017 Remaster"),
+        ("A", "Song", "A", "Song (Remastered 2011)"),
+    ],
+)
+def test_order_search_results_sees_past_extra_artists_and_remasters(
+    artist, name, found_artist, found_name
+):
+    results = [{"artist": found_artist, "name": found_name}]
+    assert order_search_results({"artist": artist, "name": name}, results)[0]["score"] <= 0.05
+
+
+@pytest.mark.parametrize(
+    "artist, name, found_artist, found_name",
+    [
+        ("Queen", "Song", "Queen Latifah", "Song"),
+        ("A", "Song", "A", "Song - Live"),
+        ("A", "Song", "A", "Song (Live / Remastered 2011)"),
+        ("A", "Song", "A", "Song (Remix)"),
+        ("A", "Song", "A", "Song (Acoustic)"),
+    ],
+)
+def test_order_search_results_still_tells_other_artists_and_versions_apart(
+    artist, name, found_artist, found_name
+):
+    results = [{"artist": found_artist, "name": found_name}]
+    assert order_search_results({"artist": artist, "name": name}, results)[0]["score"] > 0.3
+
+
+@pytest.mark.parametrize("known", [None, False])
+@pytest.mark.parametrize("name, other", [("Love", "Real Love"), ("Home", "Coming Home")])
+def test_order_search_results_puts_the_title_before_a_synced_other_song(name, other, known):
+    results = [
+        {"artist": "A", "isSync": True, "name": other, "duration": 200},
+        {"artist": "A", "isSync": known, "name": name, "duration": 200},
+    ]
+    params = {"artist": "A", "name": name, "duration": 200}
+    assert order_search_results(params, results)[0]["name"] == name
+
+
+def test_order_search_results_keeps_synced_first_among_spellings_of_a_title():
+    results = [
+        {"artist": "A", "isSync": False, "name": "Dont Stop"},
+        {"artist": "A", "isSync": True, "name": "Don't Stop!"},
+    ]
+    assert order_search_results({"artist": "A", "name": "Dont Stop"}, results)[0]["isSync"]
+
+
+def test_order_search_results_refuses_the_vocal_version_for_an_instrumental():
+    name = "A Rather Long Title for a Song (Instrumental)"
+    results = [
+        {"artist": "A", "name": "A Rather Long Title for a Song"},
+        {"artist": "A", "name": "A Rather Long Title for a Song - Instrumental"},
+    ]
+    ranked = order_search_results({"artist": "A", "name": name}, results)
+    assert [r["score"] > lyrics_lookup.MATCH_THRESHOLD for r in ranked] == [False, True]
+    # A title that merely has the word in it is none.
+    results = [{"artist": "A", "name": "Instrumental Illness"}]
+    assert (
+        order_search_results({"artist": "A", "name": "Instrumental Illness"}, results)[0]["score"]
+        == 0
+    )
+
+
 def test_artist_matches_accepts_the_same_act_billed_differently():
     # A featured artist, a dropped article, a spacing difference — all the
     # same act, and all of them fail a plain similarity check.
@@ -292,6 +363,21 @@ def test_parse_lyrics_times_a_synced_sheet():
 def test_parse_lyrics_repeats_a_shared_chorus_line():
     _, lines = parse_lyrics("[00:10.00][00:40.00]Chorus")
     assert lines == [{"time": 10.0, "text": "Chorus"}, {"time": 40.0, "text": "Chorus"}]
+
+
+def test_parse_lyrics_reads_a_colon_before_the_fraction():
+    _, lines = parse_lyrics("[00:10:50]First")
+    assert lines == [{"time": 10.5, "text": "First"}]
+
+
+def test_parse_lyrics_reads_spaces_around_the_tags():
+    _, lines = parse_lyrics(" [00:10.00] [00:40.00]Chorus")
+    assert lines == [{"time": 10.0, "text": "Chorus"}, {"time": 40.0, "text": "Chorus"}]
+
+
+def test_parse_lyrics_leaves_headers_out_of_an_untimed_sheet():
+    _, lines = parse_lyrics("[ti:Song]\n[AR: Someone]\n[Chorus]\n[Chorus: Both]\nLa la")
+    assert [line["text"] for line in lines] == ["[Chorus]", "[Chorus: Both]", "La la"]
 
 
 def test_parse_lyrics_sorts_lines_by_time():
@@ -396,6 +482,31 @@ def test_search_respects_sources_param(client):
     assert "NetEase" not in r.json()
     lrclib_results.assert_awaited_once()
     netease_results.assert_not_awaited()
+
+
+async def test_search_asks_every_source_at_once():
+    """One that hangs must not keep the others from being asked. Each of the
+    two answers only once the other was asked, which one after another never
+    happens."""
+    asked = {LyricSource.LRCLIB: asyncio.Event(), LyricSource.NETEASE: asyncio.Event()}
+
+    def fetcher(own, other):
+        async def search(params):
+            asked[own].set()
+            await asyncio.wait_for(asked[other].wait(), 2)
+            if own is LyricSource.NETEASE:
+                raise RuntimeError("down")
+            return [{"artist": "A", "id": "1", "name": "S", "source": "lrclib", "_lyrics": "La"}]
+
+        return search
+
+    one, other = asked
+    params = {"name": "S", "artist": "A", "album": None, "duration": None}
+    with patch.dict(SEARCH_FETCHERS, {one: fetcher(one, other), other: fetcher(other, one)}):
+        results, reachable = await lyrics_lookup._do_search(params, [one, other])
+    assert [hit["id"] for hit in results[one.value]] == ["1"]
+    assert results[other.value] == []
+    assert reachable is False
 
 
 def test_search_reports_a_lookup_no_provider_answered_as_unavailable(client, caplog):
@@ -1765,3 +1876,27 @@ class TestTimesBeforeNone:
         plain = {"isSync": True, "_lyrics": _LINES_ONLY}
         assert auto({"id": "n1", "_times_words": False}, **plain)["source"] == "lrclib.net"
         assert self.asked == []
+
+
+# ── the corrections of a linked server (core/server_link.py) ──────────────
+
+
+def test_a_pull_keeps_corrections_made_while_the_server_was_asked(monkeypatch):
+    """The answer may be from before both the one sent meanwhile (s1) and the
+    one made meanwhile (s2)."""
+    link = {"url": "http://server", "key": "k", "pending_lyrics_offsets": {"s1": 1.0}}
+    sheet = {"source": "NetEase", "id": "1"}
+
+    def answer(*args, **kwargs):
+        link["pending_lyrics_offsets"] = {"s2": 2.0}
+        return {"offsets": {"s1": 9.0, "s2": 9.0, "s3": 3.0}, "sheets": {"s2": sheet, "s3": sheet}}
+
+    monkeypatch.setattr(server_link, "_read", lambda: dict(link))
+    monkeypatch.setattr(server_link, "_account_of", lambda link: "alice")
+    monkeypatch.setattr(server_link, "_note_answered", lambda: None)
+    monkeypatch.setattr(server_link, "_call", answer)
+
+    offsets, sheets = server_link.pull_lyrics_offsets("alice")
+
+    assert offsets == {"s1": 1.0, "s2": 2.0, "s3": 3.0}
+    assert sheets == {"s3": sheet}

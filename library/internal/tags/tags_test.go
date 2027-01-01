@@ -206,3 +206,20 @@ func TestFoldStripsMarksOnlyFromLatinGreekAndCyrillic(t *testing.T) {
 		}
 	}
 }
+
+func TestLyricsUnderAnotherName(t *testing.T) {
+	for _, c := range []struct {
+		raw  map[string][]string
+		want string
+	}{
+		{map[string][]string{"LYRICS": {"a"}, "SYNCEDLYRICS": {"b"}}, "a"},
+		{map[string][]string{"LYRICS": {""}, "SYNCEDLYRICS": {"b"}, "UNSYNCEDLYRICS": {"c"}}, "b"},
+		{map[string][]string{"UNSYNCEDLYRICS": {"c"}, "LYRICS:ENG": {"d"}}, "c"},
+		{map[string][]string{"LYRICS:ENG": {"d"}, "LYRICS:DEU": {"e"}, "LYRICS:": {""}}, "e"},
+		{map[string][]string{"LYRICIST": {"f"}}, ""},
+	} {
+		if got := Parse(c.raw).Lyrics; got != c.want {
+			t.Errorf("%v: %q", c.raw, got)
+		}
+	}
+}

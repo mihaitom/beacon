@@ -160,6 +160,35 @@ describe('lyrics corrections', () => {
     expect(readStoredOffset('s1')).toBe(3)
   })
 
+  it('does not overwrite a change made and sent while the account was asked', async () => {
+    vi.useFakeTimers()
+    writeStoredOffset('s1', 1)
+    let answer!: (value: unknown) => void
+    vi.mocked(fetchConnect).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const pulled = pullLyricsOffsets()
+    writeStoredOffset('s1', 3)
+    pushOffset('s1', 3)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(put()).toEqual([{ s1: 3 }])
+    answer({ offsets: { s1: 1, s2: 2 } })
+    await pulled
+    expect([readStoredOffset('s1'), readStoredOffset('s2')]).toEqual([3, 2])
+  })
+
+  it('does not overwrite a change that was being sent when the account was asked', async () => {
+    vi.useFakeTimers()
+    let arrived!: (value: unknown) => void
+    vi.mocked(fetchConnect).mockReturnValueOnce(new Promise((resolve) => (arrived = resolve)))
+    writeStoredOffset('s1', 3)
+    pushOffset('s1', 3)
+    await vi.advanceTimersByTimeAsync(1_000)
+    serverHas({ s1: 1 })
+    const pulled = pullLyricsOffsets()
+    arrived({})
+    await pulled
+    expect(readStoredOffset('s1')).toBe(3)
+  })
+
   it('collects a burst of nudges into one request', async () => {
     vi.useFakeTimers()
     pushOffset('s1', 0.1)

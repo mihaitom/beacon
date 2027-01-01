@@ -57,3 +57,35 @@ func TestLinesOfOneTimeKeepTheFilesOrder(t *testing.T) {
 		t.Errorf("order %q", got)
 	}
 }
+
+func TestTimestampsWithAColonOrSpacesAroundThem(t *testing.T) {
+	l, ok := ParseLyrics(" [00:10:50]One\n[00:20.00] [00:40.00]Chorus\n")
+	if !ok || len(l.Lines) != 3 {
+		t.Fatalf("lines %+v", l.Lines)
+	}
+	for i, want := range []LyricLine{{new(int64(10500)), "One"}, {new(int64(20000)), "Chorus"}, {new(int64(40000)), "Chorus"}} {
+		if got := l.Lines[i]; *got.Start != *want.Start || got.Value != want.Value {
+			t.Errorf("line %d: %d %q", i, *got.Start, got.Value)
+		}
+	}
+}
+
+func TestEveryKindOfLineEnd(t *testing.T) {
+	l, _ := ParseLyrics("One\rTwo\r\nThree\nFour")
+	if len(l.Lines) != 4 || l.Lines[1].Value != "Two" {
+		t.Errorf("lines %+v", l.Lines)
+	}
+}
+
+func TestLyricsFilesThatAreNotUTF8(t *testing.T) {
+	for name, data := range map[string]string{
+		"UTF-8":        "Fr\u00fch",
+		"UTF-16LE":     "\xff\xfeF\x00r\x00\xfc\x00h\x00",
+		"UTF-16BE":     "\xfe\xff\x00F\x00r\x00\xfc\x00h",
+		"Windows-1252": "Fr\xfch",
+	} {
+		if got := DecodeLyrics([]byte(data)); got != "Fr\u00fch" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

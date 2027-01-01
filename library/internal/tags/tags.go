@@ -6,6 +6,7 @@ package tags
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -137,7 +138,7 @@ func Parse(raw map[string][]string) Track {
 	t.Moods = nonEmpty(raw["MOOD"])
 	t.ReleaseTypes = lowerAll(splitAll(append(append([]string{}, raw["RELEASETYPE"]...), raw["MUSICBRAINZ_ALBUMTYPE"]...), listSeparators))
 	t.Comment = get("COMMENT")
-	t.Lyrics = get("LYRICS")
+	t.Lyrics = lyricsOf(raw)
 	t.BPM = bpm(get("BPM"))
 	t.ExplicitStatus = explicitStatus(get("ITUNESADVISORY"))
 
@@ -168,6 +169,25 @@ func Parse(raw map[string][]string) Track {
 
 	t.ReplayGain = replayGain(raw)
 	return t
+}
+
+// lyricsOf takes the other names lyrics go by where LYRICS is empty.
+// "LYRICS:ENG" is TagLib's form of an ID3 frame with a description.
+// ReadVersion did not go up for it: files read before get theirs when they
+// change, which is not worth reading every library again.
+func lyricsOf(raw map[string][]string) string {
+	if v := firstOf(raw, "LYRICS", "SYNCEDLYRICS", "UNSYNCEDLYRICS"); v != "" {
+		return v
+	}
+	var described []string
+	for key := range raw {
+		if strings.HasPrefix(key, "LYRICS:") {
+			described = append(described, key)
+		}
+	}
+	// Sorted, so that every scan takes the same one.
+	slices.Sort(described)
+	return firstOf(raw, described...)
 }
 
 // credits builds the artist list: the multi-valued tag (ARTISTS) wins over

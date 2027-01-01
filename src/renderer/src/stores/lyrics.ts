@@ -674,9 +674,14 @@ export const useLyricsStore = defineStore('lyrics', {
       if (inFlightSongId === song.id) return
       inFlightSongId = song.id
       try {
+        let fileAnswered = true
         const [sheet, fromFile] = await Promise.all([
           fetchAccountSheet(song.id),
-          fetchFileLyrics(song),
+          fetchFileLyrics(song).catch((error) => {
+            console.warn('[lyrics] The server did not say what the file has:', error)
+            fileAnswered = false
+            return null
+          }),
         ])
         this.refreshOffset()
         let positive = fromFile
@@ -720,8 +725,12 @@ export const useLyricsStore = defineStore('lyrics', {
           }
         }
         if (superseded()) return
-        if (positive || queriedProviders) {
-          writeCacheEntry(song.id, positive ?? { negative: true, cachedAt: Date.now() }, startedAt)
+        // Without the file's answer, what was found is due for its re-check at
+        // once, and nothing found is not settled.
+        if (positive) {
+          writeCacheEntry(song.id, positive, startedAt, fileAnswered ? Date.now() : 0)
+        } else if (queriedProviders && fileAnswered) {
+          writeCacheEntry(song.id, { negative: true, cachedAt: Date.now() }, startedAt)
         }
         // Found here first, or by another device in the meantime.
         if (positive && startedAt === generation) {

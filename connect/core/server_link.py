@@ -622,7 +622,15 @@ def pull_lyrics_offsets(
         _note(e.state)
         return None
     _note_answered()
-    unsent = link.get("pending_lyrics_offsets") or {}
+    # Read again: one may have been made while the server was asked. One sent
+    # meanwhile still counts, as the answer may be from before it.
+    now = _read()
+    if now is None or _account_of(now) != account:
+        return None
+    unsent = {
+        **(link.get("pending_lyrics_offsets") or {}),
+        **(now.get("pending_lyrics_offsets") or {}),
+    }
     # Missing from a server older than this.
     sheets = remote.get("sheets") or {}
     return (

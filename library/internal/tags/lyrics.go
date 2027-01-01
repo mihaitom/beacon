@@ -1,9 +1,14 @@
 package tags
 
 import (
+	"bytes"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/unicode"
 )
 
 // LyricLine is one line; Start is nil for unsynced lyrics.
@@ -23,12 +28,30 @@ type Lyrics struct {
 }
 
 var (
-	lrcTime = regexp.MustCompile(`^\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]`)
+	lrcTime = regexp.MustCompile(`^\s*\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]`)
 	lrcMeta = regexp.MustCompile(`^\[([a-zA-Z]+):(.*)\]\s*$`)
 )
 
 // UnknownLang is OpenSubsonic's code for lyrics of no stated language.
 const UnknownLang = "xxx"
+
+// DecodeLyrics is the text of a lyrics file. Not every one is UTF-8: Windows
+// programs write UTF-16 with a mark at the start, older ones Windows-1252.
+func DecodeLyrics(data []byte) string {
+	if bytes.HasPrefix(data, []byte{0xFF, 0xFE}) || bytes.HasPrefix(data, []byte{0xFE, 0xFF}) {
+		if text, err := unicode.UTF16(unicode.LittleEndian, unicode.ExpectBOM).NewDecoder().Bytes(data); err == nil {
+			return string(text)
+		}
+	}
+	if !utf8.Valid(data) {
+		if text, err := charmap.Windows1252.NewDecoder().Bytes(data); err == nil {
+			return string(text)
+		}
+	}
+	return string(data)
+}
+
+var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 // ParseLyrics reads LRC (synced, from a sidecar .lrc or a tag that holds
 // LRC) or plain text. A text with no timestamps at all is unsynced.
@@ -36,8 +59,7 @@ func ParseLyrics(text string) (Lyrics, bool) {
 	text = strings.TrimPrefix(text, "\ufeff")
 	l := Lyrics{Lang: UnknownLang}
 	var plain []LyricLine
-	for raw := range strings.SplitSeq(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		line := strings.TrimRight(raw, "\r")
+	for line := range strings.SplitSeq(lineEnds.Replace(text), "\n") {
 		trimmed := strings.TrimSpace(line)
 
 		var starts []int64

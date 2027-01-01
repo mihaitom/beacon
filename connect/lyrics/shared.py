@@ -45,6 +45,36 @@ def _without_featuring(value: str | None) -> str | None:
     return _FEATURING.sub("", value).strip() or value
 
 
+# "Help! - Remastered 2009", "Heroes - 2017 Remaster", "Song (Remastered)".
+# Only where nothing else is said: "(Live / Remastered)" is another recording.
+_REMASTER_NOTE = (
+    r"(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+(?:in\s+)?\d{4})?(?:\s+version)?"
+)
+_REMASTER = re.compile(
+    rf"\s*(?:[(\[]\s*{_REMASTER_NOTE}\s*[)\]]|\s[-\u2013]\s+{_REMASTER_NOTE}\s*$)",
+    re.IGNORECASE,
+)
+
+
+def _plain_title(value: str | None) -> str | None:
+    """A title without what says nothing about its words."""
+    title = _without_featuring(value)
+    if not title:
+        return title
+    return _REMASTER.sub("", title).strip() or title
+
+
+# "Song (Instrumental)", "Song - Instrumental Version"; not "Instrumental Illness".
+_INSTRUMENTAL_NOTE = re.compile(r"(?:[(\[]|\s[-\u2013]\s)[^)\]]*\binstrumental\b", re.IGNORECASE)
+
+
+def _is_vocal_version_of(name: str | None, other: str | None) -> bool:
+    """Whether `name` is an instrumental and `other` does not say it is one."""
+    return bool(_INSTRUMENTAL_NOTE.search(name or "")) and "instrumental" not in (
+        (other or "").lower()
+    )
+
+
 # How far a candidate's own length may be from the track's before it is
 # treated as a different recording rather than an imprecise tag. Kept the
 # same as rankCandidates.ts's LENGTH_TOLERANCE_S, which lists such a
@@ -67,9 +97,6 @@ def duration_rank(expected: float | None, actual: float | None) -> int:
     return 0 if abs(expected - actual) <= DURATION_TOLERANCE_S else 2
 
 
-# A leading LRC timestamp, including the trailing "-N" some sources append
-# (`[00:00.00-1]`).
-_TIMESTAMP = re.compile(r"^\[\d{1,3}:\d{2}(?:\.\d{1,3})?(?:-\d+)?\]")
 # An LRC header tag: [ar:...], [ti:...], [offset:+200].
 _METADATA_TAG = re.compile(r"^\[[a-zA-Z#][^\]]*\]$")
 # Songwriter/producer credits, which several sources put at the top of a
@@ -133,6 +160,31 @@ def artist_matches(expected: str | None, actual: str | None) -> bool:
     if left in right or right in left:
         return True
     return _distance(left, right) <= ARTIST_TOLERANCE
+
+
+# What may stand between two artists in one field.
+_BEFORE_ARTIST = r"(?:^|[,;/&+]\s*|\s(?:and|x|vs\.?|with)\s+)(?:the\s+)?"
+_AFTER_ARTIST = r"(?:$|\s*[,;/&+]|\s(?:and|x|vs\.?|with)\s)"
+# Not quite 0, so that the same artists in full still come first.
+_ONE_OF_THE_ARTISTS = 0.05
+
+
+def _artist_distance(a: str | None, b: str | None) -> float:
+    """_distance(), but "Sia" against "Sia, Sean Paul" is nearly perfect.
+    Only whole names count: "Queen" is not "Queen Latifah"."""
+    distance = _distance(a, b)
+    if not a or not b:
+        return distance
+    short, long = sorted((a.lower().strip(), b.lower().strip()), key=len)
+    short = short.removeprefix("the ")
+    if re.search(f"{_BEFORE_ARTIST}{re.escape(short)}{_AFTER_ARTIST}", long):
+        return min(distance, _ONE_OF_THE_ARTISTS)
+    return distance
+
+
+# Titles further apart than this may be two songs ("Love" and "Real Love",
+# 0.38), closer ones are spelled differently ("Song!", 0.11).
+_SAME_TITLE = 0.2
 
 
 # Per-word timing, as lrc.red sends it: "[00:58.00]<00:58.00>In <00:58.34>the
@@ -221,9 +273,14 @@ def with_timed_words(sheet: str, lines: list[tuple[int, int, list[tuple[int, str
     return "\n".join([*credits, *(row for _, row in sorted(rows, key=lambda row: row[0]))])
 
 
-# A leading LRC timestamp, with capture groups for parsing (parse_lyrics
-# below). The same shape as _TIMESTAMP above, which has no groups.
-_TIMESTAMP_TAG = re.compile(r"^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?(?:-\d+)?\]")
+# A leading LRC timestamp, including the trailing "-N" some sources append
+# (`[00:00.00-1]`).
+# Some have a colon before the fraction too ([00:10:50] is 10.5 seconds, not an
+# hour's notation) or spaces around the tags.
+_TIMESTAMP_TAG = re.compile(r"^\s*\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?(?:-\d+)?\]")
+# The headers known by name, which an untimed sheet would show as lyrics. Not
+# any tag: "[Chorus: Both]" belongs to the words.
+_HEADER = re.compile(r"^\[(?:ti|ar|al|au|by|re|ve|length|offset|la|lang|tool):.*\]$", re.IGNORECASE)
 
 
 def _is_credit(text: str, at: float | None) -> bool:
@@ -286,8 +343,8 @@ def _read_lines(text: str) -> tuple[bool, list[dict]]:
     if synced:
         synced.sort(key=lambda line: line["time"])
         return True, synced
-    plain = [{"time": 0.0, "text": line.strip()} for line in text.splitlines() if line.strip()]
-    return False, plain
+    rows = [line.strip() for line in text.splitlines()]
+    return False, [{"time": 0.0, "text": row} for row in rows if row and not _HEADER.match(row)]
 
 
 def has_sung_lines(text: str) -> bool:
@@ -314,7 +371,8 @@ def order_search_results(
     params: dict[str, Any], results: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """Rank `results` by how well they match the track: first by length,
-    then synced before plain, then by title/artist similarity.
+    then a title that is the song's before one that is only similar, then
+    synced before plain, then by title/artist similarity.
 
     Returns a new list of result dicts with a `score` key added (lower is
     better).
@@ -334,30 +392,36 @@ def order_search_results(
     A result found by the track's ISRC (`_exact`, see lyrics/lrcred.py) is
     that recording by definition: it counts as a perfect name match and
     leads among results of the same length and timing."""
-    name = _without_featuring(params.get("name"))
+    name = _plain_title(params.get("name"))
     artist = _without_featuring(params.get("artist"))
     duration = params.get("duration")
 
     scored = []
     for item in results:
-        name_score = _distance(name, _without_featuring(item.get("name"))) if name else 0.0
-        artist_score = _distance(artist, _without_featuring(item.get("artist"))) if artist else 0.0
+        name_score = _distance(name, _plain_title(item.get("name"))) if name else 0.0
+        artist_score = (
+            _artist_distance(artist, _without_featuring(item.get("artist"))) if artist else 0.0
+        )
 
         if item.get("_exact"):
-            score = 0.0
+            score = name_score = 0.0
+        elif _is_vocal_version_of(params.get("name"), item.get("name")):
+            # Nobody sings in it, whatever the rest of the title reads like.
+            score = name_score = 1.0
         elif name and artist:
             score = max(name_score, artist_score)
         else:
             score = name_score or artist_score
 
-        scored.append({**item, "score": score})
+        scored.append(({**item, "score": score}, name_score <= _SAME_TITLE))
 
     scored.sort(
-        key=lambda r: (
-            duration_rank(duration, r.get("duration")),
-            0 if r.get("isSync") else 1,
-            0 if r.get("_exact") else 1,
-            r["score"],
+        key=lambda entry: (
+            duration_rank(duration, entry[0].get("duration")),
+            0 if entry[1] else 1,
+            0 if entry[0].get("isSync") else 1,
+            0 if entry[0].get("_exact") else 1,
+            entry[0]["score"],
         )
     )
-    return scored
+    return [item for item, _ in scored]

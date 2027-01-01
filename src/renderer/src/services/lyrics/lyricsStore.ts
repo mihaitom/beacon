@@ -72,6 +72,9 @@ const MAX_BYTES = 32 * 1024 * 1024
 // write would mean an index walk per song played; never trimming would let
 // the store drift past the budget between reloads.
 const WRITES_PER_MAINTENANCE = 100
+// The first write of a session trims too: hardly any session gets to a
+// hundred, so the store would never be trimmed at all.
+const WRITES_BEFORE_FIRST = WRITES_PER_MAINTENANCE - 1
 
 interface StoredEntry<T> {
   key: string
@@ -92,7 +95,7 @@ const idb = new IdbStore({
 const open = () => idb.open()
 const run = idb.run.bind(idb)
 
-let writesSinceMaintenance = 0
+let writesSinceMaintenance = WRITES_BEFORE_FIRST
 // Bumped by clearLyricsStore(). A read or write that started before a wipe
 // must not resurrect what the wipe was for.
 let generation = 0
@@ -251,7 +254,7 @@ export async function _resetLyricsStore(): Promise<void> {
   if (db) await run(db, 'readwrite', (store) => store.clear())
   await idb.close()
   localBlob = null
-  writesSinceMaintenance = 0
+  writesSinceMaintenance = WRITES_BEFORE_FIRST
   generation = 0
 }
 

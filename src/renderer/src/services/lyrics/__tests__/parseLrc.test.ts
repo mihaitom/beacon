@@ -421,3 +421,26 @@ describe('a space before the colon, as French writes it', () => {
     expect(texts('混音工程师 : X\nComposer : Y\nFirst line')).toEqual(['First line'])
   })
 })
+
+describe('sheets as they are in the wild', () => {
+  const read = (sheet: string) => parseLyrics(sheet).lines.map(({ time, text }) => [time, text])
+
+  it('takes a colon before the fraction for one, not for hours', () => {
+    expect(read('[00:10:50]First')).toEqual([[10.5, 'First']])
+  })
+
+  it('reads timestamps with spaces around them', () => {
+    expect(read(' [00:10.00] [00:40.00]Chorus')).toEqual([
+      [10, 'Chorus'],
+      [40, 'Chorus'],
+    ])
+  })
+
+  it('leaves the headers out of an untimed sheet, but not the parts of a song', () => {
+    const sheet = ['[ti:Song]', '[AR: Someone]', '[Chorus]', '[Chorus: Both]', 'La la']
+    const sung = ['[Chorus]', '[Chorus: Both]', 'La la']
+    expect(parseLyrics(sheet.join('\n')).lines.map(({ text }) => text)).toEqual(sung)
+    const file = { lang: 'xxx', synced: false, line: sheet.map((value) => ({ value })) }
+    expect(fromStructuredLyrics(file).lines.map(({ text }) => text)).toEqual(sung)
+  })
+})

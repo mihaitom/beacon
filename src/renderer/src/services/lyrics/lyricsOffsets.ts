@@ -216,6 +216,10 @@ export function accountOffsetTaker(
  * corrections from before this existed get there. */
 export async function pullLyricsOffsets(): Promise<void> {
   const account = getAccountKey()
+  // The answer may be from before any of these.
+  const before = readAll().offsets
+  const latestBefore = new Map(latest)
+  const onTheirWay = new Set(sending.flatMap((batch) => batch.map(([songId]) => songId)))
   const { offsets: remote, sheets = {} } = await fetchConnect<{
     offsets: Offsets
     sheets?: Sheets
@@ -223,6 +227,11 @@ export async function pullLyricsOffsets(): Promise<void> {
   if (getAccountKey() !== account) return
 
   const all = readAll()
+  const newerHere = (songId: string) =>
+    unsent.has(songId) ||
+    onTheirWay.has(songId) ||
+    latest.get(songId) !== latestBefore.get(songId) ||
+    all.offsets[songId] !== before[songId]
   const onlyHere = Object.entries(all.offsets)
     .filter(([songId]) => !(songId in remote) && !all.sheets[songId]?.waiting)
     .map(([songId, seconds]): [string, Correction] => [
@@ -230,7 +239,7 @@ export async function pullLyricsOffsets(): Promise<void> {
       { seconds, sheet: all.sheets[songId] ?? null },
     ])
   for (const [songId, seconds] of Object.entries(remote)) {
-    if (unsent.has(songId) || all.sheets[songId]?.waiting) continue
+    if (newerHere(songId) || all.sheets[songId]?.waiting) continue
     put(all, songId, fromAccount(all, songId, seconds, sheets[songId]))
   }
   writeAll(all)

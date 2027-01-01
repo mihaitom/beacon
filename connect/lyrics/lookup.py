@@ -392,20 +392,26 @@ async def _do_search(
     name, artist = params["name"], params["artist"]
     logger.info(f"[search] name={name!r} artist={artist!r} sources={_fmt_sources(wanted)}")
 
+    prefill_ttl = _prefill_ttl(params.get("duration"))
+
+    async def ask(source: LyricSource) -> tuple[list[dict[str, Any]], bool]:
+        found = await SEARCH_FETCHERS[source](params)
+        reachable = True
+        if found:
+            reachable = await _fetch_missing_sheets(source, found)
+            found = [item for item in found if _may_have_words(item)]
+        return _seed_sheets(source, found, prefill_ttl) or [], reachable
+
+    # All at once: one that hangs must not hold up the rest.
+    answers = await asyncio.gather(*(ask(source) for source in wanted), return_exceptions=True)
     results: dict[str, list[dict[str, Any]]] = {}
     reachable = True
-    prefill_ttl = _prefill_ttl(params.get("duration"))
-    for source in wanted:
-        try:
-            found = await SEARCH_FETCHERS[source](params)
-        except Exception as e:
-            logger.warning(f"[search] {source}: {e}")
-            found = None
-            reachable = False
-        if found:
-            reachable = await _fetch_missing_sheets(source, found) and reachable
-            found = [item for item in found if _may_have_words(item)]
-        results[source.value] = _seed_sheets(source, found, prefill_ttl) or []
+    for source, answer in zip(wanted, answers, strict=True):
+        if isinstance(answer, BaseException):
+            logger.warning(f"[search] {source}: {answer}")
+            answer = [], False
+        results[source.value], answered = answer
+        reachable = reachable and answered
 
     total = sum(len(v) for v in results.values())
     logger.info(f"[search] name={name!r} artist={artist!r} -> {total} result(s)")

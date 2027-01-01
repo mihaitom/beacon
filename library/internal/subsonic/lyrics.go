@@ -109,7 +109,7 @@ func (s *Server) fileLyrics(ctx context.Context, id string, libs store.Libraries
 	base := strings.TrimSuffix(rel, path.Ext(rel))
 	for _, ext := range []string{".lrc", ".txt"} {
 		if data, err := readInside(libPath, base+ext); err == nil {
-			if l, ok := tags.ParseLyrics(string(data)); ok {
+			if l, ok := tags.ParseLyrics(tags.DecodeLyrics(data)); ok {
 				return []tags.Lyrics{l}, nil
 			}
 		}

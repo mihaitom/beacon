@@ -42,7 +42,18 @@ export interface ParsedLyrics {
 //
 // Minutes are 1-3 digits, not exactly 2: a track past an hour, or a source
 // that writes them unpadded, is still a valid timestamp.
-const LEADING_TAG = /^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?(?:-\d+)?\]/
+//
+// Some have a colon before the fraction too ([00:10:50] is 10.5 seconds, not
+// an hour's notation) or spaces around the tags.
+const LEADING_TAG = /^\s*\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?(?:-\d+)?\]/
+
+// The headers known by name, which an untimed sheet would show as lyrics. Not
+// any tag: "[Chorus: Both]" belongs to the words.
+const HEADER = /^\[(?:ti|ar|al|au|by|re|ve|length|offset|la|lang|tool):.*\]$/i
+
+function isPlainLine(line: string): boolean {
+  return line.length > 0 && !HEADER.test(line)
+}
 
 // lrc.red's word times: `<00:08.90>it's <00:09.24>me <00:10.34>`, the last
 // one being where the line ends.
@@ -185,7 +196,7 @@ export function parseLyrics(raw: string): ParsedLyrics {
     return { synced: true, ...splitOffCredits(lines, true) }
   }
 
-  const plain = rawLines.map(lyricText).filter((line) => line.length > 0)
+  const plain = rawLines.map(lyricText).filter(isPlainLine)
   return {
     synced: false,
     ...splitOffCredits(
@@ -331,7 +342,7 @@ export function fromStructuredLyrics(lyrics: StructuredLyrics): ParsedLyrics {
   }
   const lines = lyrics.line
     .map((line) => lyricText(withoutNul(line.value)))
-    .filter((value) => value.length > 0)
+    .filter(isPlainLine)
     .map((text) => ({ time: 0, text }))
   return { synced: false, ...splitOffCredits(lines, false) }
 }

@@ -334,13 +334,21 @@ export class SubsonicClient {
    * stores/lyrics.ts) since it matches this exact audio file rather than
    * "some song with this name/artist" that may be a different edit.
    * Empty array (not a throw) on servers that don't implement the
-   * extension, same as any other "nothing here" case. */
+   * extension, same as any other "nothing here" case. Throws where the
+   * server gave no answer: that says nothing about the file. */
   async getLyricsBySongId(id: string): Promise<StructuredLyrics[]> {
     try {
       const data = await this.get<LyricsBySongIdResponse>('getLyricsBySongId.view', { id })
       return data.lyricsList?.structuredLyrics ?? []
-    } catch {
-      return []
+    } catch (error) {
+      const unsupported =
+        error instanceof SubsonicHttpError
+          ? [404, 405, 410, 501].includes(error.status)
+          : // "Not found", also for a call a server does not know, and a
+            // server too old for it.
+            error instanceof Error && /^Subsonic error (?:70|30):/.test(error.message)
+      if (unsupported) return []
+      throw error
     }
   }
 
