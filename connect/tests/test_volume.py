@@ -3,6 +3,8 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from core.claims import claims
 from delivery import (
     AirPlayDelivery,
@@ -355,3 +357,24 @@ def test_device_repeat_off_reports_an_unreachable_sonos(client, default_session)
         r = client.post("/device-repeat-off?name=Küche")
     assert r.json() == {"error": "unreachable"}
     assert default_session.state.device_repeat["sonos:Küche"] is True
+
+
+@pytest.mark.parametrize("path", ["/volume", "/device-volume?device_type=sonos&name=Küche"])
+def test_reading_a_sonos_volume_stays_off_the_event_loop(client, default_session, path):
+    """SoCo's volume is a network call behind a property."""
+    on_loop = []
+
+    class Device:
+        @property
+        def volume(self):
+            try:
+                asyncio.get_running_loop()
+                on_loop.append(True)
+            except RuntimeError:
+                on_loop.append(False)
+            return 42
+
+    default_session.state.active_delivery = SonosDelivery("Küche")
+    with patch.object(SonosDelivery, "_get_device", return_value=Device()):
+        assert client.get(path).json() == {"volume": 42}
+    assert on_loop == [False]

@@ -471,7 +471,7 @@ def test_device_stop_sonos_restart_uses_the_radio_url_when_a_radio_station_is_ac
     # none was recorded) rather than play()'s audio/mpeg default — see
     # core/stream_format.py's radio_content_type().
     follower_delivery.play.assert_awaited_once_with(
-        "https://radio.example/stream", "Jazz FM", content_type="audio/mpeg"
+        "https://radio.example/stream", "Jazz FM", "", None, None, "", "audio/mpeg"
     )
 
 
@@ -706,3 +706,31 @@ def test_device_stop_skips_a_sonos_that_is_gone_and_devices_of_other_kinds(clien
     raw_coordinator.stop.assert_called_once()
     gone.play.assert_not_awaited()
     tv.play.assert_not_awaited()
+
+
+def test_device_stop_keeps_a_paused_group_silent(client, default_session):
+    raw_coordinator = _fake_soco_device("Küche")
+    raw_follower = _fake_soco_device("Bad", is_coordinator=False, coordinator=raw_coordinator)
+    follower = SonosDelivery("Bad")
+    default_session.state.clock.pause(30.0)
+    # While paused the resync only sleeps, and with sleep patched out it would
+    # spin without ever giving the loop back.
+    with patch("routes.devices.resync_position_periodically", new=AsyncMock()):
+        _stop_coordinator_of(client, default_session, [follower], [raw_coordinator, raw_follower])
+    raw_follower.unjoin.assert_called_once()
+    follower.play.assert_not_awaited()
+    assert default_session.state.active_delivery is follower
+
+
+def test_device_stop_restarts_the_rest_with_the_songs_details(client, default_session):
+    from media import SubsonicClient
+    from media.base import Track
+
+    default_session.media = SubsonicClient("http://nav")
+    default_session.state.current_track = Track("1", "Song", "Artist", 200, "")
+    raw_coordinator = _fake_soco_device("Küche")
+    raw_follower = _fake_soco_device("Bad", is_coordinator=False, coordinator=raw_coordinator)
+    follower = SonosDelivery("Bad")
+    _stop_coordinator_of(client, default_session, [follower], [raw_coordinator, raw_follower])
+    _, title, artist, _, duration, *_ = follower.play.await_args.args
+    assert (title, artist, duration) == ("Song", "Artist", 200)

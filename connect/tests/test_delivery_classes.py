@@ -2636,3 +2636,13 @@ def test_dlna_sink_types_strip_parameters_and_case():
 )
 def test_dlna_announces_the_renderers_own_spelling(content_type, declared, expected):
     assert _dlna_mod.announced_type(content_type, frozenset(declared)) == expected
+
+
+def test_confirming_a_cached_speaker_does_not_wait_forever():
+    """SoCo's own default is no timeout, and the caller holds play_lock."""
+    kitchen = _fake_sonos("Küche")
+    d = SonosDelivery("Küche")
+    with patch("delivery.sonos_discovery.discover_zones", return_value=[kitchen]):
+        d._get_device()
+        d._get_device()
+    assert kitchen.get_speaker_info.call_args.kwargs["timeout"]

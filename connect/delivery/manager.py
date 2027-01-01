@@ -3,6 +3,8 @@
 import asyncio
 import logging
 
+from soco.exceptions import SoCoSlaveException
+
 from core.log_level import is_at_least
 
 from . import sonos_discovery
@@ -109,11 +111,33 @@ class DeliveryManager:
         album: str = "",
         content_type: str = "audio/mpeg",
     ) -> None:
-        """Group Sonos devices so they play in sync (coordinator + followers)."""
-        devices = await asyncio.gather(*[asyncio.to_thread(d._get_device) for d in deliveries])
+        """Group Sonos devices so they play in sync (coordinator + followers).
+
+        One that cannot be reached is left out rather than silencing the
+        others."""
+        resolved = await asyncio.gather(
+            *[asyncio.to_thread(d._get_device) for d in deliveries], return_exceptions=True
+        )
+        reachable, devices, missing, errors = [], [], [], []
+        for d, device in zip(deliveries, resolved, strict=True):
+            if isinstance(device, BaseException):
+                logger.warning(f"[Sonos group] leaving out {d.target}: {device}")
+                missing.append(d)
+                errors.append(device)
+            else:
+                reachable.append(d)
+                devices.append(device)
+        if not reachable:
+            raise errors[0]
+        if missing:
+            # "The first Sonos is the coordinator" is what coordinator_of(),
+            # /join and the position and volume readers go by.
+            self.deliveries = sorted(self.deliveries, key=lambda d: d in missing)
         coordinator, followers = devices[0], devices[1:]
 
-        for f in followers:
+        # One that stands in for a missing coordinator may still follow it,
+        # and nothing can join a follower.
+        for f in devices if reachable[0] is not deliveries[0] else followers:
             try:
                 await asyncio.to_thread(f.unjoin)
             except Exception as e:
@@ -129,7 +153,7 @@ class DeliveryManager:
 
         await asyncio.sleep(0.5)
 
-        await deliveries[0].play(
+        await reachable[0].play(
             stream_url, title, artist, album_art_url, duration, album, content_type
         )
 
@@ -146,13 +170,31 @@ class DeliveryManager:
         return None
 
     async def pause(self) -> None:
-        await asyncio.gather(*[d.pause() for d in self.deliveries], return_exceptions=True)
+        await self._on_all("pause", raise_if_none_did=True)
 
     async def resume(self) -> None:
-        await asyncio.gather(*[d.resume() for d in self.deliveries], return_exceptions=True)
+        await self._on_all("resume", raise_if_none_did=True)
 
     async def stop(self) -> None:
-        await asyncio.gather(*[d.stop() for d in self.deliveries], return_exceptions=True)
+        # Never raises: letting go of a device has to work when it is gone too.
+        await self._on_all("stop", raise_if_none_did=False)
+
+    async def _on_all(self, action: str, raise_if_none_did: bool) -> None:
+        results = await asyncio.gather(
+            *[getattr(d, action)() for d in self.deliveries], return_exceptions=True
+        )
+        errors = []
+        for d, result in zip(self.deliveries, results, strict=True):
+            if isinstance(result, SoCoSlaveException):
+                # A grouped Sonos always refuses: its coordinator does it for
+                # both. Last in line, so the coordinator's error is raised.
+                logger.debug(f"[{action}] {d.target} leaves it to its coordinator")
+                errors.append(result)
+            elif isinstance(result, BaseException):
+                logger.warning(f"[{action}] {type(d).__name__} {d.target}: {result!r}")
+                errors.insert(0, result)
+        if raise_if_none_did and errors and len(errors) == len(results):
+            raise errors[0]
 
     async def current_uri(self) -> str | None:
         """First target that can answer — play() hands every target in a

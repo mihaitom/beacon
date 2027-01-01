@@ -238,7 +238,7 @@ def test_join_tells_a_late_device_the_stations_own_content_type(
         client.post("/join", json={"target_type": "chromecast", "target_name": "TV"})
 
     play.assert_awaited_once_with(
-        "http://stream/owr.aac", "OWR International", content_type="audio/aacp"
+        "http://stream/owr.aac", "OWR International", "", None, None, "", "audio/aacp"
     )
 
 
@@ -253,7 +253,9 @@ def test_join_reconnects_to_radio_url_not_stream_proxy(client, default_session, 
     assert r.json()["status"] == "joined"
     # A station with no recorded type falls back to the extension guess,
     # which is exactly what every join did before this.
-    play.assert_awaited_once_with("http://stream/radio", "Radio FM", content_type="audio/mpeg")
+    play.assert_awaited_once_with(
+        "http://stream/radio", "Radio FM", "", None, None, "", "audio/mpeg"
+    )
 
 
 def test_join_sonos_without_existing_sonos_plays_individually(client, default_session, _streaming):
@@ -532,3 +534,25 @@ def test_join_does_not_probe_for_radio(client, _casting_a_track, _streaming):
             client.post("/join", json={"target_type": "dlna", "target_name": "Beamer"})
 
     probe.assert_not_awaited()
+
+
+def test_join_hands_over_the_song_and_a_way_to_report_trouble(client, _casting_a_track, _streaming):
+    with _probing(), patch.object(ChromecastDelivery, "play", new=AsyncMock()) as play:
+        client.post("/join", json={"target_type": "chromecast", "target_name": "Bedroom"})
+
+    _, title, artist, _, duration, *_ = play.await_args.args
+    assert (title, artist, duration) == ("Song", "Artist", 200)
+    joined = _casting_a_track.state.active_delivery.deliveries[1]
+    assert joined.on_playback_error is not None
+
+
+def test_join_restarts_the_position_sync_after_a_re_dispatch(client, _casting_a_track, _streaming):
+    with (
+        _probing(),
+        patch.object(ChromecastDelivery, "play", new=AsyncMock()),
+        patch.object(DlnaDelivery, "play", new=AsyncMock()),
+        patch("routes.join.start_position_sync") as sync,
+    ):
+        client.post("/join", json={"target_type": "dlna", "target_name": "Beamer"})
+
+    sync.assert_called_once_with(_casting_a_track, _casting_a_track.state.active_delivery)

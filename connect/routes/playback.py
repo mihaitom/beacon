@@ -1314,6 +1314,8 @@ async def resume_playback(session: SessionState = Depends(require_authenticated_
             return {"paused": False}
         if st.mix is not None:
             return await mix_cast.resume(session)
+        paused_at = st.clock.paused_elapsed
+        relay_before = session.radio_relay
         st.clock.resume()
 
         logger.info(f"[resume] ▶ Seeking to {st.clock.resume_offset:.1f}s")
@@ -1338,6 +1340,12 @@ async def resume_playback(session: SessionState = Depends(require_authenticated_
                 # so a reconnect failure reads as well as a first dispatch's
                 # does (see delivery/errors.py).
                 logger.exception("[resume] Delivery error")
+                # Nothing is playing, so the clock must not run, and the next
+                # /resume has to try again rather than find itself done.
+                st.clock.pause(paused_at)
+                if session.radio_relay is not relay_before:
+                    await session.stop_radio_relay()
+                await session.event_bus.broadcast(build_status_dict(session))
                 return delivery_error_response(e, st.active_delivery)
 
             # clock.resume() above bumped play_generation, and

@@ -8,12 +8,12 @@ from pydantic import BaseModel
 
 from core import cast_permissions, equalizer, mix_cast
 from core.auth import require_token
+from core.cast_position import start_position_sync
 from core.session import (
     SessionState,
     build_status_dict,
     check_claims,
     current_reconnect_args,
-    current_stream_dispatch,
     displace_target,
     registry,
     release_claims,
@@ -175,6 +175,7 @@ async def join_stream(
     else:
         type_cls = AirPlayDelivery
     new_d: BaseDelivery = type_cls(req.target_name)
+    new_d.on_playback_error = playback_error_reporter(session)
 
     # Serialized under session.play_lock — same lock /play, /pause, /seek
     # etc. use to guard active_delivery/is_streaming (see its docstring).
@@ -239,9 +240,8 @@ async def join_stream(
             await session.event_bus.broadcast(build_status_dict(session))
             return {"status": "reserved", "device": req.target_name}
 
-        url, content_type = current_stream_dispatch(session)
-        title = st.radio_info["title"] if st.radio_info else "Connect"
-        logger.info(f"[join] {req.target_type}:{req.target_name} → {url}")
+        reconnect_args = current_reconnect_args(session)
+        logger.info(f"[join] {req.target_type}:{req.target_name} → {reconnect_args[0]}")
 
         if refitted:
             # One ffmpeg process per session, shared by every target (see
@@ -284,6 +284,8 @@ async def join_stream(
                 await release_claims(new_d, session)
                 return delivery_error_response(e, new_d)
 
+            # seek_to() retired the sync that was running for the old stream.
+            start_position_sync(session, st.active_delivery)
             await session.event_bus.broadcast(build_status_dict(session))
             return {"status": "joined", "device": req.target_name}
 
@@ -302,11 +304,11 @@ async def join_stream(
                         logger.warning(
                             f"[join] Group join failed ({e}), falling back to individual stream"
                         )
-                        await new_d.play(url, title, content_type=content_type)
+                        await new_d.play(*reconnect_args)
                 else:
-                    await new_d.play(url, title, content_type=content_type)
+                    await new_d.play(*reconnect_args)
             else:
-                await new_d.play(url, title, content_type=content_type)
+                await new_d.play(*reconnect_args)
         except Exception as e:
             # Unlike the inner try/except above (a group-join attempt
             # falling back to an individual stream, not a hard failure),

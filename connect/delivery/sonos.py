@@ -51,6 +51,9 @@ def halt_if_possible(action) -> bool:
 # caching would barely ever hit.
 _device_cache: dict = {}
 
+# (connect, read) seconds for the one request that confirms a cached device.
+_CONFIRM_TIMEOUT = (2, 3)
+
 
 def _cached_device(target: str):
     """The cached device for `target`, confirmed to still be that speaker, or
@@ -66,7 +69,8 @@ def _cached_device(target: str):
     if device is None:
         return None
     try:
-        info = device.get_speaker_info(refresh=True)
+        # SoCo waits forever by default, and the caller holds play_lock.
+        info = device.get_speaker_info(refresh=True, timeout=_CONFIRM_TIMEOUT)
     except Exception as e:
         logger.debug(f"[Sonos:{target}] cached device no longer answering ({e}) — rediscovering")
         _device_cache.pop(target.lower(), None)

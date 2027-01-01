@@ -38,7 +38,7 @@ from core.radio_position import RadioPositionTracker
 from core.session import (
     SessionState,
     build_status_dict,
-    current_stream_dispatch,
+    current_reconnect_args,
     get_session,
     registry,
     require_authenticated_session,
@@ -819,12 +819,13 @@ async def _hand_over_to_remaining(
     )
     st.active_delivery = new_delivery
 
-    if need_restart and st.is_streaming:
-        url, content_type = current_stream_dispatch(session)
-        title = st.radio_info["title"] if st.radio_info else "Connect"
-        logger.info(f"[device-stop] Restarting stream: {url}")
+    # Not while paused: that would start music in a room nobody pressed play
+    # in, and /resume dispatches to the whole set anyway.
+    if need_restart and st.is_streaming and not st.clock.is_paused:
+        reconnect_args = current_reconnect_args(session)
+        logger.info(f"[device-stop] Restarting stream: {reconnect_args[0]}")
         try:
-            await new_delivery.play(url, title, content_type=content_type)
+            await new_delivery.play(*reconnect_args)
         except Exception:
             logger.exception("[device-stop] Restart error")
 

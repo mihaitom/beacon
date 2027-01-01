@@ -3346,3 +3346,26 @@ async def test_a_start_that_never_happened_says_why_without_offering_to_resume(d
     assert status["delivery_error"]["reason"] == "needs_pairing"
     assert status["delivery_error"]["device"] == "HomePod"
     assert default_session.state.is_streaming is False
+
+
+def test_a_failed_resume_stays_paused_and_can_be_tried_again(client, default_session):
+    default_session.media = SubsonicClient("http://nav")
+    st = default_session.state
+    st.active_delivery = ChromecastDelivery("TV")
+    st.clock.start(0.0)
+    st.clock.position_offset = -2.0
+    st.clock.pause(30.0)
+    play = AsyncMock(side_effect=RuntimeError("unreachable"))
+
+    with (
+        patch.object(ChromecastDelivery, "play", new=play),
+        patch.object(default_session.event_bus, "broadcast", new=AsyncMock()) as broadcast,
+    ):
+        client.post("/resume")
+        assert st.clock.is_paused
+        assert st.clock.elapsed() == 30.0
+        assert st.clock.resume_offset == 32.0
+        broadcast.assert_awaited_once()
+        client.post("/resume")
+
+    assert play.await_count == 2

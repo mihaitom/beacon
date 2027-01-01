@@ -37,7 +37,7 @@ async def get_volume(session: SessionState = Depends(require_authenticated_sessi
         return {"error": "No active Sonos target"}
     try:
         device = await asyncio.to_thread(sonos_targets[0]._get_device)
-        volume = device.volume
+        volume = await asyncio.to_thread(lambda: device.volume)
         # Seeds device_volumes the same as a RenderingControl push would —
         # this is DeviceListItem.vue's "initial fetch when the list opens",
         # which still has to be a live round trip since
@@ -146,7 +146,7 @@ async def get_device_volume(
     try:
         if device_type == "sonos":
             device = await asyncio.to_thread(SonosDelivery(name)._get_device)
-            volume = device.volume
+            volume = await asyncio.to_thread(lambda: device.volume)
             # Broadcast for the same reason /volume's GET does — see its
             # comment. chromecast/dlna below don't: this endpoint is what a
             # client falls back to when a device *isn't* pushing (see

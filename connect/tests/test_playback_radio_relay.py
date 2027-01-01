@@ -632,3 +632,15 @@ def test_a_device_reconnecting_while_paused_does_not_fetch_the_station(client, d
 
     assert r.status_code == 204
     fetch.assert_not_called()
+
+
+def test_a_failed_resume_ends_the_relay_it_started(client, default_session):
+    _cast_then_pause(client, default_session)
+    with (
+        patch.object(AirPlayDelivery, "play", new=AsyncMock(side_effect=OSError("gone"))),
+        patch("core.session.RadioRelay", FakeRelay),
+    ):
+        r = client.post("/resume")
+
+    assert "error" in r.json()
+    assert default_session.radio_relay is None

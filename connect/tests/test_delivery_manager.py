@@ -910,3 +910,67 @@ def test_discover_dlna_does_not_wait_a_command_timeout_per_unreachable_device():
 
     assert timeouts == [_DISCOVERY_TIMEOUT]
     assert _DISCOVERY_TIMEOUT < _dlna_mod._COMMAND_TIMEOUT
+
+
+def _sonos_group(**devices):
+    """A manager over Sonos deliveries; an exception as the device is a
+    speaker that cannot be reached."""
+    deliveries = []
+    for name, device in devices.items():
+        d = SonosDelivery(name)
+        d._get_device = MagicMock(side_effect=[device])
+        d.play = AsyncMock()
+        deliveries.append(d)
+    return DeliveryManager.from_deliveries(deliveries), deliveries
+
+
+def test_an_unreachable_follower_does_not_silence_the_group():
+    a, c = _fake_sonos_device("A"), _fake_sonos_device("C")
+    m, (da, db, _) = _sonos_group(A=a, B=OSError("gone"), C=c)
+    with patch("asyncio.sleep", new=AsyncMock()):
+        asyncio.run(m.play("http://stream", "Title"))
+    c.join.assert_called_once_with(a)
+    da.play.assert_awaited_once()
+    db.play.assert_not_awaited()
+
+
+def test_the_first_reachable_sonos_stands_in_for_a_missing_coordinator():
+    b, c = _fake_sonos_device("B"), _fake_sonos_device("C")
+    m, (da, db, dc) = _sonos_group(A=OSError("gone"), B=b, C=c)
+    with patch("asyncio.sleep", new=AsyncMock()):
+        asyncio.run(m.play("http://stream", "Title"))
+    # B may still have been following A.
+    b.unjoin.assert_called_once()
+    b.join.assert_not_called()
+    c.join.assert_called_once_with(b)
+    db.play.assert_awaited_once()
+    assert m.deliveries == [db, dc, da]
+    assert m.coordinator_of(db) is None
+    assert m.coordinator_of(dc) is db
+
+
+def test_a_group_with_no_reachable_sonos_fails():
+    m, _ = _sonos_group(A=OSError("gone"), B=OSError("gone too"))
+    with pytest.raises(OSError, match="gone"):
+        asyncio.run(m.play("http://stream", "Title"))
+
+
+@pytest.mark.parametrize("action", ["pause", "resume"])
+def test_manager_raises_when_no_device_did_it(action, caplog):
+    from soco.exceptions import SoCoSlaveException
+
+    coordinator, follower = SonosDelivery("A"), SonosDelivery("B")
+    setattr(coordinator, action, AsyncMock(side_effect=OSError("gone")))
+    setattr(follower, action, AsyncMock(side_effect=SoCoSlaveException("slave")))
+    with pytest.raises(OSError, match="gone"):
+        asyncio.run(getattr(DeliveryManager([coordinator, follower]), action)())
+    # A follower refusing is how every grouped Sonos behaves, not a warning.
+    warned = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warned) == 1 and "gone" in warned[0]
+
+
+def test_manager_stop_logs_but_tolerates_every_device_failing(caplog):
+    tv = ChromecastDelivery("TV")
+    tv.stop = AsyncMock(side_effect=OSError("gone"))
+    asyncio.run(DeliveryManager([tv]).stop())
+    assert "gone" in caplog.text
