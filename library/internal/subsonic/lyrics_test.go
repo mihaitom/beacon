@@ -13,6 +13,7 @@ import (
 
 	"github.com/mihaitom/beacon/library/internal/onlinelyrics"
 	"github.com/mihaitom/beacon/library/internal/store"
+	"github.com/mihaitom/beacon/library/internal/tags"
 )
 
 // withConnect has connect answer with body, and returns what it was asked.
@@ -196,5 +197,22 @@ func TestALyricsFileThatIsNotUTF8(t *testing.T) {
 	line := e.lyricsFor(e.app("id", e.ids["Opening"]))[0].(map[string]any)["line"].([]any)[0].(map[string]any)
 	if line["value"] != "Fr\u00fch" {
 		t.Errorf("line %v", line)
+	}
+}
+
+func TestLyricsTurnedOffInBeaconHideTheFilesOwn(t *testing.T) {
+	e := newEnv(t)
+	song := &store.Song{ID: e.ids["Closing"]}
+	file := []tags.Lyrics{{Lines: []tags.LyricLine{{Value: "From the file"}}}}
+	u, err := e.store.UserByName(context.Background(), owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &request{Request: &http.Request{Form: url.Values{}}, user: u}
+	for body, want := range map[string]int{`{"lines":[],"hidden":true}`: 0, `{"lines":[]}`: 1} {
+		e.withConnect(http.StatusOK, body)
+		if got, err := e.api.asInBeacon(context.Background(), r, song, file); err != nil || len(got) != want {
+			t.Errorf("%s: %v, %v", body, got, err)
+		}
 	}
 }

@@ -215,6 +215,7 @@ export default {
   "equalizer.unavailable": "No speaker is being cast to right now.",
   "lyrics.failed": "Couldn't load the lyrics.",
   "lyrics.none": "No lyrics found.",
+  "lyrics.turnedOff": "No matching lyrics found.",
   "lyrics.resumeAutoscroll": "Follow the music again",
   "lyrics.title": "Lyrics",
   "nowPlaying.fadesIn": "“{title}” in {seconds} s",

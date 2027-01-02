@@ -16,6 +16,15 @@ export interface AccountSheet extends SheetRef {
   picked: boolean
 }
 
+/** Picked like a sheet, for a song that is to show no lyrics. */
+export const NO_LYRICS: SheetRef = { source: 'none', id: 'none' }
+
+/** "No lyrics" taken back is kept by connect as one that is not picked: the
+ * same to a device as an account without a sheet. */
+function standing(sheet: AccountSheet | null): AccountSheet | null {
+  return sheet?.source === NO_LYRICS.source && !sheet.picked ? null : sheet
+}
+
 /** Null when the account has none yet, undefined when connect could not say.
  * The timing correction comes with it and is stored (lyricsOffsets.ts): one
  * without the other runs off the music. */
@@ -29,7 +38,7 @@ export async function fetchAccountSheet(songId: string): Promise<AccountSheet | 
       offset_sheet?: SheetRef | null
     }>(`/lyrics-sheets?${params}`)
     takeOffset(answer.offset, answer.offset_sheet)
-    return answer.sheet
+    return standing(answer.sheet)
   } catch (error) {
     console.error('[lyrics] Failed to ask for the account’s sheet:', error)
     return undefined
@@ -49,7 +58,7 @@ export async function reportSheet(
       method: 'PUT',
       body: { song_id: songId, ...sheet, ...(insteadOf && { instead_of: insteadOf }) },
     })
-    return answer.sheet
+    return standing(answer.sheet)
   } catch (error) {
     console.error('[lyrics] Failed to save the sheet to the account:', error)
     return undefined

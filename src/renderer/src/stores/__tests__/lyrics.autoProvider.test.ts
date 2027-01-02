@@ -13,6 +13,7 @@ vi.mock('@/services/connect/lyrics', () => ({
 }))
 
 vi.mock('@/services/lyrics/lyricsSheets', () => ({
+  NO_LYRICS: { source: 'none', id: 'none' },
   fetchAccountSheet: vi.fn(async () => null),
   reportSheet: vi.fn(async (_songId: string, sheet: unknown) => sheet),
 }))

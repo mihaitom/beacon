@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- When none of the matches for a song's lyrics fit, you can say so under Matches, and the song shows none. This goes for all your devices, party guests and other apps, and can be taken back there
+
+### Changed
+
+- Lyrics made for another version of a song, longer or shorter than yours, are no longer shown by themselves. You can still pick them under Matches
+
 ### Fixed
 
 - Statistics: songs played on a speaker count even while the phone is locked or Beacon is closed, and so does music started from Home Assistant. Your media server hears of these plays too

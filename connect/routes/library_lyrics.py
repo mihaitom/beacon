@@ -43,11 +43,13 @@ async def library_lyrics(
     song: LibrarySong, x_library_token: str | None = Header(default=None)
 ) -> dict:
     """No `lines` where the file's own are the ones to show, or there are
-    none. `offset` in seconds goes for the file's own too. 503 where there may
+    none. `hidden` where not even the file's are wanted. `offset` in seconds goes for the file's own too. 503 where there may
     be some that could not be asked for."""
     check_library_token(x_library_token)
     account = Account("subsonic", media_login.own_library_url(), song.username)
     sheet = await asyncio.to_thread(lyrics_sheets.sheet_of, account, song.song_id)
+    if lyrics_sheets.shows_none(sheet):
+        return {"synced": False, "lines": [], "offset": 0.0, "hidden": True}
     if song.in_file and sheet and not sheet["picked"]:
         sheet = None
     sources = await asyncio.to_thread(lookups_allowed.lyric_sources, tuple(account))
@@ -70,6 +72,7 @@ async def library_lyrics(
             for line in (found or {"lines": []})["lines"]
         ],
         "offset": offset,
+        "hidden": False,
     }
 
 

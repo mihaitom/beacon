@@ -134,6 +134,11 @@ came in for a found one is reported with `instead_of`, and only replaces the
 very sheet named there. A server from before that keeps its own; the desktop
 stays with the new one and reports it again.
 
+"No lyrics" is a pick as well, source and id `none`. Taken back, it goes up
+once more, not picked and with `instead_of` naming itself, and stays as a row
+that gives way to anything found. An app from before this does not know the
+source and shows its automatic match.
+
 Asked per song (`GET /device-link/lyrics-sheets?song_id=`), not as a whole:
 there is one for nearly every song ever played. What the desktop has and the
 server lacks goes up when its song is next shown. The matches picked by hand go

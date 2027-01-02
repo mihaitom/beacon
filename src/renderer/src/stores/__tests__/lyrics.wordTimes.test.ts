@@ -19,6 +19,7 @@ vi.mock('@/services/connect/lyrics', () => ({
   wordTimedInstead: vi.fn(),
 }))
 vi.mock('@/services/lyrics/lyricsSheets', () => ({
+  NO_LYRICS: { source: 'none', id: 'none' },
   fetchAccountSheet: vi.fn(),
   reportSheet: vi.fn(),
 }))

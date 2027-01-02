@@ -439,7 +439,12 @@ export const usePartyGuestStore = defineStore('partyGuest', {
     },
 
     keepLyrics(lyrics: GuestLyrics): void {
-      if (!lyrics.song_id || !lyrics.lines.length) return
+      if (!lyrics.song_id) return
+      if (!lyrics.lines.length) {
+        // The host turned them off since.
+        delete this.lyricsBySong[lyrics.song_id]
+        return
+      }
       const kept = { ...this.lyricsBySong, [lyrics.song_id]: lyrics }
       const ids = Object.keys(kept)
       for (const id of ids.slice(0, Math.max(ids.length - LYRICS_KEPT, 0))) delete kept[id]

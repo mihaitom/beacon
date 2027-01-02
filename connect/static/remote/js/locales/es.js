@@ -215,6 +215,7 @@ export default {
   "equalizer.unavailable": "Ahora mismo no se está emitiendo a ningún altavoz.",
   "lyrics.failed": "No se pudo cargar la letra.",
   "lyrics.none": "No se encontró la letra.",
+  "lyrics.turnedOff": "No se encontró una letra adecuada.",
   "lyrics.resumeAutoscroll": "Volver a seguir la música",
   "lyrics.title": "Letra",
   "nowPlaying.fadesIn": "«{title}» en {seconds} s",

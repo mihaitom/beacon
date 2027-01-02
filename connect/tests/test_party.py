@@ -22,13 +22,13 @@ import lyrics.lookup as lyrics_lookup
 import routes.coverart as coverart_module
 import routes.party as party_routes
 import routes.playback as playback_routes
-from core import account_settings, party_queue, queue_jump
+from core import account_settings, lyrics_sheets, party_queue, queue_jump
 from core import fanart as fanart_module
 from core.mix_engine import MixItem
 from core.mix_timeline import Timeline
 from core.party import Guest, Settings, clean_name, party
 from core.remote import KEEPALIVE_TIMEOUT, remote
-from core.session import build_status_dict
+from core.session import build_status_dict, session_account
 from delivery.base import BaseDelivery
 from lyrics import LyricSource
 from main import app
@@ -1246,6 +1246,23 @@ async def test_connect_asks_no_service_the_host_switched_off(
     await asyncio.sleep(0.05)
     assert lyrics.await_args.args[1] == [LyricSource.NETEASE]
     art.assert_not_awaited()
+
+
+async def test_connect_finds_no_lyrics_for_a_song_the_host_turned_them_off_for(
+    client, default_session, monkeypatch
+):
+    default_session.account_username = "alice"
+    _start(client)
+    _update(_snapshot(["a", "b"], session_id=default_session.session_id))
+    _cast(default_session, ["a", "b"], index=1)
+    none = {**lyrics_sheets.NONE, "picked": True}
+    lyrics_sheets.save(session_account(default_session), {"b": none})
+    lyrics = AsyncMock(return_value=None)
+    monkeypatch.setattr(lyrics_lookup, "auto_for_party", lyrics)
+    party.rebuild()
+    await asyncio.sleep(0.05)
+    lyrics.assert_not_awaited()
+    assert "b" in party._lyrics_looked_up
 
 
 async def test_connect_looks_up_a_song_once(client, default_session, monkeypatch):

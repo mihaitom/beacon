@@ -215,6 +215,7 @@ export default {
   "equalizer.unavailable": "Gerade wird auf keinen Lautsprecher gecastet.",
   "lyrics.failed": "Songtext konnte nicht geladen werden.",
   "lyrics.none": "Kein Songtext gefunden.",
+  "lyrics.turnedOff": "Kein passender Songtext gefunden.",
   "lyrics.resumeAutoscroll": "Wieder der Musik folgen",
   "lyrics.title": "Songtext",
   "nowPlaying.fadesIn": "„{title}“ in {seconds} s",

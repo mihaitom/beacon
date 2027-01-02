@@ -10,6 +10,7 @@ import { clearLyricsCache, useLyricsStore } from '../lyrics'
 
 vi.mock('@/services/connect/lyrics', () => ({ autoLyrics: vi.fn() }))
 vi.mock('@/services/lyrics/lyricsSheets', () => ({
+  NO_LYRICS: { source: 'none', id: 'none' },
   fetchAccountSheet: vi.fn(async () => undefined),
   reportSheet: vi.fn(async () => undefined),
 }))

@@ -11,6 +11,10 @@ found by itself only replaces the very sheet it names in `instead_of`: how a
 sheet with word times comes in for the one a song had.
 Only the source and its id are kept, not the words.
 
+A listener can also pick that a song shows none (NONE). Taking that back is
+NONE again, not picked and with `instead_of` naming it: it stays as a row, so
+that other devices hear of it, and gives way to whatever is found.
+
 Lives in the play-history database for the sake of its `accounts`.
 """
 
@@ -19,7 +23,7 @@ from typing import NotRequired, TypedDict
 
 from core import play_history
 from core.play_history import Account
-from lyrics import ACTIVE_SOURCES
+from lyrics import ACTIVE_SOURCES, NO_LYRICS
 
 # One row per song ever shown with lyrics; as in core/lyrics_offsets.py, the
 # bound is against a runaway script.
@@ -41,6 +45,9 @@ class Sheet(TypedDict):
     instead_of: NotRequired[SheetRef]
     # A pick from before the pairing: no newer word than a pick made here.
     unless_picked: NotRequired[bool]
+
+
+NONE: SheetRef = {"source": NO_LYRICS, "id": NO_LYRICS}
 
 
 def _sheet(row: sqlite3.Row) -> Sheet:
@@ -71,13 +78,25 @@ def pick_stands(sheet: Sheet | None) -> bool:
     return bool(sheet and sheet["picked"]) and _can_be_had(sheet)
 
 
+def shows_none(sheet: Sheet | None) -> bool:
+    return bool(sheet and sheet["picked"]) and sheet["source"] == NO_LYRICS
+
+
+def takes_back_none(sheet: Sheet | None) -> bool:
+    return bool(sheet and not sheet["picked"]) and sheet.get("instead_of") == NONE
+
+
 def _can_be_had(sheet: Sheet) -> bool:
+    if sheet["source"] == NO_LYRICS:
+        return sheet["picked"]
     return sheet["source"] in {source.value for source in ACTIVE_SOURCES}
 
 
 def _stands(current: Sheet, new: Sheet) -> bool:
     if new["picked"]:
         return bool(new.get("unless_picked")) and pick_stands(current)
+    if shows_none(current) and takes_back_none(new):
+        return False
     if not current["picked"] and new.get("instead_of") == {
         "source": current["source"],
         "id": current["id"],

@@ -69,6 +69,7 @@ def test_a_song_without_any_gets_what_the_services_have(client, services):
         "synced": True,
         "lines": [{"time": 1.0, "text": "found"}],
         "offset": 0.0,
+        "hidden": False,
     }
 
 
@@ -202,3 +203,18 @@ def test_a_song_without_a_name_is_not_looked_for(client, services, missing):
 
 def test_only_the_library_may_ask(client, services):
     assert "lines" not in ask(client, token="wrong")
+
+
+@pytest.mark.parametrize("in_file", [True, False])
+def test_lyrics_turned_off_hide_even_the_files_own(client, services, in_file):
+    none = {**lyrics_sheets.NONE, "picked": True}
+    lyrics_sheets.save(ANN, {"s1": none})
+    answer = ask(client, in_file=in_file)
+    assert (answer["hidden"], answer["lines"]) == (True, [])
+    services[LyricSource.LRCLIB].assert_not_awaited()
+
+    back = {**none, "picked": False, "instead_of": lyrics_sheets.NONE}
+    lyrics_sheets.save(ANN, {"s1": back})
+    answer = ask(client, in_file=in_file)
+    assert answer["hidden"] is False
+    assert texts(answer) == ([] if in_file else ["found"])

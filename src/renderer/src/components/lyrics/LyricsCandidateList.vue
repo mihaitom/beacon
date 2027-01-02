@@ -106,6 +106,17 @@
         </button>
       </section>
     </template>
+
+    <v-btn
+      v-if="currentSong"
+      :prepend-icon="lyricsStore.turnedOff ? 'mdi-text-search' : 'mdi-text-box-remove-outline'"
+      variant="tonal"
+      size="small"
+      class="lyrics-candidates__off"
+      @click="onSwitch"
+    >
+      {{ $t(lyricsStore.turnedOff ? 'lyrics.turnOnAgain' : 'lyrics.turnOff') }}
+    </v-btn>
   </div>
 </template>
 
@@ -157,6 +168,12 @@ export default {
       if (!this.currentSong) return
       this.$emit('select')
       void this.lyricsStore.selectCandidate(this.currentSong, candidate.source, candidate.id)
+    },
+    onSwitch() {
+      if (!this.currentSong) return
+      this.$emit('select')
+      if (this.lyricsStore.turnedOff) void this.lyricsStore.turnOnAgain(this.currentSong)
+      else this.lyricsStore.turnOff(this.currentSong)
     },
     isCurrent(candidate: RankedCandidate): boolean {
       return (
@@ -261,6 +278,11 @@ export default {
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
+.lyrics-candidates__off {
+  flex-shrink: 0;
+  align-self: flex-start;
 }
 
 .lyrics-candidates__status {

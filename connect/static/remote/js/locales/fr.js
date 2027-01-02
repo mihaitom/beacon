@@ -215,6 +215,7 @@ export default {
   "equalizer.unavailable": "Aucune enceinte n'est diffusée pour le moment.",
   "lyrics.failed": "Impossible de charger les paroles.",
   "lyrics.none": "Aucune parole trouvée.",
+  "lyrics.turnedOff": "Aucune parole correspondante trouvée.",
   "lyrics.resumeAutoscroll": "Suivre à nouveau la musique",
   "lyrics.title": "Paroles",
   "nowPlaying.fadesIn": "« {title} » dans {seconds} s",

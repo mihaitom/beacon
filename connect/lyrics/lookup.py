@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Any
 from . import (
     ACTIVE_SOURCES,
     DISABLED_SOURCES,
+    NO_LYRICS,
     LyricSource,
     artist_matches,
     has_sung_lines,
@@ -421,12 +422,16 @@ async def _do_search(
     return results, reachable
 
 
-def _acceptable(candidate: dict[str, Any], artist: str | None) -> bool:
+def _acceptable(candidate: dict[str, Any], params: dict) -> bool:
+    # Another version of the song: no lyrics are better than those running off
+    # the music. The picker still offers it.
+    if duration_rank(params["duration"], candidate.get("duration")) == 2:
+        return False
     # Checked separately from the score, which is lenient enough to let a
     # different act through on a similar title - see artist_matches(). An
     # ISRC match is this recording however its artist is billed.
     return candidate["score"] <= MATCH_THRESHOLD and bool(
-        candidate.get("_exact") or artist_matches(artist, candidate.get("artist"))
+        candidate.get("_exact") or artist_matches(params["artist"], candidate.get("artist"))
     )
 
 
@@ -449,12 +454,8 @@ def _word_timed_rivals(
     and have a length that fits as well as that of `best`; for one that is
     `timed` itself only those of a more precise source. Whether they are the same recording is for their
     lines to say (_timed_alike()), not for how close the title reads: "Song!"
-    is one, and the first hit may have no word times where the second does.
-    A length known to be off rules them out even if `best` is off too: that
-    makes two other recordings, not the same one twice."""
+    is one, and the first hit may have no word times where the second does."""
     rank = duration_rank(params["duration"], best.get("duration"))
-    if rank == 2:
-        return []
     worst = _precision(best["source"]) if timed else len(WORD_TIMING_SOURCES)
     rivals = []
     for source in WORD_TIMING_SOURCES[:worst]:
@@ -465,7 +466,7 @@ def _word_timed_rivals(
             and r["source"] == source.value
             and _may_time_words(r)
             and duration_rank(params["duration"], r.get("duration")) == rank
-            and _acceptable(r, params["artist"])
+            and _acceptable(r, params)
         ]
         rivals += fitting[:_MOST_RIVALS]
     return rivals
@@ -571,9 +572,10 @@ async def _do_auto(params: dict, wanted: list[LyricSource]) -> tuple[dict[str, A
         # isn't.
         if candidate["score"] > MATCH_THRESHOLD:
             continue
-        if not _acceptable(candidate, artist):
+        if not _acceptable(candidate, params):
             logger.info(
-                f"[auto] {candidate['name']!r} by {candidate.get('artist')!r}: other artist, next"
+                f"[auto] {candidate['name']!r} by {candidate.get('artist')!r}: "
+                "other artist or version, next"
             )
             continue
         if chosen:
@@ -840,6 +842,8 @@ async def lyrics_for_apps(
     """What another app gets for a song: the sheet the account has settled on,
     or else the automatic match. Raises Unavailable where there may be some
     that could not be asked for."""
+    if sheet and sheet["picked"] and sheet["source"] == NO_LYRICS:
+        return None
     unavailable = False
     try:
         found = await sheet_for_apps(sheet, sources)

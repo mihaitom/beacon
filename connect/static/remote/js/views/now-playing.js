@@ -498,7 +498,7 @@ export function renderNowPlaying(root) {
     }
     const lines = lyricsState?.lines ?? [];
     if (!lines.length) {
-      status(t('lyrics.none'));
+      status(t(lyricsState?.source === 'none' ? 'lyrics.turnedOff' : 'lyrics.none'));
       return;
     }
 

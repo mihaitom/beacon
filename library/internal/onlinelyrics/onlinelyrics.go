@@ -43,6 +43,8 @@ type Found struct {
 	// Later is the account's timing correction in milliseconds, for the
 	// file's own lyrics too.
 	Later int64
+	// Hidden is a song the account wants no lyrics for, not even the file's.
+	Hidden bool
 }
 
 type question struct {
@@ -59,6 +61,7 @@ type question struct {
 type answer struct {
 	Synced bool    `json:"synced"`
 	Offset float64 `json:"offset"`
+	Hidden bool    `json:"hidden"`
 	Lines  []struct {
 		Time float64 `json:"time"`
 		Text string  `json:"text"`
@@ -93,7 +96,7 @@ func (c *Client) Lyrics(ctx context.Context, username string, song *store.Song, 
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&a); err != nil {
 		return Found{}, err
 	}
-	found := Found{Later: millis(a.Offset)}
+	found := Found{Later: millis(a.Offset), Hidden: a.Hidden}
 	if len(a.Lines) == 0 {
 		return found, nil
 	}

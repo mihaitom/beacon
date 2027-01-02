@@ -35,6 +35,7 @@ import {
   writeManyLyrics,
 } from '@/services/lyrics/lyricsStore'
 import {
+  NO_LYRICS,
   fetchAccountSheet,
   reportSheet,
   type AccountSheet,
@@ -268,6 +269,21 @@ async function migrateLegacyCache(): Promise<void> {
   return migration
 }
 
+/** Stands for the lyrics of a song that is to show none. */
+const noLyricsEntry = (): CachedPositive => ({
+  synced: false,
+  lines: [],
+  source: NO_LYRICS.source,
+  remoteId: NO_LYRICS.id,
+  picked: true,
+  wordsSettled: true,
+})
+
+/** Has the next ensureLoaded() look the song up afresh. */
+function forgetEntry(songId: string): void {
+  writeCacheEntry(songId, { negative: true, cachedAt: 0 })
+}
+
 function isExpiredNegative(entry: CachedNegative): boolean {
   return Date.now() - entry.cachedAt > NEGATIVE_TTL_MS
 }
@@ -388,6 +404,7 @@ async function fetchFileLyrics(song: Song): Promise<CachedPositive | null> {
 /** The words of a sheet the account names, or null where they cannot be
  * had: a provider switched off in Settings is not asked for them either. */
 async function fetchSheet(sheet: AccountSheet): Promise<CachedPositive | null> {
+  if (sheet.source === NO_LYRICS.source) return noLyricsEntry()
   if (!useLyricsProvidersStore().enabled.some((source) => source === sheet.source)) return null
   try {
     const raw = await getLyricsByRemoteId(sheet.source, sheet.id)
@@ -511,6 +528,11 @@ export const useLyricsStore = defineStore('lyrics', {
     offset: 0,
   }),
 
+  getters: {
+    /** Whether the song shows no lyrics because that was picked. */
+    turnedOff: (state): boolean => state.source === NO_LYRICS.source,
+  },
+
   actions: {
     /** Fetches (or reuses the persisted cache for) `song`'s lyrics. Not
      * called eagerly on every song change — only when the lyrics are
@@ -573,6 +595,13 @@ export const useLyricsStore = defineStore('lyrics', {
         sheet = await fetchAccountSheet(song.id)
       }
       this.refreshOffset()
+      const takenBack = own?.source === NO_LYRICS.source && !own.pickUnsent && !sheet?.picked
+      if (takenBack && sheet !== undefined) {
+        if (startedAt !== generation || sessionCache.get(song.id) !== entry) return
+        forgetEntry(song.id)
+        if (this.songId === song.id) await this.ensureLoaded(song)
+        return
+      }
       const replaced = own?.insteadOf
       const outdated = !!sheet && !sheet.picked && !!replaced && isSheet(sheet, replaced)
       if ((sheet === null || outdated) && own?.remoteId) {
@@ -842,20 +871,46 @@ export const useLyricsStore = defineStore('lyrics', {
           pickUnsent: true,
           wordsSettled: true,
         }
-        const before = sessionCache.get(song.id)
-        const from = before && !('negative' in before) ? sheetOf(before) : null
-        changeOffsetWithSheet(song.id, from, { source, id })
-        writeCacheEntry(song.id, picked, startedAt)
-        void this.followAccountSheet(song)
-        if (this.songId !== song.id) return
-        this.error = false
-        this.show(picked)
+        this.applyPick(song, picked)
       } catch (error) {
         console.error('[lyrics] Failed to load selected lyrics candidate:', error)
         emitter.emit('toast', ['error', i18n.global.t('tasks.failed'), source])
       } finally {
         if (this.songId === song.id) this.loading = false
       }
+    },
+
+    /** Shows what was picked by hand, and tells the account. */
+    applyPick(song: Song, picked: CachedPositive): void {
+      const before = sessionCache.get(song.id)
+      const from = before && !('negative' in before) ? sheetOf(before) : null
+      changeOffsetWithSheet(song.id, from, sheetOf(picked))
+      writeCacheEntry(song.id, picked)
+      void this.followAccountSheet(song)
+      if (this.songId !== song.id) return
+      this.error = false
+      this.show(picked)
+    },
+
+    /** For a song none of the matches fit, or that has nothing to sing. */
+    turnOff(song: Song): void {
+      this.applyPick(song, { ...noLyricsEntry(), pickUnsent: true })
+    },
+
+    /** Takes turnOff() back: the song is looked up as if for the first time.
+     * Not without the account, which would only turn them off again. */
+    async turnOnAgain(song: Song): Promise<void> {
+      const startedAt = generation
+      this.loading = true
+      const answer = await reportSheet(song.id, { ...NO_LYRICS, picked: false }, NO_LYRICS)
+      if (startedAt !== generation) return
+      if (answer === undefined) {
+        emitter.emit('toast', ['error', i18n.global.t('tasks.failed'), song.title])
+        if (this.songId === song.id) this.loading = false
+        return
+      }
+      forgetEntry(song.id)
+      if (this.songId === song.id) await this.ensureLoaded(song)
     },
 
     /** Sets the current song's timing offset to an absolute value (unlike

@@ -61,3 +61,16 @@ it('tells guests of lyrics only once connect has them', async () => {
   usePlaybackStore().setQueue([makeSong('b')], 0)
   expect(party.sharedLyricsKey()).toBeNull()
 })
+
+it('tells guests that the lyrics were turned off', () => {
+  vi.mocked(pushPartyLyrics).mockClear()
+  usePlaybackStore().setQueue([makeSong('a')], 0)
+  const lyrics = useLyricsStore()
+  const party = usePartyStore()
+  lyrics.$patch({ songId: 'a', source: null, lines: [] })
+  party.shareLyrics()
+  expect(pushPartyLyrics).not.toHaveBeenCalled()
+  lyrics.$patch({ source: 'none', remoteId: 'none' })
+  party.shareLyrics()
+  expect(vi.mocked(pushPartyLyrics).mock.lastCall![0].lines).toEqual([])
+})

@@ -949,6 +949,32 @@ def test_auto_prefers_the_candidate_whose_length_fits(client):
     assert r.json()["id"] == "album"
 
 
+@pytest.mark.parametrize("exact", [False, True], ids=["by name", "by ISRC"])
+def test_auto_takes_no_other_version_even_if_there_is_nothing_else(client, exact):
+    async def found(params):
+        return [
+            {
+                "artist": "Artist",
+                "id": "live",
+                "isSync": True,
+                "name": "Song",
+                "source": "lrclib.net",
+                "duration": 300,
+                "score": 0,
+                "_lyrics": "[00:01.00]live",
+                "_exact": exact,
+            }
+        ]
+
+    with patch.dict(SEARCH_FETCHERS, {LyricSource.LRCLIB: found}):
+        params = {"name": "Song", "artist": "Artist", "sources": "lrclib.net"}
+        assert client.get("/lyrics/auto", params={**params, "duration": 200}).json() is None
+        # It is still there to be picked, and taken where its length fits.
+        listed = client.get("/lyrics/search", params={**params, "duration": 200}).json()
+        assert [item["id"] for item in listed["lrclib.net"]] == ["live"]
+        assert client.get("/lyrics/auto", params={**params, "duration": 300}).json()["id"] == "live"
+
+
 def test_auto_passes_over_a_result_that_is_only_credits(client):
     """A match can be the right song and still have no usable words —
     NetEase answers with just the songwriter for tracks it has no lyrics
@@ -1417,6 +1443,18 @@ async def test_the_party_fallback_hands_out_lines_or_nothing(found, expected):
     assert got == expected
 
 
+async def test_apps_get_nothing_where_no_lyrics_were_picked():
+    found = AsyncMock(return_value={"synced": True, "lines": [], "sheet": None})
+    song = {"title": "Song", "artist": "Artist"}
+    sheet = {"source": "none", "id": "none", "picked": True}
+    with patch.object(lyrics_lookup, "auto_for_party", found):
+        assert await lyrics_lookup.lyrics_for_apps(sheet, song, list(ACTIVE_SOURCES)) is None
+        found.assert_not_awaited()
+        assert await lyrics_lookup.lyrics_for_apps(
+            {**sheet, "picked": False}, song, list(ACTIVE_SOURCES)
+        )
+
+
 async def test_a_song_asked_for_without_its_isrc_does_not_hide_what_that_finds():
     hit = {"artist": "Artist", "id": "US1", "isSync": True, "name": "Song", "duration": 200}
     hit |= {"source": "lrc.red", "_lyrics": "[00:01.00]hi", "_exact": True}
@@ -1598,11 +1636,6 @@ class TestWordTiming:
         assert self._auto(client, words=True)["source"] == "lrclib.net"
         search.side_effect = None
         assert self._auto(client, words=True)["source"] == "lrc.red"
-
-    def test_two_wrong_lengths_are_not_equally_good(self, client, providers):
-        for found in providers["hits"].values():
-            found[0]["duration"] = 260
-        assert self._auto(client, words=True)["source"] == "lrclib.net"
 
     @pytest.mark.parametrize(
         "answer",

@@ -644,7 +644,13 @@ def note_lyrics_sheets(account: Account, sheets: dict[str, lyrics_sheets.Sheet])
         link = _read()
         if link is None or _account_of(link) != account:
             return
-        link.setdefault("pending_lyrics_sheets", {}).update(sheets)
+        pending = link.setdefault("pending_lyrics_sheets", {})
+        for song, sheet in sheets.items():
+            # Found before the server heard that "no lyrics" was taken back:
+            # it has to hear both.
+            if lyrics_sheets.takes_back_none(pending.get(song)) and not sheet["picked"]:
+                sheet = {**sheet, "instead_of": lyrics_sheets.NONE}
+            pending[song] = sheet
         _write(link)
     wake()
 
@@ -663,7 +669,7 @@ def pull_lyrics_sheet(
     if link is None or _account_of(link) != account or _failures:
         return None, None
     pending = (link.get("pending_lyrics_sheets") or {}).get(song_id)
-    if pending and pending["picked"]:
+    if pending and (pending["picked"] or lyrics_sheets.takes_back_none(pending)):
         return None, None
     try:
         remote = _call(
@@ -685,7 +691,9 @@ def pull_lyrics_sheet(
         correction = lyrics_offsets.Correction(offset, remote.get("offset_sheet"))
     sheet = remote.get("sheet")
     own = lyrics_sheets.sheet_of(account, song_id)
-    if sheet and (sheet["picked"] or not lyrics_sheets.pick_stands(own)):
+    # Having any other than our "no lyrics", the server heard it taken back.
+    gives_way = lyrics_sheets.shows_none(own) or not lyrics_sheets.pick_stands(own)
+    if sheet and (sheet["picked"] or gives_way):
         return sheet, correction
     if own and not pending:
         note_lyrics_sheets(account, {song_id: own})

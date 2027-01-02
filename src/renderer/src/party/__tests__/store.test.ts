@@ -91,6 +91,15 @@ describe('party guest store', () => {
     expect(store.currentLyrics).toBeNull()
   })
 
+  it('forgets lyrics the host has turned off since', () => {
+    const store = usePartyGuestStore()
+    const some = { song_id: 'a', synced: true, offset: 0, lines: [{ time: 1, text: 'x' }] }
+    store.keepLyrics(some)
+    store.keepLyrics({ ...some, song_id: 'b' })
+    store.keepLyrics({ ...some, lines: [] })
+    expect(Object.keys(store.lyricsBySong)).toEqual(['b'])
+  })
+
   it('does not ask again for lyrics it has when their key flickers', async () => {
     const store = usePartyGuestStore()
     const lyrics = vi

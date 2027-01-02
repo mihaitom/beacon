@@ -90,6 +90,23 @@ describe('LyricsCandidateList', () => {
     expect(wrapper.text()).toContain('Live take')
   })
 
+  it('offers no lyrics at all, and the way back', async () => {
+    const lyrics = useLyricsStore()
+    const off = vi.spyOn(lyrics, 'turnOff').mockReturnValue()
+    const on = vi.spyOn(lyrics, 'turnOnAgain').mockResolvedValue()
+    const wrapper = mountList()
+    lyrics.candidates = {}
+
+    await wrapper.find('.lyrics-candidates__off').trigger('click')
+    expect(off).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }))
+    lyrics.$patch({ source: 'none', remoteId: 'none' })
+    await wrapper.vm.$nextTick()
+    await wrapper.find('.lyrics-candidates__off').trigger('click')
+    expect(on).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }))
+    expect(off).toHaveBeenCalledTimes(1)
+    expect(wrapper.emitted('select')).toHaveLength(2)
+  })
+
   it('still says so when a search genuinely came back empty', () => {
     const lyrics = useLyricsStore()
     lyrics.candidates = {}

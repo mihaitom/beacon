@@ -79,6 +79,9 @@ func (s *Server) asInBeacon(ctx context.Context, r *request, song *store.Song, f
 		}
 		return file, nil
 	}
+	if found.Hidden {
+		return nil, nil
+	}
 	lyrics := file
 	if found.Lyrics != nil {
 		lyrics = []tags.Lyrics{*found.Lyrics}

@@ -91,7 +91,7 @@ describe("lyrics store — the account's sheet", () => {
     vi.mocked(connectLyrics.getLyricsByRemoteId).mockImplementation(async (_s, id) => sheetText(id))
     vi.mocked(fetchConnect).mockImplementation((async (
       path: string,
-      options?: { method?: string; body?: AccountSheet },
+      options?: { method?: string; body?: AccountSheet & { instead_of?: SheetRef } },
     ) => {
       if (connectDown) throw new Error('down')
       if (path === '/lyrics-offsets') {
@@ -100,9 +100,10 @@ describe("lyrics store — the account's sheet", () => {
         return {}
       }
       if (options?.method === 'PUT') {
-        const { source, id, picked } = options.body!
+        const { source, id, picked, instead_of } = options.body!
         reports.push({ source, id, picked })
-        if (!account || picked) account = { source, id, picked }
+        const givesWay = !account?.picked || instead_of?.source === account.source
+        if (!account || picked || (instead_of && givesWay)) account = { source, id, picked }
       }
       return { sheet: account, offset: accountOffset, offset_sheet: accountOffsetSheet }
     }) as never)
@@ -322,5 +323,62 @@ describe("lyrics store — the account's sheet", () => {
     connectDown = true
     found('mine')
     expect((await play()).remoteId).toBe('mine')
+  })
+
+  const none = { source: 'none', id: 'none', picked: true }
+
+  it('turns the lyrics off for good, those of the file too', async () => {
+    fileHas('from the file')
+    const lyrics = await play()
+    lyrics.turnOff(song)
+    await flushPromises()
+    expect(lyrics.lines).toEqual([])
+    expect(account).toEqual(none)
+    await play()
+    expect(lyrics.turnedOff).toBe(true)
+  })
+
+  it('shows none where another device turned them off', async () => {
+    account = none
+    fileHas('from the file')
+    found('mine')
+    const lyrics = await play()
+    expect(lyrics.turnedOff).toBe(true)
+    expect(lyrics.loading).toBe(false)
+    expect(connectLyrics.autoLyrics).not.toHaveBeenCalled()
+  })
+
+  it('looks the song up again once they are wanted back', async () => {
+    found('mine')
+    const lyrics = await play()
+    lyrics.turnOff(song)
+    await flushPromises()
+    await lyrics.turnOnAgain(song)
+    await flushPromises()
+    expect(lyrics.remoteId).toBe('mine')
+    expect(lyrics.loading).toBe(false)
+    expect(reports).toContainEqual({ ...none, picked: false })
+  })
+
+  it('leaves them off while the account cannot be told', async () => {
+    const lyrics = await play()
+    lyrics.turnOff(song)
+    await flushPromises()
+    connectDown = true
+    await lyrics.turnOnAgain(song)
+    expect(lyrics.turnedOff).toBe(true)
+    expect(lyrics.loading).toBe(false)
+  })
+
+  it('follows another device that took it back', async () => {
+    const lyrics = await play()
+    lyrics.turnOff(song)
+    await flushPromises()
+    reports = []
+    account = { ...none, picked: false }
+    fileHas('from the file')
+    await play()
+    expect(lyrics.source).toBe(FILE_SOURCE)
+    expect(reports).not.toContainEqual(none)
   })
 })

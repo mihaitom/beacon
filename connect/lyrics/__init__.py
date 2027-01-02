@@ -37,9 +37,15 @@ DISABLED_SOURCES = frozenset({LyricSource.SIMPMUSIC})
 ACTIVE_SOURCES = [source for source in LyricSource if source not in DISABLED_SOURCES]
 
 
+# In place of a source, for a song the listener wants no lyrics for
+# (core/lyrics_sheets.py). Nobody can be asked for it.
+NO_LYRICS = "none"
+
+
 __all__ = [
     "ACTIVE_SOURCES",
     "DISABLED_SOURCES",
+    "NO_LYRICS",
     "LyricSource",
     "artist_matches",
     "has_sung_lines",

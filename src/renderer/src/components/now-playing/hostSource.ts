@@ -157,12 +157,12 @@ export function lyricsStatus(currentSongId: string | null): string | null {
   if (currentSongId !== null && lyrics.songId !== currentSongId) {
     return i18n.global.t('lyrics.searching')
   }
-  return i18n.global.t('lyrics.notFound')
+  return i18n.global.t(lyrics.turnedOff ? 'lyrics.turnedOff' : 'lyrics.notFound')
 }
 
 export function lyricsSourceLabel(): string | null {
-  const source = useLyricsStore().source
-  if (!source) return null
+  const { source, turnedOff } = useLyricsStore()
+  if (!source || turnedOff) return null
   return source === FILE_SOURCE ? i18n.global.t('lyrics.sourceFile') : source
 }
 

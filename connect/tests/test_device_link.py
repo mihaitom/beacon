@@ -1581,6 +1581,51 @@ def test_a_server_known_to_be_away_is_not_asked_for_every_song(client, signed_in
     assert paired.requests == []
 
 
+# ── no lyrics, picked ────────────────────────────────────────────────────
+
+NONE = {**lyrics_sheets.NONE, "picked": True}
+TAKEN_BACK = {**lyrics_sheets.NONE, "picked": False, "instead_of": lyrics_sheets.NONE}
+
+
+def test_no_lyrics_stands_like_a_pick_until_taken_back(client, signed_in):
+    put_sheet(client, FOUND)
+    assert put_sheet(client, NONE) == NONE
+    assert put_sheet(client, FOUND) == NONE
+    assert put_sheet(client, TAKEN_BACK) == {**NONE, "picked": False}
+    assert put_sheet(client, FOUND) == FOUND
+    # Only "no lyrics" can be taken back that way.
+    put_sheet(client, PICKED)
+    assert put_sheet(client, TAKEN_BACK) == PICKED
+
+
+@pytest.mark.parametrize("found_since", [True, False])
+def test_the_server_hears_no_lyrics_taken_back(client, signed_in, paired, found_since):
+    paired.sheets = {"s1": NONE}
+    assert get_sheet(client) == NONE
+    put_sheet(client, TAKEN_BACK)
+    # The server does not know yet.
+    assert get_sheet(client) == {**NONE, "picked": False}
+    if found_since:
+        put_sheet(client, FOUND)
+        assert get_sheet(client) == FOUND
+    server_link.send_once(now=NOW)
+    sent = paired.sent("PATCH", "/lyrics-sheets")
+    lyrics_sheets.save(BOB, {"s1": NONE})
+    lyrics_sheets.save(BOB, SheetsPatch(**sent[0]).rows())
+    assert lyrics_sheets.sheet_of(BOB, "s1") == (
+        FOUND if found_since else {**NONE, "picked": False}
+    )
+
+
+def test_no_lyrics_taken_back_on_the_server_is_not_sent_up_again(client, signed_in, paired):
+    paired.sheets = {"s1": NONE}
+    get_sheet(client)
+    paired.sheets = {"s1": FOUND}
+    assert get_sheet(client) == FOUND
+    server_link.send_once(now=NOW)
+    assert paired.sent("PATCH", "/lyrics-sheets") == []
+
+
 # ── which sheet a correction is for ──────────────────────────────────────
 
 

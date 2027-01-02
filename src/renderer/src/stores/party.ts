@@ -527,9 +527,9 @@ export const usePartyStore = defineStore('party', {
     lyricsKey(): string | null {
       const lyrics = useLyricsStore()
       const song = usePlaybackStore().currentSong
-      if (!song || lyrics.songId !== song.id || lyrics.loading || !lyrics.lines.length) {
-        return null
-      }
+      if (!song || lyrics.songId !== song.id || lyrics.loading) return null
+      // Turned off is news to guests too: they may have been shown some.
+      if (!lyrics.lines.length && !lyrics.turnedOff) return null
       return `${lyrics.songId}:${lyrics.source ?? ''}:${lyrics.remoteId ?? ''}:${lyrics.offset}:${lyrics.lines.length}:${lyrics.lines.filter((line) => line.words).length}:${lyrics.lines.filter((line) => line.ends !== undefined).length}`
     },
 
