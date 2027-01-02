@@ -17,6 +17,14 @@ Other apps on [Beacon's own library](../guides/own-library.md) get the same lyri
 
 Point at the lyrics, click **Matches** below them and pick another one. On a phone or tablet, tap the round button at the bottom right of the lyrics first. Matches under **Word by word** light up as they are sung, those under **Line by line** follow the song a line at a time. Your choice stays, also over lyrics in the file, and counts on all your devices. A desktop app has to be [connected to your server](../guides/desktop-and-server.md) for that.
 
+None of them fits? Say so with the button at the end of the list, and the song shows no lyrics on any of your devices. The same button brings them back.
+
+Matches from another version of the song, longer or shorter than yours, are under **Other versions**. Beacon never takes one of those by itself.
+
+## Somebody else picked my lyrics
+
+If others use the same Beacon server and media server, a match one of them picked by hand is shown to everybody who has not picked one, together with its timing. Below the lyrics it says **Picked by someone on this server**, but not who. Lyrics in the file come before it, and so does anything you choose or correct yourself. If they picked different ones, you get the one most of them chose. A song somebody wants no lyrics for keeps them for everybody else.
+
 ## The lyrics run too early or too late
 
 They were probably timed for another version of the song. Below the lyrics (on a phone or tablet behind the round button at the bottom right) you have two ways to shift them:

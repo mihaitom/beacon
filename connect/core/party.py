@@ -613,20 +613,24 @@ class PartyState:
         asyncio.create_task(self._fetch_fallback_lyrics(session, song))
 
     async def _fetch_fallback_lyrics(self, session, song: dict) -> None:
-        from . import lookups_allowed, lyrics_sheets
+        from . import lookups_allowed, lyrics_shared
         from .session import session_account
 
         song_id = song["id"]
+        offset = 0.0
         try:
             sources = await asyncio.to_thread(
                 lookups_allowed.lyric_sources, session.settings_identity
             )
             account = session_account(session)
-            sheet = account and await asyncio.to_thread(lyrics_sheets.sheet_of, account, song_id)
-            if lyrics_sheets.shows_none(sheet):
-                result = None
-            else:
-                result = await lyrics_lookup.auto_for_party(song, sources)
+            sheet = None
+            if account:
+                sheet = await asyncio.to_thread(lyrics_shared.sheet_to_show, account, song_id)
+            result = await lyrics_lookup.lyrics_for_apps(sheet, song, sources)
+            if result and account:
+                offset = await asyncio.to_thread(
+                    lyrics_shared.offset_for, account, song_id, result.get("sheet"), sheet
+                )
         except Exception as e:
             logger.info(f"[party] Could not look up lyrics for {song_id}: {e}")
             result = None
@@ -640,7 +644,7 @@ class PartyState:
             self._fallback_lyrics = {
                 "song_id": song_id,
                 "synced": result["synced"],
-                "offset": 0.0,
+                "offset": offset,
                 "lines": [
                     {
                         "time": float(line.get("time") or 0),

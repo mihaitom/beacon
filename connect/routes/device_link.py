@@ -36,6 +36,7 @@ from core import (
     linked_servers,
     lookups_allowed,
     lyrics_offsets,
+    lyrics_shared,
     lyrics_sheets,
     mdns,
     media_login,
@@ -639,7 +640,7 @@ async def get_now_playing_lyrics(owner: KeyOwner = _reading(device_keys.LYRICS))
     song = now_playing.current(owner.account).get("song")
     if song is None:
         raise HTTPException(status_code=404, detail="No song is playing")
-    sheet = await asyncio.to_thread(lyrics_sheets.sheet_of, owner.account, song["id"])
+    sheet = await asyncio.to_thread(lyrics_shared.sheet_to_show, owner.account, song["id"])
     try:
         sources = await asyncio.to_thread(lookups_allowed.lyric_sources, owner.settings_identity)
         found = await lyrics_for_apps(sheet, song, sources)
@@ -648,7 +649,7 @@ async def get_now_playing_lyrics(owner: KeyOwner = _reading(device_keys.LYRICS))
         found = None
     shown = found.get("sheet") if found else None
     offset = await asyncio.to_thread(
-        lyrics_offsets.offset_for, owner.account, song["id"], shown, sheet
+        lyrics_shared.offset_for, owner.account, song["id"], shown, sheet
     )
     return {
         "song_id": song["id"],

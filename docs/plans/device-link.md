@@ -146,6 +146,17 @@ up at the pairing, with `unless_picked`: one picked on the server stays. Nor
 does a sheet the server found replace a pick made on the desktop. A server from
 before this answers 404, and the desktop keeps to its own.
 
+### Picked by others
+
+What other accounts on the same media server picked (`core/lyrics_shared.py`)
+comes beside the account's own, as `shared` in the answer: the sheet most of
+them have, and for each sheet the usual correction. It is worked out on every
+question and never stored under the account it is offered to, or a desktop would
+send it back up as that account's own. A paired desktop passes on the server's
+and does not look among its own accounts; `null` says that the server was not
+reached or is older. The app shows it like a found sheet. Correcting its timing
+makes it the listener's own pick.
+
 ## Custom themes
 
 The list follows the account as `customThemes` in the settings, whole, since a

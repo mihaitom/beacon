@@ -22,7 +22,7 @@ import lyrics.lookup as lyrics_lookup
 import routes.coverart as coverart_module
 import routes.party as party_routes
 import routes.playback as playback_routes
-from core import account_settings, lyrics_sheets, party_queue, queue_jump
+from core import account_settings, lyrics_offsets, lyrics_sheets, party_queue, queue_jump
 from core import fanart as fanart_module
 from core.mix_engine import MixItem
 from core.mix_timeline import Timeline
@@ -1246,6 +1246,25 @@ async def test_connect_asks_no_service_the_host_switched_off(
     await asyncio.sleep(0.05)
     assert lyrics.await_args.args[1] == [LyricSource.NETEASE]
     art.assert_not_awaited()
+
+
+async def test_connect_finds_the_lyrics_the_host_picked_with_their_timing(
+    client, guest_client, default_session, monkeypatch
+):
+    default_session.account_username = "alice"
+    token = _start(client)
+    _update(_snapshot(["a", "b"], session_id=default_session.session_id))
+    _cast(default_session, ["a", "b"], index=1)
+    _join(guest_client, token)
+    account = session_account(default_session)
+    lyrics_sheets.save(account, {"b": {"source": "NetEase", "id": "9", "picked": True}})
+    lyrics_offsets.save(account, {"b": 0.4})
+    sheet = AsyncMock(return_value="[00:01.00]picked")
+    monkeypatch.setattr(lyrics_lookup, "by_remote_id", sheet)
+    party.rebuild()
+    await asyncio.sleep(0.05)
+    body = guest_client.get("/party/api/lyrics").json()
+    assert (body["lines"], body["offset"]) == ([{"time": 1.0, "text": "picked"}], 0.4)
 
 
 async def test_connect_finds_no_lyrics_for_a_song_the_host_turned_them_off_for(

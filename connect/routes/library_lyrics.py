@@ -3,7 +3,7 @@
   POST /library-lyrics    from the library only (library/internal/onlinelyrics)
 
 The library knows the lyrics in the file. This adds what the account sees in
-Beacon beyond those: a match picked by hand, or what the lyrics services it
+Beacon beyond those: a match picked by hand, by this account or others, or what the lyrics services it
 has switched on find, and its timing correction.
 
 Behind the library's own token, as /library-plays: it answers for any account.
@@ -14,7 +14,7 @@ import asyncio
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from core import lookups_allowed, lyrics_offsets, lyrics_sheets, media_login
+from core import lookups_allowed, lyrics_offsets, lyrics_shared, lyrics_sheets, media_login
 from core.play_history import Account
 from lyrics.lookup import Unavailable, in_turns, lyrics_for_apps, sheet_for_apps
 from routes.library_plays import check_library_token
@@ -47,7 +47,7 @@ async def library_lyrics(
     be some that could not be asked for."""
     check_library_token(x_library_token)
     account = Account("subsonic", media_login.own_library_url(), song.username)
-    sheet = await asyncio.to_thread(lyrics_sheets.sheet_of, account, song.song_id)
+    sheet = await asyncio.to_thread(lyrics_shared.sheet_to_show, account, song.song_id)
     if lyrics_sheets.shows_none(sheet):
         return {"synced": False, "lines": [], "offset": 0.0, "hidden": True}
     if song.in_file and sheet and not sheet["picked"]:
@@ -64,7 +64,7 @@ async def library_lyrics(
             raise HTTPException(status_code=503, detail="No lyrics provider reached") from e
         found = None
     shown = found["sheet"] if found else lyrics_offsets.FILE
-    offset = await asyncio.to_thread(lyrics_offsets.offset_for, account, song.song_id, shown, sheet)
+    offset = await asyncio.to_thread(lyrics_shared.offset_for, account, song.song_id, shown, sheet)
     return {
         "synced": bool(found and found["synced"]),
         "lines": [

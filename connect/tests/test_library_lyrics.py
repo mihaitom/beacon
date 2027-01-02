@@ -218,3 +218,18 @@ def test_lyrics_turned_off_hide_even_the_files_own(client, services, in_file):
     answer = ask(client, in_file=in_file)
     assert answer["hidden"] is False
     assert texts(answer) == ([] if in_file else ["found"])
+
+
+def test_what_another_listener_picked_gives_way_to_the_file(client, services):
+    bob = ANN._replace(username="bob")
+    lyrics_sheets.save(bob, {"s1": {"source": "NetEase", "id": "9", "picked": True}})
+    lyrics_offsets.save(bob, {"s1": 0.4})
+    answer = ask(client)
+    assert (texts(answer), answer["offset"]) == (["picked words"], 0.4)
+    answer = ask(client, in_file=True)
+    assert (answer["lines"], answer["offset"]) == ([], 0.0)
+    lyrics_offsets.save(bob, {"s1": 0.9}, {"s1": lyrics_offsets.FILE})
+    # A match picked takes no timing made for other lyrics.
+    assert ask(client, in_file=True)["offset"] == 0.0
+    lyrics_offsets.save(ANN._replace(username="cat"), {"s1": 0.9}, {"s1": lyrics_offsets.FILE})
+    assert ask(client, in_file=True)["offset"] == 0.9

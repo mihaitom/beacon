@@ -472,6 +472,7 @@ export function useGuestNowPlayingSource(
       }),
       sourceLabel: null,
       sourceUrl: null,
+      shared: false,
       credits: [],
     }),
     visualizer: reactive({

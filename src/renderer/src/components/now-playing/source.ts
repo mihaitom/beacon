@@ -57,6 +57,8 @@ export interface NowPlayingLyrics {
   status: string | null
   sourceLabel: string | null
   sourceUrl: string | null
+  /** Picked by somebody else on the media server. */
+  shared: boolean
   credits: string[]
 }
 

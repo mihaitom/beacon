@@ -107,6 +107,9 @@
           <span v-else-if="source.lyrics.sourceLabel" class="lyrics-panel__source">{{
             $t('lyrics.source', { source: source.lyrics.sourceLabel })
           }}</span>
+          <span v-if="source.lyrics.shared" class="lyrics-panel__credit">{{
+            $t('lyrics.sharedPick')
+          }}</span>
           <span v-if="credits" class="lyrics-panel__credit" :title="credits">{{ credits }}</span>
         </div>
 

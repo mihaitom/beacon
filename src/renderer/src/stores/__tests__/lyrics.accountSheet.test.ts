@@ -35,6 +35,7 @@ let account: AccountSheet | null
 let accountOffset: number | null
 let accountOffsetSheet: SheetRef | null
 let reports: AccountSheet[]
+let shared: { sheet: SheetRef | null; offsets: (SheetRef & { seconds: number })[] } | null
 let connectDown: boolean
 interface SentOffsets {
   offsets: Record<string, number>
@@ -83,6 +84,7 @@ describe("lyrics store — the account's sheet", () => {
     accountOffset = null
     accountOffsetSheet = null
     reports = []
+    shared = null
     sentOffsets = []
     connectDown = false
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -105,7 +107,7 @@ describe("lyrics store — the account's sheet", () => {
         const givesWay = !account?.picked || instead_of?.source === account.source
         if (!account || picked || (instead_of && givesWay)) account = { source, id, picked }
       }
-      return { sheet: account, offset: accountOffset, offset_sheet: accountOffsetSheet }
+      return { sheet: account, offset: accountOffset, offset_sheet: accountOffsetSheet, shared }
     }) as never)
     fileHas(null)
   })
@@ -380,5 +382,70 @@ describe("lyrics store — the account's sheet", () => {
     await play()
     expect(lyrics.source).toBe(FILE_SOURCE)
     expect(reports).not.toContainEqual(none)
+  })
+
+  const theirs = { source: 'lrclib.net', id: 'theirs' }
+  const picksOfOthers = () => ({ sheet: theirs, offsets: [{ ...theirs, seconds: 0.5 }] })
+
+  it('shows what others picked with their timing, and claims neither', async () => {
+    found('mine')
+    shared = picksOfOthers()
+    const lyrics = await play()
+    expect([lyrics.remoteId, lyrics.offset, lyrics.shared]).toEqual(['theirs', 0.5, true])
+    await play()
+    expect(reports).toEqual([])
+    expect(sentOffsets).toEqual([])
+  })
+
+  it('moves over from what was found here, and along when they change their mind', async () => {
+    found('mine')
+    const lyrics = await play()
+    shared = picksOfOthers()
+    await play()
+    expect(lyrics.remoteId).toBe('theirs')
+    shared = { sheet: { ...theirs, id: 'another' }, offsets: [] }
+    await play()
+    expect([lyrics.remoteId, lyrics.offset]).toEqual(['another', 0])
+    // Nobody to ask: what is shown stays.
+    shared = null
+    await play()
+    expect(lyrics.remoteId).toBe('another')
+    account = null
+    await play()
+    expect(reports).toEqual([{ source: 'NetEase', id: 'mine', picked: false }])
+  })
+
+  it('keeps the lyrics in the file, moved as others did', async () => {
+    fileHas('from the file')
+    shared = { ...picksOfOthers(), offsets: [{ source: 'file', id: '', seconds: 0.3 }] }
+    const lyrics = await play()
+    expect([lyrics.source, lyrics.offset, lyrics.shared]).toEqual([FILE_SOURCE, 0.3, false])
+  })
+
+  it('leaves a pick of its own and a correction of its own alone', async () => {
+    found('mine')
+    const lyrics = await play()
+    lyrics.setOffset(0.2)
+    shared = picksOfOthers()
+    await play()
+    expect(lyrics.remoteId).toBe('mine')
+    await lyrics.selectCandidate(song, 'NetEase', 'picked')
+    await play()
+    expect(lyrics.remoteId).toBe('picked')
+  })
+
+  it.each([0.7, 0])('makes them its own pick once corrected to %s', async (seconds) => {
+    shared = picksOfOthers()
+    const lyrics = await play()
+    lyrics.setOffset(seconds)
+    await flushPromises()
+    expect(reports).toEqual([{ ...theirs, picked: true }])
+    expect([lyrics.offset, lyrics.shared]).toEqual([seconds, false])
+    await sendOffsetsNow()
+    expect(sentOffsets.at(-1)).toEqual(['theirs', seconds, theirs])
+    // The others' is still on offer, and no longer wanted.
+    shared = { ...picksOfOthers(), offsets: [] }
+    await play()
+    expect([lyrics.remoteId, lyrics.offset]).toEqual(['theirs', seconds])
   })
 })

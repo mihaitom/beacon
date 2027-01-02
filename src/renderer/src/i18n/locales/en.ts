@@ -1453,6 +1453,7 @@ export default {
     calibrateHere: 'Calibrate to this line',
     source: 'Source: {source}',
     sourceFile: 'From the media server',
+    sharedPick: 'Picked by someone on this server',
     pickMatch: 'Matches',
     turnOff: 'None of these fit',
     turnOnAgain: 'Look for lyrics again',

@@ -10,6 +10,10 @@ const OFFSETS_KEY = 'beacon.lyricsOffsets'
 // Beside the corrections rather than in them, which older versions read too.
 const SHEETS_KEY = 'beacon.lyricsOffsetSheets'
 
+// What others on the media server corrected. Apart from the above, which goes
+// up to the account.
+const SHARED_KEY = 'beacon.lyricsSharedOffsets'
+
 // A nudge button gets pressed several times in a row.
 const PUSH_DEBOUNCE_MS = 1_000
 // A change that did not get through must still reach the account: an undo
@@ -24,6 +28,10 @@ interface StoredSheet extends SheetRef {
   /** The account has not heard of the pick of this sheet yet, and would turn
    * the correction away: it is only sent once it has. */
   waiting?: boolean
+}
+
+export interface SharedOffset extends SheetRef {
+  seconds: number
 }
 
 type Sheets = Record<string, StoredSheet>
@@ -83,13 +91,38 @@ function put({ offsets, sheets }: Stored, songId: string, { seconds, sheet }: Co
   else sheets[songId] = sheet
 }
 
-/** The correction as `sheet` is to be shown with: none if it was made for
- * another one. Without `sheet`, whatever there is. */
+function keepShared(songId: string, offsets: SharedOffset[]): void {
+  const all = read<SharedOffset[]>(SHARED_KEY)
+  if (!offsets.length && !all[songId]) return
+  if (offsets.length) all[songId] = offsets
+  else delete all[songId]
+  try {
+    localStorage.setItem(accountScopedKey(SHARED_KEY), JSON.stringify(all))
+  } catch {
+    // As in writeAll().
+  }
+}
+
+function readShared(songId: string, sheet: SheetRef): number {
+  const offsets = read<SharedOffset[]>(SHARED_KEY)[songId]
+  return offsets?.find((offset) => isSheet(offset, sheet))?.seconds ?? 0
+}
+
+/** The correction as `sheet` is to be shown with: the listener's own, or else
+ * what others made for it. Without `sheet`, whatever own there is. */
 export function readStoredOffset(songId: string, sheet?: SheetRef | null): number {
   const { offsets, sheets } = readAll()
   const madeFor = sheets[songId]
-  if (sheet && madeFor && !isSheet(madeFor, sheet)) return 0
-  return offsets[songId] ?? 0
+  const own = sheet && madeFor && !isSheet(madeFor, sheet) ? 0 : (offsets[songId] ?? 0)
+  return own || (sheet ? readShared(songId, sheet) : 0)
+}
+
+/** Whether the listener corrected other lyrics than `sheet` for this song,
+ * and so has settled on those. */
+export function correctedBeside(songId: string, sheet: SheetRef): boolean {
+  const { offsets, sheets } = readAll()
+  const madeFor = sheets[songId]
+  return !!offsets[songId] && !(madeFor && isSheet(madeFor, sheet))
 }
 
 export function writeStoredOffset(
@@ -100,6 +133,13 @@ export function writeStoredOffset(
   const all = readAll()
   put(all, songId, { seconds, sheet })
   writeAll(all)
+  if (!sheet) return
+  // Also where that is zero: put back by hand, theirs must not return.
+  const shared = read<SharedOffset[]>(SHARED_KEY)[songId] ?? []
+  keepShared(
+    songId,
+    shared.filter((offset) => !isSheet(offset, sheet)),
+  )
 }
 
 /** Ends the wait of the song's correction, now that the account has a pick:
@@ -197,13 +237,15 @@ function fromAccount(
  * account that knows of no correction, which takes none away. */
 export function accountOffsetTaker(
   songId: string,
-): (seconds?: number | null, sheet?: SheetRef | null) => void {
+): (seconds?: number | null, sheet?: SheetRef | null, shared?: SharedOffset[]) => void {
   const account = getAccountKey()
   const before = readStoredOffset(songId)
   const newerHere =
     unsent.has(songId) || sending.some((batch) => batch.some(([song]) => song === songId))
-  return (seconds, sheet) => {
-    if (seconds == null || newerHere || getAccountKey() !== account) return
+  return (seconds, sheet, shared) => {
+    if (newerHere || getAccountKey() !== account) return
+    if (shared) keepShared(songId, shared)
+    if (seconds == null) return
     const all = readAll()
     if ((all.offsets[songId] ?? 0) !== before || all.sheets[songId]?.waiting) return
     put(all, songId, fromAccount(all, songId, seconds, sheet))

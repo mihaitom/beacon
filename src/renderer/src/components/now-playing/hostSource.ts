@@ -377,6 +377,7 @@ export function hostNowPlayingSource(api: HostNowPlayingApi): NowPlayingSource {
       status: computed(() => lyricsStatus(api.currentSong?.id ?? null)),
       sourceLabel: computed(() => lyricsSourceLabel()),
       sourceUrl: computed(() => lyricsSourceUrl()),
+      shared: computed(() => useLyricsStore().shared),
       credits: computed(() => useLyricsStore().credits),
     }),
     visualizer: reactive({

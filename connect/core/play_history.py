@@ -336,6 +336,13 @@ def _add_offset_sheets(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE lyrics_offsets ADD COLUMN {column} TEXT")
 
 
+def _add_lyrics_times(conn: sqlite3.Connection) -> None:
+    """When each was chosen; 0 for one from before this was kept."""
+    for table in ("lyrics_sheets", "lyrics_offsets"):
+        if "at" not in {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN at INTEGER NOT NULL DEFAULT 0")
+
+
 def _add_key_rights(conn: sqlite3.Connection) -> None:
     for statement in _KEY_RIGHTS_SCHEMA:
         conn.execute(statement)
@@ -429,6 +436,7 @@ _MIGRATIONS = (
     _join_imported_twins,
     _add_lyrics_sheets,
     _add_offset_sheets,
+    _add_lyrics_times,
 )
 
 
@@ -462,7 +470,7 @@ def _database() -> Iterator[sqlite3.Connection]:
 @contextmanager
 def transaction() -> Iterator[sqlite3.Connection]:
     """For the other tables in this database (core/device_keys.py,
-    core/lyrics_offsets.py, core/lyrics_sheets.py)."""
+    core/lyrics_offsets.py, core/lyrics_sheets.py, core/lyrics_shared.py)."""
     with _lock, _database() as conn:
         yield conn
 

@@ -527,6 +527,7 @@ class FakeServer:
         self.sheets: dict | None = {}
         # None is a server from before corrections named their sheet.
         self.offset_sheets: dict | None = None
+        self.shared: dict | None = None
         # What POST /pair answers: a key made for a sign-in.
         self.pair_answer = httpx.Response(200, json={"key": "made-key"})
 
@@ -583,6 +584,8 @@ class FakeServer:
                 sheet = self.sheets.get(request.url.params["song_id"])
                 offset = self.offsets.get(request.url.params["song_id"])
                 body = {"sheet": sheet, "offset": offset}
+                if self.shared is not None:
+                    body["shared"] = self.shared
                 if self.offset_sheets is not None:
                     body["offset_sheet"] = self.offset_sheets.get(request.url.params["song_id"])
                 return httpx.Response(200, json=body)
@@ -1438,6 +1441,7 @@ def test_a_pairing_made_before_this_feature_keeps_working(paired):
 FOUND = {"source": "NetEase", "id": "1", "picked": False}
 OTHER = {"source": "lrclib.net", "id": "2", "picked": False}
 PICKED = {"source": "lrclib.net", "id": "3", "picked": True}
+NO_OTHERS = {"sheet": None, "offsets": []}
 
 
 def put_sheet(client, sheet, song="s1"):
@@ -1527,10 +1531,20 @@ def test_the_server_files_sheets_under_the_key(public):
     )
     assert lyrics_sheets.load(ALICE) == {"s1": PICKED}
     answer = public.get("/device-link/lyrics-sheets?song_id=s1", headers=auth(key))
-    assert answer.json() == {"sheet": PICKED, "offset": None, "offset_sheet": None}
+    assert answer.json() == {
+        "sheet": PICKED,
+        "offset": None,
+        "offset_sheet": None,
+        "shared": NO_OTHERS,
+    }
     lyrics_offsets.save(ALICE, {"s1": 1.5})
     answer = public.get("/device-link/lyrics-sheets?song_id=s1", headers=auth(key))
-    assert answer.json() == {"sheet": PICKED, "offset": 1.5, "offset_sheet": None}
+    assert answer.json() == {
+        "sheet": PICKED,
+        "offset": 1.5,
+        "offset_sheet": None,
+        "shared": NO_OTHERS,
+    }
 
 
 def test_a_sheet_goes_to_the_server_once(client, signed_in, paired):
@@ -1624,6 +1638,32 @@ def test_no_lyrics_taken_back_on_the_server_is_not_sent_up_again(client, signed_
     assert get_sheet(client) == FOUND
     server_link.send_once(now=NOW)
     assert paired.sent("PATCH", "/lyrics-sheets") == []
+
+
+# ── picked by others on the server ───────────────────────────────────────
+
+
+def get_shared(client):
+    return client.get("/lyrics-sheets", params={"song_id": "s1"}).json()["shared"]
+
+
+def test_a_desktop_hears_what_others_on_the_server_picked(client, signed_in, paired):
+    lyrics_sheets.save(BOB, {"s1": OTHER | {"picked": True}})
+    # Not those who use the same desktop, and nothing from an older server.
+    assert get_shared(client) is None
+    theirs = {"sheet": ref(PICKED), "offsets": [{**ref(PICKED), "seconds": 0.5}]}
+    paired.sheets, paired.shared = {"s1": FOUND}, theirs
+    assert get_sheet(client) == FOUND
+    assert get_shared(client) == theirs
+    # Not filed as this account's own, here or there.
+    assert lyrics_sheets.sheet_of(ALICE, "s1") == FOUND
+    # Corrected here, which the server has not heard yet.
+    correct(client, 0.0, ref(PICKED))
+    assert get_shared(client) == {**theirs, "offsets": []}
+    put_sheet(client, NONE)
+    paired.sheets = {"s1": NONE}
+    server_link.send_once(now=NOW)
+    assert get_shared(client)["sheet"] is None
 
 
 # ── which sheet a correction is for ──────────────────────────────────────
@@ -1724,7 +1764,12 @@ def test_the_servers_sheet_brings_the_correction_made_for_it(client, signed_in, 
     paired.sheets, paired.offsets = {"s1": OWN_PICK}, {"s1": 3.0}
     paired.offset_sheets = {"s1": ref(OWN_PICK)}
     answer = client.get("/lyrics-sheets", params={"song_id": "s1"}).json()
-    assert answer == {"sheet": OWN_PICK, "offset": 3.0, "offset_sheet": ref(OWN_PICK)}
+    assert answer == {
+        "sheet": OWN_PICK,
+        "offset": 3.0,
+        "offset_sheet": ref(OWN_PICK),
+        "shared": None,
+    }
 
 
 def test_corrections_read_from_the_server_name_their_sheets(client, signed_in, paired):

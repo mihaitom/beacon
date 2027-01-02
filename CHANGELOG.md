@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 
 - When none of the matches for a song's lyrics fit, you can say so under Matches, and the song shows none. This goes for all your devices, party guests and other apps, and can be taken back there
+- Lyrics somebody picked by hand are also shown to others on the same server, with the timing made for them, until they pick their own
 
 ### Changed
 

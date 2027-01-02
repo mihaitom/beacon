@@ -12,6 +12,7 @@ Lives in the play-history database for the sake of its `accounts`.
 """
 
 import sqlite3
+import time
 from typing import NamedTuple
 
 from core import play_history
@@ -110,7 +111,7 @@ def save(
             if sheet and not _fits_pick(conn, account_id, song_id, sheet):
                 continue
             row = conn.execute(
-                "SELECT seconds, source, remote_id FROM lyrics_offsets"
+                "SELECT seconds, source, remote_id, at FROM lyrics_offsets"
                 " WHERE account_id = ? AND song_id = ?",
                 (account_id, song_id),
             ).fetchone()
@@ -121,11 +122,14 @@ def save(
             elif sheet is None and row["seconds"] == seconds:
                 # Our own, back from a side that does not keep the sheet.
                 sheet = _correction(row).sheet
+            # A copy of the same again is no newer choice.
+            at = row["at"] if row and row["seconds"] == seconds else int(time.time())
             source, remote_id = (sheet["source"], sheet["id"]) if sheet else (None, None)
             conn.execute(
                 "INSERT OR REPLACE INTO lyrics_offsets"
-                " (account_id, song_id, seconds, source, remote_id) VALUES (?, ?, ?, ?, ?)",
-                (account_id, song_id, seconds, source, remote_id),
+                " (account_id, song_id, seconds, source, remote_id, at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (account_id, song_id, seconds, source, remote_id, at),
             )
             taken[song_id] = seconds
     return taken

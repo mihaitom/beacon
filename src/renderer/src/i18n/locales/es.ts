@@ -1475,6 +1475,7 @@ export default {
     calibrateHere: 'Calibrar con esta línea',
     source: 'Fuente: {source}',
     sourceFile: 'Del servidor multimedia',
+    sharedPick: 'Elegida por alguien en este servidor',
     pickMatch: 'Coincidencias',
     turnOff: 'Ninguna letra encaja',
     turnOnAgain: 'Volver a buscar la letra',

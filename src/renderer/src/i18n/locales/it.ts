@@ -1471,6 +1471,7 @@ export default {
     calibrateHere: 'Calibra su questa riga',
     source: 'Fonte: {source}',
     sourceFile: 'Dal server multimediale',
+    sharedPick: 'Scelto da qualcuno su questo server',
     pickMatch: 'Corrispondenze',
     turnOff: 'Nessun testo adatto',
     turnOnAgain: 'Cerca di nuovo il testo',

@@ -1490,6 +1490,7 @@ export default {
     calibrateHere: 'Hierher kalibrieren',
     source: 'Quelle: {source}',
     sourceFile: 'Vom Musikserver',
+    sharedPick: 'Von jemandem auf diesem Server ausgewählt',
     pickMatch: 'Treffer',
     turnOff: 'Kein passender Songtext dabei',
     turnOnAgain: 'Wieder nach Songtext suchen',

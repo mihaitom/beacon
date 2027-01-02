@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from core import lyrics_offsets, lyrics_sheets, server_link
+from core import lyrics_offsets, lyrics_shared, lyrics_sheets, server_link
 from core.auth import require_token
 from core.play_history import Account
 from core.session import SessionState, require_authenticated_session, session_account
@@ -52,26 +52,38 @@ def get_sheet(
     song_id: SongIdQuery, session: SessionState = Depends(require_authenticated_session)
 ) -> dict:
     """With the timing correction made for it (None where there never was
-    one), so a device does not show the new sheet with the old correction."""
+    one), so a device does not show the new sheet with the old correction.
+    `shared` is what others on the media server picked, None where the paired
+    server did not say."""
     account = session_account(session)
     if account is None:
-        return {"sheet": None, "offset": None, "offset_sheet": None}
-    linked, correction = server_link.pull_lyrics_sheet(account, song_id)
+        return {"sheet": None, "offset": None, "offset_sheet": None, "shared": None}
+    linked, correction, shared = server_link.pull_lyrics_sheet(account, song_id)
     if linked:
         # A mirror, so the choice is still there with the server away.
         lyrics_sheets.save(account, {song_id: linked}, replace=True)
     if correction is not None:
         # After its sheet, which decides whether it is taken.
         lyrics_offsets.save(account, {song_id: correction.seconds}, {song_id: correction.sheet})
-    return answer(account, song_id)
+    if not server_link.links(account):
+        return answer(account, song_id)
+    # The others are on the server, not on this desktop.
+    if shared:
+        shared = lyrics_shared.beside_own(account, song_id, shared)
+    return _answer(account, song_id, shared)
 
 
 def answer(account: Account, song_id: str) -> dict:
+    return _answer(account, song_id, lyrics_shared.for_song(account, song_id))
+
+
+def _answer(account: Account, song_id: str, shared: lyrics_shared.Shared | None) -> dict:
     correction = lyrics_offsets.find(account, song_id)
     return {
         "sheet": lyrics_sheets.sheet_of(account, song_id),
         "offset": correction.seconds if correction else None,
         "offset_sheet": correction.sheet if correction else None,
+        "shared": shared,
     }
 
 

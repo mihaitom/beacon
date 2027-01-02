@@ -70,6 +70,8 @@ interface LyricsState {
   // FILE_SOURCE (there's no candidate id, just "this file's own tags") and
   // while nothing is loaded.
   remoteId: string | null
+  /** Others on the media server picked these, not the listener. */
+  shared: boolean
   // Per-source search results for the "pick a different match" flow. Held
   // for as long as the song is playing rather than only while the picker
   // is open: finding the right sheet usually takes several tries, and
@@ -108,6 +110,9 @@ interface CachedPositive {
   /** Chosen by hand, here or on another device: neither the file's own
    * lyrics nor another match replaces it. */
   picked?: boolean
+  /** Picked by others on the media server: followed until the listener
+   * chooses, and not reported as found here. */
+  shared?: boolean
   /** A pick the account has not heard of yet, so its older sheet must not
    * take it back. */
   pickUnsent?: boolean
@@ -166,6 +171,8 @@ let inFlightSongId: string | null = null
 // The song asked for last. One before it can still be on its way from disk,
 // and must not be shown in its place.
 let wantedSongId: string | null = null
+// The song shown, for what setOffset() has to tell the account.
+let shownSong: Song | null = null
 
 // Which account the cache currently holds lyrics for. Bumped whenever that
 // changes, and captured by every lookup before it starts, so an answer that
@@ -417,6 +424,7 @@ async function fetchSheet(sheet: AccountSheet): Promise<CachedPositive | null> {
       source: sheet.source,
       remoteId: sheet.id,
       picked: sheet.picked,
+      shared: sheet.shared,
     }
   } catch (error) {
     console.error('[lyrics] Failed to fetch the account’s sheet:', error)
@@ -469,7 +477,7 @@ async function findBetterTimes(
 ): Promise<CachedPositive | null | undefined> {
   const enabled = useLyricsProvidersStore().enabled
   const mayAsk = (name: string) => enabled.some((source) => source === name)
-  if (current.picked || !mayAsk(current.source)) return undefined
+  if (current.picked || current.shared || !mayAsk(current.source)) return undefined
   // Made by hand, and only right for the sheet it was made for.
   const insteadOf = sheetOf(current)
   if (readStoredOffset(song.id, insteadOf) !== 0) return undefined
@@ -501,13 +509,14 @@ async function findBetterTimes(
  * Undefined where it is not to be replaced or could not be had. */
 async function sameSheetAgain(
   song: Song,
-  { source, remoteId, picked = false }: CachedPositive,
+  { source, remoteId, picked = false, shared }: CachedPositive,
 ): Promise<CachedPositive | undefined> {
   const sheet = { source, id: remoteId! }
-  if (source !== SAME_TIMES_SOURCE && (!picked || readStoredOffset(song.id, sheet) !== 0)) {
+  const chosen = picked || shared
+  if (source !== SAME_TIMES_SOURCE && (!chosen || readStoredOffset(song.id, sheet) !== 0)) {
     return undefined
   }
-  const again = await fetchSheet({ ...sheet, picked })
+  const again = await fetchSheet({ ...sheet, picked, shared })
   return again ? { ...again, wordsSettled: true } : undefined
 }
 
@@ -521,6 +530,7 @@ export const useLyricsStore = defineStore('lyrics', {
     error: false,
     source: null,
     remoteId: null,
+    shared: false,
     candidates: null,
     candidatesSongId: null,
     candidatesLoading: false,
@@ -576,6 +586,7 @@ export const useLyricsStore = defineStore('lyrics', {
       this.credits = entry?.credits ?? []
       this.source = entry?.source ?? null
       this.remoteId = entry?.remoteId ?? null
+      this.shared = entry?.shared ?? false
       this.refreshOffset()
     },
 
@@ -603,8 +614,9 @@ export const useLyricsStore = defineStore('lyrics', {
         return
       }
       const replaced = own?.insteadOf
-      const outdated = !!sheet && !sheet.picked && !!replaced && isSheet(sheet, replaced)
-      if ((sheet === null || outdated) && own?.remoteId) {
+      const outdated =
+        !!sheet && !sheet.picked && !sheet.shared && !!replaced && isSheet(sheet, replaced)
+      if ((sheet === null || outdated) && own?.remoteId && !own.shared) {
         sheet = await reportSheet(
           song.id,
           { source: own.source, id: own.remoteId, picked: own.picked ?? false },
@@ -617,12 +629,17 @@ export const useLyricsStore = defineStore('lyrics', {
       if (!sheet || superseded()) return
       if (own?.pickUnsent) releaseStoredOffset(song.id, sheet)
       if (own && own.source === sheet.source && own.remoteId === sheet.id) {
-        if (own.pickUnsent || !!own.picked !== sheet.picked) {
-          writeCacheEntry(song.id, { ...own, picked: sheet.picked, pickUnsent: false }, startedAt)
+        const shared = !!sheet.shared
+        if (own.pickUnsent || !!own.picked !== sheet.picked || !!own.shared !== shared) {
+          const { picked } = sheet
+          writeCacheEntry(song.id, { ...own, picked, shared, pickUnsent: false }, startedAt)
+          if (this.songId === song.id) this.shared = shared
         }
         return
       }
       if (own?.source === FILE_SOURCE && !sheet.picked) return
+      // A desktop without its server only knows what was found before.
+      if (own?.shared && !sheet.picked && !sheet.shared) return
       const theirs = await fetchSheet(sheet)
       if (!theirs || superseded()) return
       writeCacheEntry(song.id, theirs, startedAt)
@@ -666,6 +683,7 @@ export const useLyricsStore = defineStore('lyrics', {
 
     async ensureLoaded(song: Song): Promise<void> {
       wantedSongId = song.id
+      shownSong = song
       // A Deezer preview is 30 seconds from somewhere in the song: synced
       // lines would run against the wrong part of it, and the server has
       // no file to ask. Shown as a song without lyrics.
@@ -922,7 +940,20 @@ export const useLyricsStore = defineStore('lyrics', {
       if (!this.songId) return
       // Rounded to avoid float noise, same as adjustOffset below.
       this.offset = Math.round(offsetSeconds * 10) / 10
+      // Somebody who corrects what others picked has chosen it: it must not
+      // change under the correction.
+      const adopted = this.shared && this.adoptShared()
       saveOffset(this.songId, this.offset, this.shownSheet())
+      if (adopted && shownSong?.id === this.songId) void this.followAccountSheet(shownSong)
+    },
+
+    /** Makes what others picked the listener's own pick. */
+    adoptShared(): boolean {
+      const entry = this.songId ? sessionCache.get(this.songId) : undefined
+      if (!entry || 'negative' in entry || !entry.shared) return false
+      writeCacheEntry(this.songId!, { ...entry, shared: false, picked: true, pickUnsent: true })
+      this.shared = false
+      return true
     },
 
     /** Picks up a correction that arrived from another device for the

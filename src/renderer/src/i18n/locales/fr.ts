@@ -1474,6 +1474,7 @@ export default {
     calibrateHere: 'Calibrer sur cette ligne',
     source: 'Source : {source}',
     sourceFile: 'Depuis le serveur multimédia',
+    sharedPick: 'Choisies par quelqu’un sur ce serveur',
     pickMatch: 'Correspondances',
     turnOff: 'Aucune ne convient',
     turnOnAgain: 'Rechercher à nouveau les paroles',

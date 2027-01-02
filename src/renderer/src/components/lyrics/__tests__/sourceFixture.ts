@@ -26,6 +26,7 @@ export function lyricsSourceFixture(): NowPlayingSource {
       status: computed(() => lyricsStatus(playback.currentSong?.id ?? null)),
       sourceLabel: computed(() => lyricsSourceLabel()),
       sourceUrl: computed(() => lyricsSourceUrl()),
+      shared: computed(() => lyrics.shared),
       credits: computed(() => lyrics.credits),
     }),
     position: computed(() => playback.localPosition),

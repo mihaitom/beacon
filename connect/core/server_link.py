@@ -23,7 +23,7 @@ import os
 import socket
 import threading
 import time
-from typing import BinaryIO
+from typing import BinaryIO, NamedTuple
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -34,6 +34,7 @@ from core import (
     audiomuse,
     external_source,
     lyrics_offsets,
+    lyrics_shared,
     lyrics_sheets,
     milkdrop_presets,
     play_history,
@@ -655,9 +656,19 @@ def note_lyrics_sheets(account: Account, sheets: dict[str, lyrics_sheets.Sheet])
     wake()
 
 
-def pull_lyrics_sheet(
-    account: Account, song_id: str
-) -> tuple[lyrics_sheets.Sheet | None, lyrics_offsets.Correction | None]:
+def links(account: Account) -> bool:
+    link = _read()
+    return link is not None and _account_of(link) == account
+
+
+class PulledSheet(NamedTuple):
+    sheet: lyrics_sheets.Sheet | None = None
+    correction: lyrics_offsets.Correction | None = None
+    #: What others on the server picked; None where it did not say.
+    shared: lyrics_shared.Shared | None = None
+
+
+def pull_lyrics_sheet(account: Account, song_id: str) -> PulledSheet:
     """The sheet the server has for this song and the timing correction that
     goes with it, each None when the local copy has to answer. A sheet the
     server lacks and this desktop has goes up, which is also how those from
@@ -667,10 +678,10 @@ def pull_lyrics_sheet(
     # Asked for every song, with its lyrics waiting on the answer: a server
     # known to be away is left to the sync to find again.
     if link is None or _account_of(link) != account or _failures:
-        return None, None
+        return PulledSheet()
     pending = (link.get("pending_lyrics_sheets") or {}).get(song_id)
     if pending and (pending["picked"] or lyrics_sheets.takes_back_none(pending)):
-        return None, None
+        return PulledSheet()
     try:
         remote = _call(
             link["url"],
@@ -682,25 +693,25 @@ def pull_lyrics_sheet(
     except LinkError as e:
         if e.state != SERVER_TOO_OLD:
             _note(e.state)
-        return None, None
+        return PulledSheet()
     _note_answered()
     # Missing from a server older than this.
     offset = remote.get("offset")
     correction = None
     if offset is not None and song_id not in (link.get("pending_lyrics_offsets") or {}):
         correction = lyrics_offsets.Correction(offset, remote.get("offset_sheet"))
-    sheet = remote.get("sheet")
+    sheet, shared = remote.get("sheet"), remote.get("shared")
     own = lyrics_sheets.sheet_of(account, song_id)
     # Having any other than our "no lyrics", the server heard it taken back.
     gives_way = lyrics_sheets.shows_none(own) or not lyrics_sheets.pick_stands(own)
     if sheet and (sheet["picked"] or gives_way):
-        return sheet, correction
+        return PulledSheet(sheet, correction, shared)
     if own and not pending:
         note_lyrics_sheets(account, {song_id: own})
     if sheet and correction and correction.sheet is None:
         # As far as anybody knows, made for the sheet not taken over.
         correction = None
-    return None, correction
+    return PulledSheet(None, correction, shared)
 
 
 def _remote_preset_index(url: str, key: str) -> dict[str, float] | None:

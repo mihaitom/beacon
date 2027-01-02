@@ -4,7 +4,11 @@
  * nearly every song ever played. */
 
 import { fetchConnect } from '@/services/connect/http'
-import { accountOffsetTaker } from '@/services/lyrics/lyricsOffsets'
+import {
+  accountOffsetTaker,
+  correctedBeside,
+  type SharedOffset,
+} from '@/services/lyrics/lyricsOffsets'
 
 export interface SheetRef {
   source: string
@@ -14,6 +18,8 @@ export interface SheetRef {
 export interface AccountSheet extends SheetRef {
   /** Chosen by hand, which nothing found by itself replaces. */
   picked: boolean
+  /** Picked by others on the media server: offered, never the account's own. */
+  shared?: boolean
 }
 
 /** Picked like a sheet, for a song that is to show no lyrics. */
@@ -36,9 +42,14 @@ export async function fetchAccountSheet(songId: string): Promise<AccountSheet | 
       sheet: AccountSheet | null
       offset?: number | null
       offset_sheet?: SheetRef | null
+      // Missing from a server older than this, null where nobody could say.
+      shared?: { sheet: SheetRef | null; offsets: SharedOffset[] } | null
     }>(`/lyrics-sheets?${params}`)
-    takeOffset(answer.offset, answer.offset_sheet)
-    return standing(answer.sheet)
+    takeOffset(answer.offset, answer.offset_sheet, answer.shared?.offsets)
+    const own = standing(answer.sheet)
+    const others = answer.shared?.sheet
+    if (!others || own?.picked || correctedBeside(songId, others)) return own
+    return { ...others, picked: false, shared: true }
   } catch (error) {
     console.error('[lyrics] Failed to ask for the account’s sheet:', error)
     return undefined

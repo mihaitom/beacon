@@ -19,6 +19,7 @@ Lives in the play-history database for the sake of its `accounts`.
 """
 
 import sqlite3
+import time
 from typing import NotRequired, TypedDict
 
 from core import play_history
@@ -86,10 +87,15 @@ def takes_back_none(sheet: Sheet | None) -> bool:
     return bool(sheet and not sheet["picked"]) and sheet.get("instead_of") == NONE
 
 
+def can_be_passed_on(source: str) -> bool:
+    """Whether a pick from there is any use to others (core/lyrics_shared.py)."""
+    return source in {active.value for active in ACTIVE_SOURCES}
+
+
 def _can_be_had(sheet: Sheet) -> bool:
     if sheet["source"] == NO_LYRICS:
         return sheet["picked"]
-    return sheet["source"] in {source.value for source in ACTIVE_SOURCES}
+    return can_be_passed_on(sheet["source"])
 
 
 def _stands(current: Sheet, new: Sheet) -> bool:
@@ -115,7 +121,7 @@ def save(account: Account, sheets: dict[str, Sheet], replace: bool = False) -> N
         ).fetchone()[0]
         for song_id, sheet in sheets.items():
             row = conn.execute(
-                "SELECT source, remote_id, picked FROM lyrics_sheets"
+                "SELECT source, remote_id, picked, at FROM lyrics_sheets"
                 " WHERE account_id = ? AND song_id = ?",
                 (account_id, song_id),
             ).fetchone()
@@ -125,8 +131,16 @@ def save(account: Account, sheets: dict[str, Sheet], replace: bool = False) -> N
                 count += 1
             elif not replace and _stands(_sheet(row), sheet):
                 continue
+            kept: Sheet = {
+                "source": sheet["source"],
+                "id": sheet["id"],
+                "picked": sheet["picked"],
+            }
+            # A copy of the same again is no newer choice.
+            at = row["at"] if row and _sheet(row) == kept else int(time.time())
             conn.execute(
                 "INSERT OR REPLACE INTO lyrics_sheets"
-                " (account_id, song_id, source, remote_id, picked) VALUES (?, ?, ?, ?, ?)",
-                (account_id, song_id, sheet["source"], sheet["id"], sheet["picked"]),
+                " (account_id, song_id, source, remote_id, picked, at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (account_id, song_id, sheet["source"], sheet["id"], sheet["picked"], at),
             )
