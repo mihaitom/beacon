@@ -71,6 +71,8 @@ export interface PlayHistoryImportStatus {
   error?: 'not_found' | 'unavailable' | 'not_an_export'
 }
 
+/** A play on this device. What a speaker plays, connect counts itself, and
+ * `here` tells it that this is no report of that. */
 export function recordListen(song: Song): Promise<unknown> {
   return fetchConnect('/play-history', {
     method: 'POST',
@@ -84,6 +86,7 @@ export function recordListen(song: Song): Promise<unknown> {
       cover_art_id: song.coverArtId ?? '',
       genre: song.genre ?? '',
       duration: song.duration || 0,
+      here: true,
     },
   })
 }

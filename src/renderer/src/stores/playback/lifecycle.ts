@@ -5,6 +5,7 @@ import { load as loadStreamQuality } from '@/services/streamQuality'
 import { usePartyStore } from '../party'
 import { useAuthStore } from '../auth'
 import { useConnectStore } from '../connect'
+import { useLibraryStore } from '../library'
 import { useEqualizerStore } from '../equalizer'
 import { useDrawersStore } from '../drawers'
 import { useRadioMetadataStore } from '../radioMetadata'
@@ -45,6 +46,8 @@ import { PLAYBACK_WATCH_DEPTH } from './state'
 // lifetime, not per store-consumer, so this doesn't belong in state).
 const endedEdge = createEdgeDetector()
 
+// The cast's song while connect has not counted it yet, see followCastCount().
+let uncountedCastSong: string | null = null
 // The last status.song_starts seen. Starts unknown, so the first tick after
 // a reload doesn't make the song in progress count a second time.
 let seenSongStarts: number | null = null
@@ -99,6 +102,7 @@ export interface LifecycleActions {
   init(): void
   wireAudioEngine(): void
   applyCastStatus(status: ConnectStatus | null): void
+  followCastCount(counted: boolean): void
   adoptFade(status: ConnectStatus): void
   startBackgroundTimers(): void
   persistOnChange(): void
@@ -328,11 +332,25 @@ export const lifecycleActions: LifecycleActions & ThisType<PlaybackContext> = {
     // Nor while this client still shows another song, as one that was asleep
     // does: that song would be counted by the position of this one.
     const showsAnother = !!status.current_song && status.current_song.id !== this.currentSong?.id
-    if (!status.preview && !showsAnother) this.checkScrobbleThreshold()
+    if (!status.preview && !showsAnother) {
+      if (status.play_counted === undefined) this.checkScrobbleThreshold()
+      else this.followCastCount(status.play_counted)
+    }
 
     void this.reconcileFromStatus(status)
 
     if (endedEdge.update(status.ended) === 'rising') void this.advanceOnSongEnd()
+  },
+
+  /** connect counts what a cast plays (connect/core/cast_plays.py). Kept here
+   * as well, for a skip and for the song coming back to this device. */
+  followCastCount(counted: boolean): void {
+    const song = this.currentSong
+    if (!song) return
+    // Seen uncounted before: the play count on show is from before this play.
+    if (counted && uncountedCastSong === song.id) useLibraryStore().notePlayed(song)
+    uncountedCastSong = counted ? null : song.id
+    runtime.scrobbledSongId = counted ? song.id : null
   },
 
   /** Takes up from connect's status whether another song is about to fade in

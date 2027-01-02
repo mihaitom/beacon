@@ -56,6 +56,7 @@ from core import (
     server_link,
     shared_claims,
 )
+from core.cast_plays import count_cast_plays
 from core.client_origin import ClientOriginMiddleware
 from core.device_volume import capture_main_loop
 from core.ffmpeg import FFMPEG_BIN, ffmpeg_available
@@ -433,6 +434,7 @@ async def lifespan(_: FastAPI):
     pairing_reaper_task = asyncio.create_task(reap_stale_pairings())
     loop_lag_task = asyncio.create_task(monitor_loop_lag())
     songs_ahead_task = asyncio.create_task(keep_songs_ahead())
+    cast_plays_task = asyncio.create_task(count_cast_plays())
     upnp_renewal_task = asyncio.create_task(_renew_upnp_subscriptions())
     mdns_task = asyncio.create_task(mdns.keep_announced())
     server_link_task = asyncio.create_task(server_link.run())
@@ -446,6 +448,7 @@ async def lifespan(_: FastAPI):
         pairing_reaper_task,
         loop_lag_task,
         songs_ahead_task,
+        cast_plays_task,
         upnp_renewal_task,
         mdns_task,
         server_link_task,

@@ -47,6 +47,10 @@ interface PlayOptions extends MixOptions, ReplayGainOptions {
    * /resume, which has no such fallback, would trade a moment of sound for
    * stations that no longer play at all. */
   paused?: boolean
+  /** What this device already reported of the play-through it hands over in
+   * the middle, for connect to count only the rest: "started" as playing
+   * now, "counted" as played too. Left out for a song that begins. */
+  heard?: 'started' | 'counted'
   /** The full queue — already-played history included, not just what's
    * upcoming — with `songId` at `fullQueue[queueIndex]` (caller's
    * responsibility to keep the two consistent). connect stores this
@@ -155,6 +159,7 @@ export async function play(songId: string, options: PlayOptions = {}): Promise<P
       targets: options.targets?.map((t) => ({ name: t.name, type: t.type })),
       gain: options.gain ?? 1.0,
       start_position: options.startPosition ?? 0,
+      heard: options.heard ?? 'new',
       force: options.force ?? false,
       paused: options.paused ?? false,
       seq: nextSeq(),

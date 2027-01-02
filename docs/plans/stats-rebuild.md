@@ -25,17 +25,23 @@ part 3 and everything that needs a date requires a log of our own.
 
 ### Who writes it
 
-`checkScrobbleThreshold()` in `stores/playback.ts` is the one place that
-decides a play counts, and it already excludes radio and previews. It posts
-to connect next to the existing `scrobble()` call, not after it: a media server
+What plays on a device is counted there, by `checkScrobbleThreshold()` in
+`stores/playback/transport.ts`, and what a speaker plays by connect
+(`core/cast_plays.py`), which goes on while the phone is locked. Both count at
+half the song or four minutes, and neither counts radio and previews. The
+window only takes over from the status whether the song counted already, so a
+song moved between the two in the middle counts once. The window posts to
+connect next to the existing `scrobble()` call, not after it: a media server
 that refuses a scrobble should not cost the log an entry. This makes the log
 the same on Navidrome, Jellyfin and Plex, with no bridge involved.
 
 Only plays through Beacon are logged. Connect stamps the time on arrival, so a
 wrong client clock cannot damage the log.
 
-Several Beacon windows can follow one cast. Connect ignores the same song for
-the same account within 60 seconds, so that cannot count twice.
+Several Beacon windows can follow one cast, and none of them reports it. A
+window from before connect counted casts still does; connect drops its report of
+the song the speaker plays, and the same song for the same account within 60
+seconds.
 
 ### Whose log it is
 

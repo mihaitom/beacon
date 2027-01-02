@@ -485,6 +485,10 @@ export interface ConnectStatus {
   /** Songs begun from the start, seeks and resumes not counted - what tells
    * a repeat-one replay from the same song carrying on. */
   song_starts: number
+  /** Whether current_song already counts as played: connect counts a cast
+   * itself (connect/core/cast_plays.py). Absent from an older connect, which
+   * leaves it to the windows. */
+  play_counted?: boolean
   paused: boolean
   radio: { title: string; url: string } | null
   // True only while casting radio to a Chromecast/DLNA target whose own

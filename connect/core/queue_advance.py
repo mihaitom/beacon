@@ -104,7 +104,7 @@ async def dispatch_queued_track(session: SessionState, target, track) -> bool:
         st.is_streaming = False
         return False
 
-    st.song_starts += 1
+    st.begin_song()
     start_position_sync(session, target)
     await session.event_bus.broadcast(build_status_dict(session))
     return True

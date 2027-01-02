@@ -14,7 +14,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from core import cast_permissions, play_history, play_history_import, server_link
+from core import cast_permissions, cast_plays, play_history, play_history_import, server_link
 from core.auth import require_token
 from core.play_history import Account
 from core.session import SessionState, require_authenticated_session, session_account
@@ -41,6 +41,12 @@ class Listen(BaseModel):
     cover_art_id: str = Field(default="", max_length=_MAX_TEXT)
     genre: str = Field(default="", max_length=_MAX_TEXT)
     duration: float = Field(default=0, ge=0)
+
+
+class ReportedListen(Listen):
+    # Played on the reporting device itself, not followed on a speaker. An app
+    # from before connect counted casts says neither.
+    here: bool = False
 
 
 class ImportRequest(BaseModel):
@@ -93,15 +99,14 @@ def _empty_summary() -> dict:
 # threadpool, which keeps blocking IO off the event loop.
 @router.post("")
 def record_listen(
-    listen: Listen, session: SessionState = Depends(require_authenticated_session)
+    listen: ReportedListen, session: SessionState = Depends(require_authenticated_session)
 ) -> dict:
     account = session_account(session)
     if account is None:
         return {"recorded": False}
-    recorded = play_history.record(account, listen.model_dump())
-    if recorded and server_link.is_linked(account):
-        server_link.wake()
-    return {"recorded": recorded}
+    if not listen.here and cast_plays.is_counted_here(session, listen.song_id):
+        return {"recorded": False}
+    return {"recorded": cast_plays.record(account, listen.model_dump(exclude={"here"}))}
 
 
 @router.get("/summary")

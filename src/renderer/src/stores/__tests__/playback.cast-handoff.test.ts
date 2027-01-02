@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useConnectStore } from '../connect'
 import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
+import { runtime } from '../playback/shared'
 import { useRadioSettingsStore } from '../radioSettings'
 import { useEqualizerStore } from '../equalizer'
 import { useDeviceFormatsStore } from '../deviceFormats'
@@ -94,6 +95,21 @@ describe('castTo', () => {
       }),
     )
     expect(playback.isPlaying).toBe(true)
+  })
+
+  it.each([
+    [0, null, undefined],
+    [42, null, 'started'],
+    [170, 'a', 'counted'],
+  ])('says what was reported of a song handed over at %d', async (position, counted, heard) => {
+    const playback = usePlaybackStore()
+    playback.setQueue([makeSong('a')], 0)
+    playback.localPosition = position
+    runtime.scrobbledSongId = counted
+
+    await playback.castTo([kitchen])
+
+    expect(vi.mocked(connectPlayback.play).mock.lastCall?.[1]?.heard).toBe(heard)
   })
 
   it("takes each speaker's equalizer with it", async () => {

@@ -680,7 +680,8 @@ def account_row(conn: sqlite3.Connection, account: Account) -> int:
 
 
 def record(account: Account, listen: dict, now: float | None = None) -> bool:
-    """Stores one play, stamped here so a wrong client clock cannot damage the
+    """Stores one play, a cast's from core/cast_plays.py and a device's own
+    from routes/play_history.py, stamped here so a wrong client clock cannot damage the
     log. False when it was the same play again or could not be written.
     Never raises: a log that cannot be written is not a reason to fail.
 

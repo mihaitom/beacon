@@ -146,6 +146,8 @@ class CastPreview:
     resume_position: float
     # Whether the interrupted song was playing in a mix of its own.
     resume_mixed: bool
+    # What was already reported of it as a play (core/cast_plays.py).
+    resume_listen: Any
 
     def describe(self) -> dict:
         """For the status: which songs, which of them now, and where the

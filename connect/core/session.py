@@ -1283,6 +1283,9 @@ def build_status_dict(
         "ended": st.track_ended,
         # See AppState.song_starts.
         "song_starts": st.song_starts,
+        # Whether current_song already counts as played: connect counts a cast
+        # itself (core/cast_plays.py), and a window only follows.
+        "play_counted": st.listen.counted,
         "paused": st.clock.is_paused,
         "radio": st.radio_info,
         # True while a cast device is still filling its own startup buffer

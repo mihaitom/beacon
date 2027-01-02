@@ -94,6 +94,16 @@ def connection_being_played(
     return max(playing, key=lambda c: c.last_handoff, default=None)
 
 
+@dataclass
+class CastListen:
+    """What has been reported of one play-through (core/cast_plays.py)."""
+
+    # As playing now, to the media server.
+    announced: bool = False
+    # As played.
+    counted: bool = False
+
+
 class AppState:
     def __init__(self):
         self.current_track: Track | None = None
@@ -158,6 +168,7 @@ class AppState:
         # a repeat-one replay apart from the same song carrying on, and count
         # it as another listen.
         self.song_starts: int = 0
+        self.listen = CastListen()
         # Identity + timestamp of the last dispatch actually sent to a delivery
         # target from /play or /play-url — see routes/playback.py's
         # _is_duplicate_dispatch(). Backend-side safety net against a
@@ -308,6 +319,12 @@ class AppState:
         # Whether a Sonos has repeat on in its own settings, keyed like
         # device_volumes, from its AVTransport events - see routes/upnp.py.
         self.device_repeat: dict[str, bool] = {}
+
+    def begin_song(self, listen: CastListen | None = None) -> None:
+        """A song begins, or the same one over again: another listen. `listen`
+        is what was already reported of it where it played before."""
+        self.song_starts += 1
+        self.listen = listen or CastListen()
 
 
 class EventBus:

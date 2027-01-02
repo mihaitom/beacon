@@ -1366,9 +1366,9 @@ async def scrobble(params: dict, media: JellyfinClient) -> dict:
         )
         return {}
 
-    # submission=true: fired once the frontend's own scrobble threshold
-    # (checkScrobbleThreshold() in stores/playback.ts — 50% of duration,
-    # capped at 240s) has been crossed. Subsonic gives no real playback
+    # submission=true: fired once the scrobble threshold (50% of duration,
+    # capped at 240s) has been crossed - checkScrobbleThreshold() in
+    # stores/playback/transport.ts, core/cast_plays.py for a cast. Subsonic gives no real playback
     # position, so PositionTicks is set to the track's full duration —
     # from Jellyfin's perspective this reads the same as a listen that
     # ran to completion, which is enough to cross its own play/no-play

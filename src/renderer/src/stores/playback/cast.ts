@@ -419,6 +419,9 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
       const song = this.queuedSong
       const startPosition = this.queuedPosition
       const gain = calculateReplayGain(song, this.replayGainSettings)
+      // Nothing of a song at its start, or of one waiting to fade in.
+      const counted = runtime.scrobbledSongId === song.id ? 'counted' : 'started'
+      const heard = startPosition > 0 && !this.fadingOut ? counted : undefined
       const {
         fullQueue,
         queueIndex,
@@ -434,6 +437,7 @@ export const castActions: CastActions & ThisType<PlaybackContext> = {
         const response = await connectPlayback.play(song.id, {
           targets,
           startPosition,
+          heard,
           force: f,
           gain,
           replayGain: this.replayGainSettings,

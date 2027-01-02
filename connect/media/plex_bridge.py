@@ -1017,8 +1017,9 @@ async def scrobble(params: dict, media: PlexClient) -> dict:
         # /:/scrobble is a standalone "mark as played" call with nothing to
         # seed first — there's no Plex-side equivalent action needed here.
         return {}
-    # submission=true: fired once the frontend's own scrobble threshold
-    # (checkScrobbleThreshold() in stores/playback.ts) has been crossed.
+    # submission=true: fired once the scrobble threshold has been crossed
+    # (checkScrobbleThreshold() in stores/playback/transport.ts, or
+    # core/cast_plays.py for a cast).
     # /:/scrobble increments the track's viewCount and updates
     # lastViewedAt — the same mechanism Plex's own official clients use to
     # mark an item played. Confirmed live (2026-08-19).

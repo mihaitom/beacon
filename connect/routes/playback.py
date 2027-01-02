@@ -49,6 +49,7 @@ from core.session import (
 from core.state import (
     DEVICE_FORMATS,
     AppState,
+    CastListen,
     audio_capability_limits,
     conversion_target,
     first_radio_position_delivery,
@@ -281,6 +282,10 @@ class PlayRequest(BaseModel):
     # Seconds into the track to start at (e.g. the position local playback had
     # reached when the user connected mid-track). 0 starts from the beginning.
     start_position: float = 0.0
+    # What the window already reported of this play-through, when a song moves
+    # from there to a speaker in the middle: "started" as playing now,
+    # "counted" as played too. Only the rest is left to core/cast_plays.py.
+    heard: Literal["new", "started", "counted"] = "new"
     # Take over any target already claimed by another session instead of
     # refusing (Phase 2 — the user confirmed a takeover dialog).
     force: bool = False
@@ -383,6 +388,7 @@ _PLAY_ROLLBACK_FIELDS = (
     "autoplay_batch_size",
     "mix",
     "preview",
+    "listen",
 )
 
 # A force-takeover's displace_target() can change these two without this
@@ -477,7 +483,9 @@ async def _find_track(
         if found is None:
             return {"error": f"Track not found: {e}"}
         queue_index, track = found
-        req = req.model_copy(update={"start_position": 0.0, "gain": _gain_of(session, req, track)})
+        req = req.model_copy(
+            update={"start_position": 0.0, "heard": "new", "gain": _gain_of(session, req, track)}
+        )
     return req, queue_index, track
 
 
@@ -577,7 +585,7 @@ async def _load_for_play(
             # start_position — which is what /resume dispatches from.
             st.clock.pause(start_position)
     st.track_ended = False
-    st.song_starts += 1
+    st.begin_song(CastListen(announced=req.heard != "new", counted=req.heard == "counted"))
     st.active_delivery = target
     _take_queue(session, req, queue_index)
     return mix
@@ -785,12 +793,15 @@ async def play_tracks(
                 )
                 if error:
                     return error
-            elif mix is not None and previous_mix is not None:
-                # The device was not dispatched again, so it is still
-                # reading the mix it already has; that one stays.
-                st.mix = previous_mix
-                st.clock = previous["clock"]
-                mix = None
+            else:
+                # The same start once more, not another listen.
+                st.listen = previous["listen"]
+                if mix is not None and previous_mix is not None:
+                    # The device was not dispatched again, so it is still
+                    # reading the mix it already has; that one stays.
+                    st.mix = previous_mix
+                    st.clock = previous["clock"]
+                    mix = None
 
         if previous_mix is not None and previous_mix is not st.mix:
             previous_mix.stop()

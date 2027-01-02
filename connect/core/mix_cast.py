@@ -56,7 +56,13 @@ from .mix_engine import MixEngine, MixItem, item_gain, song_label
 from .mix_timeline import SAMPLE_RATE
 from .queue_advance import maybe_autoplay_topup, next_queued, resolve_track
 from .session import SessionState, build_status_dict, compute_position, settled_items
-from .state import active_deliveries, playable_codecs, plays_continuous_flac, stream_url
+from .state import (
+    CastListen,
+    active_deliveries,
+    playable_codecs,
+    plays_continuous_flac,
+    stream_url,
+)
 from .streamer import (
     LOOKAHEAD_SECONDS,
     REASON_DEVICE_FORMATS,
@@ -292,7 +298,7 @@ async def follow(session: SessionState, mix: MixEngine) -> None:
             item: MixItem = change.payload
             st.current_track = item.payload
             st.current_track_gain = item_gain(item)
-            st.song_starts += 1
+            st.begin_song()
             # Another song may have been picked since: the queue stands there.
             if not mix.pick_ahead(change.stream_time):
                 mix.picked = None
@@ -317,7 +323,7 @@ async def _play_on(session: SessionState, mix: MixEngine) -> bool:
     item = await next_item(session, last)
     if item is None:
         return False
-    await restart(session, item, 0.0)
+    await restart(session, item, 0.0, begins=True)
     return True
 
 
@@ -345,11 +351,16 @@ def resume_item(session: SessionState) -> tuple[MixItem, float] | None:
 # ── Starting a run ─────────────────────────────────────────────────────────
 
 
-async def restart(session: SessionState, item: MixItem, position: float) -> dict | None:
+async def restart(
+    session: SessionState, item: MixItem, position: float, begins: bool = False
+) -> dict | None:
     """A new mix from `item` at `position`, dispatched to the session's
     devices - what a seek, a skip or a resume is with transitions on.
     Returns an error body if the device refused, None when it plays. Refused,
     the session is paused there, for /resume to try again.
+
+    `begins`: the song starts, even if it is the one that played. Another song
+    always does.
 
     Must be called holding session.play_lock."""
     st = session.state
@@ -358,6 +369,8 @@ async def restart(session: SessionState, item: MixItem, position: float) -> dict
     mix = new_mix(session, item, position)
     fmt = mix_output_format(session, target, st.current_output_format)
     st.mix = mix
+    if begins or st.current_track is None or st.current_track.id != item.payload.id:
+        st.begin_song()
     st.current_track = item.payload
     st.current_track_gain = item_gain(item)
     _follow_queue(session, item)
@@ -500,7 +513,7 @@ async def skip_to(session: SessionState, queue_index: int) -> bool:
         return False
     queue_index, track = found
     item = mix_item(session, track, queue_index)
-    return await restart(session, item, 0.0) is None
+    return await restart(session, item, 0.0, begins=True) is None
 
 
 def heard_index(session: SessionState) -> int | None:
@@ -621,6 +634,7 @@ async def start_preview(session: SessionState, entries: list[SongEntry], index: 
             resume_format=st.current_output_format,
             resume_position=position,
             resume_mixed=st.mix is not None,
+            resume_listen=st.listen if track is st.current_track else CastListen(),
         )
     else:
         st.preview.songs, st.preview.index = songs, index
@@ -654,6 +668,7 @@ async def end_preview(session: SessionState, silence: bool) -> None:
     old = st.mix
     track = running.resume_track
     st.current_track = track
+    st.listen = running.resume_listen
     st.current_track_gain = running.resume_gain
     st.current_output_format = running.resume_format
     st.track_ended = False

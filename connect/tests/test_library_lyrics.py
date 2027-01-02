@@ -184,6 +184,10 @@ async def test_a_known_song_does_not_wait_for_the_others(services):
         await by_remote_id("NetEase", "9")
         queue = [asyncio.create_task(request(f"q{i}")) for i in range(5)]
         known = await asyncio.wait_for(request("s1"), timeout=5)
+        # The known song may be through before the others have got that far.
+        async with asyncio.timeout(5):
+            while running < 2:
+                await asyncio.sleep(0.01)
         answered.set()
         await asyncio.gather(*queue)
     assert texts(known) == ["picked words"]

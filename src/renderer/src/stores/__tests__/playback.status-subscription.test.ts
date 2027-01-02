@@ -5,6 +5,7 @@ import { defineComponent, watch } from 'vue'
 import { useConnectStore } from '../connect'
 import { useLibraryStore } from '../library'
 import { usePlaybackStore } from '../playback'
+import { runtime } from '../playback/shared'
 import type { ConnectStatus } from '@/services/connect/types'
 import type { SubsonicClient } from '@/services/subsonic/client'
 import { getAudioEngine } from '@/services/audioEngine'
@@ -106,6 +107,48 @@ describe('the connect status subscription', () => {
     tick(8, 220)
     await Promise.resolve()
     expect(scrobble.mock.calls.filter(([, submission]) => submission)).toHaveLength(2)
+  })
+
+  it('leaves counting to a connect that counts casts, and follows it', async () => {
+    mount(AppLike)
+    const playback = usePlaybackStore()
+    const connect = useConnectStore()
+    const scrobble = vi.fn().mockResolvedValue(undefined)
+    vi.spyOn(useLibraryStore(), 'client').mockReturnValue({
+      scrobble,
+    } as unknown as SubsonicClient)
+    playback.setQueue([makeSong('a', { duration: 300, playCount: 4 })], 0)
+    runtime.scrobbledSongId = null
+    const tick = async (elapsed: number, counted: boolean) => {
+      connect.status = { ...castingStatus(0, elapsed), play_counted: counted }
+      await flushPromises()
+    }
+
+    await tick(200, false)
+    expect(runtime.scrobbledSongId).toBeNull()
+    await tick(210, true)
+    await tick(212, true)
+
+    expect(scrobble).not.toHaveBeenCalled()
+    // What a skip and a song coming back to this device go by.
+    expect(runtime.scrobbledSongId).toBe('a')
+    expect(playback.currentSong?.playCount).toBe(5)
+  })
+
+  it('adds no play to a song that was counted before this window opened', async () => {
+    mount(AppLike)
+    const playback = usePlaybackStore()
+    playback.setQueue([makeSong('opened-late', { duration: 300, playCount: 4 })], 0)
+    const status = castingStatus(0, 210)
+    useConnectStore().status = {
+      ...status,
+      current_song: { ...status.current_song!, id: 'opened-late' },
+      queue: ['opened-late'],
+      play_counted: true,
+    }
+    await flushPromises()
+    expect(playback.currentSong?.playCount).toBe(4)
+    expect(runtime.scrobbledSongId).toBe('opened-late')
   })
 
   it('counts no song this window slept through by the position of a later one', async () => {

@@ -21,11 +21,11 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.requests import ClientDisconnect
 
-from core import client_cert, external_source, redirects
+from core import cast_plays, client_cert, external_source, redirects
 from core.auth import require_token
 from core.session import SessionState, require_authenticated_session
 from media import apply_image_cache_control, external_bridge, linked_bridge
-from media.base import subsonic_error
+from media.base import subsonic_envelope, subsonic_error
 from media.dispatch import bridge_for
 
 router = APIRouter(dependencies=[Depends(require_token)])
@@ -58,7 +58,8 @@ _REQ_HEADERS = {
 _PLAYER_COOKIE_PREFIX = "nd-player-"
 # connect's own (core/auth.py, core/session.py), in the query where a URL has
 # to work without headers: streams and covers.
-_CONNECT_PARAMS = {"token", "session", linked_bridge.SERVER_PARAM}
+# `here` marks a play on the device itself, see _reports_the_cast().
+_CONNECT_PARAMS = {"token", "session", "here", linked_bridge.SERVER_PARAM}
 # date: uvicorn writes its own, so forwarding the media server's leaves two
 # in the response. A reverse proxy in front of this drops one and logs a
 # warning for every single proxied request (1.4MB of nginx error.log in two
@@ -272,6 +273,15 @@ async def _all_params(request: Request) -> list[tuple[str, str]]:
     return params
 
 
+def _reports_the_cast(path: str, params: list[tuple[str, str]], session: SessionState) -> bool:
+    """A scrobble by a window from before connect counted casts itself
+    (core/cast_plays.py), for the song a speaker is playing."""
+    if path.removesuffix(".view") != "scrobble":
+        return False
+    names = dict(params)
+    return "here" not in names and cast_plays.is_counted_here(session, names.get("id", ""))
+
+
 @router.api_route("/rest/{path:path}", methods=_ALL_METHODS)
 async def proxy_subsonic(
     path: str, request: Request, session: SessionState = Depends(require_authenticated_session)
@@ -291,6 +301,8 @@ async def proxy_subsonic(
         return JSONResponse({"error": "client disconnected"}, status_code=499)
     except linked_bridge.MixedServers as e:
         return subsonic_error(10, str(e))
+    if _reports_the_cast(path, params, session):
+        return subsonic_envelope({})
     if server:
         return await linked_bridge.handle(path, request, params, server, session.media)
     bridge = bridge_for(session.media)

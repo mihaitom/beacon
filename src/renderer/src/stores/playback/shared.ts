@@ -1,4 +1,5 @@
 /** Module-level state and helpers the playback store's action groups share. */
+import { useConnectStore } from '../connect'
 import { useLibraryStore } from '../library'
 import type { StatusSong } from '@/services/connect/types'
 import type { RadioStation, Song } from '@/types/library'
@@ -144,8 +145,16 @@ export async function resolveSongs(
 // apply_position_offset) — exactly what record() should anchor to.
 export const positionTracker = createPositionTracker()
 
+/** Whether what plays is connect's to report: a cast, unless connect is too
+ * old to (ConnectStatus.play_counted). */
+export function connectCountsPlays(): boolean {
+  const connect = useConnectStore()
+  return connect.isActive && connect.status?.play_counted !== undefined
+}
+
 /** Tells the media server what plays now - not that it counts as played. */
 export function announceNowPlaying(songId: string): void {
+  if (connectCountsPlays()) return
   void useLibraryStore()
     .client()
     .scrobble(songId, false)

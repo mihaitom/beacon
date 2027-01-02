@@ -23,6 +23,7 @@ from core.mix_engine import MixEngine, MixItem
 from core.mix_timeline import SAMPLE_RATE
 from core.queue_jump import advance_now, jump_to
 from core.session import build_status_dict, compute_position
+from core.state import CastListen
 from core.stream_disconnect import resume_after_interruption
 from core.streamer import FALLBACK_FORMAT, REASON_TRANSITIONS, OutputFormat, resolve_mix_format
 from delivery import ChromecastDelivery, DlnaDelivery
@@ -1023,6 +1024,7 @@ async def test_follow_moves_the_preview_on_and_ends_it_back_in_the_queue(default
         resume_format=FALLBACK_FORMAT,
         resume_position=30.0,
         resume_mixed=False,
+        resume_listen=CastListen(announced=True, counted=True),
     )
     second = MixItem("4", 1, payload=TRACKS["4"])
     mix = MixEngine(MixItem("3", 0, payload=TRACKS["3"]), 0.0, AsyncMock(), AsyncMock())
@@ -1040,6 +1042,8 @@ async def test_follow_moves_the_preview_on_and_ends_it_back_in_the_queue(default
     assert st.preview is None and st.mix is None
     assert st.current_track is TRACKS["2"] and st.clock.is_paused
     assert st.clock.resume_offset == 30.0
+    # Counted before the preview, so not again after it.
+    assert st.listen.counted
 
 
 @pytest.fixture

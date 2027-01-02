@@ -27,7 +27,6 @@ on a device, what is decided and what is not.
 ## Playback
 
 - [Keep playing while the media server restarts: what is left](playback/keep-playing-while-the-media-server-restarts.md) - built for casts 2026-12-25; tried on a Sonos 2026-12-30; the app's own player and a real update are open
-- [Plays of a cast are counted by a window, not by connect](playback/count-plays-of-a-cast-in-connect.md) - some are missing, some count twice; needs a decision
 - [Two devices on one account cannot play different stations](playback/two-devices-on-different-stations.md) - each start stops the other's relay, and both stutter
 - [Playlist changes send every song id in the address](playback/playlist-changes-as-a-form-post.md) - fine up to about 2,000 songs; a form POST is the way out
 - [Jellyfin may count a song as played as soon as it starts](playback/jellyfin-counts-songs-that-were-skipped.md) - from its source, never seen; check on a server first

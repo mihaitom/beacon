@@ -537,9 +537,11 @@ export class SubsonicClient {
    * getAlbumList2's "recent"/"frequent" sort types and song playCount;
    * without it those lists never change no matter how much is played.
    * submission=false is a "now playing" notification (no count/date
-   * update), submission=true is the real play registration. */
+   * update), submission=true is the real play registration. `here` is for
+   * connect, which keeps it: played on this device, where a report of the
+   * song a speaker plays would count it twice. */
   async scrobble(id: string, submission: boolean): Promise<void> {
-    await this.get('scrobble.view', { id, submission: String(submission) })
+    await this.get('scrobble.view', { id, submission: String(submission), here: 'true' })
   }
 
   async getInternetRadioStations(): Promise<RadioStation[]> {
