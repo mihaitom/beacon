@@ -805,6 +805,20 @@ def test_quick_connect_uses_the_stored_access_too(browser, session, monkeypatch)
         jellyfin.stop()
 
 
+def test_only_signing_in_again_takes_the_place_of_a_jellyfin_login(session):
+    account = linked_servers.account_of(session)
+    device = linked_servers._jellyfin_device
+    assert device(account, "jelly1") == device(account, "jelly1")
+    others = [
+        device(account, "jelly2"),
+        device((*account[:2], "somebody else"), "jelly1"),
+        # Linked already, perhaps: that login has to go on working.
+        device(account, ""),
+        device(account, ""),
+    ]
+    assert len({device(account, "jelly1"), *others}) == 5
+
+
 def test_a_refused_quick_connect_does_not_sign_out_of_beacon(browser, other_server):
     other_server.answer = lambda path: Response(status_code=401)
     answer = browser.post("/linked-servers/quickconnect/initiate", json={"url": other_server.url})
@@ -1049,7 +1063,7 @@ def test_linking_a_jellyfin_limits_passwords_but_not_the_tokens_it_gave(
 ):
     tokens = (f"token{n}" for n in range(100))
 
-    def by_name(url, username, password):
+    def by_name(url, username, password, device):
         if password != "right":
             raise LoginFailed("rejected")
         return {"token": next(tokens), "user_id": "u"}

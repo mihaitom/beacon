@@ -4,7 +4,7 @@ import httpx
 
 
 def test_login_returns_token_and_user_id(client, monkeypatch):
-    def fake_authenticate_by_name(url, username, password):
+    def fake_authenticate_by_name(url, username, password, device):
         assert url == "http://jf:8096"
         assert username == "alice"
         assert password == "secret"
@@ -26,7 +26,7 @@ def test_login_returns_token_and_user_id(client, monkeypatch):
 
 
 def test_login_returns_401_on_rejected_credentials(client, monkeypatch):
-    def fake_authenticate_by_name(url, username, password):
+    def fake_authenticate_by_name(url, username, password, device):
         raise httpx.HTTPStatusError(
             "401", request=httpx.Request("POST", url), response=httpx.Response(401)
         )
@@ -43,7 +43,7 @@ def test_login_returns_401_on_rejected_credentials(client, monkeypatch):
 
 
 def test_login_returns_502_when_server_unreachable(client, monkeypatch):
-    def fake_authenticate_by_name(url, username, password):
+    def fake_authenticate_by_name(url, username, password, device):
         raise httpx.ConnectError("nope")
 
     import routes.jellyfin_auth as route_mod
@@ -74,7 +74,7 @@ def test_login_requires_connect_token(client, monkeypatch):
 
 
 def test_quickconnect_initiate_returns_secret_and_code(client, monkeypatch):
-    def fake_initiate(url):
+    def fake_initiate(url, device):
         assert url == "http://jf:8096"
         return {"secret": "sec-1", "code": "123456"}
 
@@ -90,7 +90,7 @@ def test_quickconnect_initiate_returns_secret_and_code(client, monkeypatch):
 def test_quickconnect_initiate_reports_quick_connect_switched_off(client, monkeypatch):
     # Jellyfin's own answer while Quick Connect is disabled - not a wrong
     # password, which a 401 would otherwise read as.
-    def fake_initiate(url):
+    def fake_initiate(url, device):
         raise httpx.HTTPStatusError(
             "401", request=httpx.Request("POST", url), response=httpx.Response(401)
         )
@@ -104,7 +104,7 @@ def test_quickconnect_initiate_reports_quick_connect_switched_off(client, monkey
 
 
 def test_quickconnect_initiate_returns_502_when_unreachable(client, monkeypatch):
-    def fake_initiate(url):
+    def fake_initiate(url, device):
         raise httpx.ConnectError("nope")
 
     import routes.jellyfin_auth as route_mod

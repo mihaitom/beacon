@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Jellyfin: signing in with the same user in a second browser, or adding the server for another account, no longer signs the first one out
 - Statistics: songs played on a speaker count even while the phone is locked or Beacon is closed, and so does music started from Home Assistant. Your media server hears of these plays too
 
 ## [2.2.0] - 2027-01-01

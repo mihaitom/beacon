@@ -21,23 +21,21 @@ logger = logging.getLogger("connect.jellyfin")
 TICKS_PER_SECOND = 10_000_000
 
 
-def _device_id() -> str:
-    """Jellyfin registers a new session per unique DeviceId, so a changing one
-    piles up phantom "Beacon" sessions in its dashboard (and in anything
-    mirroring them, like Home Assistant)."""
-    return stable_id(JELLYFIN)
-
-
-def _client_auth_header() -> dict:
+def _client_auth_header(device: str = "") -> dict:
+    """For what comes before there is a token. `device` is the login's own
+    (core/client_id.py's jellyfin_login_device()). Without one it is the
+    install's: Jellyfin registers a new session per unique DeviceId, so a
+    changing one piles up phantom "Beacon" sessions in its dashboard (and in
+    anything mirroring them, like Home Assistant)."""
     return {
         "Authorization": (
             'MediaBrowser Client="Beacon", Device="Beacon", '
-            f'DeviceId="{_device_id()}", Version="{CONNECT_VERSION}"'
+            f'DeviceId="{device or stable_id(JELLYFIN)}", Version="{CONNECT_VERSION}"'
         )
     }
 
 
-def authenticate_by_name(url: str, username: str, password: str) -> dict:
+def authenticate_by_name(url: str, username: str, password: str, device: str = "") -> dict:
     """Exchanges a Jellyfin username/password for an AccessToken + user id via
     POST /Users/AuthenticateByName. The frontend never talks to Jellyfin
     directly (see routes/jellyfin_auth.py) — this is the one place a raw
@@ -49,7 +47,7 @@ def authenticate_by_name(url: str, username: str, password: str) -> dict:
     response = http_client.post(
         f"{base}/Users/AuthenticateByName",
         json={"Username": username, "Pw": password},
-        headers=_client_auth_header(),
+        headers=_client_auth_header(device),
         timeout=10,
     )
     response.raise_for_status()
@@ -57,7 +55,7 @@ def authenticate_by_name(url: str, username: str, password: str) -> dict:
     return {"token": data["AccessToken"], "user_id": data["User"]["Id"]}
 
 
-def initiate_quick_connect(url: str) -> dict:
+def initiate_quick_connect(url: str, device: str = "") -> dict:
     """Starts a Jellyfin Quick Connect flow: returns a short `code` the user
     enters on another already-authenticated device/app (or Jellyfin's own
     web UI, under their account's Quick Connect settings) to authorize this
@@ -66,11 +64,12 @@ def initiate_quick_connect(url: str) -> dict:
     once authorized (see authenticate_with_quick_connect()). Raises
     httpx.HTTPStatusError if Quick Connect isn't enabled on this server —
     routes/jellyfin_auth.py turns that into a clean error for the login
-    screen rather than a generic 500."""
+    screen rather than a generic 500. The token belongs to the `device` named
+    here, whatever the later calls say."""
     base = url.rstrip("/")
     response = http_client.post(
         f"{base}/QuickConnect/Initiate",
-        headers=_client_auth_header(),
+        headers=_client_auth_header(device),
         timeout=10,
     )
     response.raise_for_status()
@@ -171,10 +170,11 @@ class JellyfinClient:
         # inherited Emby auth surface, and that header (like the `api_key`
         # query parameter) now answers 401 on every route. Jellyfin 10.x has
         # always accepted this form too, so there is one header for both.
+        # No DeviceId: Jellyfin takes the one the token was given out for.
         return {
             "Authorization": (
                 'MediaBrowser Client="Beacon", Device="Beacon", '
-                f'DeviceId="{_device_id()}", Version="{CONNECT_VERSION}", '
+                f'Version="{CONNECT_VERSION}", '
                 f'Token="{self.token}"'
             )
         }

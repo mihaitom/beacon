@@ -17,6 +17,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import secrets
 from dataclasses import asdict, dataclass, field
 from urllib.parse import urlsplit
 
@@ -31,6 +32,7 @@ from core import (
     server_link,
 )
 from core.accounts import normalize_server_url
+from core.client_id import jellyfin_login_device
 from core.session import SessionState, registry
 from media import (
     JellyfinClient,
@@ -411,14 +413,21 @@ async def _is_main(main, server: LinkedServer, identity: str) -> bool:
         return normalize_server_url(main.base_url) == normalize_server_url(server.url)
 
 
-async def _exchange_password(server: LinkedServer, password: str, client: str) -> None:
+def _jellyfin_device(account: Account, replaces: str) -> str:
+    """Jellyfin's DeviceId to sign in under. Signing in again takes the place
+    of the last time. One linked anew may turn out to be linked already, and
+    must not have ended that login by then."""
+    return jellyfin_login_device("linked", *account, replaces or secrets.token_hex(16))
+
+
+async def _exchange_password(server: LinkedServer, password: str, client: str, device: str) -> None:
     """Jellyfin's password for a token. Through the server's own gate like
     everything after it, so the password stays with that one address."""
     address = media_gate.address_for(server.url, media_gate.linked_access(server.access))
     try:
         login = await asyncio.to_thread(
             login_tries.guarded,
-            lambda: authenticate_by_name(address, server.username, password),
+            lambda: authenticate_by_name(address, server.username, password, device),
             client,
             "jellyfin",
             server.url,
@@ -473,10 +482,12 @@ def _confirmed(session: SessionState) -> Account:
 async def start_quick_connect(session: SessionState, server: LinkedServer, replaces: str) -> dict:
     """Jellyfin's code to approve elsewhere. Not the login page's route, which
     knows neither the stored access nor what SERVER_LOCK allows here."""
-    await _prepare(_confirmed(session), server, replaces)
+    account = _confirmed(session)
+    await _prepare(account, server, replaces)
     address = media_gate.address_for(server.url, media_gate.linked_access(server.access))
+    device = _jellyfin_device(account, replaces)
     try:
-        return await asyncio.to_thread(initiate_quick_connect, address)
+        return await asyncio.to_thread(initiate_quick_connect, address, device)
     except Exception as e:
         failed = login_failed(e)
         # What Jellyfin answers with Quick Connect switched off.
@@ -540,7 +551,7 @@ async def link(
     await _prepare(account, server, replaces)
 
     if password and server.server_type == "jellyfin":
-        await _exchange_password(server, password, asked_by)
+        await _exchange_password(server, password, asked_by, _jellyfin_device(account, replaces))
     client = build(server)
     await asyncio.to_thread(
         login_tries.guarded,

@@ -417,3 +417,38 @@ def test_auth_header_reports_the_app_version():
 
     header = _client(token="tok").auth_headers()["Authorization"]
     assert f'Version="{CONNECT_VERSION}"' in header
+
+
+# ── which device a login is for ───────────────────────────────────────────
+
+
+def test_a_request_leaves_the_device_to_its_token():
+    """The token is known to Jellyfin under the DeviceId it was given out for."""
+    header = JellyfinClient("http://jf:8096", token="tok", user_id="u").auth_headers()
+    assert 'Token="tok"' in header["Authorization"]
+    assert "DeviceId" not in header["Authorization"]
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/jellyfin/login", {"username": "a", "password": "b"}),
+        ("/jellyfin/quickconnect/initiate", {}),
+    ],
+)
+def test_every_browser_signs_in_under_a_device_of_its_own(client, monkeypatch, path, body):
+    sent = []
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        sent.append(headers["Authorization"])
+        answer = {"AccessToken": "t", "User": {"Id": "u"}, "Secret": "s", "Code": "1"}
+        return httpx.Response(200, json=answer, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(http_client, "post", fake_post)
+    for device in ("one", "two", "one", 'x", Token="y'):
+        request = {"url": "http://jf:8096", "device": device, **body}
+        assert client.post(path, json=request).status_code == 200
+    one, two, again, crafted = sent
+    assert one == again
+    assert len({one, two, crafted}) == 3
+    assert "Token" not in crafted

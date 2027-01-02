@@ -48,7 +48,7 @@ def server(monkeypatch):
     async def resolve(media, hint=""):
         return ResolvedAccount(hint, True, True)
 
-    def by_name(url, username, password):
+    def by_name(url, username, password, device):
         try:
             fake.take(password)
         except LoginFailed as e:

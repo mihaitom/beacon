@@ -20,10 +20,11 @@ import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core import allowed_servers, login_access, login_tries, media_gate, media_login
 from core.auth import require_token
+from core.client_id import jellyfin_login_device
 from media.jellyfin import (
     authenticate_by_name,
     authenticate_with_quick_connect,
@@ -46,6 +47,12 @@ class _ServerRequest(BaseModel):
     url: str
     # For a login page in front of the server, see ConfigRequest.access.
     access: dict | None = None
+    # Which browser or app this is, in its own words. Missing from an older one.
+    device: str = Field(default="", max_length=100)
+
+    def login_device(self) -> str:
+        """Hashed on the way, so nobody can name somebody else's device."""
+        return jellyfin_login_device("login", self.device) if self.device else ""
 
 
 def _address(url: str, access: dict | None) -> str:
@@ -91,7 +98,9 @@ async def jellyfin_login(
     try:
         result = await asyncio.to_thread(
             login_tries.guarded,
-            lambda: authenticate_by_name(_address(req.url, access), req.username, req.password),
+            lambda: authenticate_by_name(
+                _address(req.url, access), req.username, req.password, req.login_device()
+            ),
             client,
             "jellyfin",
             req.url,
@@ -112,7 +121,9 @@ class JellyfinQuickConnectInitiateRequest(_ServerRequest):
 async def jellyfin_quickconnect_initiate(req: JellyfinQuickConnectInitiateRequest):
     access, _ = await _entered_access(req)
     try:
-        return await asyncio.to_thread(initiate_quick_connect, _address(req.url, access))
+        return await asyncio.to_thread(
+            initiate_quick_connect, _address(req.url, access), req.login_device()
+        )
     except Exception as e:
         logger.warning(f"[jellyfin-quickconnect] {req.url} initiate failed: {e}")
         failed = login_failed(e)

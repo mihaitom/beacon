@@ -7,6 +7,8 @@ to be the same on every request and across restarts. They live in
 beacon.json (core/store.py).
 """
 
+import hashlib
+import json
 import os
 import secrets
 import threading
@@ -37,6 +39,15 @@ def stable_id(name: str) -> str:
         if name not in _cache:
             _cache[name] = _load_or_create(name)
         return _cache[name]
+
+
+def jellyfin_login_device(*login: str) -> str:
+    """The DeviceId for one kept Jellyfin login, `login` saying which. Jellyfin
+    keeps one token per user and device: with a second login of the same user
+    under the same id, the first one's answers 401 from then on (10.9.11 and
+    12.4.0). The same login made again gets the same id, and so ends its old
+    token rather than adding a device to Jellyfin's list."""
+    return hashlib.sha256(json.dumps([stable_id(JELLYFIN), *login]).encode()).hexdigest()[:32]
 
 
 def _read_legacy(name: str) -> str:

@@ -1,3 +1,4 @@
+import { loginDevice } from '@/services/loginDevice'
 import { fetchConnect } from './http'
 import type {
   JellyfinLoginRequest,
@@ -14,7 +15,7 @@ import type {
 export async function postJellyfinLogin(req: JellyfinLoginRequest): Promise<JellyfinLoginResponse> {
   return fetchConnect<JellyfinLoginResponse>('/jellyfin/login', {
     method: 'POST',
-    body: req,
+    body: { ...req, device: loginDevice() },
     withSession: false,
   })
 }
@@ -27,7 +28,7 @@ export async function postJellyfinQuickConnectInitiate(
 ): Promise<JellyfinQuickConnectInitiateResponse> {
   return fetchConnect<JellyfinQuickConnectInitiateResponse>('/jellyfin/quickconnect/initiate', {
     method: 'POST',
-    body: req,
+    body: { ...req, device: loginDevice() },
     withSession: false,
   })
 }
